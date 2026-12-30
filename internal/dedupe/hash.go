@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/md5"
+	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/scanner"
 	"fmt"
 	"image"
 	"image/jpeg"
-	_ "image/png"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -49,7 +49,7 @@ func hashImage(path string) (result *goimagehash.ImageHash, err error) {
 		if extractErr != nil {
 			return nil, fmt.Errorf("RAW preview extraction failed: %w", extractErr)
 		}
-		decoded, decErr := jpeg.Decode(bytes.NewReader(previewBytes))
+		decoded, decErr := cullImage.Decode(bytes.NewReader(previewBytes))
 		if decErr != nil {
 			return nil, fmt.Errorf("failed to decode RAW preview: %w", decErr)
 		}
@@ -65,7 +65,7 @@ func hashImage(path string) (result *goimagehash.ImageHash, err error) {
 			}
 		}()
 
-		decoded, _, decErr := image.Decode(file)
+		decoded, decErr := cullImage.Decode(file)
 		if decErr != nil {
 			return nil, fmt.Errorf("failed to decode image %s: %w", path, decErr)
 		}
