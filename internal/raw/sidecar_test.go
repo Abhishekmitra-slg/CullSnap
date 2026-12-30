@@ -13,6 +13,7 @@ func TestSplitShotPath(t *testing.T) {
 		{"IMG_1.jpg.XMP", "IMG_1", ".jpg.XMP"},
 		{"IMG_1.HEIC.xmp", "IMG_1", ".HEIC.xmp"},
 		{"IMG_1.MOV.xmp", "IMG_1", ".MOV.xmp"},
+		{"clip.mp4.xmp", "clip", ".mp4.xmp"},
 		{"2026.12.30.xmp", "2026.12.30", ".xmp"},
 		{"IMG_1.CR3.jpg", "IMG_1.CR3", ".jpg"},
 		{"README", "README", ""},

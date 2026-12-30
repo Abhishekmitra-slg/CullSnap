@@ -161,7 +161,7 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 9.  **Trim Videos**: Select a video, set trim start/end in the viewer. Only the trimmed segment is exported (lossless fast-seek).
 10. **Review**: The grid provides instant visual feedback — Blue Checkmarks for selections, Green Checkmarks for previously exported files.
 11. **EXIF**: Select any asset to view its metadata in the frosted-glass overlay.
-12. **Export**: Click **Export (N)**. Choose a destination, name the folder in the inline dialog, and CullSnap copies all full-resolution originals and trimmed videos to the new folder.
+12. **Export**: Click **Export (N)**. Choose a destination, name the folder in the inline dialog, and CullSnap copies all full-resolution originals and trimmed videos to the new folder, each with its `.xmp` edit files and Live Photo video. The files of one shot arrive together or not at all, and nothing in the folder is overwritten.
 13. **Settings**: Click the gear icon to view system info, adjust performance sliders, configure HEIC decoder, and manage cloud storage cache.
 
 ## 🛟 Restoring a Database Backup
@@ -212,7 +212,7 @@ CullSnap/
 │   ├── scanner/scanner.go          # Directory walker (jpg/jpeg/png/heic + RAW + video)
 │   ├── dedupe/                     # dHash perceptual hashing + Laplacian Variance
 │   ├── scoring/                    # AI scoring plugin architecture (YuNet, AuraFace, pipeline)
-│   ├── export/copier.go            # File copy with flush-error checking + video trim
+│   ├── export/                     # Copies shots (photo, edit files, Live Photo video) + video trim
 │   ├── model/photo.go              # Unified Photo struct
 │   ├── storage/                    # SQLite (selections, ratings, exported, config, cloud mirrors)
 │   └── logger/                     # Structured logging (slog)

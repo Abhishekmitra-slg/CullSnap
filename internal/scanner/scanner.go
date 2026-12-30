@@ -202,11 +202,7 @@ func ScanDirectory(root string) ([]model.Photo, error) {
 
 // IsVideoExt reports whether a lowercase file extension is a supported video format.
 func IsVideoExt(ext string) bool {
-	switch ext {
-	case ".mp4", ".mov", ".webm", ".mkv", ".avi":
-		return true
-	}
-	return false
+	return ext == strings.ToLower(ext) && raw.IsVideoExt(ext)
 }
 
 // IsSupportedExt reports whether files with this extension are listed as photos or videos.
