@@ -27,6 +27,7 @@ var extractVideoThumbnail = video.ExtractThumbnail
 type ThumbCache struct {
 	cacheDir      string
 	useNativeSips bool
+	faceMu        sync.Mutex // held while a face picture is created
 
 	// generate replaces GenerateThumbnail in GenerateBatch, for tests.
 	generate func(path string, modTime time.Time) (string, error)
