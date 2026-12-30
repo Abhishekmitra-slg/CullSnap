@@ -152,7 +152,7 @@ func TestMoveDuplicate_Success(t *testing.T) {
 	src := filepath.Join(dir, "photo.jpg")
 	createMinimalJPEG(t, src)
 
-	newPath, err := MoveDuplicate(src, nil)
+	newPath, err := moveOne(src, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestMoveDuplicate_Success(t *testing.T) {
 }
 
 func TestMoveDuplicate_NonExistentSource(t *testing.T) {
-	_, err := MoveDuplicate("/no/such/dir/file.jpg", nil)
+	_, err := moveOne("/no/such/dir/file.jpg", nil)
 	if err == nil {
 		t.Error("expected error for non-existent source")
 	}
