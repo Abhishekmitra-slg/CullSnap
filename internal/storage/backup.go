@@ -62,8 +62,12 @@ func makeBackup(ctx context.Context, db *sql.DB, dbPath string, version int) (pa
 		return "", fmt.Errorf("failed to close backup file: %w", err)
 	}
 
+	start := time.Now()
 	if err := copyDatabase(ctx, db, temp); err != nil {
 		return "", err
+	}
+	if logger.Log != nil {
+		logger.Log.Debug("storage: copied database before the upgrade", "took", time.Since(start))
 	}
 	damage, err := checkBackup(ctx, temp, version)
 	if err != nil {
@@ -118,8 +122,12 @@ func copyDatabase(ctx context.Context, db *sql.DB, path string) (err error) {
 			return err
 		}
 		const allPages = -1
-		_, err = backup.Step(allPages)
-		return errors.Join(err, backup.Finish())
+		_, stepErr := backup.Step(allPages)
+		// Finish repeats the error of a failed step, in less clear words.
+		if err := backup.Finish(); stepErr == nil {
+			return err
+		}
+		return stepErr
 	})
 	if err != nil {
 		return fmt.Errorf("failed to copy database: %w", err)
