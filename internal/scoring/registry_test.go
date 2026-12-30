@@ -157,6 +157,18 @@ func TestRegistry_InitAll_CriticalError(t *testing.T) {
 	}
 }
 
+// TestRegistry_InitAll_ContinuesAfterError verifies that a damaged model does not
+// keep the other models from loading.
+func TestRegistry_InitAll_ContinuesAfterError(t *testing.T) {
+	r := NewRegistry()
+	first, second := errors.New("first is damaged"), errors.New("second is damaged")
+	r.Register(&mockPlugin{name: "A", category: CategoryDetection, initErr: first})
+	r.Register(&mockPlugin{name: "B", category: CategoryQuality, initErr: second})
+	if err := r.InitAll("/lib"); !errors.Is(err, first) || !errors.Is(err, second) {
+		t.Errorf("InitAll() = %v, want both errors", err)
+	}
+}
+
 func TestRegistry_InitAll_RecognitionErrorSkipped(t *testing.T) {
 	r := NewRegistry()
 	r.Register(&mockPlugin{

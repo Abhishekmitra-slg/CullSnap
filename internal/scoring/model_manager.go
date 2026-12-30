@@ -2,10 +2,9 @@ package scoring
 
 import (
 	"context"
-	"crypto/sha256"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/netguard"
-	"encoding/hex"
+	"cullsnap/internal/provision"
 	"fmt"
 	"io"
 	"net/http"
@@ -72,6 +71,26 @@ func (m *ModelManager) ModelPath(name string) string {
 	return filepath.Join(m.modelsDir, spec.Filename)
 }
 
+// VerifiedPath returns the path of a model whose content matches its pinned hash.
+// Only such a file may be loaded, because ONNX Runtime parses it in native code.
+// It reads the whole file, which takes a fraction of a second for the largest model.
+func (m *ModelManager) VerifiedPath(name string) (string, error) {
+	spec, ok := m.specs[name]
+	if !ok {
+		return "", fmt.Errorf("unknown model: %s", name)
+	}
+	if spec.SHA256 == "" {
+		return "", fmt.Errorf("model %s has no SHA256 configured, refusing to load it unverified", name)
+	}
+	path := m.ModelPath(name)
+	start := time.Now()
+	if err := provision.Verify(path, spec.SHA256); err != nil {
+		return "", fmt.Errorf("model %s not usable: %w", name, err)
+	}
+	logger.Log.Debug("scoring: model verified", "name", name, "took", time.Since(start))
+	return path, nil
+}
+
 // Download fetches a model from its URL and verifies the SHA256 hash.
 // The model is written to a temp file first, then renamed on success.
 func (m *ModelManager) Download(ctx context.Context, name string) error {
@@ -131,7 +150,7 @@ func (m *ModelManager) Download(ctx context.Context, name string) error {
 		return fmt.Errorf("close temp file: %w", err)
 	}
 
-	if err := m.verifyHash(tmpPath, spec.SHA256); err != nil {
+	if err := provision.Verify(tmpPath, spec.SHA256); err != nil {
 		return fmt.Errorf("model %s hash mismatch: %w", name, err)
 	}
 
@@ -179,7 +198,7 @@ func (m *ModelManager) DownloadAll(ctx context.Context, progressFn func(name str
 	for name, spec := range m.specs {
 		if m.IsDownloaded(name) {
 			// A damaged file would otherwise stay, and downloading again would not help.
-			err := m.verifyHash(m.ModelPath(name), spec.SHA256)
+			err := provision.Verify(m.ModelPath(name), spec.SHA256)
 			if err == nil || spec.SHA256 == "" {
 				logger.Log.Debug("scoring: model already present, skipping", "name", name)
 				continue
@@ -216,25 +235,4 @@ func (m *ModelManager) RegisteredModels() []ModelSpec {
 		out = append(out, spec)
 	}
 	return out
-}
-
-// verifyHash checks that a file's SHA256 matches the expected hex string.
-func (m *ModelManager) verifyHash(path, expectedHash string) error {
-	f, err := os.Open(path) //nolint:gosec // trusted internal path
-	if err != nil {
-		return err
-	}
-	defer f.Close() //nolint:errcheck // read-only file close
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return err
-	}
-
-	actual := hex.EncodeToString(h.Sum(nil))
-	if actual != expectedHash {
-		return fmt.Errorf("expected %s, got %s", expectedHash, actual)
-	}
-
-	return nil
 }

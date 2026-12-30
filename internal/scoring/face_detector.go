@@ -124,7 +124,10 @@ func (p *FaceDetectorPlugin) Init(libPath string) error {
 
 // loadSessionLocked creates an ONNX inference session. Must be called with p.mu held.
 func (p *FaceDetectorPlugin) loadSessionLocked() error {
-	modelPath := p.modelManager.ModelPath(yunetModelName)
+	modelPath, err := p.modelManager.VerifiedPath(yunetModelName)
+	if err != nil {
+		return fmt.Errorf("face-detector: %w", err)
+	}
 	logger.Log.Info("scoring: face-detector loading YuNet model", "path", modelPath)
 
 	sess, err := p.runtime.NewSession(p.env, modelPath, &onnxruntime.SessionOptions{

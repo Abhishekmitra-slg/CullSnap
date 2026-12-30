@@ -204,7 +204,7 @@ func (a *App) Startup(ctx context.Context) {
 		if libPath, err := scoring.InstalledONNXRuntime(cullsnapDir); err != nil {
 			logger.Log.Info("app: ONNX Runtime not loaded", "reason", err)
 		} else if initErr := a.registry.InitAll(libPath); initErr != nil {
-			logger.Log.Info("app: plugin init deferred", "error", initErr)
+			logger.Log.Warn("app: AI models not loaded", "error", initErr)
 		}
 		a.loadAIWeights()
 	}

@@ -2,6 +2,7 @@ package scoring
 
 import (
 	"cullsnap/internal/logger"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -129,9 +130,9 @@ func (r *Registry) Available() bool {
 	return detOK && qualOK
 }
 
-// InitAll calls Init(libPath) on every registered plugin. Errors from
-// Detection or Quality plugins are returned immediately. Errors from
-// Recognition plugins are logged and skipped.
+// InitAll calls Init(libPath) on every registered plugin, also after one failed.
+// It returns the errors of Detection and Quality plugins. Those of Recognition
+// plugins are only logged, because photos can be scored without them.
 func (r *Registry) InitAll(libPath string) error {
 	r.mu.RLock()
 	plugins := make([]ScoringPlugin, 0, len(r.plugins))
@@ -140,22 +141,24 @@ func (r *Registry) InitAll(libPath string) error {
 	}
 	r.mu.RUnlock()
 
+	var errs []error
 	for _, p := range plugins {
 		if err := p.Init(libPath); err != nil {
 			cat := p.Category()
 			if cat == CategoryRecognition {
-				logger.Log.Info("scoring: registry: recognition plugin init failed, skipping",
+				logger.Log.Warn("scoring: registry: recognition plugin init failed, skipping",
 					"name", p.Name(),
 					"error", err.Error(),
 				)
 				continue
 			}
-			return fmt.Errorf("scoring: registry: plugin %q (category=%s) init failed: %w",
-				p.Name(), cat.String(), err)
+			errs = append(errs, fmt.Errorf("scoring: registry: plugin %q (category=%s) init failed: %w",
+				p.Name(), cat.String(), err))
+			continue
 		}
 		logger.Log.Debug("scoring: registry: plugin initialised", "name", p.Name())
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // CloseAll calls Close on every registered plugin and logs any errors.
