@@ -81,6 +81,20 @@ func (a *App) prepareImportsDir(serial string) (string, error) {
 	if err := checkImportTarget(serial, dir); err != nil {
 		return "", err
 	}
+	return readyImportsDir(dir, isDefault)
+}
+
+// usableImportsDir returns the imports folder, ready to take files.
+func (a *App) usableImportsDir() (string, error) {
+	dir, isDefault, err := a.importsDir()
+	if err != nil {
+		return "", err
+	}
+	return readyImportsDir(dir, isDefault)
+}
+
+// readyImportsDir creates the default folder. A chosen one has to exist.
+func readyImportsDir(dir string, isDefault bool) (string, error) {
 	if isDefault {
 		if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: the user's own Pictures folder
 			return "", imports.WriteError(dir, err)
@@ -264,7 +278,8 @@ func (a *App) GetImportsStatus() (_ ImportsStatus, err error) {
 		return status, nil
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		// An unfinished copy of a move is not a device.
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), imports.HiddenPrefix) {
 			continue
 		}
 		deviceDir := filepath.Join(dir, entry.Name())

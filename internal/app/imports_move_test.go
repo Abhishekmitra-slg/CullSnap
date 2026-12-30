@@ -1,0 +1,258 @@
+package app
+
+import (
+	"context"
+	"cullsnap/internal/dedupe"
+	"cullsnap/internal/paths"
+	"cullsnap/internal/storage"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func newMoveApp(t *testing.T) *App {
+	t.Helper()
+	a, _ := newImportsApp(t)
+	a.ctx = context.Background()
+	return a
+}
+
+func writePhoto(t *testing.T, path, content string) {
+	t.Helper()
+	makeDir(t, filepath.Dir(path))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+}
+
+// crashJournal stops the program inside Find Duplicates, when a name has been
+// reserved and before the file moves. With record it first saves the move.
+type crashJournal struct{ record func(original, moved string) }
+
+func (j crashJournal) RecordMove(original, moved string, _ int64) (int64, error) {
+	if j.record != nil {
+		j.record(original, moved)
+	}
+	panic("crash")
+}
+
+func (crashJournal) ForgetMove(int64) error { return nil }
+
+func TestStartupMovesEverythingSaved(t *testing.T) {
+	a := newMoveApp(t)
+	old := filepath.Join(a.config().CacheDir, "imports")
+	source := filepath.Join(old, "phone")
+	photo := filepath.Join(source, "a.jpg")
+	writePhoto(t, photo, "photo a")
+
+	store := a.store
+	require.NoError(t, store.SaveSelection(photo, source, true))
+	require.NoError(t, store.AddRecent(source))
+	require.NoError(t, store.AddRecent(old))
+	require.NoError(t, store.MarkExported(photo))
+	require.NoError(t, store.SaveRating(photo, 4))
+	require.NoError(t, store.SaveAIScore(&storage.AIScore{PhotoPath: photo, OverallScore: 0.5, Provider: "p"}))
+	person, err := store.SaveFaceCluster(&storage.FaceCluster{FolderPath: source, Label: "Ann", RepresentativePath: photo, PhotoCount: 1})
+	require.NoError(t, err)
+	_, err = store.SaveFaceDetection(&storage.FaceDetection{PhotoPath: photo, ClusterID: &person})
+	require.NoError(t, err)
+	require.NoError(t, store.SaveVLMScore(storage.VLMScoreRow{PhotoPath: photo, FolderPath: source, Aesthetic: 1}))
+	require.NoError(t, store.SaveVLMRanking(storage.VLMRankingGroupRow{
+		FolderPath: source, GroupLabel: "g", PhotoCount: 1,
+		Rankings: []storage.VLMRankingRow{{PhotoPath: photo, Rank: 1}},
+	}))
+	require.NoError(t, store.RecordTokenUsage(storage.TokenUsageRow{Provider: "p", FolderPath: source, PhotoCount: 1}))
+
+	a.moveImportsAtStartup(t.Context())
+
+	target := filepath.Join(a.Paths.DefaultImports(), "phone")
+	moved := filepath.Join(target, "a.jpg")
+	assert.FileExists(t, moved)
+
+	selections, err := store.GetSelections(target)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{moved: true}, selections)
+	recents, err := store.GetRecents()
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{target, a.Paths.DefaultImports()}, recents)
+	exported, err := store.GetExportedInDirectory(target)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{moved: true}, exported)
+	ratings, err := store.GetRatingsInDirectory(target)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{moved: 4}, ratings)
+	score, err := store.GetAIScore(moved)
+	require.NoError(t, err)
+	assert.NotNil(t, score)
+	people, err := store.GetFaceClusters(target)
+	require.NoError(t, err)
+	require.Len(t, people, 1)
+	assert.Equal(t, moved, people[0].RepresentativePath)
+	faces, err := store.GetFaceDetections(moved)
+	require.NoError(t, err)
+	assert.Len(t, faces, 1)
+	vlmScores, err := store.GetVLMScoresForFolder(target)
+	require.NoError(t, err)
+	require.Len(t, vlmScores, 1)
+	assert.Equal(t, moved, vlmScores[0].PhotoPath)
+	rankings, err := store.GetVLMRankingsForFolder(target)
+	require.NoError(t, err)
+	require.Len(t, rankings, 1)
+	require.Len(t, rankings[0].Rankings, 1)
+	assert.Equal(t, moved, rankings[0].Rankings[0].PhotoPath)
+
+	status, err := a.GetImportsMove()
+	require.NoError(t, err)
+	assert.Equal(t, []ImportsFolderMove{{From: source, To: target}}, status.Moved)
+	assert.Zero(t, status.PendingPhotos)
+	assert.Empty(t, status.Problems)
+	assert.Equal(t, a.Paths.DefaultImports(), status.TargetDir)
+
+	// The notice stays after a restart until it is dismissed.
+	restarted := NewApp(store)
+	restarted.Paths, restarted.ctx = a.Paths, a.ctx
+	restarted.settings.current.Store(a.config())
+	restarted.moveImportsAtStartup(t.Context())
+	status, err = restarted.GetImportsMove()
+	require.NoError(t, err)
+	assert.Len(t, status.Moved, 1)
+	require.NoError(t, restarted.DismissImportsMoveNotice())
+	status, err = restarted.GetImportsMove()
+	require.NoError(t, err)
+	assert.Empty(t, status.Moved)
+}
+
+func TestMoveKeepsDuplicateMoves(t *testing.T) {
+	tests := []struct {
+		name string
+		// run leaves the folder as Find Duplicates would.
+		run func(t *testing.T, a *App, dir, photo string)
+	}{
+		{name: "finished move", run: func(t *testing.T, a *App, dir, photo string) {
+			_, err := dedupe.MoveDuplicate([]string{photo}, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
+			require.NoError(t, err)
+		}},
+		{name: "interrupted move", run: func(t *testing.T, a *App, dir, photo string) {
+			journal := &duplicateJournal{store: a.store, batchID: 1, dir: dir}
+			assert.Panics(t, func() {
+				_, _ = dedupe.MoveDuplicate([]string{photo}, crashJournal{func(original, moved string) {
+					_, err := journal.RecordMove(original, moved, 7)
+					require.NoError(t, err)
+				}})
+			})
+		}},
+		{name: "undo interrupted before it saved its name", run: func(t *testing.T, a *App, dir, photo string) {
+			moves, err := dedupe.MoveDuplicate([]string{photo}, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
+			require.NoError(t, err)
+			assert.Panics(t, func() { _, _ = dedupe.RestoreDuplicate(moves, crashJournal{}) })
+		}},
+		{name: "undo interrupted after it saved its name", run: func(t *testing.T, a *App, dir, photo string) {
+			moves, err := dedupe.MoveDuplicate([]string{photo}, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
+			require.NoError(t, err)
+			saved, err := a.store.GetLastDuplicateMoves(dir)
+			require.NoError(t, err)
+			assert.Panics(t, func() {
+				_, _ = dedupe.RestoreDuplicate(moves, crashJournal{func(_, restored string) {
+					require.NoError(t, a.store.SetDuplicateRestorePath(saved[0].ID, restored))
+				}})
+			})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := newMoveApp(t)
+			dir := filepath.Join(a.config().CacheDir, "imports", "phone")
+			photo := filepath.Join(dir, "a.jpg")
+			writePhoto(t, photo, "photo a")
+			require.NoError(t, a.store.SaveRating(photo, 5))
+			tt.run(t, a, dir, photo)
+
+			a.moveImportsAtStartup(t.Context())
+
+			target := filepath.Join(a.Paths.DefaultImports(), "phone")
+			_, err := a.undoDuplicateMove(context.Background(), target, noProgress)
+			require.NoError(t, err)
+			content, err := os.ReadFile(filepath.Join(target, "a.jpg"))
+			require.NoError(t, err)
+			assert.Equal(t, "photo a", string(content))
+			entries, err := os.ReadDir(target)
+			require.NoError(t, err)
+			require.Len(t, entries, 1, "no placeholder or numbered copy is left")
+			ratings, err := a.store.GetRatingsInDirectory(target)
+			require.NoError(t, err)
+			assert.Equal(t, map[string]int{filepath.Join(target, "a.jpg"): 5}, ratings)
+		})
+	}
+}
+
+func TestStartupLeavesRealFoldersAlone(t *testing.T) {
+	a := newMoveApp(t)
+	// Nothing to do: the imports folder is not created.
+	a.moveImportsAtStartup(t.Context())
+	a.clearImportSources(t.Context())
+	wantMissing(t, a.Paths.Pictures)
+
+	// An App that main did not set up moves nothing.
+	a.Paths = paths.Layout{}
+	mover, err := a.importsMover()
+	assert.NoError(t, err)
+	assert.Nil(t, mover)
+}
+
+func TestImportsMoveWhileBusy(t *testing.T) {
+	a := newMoveApp(t)
+	writePhoto(t, filepath.Join(a.config().CacheDir, "imports", "phone", "a.jpg"), "photo a")
+
+	a.importsMu.Lock()
+	a.moveImportsAtStartup(t.Context())
+	assert.ErrorIs(t, a.MoveImports(), errImportsBusy)
+	a.importsMu.Unlock()
+	status, err := a.GetImportsMove()
+	require.NoError(t, err)
+	assert.Equal(t, 1, status.PendingPhotos)
+	assert.Equal(t, int64(7), status.PendingBytes)
+	assert.NoError(t, a.CancelImportsMove())
+}
+
+// TestMoveImportsAcrossDisks needs a second file system, so that renaming fails
+// for real.
+func TestMoveImportsAcrossDisks(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("needs a second file system")
+	}
+	other, err := os.MkdirTemp(filepath.Join(string(filepath.Separator), "dev", "shm"), "cullsnap-test-")
+	if err != nil {
+		t.Skip("needs a second file system:", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(other) })
+	a := newMoveApp(t)
+	changeConfig(a, func(cfg *AppConfig) { cfg.CacheDir = other })
+	source := filepath.Join(other, "imports", "phone")
+	writePhoto(t, filepath.Join(source, "a.jpg"), "photo a")
+
+	a.moveImportsAtStartup(t.Context())
+	status, err := a.GetImportsMove()
+	require.NoError(t, err)
+	if status.PendingPhotos == 0 {
+		t.Skip("the temporary folder is on the same file system")
+	}
+	assert.Empty(t, status.Moved)
+	assert.FileExists(t, filepath.Join(source, "a.jpg"))
+
+	var events []string
+	a.emitEvent = func(name string, _ ...any) { events = append(events, name) }
+	require.NoError(t, a.MoveImports())
+	assert.Contains(t, events, "imports-move-progress")
+	assert.Equal(t, "imports-moved", events[len(events)-1])
+	target := filepath.Join(a.Paths.DefaultImports(), "phone")
+	assert.FileExists(t, filepath.Join(target, "a.jpg"))
+	wantMissing(t, source)
+	status, err = a.GetImportsMove()
+	require.NoError(t, err)
+	assert.Equal(t, []ImportsFolderMove{{From: source, To: target}}, status.Moved)
+	assert.Zero(t, status.PendingPhotos)
+	assert.Empty(t, status.Problems)
+	assert.False(t, status.Running)
+}

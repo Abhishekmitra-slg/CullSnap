@@ -77,6 +77,7 @@ type App struct {
 	thumbCache              *cullImage.ThumbCache
 	settings                settings
 	importsMu               sync.Mutex // held during an import or a change of imports folder
+	importsMove             importsMoveState
 	preloadMu               sync.Mutex
 	preloadCancel           context.CancelFunc // stops the thumbnails of the previous folder
 	enrichMu                sync.Mutex
@@ -179,6 +180,10 @@ func (a *App) startup() {
 		a.thumbCache = tc
 	}
 
+	// Move the photos of earlier versions out of the cache. It needs the config,
+	// and has to be done before the window shows folders.
+	a.moveImportsAtStartup(a.ctx)
+
 	// Start background goroutine to push system metrics every second
 	a.runInBackground("system metrics", a.emitSystemMetrics, nil)
 
@@ -274,6 +279,9 @@ func (a *App) startup() {
 	}
 
 	logger.Log.Info("app: AI scoring state loaded", "enabled", cfg.AIScoringEnabled, "registryAvailable", a.registry.Available())
+
+	// Comparing the copied files takes too long to wait for.
+	a.runInBackground("import clean-up", a.clearImportSources, nil)
 }
 
 // Shutdown stops all background work and waits for it, so that nothing uses the
