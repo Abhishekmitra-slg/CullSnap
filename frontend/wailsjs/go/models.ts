@@ -425,7 +425,7 @@ export namespace app {
 	        this.running = source["running"];
 	    }
 	
-	convertValues(a: any, classs: any, asMap: boolean = false): any {
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
 		    }
