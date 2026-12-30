@@ -338,7 +338,7 @@ export default function AIPanel({
     void Sparkles; void Users; void Eye; void EyeOff;
 
     return (
-        <div className={`ai-panel ${visible ? '' : 'collapsed'}`}>
+        <div className={`ai-panel ${visible ? '' : 'collapsed'}`} data-theme="dark">
             {/* Header */}
             <div className="ai-panel-header">
                 <h3>AI Analysis</h3>

@@ -231,10 +231,13 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 	a.analysisMu.Unlock()
 
 	logger.Log.Info("app: starting AI analysis", "folder", folderPath)
+	job := a.jobs.Start(jobAnalysis, folderPath, unitPhotos, cancel)
+	ctx = context.WithValue(ctx, analysisJobKey{}, job)
 
 	started := a.runInBackground("AI analysis", func(context.Context) {
 		defer a.analysesRunning.Add(-1)
 		defer cancel()
+		defer job.Finish(ctx, nil)
 		a.runAIAnalysisPipeline(ctx, folderPath)
 	}, func(error) {
 		// The progress window only closes on an event.
@@ -244,6 +247,7 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 		})
 	})
 	if !started {
+		job.End(context.Canceled)
 		a.analysesRunning.Add(-1)
 		cancel()
 		return errShuttingDown
@@ -345,6 +349,8 @@ func (a *App) DownloadAIModels() (err error) {
 	if a.registry == nil {
 		return fmt.Errorf("plugin registry not initialized")
 	}
+	job := a.jobs.Start(jobAIModels, "", unitBytes, nil)
+	defer job.Finish(ctx, &err)
 
 	layout, err := a.layout()
 	if err != nil {
@@ -368,7 +374,9 @@ func (a *App) DownloadAIModels() (err error) {
 	}
 	allModels := a.registry.DownloadableModels()
 	mm.RegisterAll(allModels)
-	if dlErr := mm.DownloadAll(ctx, nil); dlErr != nil {
+	if dlErr := mm.DownloadAll(ctx, func(name string, downloaded, total int64) {
+		job.Progress(downloaded, total, name)
+	}); dlErr != nil {
 		return fmt.Errorf("download models: %w", dlErr)
 	}
 
@@ -478,54 +486,42 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	start := time.Now()
 
 	// Step 1: Scan directory for photos.
-	a.emit("ai:step-started", AIStepEvent{Step: "scanning", Total: 0})
+	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scanning", Total: 0})
 	photos, err := scanner.ScanDirectory(folderPath)
 	if err != nil {
 		logger.Log.Error("app: AI analysis scan failed", "error", err)
-		a.emit("ai:error", map[string]interface{}{
-			"step":  "scanning",
-			"error": fmt.Sprintf("Scan failed: %v", err),
-		})
+		a.failAnalysis(ctx, "scanning", fmt.Sprintf("Scan failed: %v", err))
 		return
 	}
 	total := len(photos)
 	if total == 0 {
 		logger.Log.Info("app: no photos found for AI analysis", "folder", folderPath)
-		a.emit("ai:error", map[string]interface{}{
-			"step":  "scanning",
-			"error": "No photos found in this folder",
-		})
+		a.failAnalysis(ctx, "scanning", "No photos found in this folder")
 		return
 	}
-	a.emit("ai:step-completed", AIStepEvent{Step: "scanning", Total: total})
+	a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "scanning", Total: total})
 	logger.Log.Info("app: AI analysis scanning complete", "photos", total)
 
 	// Step 2: Filter already-scored photos.
-	a.emit("ai:step-started", AIStepEvent{Step: "filtering", Total: total})
+	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "filtering", Total: total})
 	var toScore []model.Photo
 	for i := range photos {
 		if ctx.Err() != nil {
 			// The progress window only closes out on an event, so never return silently.
 			logger.Log.Info("app: AI analysis cancelled during filtering")
-			a.emit("ai:error", map[string]interface{}{
-				"step":  "filtering",
-				"error": "Analysis cancelled",
-			})
+			a.failAnalysis(ctx, "filtering", "Analysis cancelled")
 			return
 		}
 		if a.needsAnalysis(photos[i].Path) {
 			toScore = append(toScore, photos[i])
 		}
 	}
-	a.emit("ai:step-completed", AIStepEvent{Step: "filtering", Total: len(toScore)})
+	a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "filtering", Total: len(toScore)})
 	logger.Log.Info("app: AI analysis filtering complete", "toScore", len(toScore), "skipped", total-len(toScore))
 
 	if ctx.Err() != nil {
 		// Grouping replaces the stored groups, so it must not start while the app closes.
-		a.emit("ai:error", map[string]interface{}{
-			"step":  "filtering",
-			"error": "Analysis cancelled",
-		})
+		a.failAnalysis(ctx, "filtering", "Analysis cancelled")
 		return
 	}
 
@@ -538,26 +534,20 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	}
 
 	// Step 4: Cluster faces.
-	a.emit("ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
+	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
 	clusterCount := a.runFaceClustering(folderPath)
 	a.removeOutdatedRankings(folderPath)
 	if a.recognitionDamaged() {
 		logger.Log.Warn("app: people were not recognised, because the model could not be loaded")
-		a.emit("ai:step-failed", map[string]interface{}{
-			"step":  "clustering",
-			"error": "New faces could not be grouped by person, because the AI model could not be loaded. Download the models again in Settings under AI Scoring, which replaces damaged files",
-		})
+		a.failAIStep(ctx, "clustering", "New faces could not be grouped by person, because the AI model could not be loaded. Download the models again in Settings under AI Scoring, which replaces damaged files")
 	} else {
-		a.emit("ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
+		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
 	}
 
 	// A model that was set up but no longer works must not look like a run
 	// without descriptions; never having chosen one is fine.
 	if issue := a.vlmSetupIssue(); issue != "" {
-		a.emit("ai:step-failed", map[string]interface{}{
-			"step":  "describe",
-			"error": issue,
-		})
+		a.failAIStep(ctx, "describe", issue)
 	}
 
 	worked := toScore
@@ -596,6 +586,9 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 
 	elapsed := time.Since(start).Milliseconds()
 	cancelled := ctx.Err() != nil
+	if !cancelled {
+		analysisJob(ctx).Progress(int64(total), int64(total), "")
+	}
 	a.emit("ai:complete", AICompleteEvent{
 		Scored:        scored,
 		Faces:         faces,
@@ -626,7 +619,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 // had a score. ok is false if the run ended here, which the frontend knows by then.
 func (a *App) scorePhotos(ctx context.Context, toScore []model.Photo, skipped int) (photoCount, faceCount int, ok bool) {
 	// Step 3: Score photos with worker pool.
-	a.emit("ai:step-started", AIStepEvent{Step: "scoring", Total: len(toScore)})
+	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scoring", Total: len(toScore)})
 
 	numWorkers := workerCount()
 	var scored int64
@@ -661,7 +654,7 @@ func (a *App) scorePhotos(ctx context.Context, toScore []model.Photo, skipped in
 				}
 				// Count every attempt, not only successes: photos that cannot be
 				// decoded would otherwise leave the progress bar stuck.
-				a.emit("ai:step-progress", AIStepEvent{
+				a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
 					Step:      "scoring",
 					Current:   int(atomic.AddInt64(&processed, 1)),
 					Total:     len(toScore),
@@ -676,24 +669,21 @@ func (a *App) scorePhotos(ctx context.Context, toScore []model.Photo, skipped in
 
 	if ctx.Err() != nil {
 		logger.Log.Info("app: AI analysis cancelled during scoring")
-		a.emit("ai:error", map[string]interface{}{
-			"step":  "scoring",
-			"error": "Analysis cancelled",
-		})
+		a.failAnalysis(ctx, "scoring", "Analysis cancelled")
 		return 0, 0, false
 	}
 
 	message, stop := scoringFailure(int(failed), int(scored), skipped)
 	if stop {
 		logger.Log.Error("app: no photo could be analysed", "photos", len(toScore))
-		a.emit("ai:error", map[string]interface{}{"step": "scoring", "error": message})
+		a.failAnalysis(ctx, "scoring", message)
 		return 0, 0, false
 	}
 	if message != "" {
 		logger.Log.Warn("app: some photos could not be analysed", "failed", failed, "total", len(toScore))
-		a.emit("ai:step-failed", map[string]interface{}{"step": "scoring", "error": message})
+		a.failAIStep(ctx, "scoring", message)
 	} else {
-		a.emit("ai:step-completed", AIStepEvent{Step: "scoring", Total: int(scored)})
+		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "scoring", Total: int(scored)})
 	}
 	logger.Log.Info("app: AI scoring phase complete", "scored", scored, "faces", totalFaces, "total", len(toScore))
 	return int(scored), int(totalFaces), true
@@ -991,7 +981,7 @@ func (a *App) forwardVLMEvents(events <-chan vlm.ManagerEvent) {
 
 // emitVLMStepFailed tells the progress window that a step stopped early because
 // there is no engine. err says why.
-func (a *App) emitVLMStepFailed(step string, err error) {
+func (a *App) emitVLMStepFailed(ctx context.Context, step string, err error) {
 	message := a.vlmSetupIssue()
 	switch {
 	case errors.Is(err, vlm.ErrEngineStopped):
@@ -999,7 +989,7 @@ func (a *App) emitVLMStepFailed(step string, err error) {
 	case message == "":
 		message = "The photo description engine could not start, so descriptions and rankings may be missing."
 	}
-	a.emit("ai:step-failed", map[string]interface{}{"step": step, "error": message})
+	a.failAIStep(ctx, step, message)
 }
 
 // inferForAnalysis runs one request of an analysis. used says whether the analysis
@@ -1048,7 +1038,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 		logger.Log.Info("app: VLM adaptive threshold applied", "original", len(photos), "selected", len(vlmPhotos))
 	}
 
-	a.emit("ai:step-started", AIStepEvent{Step: "describe", Total: len(vlmPhotos)})
+	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "describe", Total: len(vlmPhotos)})
 	logger.Log.Info("app: VLM Stage 4 starting", "photos", len(vlmPhotos))
 
 	modelInfo := a.vlmManager.ProviderModelInfo()
@@ -1089,7 +1079,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			cached.PromptVersion == vlm.PromptVersion &&
 			cached.CustomInstructionsHash == customHash {
 			cacheHits++
-			a.emit("ai:step-progress", AIStepEvent{
+			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
 				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
 			})
 			continue
@@ -1108,7 +1098,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 		if err != nil {
 			logger.Log.Warn("app: no image to describe", "path", photo.Path, "error", err)
 			failedPhotos = append(failedPhotos, photo.Path)
-			a.emit("ai:step-progress", AIStepEvent{
+			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
 				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
 			})
 			continue
@@ -1139,7 +1129,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			}
 			failedPhotos = append(failedPhotos, photo.Path)
 			logger.Log.Warn("app: VLM score failed for photo", "path", photo.Path, "error", err)
-			a.emit("ai:step-progress", AIStepEvent{
+			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
 				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
 			})
 			continue
@@ -1166,7 +1156,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			CustomInstructionsHash: customHash,
 		}); err != nil {
 			logger.Log.Warn("app: failed to save photo description", "path", photo.Path, "error", err)
-			a.emit("ai:step-progress", AIStepEvent{
+			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
 				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
 			})
 			continue
@@ -1182,15 +1172,15 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			SceneType:   score.SceneType,
 			Explanation: score.Explanation,
 		})
-		a.emit("ai:step-progress", AIStepEvent{
+		a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
 			Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
 		})
 	}
 
 	if engineOK {
-		a.emit("ai:step-completed", AIStepEvent{Step: "describe", Total: len(vlmPhotos)})
+		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "describe", Total: len(vlmPhotos)})
 	} else {
-		a.emitVLMStepFailed("describe", engineErr)
+		a.emitVLMStepFailed(ctx, "describe", engineErr)
 	}
 	stage4Elapsed := time.Since(stage4Start)
 	logger.Log.Info("app: VLM Stage 4 complete",
@@ -1228,7 +1218,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *b
 		return
 	}
 
-	a.emit("ai:step-started", AIStepEvent{Step: "rank", Total: len(clusters)})
+	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "rank", Total: len(clusters)})
 	logger.Log.Info("app: VLM Stage 5 starting", "groups", len(clusters))
 
 	// Snapshot custom instructions + hash once per run; same reasoning as Stage 4.
@@ -1272,7 +1262,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *b
 			cached.CustomInstructionsHash == customHash &&
 			(usable || cached.ModelName == a.vlmManager.ProviderModelInfo().Name) {
 			stage5CacheHits++
-			a.emit("ai:step-progress", AIStepEvent{
+			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
 				Step: "rank", Current: i + 1, Total: len(clusters),
 			})
 			continue
@@ -1342,7 +1332,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *b
 			// Made with other instructions, but better than none. The next analysis
 			// tries again.
 			logger.Log.Info("app: keeping the earlier ranking", "cluster", cluster.Label)
-			a.emit("ai:step-progress", AIStepEvent{
+			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
 				Step: "rank", Current: i + 1, Total: len(clusters),
 			})
 			continue
@@ -1375,15 +1365,15 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *b
 			Rankings:               rankings,
 		})
 
-		a.emit("ai:step-progress", AIStepEvent{
+		a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
 			Step: "rank", Current: i + 1, Total: len(clusters),
 		})
 	}
 
 	if engineOK {
-		a.emit("ai:step-completed", AIStepEvent{Step: "rank", Total: len(clusters)})
+		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "rank", Total: len(clusters)})
 	} else {
-		a.emitVLMStepFailed("rank", engineErr)
+		a.emitVLMStepFailed(ctx, "rank", engineErr)
 	}
 	logger.Log.Info("app: VLM Stage 5 complete",
 		"groups", stage5Groups,

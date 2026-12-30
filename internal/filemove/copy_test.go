@@ -1,4 +1,4 @@
-package dedupe
+package filemove
 
 import (
 	"bytes"

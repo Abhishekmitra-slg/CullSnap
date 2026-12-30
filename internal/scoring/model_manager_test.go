@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -294,5 +295,41 @@ func TestModelManager_DownloadAll_ReplacesDamagedFile(t *testing.T) {
 	}
 	if requests != 1 {
 		t.Errorf("%d downloads, want 1", requests)
+	}
+}
+
+// The progress of a download counts only what has to be fetched, and ends at its total.
+func TestModelManager_DownloadAll_Progress(t *testing.T) {
+	content := strings.Repeat("m", 1<<20)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, content)
+	}))
+	defer srv.Close()
+	mm, err := NewModelManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"present", "first", "second"} {
+		mm.Register(ModelSpec{
+			Name: name, URL: srv.URL, Filename: name + ".onnx", Size: int64(len(content)),
+			SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(content))),
+		})
+	}
+	if err := os.WriteFile(mm.ModelPath("present"), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var seen []int64
+	err = mm.DownloadAll(t.Context(), func(name string, downloaded, total int64) {
+		if name == "present" || total != 2*int64(len(content)) {
+			t.Fatalf("progress for %s of %d", name, total)
+		}
+		seen = append(seen, downloaded)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) < 5 || !slices.IsSorted(seen) || seen[0] != 0 || seen[len(seen)-1] != 2*int64(len(content)) {
+		t.Errorf("progress = %v, want several steps from 0 to %d", seen, 2*len(content))
 	}
 }

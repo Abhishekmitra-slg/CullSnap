@@ -215,8 +215,8 @@
     top: -4px;
     right: -4px;
     font-size: 0.55rem;
-    background: var(--accent, #6c63ff);
-    color: white;
+    background: var(--color-primary);
+    color: var(--color-on-primary);
     border-radius: 8px;
     padding: 0 4px;
     min-width: 14px;
@@ -242,8 +242,8 @@
 }
 
 .face-chip-menu:hover {
-    background: var(--accent, #6c63ff);
-    color: white;
+    background: var(--color-primary);
+    color: var(--color-on-primary);
 }
 
 .face-chip-menu:focus-visible {

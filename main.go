@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"mime"
 	"os"
-	"path/filepath"
 	"strconv"
 
 	"github.com/wailsapp/wails/v2"
@@ -88,7 +87,7 @@ func main() {
 	}
 
 	// Init RAW preview cache
-	if err := raw.InitPreviewCache(filepath.Join(layout.Runtime, "previews")); err != nil {
+	if err := raw.InitPreviewCache(layout.Previews()); err != nil {
 		logger.Log.Warn("Failed to initialize preview cache", "error", err)
 	}
 
@@ -177,7 +176,7 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		BackgroundColour: &options.RGBA{R: 24, G: 24, B: 27, A: 1}, // Matches zinc-900 (modern dark theme)
+		BackgroundColour: &options.RGBA{R: 22, G: 22, B: 22, A: 1}, // --color-base of the dark theme
 		OnStartup: func(ctx context.Context) {
 			appCtx = ctx
 			application.Startup(ctx)
