@@ -50,6 +50,10 @@ func (a *App) GetPersonPicture(clusterID int) (picture string, err error) {
 		if score == nil || fileChanged(score, info) {
 			continue // Someone else could be at this place by now.
 		}
+		if analyzedSideways(face.PhotoPath, score.Provider) {
+			logger.Log.Debug("app: no picture from a sideways analysis", "path", face.PhotoPath)
+			continue // The face is elsewhere in the upright photo.
+		}
 		if tries++; tries > maxPictureTries {
 			break
 		}

@@ -13,6 +13,10 @@ interface Props {
     };
 }
 
+/** Ends when all earlier pictures are done. Each can take a whole photo to make, so
+ *  they are requested one by one, and those of a folder that was left are not. */
+let queue = Promise.resolve();
+
 /** The face of a person, cut out of one of their photos. */
 export function PersonPicture({ person }: Props) {
     const { id, count, thumbnail } = person;
@@ -21,12 +25,16 @@ export function PersonPicture({ person }: Props) {
     // A merge changes the count, and can bring a better picture.
     useEffect(() => {
         let stale = false;
-        GetPersonPicture(id)
-            .then(path => { if (!stale) setPicture(path ? mediaURL(path) : thumbnail); })
-            .catch(err => {
+        queue = queue.then(async () => {
+            if (stale) return;
+            try {
+                const path = await GetPersonPicture(id);
+                if (!stale) setPicture(path ? mediaURL(path) : thumbnail);
+            } catch (err) {
                 reportError('picture of a person', err);
                 if (!stale) setPicture(thumbnail);
-            });
+            }
+        });
         return () => { stale = true; };
     }, [id, count, thumbnail]);
 

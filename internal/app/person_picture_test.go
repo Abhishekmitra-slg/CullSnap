@@ -1,8 +1,10 @@
 package app
 
 import (
+	"bytes"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/storage"
+	"encoding/binary"
 	"image/color"
 	"os"
 	"path/filepath"
@@ -101,5 +103,71 @@ func TestGetPersonPicture(t *testing.T) {
 	}
 	if p := picture(noah); p != "" {
 		t.Errorf("picture from a deleted photo = %q", p)
+	}
+}
+
+// TestGetPersonPictureSkipsSidewaysAnalysis verifies that a box found in a sideways
+// photo is not cut from the upright one.
+func TestGetPersonPictureSkipsSidewaysAnalysis(t *testing.T) {
+	a := newVLMTestApp(t)
+	cache, err := cullImage.NewThumbCache(t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.thumbCache = cache
+
+	// A TIFF-based RAW that was held upright, with a preview.
+	var preview bytes.Buffer
+	if err := imaging.Encode(&preview, imaging.New(600, 400, color.NRGBA{G: 200, A: 255}), imaging.JPEG); err != nil {
+		t.Fatal(err)
+	}
+	const previewStart = 8 + 2 + 3*12 + 4
+	bo := binary.LittleEndian
+	data := bo.AppendUint32([]byte("II*\x00"), 8)
+	data = bo.AppendUint16(data, 3)
+	for _, tag := range []struct {
+		id, kind uint16
+		value    int
+	}{{0x0112, 3, 6}, {0x0201, 4, previewStart}, {0x0202, 4, preview.Len()}} {
+		data = bo.AppendUint16(data, tag.id)
+		data = bo.AppendUint16(data, tag.kind)
+		data = bo.AppendUint32(data, 1)
+		data = bo.AppendUint32(data, uint32(tag.value))
+	}
+	data = append(bo.AppendUint32(data, 0), preview.Bytes()...)
+	photo := filepath.Join(t.TempDir(), "portrait.nef")
+	if err := os.WriteFile(photo, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(photo)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	person, err := a.store.SaveFaceCluster(&storage.FaceCluster{FolderPath: filepath.Dir(photo), Label: "Mia"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.store.SaveFaceDetection(&storage.FaceDetection{
+		PhotoPath: photo, ClusterID: &person, BboxX: 50, BboxY: 20, BboxW: 60, BboxH: 60,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		provider string
+		want     bool
+	}{{"models", false}, {"models" + uprightMark, true}} {
+		if err := a.store.SaveAIScore(&storage.AIScore{
+			PhotoPath: photo, Provider: tt.provider, FileSize: info.Size(), FileModified: info.ModTime().UnixNano(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		picture, err := a.GetPersonPicture(int(person))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := picture != ""; got != tt.want {
+			t.Errorf("%q: has a picture = %v, want %v", tt.provider, got, tt.want)
+		}
 	}
 }

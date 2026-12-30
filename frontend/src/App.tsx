@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useEffectEvent, useRef, useCallback, useMemo } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Grid } from './components/Grid';
 import { Viewer } from './components/Viewer';
@@ -77,6 +77,7 @@ function App() {
     const [notComparedNote, setNotComparedNote] = useState('');
     const [dedupeNotice, setDedupeNotice] = useState<string | null>(null);
     const [scanNotice, setScanNotice] = useState<string | null>(null);
+    const [videoToolsMissing, setVideoToolsMissing] = useState(false);
     const [thumbProgress, setThumbProgress] = useState<{current: number, total: number, heicCount?: number, heicDecoder?: string} | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
@@ -94,6 +95,7 @@ function App() {
     const scanUnsubRef = useRef<(() => void)[]>([]);
     // Counts folder loads. A load that is no longer the newest must not touch the state.
     const loadSeqRef = useRef(0);
+    const thumbSeqRef = useRef(0);
 
     const flushScanPhotos = useCallback(() => {
         setPhotos([...scanPhotosRef.current]);
@@ -529,6 +531,69 @@ function App() {
         setTheme(newTheme);
     };
 
+    const listenForVideoLengths = () => {
+        EventsOn('video-duration-ready', (data: any) => {
+            const { path, duration } = data;
+            const setLength = (list: appModel.Photo[]) => list.map(p =>
+                p.Path === path ? appModel.Photo.createFrom({ ...p, Duration: duration }) : p
+            );
+            scanPhotosRef.current = setLength(scanPhotosRef.current);
+            setPhotos(setLength);
+        });
+        EventsOn('video-duration-complete', () => {
+            EventsOff('video-duration-ready');
+            EventsOff('video-duration-complete');
+        });
+    };
+
+    // Creates the thumbnails of the open folder and shows them. A newer call replaces an
+    // older one, in the backend too, so it has to include what the older one had left.
+    const loadThumbnails = async (missing: appModel.Photo[]) => {
+        const folder = loadSeqRef.current;
+        const seq = ++thumbSeqRef.current;
+        const isNewest = () => folder === loadSeqRef.current && seq === thumbSeqRef.current;
+
+        EventsOff('thumb-progress');
+        EventsOn('thumb-progress', (data: any) => {
+            if (isNewest()) setThumbProgress(data);
+        });
+        try {
+            const thumbPhotos = await PreloadThumbnailsForPhotos(missing);
+            // Thumbnails of a replaced call are still good, unless another folder is open.
+            if (folder === loadSeqRef.current && thumbPhotos && thumbPhotos.length > 0) {
+                // Take only the thumbnails. The list may have changed meanwhile: video
+                // lengths, trims, the order, or another folder.
+                const thumbs = new Map(thumbPhotos.map(p => [p.Path, p.ThumbnailPath]));
+                const addThumbs = (list: appModel.Photo[]) => list.map(p =>
+                    thumbs.get(p.Path) ? appModel.Photo.createFrom({ ...p, ThumbnailPath: thumbs.get(p.Path) }) : p
+                );
+                scanPhotosRef.current = addThumbs(scanPhotosRef.current);
+                setPhotos(addThumbs);
+            }
+        } catch (e) {
+            console.error('Thumbnail preload failed:', e);
+        } finally {
+            // These belong to the newer call if there is one.
+            if (isNewest()) {
+                EventsOff('thumb-progress');
+                setThumbProgress(null);
+            }
+        }
+    };
+
+    // On the first start, FFmpeg is still being downloaded while a folder can be open
+    // already. Its videos then have neither a thumbnail nor a length.
+    const handleFFmpegReady = useEffectEvent(() => {
+        listenForVideoLengths();
+        const missing = scanPhotosRef.current.filter(p => !p.ThumbnailPath);
+        if (missing.length > 0) loadThumbnails(missing);
+    });
+    useEffect(() => {
+        const offReady = EventsOn('ffmpeg-ready', handleFFmpegReady);
+        const offFailed = EventsOn('ffmpeg-failed', () => setVideoToolsMissing(true));
+        return () => { offReady(); offFailed(); };
+    }, []);
+
     const loadDirectory = async (dir: string) => {
         // Clean up previous scan events
         cleanupScanEvents();
@@ -572,21 +637,7 @@ function App() {
             // Force immediate flush (don't wait for rAF)
             setPhotos([...scanPhotosRef.current]);
 
-            // Video duration enrichment events
-            EventsOn('video-duration-ready', (data: any) => {
-                const { path, duration } = data;
-                scanPhotosRef.current = scanPhotosRef.current.map(p =>
-                    p.Path === path ? appModel.Photo.createFrom({ ...p, Duration: duration }) : p
-                );
-                setPhotos(prev => prev.map(p =>
-                    p.Path === path ? appModel.Photo.createFrom({ ...p, Duration: duration }) : p
-                ));
-            });
-
-            EventsOn('video-duration-complete', () => {
-                EventsOff('video-duration-ready');
-                EventsOff('video-duration-complete');
-            });
+            listenForVideoLengths();
 
             const exportedStatus = await GetExportedStatus(dir);
             if (isStale()) return;
@@ -643,32 +694,7 @@ function App() {
             setLoading(false);
 
             // Phase 2: Preload thumbnails using already-scanned photos (no re-scan!)
-            const thumbHandler = (data: any) => {
-                if (!isStale()) setThumbProgress(data);
-            };
-            EventsOn('thumb-progress', thumbHandler);
-
-            try {
-                const thumbPhotos = await PreloadThumbnailsForPhotos(scanPhotosRef.current);
-                if (!isStale() && thumbPhotos && thumbPhotos.length > 0) {
-                    // Take only the thumbnails. The list may have changed meanwhile: video
-                    // lengths, trims, the order, or another folder.
-                    const thumbs = new Map(thumbPhotos.map(p => [p.Path, p.ThumbnailPath]));
-                    const addThumbs = (list: appModel.Photo[]) => list.map(p =>
-                        thumbs.get(p.Path) ? appModel.Photo.createFrom({ ...p, ThumbnailPath: thumbs.get(p.Path) }) : p
-                    );
-                    scanPhotosRef.current = addThumbs(scanPhotosRef.current);
-                    setPhotos(addThumbs);
-                }
-            } catch (e) {
-                console.error('Thumbnail preload failed:', e);
-            } finally {
-                // These belong to the newer load if there is one.
-                if (!isStale()) {
-                    EventsOff('thumb-progress');
-                    setThumbProgress(null);
-                }
-            }
+            await loadThumbnails(scanPhotosRef.current);
         } catch (e) {
             // The backend rejects a scan that a newer one has replaced.
             if (isStale()) return;
@@ -1029,6 +1055,13 @@ function App() {
                 <div className="dedupe-notice" role="status">
                     <span>{scanNotice}</span>
                     <button className="btn" onClick={() => setScanNotice(null)}>Dismiss</button>
+                </div>
+            )}
+
+            {videoToolsMissing && photos.some(p => p.IsVideo) && (
+                <div className="dedupe-notice" role="status">
+                    <span>CullSnap could not set up its video tools, so videos are shown without a picture or length. It tries again at the next start.</span>
+                    <button className="btn" onClick={() => setVideoToolsMissing(false)}>Dismiss</button>
                 </div>
             )}
 

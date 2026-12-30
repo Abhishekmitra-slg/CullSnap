@@ -27,4 +27,21 @@ describe('PersonPicture', () => {
         const { container } = render(<PersonPicture person={person} />);
         await waitFor(() => expect(source(container)).toBe('/group.jpg'));
     });
+
+    it('does not make pictures for a folder that was left', async () => {
+        let finish!: (path: string) => void;
+        vi.mocked(App.GetPersonPicture).mockReset()
+            .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+            .mockResolvedValue('/cache/new.jpg');
+        const old = render(<>
+            <PersonPicture person={person} />
+            <PersonPicture person={{ ...person, id: 8 }} />
+        </>);
+        await waitFor(() => expect(App.GetPersonPicture).toHaveBeenCalledTimes(1));
+        old.unmount();
+        const { container } = render(<PersonPicture person={{ ...person, id: 9 }} />);
+        finish('/cache/old.jpg');
+        await waitFor(() => expect(source(container)).toBe(mediaURL('/cache/new.jpg')));
+        expect(vi.mocked(App.GetPersonPicture).mock.calls).toEqual([[7], [9]]);
+    });
 });

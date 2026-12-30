@@ -74,16 +74,20 @@ func TestInitTools_OnlyEnablesVerifiedTools(t *testing.T) {
 			keepToolPaths(t)
 			ffmpegPath, ffprobePath = "stale", "stale"
 
-			err := initTools(t.TempDir(), ffmpegTools{
+			err := enableTools(t.Context(), t.TempDir(), ffmpegTools{
 				ffmpeg:  toolServing(t, tt.ffmpeg),
 				ffprobe: toolServing(t, tt.ffprobe),
-			})
+			}, provision.Ensure)
 
-			if tt.wantFFmpeg {
+			assert.Equal(t, tt.wantFFmpeg && tt.wantFFprobe, Ready())
+			if Ready() {
 				require.NoError(t, err)
-				assert.FileExists(t, FFmpegPath())
 			} else {
 				require.ErrorIs(t, err, provision.ErrChecksumMismatch)
+			}
+			if tt.wantFFmpeg {
+				assert.FileExists(t, FFmpegPath())
+			} else {
 				assert.Empty(t, FFmpegPath())
 				assert.Error(t, ExtractThumbnail("in.mp4", "out.jpg"))
 				assert.Error(t, TrimVideo("in.mp4", "out.mp4", 0, 5))
@@ -122,13 +126,51 @@ func TestInit_RealDownload(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home) // Windows
-	require.NoError(t, Init(filepath.Join(home, ".cullsnap")))
+	require.NoError(t, Install(t.Context(), filepath.Join(home, ".cullsnap")))
 	version := GetFFmpegVersion()
 	require.NotEqual(t, "not installed", version, "verified ffmpeg does not run")
 	require.NotEmpty(t, ffprobePath)
 
 	// An altered copy, such as one from a version that did not verify, is replaced.
 	require.NoError(t, os.WriteFile(ffmpegPath, []byte("altered"), 0o755))
-	require.NoError(t, Init(filepath.Join(home, ".cullsnap")))
+	require.ErrorIs(t, Init(filepath.Join(home, ".cullsnap")), provision.ErrChecksumMismatch)
+	require.Empty(t, FFmpegPath())
+	require.NoError(t, Install(t.Context(), filepath.Join(home, ".cullsnap")))
 	assert.Equal(t, version, GetFFmpegVersion())
+}
+
+// Init runs before the window opens, so it must not wait for the network.
+func TestInit_MissingToolsAreNotDownloaded(t *testing.T) {
+	keepToolPaths(t)
+	ffmpegPath, ffprobePath = "stale", "stale"
+	dir := t.TempDir()
+	require.Error(t, Init(dir))
+	assert.False(t, Ready())
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+// The race detector finds unsynchronised access here.
+func TestToolsUsedWhileInstalling(t *testing.T) {
+	keepToolPaths(t)
+	ffmpegPath, ffprobePath = "", ""
+	setInstalling(true)
+	defer setInstalling(false)
+	assert.ErrorContains(t, ExtractThumbnail("in.mp4", "out.jpg"), "still being downloaded")
+
+	tools := ffmpegTools{ffmpeg: toolServing(t, "genuine"), ffprobe: toolServing(t, "genuine")}
+	done := make(chan error)
+	go func() { done <- enableTools(t.Context(), t.TempDir(), tools, provision.Ensure) }()
+	for {
+		select {
+		case err := <-done:
+			require.NoError(t, err)
+			assert.True(t, Ready())
+			return
+		default:
+			_ = FFmpegPath()
+			_ = Ready()
+		}
+	}
 }
