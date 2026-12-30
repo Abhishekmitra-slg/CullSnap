@@ -56,11 +56,10 @@ func (s *SQLiteStore) durable(change func(tx *sql.Tx) error) (err error) {
 		}
 	}()
 
-	// busy_timeout is set per connection, and the pool may have opened this one.
 	pragmas := []struct {
 		name, value string
 		previous    int
-	}{{name: "busy_timeout", value: "5000"}, {name: "synchronous", value: "FULL"}, {name: "fullfsync", value: "1"}}
+	}{{name: "synchronous", value: "FULL"}, {name: "fullfsync", value: "1"}}
 	changed := 0
 	defer func() {
 		for _, p := range pragmas[:changed] {
