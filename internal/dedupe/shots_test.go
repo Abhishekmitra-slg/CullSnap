@@ -3,6 +3,7 @@ package dedupe
 import (
 	"context"
 	"errors"
+	"image/color"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -202,7 +203,7 @@ func TestAttachSidecars(t *testing.T) {
 		name       string
 		photos     []string
 		sidecars   []string
-		otherMedia []string
+		otherFiles []string
 		want       map[string][]string // photo path to its edit files
 	}{
 		{
@@ -218,11 +219,11 @@ func TestAttachSidecars(t *testing.T) {
 			sidecars: []string{"d/a.XMP"}, want: map[string][]string{"d/A.JPG": {"d/a.XMP"}},
 		},
 		{
-			name: "RAW wins over PNG and video", photos: []string{"d/a.cr3", "d/a.png"}, otherMedia: []string{"d/a.mov"},
+			name: "RAW wins over PNG and video", photos: []string{"d/a.cr3", "d/a.png"}, otherFiles: []string{"d/a.mov"},
 			sidecars: []string{"d/a.xmp"}, want: map[string][]string{"d/a.cr3": {"d/a.xmp"}},
 		},
 		{
-			name: "unclear: JPEG and video", photos: []string{"d/a.jpg"}, otherMedia: []string{"d/a.mov"},
+			name: "unclear: JPEG and video", photos: []string{"d/a.jpg"}, otherFiles: []string{"d/a.mov"},
 			sidecars: []string{"d/a.xmp"}, want: map[string][]string{},
 		},
 		{
@@ -230,12 +231,25 @@ func TestAttachSidecars(t *testing.T) {
 			sidecars: []string{"d/a.xmp"}, want: map[string][]string{},
 		},
 		{
-			name: "belongs to a video", otherMedia: []string{"d/a.mov"},
+			name: "belongs to a video", otherFiles: []string{"d/a.mov"},
 			sidecars: []string{"d/a.xmp"}, want: map[string][]string{},
 		},
 		{
 			name: "photo of the edit file is gone", photos: []string{"d/a.jpg"},
 			sidecars: []string{"d/a.cr3.xmp"}, want: map[string][]string{},
+		},
+		{
+			name: "names differ only in case", photos: []string{"d/A.jpg", "d/a.jpg"},
+			sidecars: []string{"d/A.jpg.xmp", "d/a.jpg.xmp"},
+			want:     map[string][]string{"d/A.jpg": {"d/A.jpg.xmp"}, "d/a.jpg": {"d/a.jpg.xmp"}},
+		},
+		{
+			name: "unclear: case matches neither photo", photos: []string{"d/IMG.jpg", "d/img.jpg"},
+			sidecars: []string{"d/Img.jpg.xmp"}, want: map[string][]string{},
+		},
+		{
+			name: "unclear: JPEG and a type the app does not know", photos: []string{"d/a.jpg"}, otherFiles: []string{"d/a.tif"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{},
 		},
 		{
 			name: "other folder", photos: []string{"d/a.jpg"},
@@ -245,7 +259,7 @@ func TestAttachSidecars(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			photos := groupShots(tt.photos)
-			attachSidecars(photos, tt.sidecars, tt.otherMedia)
+			attachSidecars(photos, tt.sidecars, tt.otherFiles)
 			got := map[string][]string{}
 			for _, p := range photos {
 				if len(p.Sidecars) > 0 {
@@ -460,4 +474,21 @@ func TestRestoreDuplicate_KeepsNamesUntilRollbackIsDone(t *testing.T) {
 			t.Errorf("expected no names to stay recorded, got %v", journal.records)
 		}
 	})
+}
+
+// The scan has to notice files of unknown types, or it would take their edits away.
+func TestFindDuplicates_LeavesEditFileOfUnknownType(t *testing.T) {
+	dir := t.TempDir()
+	if err := createTestImage(filepath.Join(dir, "a.jpg"), 64, 64, color.RGBA{90, 90, 90, 255}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "a.tif"), "unknown to the app")
+	writeFile(t, filepath.Join(dir, "a.xmp"), "edits of the TIFF")
+	groups, err := FindDuplicates(context.Background(), dir, 8, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(groups) != 1 || len(groups[0].Photos) != 1 || len(groups[0].Photos[0].Sidecars) != 0 {
+		t.Errorf("unexpected groups: %+v", groups)
+	}
 }
