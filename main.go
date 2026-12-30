@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"mime"
 	"os"
-	"path/filepath"
 	"strconv"
 
 	"github.com/wailsapp/wails/v2"
@@ -88,7 +87,7 @@ func main() {
 	}
 
 	// Init RAW preview cache
-	if err := raw.InitPreviewCache(filepath.Join(layout.Runtime, "previews")); err != nil {
+	if err := raw.InitPreviewCache(layout.Previews()); err != nil {
 		logger.Log.Warn("Failed to initialize preview cache", "error", err)
 	}
 

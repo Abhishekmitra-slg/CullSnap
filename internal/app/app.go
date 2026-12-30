@@ -185,6 +185,15 @@ func (a *App) startup() {
 	// and has to be done before the window shows folders.
 	a.moveImportsAtStartup(a.ctx)
 
+	// An App without folders from main, as in tests, must not delete real files.
+	if a.Paths != (paths.Layout{}) {
+		a.runInBackground("old preview cleanup", func(ctx context.Context) {
+			if err := raw.RemoveEarlierPreviews(ctx, a.Paths.EarlierPreviews(), a.Paths.Previews()); err != nil {
+				logger.Log.Warn("Failed to remove old RAW previews", "error", err)
+			}
+		}, nil)
+	}
+
 	// Start background goroutine to push system metrics every second
 	a.runInBackground("system metrics", a.emitSystemMetrics, nil)
 
@@ -199,7 +208,7 @@ func (a *App) startup() {
 
 	// Initialize cloud source infrastructure
 	cloudDir := filepath.Join(cfg.CacheDir, "cloud")
-	a.tokenStore = cloudsource.NewTokenStore(cloudDir)
+	a.tokenStore = cloudsource.NewTokenStore(a.tokenDir(cloudDir))
 	a.cloudRegistry = cloudsource.NewRegistry()
 	a.mirrorManager = cloudsource.NewMirrorManager(cloudDir, a.store, cfg.MaxCloudCacheMB, cfg.ThumbnailWorkers)
 	a.mirrorCancels = make(map[string]context.CancelFunc)

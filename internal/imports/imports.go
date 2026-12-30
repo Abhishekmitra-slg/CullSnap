@@ -6,6 +6,7 @@ package imports
 
 import (
 	"cullsnap/internal/logger"
+	"cullsnap/internal/paths"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -44,7 +45,7 @@ func CheckFolder(dir string, forbidden []string) error {
 	}
 
 	isHome := false
-	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+	if home, err := paths.Home(); err == nil && filepath.IsAbs(home) {
 		home = resolveExisting(home)
 		isHome = within(home, resolved) && within(resolved, home)
 	}
