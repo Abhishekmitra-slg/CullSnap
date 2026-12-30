@@ -18,6 +18,7 @@ make lint                    # go fmt + go vet
 cd frontend && npm ci        # Install deps
 cd frontend && npx tsc --noEmit  # Type check
 cd frontend && npm test          # Vitest + React Testing Library
+cd frontend && npm run lint      # ESLint, including the React hooks rules
 
 # Formatting — ALWAYS use golangci-lint, never standalone gofumpt
 golangci-lint fmt ./internal/...
