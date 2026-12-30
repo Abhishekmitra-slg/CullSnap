@@ -9,6 +9,7 @@ import (
 	"cullsnap/internal/raw"
 	"cullsnap/internal/video"
 	"fmt"
+	"image"
 	"image/jpeg"
 	"os"
 	"path/filepath"
@@ -95,26 +96,7 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 
 		thumb := imaging.Resize(img, 300, 0, imaging.Box)
 
-		// Atomic write: temp file → rename (same pattern as existing photo thumbnails)
-		tmpPath := thumbPath + ".tmp"
-		f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			return "", fmt.Errorf("failed to create thumbnail file: %w", err)
-		}
-
-		if err := jpeg.Encode(f, thumb, &jpeg.Options{Quality: 80}); err != nil {
-			_ = f.Close()
-			_ = os.Remove(tmpPath)
-			return "", fmt.Errorf("failed to encode thumbnail: %w", err)
-		}
-
-		if err := f.Close(); err != nil {
-			_ = os.Remove(tmpPath)
-			return "", fmt.Errorf("failed to close thumbnail file: %w", err)
-		}
-
-		if err := os.Rename(tmpPath, thumbPath); err != nil {
-			_ = os.Remove(tmpPath)
+		if err := storeThumbnail(thumb, thumbPath); err != nil {
 			return "", err
 		}
 
@@ -125,8 +107,12 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 	// HEIC/HEIF: convert to JPEG via sips/ffmpeg, then resize
 	if raw.IsHEICExt(ext) {
 		logger.Log.Debug("thumbcache: generating HEIC thumbnail", "path", path)
-		tempJPEG := filepath.Join(tc.cacheDir, fmt.Sprintf("heic_temp_%x.jpg", md5.Sum([]byte(path))))
-		defer func() { _ = os.Remove(tempJPEG) }()
+		tempDir, err := os.MkdirTemp(tc.cacheDir, "heic-*")
+		if err != nil {
+			return "", fmt.Errorf("failed to create temporary folder: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(tempDir) }()
+		tempJPEG := filepath.Join(tempDir, "photo.jpg")
 
 		if err := heic.ConvertToJPEG(path, tempJPEG, tc.useNativeSips); err != nil {
 			return "", fmt.Errorf("HEIC conversion failed for %s: %w", filepath.Base(path), err)
@@ -145,22 +131,7 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 
 		thumb := imaging.Resize(img, 300, 0, imaging.Box)
 
-		tmpPath := thumbPath + ".tmp"
-		f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			return "", fmt.Errorf("failed to create thumbnail file: %w", err)
-		}
-		if err := jpeg.Encode(f, thumb, &jpeg.Options{Quality: 80}); err != nil {
-			_ = f.Close()
-			_ = os.Remove(tmpPath)
-			return "", fmt.Errorf("failed to encode thumbnail: %w", err)
-		}
-		if err := f.Close(); err != nil {
-			_ = os.Remove(tmpPath)
-			return "", fmt.Errorf("failed to close thumbnail file: %w", err)
-		}
-		if err := os.Rename(tmpPath, thumbPath); err != nil {
-			_ = os.Remove(tmpPath)
+		if err := storeThumbnail(thumb, thumbPath); err != nil {
 			return "", err
 		}
 
@@ -188,33 +159,67 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", fmt.Errorf("thumbnail generation failed for %s: %w", filepath.Base(path), err)
 		}
 
-		// Write to temp file then rename for atomicity (no partial files visible)
-		tmpPath := thumbPath + ".tmp"
-		f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if err != nil {
-			return "", fmt.Errorf("failed to create thumbnail file: %w", err)
-		}
-
-		if err := jpeg.Encode(f, thumb, &jpeg.Options{Quality: 80}); err != nil {
-			_ = f.Close()          // best-effort close on encode failure
-			_ = os.Remove(tmpPath) // best-effort cleanup
-			return "", fmt.Errorf("failed to encode thumbnail: %w", err)
-		}
-
-		if err := f.Close(); err != nil {
-			_ = os.Remove(tmpPath) // best-effort cleanup
-			return "", fmt.Errorf("failed to close thumbnail file: %w", err)
-		}
-
-		// Atomic rename
-		if err := os.Rename(tmpPath, thumbPath); err != nil {
-			_ = os.Remove(tmpPath) // best-effort cleanup
+		if err := storeThumbnail(thumb, thumbPath); err != nil {
 			return "", err
 		}
 	}
 
 	logger.Log.Debug("Thumbnail generated", "file", filepath.Base(path), "thumb", filepath.Base(thumbPath))
 	return thumbPath, nil
+}
+
+// storeThumbnail writes a thumbnail under a temporary name first, so that no partial
+// file is ever visible. The name is unique, because the grid and Find Duplicates can
+// both create the thumbnail of a photo at the same time.
+func storeThumbnail(thumb image.Image, thumbPath string) error {
+	f, err := os.CreateTemp(filepath.Dir(thumbPath), "thumb-*.tmp") // readable only by the user
+	if err != nil {
+		return fmt.Errorf("failed to create thumbnail file: %w", err)
+	}
+	defer func() { _ = os.Remove(f.Name()) }() // gone already if all went well
+
+	if err := jpeg.Encode(f, thumb, &jpeg.Options{Quality: 80}); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("failed to encode thumbnail: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("failed to close thumbnail file: %w", err)
+	}
+	if err := os.Rename(f.Name(), thumbPath); err != nil {
+		return fmt.Errorf("failed to store thumbnail: %w", err)
+	}
+	return nil
+}
+
+// HEICThumbnail returns the thumbnail of a HEIC/HEIF photo, which Go cannot decode.
+// It is taken from cacheDir, or stored there if it is new. Without a cacheDir,
+// nothing is stored. It converts with the native decoder where there is one.
+func HEICThumbnail(path, cacheDir string) (image.Image, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to inspect photo: %w", err)
+	}
+	if cacheDir == "" {
+		if cacheDir, err = os.MkdirTemp("", "cullsnap-heic-"); err != nil {
+			return nil, fmt.Errorf("failed to create temporary folder: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(cacheDir) }()
+	}
+	tc := &ThumbCache{cacheDir: cacheDir, useNativeSips: true}
+	thumbPath, err := tc.GenerateThumbnail(path, info.ModTime())
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(thumbPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open thumbnail: %w", err)
+	}
+	defer func() { _ = f.Close() }() // read-only
+	thumb, err := jpeg.Decode(f)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode thumbnail of %s: %w", filepath.Base(path), err)
+	}
+	return thumb, nil
 }
 
 // ThumbResult holds the result of a parallel thumbnail generation.

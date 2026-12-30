@@ -1016,7 +1016,7 @@ func (a *App) CheckDedupStatus(dirPath string) (*DedupStatus, error) {
 			continue
 		}
 		ext := strings.ToLower(filepath.Ext(entry.Name()))
-		isImage := ext == ".jpg" || ext == ".jpeg" || ext == ".png" || raw.IsRAWExt(ext)
+		isImage := raw.ImageExtensions()[ext]
 		if isImage {
 			fInfo, err := entry.Info()
 			if err != nil {

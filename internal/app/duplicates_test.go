@@ -1,7 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"cullsnap/internal/heic"
+	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/storage"
 	"image"
 	"image/color"
@@ -229,5 +232,35 @@ func TestFindDuplicates_CountsPhotosItCannotCompare(t *testing.T) {
 	res, err := a.findDuplicates(context.Background(), dir, 8, noProgress)
 	require.NoError(t, err)
 	require.Len(t, res.DuplicateGroups, 1)
+	require.Equal(t, 1, res.NotCompared)
+}
+
+// Only a HEIC that cannot be read counts as not compared, not HEIC files in general.
+func TestFindDuplicates_ComparesReadableHEIC(t *testing.T) {
+	a, _ := newDuplicatesApp(t)
+	cache, err := cullImage.NewThumbCache(t.TempDir(), false)
+	require.NoError(t, err)
+	a.thumbCache = cache
+	dir := newDuplicatesFolder(t)
+
+	// The thumbnail is already there, so that the test needs no HEIC decoder.
+	readable := filepath.Join(dir, "photo.heic")
+	content, err := os.ReadFile(filepath.Join("..", "heic", "testdata", "tiles.heic"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(readable, content, 0o600))
+	info, err := os.Stat(readable)
+	require.NoError(t, err)
+	var thumb bytes.Buffer
+	require.NoError(t, jpeg.Encode(&thumb, image.NewGray(image.Rect(0, 0, 300, 222)), nil))
+	thumbPath := filepath.Join(cache.CacheDir(), heic.CacheKey(readable, info.ModTime())+".jpg")
+	require.NoError(t, os.WriteFile(thumbPath, thumb.Bytes(), 0o600))
+
+	res, err := a.findDuplicates(context.Background(), dir, 8, noProgress)
+	require.NoError(t, err)
+	require.Zero(t, res.NotCompared)
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "damaged.heic"), []byte("not a photo"), 0o600))
+	res, err = a.findDuplicates(context.Background(), dir, 8, noProgress)
+	require.NoError(t, err)
 	require.Equal(t, 1, res.NotCompared)
 }

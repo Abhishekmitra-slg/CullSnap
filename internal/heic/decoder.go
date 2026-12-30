@@ -63,6 +63,27 @@ func ConvertToJPEG(heicPath, jpegPath string, useSips bool) error {
 	return nil
 }
 
+// IsHEIF reports whether a file named .heic or .heif has content of that kind, since
+// some tools save a JPEG under such a name. It is not reliable for other names: MP4
+// and CR3 files start the same way.
+func IsHEIF(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }() // read-only
+	return hasHEIFHeader(f)
+}
+
+// PixelCount returns the resolution of a HEIC/HEIF photo without decoding it.
+func PixelCount(heicPath string) (int, error) {
+	p, err := readPhoto(heicPath)
+	if err != nil {
+		return 0, fmt.Errorf("heic: cannot read size of %s: %w", heicPath, err)
+	}
+	return p.width * p.height, nil
+}
+
 // ffmpegPath is replaced in tests.
 var ffmpegPath = video.FFmpegPath
 

@@ -25,6 +25,9 @@ func TestGroupShots(t *testing.T) {
 		{"RAW formats without a JPEG", []string{"d/a.cr2", "d/a.dng"}, [][]string{{"d/a.cr2"}, {"d/a.dng"}}},
 		{"JPEG names without a RAW", []string{"d/a.jpeg", "d/a.jpg"}, [][]string{{"d/a.jpeg"}, {"d/a.jpg"}}},
 		{"PNG is not part of a pair", []string{"d/a.cr2", "d/a.jpg", "d/a.png"}, [][]string{{"d/a.jpg", "d/a.cr2"}, {"d/a.png"}}},
+		{"HEIC of a RAW", []string{"d/IMG_1.DNG", "d/IMG_1.HEIC"}, [][]string{{"d/IMG_1.HEIC", "d/IMG_1.DNG"}}},
+		{"HEIC and JPEG of a RAW", []string{"d/a.cr2", "d/a.heif", "d/a.jpg"}, [][]string{{"d/a.jpg", "d/a.heif", "d/a.cr2"}}},
+		{"HEIC and JPEG without a RAW", []string{"d/a.heic", "d/a.jpg"}, [][]string{{"d/a.heic"}, {"d/a.jpg"}}},
 		{"no files", nil, nil},
 	}
 	for _, tt := range tests {

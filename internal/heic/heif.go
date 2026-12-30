@@ -53,8 +53,7 @@ func readPhoto(path string) (*photo, error) {
 	}
 	defer func() { _ = f.Close() }() // read-only
 
-	header := make([]byte, 8)
-	if _, err := io.ReadFull(f, header); err != nil || string(header[4:]) != "ftyp" {
+	if !hasHEIFHeader(f) {
 		return nil, errNotHEIF
 	}
 	info, err := f.Stat()
@@ -69,6 +68,12 @@ func readPhoto(path string) (*photo, error) {
 		return nil, fmt.Errorf("failed to read: %w", err)
 	}
 	return parsePhoto(data)
+}
+
+func hasHEIFHeader(f io.ReaderAt) bool {
+	header := make([]byte, 8)
+	_, err := f.ReadAt(header, 0)
+	return err == nil && string(header[4:]) == "ftyp"
 }
 
 func parsePhoto(data []byte) (*photo, error) {
