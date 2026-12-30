@@ -589,7 +589,7 @@ func TestDeriveDefaults(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := DeriveDefaults(tt.probe)
+			cfg := DeriveDefaults(tt.probe, testLayout(t))
 			if cfg.Probe.OS != tt.probe.OS {
 				t.Errorf("probe not preserved: expected OS=%q, got %q", tt.probe.OS, cfg.Probe.OS)
 			}
