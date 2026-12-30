@@ -23,6 +23,8 @@ interface CompleteSummary {
 
 interface Props {
     visible: boolean;
+    /** Why the backend refused to start; no events follow in that case. */
+    startError: string | null;
     onClose: () => void;
     onComplete: () => void;
 }
@@ -36,9 +38,10 @@ const INITIAL_STEPS: Step[] = [
     { key: 'rank', label: 'Ranking photos (AI)', status: 'pending' as const },
 ];
 
-export function AIProgressModal({ visible, onClose, onComplete }: Props) {
+export function AIProgressModal({ visible, startError, onClose, onComplete }: Props) {
     const [steps, setSteps] = useState<Step[]>(INITIAL_STEPS);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [warning, setWarning] = useState<string | null>(null);
     const [complete, setComplete] = useState(false);
     const [summary, setSummary] = useState<CompleteSummary | null>(null);
     const [elapsed, setElapsed] = useState(0);
@@ -54,6 +57,7 @@ export function AIProgressModal({ visible, onClose, onComplete }: Props) {
         if (!visible) return;
         setSteps(INITIAL_STEPS);
         setErrorMsg(null);
+        setWarning(null);
         setComplete(false);
         setSummary(null);
         setElapsed(0);
@@ -75,6 +79,17 @@ export function AIProgressModal({ visible, onClose, onComplete }: Props) {
             }
         };
     }, [visible]);
+
+    // Declared after the reset effect so a refusal is never wiped by it.
+    useEffect(() => {
+        if (!visible || !startError) return;
+        setErrorMsg(startError);
+        setMinimized(false);
+        if (timerRef.current) {
+            clearInterval(timerRef.current);
+            timerRef.current = null;
+        }
+    }, [visible, startError]);
 
     const updateStep = useCallback((key: string, patch: Partial<Step>) => {
         setSteps(prev => prev.map(s => s.key === key ? { ...s, ...patch } : s));
@@ -132,10 +147,20 @@ export function AIProgressModal({ visible, onClose, onComplete }: Props) {
             if (key === 'describe') setLatestResult(null);
         };
 
+        // One optional step failed; the run itself continues.
+        const stepFailed = (data: any) => {
+            const key = mapStep(data?.step ?? '');
+            if (!key) return;
+            updateStep(key, { status: 'error' });
+            setWarning(data?.error ?? 'A step failed');
+        };
+
         const errorHandler = (data: any) => {
             const msg = data?.error || data?.message || 'Unknown error';
             console.error('[ai-modal] error:', msg);
             setErrorMsg(msg);
+            // The minimized pill cannot show errors.
+            setMinimized(false);
             setSteps(prev => prev.map(s =>
                 s.status === 'running' ? { ...s, status: 'error' } : s
             ));
@@ -176,6 +201,7 @@ export function AIProgressModal({ visible, onClose, onComplete }: Props) {
         const unsub3 = EventsOn('ai:step-completed', stepCompleted);
         const unsub4 = EventsOn('ai:error', errorHandler);
         const unsub5 = EventsOn('ai:complete', completeHandler);
+        const unsub7 = EventsOn('ai:step-failed', stepFailed);
         const unsub6 = EventsOn('ai:photo-described', photoDescribed);
 
         return () => {
@@ -185,6 +211,7 @@ export function AIProgressModal({ visible, onClose, onComplete }: Props) {
             unsub4();
             unsub5();
             unsub6();
+            unsub7();
         };
     }, [visible, updateStep]);
 
@@ -310,6 +337,12 @@ export function AIProgressModal({ visible, onClose, onComplete }: Props) {
                 {complete && summary ? (
                     /* Summary view */
                     <div>
+                        {warning && (
+                            <div style={{ display: 'flex', gap: 8, marginBottom: 12, fontSize: '0.78rem', color: '#fbbf24' }}>
+                                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                                {warning}
+                            </div>
+                        )}
                         <div style={{
                             background: 'rgba(74, 222, 128, 0.08)',
                             border: '1px solid rgba(74, 222, 128, 0.2)',

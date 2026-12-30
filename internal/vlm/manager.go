@@ -3,11 +3,18 @@ package vlm
 import (
 	"context"
 	"cullsnap/internal/logger"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
 	"time"
 )
+
+// ErrEngineUnavailable marks failures to get the inference engine running, as
+// opposed to a failure on one photo. Batch callers must stop on it: each start
+// attempt can block for minutes, so retrying per photo looks like a hang. A
+// manager that is merely shutting down does not count, since that is transient.
+var ErrEngineUnavailable = errors.New("vlm: engine unavailable")
 
 // ManagerState represents the lifecycle state of the VLM Manager.
 type ManagerState int
@@ -109,6 +116,15 @@ func (m *Manager) SetProvider(p VLMProvider) {
 	}
 }
 
+// HasProvider reports whether a model has been configured. Callers skip the VLM
+// stages when it is false: an optional model that was never installed is not an
+// engine failure worth showing to the user.
+func (m *Manager) HasProvider() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.provider != nil
+}
+
 // State returns the current ManagerState.
 func (m *Manager) State() ManagerState {
 	m.mu.Lock()
@@ -192,7 +208,7 @@ func (m *Manager) EnsureRunning(ctx context.Context) error {
 // during the blocking provider.Start call and re-acquired on return.
 func (m *Manager) startLocked(ctx context.Context) error {
 	if m.provider == nil {
-		return fmt.Errorf("vlm: manager: no provider set")
+		return fmt.Errorf("%w: no provider set", ErrEngineUnavailable)
 	}
 
 	m.state = StateStarting
@@ -215,7 +231,7 @@ func (m *Manager) startLocked(ctx context.Context) error {
 		if logger.Log != nil {
 			logger.Log.Debug("vlm: manager: provider.Start failed", slog.Any("error", err))
 		}
-		return fmt.Errorf("vlm: manager: start: %w", err)
+		return fmt.Errorf("%w: start: %w", ErrEngineUnavailable, err)
 	}
 
 	m.state = StateReady
