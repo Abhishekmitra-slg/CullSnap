@@ -1,4 +1,4 @@
-import { useState, useEffect, useEffectEvent, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Grid } from './components/Grid';
 import { Viewer } from './components/Viewer';
@@ -14,14 +14,16 @@ import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIProgressModal } from './components/AIProgressModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
-import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, GetAIResults, RunAIAnalysis, ClearAIData, OpenFolderInFinder } from '../wailsjs/go/app/App';
+import { SelectDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, CheckDedupStatus, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, GetAIResults, RunAIAnalysis, ClearAIData, OpenFolderInFinder } from '../wailsjs/go/app/App';
 import { model as appModel, app as appTypes, storage } from '../wailsjs/go/models';
-import { EventsOn } from '../wailsjs/runtime/runtime';
 import { useBackendEvent } from './hooks/useBackendEvent';
+import type { FolderLoad } from './hooks/useFolder';
+import { useShoot } from './hooks/useShoot';
+import { useShortcuts } from './hooks/useShortcuts';
+import { useTheme } from './hooks/useTheme';
 import AIPanel from './components/AIPanel';
 import { BottomBar } from './components/BottomBar';
 import { mediaURL } from './mediaURL';
-import { isShortcutBlocked } from './shortcuts';
 
 interface SystemMetrics {
     cpu: number;
@@ -33,22 +35,12 @@ interface SystemMetrics {
 }
 
 function App() {
-    const [photos, setPhotos] = useState<appModel.Photo[]>([]);
     const [duplicateGroups, setDuplicateGroups] = useState<appModel.Photo[][]>([]);
-    const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
-    const [exportedPaths, setExportedPaths] = useState<Set<string>>(new Set());
-    const [currentDir, setCurrentDir] = useState<string>('');
-    const [activePhoto, setActivePhoto] = useState<appModel.Photo | null>(null);
-    const [activePhotoPath, setActivePhotoPath] = useState<string>('');
-    const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const [loading, setLoading] = useState(false);
     const [isDeduplicating, setIsDeduplicating] = useState(false);
     const [dedupeProgress, setDedupeProgress] = useState<{current: number, total: number, message: string} | null>(null);
     const [elapsedTime, setElapsedTime] = useState('');
-    const [theme, setTheme] = useState<string>('dark');
     const [sysMetrics, setSysMetrics] = useState<SystemMetrics | null>(null);
     const [exportSuccess, setExportSuccess] = useState<string | null>(null);
-    const [ratings, setRatings] = useState<Record<string, number>>({});
     const [aiScores, setAiScores] = useState<Record<string, { score: number; faceCount: number }>>({});
     const [aiPanelVisible, setAiPanelVisible] = useState(false);
     const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -78,9 +70,6 @@ function App() {
     const [duplicateUndoCount, setDuplicateUndoCount] = useState(0);
     const [notComparedNote, setNotComparedNote] = useState('');
     const [dedupeNotice, setDedupeNotice] = useState<string | null>(null);
-    const [scanNotice, setScanNotice] = useState<string | null>(null);
-    const [videoToolsMissing, setVideoToolsMissing] = useState(false);
-    const [thumbProgress, setThumbProgress] = useState<{current: number, total: number, heicCount?: number, heicDecoder?: string} | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
     const [helpOpen, setHelpOpen] = useState(false);
@@ -90,49 +79,37 @@ function App() {
     const [probe, setProbe] = useState<{ OS: string } | undefined>(undefined);
     const [deviceToast, setDeviceToast] = useState<{ name: string; serial: string } | null>(null);
     const [gridColumns, setGridColumns] = useState(1);
+    const [theme, setTheme] = useTheme();
 
-    // Streaming scan: accumulate batches in ref, flush to state via rAF
-    const scanPhotosRef = useRef<appModel.Photo[]>([]);
-    const scanRafRef = useRef<number>(0);
-    const scanUnsubRef = useRef<(() => void)[]>([]);
-    // Counts folder loads. A load that is no longer the newest must not touch the state.
-    const loadSeqRef = useRef(0);
-    const thumbSeqRef = useRef(0);
+    const restoreDuplicates = async (load: FolderLoad) => {
+        setDuplicateGroups([]);
+        setDedupCompleted(false);
+        setDuplicatePlan(null);
+        setDuplicateUndoCount(0);
 
-    const flushScanPhotos = useCallback(() => {
-        setPhotos([...scanPhotosRef.current]);
-        scanRafRef.current = 0;
-    }, []);
-
-    const appendScanBatch = useCallback((batch: appModel.Photo[]) => {
-        if (!batch || batch.length === 0) return;
-        // Wails events deliver raw objects — wrap them as Photo instances
-        const wrapped = batch.map((p: any) => appModel.Photo.createFrom(p));
-        scanPhotosRef.current = [...scanPhotosRef.current, ...wrapped];
-        if (!scanRafRef.current) {
-            scanRafRef.current = requestAnimationFrame(flushScanPhotos);
+        // Auto-detect existing dedup results
+        try {
+            const status = await CheckDedupStatus(load.dir);
+            if (load.isStale()) return;
+            setDuplicateUndoCount(status?.undoCount || 0);
+            if (status && status.hasDuplicates && status.duplicates) {
+                setDuplicateGroups([status.duplicates]);
+                setDedupCompleted(true);
+            }
+        } catch {
+            // No dedup results found, that's fine
         }
-    }, [flushScanPhotos]);
+    };
 
-    const cleanupScanEvents = useCallback(() => {
-        for (const unsub of scanUnsubRef.current) {
-            unsub();
-        }
-        scanUnsubRef.current = [];
-        if (scanRafRef.current) {
-            cancelAnimationFrame(scanRafRef.current);
-            scanRafRef.current = 0;
-        }
-    }, []);
+    const { folder, marks, active, openFolder } = useShoot({
+        onOpen: () => setDedupeNotice(null), // it is about the previous folder
+        restoreDuplicates,
+    });
+    const { dir: currentDir, photos } = folder;
+    const { picked: selectedPaths, ratings } = marks;
+    const { path: activePhotoPath } = active;
 
     useBackendEvent('sys-metrics', setSysMetrics);
-
-    // Cleanup scan events on unmount
-    useEffect(() => {
-        return () => {
-            cleanupScanEvents();
-        };
-    }, [cleanupScanEvents]);
 
     // Refresh AI scoring status from backend
     const refreshAIStatus = useCallback(() => {
@@ -287,13 +264,6 @@ function App() {
         thumbnail: mediaURL(photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath),
     });
 
-    // Cleanup debounce timer on unmount
-    useEffect(() => {
-        return () => {
-            if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-        };
-    }, []);
-
     // Listen to deduplication progress events
     const phaseStartRef = useRef<{ time: number; message: string } | null>(null);
     const [eta, setEta] = useState<string | null>(null);
@@ -338,137 +308,23 @@ function App() {
         return () => clearInterval(interval);
     }, [isDeduplicating]);
 
-    const setActivePhotoDebounced = useCallback((photo: appModel.Photo) => {
-        if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = setTimeout(() => {
-            setActivePhoto(photo);
-        }, 80);
-    }, []);
-
     // Menu bar event listeners
     useBackendEvent('menu:settings', () => setSettingsOpen(true));
     useBackendEvent('menu:ai-panel', () => setAiPanelVisible(prev => !prev));
 
-    const handleToggleSelection = useCallback(async (path: string) => {
-        const newSelected = new Set(selectedPaths);
-        const isSelected = !newSelected.has(path);
-        if (isSelected) {
-            newSelected.add(path);
-        } else {
-            newSelected.delete(path);
-        }
-        setSelectedPaths(newSelected);
-        try {
-            await ToggleSelection(path, currentDir, isSelected);
-        } catch (e) {
-            console.error(e);
-            // Revert on error
-            const revertSelected = new Set(newSelected);
-            if (isSelected) {
-                revertSelected.delete(path);
-            } else {
-                revertSelected.add(path);
-            }
-            setSelectedPaths(revertSelected);
-        }
-    }, [selectedPaths, currentDir]);
-
-    // Keyboard shortcut listener
-    useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            // Cmd+, or Ctrl+, → Settings
-            if ((e.metaKey || e.ctrlKey) && e.key === ',') {
-                e.preventDefault();
-                setSettingsOpen(true);
-                return;
-            }
-            // Cmd+I or Ctrl+I → Toggle AI Panel
-            if ((e.metaKey || e.ctrlKey) && (e.key === 'i' || e.key === 'I')) {
-                e.preventDefault();
-                setAiPanelVisible(prev => !prev);
-                return;
-            }
-            if (isShortcutBlocked(e)) {
-                console.debug('[shortcuts] ignored: a text box or dialog has the keyboard');
-                return;
-            }
-            if (e.key === 'a' || e.key === 'A') {
-                setAiPanelVisible(prev => !prev);
-            } else if (e.key === 's' || e.key === 'S') {
-                if (activePhotoPath) {
-                    handleToggleSelection(activePhotoPath);
-                }
-            } else if (e.key === 'ArrowRight') {
-                e.preventDefault();
-                if (displayPhotos.length > 0) {
-                    const currentIndex = activePhotoPath ? displayPhotos.findIndex(p => p.Path === activePhotoPath) : -1;
-                    if (currentIndex < displayPhotos.length - 1) {
-                        const nextPhoto = displayPhotos[currentIndex + 1];
-                        setActivePhotoPath(nextPhoto.Path);
-                        setActivePhotoDebounced(nextPhoto);
-                        document.getElementById(`thumb-${nextPhoto.Path.replace(/[^a-zA-Z0-9]/g, '-')}`)
-                            ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }
-                }
-            } else if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-                if (displayPhotos.length > 0) {
-                    const currentIndex = activePhotoPath ? displayPhotos.findIndex(p => p.Path === activePhotoPath) : -1;
-                    if (currentIndex > 0) {
-                        const prevPhoto = displayPhotos[currentIndex - 1];
-                        setActivePhotoPath(prevPhoto.Path);
-                        setActivePhotoDebounced(prevPhoto);
-                        document.getElementById(`thumb-${prevPhoto.Path.replace(/[^a-zA-Z0-9]/g, '-')}`)
-                            ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }
-                }
-            } else if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                if (displayPhotos.length > 0) {
-                    const currentIndex = activePhotoPath ? displayPhotos.findIndex(p => p.Path === activePhotoPath) : -1;
-                    const targetIndex = Math.min(currentIndex + gridColumns, displayPhotos.length - 1);
-                    if (targetIndex !== currentIndex) {
-                        const nextPhoto = displayPhotos[targetIndex];
-                        setActivePhotoPath(nextPhoto.Path);
-                        setActivePhotoDebounced(nextPhoto);
-                        document.getElementById(`thumb-${nextPhoto.Path.replace(/[^a-zA-Z0-9]/g, '-')}`)
-                            ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }
-                }
-            } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                if (displayPhotos.length > 0) {
-                    const currentIndex = activePhotoPath ? displayPhotos.findIndex(p => p.Path === activePhotoPath) : -1;
-                    const targetIndex = currentIndex - gridColumns;
-                    if (targetIndex >= 0) {
-                        const prevPhoto = displayPhotos[targetIndex];
-                        setActivePhotoPath(prevPhoto.Path);
-                        setActivePhotoDebounced(prevPhoto);
-                        document.getElementById(`thumb-${prevPhoto.Path.replace(/[^a-zA-Z0-9]/g, '-')}`)
-                            ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }
-                }
-            } else if (e.key >= '1' && e.key <= '5') {
-                if (activePhotoPath) {
-                    const star = parseInt(e.key, 10);
-                    const current = ratings[activePhotoPath] || 0;
-                    const newRating = current === star ? 0 : star;
-                    setRatings(prev => ({ ...prev, [activePhotoPath]: newRating }));
-                    SetPhotoRating(activePhotoPath, newRating).catch(err =>
-                        console.error('Failed to save rating:', err)
-                    );
-                }
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [activePhotoPath, displayPhotos, ratings, setActivePhotoDebounced, gridColumns, handleToggleSelection]);
+    useShortcuts({
+        openSettings: () => setSettingsOpen(true),
+        toggleAIPanel: () => setAiPanelVisible(prev => !prev),
+        togglePick: () => { if (activePhotoPath) void marks.togglePick(activePhotoPath); },
+        rate: stars => { if (activePhotoPath) void marks.rate(activePhotoPath, stars); },
+        move: direction => active.step(displayPhotos, direction, gridColumns),
+    });
 
     const handleOpenFolder = async () => {
         try {
             const dir = await SelectDirectory();
             if (dir) {
-                loadDirectory(dir);
+                void openFolder(dir);
             }
         } catch (e) {
             console.error(e);
@@ -479,212 +335,16 @@ function App() {
     // points of files that failed, so a retry would export the untrimmed video.
     const handleExportComplete = (paths: string[]) => {
         if (paths.length === 0) return;
-        setExportedPaths(prev => new Set([...prev, ...paths]));
-        setSelectedPaths(prev => {
-            const next = new Set(prev);
-            paths.forEach(p => next.delete(p));
-            return next;
-        });
+        marks.markExported(paths);
         setExportSuccess(`Exported ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`);
         setTimeout(() => setExportSuccess(null), 3000);
     };
-
-    const handleThemeChange = (newTheme: string) => {
-        setTheme(newTheme);
-    };
-
-    // The listeners that start with a folder load or its thumbnails. Each is removed
-    // through the function EventsOn returned, which leaves other listeners alone.
-    const videoLengthsOffRef = useRef<(() => void) | null>(null);
-    const thumbProgressOffRef = useRef<(() => void) | null>(null);
-    const stopVideoLengths = useCallback(() => {
-        videoLengthsOffRef.current?.();
-        videoLengthsOffRef.current = null;
-    }, []);
-    const stopThumbProgress = useCallback(() => {
-        thumbProgressOffRef.current?.();
-        thumbProgressOffRef.current = null;
-    }, []);
-    useEffect(() => () => {
-        stopVideoLengths();
-        stopThumbProgress();
-    }, [stopVideoLengths, stopThumbProgress]);
-
-    const listenForVideoLengths = () => {
-        stopVideoLengths();
-        const offReady = EventsOn('video-duration-ready', (data: any) => {
-            const { path, duration } = data;
-            const setLength = (list: appModel.Photo[]) => list.map(p =>
-                p.Path === path ? appModel.Photo.createFrom({ ...p, Duration: duration }) : p
-            );
-            scanPhotosRef.current = setLength(scanPhotosRef.current);
-            setPhotos(setLength);
-        });
-        const offComplete = EventsOn('video-duration-complete', stopVideoLengths);
-        videoLengthsOffRef.current = () => { offReady(); offComplete(); };
-    };
-
-    // Creates the thumbnails of the open folder and shows them. A newer call replaces an
-    // older one, in the backend too, so it has to include what the older one had left.
-    const loadThumbnails = async (missing: appModel.Photo[]) => {
-        const folder = loadSeqRef.current;
-        const seq = ++thumbSeqRef.current;
-        const isNewest = () => folder === loadSeqRef.current && seq === thumbSeqRef.current;
-
-        stopThumbProgress();
-        thumbProgressOffRef.current = EventsOn('thumb-progress', (data: any) => {
-            if (isNewest()) setThumbProgress(data);
-        });
-        try {
-            const thumbPhotos = await PreloadThumbnailsForPhotos(missing);
-            // Thumbnails of a replaced call are still good, unless another folder is open.
-            if (folder === loadSeqRef.current && thumbPhotos && thumbPhotos.length > 0) {
-                // Take only the thumbnails. The list may have changed meanwhile: video
-                // lengths, trims, the order, or another folder.
-                const thumbs = new Map(thumbPhotos.map(p => [p.Path, p.ThumbnailPath]));
-                const addThumbs = (list: appModel.Photo[]) => list.map(p =>
-                    thumbs.get(p.Path) ? appModel.Photo.createFrom({ ...p, ThumbnailPath: thumbs.get(p.Path) }) : p
-                );
-                scanPhotosRef.current = addThumbs(scanPhotosRef.current);
-                setPhotos(addThumbs);
-            }
-        } catch (e) {
-            console.error('Thumbnail preload failed:', e);
-        } finally {
-            // These belong to the newer call if there is one.
-            if (isNewest()) {
-                stopThumbProgress();
-                setThumbProgress(null);
-            }
-        }
-    };
-
-    // On the first start, FFmpeg is still being downloaded while a folder can be open
-    // already. Its videos then have neither a thumbnail nor a length.
-    const handleFFmpegReady = useEffectEvent(() => {
-        listenForVideoLengths();
-        const missing = scanPhotosRef.current.filter(p => !p.ThumbnailPath);
-        if (missing.length > 0) loadThumbnails(missing);
-    });
-    useEffect(() => {
-        const offReady = EventsOn('ffmpeg-ready', handleFFmpegReady);
-        const offFailed = EventsOn('ffmpeg-failed', () => setVideoToolsMissing(true));
-        return () => { offReady(); offFailed(); };
-    }, []);
 
     // The open folder may be among the imports that got a new place.
     const handleImportsMoved = (moves: appTypes.ImportsFolderMove[]) => {
         const move = moves.find(m => currentDir === m.from
             || currentDir.startsWith(`${m.from}/`) || currentDir.startsWith(`${m.from}\\`));
-        if (move) void loadDirectory(move.to + currentDir.slice(move.from.length));
-    };
-
-    const loadDirectory = async (dir: string) => {
-        // Clean up previous scan events
-        cleanupScanEvents();
-        stopVideoLengths();
-        setLoading(true);
-        setCurrentDir(dir);
-        setDedupeNotice(null); // it is about the previous folder
-        setThumbProgress(null);
-        setScanNotice(null);
-        scanPhotosRef.current = [];
-
-        const seq = ++loadSeqRef.current;
-        const isStale = () => seq !== loadSeqRef.current;
-        // Also unlike the ids of the page before a reload, whose scan may still run.
-        const scanId = `${Date.now()}-${seq}`;
-
-        try {
-            // Subscribe to streaming events BEFORE calling ScanDirectory
-            // (events fire during the RPC call as batches are found)
-            const unsubBatch = EventsOn('scan-batch', (data: any) => {
-                if (data?.scanId !== scanId) return;
-                appendScanBatch(data.photos);
-            });
-            const unsubComplete = EventsOn('scan-complete', (data: any) => {
-                if (data?.scanId !== scanId) return;
-                console.log(`[scan] complete: ${data.total} photos`);
-                if (data.unreadable > 0) {
-                    setScanNotice(`${data.unreadable} ${data.unreadable === 1 ? 'folder or file' : 'folders or files'} could not be read and ${data.unreadable === 1 ? 'is' : 'are'} not shown.`);
-                }
-            });
-            scanUnsubRef.current = [unsubBatch, unsubComplete];
-
-            // Phase 1: Quick scan — first batch returns immediately
-            const firstBatch = await ScanDirectory(dir, scanId);
-            if (isStale()) return;
-            const wrappedFirst = (firstBatch || []).map((p: any) => appModel.Photo.createFrom(p));
-
-            // Merge first batch into accumulator
-            scanPhotosRef.current = [...scanPhotosRef.current, ...wrappedFirst];
-            // Force immediate flush (don't wait for rAF)
-            setPhotos([...scanPhotosRef.current]);
-
-            listenForVideoLengths();
-
-            const exportedStatus = await GetExportedStatus(dir);
-            if (isStale()) return;
-            setExportedPaths(new Set(Object.keys(exportedStatus || {})));
-
-            if (scanPhotosRef.current.length > 0) {
-                setActivePhoto(scanPhotosRef.current[0]);
-                setActivePhotoPath(scanPhotosRef.current[0].Path);
-            } else {
-                setActivePhoto(null);
-                setActivePhotoPath('');
-            }
-
-            // Restore persisted selections from previous session
-            try {
-                const savedSelections = await GetSelections(dir);
-                if (isStale()) return;
-                setSelectedPaths(new Set(Object.keys(savedSelections || {})));
-            } catch {
-                if (!isStale()) setSelectedPaths(new Set());
-            }
-            if (isStale()) return;
-
-            setDuplicateGroups([]);
-            setDedupCompleted(false);
-            setDuplicatePlan(null);
-            setDuplicateUndoCount(0);
-
-            // Load star ratings
-            try {
-                const dirRatings = await GetRatingsForDirectory(dir);
-                if (isStale()) return;
-                setRatings(dirRatings || {});
-            } catch {
-                if (!isStale()) setRatings({});
-            }
-            if (isStale()) return;
-
-            // Auto-detect existing dedup results
-            try {
-                const status = await CheckDedupStatus(dir);
-                if (isStale()) return;
-                setDuplicateUndoCount(status?.undoCount || 0);
-                if (status && status.hasDuplicates && status.duplicates) {
-                    setDuplicateGroups([status.duplicates]);
-                    setDedupCompleted(true);
-                }
-            } catch {
-                // No dedup results found, that's fine
-            }
-
-            // A failed call above is caught on the spot, so check once more.
-            if (isStale()) return;
-            setLoading(false);
-
-            // Phase 2: Preload thumbnails using already-scanned photos (no re-scan!)
-            await loadThumbnails(scanPhotosRef.current);
-        } catch (e) {
-            // The backend rejects a scan that a newer one has replaced.
-            if (isStale()) return;
-            console.error(e);
-            setLoading(false);
-        }
+        if (move) void openFolder(move.to + currentDir.slice(move.from.length));
     };
 
     // The backend rejects before emitting any event when analysis cannot start,
@@ -740,7 +400,7 @@ function App() {
             // Show photos by date taken. Files that were not compared, such as videos, go last.
             const order = new Map((result.uniquePhotos || []).map((p, i) => [p.Path, i]));
             const rank = (p: appModel.Photo) => order.get(p.Path) ?? order.size;
-            setPhotos(prev => [...prev].sort((a, b) => rank(a) - rank(b)));
+            folder.update(list => [...list].sort((a, b) => rank(a) - rank(b)));
 
             const skipped = result.notCompared;
             const note = skipped > 0 ? `${skipped} photo${skipped !== 1 ? 's' : ''} could not be compared.` : '';
@@ -770,13 +430,10 @@ function App() {
             if (result.moved.length > 0) setDuplicateUndoCount(result.moved.length);
             if (movedPhotos.length > 0) {
                 const remaining = photos.filter(p => !newPaths.has(p.Path));
-                setPhotos(remaining);
+                folder.update(list => list.filter(p => !newPaths.has(p.Path)));
                 setDuplicateGroups(prev => [...prev, movedPhotos]);
                 setDedupCompleted(true);
-                if (newPaths.has(activePhotoPath)) {
-                    setActivePhoto(remaining[0] || null);
-                    setActivePhotoPath(remaining[0]?.Path || '');
-                }
+                if (newPaths.has(activePhotoPath)) active.show(remaining[0] ?? null);
             }
 
             const parts = [`Moved ${result.moved.length} of ${paths.length} files.`];
@@ -792,7 +449,7 @@ function App() {
         return runDuplicateOperation('Undo failed', async () => {
             const result = await UndoDuplicateMove(currentDir);
             // Not awaited: the reload also builds thumbnails, which should not hold up the overlay.
-            void loadDirectory(currentDir);
+            void openFolder(currentDir);
 
             const parts = [`Restored ${result.restored} file${result.restored !== 1 ? 's' : ''}.`];
             if (result.renamed.length > 0) parts.push(`${result.renamed.length} got a new name because the original name was taken.`);
@@ -809,24 +466,12 @@ function App() {
         // we let the running operation's promise resolve/reject to finish cleanup.
     };
 
-    const handlePhotoClick = (photo: appModel.Photo) => {
-        setActivePhotoPath(photo.Path);
-        setActivePhoto(photo);
+    const handleTrimChange = (path: string, start: number, end: number) => {
+        const trim = (p: appModel.Photo) =>
+            p.Path === path ? appModel.Photo.createFrom({ ...p, TrimStart: start, TrimEnd: end }) : p;
+        folder.update(list => list.map(trim));
+        active.update(trim);
     };
-
-    const handleRatingChange = useCallback(async (path: string, rating: number) => {
-        setRatings(prev => ({ ...prev, [path]: rating }));
-        try {
-            await SetPhotoRating(path, rating);
-        } catch (e) {
-            console.error('Failed to save rating:', e);
-        }
-    }, []);
-
-    const handleTrimChange = useCallback((path: string, start: number, end: number) => {
-        setPhotos(prev => prev.map(p => p.Path === path ? appModel.Photo.createFrom({ ...p, TrimStart: start, TrimEnd: end }) : p));
-        setActivePhoto(prev => (prev?.Path === path) ? appModel.Photo.createFrom({ ...prev, TrimStart: start, TrimEnd: end }) : prev);
-    }, []);
 
     // Load face detections when the active photo or the people change
     useEffect(() => {
@@ -851,7 +496,7 @@ function App() {
     })), [activePhotoDetections, aiClusters]);
 
     return (
-        <div id="App" className="app-container" data-theme={theme}>
+        <div id="App" className="app-container">
             <div className="titlebar" />
 
             {/* FULL SCREEN DEDUPE MODAL OVERLAY */}
@@ -913,7 +558,7 @@ function App() {
                 photosCount={photos.length}
                 selectedCount={selectedPaths.size}
                 onOpenFolder={handleOpenFolder}
-                onLoadDir={loadDirectory}
+                onLoadDir={openFolder}
                 onDeduplicate={handleDeduplicate}
                 duplicateUndoCount={duplicateUndoCount}
                 onUndoDuplicateMove={handleUndoDuplicateMove}
@@ -922,7 +567,7 @@ function App() {
                 selectedPaths={selectedPaths}
                 onExportComplete={handleExportComplete}
                 theme={theme}
-                onThemeChange={handleThemeChange}
+                onThemeChange={setTheme}
                 dedupCompleted={dedupCompleted}
                 duplicateCount={duplicateGroups.reduce((acc, g) => acc + g.length, 0)}
                 onOpenSettings={() => setSettingsOpen(true)}
@@ -959,17 +604,17 @@ function App() {
                     photos={displayPhotos}
                     duplicateGroups={duplicateGroups}
                     selectedPaths={selectedPaths}
-                    exportedPaths={exportedPaths}
+                    exportedPaths={marks.exported}
                     activePhotoPath={activePhotoPath}
-                    onPhotoClick={handlePhotoClick}
+                    onPhotoClick={active.show}
                     ratings={ratings}
-                    onRatingChange={handleRatingChange}
+                    onRatingChange={marks.setRating}
                     onColumnsChange={setGridColumns}
                     aiScores={aiScores}
                 />
 
                 <Viewer
-                    photo={activePhoto}
+                    photo={active.photo}
                     onTrimChange={handleTrimChange}
                     isSelected={selectedPaths.has(activePhotoPath || '')}
                     faceDetections={viewerFaces}
@@ -1006,8 +651,8 @@ function App() {
             <BottomBar
                 photoCount={photos.length}
                 selectedCount={selectedPaths.size}
-                loading={loading}
-                thumbProgress={thumbProgress}
+                loading={folder.loading}
+                thumbProgress={folder.thumbProgress}
                 sysMetrics={sysMetrics}
                 vlmStatus={vlmStatus}
                 onVLMClick={() => setAiPanelVisible(true)}
@@ -1035,17 +680,17 @@ function App() {
                 />
             )}
 
-            {scanNotice && (
+            {folder.unreadable > 0 && (
                 <div className="dedupe-notice" role="status">
-                    <span>{scanNotice}</span>
-                    <button className="btn" onClick={() => setScanNotice(null)}>Dismiss</button>
+                    <span>{folder.unreadable} {folder.unreadable === 1 ? 'folder or file' : 'folders or files'} could not be read and {folder.unreadable === 1 ? 'is' : 'are'} not shown.</span>
+                    <button className="btn" onClick={folder.dismissUnreadable}>Dismiss</button>
                 </div>
             )}
 
-            {videoToolsMissing && photos.some(p => p.IsVideo) && (
+            {folder.videoToolsMissing && photos.some(p => p.IsVideo) && (
                 <div className="dedupe-notice" role="status">
                     <span>CullSnap could not set up its video tools, so videos are shown without a picture or length. It tries again at the next start.</span>
-                    <button className="btn" onClick={() => setVideoToolsMissing(false)}>Dismiss</button>
+                    <button className="btn" onClick={folder.dismissVideoToolsMissing}>Dismiss</button>
                 </div>
             )}
 
@@ -1063,8 +708,8 @@ function App() {
             {settingsOpen && <SettingsModal onClose={() => { setSettingsOpen(false); refreshAIStatus(); setFinishedAnalyses(n => n + 1); }} setShowAIOnboarding={setShowAIOnboarding} aiOnboardingOpen={showAIOnboarding} />}
             {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
             {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
-            {cloudOpen && <CloudSourceModal onClose={() => setCloudOpen(false)} onLoadDir={loadDirectory} />}
-            {deviceImportOpen && <DeviceImportModal onClose={() => setDeviceImportOpen(false)} onLoadDir={loadDirectory} probe={probe} />}
+            {cloudOpen && <CloudSourceModal onClose={() => setCloudOpen(false)} onLoadDir={openFolder} />}
+            {deviceImportOpen && <DeviceImportModal onClose={() => setDeviceImportOpen(false)} onLoadDir={openFolder} probe={probe} />}
             <ImportsMoveModal onShowFolder={dir => void OpenFolderInFinder(dir)} onMoved={handleImportsMoved} />
             {whatsNewOpen && <WhatsNewModal onClose={() => setWhatsNewOpen(false)} />}
 

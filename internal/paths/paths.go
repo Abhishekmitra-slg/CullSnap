@@ -65,6 +65,25 @@ func (l Layout) Database() string { return filepath.Join(l.Config, "cullsnap.db"
 // Log is the log file.
 func (l Layout) Log() string { return filepath.Join(l.Config, "cullsnap.log") }
 
+// Tokens is the folder for sign-in tokens that the system keychain cannot hold. It
+// is not in the cache, where the system or a cleanup tool would sign the user out.
+func (l Layout) Tokens() string { return filepath.Join(l.Config, "tokens") }
+
+// Previews is the cache of JPEG previews of RAW photos.
+func (l Layout) Previews() string { return filepath.Join(l.Cache, "previews") }
+
+// EarlierPreviews is where earlier versions cached RAW previews.
+func (l Layout) EarlierPreviews() string { return filepath.Join(l.Runtime, "previews") }
+
+// Home returns the user's home folder.
+func Home() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("find home folder: %w", err)
+	}
+	return home, nil
+}
+
 // Thumbs is the thumbnail cache, the default of the cacheDir setting.
 func (l Layout) Thumbs() string { return filepath.Join(l.Cache, "thumbs") }
 

@@ -68,7 +68,7 @@ func (m *Mover) CrashAfter(limit int) (changes func() int) {
 	}
 	m.ops.chtimes = func(path string, a, b time.Time) error { return do(func() error { return old.chtimes(path, a, b) }) }
 	m.ops.chmod = func(path string, mode fs.FileMode) error { return do(func() error { return old.chmod(path, mode) }) }
-	m.ops.syncDir = func(path string) error { return do(func() error { return old.syncDir(path) }) }
+	m.ops.SyncDir = func(path string) error { return do(func() error { return old.SyncDir(path) }) }
 	m.Journal = &crashJournal{m.Journal, do}
 	return func() int { return count }
 }
