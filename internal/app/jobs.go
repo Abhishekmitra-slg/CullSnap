@@ -15,6 +15,8 @@ const (
 	jobDuplicates    = "duplicates"
 	jobDuplicateMove = "duplicate-move"
 	jobDuplicateUndo = "duplicate-undo"
+	jobRejects       = "rejects"
+	jobRejectsUndo   = "rejects-undo"
 	jobAnalysis      = "analysis"
 	jobExport        = "export"
 	jobImport        = "import"

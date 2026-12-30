@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"cullsnap/internal/filemove"
+	"cullsnap/internal/jobs"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/scanner"
@@ -306,6 +307,17 @@ func (a *App) emitRejectsProgress(current, total int, message string) {
 	})
 }
 
+// startRejectsJob lists a move or undo of rejects as a job, as startDedupeJob does
+// for duplicates.
+func (a *App) startRejectsJob(parent context.Context, kind, dir string) (context.Context, func(current, total int, message string), *jobs.Handle) {
+	ctx, cancel := context.WithCancel(parent)
+	job := a.jobs.Start(kind, filepath.Clean(dir), unitPhotos, cancel)
+	return ctx, func(current, total int, message string) {
+		job.Progress(int64(current), int64(total), message)
+		a.emitRejectsProgress(current, total, message)
+	}, job
+}
+
 // MoveRejects moves the photos of a plan into the "CullSnap Rejects" subfolder of
 // their folder. Nothing is deleted, and UndoRejectMove brings them back.
 func (a *App) MoveRejects(dirPath, planID string) (_ *MoveRejectsResult, err error) {
@@ -319,7 +331,13 @@ func (a *App) MoveRejects(dirPath, planID string) (_ *MoveRejectsResult, err err
 		return nil, err
 	}
 	defer finish()
-	return a.moveRejects(ctx, dirPath, planID, a.emitRejectsProgress)
+	ctx, progress, job := a.startRejectsJob(ctx, jobRejects, dirPath)
+	defer job.Finish(ctx, &err)
+	res, err := a.moveRejects(ctx, dirPath, planID, progress)
+	if res != nil && len(res.Errors) > 0 {
+		reportFailures(ctx, job, len(res.Moved), "Some rejected photos could not be moved. Details are in the log.")
+	}
+	return res, err
 }
 
 func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress func(current, total int, message string)) (*MoveRejectsResult, error) {
@@ -411,7 +429,13 @@ func (a *App) UndoRejectMove(dirPath string) (_ *UndoDuplicatesResult, err error
 		return nil, err
 	}
 	defer finish()
-	return a.undoMoves(ctx, storage.MoveReject, dirPath, a.emitRejectsProgress)
+	ctx, progress, job := a.startRejectsJob(ctx, jobRejectsUndo, dirPath)
+	defer job.Finish(ctx, &err)
+	res, err := a.undoMoves(ctx, storage.MoveReject, dirPath, progress)
+	if res != nil && len(res.Errors) > 0 {
+		reportFailures(ctx, job, res.Restored, "Some photos could not be restored. Details are in the log.")
+	}
+	return res, err
 }
 
 // CancelRejects stops a move or an undo of rejects after the current photo.

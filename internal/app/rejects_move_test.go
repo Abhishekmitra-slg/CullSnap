@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/jobs"
 	"cullsnap/internal/shots/shotstest"
 	"cullsnap/internal/storage"
 	"fmt"
@@ -382,4 +383,21 @@ func TestUndoRejectMoveAfterRestart(t *testing.T) {
 			assert.Equal(t, before, f.snapshot())
 		})
 	}
+}
+
+// The window lists the move and its undo with the other background work.
+func TestMoveRejectsIsListedAsAJob(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil})
+	f.flag("reject", "a.jpg")
+	last := func() jobs.Job {
+		list := f.a.GetJobs()
+		require.NotEmpty(t, list)
+		return list[len(list)-1]
+	}
+
+	f.move(f.plan(false))
+	assert.Equal(t, jobRejects, last().Kind)
+	assert.Equal(t, int64(1), last().Done)
+	f.undo()
+	assert.Equal(t, jobRejectsUndo, last().Kind)
 }
