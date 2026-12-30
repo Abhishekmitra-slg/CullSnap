@@ -108,6 +108,9 @@ const earlierStaging = "gphoto2 staging"
 // HoldsImports reports whether dir, a folder that earlier versions imported to,
 // still holds any file. What cannot be read counts, because it may be a photo.
 func HoldsImports(dir string) bool {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved // WalkDir does not follow a link, not even the first one
+	}
 	found := false
 	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		switch {

@@ -314,6 +314,15 @@ func TestGetImportsStatus_EarlierImports(t *testing.T) {
 	want("standard cache folder", standard)
 	write(filepath.Join(own, "camera", "b.jpg"))
 	want("both cache folders", own, standard)
+
+	elsewhere := filepath.Join(root, "elsewhere")
+	if err := os.Rename(own, elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, own); err != nil {
+		t.Skipf("cannot create links here: %v", err)
+	}
+	want("a link to the photos", own, standard)
 }
 
 func TestUseImportsFolder_LinkToRefusedFolder(t *testing.T) {

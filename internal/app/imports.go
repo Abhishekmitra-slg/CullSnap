@@ -140,7 +140,13 @@ func (a *App) useImportsFolder(dir string) (ImportsStatus, error) {
 		if err != nil {
 			return "", err
 		}
-		// It may have existed before, as a link to a folder that is refused.
+		// It may have existed before, as a link to a folder that is refused. Go
+		// cannot tell where a Windows junction leads, so any link is refused.
+		if info, err := os.Lstat(created); err != nil {
+			return "", fmt.Errorf("open the imports folder: %w", err)
+		} else if info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return "", userError(fmt.Sprintf("%s is a link to another folder. Choose a folder that does not contain it.", created))
+		}
 		if err := imports.CheckFolder(created, forbidden); err != nil {
 			return "", err
 		}
