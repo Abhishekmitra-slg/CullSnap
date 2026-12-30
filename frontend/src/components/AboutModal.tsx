@@ -84,7 +84,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
     if (!about) {
         return (
             <div className="settings-overlay">
-                <div className="settings-modal glass-panel">
+                <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="About CullSnap">
                     <p style={{ color: 'var(--text-secondary)' }}>Loading...</p>
                 </div>
             </div>
@@ -93,7 +93,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
 
     return (
         <div className="settings-overlay" onClick={onClose}>
-            <div className="settings-modal glass-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="About CullSnap" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
                 <div className="settings-header">
                     <h2>About CullSnap</h2>
                     <button className="btn icon-btn" onClick={onClose}><X size={16} /></button>

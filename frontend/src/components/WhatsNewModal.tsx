@@ -88,7 +88,7 @@ export function WhatsNewModal({ onClose }: WhatsNewModalProps) {
     return (
         <div className="settings-overlay" onClick={handleDismiss}>
             <div
-                className="settings-modal glass-panel"
+                className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="What's new"
                 onClick={e => e.stopPropagation()}
                 style={{ maxWidth: 480, maxHeight: '70vh', display: 'flex', flexDirection: 'column' }}
             >
