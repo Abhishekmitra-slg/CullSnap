@@ -10,7 +10,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	logger.Init("/dev/null") //nolint:errcheck // test init
+	logger.Init(os.DevNull) //nolint:errcheck // test init
 	os.Exit(m.Run())
 }
 

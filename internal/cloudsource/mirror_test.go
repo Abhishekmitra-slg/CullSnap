@@ -1,6 +1,7 @@
 package cloudsource
 
 import (
+	"path/filepath"
 	"testing"
 )
 
@@ -8,7 +9,7 @@ func TestMirrorPath(t *testing.T) {
 	mm := &MirrorManager{baseDir: "/cache/cloud"}
 	path := mm.MirrorPath("google_drive", "album-123")
 
-	if path != "/cache/cloud/google_drive/album-123" {
+	if path != filepath.FromSlash("/cache/cloud/google_drive/album-123") {
 		t.Errorf("unexpected path: %s", path)
 	}
 }
@@ -18,7 +19,7 @@ func TestMirrorPath_Sanitization(t *testing.T) {
 	path := mm.MirrorPath("../evil", "../../etc/passwd")
 
 	// Should not contain traversal
-	if path == "/cache/../evil/../../etc/passwd" {
+	if path == filepath.FromSlash("/cache/../evil/../../etc/passwd") {
 		t.Error("path traversal not sanitized")
 	}
 }

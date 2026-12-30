@@ -67,7 +67,7 @@ func TestMLXVenvPath(t *testing.T) {
 }
 
 func TestMLXModelPath(t *testing.T) {
-	dir := "/home/user/.cullsnap"
+	dir := filepath.FromSlash("/home/user/.cullsnap")
 	modelID := "mlx-community/gemma-4-e4b"
 	got := MLXModelPath(dir, modelID)
 	if !strings.HasPrefix(got, dir) {

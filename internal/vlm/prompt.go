@@ -43,17 +43,17 @@ func Stage4Prompt(input Stage4Input) string {
 	sb.WriteString("Evaluate this photograph.\n")
 
 	if input.Context != "" {
-		sb.WriteString(fmt.Sprintf("Context: %s\n", input.Context))
+		fmt.Fprintf(&sb, "Context: %s\n", input.Context)
 	}
 
 	if input.FaceCount > 0 {
-		sb.WriteString(fmt.Sprintf("Detected faces: %d\n", input.FaceCount))
+		fmt.Fprintf(&sb, "Detected faces: %d\n", input.FaceCount)
 	}
 
-	sb.WriteString(fmt.Sprintf("Sharpness score: %.2f\n", input.SharpnessScore))
+	fmt.Fprintf(&sb, "Sharpness score: %.2f\n", input.SharpnessScore)
 
 	if input.FocalLength > 0 {
-		sb.WriteString(fmt.Sprintf("Focal length: %dmm\n", input.FocalLength))
+		fmt.Fprintf(&sb, "Focal length: %dmm\n", input.FocalLength)
 	}
 
 	sb.WriteString(`
@@ -90,10 +90,10 @@ func Stage5Prompt(input Stage5Input) string {
 	var sb strings.Builder
 
 	n := len(input.Photos)
-	sb.WriteString(fmt.Sprintf("Compare %d photographs and rank them from best to worst.\n", n))
+	fmt.Fprintf(&sb, "Compare %d photographs and rank them from best to worst.\n", n)
 
 	if input.UseCase != "" {
-		sb.WriteString(fmt.Sprintf("Use case: %s\n", input.UseCase))
+		fmt.Fprintf(&sb, "Use case: %s\n", input.UseCase)
 	}
 
 	sb.WriteString("\nPer-photo scores from automated analysis:\n")
@@ -105,8 +105,8 @@ func Stage5Prompt(input Stage5Input) string {
 		if len(p.Issues) > 0 {
 			issueStr = strings.Join(p.Issues, ", ")
 		}
-		sb.WriteString(fmt.Sprintf("%d     | %.2f      | %.2f      | %d     | %s\n",
-			i+1, p.Aesthetic, p.Sharpness, p.FaceCount, issueStr))
+		fmt.Fprintf(&sb, "%d     | %.2f      | %.2f      | %d     | %s\n",
+			i+1, p.Aesthetic, p.Sharpness, p.FaceCount, issueStr)
 	}
 
 	sb.WriteString(`
