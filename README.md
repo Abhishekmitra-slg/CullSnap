@@ -165,7 +165,7 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 
 ## 🛟 Restoring a Database Backup
 
-Before an update changes the database, CullSnap saves a copy next to it. The [privacy page](PRIVACY.md#data-storage) lists the data folder for each system. To go back to a copy:
+Before an update changes the database, CullSnap saves a copy next to it. This needs as much free disk space as the database itself. If there is not enough, CullSnap changes nothing and does not start until you free some. The [privacy page](PRIVACY.md#data-storage) lists the data folder for each system. To go back to a copy:
 
 1.  Quit CullSnap.
 2.  Move `cullsnap.db`, `cullsnap.db-wal` and `cullsnap.db-shm` (the last two may not exist) to another folder.
