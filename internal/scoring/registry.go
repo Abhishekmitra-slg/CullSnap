@@ -74,6 +74,21 @@ func (r *Registry) AllModels() []ModelSpec {
 	return models
 }
 
+// DownloadableModels returns the models that can be installed. It leaves out
+// models without a download URL: face recognition has none yet, and waiting for
+// its file would make every setup look failed.
+func (r *Registry) DownloadableModels() []ModelSpec {
+	var models []ModelSpec
+	for _, spec := range r.AllModels() {
+		if spec.URL == "" {
+			logger.Log.Debug("scoring: registry: model has no download yet", "name", spec.Name)
+			continue
+		}
+		models = append(models, spec)
+	}
+	return models
+}
+
 // Available reports true when at least one Detection plugin AND at least one
 // Quality plugin are both Available.
 func (r *Registry) Available() bool {

@@ -205,3 +205,28 @@ func TestRegistry_CloseAll_LogsErrors(t *testing.T) {
 	// Should not panic and should not return an error.
 	r.CloseAll()
 }
+
+// TestRegistryDownloadableModels verifies that a model nobody can download yet
+// does not count as missing, which made every new setup end in an error.
+func TestRegistryDownloadableModels(t *testing.T) {
+	r := NewRegistry()
+	r.Register(&FaceDetectorPlugin{})
+	r.Register(&FaceEmbedderPlugin{})
+	r.Register(&SharpnessPlugin{})
+
+	want := 0
+	for _, spec := range r.AllModels() {
+		if spec.URL != "" {
+			want++
+		}
+	}
+	got := r.DownloadableModels()
+	if len(got) != want {
+		t.Errorf("got %d models, want %d", len(got), want)
+	}
+	for _, spec := range got {
+		if spec.URL == "" {
+			t.Errorf("%s has no download URL", spec.Name)
+		}
+	}
+}
