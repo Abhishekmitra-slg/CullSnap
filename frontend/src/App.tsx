@@ -16,7 +16,8 @@ import { AIProgressModal } from './components/AIProgressModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
 import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, GetAIResults, RunAIAnalysis, ClearAIData, OpenFolderInFinder } from '../wailsjs/go/app/App';
 import { model as appModel, app as appTypes, storage } from '../wailsjs/go/models';
-import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
+import { EventsOn } from '../wailsjs/runtime/runtime';
+import { useBackendEvent } from './hooks/useBackendEvent';
 import AIPanel from './components/AIPanel';
 import { BottomBar } from './components/BottomBar';
 import { mediaURL } from './mediaURL';
@@ -124,12 +125,7 @@ function App() {
         }
     }, []);
 
-    useEffect(() => {
-        EventsOn('sys-metrics', (data: any) => {
-            setSysMetrics(data);
-        });
-        return () => { EventsOff('sys-metrics'); };
-    }, []);
+    useBackendEvent('sys-metrics', setSysMetrics);
 
     // Cleanup scan events on unmount
     useEffect(() => {
@@ -139,7 +135,7 @@ function App() {
     }, [cleanupScanEvents]);
 
     // Refresh AI scoring status from backend
-    const refreshAIStatus = () => {
+    const refreshAIStatus = useCallback(() => {
         GetAIScoringStatus().then((status: appTypes.AIScoringStatus) => {
             console.log('[ai] status refreshed:', status);
             setAiEnabled(status?.enabled ?? false);
@@ -154,81 +150,60 @@ function App() {
                 }
             }
         }).catch((err: unknown) => console.warn('[ai] status unavailable:', err));
-    };
+    }, []);
 
     // Load probe info (OS detection for conditional UI) + AI status
+    const loadBackendState = useCallback(() => {
+        GetAppConfig().then(cfg => {
+            if (cfg?.probe) setProbe(cfg.probe);
+        }).catch(console.error);
+        refreshAIStatus();
+    }, [refreshAIStatus]);
+
+    // The backend may still be starting, so load again once it reports ready.
+    useBackendEvent('app-ready', loadBackendState);
     useEffect(() => {
-        const loadBackendState = () => {
-            GetAppConfig().then(cfg => {
-                if (cfg?.probe) setProbe(cfg.probe);
-            }).catch(console.error);
-            refreshAIStatus();
-        };
-        // The backend may still be starting, so load again once it reports ready.
-        const unsubscribe = EventsOn('app-ready', loadBackendState);
         loadBackendState();
         ShouldShowWhatsNew().then(show => {
             if (show) setWhatsNewOpen(true);
         }).catch(console.error);
-        return unsubscribe;
-    }, []);
+    }, [loadBackendState]);
 
     // Device auto-detect toast
-    useEffect(() => {
-        const connectHandler = (data: any) => {
-            console.log('[device] auto-detected:', data);
-            setDeviceToast({ name: data?.name || 'Device', serial: data?.serial || '' });
-        };
-        const disconnectHandler = () => {
-            setDeviceToast(null);
-        };
-        EventsOn('device-connected', connectHandler);
-        EventsOn('device-disconnected', disconnectHandler);
-        return () => {
-            EventsOff('device-connected');
-            EventsOff('device-disconnected');
-        };
-    }, []);
+    useBackendEvent('device-connected', (data: any) => {
+        console.log('[device] auto-detected:', data);
+        setDeviceToast({ name: data?.name || 'Device', serial: data?.serial || '' });
+    });
+    useBackendEvent('device-disconnected', () => setDeviceToast(null));
 
     // AI event listeners — AIProgressModal handles step/progress/complete events internally.
     // App.tsx only needs to update the aiScores map per-photo and reload the results on complete.
-    useEffect(() => {
-        const scoredHandler = (data: any) => {
-            console.log('[ai] photo-scored:', data?.path);
-            if (data?.path && data?.score != null) {
-                liveScores.current.add(data.path);
-                setAiScores(prev => ({
-                    ...prev,
-                    [data.path]: { score: data.score, faceCount: data.faceCount ?? 0 },
-                }));
-            }
-        };
-        const completeHandler = (data: any) => {
-            console.log('[ai] complete, clusters:', data?.clusters);
-            setIsAnalyzing(false);
-            setAiProgress(null);
-            // The event only has the number of clusters.
-            setFinishedAnalyses(n => n + 1);
-        };
-        const errorHandler = (data: any) => {
-            console.error('[ai] error:', data?.error || data?.message);
-            setIsAnalyzing(false);
-            setAiProgress(null);
-        };
-        const vlmUnsub = EventsOn("vlm:state-change", (evt: any) => {
-            console.log('[vlm] state-change:', evt?.state, evt?.modelName);
-            setVlmStatus({ state: evt.state, modelName: evt.modelName || '', backend: evt.backend || '' });
-        });
-        EventsOn('ai:photo-scored', scoredHandler);
-        EventsOn('ai:complete', completeHandler);
-        EventsOn('ai:error', errorHandler);
-        return () => {
-            vlmUnsub();
-            EventsOff('ai:photo-scored');
-            EventsOff('ai:complete');
-            EventsOff('ai:error');
-        };
-    }, []);
+    useBackendEvent('ai:photo-scored', (data: any) => {
+        console.log('[ai] photo-scored:', data?.path);
+        if (data?.path && data?.score != null) {
+            liveScores.current.add(data.path);
+            setAiScores(prev => ({
+                ...prev,
+                [data.path]: { score: data.score, faceCount: data.faceCount ?? 0 },
+            }));
+        }
+    });
+    useBackendEvent('ai:complete', (data: any) => {
+        console.log('[ai] complete, clusters:', data?.clusters);
+        setIsAnalyzing(false);
+        setAiProgress(null);
+        // The event only has the number of clusters.
+        setFinishedAnalyses(n => n + 1);
+    });
+    useBackendEvent('ai:error', (data: any) => {
+        console.error('[ai] error:', data?.error || data?.message);
+        setIsAnalyzing(false);
+        setAiProgress(null);
+    });
+    useBackendEvent('vlm:state-change', (evt: any) => {
+        console.log('[vlm] state-change:', evt?.state, evt?.modelName);
+        setVlmStatus({ state: evt.state, modelName: evt.modelName || '', backend: evt.backend || '' });
+    });
 
     useEffect(() => {
         setAiScores({});
@@ -323,42 +298,31 @@ function App() {
     const phaseStartRef = useRef<{ time: number; message: string } | null>(null);
     const [eta, setEta] = useState<string | null>(null);
 
-    useEffect(() => {
-        const handler = (data: any) => {
-            setDedupeProgress(data);
+    useBackendEvent('dedupe-progress', (data: any) => {
+        setDedupeProgress(data);
 
-            // Track phase changes for ETA calculation
-            if (!phaseStartRef.current || phaseStartRef.current.message !== data.message) {
-                phaseStartRef.current = { time: Date.now(), message: data.message };
-                setEta(null);
-            } else if (data.current > 0 && data.total > 0) {
-                const elapsed = (Date.now() - phaseStartRef.current.time) / 1000; // seconds
-                const itemsPerSec = data.current / elapsed;
-                const remaining = data.total - data.current;
-                if (itemsPerSec > 0 && remaining > 0) {
-                    const secsLeft = remaining / itemsPerSec;
-                    if (secsLeft < 60) {
-                        setEta(`~${Math.ceil(secsLeft)}s remaining`);
-                    } else {
-                        const mins = Math.floor(secsLeft / 60);
-                        const secs = Math.ceil(secsLeft % 60);
-                        setEta(`~${mins}m ${secs}s remaining`);
-                    }
+        // Track phase changes for ETA calculation
+        if (!phaseStartRef.current || phaseStartRef.current.message !== data.message) {
+            phaseStartRef.current = { time: Date.now(), message: data.message };
+            setEta(null);
+        } else if (data.current > 0 && data.total > 0) {
+            const elapsed = (Date.now() - phaseStartRef.current.time) / 1000; // seconds
+            const itemsPerSec = data.current / elapsed;
+            const remaining = data.total - data.current;
+            if (itemsPerSec > 0 && remaining > 0) {
+                const secsLeft = remaining / itemsPerSec;
+                if (secsLeft < 60) {
+                    setEta(`~${Math.ceil(secsLeft)}s remaining`);
                 } else {
-                    setEta(null);
+                    const mins = Math.floor(secsLeft / 60);
+                    const secs = Math.ceil(secsLeft % 60);
+                    setEta(`~${mins}m ${secs}s remaining`);
                 }
+            } else {
+                setEta(null);
             }
-        };
-        // Use global window.runtime injected by Wails
-        if ((window as any).runtime) {
-            (window as any).runtime.EventsOn("dedupe-progress", handler);
         }
-        return () => {
-            if ((window as any).runtime) {
-                (window as any).runtime.EventsOff("dedupe-progress");
-            }
-        };
-    }, []);
+    });
 
     // Track elapsed time while deduplicating
     useEffect(() => {
@@ -382,11 +346,8 @@ function App() {
     }, []);
 
     // Menu bar event listeners
-    useEffect(() => {
-        const off1 = EventsOn('menu:settings', () => setSettingsOpen(true));
-        const off2 = EventsOn('menu:ai-panel', () => setAiPanelVisible(prev => !prev));
-        return () => { off1(); off2(); };
-    }, []);
+    useBackendEvent('menu:settings', () => setSettingsOpen(true));
+    useBackendEvent('menu:ai-panel', () => setAiPanelVisible(prev => !prev));
 
     const handleToggleSelection = useCallback(async (path: string) => {
         const newSelected = new Set(selectedPaths);
@@ -532,8 +493,26 @@ function App() {
         setTheme(newTheme);
     };
 
+    // The listeners that start with a folder load or its thumbnails. Each is removed
+    // through the function EventsOn returned, which leaves other listeners alone.
+    const videoLengthsOffRef = useRef<(() => void) | null>(null);
+    const thumbProgressOffRef = useRef<(() => void) | null>(null);
+    const stopVideoLengths = useCallback(() => {
+        videoLengthsOffRef.current?.();
+        videoLengthsOffRef.current = null;
+    }, []);
+    const stopThumbProgress = useCallback(() => {
+        thumbProgressOffRef.current?.();
+        thumbProgressOffRef.current = null;
+    }, []);
+    useEffect(() => () => {
+        stopVideoLengths();
+        stopThumbProgress();
+    }, [stopVideoLengths, stopThumbProgress]);
+
     const listenForVideoLengths = () => {
-        EventsOn('video-duration-ready', (data: any) => {
+        stopVideoLengths();
+        const offReady = EventsOn('video-duration-ready', (data: any) => {
             const { path, duration } = data;
             const setLength = (list: appModel.Photo[]) => list.map(p =>
                 p.Path === path ? appModel.Photo.createFrom({ ...p, Duration: duration }) : p
@@ -541,10 +520,8 @@ function App() {
             scanPhotosRef.current = setLength(scanPhotosRef.current);
             setPhotos(setLength);
         });
-        EventsOn('video-duration-complete', () => {
-            EventsOff('video-duration-ready');
-            EventsOff('video-duration-complete');
-        });
+        const offComplete = EventsOn('video-duration-complete', stopVideoLengths);
+        videoLengthsOffRef.current = () => { offReady(); offComplete(); };
     };
 
     // Creates the thumbnails of the open folder and shows them. A newer call replaces an
@@ -554,8 +531,8 @@ function App() {
         const seq = ++thumbSeqRef.current;
         const isNewest = () => folder === loadSeqRef.current && seq === thumbSeqRef.current;
 
-        EventsOff('thumb-progress');
-        EventsOn('thumb-progress', (data: any) => {
+        stopThumbProgress();
+        thumbProgressOffRef.current = EventsOn('thumb-progress', (data: any) => {
             if (isNewest()) setThumbProgress(data);
         });
         try {
@@ -576,7 +553,7 @@ function App() {
         } finally {
             // These belong to the newer call if there is one.
             if (isNewest()) {
-                EventsOff('thumb-progress');
+                stopThumbProgress();
                 setThumbProgress(null);
             }
         }
@@ -605,8 +582,7 @@ function App() {
     const loadDirectory = async (dir: string) => {
         // Clean up previous scan events
         cleanupScanEvents();
-        EventsOff('video-duration-ready');
-        EventsOff('video-duration-complete');
+        stopVideoLengths();
         setLoading(true);
         setCurrentDir(dir);
         setDedupeNotice(null); // it is about the previous folder
@@ -1094,7 +1070,7 @@ function App() {
 
             {/* Device auto-detect toast */}
             {deviceToast && (
-                <div style={{
+                <div data-theme="dark" style={{
                     position: 'fixed',
                     bottom: 40,
                     right: 20,

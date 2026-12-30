@@ -166,7 +166,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
     if (!visible) return null;
 
     return (
-        <div role="dialog" aria-modal="true" aria-label="Set up AI scoring" style={{
+        <div role="dialog" aria-modal="true" aria-label="Set up AI scoring" data-theme="dark" style={{
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
             zIndex: 9999,
             background: 'rgba(0, 0, 0, 0.75)',

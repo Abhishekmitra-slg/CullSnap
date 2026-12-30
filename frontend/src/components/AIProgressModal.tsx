@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { X, CheckCircle, Circle, Loader, AlertCircle } from 'lucide-react';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { CancelAIAnalysis } from '../../wailsjs/go/app/App';
-import { useModelCheck } from '../useModelCheck';
+import { useModelCheck } from '../hooks/useModelCheck';
 import { baseName } from '../paths';
 
 type StepStatus = 'pending' | 'running' | 'done' | 'error';
@@ -266,6 +266,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
 
         return (
             <div
+                data-theme="dark"
                 onClick={() => !complete && setMinimized(false)}
                 style={{
                     position: 'fixed', bottom: 16, right: 16,
@@ -317,7 +318,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
     }
 
     return (
-        <div role="dialog" aria-modal="true" aria-label="AI analysis" style={{
+        <div role="dialog" aria-modal="true" aria-label="AI analysis" data-theme="dark" style={{
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
             zIndex: 9998,
             background: 'rgba(0, 0, 0, 0.75)',

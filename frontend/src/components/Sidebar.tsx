@@ -4,7 +4,7 @@ import { model } from '../../wailsjs/go/models';
 import { ExportFailuresModal } from './ExportFailuresModal';
 import { baseName } from '../paths';
 import { GetRecentFolders, SelectExportDirectory, ExportPhotos, OpenLog } from '../../wailsjs/go/app/App';
-import { EventsOn } from '../../wailsjs/runtime/runtime';
+import { useBackendEvent } from '../hooks/useBackendEvent';
 
 interface SidebarProps {
     currentDir: string;
@@ -79,10 +79,8 @@ export function Sidebar({
     }, [currentDir]);
 
     // Imports of earlier versions get a new place during startup or "Move now".
-    useEffect(() => {
-        const unsubscribes = ['app-ready', 'imports-moved'].map(name => EventsOn(name, () => { void loadRecents(); }));
-        return () => unsubscribes.forEach(unsubscribe => unsubscribe());
-    }, []);
+    useBackendEvent('app-ready', () => { void loadRecents(); });
+    useBackendEvent('imports-moved', () => { void loadRecents(); });
 
     const loadRecents = async () => {
         try {
@@ -145,7 +143,8 @@ export function Sidebar({
 
             {/* Action Buttons */}
             <div className="sidebar-group">
-                <button className="btn btn-gradient w-full" onClick={onOpenFolder}>
+                {/* The main action until a folder is open. From then on it is Export. */}
+                <button className={`btn w-full ${currentDir ? '' : 'btn-gradient'}`} onClick={onOpenFolder}>
                     <FolderOpen size={16} />
                     Open Folder
                 </button>
