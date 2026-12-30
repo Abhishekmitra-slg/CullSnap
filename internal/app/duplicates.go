@@ -11,8 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // duplicatePlan is the set of moves proposed by the last scan. MoveDuplicates
@@ -112,7 +110,7 @@ func (a *App) startDedupeRun(parent context.Context) (context.Context, func(), e
 }
 
 func (a *App) emitDedupeProgress(current, total int, message string) {
-	wailsRuntime.EventsEmit(a.ctx, "dedupe-progress", map[string]interface{}{
+	a.emit("dedupe-progress", map[string]interface{}{
 		"current": current,
 		"total":   total,
 		"message": message,
@@ -127,8 +125,13 @@ func (a *App) setDuplicatePlan(plan duplicatePlan) {
 
 // MoveDuplicates moves photos that the user confirmed into "duplicates" folders.
 // Every path must come from the last FindDuplicates result for dirPath.
-func (a *App) MoveDuplicates(dirPath string, paths []string) (*MoveDuplicatesResult, error) {
-	ctx, finish, err := a.startDedupeRun(a.ctx)
+func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesResult, err error) {
+	appCtx, end, err := a.begin("duplicate move")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	ctx, finish, err := a.startDedupeRun(appCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -174,8 +177,13 @@ func (a *App) moveDuplicates(ctx context.Context, dirPath string, paths []string
 
 // UndoDuplicateMove puts the most recently moved batch for dirPath back where it
 // came from. It works after a restart because moves are recorded in the database.
-func (a *App) UndoDuplicateMove(dirPath string) (*UndoDuplicatesResult, error) {
-	ctx, finish, err := a.startDedupeRun(a.ctx)
+func (a *App) UndoDuplicateMove(dirPath string) (_ *UndoDuplicatesResult, err error) {
+	appCtx, end, err := a.begin("undo of a duplicate move")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	ctx, finish, err := a.startDedupeRun(appCtx)
 	if err != nil {
 		return nil, err
 	}

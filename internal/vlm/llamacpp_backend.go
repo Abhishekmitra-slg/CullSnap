@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -41,15 +42,21 @@ type LlamaCppBackend struct {
 	modelEntry    ModelEntry
 	recordDir     string // where running engines are noted, or empty to not note them
 	cmd           *exec.Cmd
-	port          int
-	token         string
-	client        *Client
-	cancelStderr  context.CancelFunc
-	stderrBuf     *boundedBuffer
+	// server is nil unless the engine is ready. It is not guarded by mu, which
+	// Start holds for minutes: a request must not wait for that.
+	server       atomic.Pointer[engineServer]
+	cancelStderr context.CancelFunc
+	stderrBuf    *boundedBuffer
 	// procDone is closed once cmd.Wait() returns; waitErr holds the exit error.
 	// Shared between waitForReady (fast crash detection) and Stop (exit coordination).
 	procDone chan struct{}
 	waitErr  error
+}
+
+// engineServer says how to reach a running engine.
+type engineServer struct {
+	port   int
+	client *Client
 }
 
 // NewLlamaCppBackend creates a new LlamaCppBackend with the given binary and model paths.
@@ -259,8 +266,6 @@ func (b *LlamaCppBackend) startOnceLocked(ctx context.Context) (error, bool) {
 	// the Go memory model synchronizes later reads of b.waitErr with that write.
 	procDone := make(chan struct{})
 	b.cmd = cmd
-	b.port = port
-	b.token = token
 	b.cancelStderr = cancelStderr
 	b.stderrBuf = stderrBuf
 	b.procDone = procDone
@@ -291,7 +296,7 @@ func (b *LlamaCppBackend) startOnceLocked(ctx context.Context) (error, bool) {
 		return fmt.Errorf("vlm: llamacpp: server did not become ready: %w", err), retriable
 	}
 
-	b.client = NewClient(baseURL, token, b.modelEntry.Name)
+	b.server.Store(&engineServer{port: port, client: NewClient(baseURL, token, b.modelEntry.Name)})
 
 	if logger.Log != nil {
 		logger.Log.Debug("vlm: llamacpp: server ready",
@@ -409,7 +414,7 @@ func (b *LlamaCppBackend) stopLocked(ctx context.Context) error {
 	cancelStderr := b.cancelStderr
 	procDone := b.procDone
 	b.cmd = nil
-	b.client = nil
+	b.server.Store(nil)
 	b.cancelStderr = nil
 	b.procDone = nil
 	b.stderrBuf = nil
@@ -463,15 +468,12 @@ func (b *LlamaCppBackend) stopLocked(ctx context.Context) error {
 
 // Health checks whether the llama-server is reachable.
 func (b *LlamaCppBackend) Health(ctx context.Context) error {
-	b.mu.Lock()
-	port := b.port
-	b.mu.Unlock()
-
-	if port == 0 {
+	server := b.server.Load()
+	if server == nil {
 		return fmt.Errorf("vlm: llamacpp: server not started")
 	}
 
-	healthURL := fmt.Sprintf("http://%s:%d/health", llamaCppHost, port)
+	healthURL := fmt.Sprintf("http://%s:%d/health", llamaCppHost, server.port)
 
 	if logger.Log != nil {
 		logger.Log.Debug("vlm: llamacpp: Health check", slog.String("url", healthURL))
@@ -502,11 +504,8 @@ func (b *LlamaCppBackend) Health(ctx context.Context) error {
 
 // ScorePhoto sends a single photo to the VLM for scoring.
 func (b *LlamaCppBackend) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScore, error) {
-	b.mu.Lock()
-	client := b.client
-	b.mu.Unlock()
-
-	if client == nil {
+	server := b.server.Load()
+	if server == nil {
 		return nil, fmt.Errorf("vlm: llamacpp: ScorePhoto: server not started")
 	}
 
@@ -531,7 +530,7 @@ func (b *LlamaCppBackend) ScorePhoto(ctx context.Context, req ScoreRequest) (*VL
 		maxTokens = llamaCppDefaultTokenBudgets[0]
 	}
 
-	raw, tokens, err := client.ChatCompletion(ctx, systemPrompt, userPrompt, []string{req.PhotoPath}, maxTokens)
+	raw, tokens, err := server.client.ChatCompletion(ctx, systemPrompt, userPrompt, []string{req.PhotoPath}, maxTokens)
 	if err != nil {
 		return nil, fmt.Errorf("vlm: llamacpp: ScorePhoto: chat completion: %w", err)
 	}
@@ -558,11 +557,8 @@ func (b *LlamaCppBackend) ScorePhoto(ctx context.Context, req ScoreRequest) (*VL
 
 // RankPhotos sends a batch of photos to the VLM for comparative ranking.
 func (b *LlamaCppBackend) RankPhotos(ctx context.Context, req RankRequest) (*RankingResult, error) {
-	b.mu.Lock()
-	client := b.client
-	b.mu.Unlock()
-
-	if client == nil {
+	server := b.server.Load()
+	if server == nil {
 		return nil, fmt.Errorf("vlm: llamacpp: RankPhotos: server not started")
 	}
 
@@ -590,7 +586,7 @@ func (b *LlamaCppBackend) RankPhotos(ctx context.Context, req RankRequest) (*Ran
 		maxTokens = llamaCppDefaultTokenBudgets[3] // 560 for ranking
 	}
 
-	raw, tokens, err := client.ChatCompletion(ctx, systemPrompt, userPrompt, req.PhotoPaths, maxTokens)
+	raw, tokens, err := server.client.ChatCompletion(ctx, systemPrompt, userPrompt, req.PhotoPaths, maxTokens)
 	if err != nil {
 		return nil, fmt.Errorf("vlm: llamacpp: RankPhotos: chat completion: %w", err)
 	}

@@ -135,10 +135,6 @@ func TestLoadOrInitConfig_FirstRun(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
-	// Use context.Background to avoid nil ctx panic in persistConfig.
-	// persistConfig calls runtime.LogWarningf which needs a Wails context.
-	// However, if there are no errors from SetConfig, LogWarningf is never called.
-	// SetConfig on a valid store should succeed, so this won't panic.
 	a.ctx = context.Background()
 
 	cfg := a.loadOrInitConfig("/nonexistent/ffmpeg")
@@ -274,7 +270,7 @@ func TestSaveAppConfig(t *testing.T) {
 
 	a := NewApp(store)
 	a.ctx = context.Background()
-	a.cfg = &AppConfig{
+	a.settings.current.Store(&AppConfig{
 		MaxConnections:       20,
 		ThumbnailWorkers:     4,
 		ScannerWorkers:       2,
@@ -285,7 +281,7 @@ func TestSaveAppConfig(t *testing.T) {
 			Arch: "arm64",
 			CPUs: 10,
 		},
-	}
+	})
 
 	newCfg := AppConfig{
 		MaxConnections:       35,
@@ -301,19 +297,19 @@ func TestSaveAppConfig(t *testing.T) {
 	}
 
 	// Verify probe was preserved from original config
-	if a.cfg.Probe.CPUs != 10 {
-		t.Errorf("expected probe CPUs=10 preserved, got %d", a.cfg.Probe.CPUs)
+	if a.config().Probe.CPUs != 10 {
+		t.Errorf("expected probe CPUs=10 preserved, got %d", a.config().Probe.CPUs)
 	}
-	if a.cfg.Probe.OS != "darwin" {
-		t.Errorf("expected probe OS='darwin' preserved, got %q", a.cfg.Probe.OS)
+	if a.config().Probe.OS != "darwin" {
+		t.Errorf("expected probe OS='darwin' preserved, got %q", a.config().Probe.OS)
 	}
 
 	// Verify new values were applied
-	if a.cfg.MaxConnections != 35 {
-		t.Errorf("expected MaxConnections=35, got %d", a.cfg.MaxConnections)
+	if a.config().MaxConnections != 35 {
+		t.Errorf("expected MaxConnections=35, got %d", a.config().MaxConnections)
 	}
-	if a.cfg.CacheDir != "/new/cache" {
-		t.Errorf("expected CacheDir='/new/cache', got %q", a.cfg.CacheDir)
+	if a.config().CacheDir != "/new/cache" {
+		t.Errorf("expected CacheDir='/new/cache', got %q", a.config().CacheDir)
 	}
 
 	// Verify persisted to store
@@ -353,9 +349,8 @@ func TestResetAppConfig(t *testing.T) {
 		t.Errorf("expected ThumbnailWorkers <= 8 after reset, got %d", cfg.ThumbnailWorkers)
 	}
 
-	// Verify a.cfg was updated
-	if a.cfg != cfg {
-		t.Error("expected a.cfg to point to the reset config")
+	if *a.config() != *cfg {
+		t.Errorf("settings in use = %+v, want the reset ones", a.config())
 	}
 }
 
@@ -381,7 +376,9 @@ func TestPersistConfig(t *testing.T) {
 		},
 	}
 
-	a.persistConfig(cfg)
+	if err := a.persistConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
 
 	// Verify all values persisted to store
 	val, _ := store.GetConfig("maxConnections")
@@ -418,10 +415,12 @@ func TestAutoUpdateConfigPersistence(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
-	a.cfg = &AppConfig{AutoUpdate: "auto"}
+	cfg := &AppConfig{AutoUpdate: "auto"}
 	a.ctx = context.Background()
 
-	a.persistConfig(a.cfg)
+	if err := a.persistConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
 
 	val, _ := store.GetConfig("autoUpdate")
 	if val != "auto" {
