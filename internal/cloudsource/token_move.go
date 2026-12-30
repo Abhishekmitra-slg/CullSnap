@@ -2,6 +2,7 @@ package cloudsource
 
 import (
 	"bytes"
+	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
 	"errors"
 	"fmt"
@@ -11,7 +12,10 @@ import (
 	"strings"
 )
 
-const tokenSuffix = ".enc"
+const (
+	tokenSuffix     = ".enc"
+	temporaryPrefix = ".new-"
+)
 
 // MoveTokens moves the encrypted token files and their key from oldDir, where
 // earlier versions kept them in the cache, to newDir. It returns the folder to use.
@@ -21,29 +25,29 @@ const tokenSuffix = ".enc"
 // The key is written to newDir last and marks the move as done. Old files are
 // only removed after every copy has been read back.
 func MoveTokens(oldDir, newDir string) (string, error) {
-	oldKey, err := os.ReadFile(filepath.Join(oldDir, ".key"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return newDir, nil // nothing to move; tokens without a key cannot be read
-	}
-	if err != nil {
-		return oldDir, fmt.Errorf("token_store: read the old key: %w", err)
-	}
-	// If both names lead to one folder, removing the "old" files would remove the only ones.
-	if sameDir(oldDir, newDir) {
-		return newDir, nil
-	}
+	// The new folder comes first: once it has a key, it holds the tokens, whatever
+	// state the old one is in.
+	newKey, newErr := os.ReadFile(filepath.Join(newDir, ".key"))
+	oldKey, oldErr := os.ReadFile(filepath.Join(oldDir, ".key"))
 
-	newKey, err := os.ReadFile(filepath.Join(newDir, ".key"))
-	switch {
-	case err == nil:
+	if newErr == nil && len(newKey) == keySize {
 		// With the same key, the old files are what an interrupted move left behind.
-		// With another one, an earlier version made them since, so they stay.
-		if bytes.Equal(oldKey, newKey) {
+		// With another one, an earlier version made them since, so they stay. If both
+		// names lead to one folder, the "old" files are the only ones.
+		if oldErr == nil && bytes.Equal(oldKey, newKey) && !sameDir(oldDir, newDir) {
 			removeOldTokens(oldDir)
 		}
 		return newDir, nil
-	case !errors.Is(err, fs.ErrNotExist):
-		return oldDir, fmt.Errorf("token_store: read the new key: %w", err)
+	}
+	switch {
+	case errors.Is(oldErr, fs.ErrNotExist):
+		return newDir, nil // nothing to move; tokens without a key cannot be read
+	case oldErr != nil:
+		return oldDir, fmt.Errorf("token_store: read the old key: %w", oldErr)
+	case sameDir(oldDir, newDir):
+		return newDir, nil
+	case newErr != nil && !errors.Is(newErr, fs.ErrNotExist):
+		return oldDir, fmt.Errorf("token_store: read the new key: %w", newErr)
 	case len(oldKey) != keySize:
 		return newDir, nil // a damaged key decrypts nothing
 	}
@@ -105,7 +109,18 @@ func copyTokens(oldDir, newDir string, key []byte) error {
 			return err
 		}
 	}
-	return writeChecked(filepath.Join(newDir, ".key"), key)
+	// The names have to reach the disk before the old files go: the tokens first,
+	// then the key that says they are all there.
+	if err := imports.SyncDir(newDir); err != nil {
+		return err
+	}
+	if err := writeChecked(filepath.Join(newDir, ".key"), key); err != nil {
+		return err
+	}
+	if err := imports.SyncDir(newDir); err != nil {
+		return err
+	}
+	return imports.SyncDir(filepath.Dir(newDir))
 }
 
 // writeChecked writes a private file and reads it back.
@@ -127,6 +142,7 @@ func writeChecked(path string, data []byte) error {
 // removeOldTokens removes the token files, then the key. A failure only logs: the
 // copies are in place, and the next start removes what is left.
 func removeOldTokens(dir string) {
+	removeTemporary(dir)
 	names, err := tokenFiles(dir)
 	if err != nil {
 		logger.Log.Warn("token_store: cannot list the old token files", "dir", dir, "error", err)
@@ -140,6 +156,25 @@ func removeOldTokens(dir string) {
 	}
 	if err := os.Remove(filepath.Join(dir, ".key")); err != nil {
 		logger.Log.Warn("token_store: cannot remove the old key", "dir", dir, "error", err)
+	}
+}
+
+// removeTemporary removes what a write left behind if the app ended in the middle
+// of it. Such a file can hold a token.
+func removeTemporary(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			logger.Log.Warn("token_store: cannot look for unfinished files", "dir", dir, "error", err)
+		}
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), temporaryPrefix) {
+			if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+				logger.Log.Warn("token_store: cannot remove an unfinished file", "file", e.Name(), "error", err)
+			}
+		}
 	}
 }
 

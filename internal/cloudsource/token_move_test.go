@@ -191,3 +191,29 @@ func TestSaveReplacesADamagedKey(t *testing.T) {
 	signIn(t, dir, "google_drive", "a")
 	assertSignedIn(t, dir, "google_drive", "a")
 }
+
+// Once the new folder has its key, a broken old one must not sign the user out.
+func TestMoveTokensIgnoresABrokenOldFolderAfterTheMove(t *testing.T) {
+	oldDir, newDir := dirs(t)
+	signIn(t, newDir, "google_drive", "a")
+	require.NoError(t, os.MkdirAll(filepath.Join(oldDir, ".key"), 0o700)) // reading a folder fails
+
+	got, err := MoveTokens(oldDir, newDir)
+
+	require.NoError(t, err)
+	assert.Equal(t, newDir, got)
+}
+
+func TestUnfinishedFilesAreRemoved(t *testing.T) {
+	oldDir, newDir := dirs(t)
+	signIn(t, oldDir, "google_drive", "a")
+	require.NoError(t, os.WriteFile(filepath.Join(oldDir, ".new-1"), []byte("x"), 0o600))
+
+	_, err := MoveTokens(oldDir, newDir)
+	require.NoError(t, err)
+	assert.Empty(t, files(t, oldDir))
+
+	require.NoError(t, os.WriteFile(filepath.Join(newDir, ".new-2"), []byte("x"), 0o600))
+	require.NoError(t, NewTokenStore(newDir).Delete("google_drive"))
+	assert.Equal(t, []string{".key"}, files(t, newDir))
+}

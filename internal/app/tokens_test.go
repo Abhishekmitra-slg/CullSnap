@@ -4,6 +4,7 @@ import (
 	"cullsnap/internal/paths"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -49,4 +50,26 @@ func TestTokenDir(t *testing.T) {
 		assert.FileExists(t, key)
 		assert.NoFileExists(t, filepath.Join(a.Paths.Tokens(), ".key"))
 	})
+}
+
+// Two windows that start together must leave the tokens in the new folder.
+func TestTokenDirTwoWindows(t *testing.T) {
+	t.Setenv(paths.DataDirEnv, "")
+	for range 100 {
+		root := t.TempDir()
+		a := &App{Paths: paths.Layout{Config: filepath.Join(root, "config"), Cache: filepath.Join(root, "cache")}}
+		old := filepath.Join(a.Paths.Thumbs(), "cloud")
+		require.NoError(t, os.MkdirAll(old, 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(old, ".key"), make([]byte, 32), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(old, "google_drive.enc"), []byte("x"), 0o600))
+
+		var wg sync.WaitGroup
+		for range 2 {
+			wg.Go(func() { assert.Equal(t, a.Paths.Tokens(), a.tokenDir(old)) })
+		}
+		wg.Wait()
+
+		require.FileExists(t, filepath.Join(a.Paths.Tokens(), "google_drive.enc"))
+		require.FileExists(t, filepath.Join(a.Paths.Tokens(), ".key"))
+	}
 }

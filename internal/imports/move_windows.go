@@ -12,8 +12,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// lockFile takes the lock at path without waiting.
-func lockFile(path string) (func(), error) {
+// LockFile takes the lock at path without waiting, and returns the function that
+// releases it, or ErrBusy. The system also releases it if the process ends.
+func LockFile(path string) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("create the folder of the lock: %w", err)
 	}
@@ -32,9 +33,9 @@ func lockFile(path string) (func(), error) {
 	return func() { _ = f.Close() }, nil // closing releases the lock
 }
 
-// syncDir writes the names in a folder to the disk. NTFS keeps their order on one
+// SyncDir writes the names in a folder to the disk. NTFS keeps their order on one
 // drive, but a copy and the original deleted after it can be on two.
-func syncDir(path string) (err error) {
+func SyncDir(path string) (err error) {
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return err

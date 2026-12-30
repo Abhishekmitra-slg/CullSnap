@@ -77,6 +77,7 @@ func (ts *TokenStore) Delete(providerID string) error {
 	// Delete encrypted file if exists
 	tokenPath := ts.tokenPath(providerID)
 	_ = os.Remove(tokenPath)
+	removeTemporary(ts.fallbackDir)
 
 	logger.Log.Debug("token_store: deleted", "provider", providerID)
 	return nil
@@ -139,7 +140,7 @@ func writePrivate(path string, data []byte) (err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".new-*") // created with mode 0600
+	f, err := os.CreateTemp(dir, temporaryPrefix+"*") // created with mode 0600
 	if err != nil {
 		return err
 	}
