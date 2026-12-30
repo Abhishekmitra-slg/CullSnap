@@ -21,7 +21,14 @@ const minPreviewWidth = 400
 //   - Path B: dcraw fallback when Path A fails or preview is too small
 //
 // Returns the JPEG bytes or an error if no preview could be extracted.
-func ExtractPreview(path string) ([]byte, error) {
+func ExtractPreview(path string) (data []byte, err error) {
+	// Files are untrusted and callers run in goroutines, where a panic ends the app.
+	defer func() {
+		if r := recover(); r != nil {
+			data, err = nil, fmt.Errorf("preview: reading %s panicked: %v", filepath.Base(path), r)
+		}
+	}()
+
 	ext := strings.ToLower(filepath.Ext(path))
 	if ext == "" {
 		return nil, errors.New("preview: file has no extension")

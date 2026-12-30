@@ -79,6 +79,9 @@ func (m *ModelManager) Download(ctx context.Context, name string) error {
 	if spec.URL == "" {
 		return fmt.Errorf("model %s has no download URL configured", name)
 	}
+	if spec.SHA256 == "" {
+		return fmt.Errorf("model %s has no SHA256 configured, refusing to download it unverified", name)
+	}
 
 	destPath := filepath.Join(m.modelsDir, spec.Filename)
 
@@ -124,14 +127,8 @@ func (m *ModelManager) Download(ctx context.Context, name string) error {
 		return fmt.Errorf("close temp file: %w", err)
 	}
 
-	// Verify hash (skip if no expected hash is configured).
-	if spec.SHA256 != "" {
-		if err := m.verifyHash(tmpPath, spec.SHA256); err != nil {
-			os.Remove(tmpPath) //nolint:errcheck // cleanup best-effort
-			return fmt.Errorf("model %s hash mismatch: %w", name, err)
-		}
-	} else {
-		logger.Log.Warn("scoring: model has no SHA256 hash configured, skipping verification", "name", name)
+	if err := m.verifyHash(tmpPath, spec.SHA256); err != nil {
+		return fmt.Errorf("model %s hash mismatch: %w", name, err)
 	}
 
 	// Atomic rename.
