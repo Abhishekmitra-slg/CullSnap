@@ -266,7 +266,7 @@ func TestImportFromDevice_CancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if _, _, err := ImportFromDevice(ctx, "test-serial", t.TempDir()); err == nil {
+	if _, _, err := ImportFromDevice(ctx, "test-serial", t.TempDir(), t.TempDir()); err == nil {
 		t.Error("expected an error when the context is already cancelled")
 	}
 }

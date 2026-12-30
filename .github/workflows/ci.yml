@@ -161,6 +161,27 @@ jobs:
           CULLSNAP_TEST_NEW_BINARY="$RUNNER_TEMP/new-program" \
             go test -count=1 -v -run TestUpdatedBundleKeepsSignature ./internal/updater/
 
+      # Installs the app with the cask that releases publish, from a local tap.
+      - name: Check that a Homebrew install is recognized
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          zip="$RUNNER_TEMP/CullSnap-cask.zip"
+          ditto -c -k --keepParent build/bin/CullSnap.app "$zip"
+          brew tap-new --no-git cullsnap/citest
+          brew trust cullsnap/citest || true # newer Homebrew only loads trusted taps
+          casks="$(brew --repository cullsnap/citest)/Casks"
+          mkdir -p "$casks"
+          sed -e "s/VERSION_PLACEHOLDER/9.8.8/" \
+              -e "s/SHA256_PLACEHOLDER/$(shasum -a 256 "$zip" | awk '{print $1}')/" \
+              -e "s|^  url .*|  url \"file://$zip\"|" \
+              homebrew/cullsnap.rb.template > "$casks/cullsnap.rb"
+          brew install --cask cullsnap/citest/cullsnap
+          ls -l "$(brew --prefix)/Caskroom/cullsnap/9.8.8"
+          CULLSNAP_TEST_CASK_APP=/Applications/CullSnap.app \
+            go test -count=1 -v -run TestRealCaskInstall ./internal/updater/
+
       - name: Check Windows version details
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: pwsh

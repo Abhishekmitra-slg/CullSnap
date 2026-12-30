@@ -76,6 +76,7 @@ type App struct {
 	dedupeRunMu             sync.Mutex    // held while a scan, move or undo runs
 	thumbCache              *cullImage.ThumbCache
 	settings                settings
+	importsMu               sync.Mutex // held during an import or a change of imports folder
 	preloadMu               sync.Mutex
 	preloadCancel           context.CancelFunc // stops the thumbnails of the previous folder
 	enrichMu                sync.Mutex
@@ -315,17 +316,19 @@ func (a *App) Shutdown() {
 
 func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	maxConn, _ := a.store.GetConfig("maxConnections")
+	importsDir, _ := a.store.GetConfig(importsDirKey)
 	if maxConn == "" {
 		probe := RunSystemProbe(ffmpegPath)
 		layout, _ := a.layout() // logged there
 		cfg := DeriveDefaults(probe, layout)
+		cfg.ImportsDir = importsDir
 		if err := a.persistConfig(&cfg); err != nil {
 			logger.Log.Warn("app: failed to save the default settings", "error", err)
 		}
 		return &cfg
 	}
 
-	cfg := &AppConfig{}
+	cfg := &AppConfig{ImportsDir: importsDir}
 	cfg.MaxConnections, _ = strconv.Atoi(maxConn)
 	val, _ := a.store.GetConfig("thumbnailWorkers")
 	cfg.ThumbnailWorkers, _ = strconv.Atoi(val)
@@ -373,6 +376,7 @@ func (a *App) persistConfig(cfg *AppConfig) error {
 		{"maxCloudCacheMB", strconv.Itoa(cfg.MaxCloudCacheMB)},
 		{"ai_scoring_enabled", strconv.FormatBool(cfg.AIScoringEnabled)},
 		{"ai_provider", cfg.AIProvider},
+		{importsDirKey, cfg.ImportsDir},
 		{vlm.ConfigKeyKeepAlive, strconv.FormatBool(cfg.KeepAIEngineRunning)},
 	}
 	var errs []error
@@ -414,6 +418,9 @@ func (a *App) SaveAppConfig(cfg AppConfig) error {
 		return err
 	}
 	cfg.Probe = a.config().Probe
+	// Only ChooseImportsFolder and UseDefaultImportsFolder change it. The window
+	// saves its own copy of the config, which may be out of date.
+	cfg.ImportsDir = a.config().ImportsDir
 	cfg.keepUsable(layout)
 	if err := a.persistConfig(&cfg); err != nil {
 		logger.Log.Error("app: failed to save settings", "error", err)
@@ -510,6 +517,8 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 		return nil, err
 	}
 	cfg := DeriveDefaults(RunSystemProbe(video.FFmpegPath()), layout)
+	// A reset must not send new imports somewhere else.
+	cfg.ImportsDir = a.config().ImportsDir
 	if err := a.store.DeleteAllConfig(); err != nil {
 		return nil, fmt.Errorf("failed to delete the settings: %w", err)
 	}

@@ -1,9 +1,12 @@
 package device
 
 import (
+	"cullsnap/internal/imports"
+	"cullsnap/internal/logger"
 	"cullsnap/internal/scanner"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -79,27 +82,49 @@ func SanitizeSerial(serial string) string {
 	return filepath.Base(cleaned)
 }
 
-// validateDestDir ensures the destination directory is under the cache directory.
-// Prevents path traversal attacks from malicious serial numbers or crafted paths.
-func validateDestDir(destDir, cacheDir string) error {
-	absDir, err := filepath.Abs(destDir)
-	if err != nil {
-		return fmt.Errorf("invalid destination path: %w", err)
+// checkNotOnDevice refuses an imports folder on the device that is being
+// imported from: the photos would be gone once the device is cleared.
+func checkNotOnDevice(dev Device, baseDir string) error {
+	mount := dev.MountPath
+	if mount == "" {
+		return nil
 	}
-	absCacheDir, err := filepath.Abs(cacheDir)
-	if err != nil {
-		return fmt.Errorf("invalid cache path: %w", err)
+	if mount == filepath.VolumeName(mount) {
+		mount += string(filepath.Separator) // "E:" alone is a relative path
 	}
-	// Must be strictly under cacheDir (not equal to it).
-	if !strings.HasPrefix(absDir, absCacheDir+string(filepath.Separator)) {
-		return fmt.Errorf("destination must be under cache directory")
+	inside, err := imports.Contains(mount, baseDir)
+	if err != nil {
+		return fmt.Errorf("device: cannot check the imports folder: %w", err)
+	}
+	if inside {
+		return fmt.Errorf("device: the imports folder %s is on the device you are importing from — choose another one in Settings", baseDir)
 	}
 	return nil
 }
 
-// verifyNoPathTraversal walks the import directory and removes any files
-// whose resolved path escapes the expected root. Returns count of removed files.
-func verifyNoPathTraversal(rootDir string) int {
+// validateDestDir ensures the destination directory is under the imports folder.
+// Prevents path traversal attacks from malicious serial numbers or crafted paths.
+func validateDestDir(destDir, baseDir string) error {
+	absDir, err := filepath.Abs(destDir)
+	if err != nil {
+		return fmt.Errorf("invalid destination path: %w", err)
+	}
+	absBaseDir, err := filepath.Abs(baseDir)
+	if err != nil {
+		return fmt.Errorf("invalid imports folder path: %w", err)
+	}
+	// Must be strictly under baseDir (not equal to it).
+	if !strings.HasPrefix(absDir, absBaseDir+string(filepath.Separator)) {
+		return fmt.Errorf("destination must be inside the imports folder")
+	}
+	return nil
+}
+
+// reportLinksLeavingFolder counts and logs the entries below rootDir that cannot
+// be resolved or that lead out of it. It deletes nothing: the folder belongs to
+// the user, who may keep links of their own in it. The importers do not create
+// any, and check every name that a device supplies.
+func reportLinksLeavingFolder(rootDir string) int {
 	absRoot, err := filepath.Abs(rootDir)
 	if err != nil {
 		return 0
@@ -110,33 +135,23 @@ func verifyNoPathTraversal(rootDir string) int {
 	if err != nil {
 		return 0
 	}
-	removed := 0
+	found := 0
 	_ = filepath.Walk(absRoot, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			return nil
-		}
-		if path == absRoot {
+		if walkErr != nil || path == absRoot {
 			return nil
 		}
 		resolved, err := filepath.EvalSymlinks(path)
-		if err != nil {
-			_ = os.Remove(path) //nolint:gosec // G122: intentional security cleanup — removing unresolvable files from import dir
-			removed++
+		if err == nil {
+			resolved, err = filepath.Abs(resolved)
+		}
+		if err == nil && (resolved == resolvedRoot || strings.HasPrefix(resolved, resolvedRoot+string(filepath.Separator))) {
 			return nil
 		}
-		absResolved, err := filepath.Abs(resolved)
-		if err != nil {
-			_ = os.Remove(path) //nolint:gosec // G122: intentional security cleanup — removing unresolvable files from import dir
-			removed++
-			return nil
-		}
-		if !strings.HasPrefix(absResolved, resolvedRoot+string(filepath.Separator)) && absResolved != resolvedRoot {
-			_ = os.Remove(path) //nolint:gosec // G122: intentional security cleanup — removing escaping files from import dir
-			removed++
-		}
+		logger.Log.Warn("device: entry leads out of the import folder or cannot be resolved", "path", path, "error", err)
+		found++
 		return nil
 	})
-	return removed
+	return found
 }
 
 // countFilesRecursive counts all non-directory entries under dir, recursively,
@@ -170,7 +185,8 @@ func copyFile(src, dst string) error {
 	}
 	defer func() { _ = in.Close() }()
 
-	out, err := os.Create(dst) //nolint:gosec // G304: dst validated by validateDestDir
+	// dst must be new: a file in the imports folder is never replaced.
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666) //nolint:gosec // G304: dst validated by validateDestDir
 	if err != nil {
 		return err
 	}
@@ -201,4 +217,28 @@ func countFiles(dir string) int {
 		}
 	}
 	return count
+}
+
+// removePartFiles removes the files called name below dir. The Windows import
+// uses a name of its own for each run, for the photo that is on its way into the
+// folder, so this never touches a file that anything else made.
+func removePartFiles(dir, name string) {
+	// A root keeps a link in the folder from leading a removal out of it.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		logger.Log.Warn("device: cannot look for an unfinished copy", "dir", dir, "error", err)
+		return
+	}
+	defer func() { _ = root.Close() }()
+	_ = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() || entry.Name() != name {
+			return nil
+		}
+		if err := root.Remove(path); err != nil {
+			logger.Log.Warn("device: failed to remove an unfinished copy", "dir", dir, "path", path, "error", err)
+		} else {
+			logger.Log.Debug("device: removed an unfinished copy", "dir", dir, "path", path)
+		}
+		return nil
+	})
 }

@@ -26,29 +26,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func TestIsHomebrewPath(t *testing.T) {
-	tests := []struct {
-		name string
-		path string
-		want bool
-	}{
-		{"Apple Silicon Homebrew", "/opt/homebrew/Caskroom/cullsnap/2.2.0/CullSnap.app/Contents/MacOS/CullSnap", true},
-		{"Intel Homebrew", "/usr/local/Caskroom/cullsnap/2.2.0/CullSnap.app/Contents/MacOS/CullSnap", true},
-		{"Direct install", "/Applications/CullSnap.app/Contents/MacOS/CullSnap", false},
-		{"Linux binary", "/usr/local/bin/CullSnap", false},
-		{"Windows", `C:\Users\test\CullSnap.exe`, false},
-		{"Empty path", "", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := isHomebrewPath(tt.path)
-			if got != tt.want {
-				t.Errorf("isHomebrewPath(%q) = %v, want %v", tt.path, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestIsValidSemver(t *testing.T) {
 	tests := []struct {
 		version string

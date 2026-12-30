@@ -46,6 +46,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
     - **Android**: Windows (MTP native), Linux (GVFS MTP / gphoto2), macOS (gphoto2 or PTP mode)
     - **Digital Cameras**: All platforms via PTP (Image Capture on macOS, Shell.Application on Windows, gphoto2 on Linux)
     - **SD Cards / USB Drives**: Direct file copy from mounted DCIM folder on all platforms
+    - Photos are saved to **CullSnap Imports** in your Pictures folder, or a folder you choose in Settings. CullSnap never deletes them. If that folder is synced, for example by OneDrive or iCloud, the photos are uploaded there.
 -   **JPEG & PNG Processing**: High-performance embedded thumbnail extraction with EXIF-aware orientation and parallel goroutine generation.
 -   **EXIF Metadata**: Frosted-glass overlay card displaying Camera, Lens, ISO, Aperture, Shutter Speed, and Date Taken.
 -   **Stable Media Architecture**: Dedicated high-speed server, reachable only from the app itself, with panic recovery, connection semaphore, structured shutdown, and MIME-correct headers for all video formats.
@@ -152,7 +153,7 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 
 1.  **Open Folder**: Click **Open Folder** to load a directory from your machine or external drive. CullSnap automatically detects JPEG, PNG, HEIC, RAW, and video files.
 2.  **Cloud Albums**: Click **Cloud Albums** in the sidebar to connect Google Drive or iCloud Photos. Browse folders/albums and mirror them locally for culling.
-3.  **Import from Device**: Connect your device via USB. CullSnap detects phones, cameras, and SD cards automatically. Use the **Import from Device** sidebar button to start. On macOS, Android users should install `gphoto2` (`brew install gphoto2`) or switch USB mode to PTP. On Linux, install `libimobiledevice-utils usbmuxd gphoto2` for full device support.
+3.  **Import from Device**: Connect your device via USB. CullSnap detects phones, cameras, and SD cards automatically. Use the **Import from Device** sidebar button to start. Photos are saved to **CullSnap Imports** in your Pictures folder; you can choose another folder in Settings. On macOS, Android users should install `gphoto2` (`brew install gphoto2`) or switch USB mode to PTP. On Linux, install `libimobiledevice-utils usbmuxd gphoto2` for full device support.
 4.  **Deduplicate**: Click **Find Duplicates** to group burst shots and pick the sharpest photo of each. A RAW file and the JPEG with the same name count as one photo, and `.xmp` edit files move with it. The video of an iPhone Live Photo moves with its photo too, matched by the identifier Apple stores in both files, so another video with the same name stays where it is. Review the result, then confirm to move the others into a `duplicates` folder. **Undo Last Move** puts them back. Previously deduped folders are auto-detected.
 5.  **AI Scoring**: Enable AI in Settings, download models, then click **Analyze with AI** to score all photos. The AI Panel (Cmd+I) shows face clusters, quality breakdowns, and sort/filter controls.
 6.  **Navigate**: Use `← / →` or `↑ / ↓` arrow keys to traverse through photos. The virtualized grid auto-scrolls to keep the active photo visible.

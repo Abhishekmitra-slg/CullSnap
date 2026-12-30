@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"cullsnap/internal/hiddenexec"
+	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
 	"errors"
 	"fmt"
@@ -27,8 +28,7 @@ const (
 	// limit on the whole import would cut off large cards.
 	gphoto2StallTimeout = 5 * time.Minute
 
-	// gphoto2StagingName contains a space, which SanitizeSerial never returns, so
-	// it cannot be the import folder of a device.
+	// gphoto2StagingName is the folder that importFromGphoto2 empties.
 	gphoto2StagingName = "gphoto2 staging"
 )
 
@@ -65,7 +65,11 @@ type gphoto2Import struct {
 // importFromGphoto2 imports from the only camera or phone gphoto2 can see and
 // returns how many photos are now imported, including those from earlier imports.
 // beforeRun is called before every use of the device.
-func importFromGphoto2(ctx context.Context, destDir string, beforeRun func(ctx context.Context)) (int, error) {
+func importFromGphoto2(ctx context.Context, destDir, stagingDir string, beforeRun func(ctx context.Context)) (int, error) {
+	staging, err := gphoto2Staging(stagingDir, destDir)
+	if err != nil {
+		return 0, err
+	}
 	binary, err := resolveSecureBinary("gphoto2")
 	if err != nil {
 		return 0, fmt.Errorf("gphoto2 not available: %w", err)
@@ -76,7 +80,7 @@ func importFromGphoto2(ctx context.Context, destDir string, beforeRun func(ctx c
 		binary:       binary,
 		beforeRun:    beforeRun,
 		destDir:      destDir,
-		stagingDir:   filepath.Join(filepath.Dir(destDir), gphoto2StagingName),
+		stagingDir:   staging,
 		stallTimeout: gphoto2StallTimeout,
 	}
 	detected, err := g.run(ctx, "", "--auto-detect")
@@ -89,6 +93,26 @@ func importFromGphoto2(ctx context.Context, destDir string, beforeRun func(ctx c
 	}
 	g.cameraArgs = []string{"--port", port}
 	return g.importAll(ctx)
+}
+
+// gphoto2Staging returns the folder below stagingDir that downloads wait in. It
+// is emptied with os.RemoveAll, so it is always a folder of its own, named for
+// this purpose, and never one that overlaps the imported photos.
+func gphoto2Staging(stagingDir, destDir string) (string, error) {
+	if !filepath.IsAbs(stagingDir) {
+		return "", fmt.Errorf("device: staging folder %q is not a full path", stagingDir)
+	}
+	staging := filepath.Join(stagingDir, gphoto2StagingName)
+	for _, pair := range [][2]string{{destDir, staging}, {staging, destDir}} {
+		overlap, err := imports.Contains(pair[0], pair[1])
+		if err != nil {
+			return "", fmt.Errorf("device: cannot check the staging folder: %w", err)
+		}
+		if overlap {
+			return "", fmt.Errorf("device: staging folder %q overlaps the import folder %q", staging, destDir)
+		}
+	}
+	return staging, nil
 }
 
 // gphoto2Port returns the port of the connected device. It refuses to choose
