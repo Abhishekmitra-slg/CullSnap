@@ -31,8 +31,9 @@ const (
 
 // Tests replace these to simulate file systems that report misleading errors.
 var (
-	renameFile   = os.Rename
-	removeSource = os.Remove
+	renameFile    = os.Rename
+	removeSource  = os.Remove
+	removeCreated = os.Remove
 )
 
 // IsDuplicatesDir reports whether a folder name refers to the duplicates folder.
@@ -274,7 +275,7 @@ func cancelMoves(pending []*pendingMove) (left []Move, err error) {
 			}
 		}
 		if reserved || p.ownsCopy() {
-			if removeErr := removeUnused(p.dst); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			if removeErr := removeWhileOurs(p.dst, func() bool { return IsReservation(p.dst, p.src) || p.ownsCopy() }); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 				err = errors.Join(err, fmt.Errorf("failed to remove unused file: %w", removeErr))
 				p.unfinished = true
 			}
@@ -346,7 +347,7 @@ func (p *pendingMove) move() error {
 	if copied.Size() != p.info.Size() {
 		return fmt.Errorf("failed to copy %s: it changed while it was copied", p.src)
 	}
-	if err := retryWhileBusy(func() error { return removeSource(p.src) }); err != nil && !movedDespiteError(p.src, p.dst, p.info) {
+	if err := removeCopied(p.src, p.info); err != nil && !movedDespiteError(p.src, p.dst, p.info) {
 		return fmt.Errorf("failed to remove original post-copy: %w", err)
 	}
 	return nil
@@ -375,7 +376,7 @@ func copyInto(src, dst string, info os.FileInfo) (copied os.FileInfo, err error)
 	tmpPath := tmp.Name()
 	defer func() {
 		if err != nil {
-			if removeErr := removeUnused(tmpPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			if removeErr := retryWhileBusy(func() error { return os.Remove(tmpPath) }); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 				err = errors.Join(err, fmt.Errorf("failed to remove temporary file: %w", removeErr))
 			}
 		}
@@ -481,9 +482,31 @@ func IsReservation(path, src string) bool {
 	return err == nil && string(content) == text
 }
 
-// removeUnused deletes a file that this package created and no longer needs.
-func removeUnused(path string) error {
-	return retryWhileBusy(func() error { return os.Remove(path) })
+// removeWhileOurs deletes a file that this package created and no longer needs. The
+// program that keeps the file busy could also replace it, so every attempt checks
+// again whether it is still ours. If not, there is nothing left to delete.
+func removeWhileOurs(path string, isOurs func() bool) error {
+	return retryWhileBusy(func() error {
+		if !isOurs() {
+			return nil
+		}
+		return removeCreated(path)
+	})
+}
+
+// removeCopied deletes the source after it was copied. Every attempt checks that the
+// file is still the one that was copied, so that a newer version is never lost.
+func removeCopied(src string, copied os.FileInfo) error {
+	return retryWhileBusy(func() error {
+		current, err := os.Lstat(src)
+		if err != nil {
+			return err
+		}
+		if current.Size() != copied.Size() || !current.ModTime().Equal(copied.ModTime()) {
+			return fmt.Errorf("%s changed while it was copied", src)
+		}
+		return removeSource(src)
+	})
 }
 
 // DiscardUnfinished removes the reservation that a crash left at movedPath before
@@ -492,7 +515,7 @@ func DiscardUnfinished(movedPath, originalPath string) (bool, error) {
 	if !IsReservation(movedPath, originalPath) {
 		return false, nil
 	}
-	if err := removeUnused(movedPath); err != nil {
+	if err := removeWhileOurs(movedPath, func() bool { return IsReservation(movedPath, originalPath) }); err != nil {
 		return true, fmt.Errorf("failed to remove unused file: %w", err)
 	}
 	removeEmptyDuplicatesDir(filepath.Dir(movedPath))
@@ -531,7 +554,7 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 				if !IsReservation(reserved, requests[j].OriginalPath) {
 					continue
 				}
-				if removeErr := removeUnused(reserved); removeErr != nil {
+				if removeErr := removeWhileOurs(reserved, func() bool { return IsReservation(reserved, requests[j].OriginalPath) }); removeErr != nil {
 					// Do not wrap err: trying more names would leave more files behind.
 					return nil, fmt.Errorf("%v: failed to remove unused file: %w", err, removeErr) //nolint:errorlint // see above
 				}
