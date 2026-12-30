@@ -313,7 +313,7 @@ func (s *SQLiteStore) AddRecent(path string) error {
 
 	// Keep only top 30
 	cleanup := `DELETE FROM recents WHERE path NOT IN (
-		SELECT path FROM recents ORDER BY accessed_at DESC LIMIT 30
+		SELECT path FROM recents ORDER BY accessed_at DESC, rowid DESC LIMIT 30
 	)`
 	_, err = s.db.Exec(cleanup)
 	return err
@@ -323,7 +323,9 @@ func (s *SQLiteStore) GetRecents() ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	rows, err := s.db.Query("SELECT path FROM recents ORDER BY accessed_at DESC")
+	// The Windows clock can return the same time twice. Every AddRecent creates a new
+	// row, so the row number tells which one is newer.
+	rows, err := s.db.Query("SELECT path FROM recents ORDER BY accessed_at DESC, rowid DESC")
 	if err != nil {
 		return nil, err
 	}

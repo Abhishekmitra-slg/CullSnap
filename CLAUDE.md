@@ -42,11 +42,12 @@ internal/
   export/            — File copy with video trim
   storage/           — SQLite (modernc.org/sqlite, pure Go) — config KV, selections, ratings, cloud data, VLM tables (vlm_scores, vlm_rankings, vlm_ranking_groups, vlm_token_usage)
   video/             — FFmpeg provisioning, trim, thumbnails
+  provision/         — Downloads and verifies runtime binaries (FFmpeg, ONNX Runtime) against pinned SHA-256 hashes
   hiddenexec/        — Starts console helpers without a visible window on Windows
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
   model/             — Shared types
-  scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (SCRFD), face recognition (ArcFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
+  scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (ArcFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
 frontend/src/
   App.tsx            — Main app shell
@@ -64,12 +65,12 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Dedup hashes/quality scores** computed from 300px cached thumbnails (not originals) for USB drive perf
 - **Platform build tags** on device/ and heic/ packages for cross-platform compilation
 - **No CGO**: All inference (ONNX, future VLM) uses purego or external subprocesses. Keeps cross-compilation clean and CI simple
-- **External binary pattern**: FFmpeg and ONNX Runtime are provisioned at runtime to `~/.cullsnap/`. New runtimes (llama-server, MLX) follow this same pattern
+- **External binary pattern**: FFmpeg and ONNX Runtime are provisioned at runtime to `~/.cullsnap/`. New runtimes (llama-server, MLX) follow this same pattern. Never run or load a downloaded file that has not matched a pinned hash, including one already on disk: use `provision.Ensure`
 
 ## AI Scoring
 
 - **Plugin architecture**: `ScoringPlugin` interface, `Registry` for registration, `Pipeline` for orchestration
-- **ONNX Models**: SCRFD-2.5GF (face detection, ~3MB), ArcFace-MobileFaceNet (face recognition, ~14MB)
+- **ONNX Models**: YuNet (face detection, ~230KB, MIT), ArcFace-MobileFaceNet (face recognition, ~14MB)
 - **VLM Models**: Gemma 4 E4B (~5.6GB) / E2B (~3.8GB), each a GGUF plus an image projector (`mmproj`) — downloaded at runtime, managed by `internal/vlm/`. URLs name an exact Hugging Face revision, never `main`
 - **Runtime**: ONNX Runtime via `github.com/shota3506/onnxruntime-purego` — no CGO, downloads `.dylib`/`.so` at runtime
 - **Worker pool**: `NumCPU/2` goroutines, bounded 1-8, shared ONNX sessions with per-model mutex

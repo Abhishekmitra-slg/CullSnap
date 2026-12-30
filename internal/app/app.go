@@ -117,11 +117,7 @@ func (a *App) Startup(ctx context.Context) {
 	ensureBundleSigned()
 
 	home, _ := os.UserHomeDir()
-	ffmpegPath := filepath.Join(home, ".cullsnap", "bin", "ffmpeg")
-	if stdruntime.GOOS == "windows" {
-		ffmpegPath += ".exe"
-	}
-	a.cfg = a.loadOrInitConfig(ffmpegPath)
+	a.cfg = a.loadOrInitConfig(video.FFmpegPath())
 
 	tc, err := cullImage.NewThumbCache(a.cfg.CacheDir, a.cfg.UseNativeSips)
 	if err != nil {
@@ -194,11 +190,10 @@ func (a *App) Startup(ctx context.Context) {
 		a.registry.Register(&scoring.SharpnessPlugin{})
 
 		// Try init with existing runtime.
-		libPath := filepath.Join(cullsnapDir, "lib", scoring.ONNXRuntimeLibName())
-		if _, err := os.Stat(libPath); err == nil {
-			if initErr := a.registry.InitAll(libPath); initErr != nil {
-				logger.Log.Info("app: plugin init deferred", "error", initErr)
-			}
+		if libPath, err := scoring.InstalledONNXRuntime(cullsnapDir); err != nil {
+			logger.Log.Info("app: ONNX Runtime not loaded", "reason", err)
+		} else if initErr := a.registry.InitAll(libPath); initErr != nil {
+			logger.Log.Info("app: plugin init deferred", "error", initErr)
 		}
 		a.loadAIWeights()
 	}
@@ -224,6 +219,9 @@ func (a *App) Startup(ctx context.Context) {
 	aiEnabledStr, _ := a.store.GetConfig("ai_scoring_enabled")
 	a.aiEnabled = aiEnabledStr == "true"
 	logger.Log.Info("app: AI scoring state loaded", "enabled", a.aiEnabled, "registryAvailable", a.registry.Available())
+
+	// The window can load before this point and get errors for the config and AI status.
+	wailsRuntime.EventsEmit(ctx, "app-ready")
 }
 
 // Shutdown cleans up resources on app exit.
@@ -441,12 +439,7 @@ func parseContributors(raw string) []Contributor {
 
 // ResetAppConfig re-runs the system probe and resets config to derived defaults.
 func (a *App) ResetAppConfig() (*AppConfig, error) {
-	home, _ := os.UserHomeDir()
-	ffmpegPath := filepath.Join(home, ".cullsnap", "bin", "ffmpeg")
-	if stdruntime.GOOS == "windows" {
-		ffmpegPath += ".exe"
-	}
-	probe := RunSystemProbe(ffmpegPath)
+	probe := RunSystemProbe(video.FFmpegPath())
 	cfg := DeriveDefaults(probe)
 	a.cfg = &cfg
 	if err := a.store.DeleteAllConfig(); err != nil {

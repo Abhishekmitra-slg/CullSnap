@@ -32,7 +32,7 @@ export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onC
     const shots = groups.flatMap(g => g.duplicates);
     const fileCount = shots.reduce((total, shot) => total + shot.files.length + shot.sidecars.length, 0);
     const label = `${shots.length} duplicate${shots.length !== 1 ? 's' : ''}`;
-        const markedCount = shots.filter(shot =>
+    const markedCount = shots.filter(shot =>
         shot.files.some(f => selectedPaths.has(f.Path) || (ratings[f.Path] || 0) > 0)
     ).length;
 

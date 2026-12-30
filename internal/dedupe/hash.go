@@ -7,7 +7,6 @@ import (
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
-	"cullsnap/internal/scanner"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -119,7 +118,7 @@ func hashImageFromThumbnail(originalPath string, thumbnailDir string) (*goimageh
 // FindDuplicates scans a directory concurrently, hashes them, and groups by similarity.
 // similarityThreshold controls the hamming distance allowed (e.g., 5-10 for dHash)
 func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int, thumbnailDir string, progressCallback func(current, total int, message string)) ([]*DuplicateGroup, error) {
-	var paths, sidecars, otherMedia []string
+	var paths, sidecars, otherFiles []string
 
 	extensions := raw.ImageExtensions()
 
@@ -142,8 +141,8 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 			paths = append(paths, path)
 		case raw.IsSidecar(path):
 			sidecars = append(sidecars, path)
-		case scanner.IsMediaFile(path):
-			otherMedia = append(otherMedia, path)
+		default:
+			otherFiles = append(otherFiles, path)
 		}
 		return nil
 	})
@@ -153,7 +152,7 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 
 	// 2. Hash images concurrently
 	photos := groupShots(paths)
-	attachSidecars(photos, sidecars, otherMedia)
+	attachSidecars(photos, sidecars, otherFiles)
 	g := new(errgroup.Group)
 	g.SetLimit(runtime.NumCPU()) // Limit concurrency to avoid memory exhaustion
 

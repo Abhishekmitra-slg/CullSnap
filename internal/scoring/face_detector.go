@@ -9,40 +9,41 @@ import (
 	"image"
 	"math"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/shota3506/onnxruntime-purego/onnxruntime"
+	"golang.org/x/image/draw"
 )
 
 const (
-	scrfdModelName = "scrfd_2_5g"
-	// scrfdModelURL is the direct HuggingFace resolve URL for scrfd_2.5g.onnx
-	// hosted in the JackCui/facefusion repository (3.29 MB, stable URL).
-	// Input:  "input.1" — [1, 3, 640, 640] float32
-	// Outputs: score_8/16/32 — confidence per anchor per stride
-	//          bbox_8/16/32  — bbox deltas per anchor per stride
-	scrfdModelURL    = "https://huggingface.co/JackCui/facefusion/resolve/main/scrfd_2.5g.onnx"
-	scrfdModelSHA256 = "bc24bb349491481c3ca793cf89306723162c280cb284c5a5e49df3760bf5c2ce"
-	scrfdModelFile   = "scrfd_2_5g.onnx"
-	scrfdInputSize   = 640
-	scrfdConfThresh  = 0.5
-	scrfdIOUThresh   = 0.4
+	yunetModelName = "yunet_2023mar"
+	// yunetModelURL points at OpenCV's own copy of the model. It names an exact
+	// revision, because a file that is replaced on "main" would no longer match
+	// the hash. YuNet is MIT licensed. It replaced SCRFD, whose publisher allows
+	// non-commercial research use only.
+	// Input:  "input" — [1, 3, 640, 640] float32, BGR, 0-255
+	// Outputs, for each stride 8/16/32:
+	//   cls_N, obj_N — [1, cells, 1] class and face confidence
+	//   bbox_N       — [1, cells, 4] center offset and log size
+	//   kps_N        — [1, cells, 10] five landmarks (x, y)
+	yunetModelURL    = "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx"
+	yunetModelSHA256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+	yunetModelFile   = "face_detection_yunet_2023mar.onnx"
+	yunetModelSize   = 232_589
+	yunetInputSize   = 640
+	yunetIOUThresh   = 0.3
 
-	// scrfdModelSize is the exact model file size in bytes (3.29 MB).
-	scrfdModelSizeMB = 3_450_109
+	// yunetConfThresh was chosen on 300px thumbnails, the size the app analyses.
+	// At 0.8, 13 of 1,000 photos without people get a face, the same as with the
+	// previous model. At 0.6 it is 64.
+	yunetConfThresh = 0.8
 )
 
-// scrfdTensor holds the extracted data from a single ONNX output tensor.
-type scrfdTensor struct {
-	name  string
-	shape []int64
-	data  []float32
-}
+// yunetStrides are the cell sizes, in input pixels, of the three output grids.
+var yunetStrides = [...]int{8, 16, 32}
 
-// FaceDetectorPlugin is a ScoringPlugin that runs SCRFD face detection via ONNX.
-// SCRFD (Sample and Computation Redistribution for Efficient Face Detection) uses
-// a multi-stride feature pyramid to detect faces at multiple scales in a single pass.
+// FaceDetectorPlugin is a ScoringPlugin that finds faces with OpenCV's
+// YuNet model via ONNX.
 type FaceDetectorPlugin struct {
 	modelManager *ModelManager
 	runtime      *onnxruntime.Runtime
@@ -58,15 +59,15 @@ func (p *FaceDetectorPlugin) Name() string { return "face-detector" }
 // Category returns CategoryDetection.
 func (p *FaceDetectorPlugin) Category() PluginCategory { return CategoryDetection }
 
-// Models returns the single SCRFD model spec required by this plugin.
+// Models returns the single YuNet model spec required by this plugin.
 func (p *FaceDetectorPlugin) Models() []ModelSpec {
 	return []ModelSpec{
 		{
-			Name:     scrfdModelName,
-			Filename: scrfdModelFile,
-			URL:      scrfdModelURL,
-			SHA256:   scrfdModelSHA256,
-			Size:     scrfdModelSizeMB,
+			Name:     yunetModelName,
+			Filename: yunetModelFile,
+			URL:      yunetModelURL,
+			SHA256:   yunetModelSHA256,
+			Size:     yunetModelSize,
 		},
 	}
 }
@@ -75,16 +76,20 @@ func (p *FaceDetectorPlugin) Models() []ModelSpec {
 func (p *FaceDetectorPlugin) Available() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.initialized && p.modelManager != nil && p.modelManager.IsDownloaded(scrfdModelName)
+	return p.initialized && p.modelManager != nil && p.modelManager.IsDownloaded(yunetModelName)
 }
 
-// Init loads the ONNX runtime from libPath and registers the SCRFD model.
+// Init loads the ONNX runtime from libPath and registers the YuNet model.
 // If the model is already downloaded, the session is loaded immediately.
 func (p *FaceDetectorPlugin) Init(libPath string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
 	if p.initialized {
+		// The model may have been downloaded since the last Init.
+		if p.session == nil && p.modelManager != nil && p.modelManager.IsDownloaded(yunetModelName) {
+			return p.loadSessionLocked()
+		}
 		logger.Log.Debug("scoring: face-detector already initialized")
 		return nil
 	}
@@ -96,7 +101,7 @@ func (p *FaceDetectorPlugin) Init(libPath string) error {
 		return fmt.Errorf("face-detector: load ONNX runtime: %w", err)
 	}
 
-	env, err := rt.NewEnv("cullsnap-scrfd", onnxruntime.LoggingLevelWarning)
+	env, err := rt.NewEnv("cullsnap-yunet", onnxruntime.LoggingLevelWarning)
 	if err != nil {
 		rt.Close() //nolint:errcheck,gosec // best effort
 		return fmt.Errorf("face-detector: create ONNX environment: %w", err)
@@ -109,7 +114,7 @@ func (p *FaceDetectorPlugin) Init(libPath string) error {
 	logger.Log.Info("scoring: face-detector ONNX runtime initialized")
 
 	// Load session immediately if the model is already on disk.
-	if p.modelManager != nil && p.modelManager.IsDownloaded(scrfdModelName) {
+	if p.modelManager != nil && p.modelManager.IsDownloaded(yunetModelName) {
 		return p.loadSessionLocked()
 	}
 
@@ -118,8 +123,8 @@ func (p *FaceDetectorPlugin) Init(libPath string) error {
 
 // loadSessionLocked creates an ONNX inference session. Must be called with p.mu held.
 func (p *FaceDetectorPlugin) loadSessionLocked() error {
-	modelPath := p.modelManager.ModelPath(scrfdModelName)
-	logger.Log.Info("scoring: face-detector loading SCRFD model", "path", modelPath)
+	modelPath := p.modelManager.ModelPath(yunetModelName)
+	logger.Log.Info("scoring: face-detector loading YuNet model", "path", modelPath)
 
 	sess, err := p.runtime.NewSession(p.env, modelPath, &onnxruntime.SessionOptions{
 		IntraOpNumThreads: 2,
@@ -130,7 +135,7 @@ func (p *FaceDetectorPlugin) loadSessionLocked() error {
 
 	p.session = sess
 
-	logger.Log.Info("scoring: face-detector SCRFD model loaded",
+	logger.Log.Info("scoring: face-detector YuNet model loaded",
 		"inputs", sess.InputNames(),
 		"outputs", sess.OutputNames(),
 	)
@@ -161,7 +166,7 @@ func (p *FaceDetectorPlugin) Close() error {
 	return nil
 }
 
-// Process runs SCRFD face detection on img and returns detected FaceRegions.
+// Process runs YuNet face detection on img and returns detected FaceRegions.
 func (p *FaceDetectorPlugin) Process(ctx context.Context, img image.Image) (PluginResult, error) {
 	p.mu.Lock()
 	if !p.initialized || p.session == nil {
@@ -172,24 +177,23 @@ func (p *FaceDetectorPlugin) Process(ctx context.Context, img image.Image) (Plug
 	rt := p.runtime
 	p.mu.Unlock()
 
-	imgW := img.Bounds().Dx()
-	imgH := img.Bounds().Dy()
-
+	bounds := img.Bounds()
+	if bounds.Empty() {
+		return PluginResult{}, fmt.Errorf("face-detector: image is empty")
+	}
 	logger.Log.Debug("scoring: face-detector processing image",
-		"width", imgW,
-		"height", imgH,
+		"width", bounds.Dx(),
+		"height", bounds.Dy(),
 	)
 
-	// Preprocess: resize to 640x640, NCHW, normalize to [0,1].
-	inputData := preprocessForSCRFD(img, scrfdInputSize)
+	inputData, scale := preprocessForYuNet(img, yunetInputSize)
 
-	inputTensor, err := onnxruntime.NewTensorValue(rt, inputData, []int64{1, 3, scrfdInputSize, scrfdInputSize})
+	inputTensor, err := onnxruntime.NewTensorValue(rt, inputData, []int64{1, 3, yunetInputSize, yunetInputSize})
 	if err != nil {
 		return PluginResult{}, fmt.Errorf("face-detector: create input tensor: %w", err)
 	}
 	defer inputTensor.Close()
 
-	// SCRFD typically uses a single input named "input" or "images".
 	inputName := "input"
 	if names := session.InputNames(); len(names) > 0 {
 		inputName = names[0]
@@ -207,8 +211,20 @@ func (p *FaceDetectorPlugin) Process(ctx context.Context, img image.Image) (Plug
 		}
 	}()
 
-	faces := parseSCRFDOutputs(outputs, imgW, imgH, scrfdConfThresh)
-	faces = nms(faces, scrfdIOUThresh)
+	tensors := make(map[string][]float32, len(outputs))
+	for name, val := range outputs {
+		data, _, err := onnxruntime.GetTensorData[float32](val)
+		if err != nil {
+			return PluginResult{}, fmt.Errorf("face-detector: read output %s: %w", name, err)
+		}
+		tensors[name] = data
+	}
+
+	faces, err := decodeYuNet(tensors, bounds, scale, yunetConfThresh)
+	if err != nil {
+		return PluginResult{}, fmt.Errorf("face-detector: %w", err)
+	}
+	faces = nms(faces, yunetIOUThresh)
 
 	logger.Log.Debug("scoring: face-detector detection complete",
 		"faceCount", len(faces),
@@ -217,347 +233,84 @@ func (p *FaceDetectorPlugin) Process(ctx context.Context, img image.Image) (Plug
 	return PluginResult{Faces: faces}, nil
 }
 
-// preprocessForSCRFD resizes img to targetSize×targetSize using nearest-neighbor
-// and returns a flat NCHW float32 tensor with mean=[127.5,127.5,127.5]
-// std=[128,128,128] normalization, mapping [0,255] to [-1,1].
-func preprocessForSCRFD(img image.Image, targetSize int) []float32 {
+// preprocessForYuNet fits img into a size×size square and returns it as a flat
+// NCHW tensor in BGR order with values from 0 to 255, plus the scale it used.
+// The photo keeps its proportions, because stretched faces are harder to find.
+// The unused part of the square stays black.
+func preprocessForYuNet(img image.Image, size int) (tensor []float32, scale float64) {
 	bounds := img.Bounds()
-	srcW := bounds.Dx()
-	srcH := bounds.Dy()
+	scale = float64(size) / float64(max(bounds.Dx(), bounds.Dy()))
+	w := min(size, max(1, int(math.Round(float64(bounds.Dx())*scale))))
+	h := min(size, max(1, int(math.Round(float64(bounds.Dy())*scale))))
 
-	tensor := make([]float32, 3*targetSize*targetSize)
+	canvas := image.NewRGBA(image.Rect(0, 0, size, size))
+	draw.BiLinear.Scale(canvas, image.Rect(0, 0, w, h), img, bounds, draw.Src, nil)
 
-	for y := range targetSize {
-		for x := range targetSize {
-			// Nearest-neighbor resize mapping.
-			srcX := bounds.Min.X + x*srcW/targetSize
-			srcY := bounds.Min.Y + y*srcH/targetSize
-
-			r, g, b, _ := img.At(srcX, srcY).RGBA()
-
-			idx := y*targetSize + x
-			// Convert from [0, 65535] to [0, 255], then apply (x - 127.5) / 128.0.
-			tensor[0*targetSize*targetSize+idx] = (float32(r)/257.0 - 127.5) / 128.0
-			tensor[1*targetSize*targetSize+idx] = (float32(g)/257.0 - 127.5) / 128.0
-			tensor[2*targetSize*targetSize+idx] = (float32(b)/257.0 - 127.5) / 128.0
-		}
+	plane := size * size
+	tensor = make([]float32, 3*plane)
+	for i := range plane {
+		tensor[i] = float32(canvas.Pix[i*4+2])
+		tensor[plane+i] = float32(canvas.Pix[i*4+1])
+		tensor[2*plane+i] = float32(canvas.Pix[i*4])
 	}
-
-	return tensor
+	return tensor, scale
 }
 
-// parseSCRFDOutputs parses multi-stride SCRFD output tensors into FaceRegions.
-//
-// SCRFD uses a feature pyramid with strides [8, 16, 32]. For each stride the
-// network produces two output tensors:
-//   - scores:  [1, H*W*num_anchors, 1] — objectness confidence per anchor
-//   - boxes:   [1, H*W*num_anchors, 4] — bbox deltas (cx_offset, cy_offset, w, h)
-//
-// Optionally a landmark tensor may also be present:
-//   - kps:     [1, H*W*num_anchors, 10] — 5 landmarks (x, y) per face
-//
-// When the output format is unknown the function falls back to a generic parse
-// that treats any large enough tensor as a flat list of [x1,y1,x2,y2,conf] rows.
-func parseSCRFDOutputs(outputs map[string]*onnxruntime.Value, imgW, imgH int, confThresh float32) []FaceRegion {
-	if len(outputs) == 0 {
-		return nil
-	}
-
-	tensors := make([]scrfdTensor, 0, len(outputs))
-	for name, val := range outputs {
-		shape, err := val.GetTensorShape()
-		if err != nil {
-			logger.Log.Warn("scoring: face-detector failed to get tensor shape", "name", name, "error", err)
-			continue
-		}
-		data, _, err := onnxruntime.GetTensorData[float32](val)
-		if err != nil {
-			logger.Log.Warn("scoring: face-detector failed to get tensor data", "name", name, "error", err)
-			continue
-		}
-		logger.Log.Debug("scoring: face-detector output tensor",
-			"name", name,
-			"shape", shape,
-			"dataLen", len(data),
-		)
-		tensors = append(tensors, scrfdTensor{name: name, shape: shape, data: data})
-	}
-
-	if len(tensors) == 0 {
-		return nil
-	}
-
-	// Try named multi-stride parsing first (score/box pairs per stride).
-	faces := parseSCRFDStridedOutputs(tensors, imgW, imgH, confThresh)
-	if faces != nil {
-		return faces
-	}
-
-	// Generic fallback: look for the largest tensor and parse as [N, 5+] rows
-	// with layout [x1, y1, x2, y2, conf, ...].
-	return parseSCRFDGeneric(tensors, imgW, imgH, confThresh)
-}
-
-// parseSCRFDStridedOutputs handles the canonical SCRFD output format where
-// separate score and box tensors are emitted for each of the 3 strides.
-//
-// Tensors are matched by name first (e.g. "score_8", "bbox_16") to avoid
-// ambiguity — different strides can have identical element counts
-// (stride 8 scores == stride 16 boxes == 12800 elements).
-func parseSCRFDStridedOutputs(tensors []scrfdTensor, imgW, imgH int, confThresh float32) []FaceRegion {
-	strides := []int{8, 16, 32}
-	numAnchors := 2 // SCRFD 2.5G uses 2 anchors per location
-
-	// Track which tensors have been claimed to prevent cross-stride reuse.
-	used := make(map[int]bool)
-
+// decodeYuNet turns the raw YuNet outputs into faces in the coordinates of the
+// photo. It follows FaceDetectorYN in OpenCV. A missing or short output is an
+// error: treating it as "no faces" would silently lower the photo's score.
+func decodeYuNet(tensors map[string][]float32, bounds image.Rectangle, scale float64, confThresh float32) ([]FaceRegion, error) {
 	var faces []FaceRegion
-	found := false
+	for _, stride := range yunetStrides {
+		cols := yunetInputSize / stride
+		cells := cols * cols
 
-	for _, stride := range strides {
-		featH := scrfdInputSize / stride
-		featW := scrfdInputSize / stride
-		numLocs := featH * featW * numAnchors
+		cls := tensors[fmt.Sprintf("cls_%d", stride)]
+		obj := tensors[fmt.Sprintf("obj_%d", stride)]
+		box := tensors[fmt.Sprintf("bbox_%d", stride)]
+		kps := tensors[fmt.Sprintf("kps_%d", stride)]
+		if len(cls) != cells || len(obj) != cells || len(box) != cells*4 || len(kps) != cells*10 {
+			return nil, fmt.Errorf("unexpected model output for stride %d: cls %d, obj %d, bbox %d, kps %d values",
+				stride, len(cls), len(obj), len(box), len(kps))
+		}
 
-		var scoreData []float32
-		var boxData []float32
-		var kpsData []float32
-		scoreIdx, boxIdx, kpsIdx := -1, -1, -1
-
-		strideStr := fmt.Sprintf("%d", stride)
-
-		// Pass 1: match by tensor name (e.g. "score_8", "bbox_32").
-		for i, t := range tensors {
-			if used[i] {
+		for i := range cells {
+			conf := math.Sqrt(clamp01(float64(cls[i])) * clamp01(float64(obj[i])))
+			if conf < float64(confThresh) {
 				continue
 			}
-			nameLower := strings.ToLower(t.name)
-			if !strings.Contains(nameLower, strideStr) {
-				continue
-			}
-			n := tensorNumElements(t.shape)
-			switch {
-			case strings.Contains(nameLower, "score") && n == numLocs:
-				scoreData = t.data
-				scoreIdx = i
-			case (strings.Contains(nameLower, "bbox") || strings.Contains(nameLower, "box")) && n == numLocs*4:
-				boxData = t.data
-				boxIdx = i
-			case strings.Contains(nameLower, "kps") && n == numLocs*10:
-				kpsData = t.data
-				kpsIdx = i
-			}
-		}
+			col, row := float64(i%cols), float64(i/cols)
+			// toPhoto converts model input pixels to photo pixels.
+			toPhoto := float64(stride) / scale
 
-		// Pass 2: fall back to size-based matching only for tensors not yet claimed.
-		if scoreData == nil || boxData == nil {
-			for i, t := range tensors {
-				if used[i] {
-					continue
-				}
-				n := tensorNumElements(t.shape)
-				if n == 0 {
-					continue
-				}
-				switch {
-				case scoreData == nil && n == numLocs && matchesScoreShape(t.shape, numLocs) && i != boxIdx && i != kpsIdx:
-					scoreData = t.data
-					scoreIdx = i
-				case boxData == nil && n == numLocs*4 && matchesBoxShape(t.shape, numLocs) && i != scoreIdx && i != kpsIdx:
-					boxData = t.data
-					boxIdx = i
-				case kpsData == nil && n == numLocs*10 && matchesKpsShape(t.shape, numLocs) && i != scoreIdx && i != boxIdx:
-					kpsData = t.data
-					kpsIdx = i
-				}
-			}
-		}
+			cx := (col + float64(box[i*4])) * toPhoto
+			cy := (row + float64(box[i*4+1])) * toPhoto
+			w := math.Exp(float64(box[i*4+2])) * toPhoto
+			h := math.Exp(float64(box[i*4+3])) * toPhoto
 
-		if scoreData == nil || boxData == nil {
-			continue
-		}
-
-		// Mark claimed tensors so other strides cannot reuse them.
-		if scoreIdx >= 0 {
-			used[scoreIdx] = true
-		}
-		if boxIdx >= 0 {
-			used[boxIdx] = true
-		}
-		if kpsIdx >= 0 {
-			used[kpsIdx] = true
-		}
-
-		logger.Log.Debug("scoring: face-detector stride matched",
-			"stride", stride,
-			"scoreTensor", tensorNameAt(tensors, scoreIdx),
-			"boxTensor", tensorNameAt(tensors, boxIdx),
-			"kpsTensor", tensorNameAt(tensors, kpsIdx),
-		)
-
-		found = true
-
-		// Generate anchor centers for this stride.
-		anchors := generateSCRFDAnchors(featH, featW, stride, numAnchors)
-
-		scaleX := float64(imgW) / float64(scrfdInputSize)
-		scaleY := float64(imgH) / float64(scrfdInputSize)
-
-		for i, anchor := range anchors {
-			if i >= len(scoreData) {
-				break
-			}
-			conf := scoreData[i]
-			if conf < confThresh {
+			// Clip to the photo: later steps crop the face out of it.
+			rect := image.Rect(
+				int(math.Round(cx-w/2)), int(math.Round(cy-h/2)),
+				int(math.Round(cx+w/2)), int(math.Round(cy+h/2)),
+			).Add(bounds.Min).Intersect(bounds)
+			if rect.Empty() {
 				continue
 			}
 
-			// SCRFD distance-based bbox: [left, top, right, bottom] distances
-			// from anchor center to each edge, each multiplied by stride.
-			boxOff := i * 4
-			if boxOff+4 > len(boxData) {
-				break
-			}
-			x1 := anchor[0] - float64(boxData[boxOff+0])*float64(stride)
-			y1 := anchor[1] - float64(boxData[boxOff+1])*float64(stride)
-			x2 := anchor[0] + float64(boxData[boxOff+2])*float64(stride)
-			y2 := anchor[1] + float64(boxData[boxOff+3])*float64(stride)
-
-			// Scale back to original image coordinates.
-			x1 *= scaleX
-			y1 *= scaleY
-			x2 *= scaleX
-			y2 *= scaleY
-
-			face := FaceRegion{
-				BoundingBox: image.Rect(
-					int(math.Round(x1)),
-					int(math.Round(y1)),
-					int(math.Round(x2)),
-					int(math.Round(y2)),
-				),
-				Confidence: float64(conf),
-			}
-
-			// Parse 5 landmarks if available.
-			if kpsData != nil {
-				kpsOff := i * 10
-				if kpsOff+10 <= len(kpsData) {
-					for k := range 5 {
-						lx := float64(kpsData[kpsOff+k*2]) * scaleX
-						ly := float64(kpsData[kpsOff+k*2+1]) * scaleY
-						// Clamp to [0,1] normalised.
-						face.Landmarks[k][0] = float32(lx / float64(imgW))
-						face.Landmarks[k][1] = float32(ly / float64(imgH))
-					}
+			face := FaceRegion{BoundingBox: rect, Confidence: conf}
+			for k := range face.Landmarks {
+				x := (col+float64(kps[i*10+k*2]))*toPhoto + float64(bounds.Min.X)
+				y := (row+float64(kps[i*10+k*2+1]))*toPhoto + float64(bounds.Min.Y)
+				// Normalised to the face box, as estimateEyeOpenness expects.
+				face.Landmarks[k] = [2]float32{
+					float32((x - float64(rect.Min.X)) / float64(rect.Dx())),
+					float32((y - float64(rect.Min.Y)) / float64(rect.Dy())),
 				}
 			}
-
 			faces = append(faces, face)
 		}
 	}
-
-	if !found {
-		return nil
-	}
-	return faces
-}
-
-// parseSCRFDGeneric is a fallback parser for unknown SCRFD output layouts.
-// It searches for the largest float32 tensor and treats it as [N, cols] where
-// cols >= 5 and layout is [x1, y1, x2, y2, conf, ...].
-func parseSCRFDGeneric(tensors []scrfdTensor, imgW, imgH int, confThresh float32) []FaceRegion {
-	// Find the tensor with the most elements.
-	best := -1
-	bestN := 0
-	for i, t := range tensors {
-		if len(t.data) > bestN {
-			bestN = len(t.data)
-			best = i
-		}
-	}
-	if best < 0 {
-		return nil
-	}
-
-	t := tensors[best]
-	const minCols = 5
-	cols := minCols
-
-	// Infer columns from shape.
-	if len(t.shape) >= 2 {
-		cols = int(t.shape[len(t.shape)-1])
-		if cols < minCols {
-			cols = minCols
-		}
-	}
-
-	n := len(t.data) / cols
-	if n == 0 {
-		return nil
-	}
-
-	scaleX := float64(imgW) / float64(scrfdInputSize)
-	scaleY := float64(imgH) / float64(scrfdInputSize)
-
-	var faces []FaceRegion
-
-	for i := range n {
-		off := i * cols
-		if off+5 > len(t.data) {
-			break
-		}
-		x1 := float64(t.data[off])
-		y1 := float64(t.data[off+1])
-		x2 := float64(t.data[off+2])
-		y2 := float64(t.data[off+3])
-		conf := t.data[off+4]
-
-		if conf < confThresh {
-			continue
-		}
-		if x1 == 0 && y1 == 0 && x2 == 0 && y2 == 0 {
-			continue
-		}
-
-		// If coords look normalized ([0,1]), scale to input size first.
-		maxCoord := math.Max(math.Max(x1, y1), math.Max(x2, y2))
-		if maxCoord <= 1.0 && maxCoord > 0 {
-			x1 *= float64(scrfdInputSize)
-			y1 *= float64(scrfdInputSize)
-			x2 *= float64(scrfdInputSize)
-			y2 *= float64(scrfdInputSize)
-		}
-
-		faces = append(faces, FaceRegion{
-			BoundingBox: image.Rect(
-				int(math.Round(x1*scaleX)),
-				int(math.Round(y1*scaleY)),
-				int(math.Round(x2*scaleX)),
-				int(math.Round(y2*scaleY)),
-			),
-			Confidence: float64(conf),
-		})
-	}
-
-	return faces
-}
-
-// generateSCRFDAnchors returns anchor center points (cx, cy) in input-image pixel
-// coordinates for a feature map of size featH×featW with the given stride and
-// number of anchors per location.
-func generateSCRFDAnchors(featH, featW, stride, numAnchors int) [][2]float64 {
-	anchors := make([][2]float64, 0, featH*featW*numAnchors)
-	for y := range featH {
-		for x := range featW {
-			cx := (float64(x) + 0.5) * float64(stride)
-			cy := (float64(y) + 0.5) * float64(stride)
-			for range numAnchors {
-				anchors = append(anchors, [2]float64{cx, cy})
-			}
-		}
-	}
-	return anchors
+	return faces, nil
 }
 
 // nms applies non-maximum suppression to faces, keeping the highest-confidence
@@ -610,38 +363,4 @@ func iou(a, b image.Rectangle) float64 {
 	}
 
 	return interArea / union
-}
-
-// tensorNumElements returns the total number of elements described by shape.
-func tensorNumElements(shape []int64) int {
-	if len(shape) == 0 {
-		return 0
-	}
-	n := 1
-	for _, d := range shape {
-		n *= int(d)
-	}
-	return n
-}
-
-func tensorNameAt(tensors []scrfdTensor, idx int) string {
-	if idx < 0 || idx >= len(tensors) {
-		return "<none>"
-	}
-	return tensors[idx].name
-}
-
-func matchesScoreShape(shape []int64, numLocs int) bool {
-	n := tensorNumElements(shape)
-	return n == numLocs
-}
-
-func matchesBoxShape(shape []int64, numLocs int) bool {
-	n := tensorNumElements(shape)
-	return n == numLocs*4
-}
-
-func matchesKpsShape(shape []int64, numLocs int) bool {
-	n := tensorNumElements(shape)
-	return n == numLocs*10
 }
