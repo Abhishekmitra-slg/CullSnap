@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, RotateCcw, Cloud, Trash2, Smartphone, FolderOpen } from 'lucide-react';
 import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportStats, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
+import { useModelCheck } from '../useModelCheck';
 
 interface SettingsModalProps {
     onClose: () => void;
@@ -24,6 +25,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
     const [vlmStatus, setVlmStatus] = useState<any>(null);
     const [vlmError, setVlmError] = useState<string | null>(null);
     const [vlmLoading, setVlmLoading] = useState(false);
+    const modelCheck = useModelCheck();
     const [customInstructions, setCustomInstructions] = useState('');
     const [confirmDeleteModel, setConfirmDeleteModel] = useState(false);
     const [deletingModel, setDeletingModel] = useState(false);
@@ -716,7 +718,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                             });
                                         }}
                                     >
-                                        {vlmLoading ? 'Starting...' : 'Start'}
+                                        {modelCheck !== null ? `Checking the model: ${modelCheck}%` : vlmLoading ? 'Starting...' : 'Start'}
                                     </button>
                                     <button
                                         className="settings-btn"

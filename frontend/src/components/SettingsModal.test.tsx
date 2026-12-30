@@ -19,6 +19,8 @@ vi.mock('../../wailsjs/go/app/App', () => ({
     SetAIWeights: vi.fn(),
 }));
 
+vi.mock('../../wailsjs/runtime/runtime', () => ({ EventsOn: vi.fn(() => () => {}) }));
+
 afterEach(cleanup);
 
 describe('SettingsModal imported photos', () => {

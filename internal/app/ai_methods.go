@@ -518,7 +518,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		// All photos already scored — skip to clustering.
 		clusterCount := a.runFaceClustering(folderPath)
 		// People may have been merged since, and nothing else would rank them again.
-		if a.removeOutdatedRankings(folderPath) > 0 && a.vlmManager != nil && a.vlmManager.HasProvider() {
+		if a.removeOutdatedRankings(folderPath) > 0 && a.canDescribe() {
 			if plan := vlm.BuildExecutionPlan(total, a.vlmHWProfile.Tier); plan.Stage5Count > 0 {
 				a.runVLMStage5(ctx, folderPath)
 			}
@@ -627,7 +627,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	}
 
 	// VLM Stages — probe hardware once and reuse.
-	if a.vlmManager != nil && a.vlmManager.HasProvider() {
+	if a.canDescribe() {
 		hwProfile := a.vlmHWProfile
 		plan := vlm.BuildExecutionPlan(int(scored), hwProfile.Tier)
 
@@ -883,10 +883,11 @@ func (a *App) forwardVLMEvents(events <-chan vlm.ManagerEvent) {
 // emitVLMStepFailed tells the progress window that a step stopped early because
 // the engine could not start, so it is not reported as done.
 func (a *App) emitVLMStepFailed(step string) {
-	a.emit("ai:step-failed", map[string]interface{}{
-		"step":  step,
-		"error": "The photo description engine could not start, so descriptions and rankings may be missing.",
-	})
+	message := a.vlmSetupIssue()
+	if message == "" {
+		message = "The photo description engine could not start, so descriptions and rankings may be missing."
+	}
+	a.emit("ai:step-failed", map[string]interface{}{"step": step, "error": message})
 }
 
 // runVLMStage4 scores individual photos via the VLM, selecting top-N by ONNX score.
@@ -980,6 +981,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 		score, err := a.vlmManager.ScorePhoto(ctx, req)
 		if err != nil {
 			if errors.Is(err, vlm.ErrEngineUnavailable) {
+				a.noteVLMSetupIssue(err)
 				logger.Log.Warn("app: VLM engine unavailable, skipping remaining photos",
 					"remaining", len(vlmPhotos)-i, "error", err)
 				engineOK = false
@@ -1159,6 +1161,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
 		result, err := a.vlmManager.RankPhotos(ctx, req)
 		if err != nil {
 			if errors.Is(err, vlm.ErrEngineUnavailable) {
+				a.noteVLMSetupIssue(err)
 				logger.Log.Warn("app: VLM engine unavailable, skipping remaining groups",
 					"remaining", len(clusters)-i, "error", err)
 				engineOK = false
@@ -1242,7 +1245,15 @@ func (a *App) StartVLMEngine() (err error) {
 	if a.vlmManager == nil {
 		return fmt.Errorf("VLM not initialized")
 	}
-	return a.vlmManager.EnsureRunning(ctx)
+	if err := a.vlmManager.EnsureRunning(ctx); err != nil {
+		a.noteVLMSetupIssue(err)
+		if errors.Is(err, vlm.ErrSetupIncomplete) {
+			return errVLMSetupNeeded // the details are in the log
+		}
+		return err
+	}
+	a.vlmIssue.Store("") // the files passed their check after all
+	return nil
 }
 
 // StopVLMEngine stops the VLM inference engine.
