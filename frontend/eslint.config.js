@@ -19,4 +19,19 @@ export default tseslint.config(
             '@typescript-eslint/no-explicit-any': 'off',
         },
     },
+    {
+        // EventsOff removes every component's listener for an event, not only the caller's.
+        // Tests are left out: they replace the whole runtime module.
+        files: ['src/**/*.{ts,tsx}'],
+        ignores: ['src/**/*.test.{ts,tsx}'],
+        rules: {
+            'no-restricted-imports': ['error', {
+                patterns: [{
+                    group: ['**/wailsjs/runtime/runtime'],
+                    importNames: ['EventsOff', 'EventsOffAll'],
+                    message: 'Use useBackendEvent, or the function that EventsOn returns.',
+                }],
+            }],
+        },
+    },
 );
