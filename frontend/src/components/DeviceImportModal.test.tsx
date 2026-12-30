@@ -78,7 +78,7 @@ describe('DeviceImportModal cancel', () => {
         expect(button('Cancelling…').disabled).toBe(true);
 
         emit('device-import-cancelled', { count: 12, path: '/pictures/S1' });
-        expect(screen.getByRole('status').textContent).toBe('Import cancelled. 12 photos were imported.');
+        expect(screen.getByRole('status').textContent).toBe('Import cancelled. 12 photos from this device are saved. Do not delete photos from the device until an import has finished.');
         expect(screen.queryByRole('button', { name: 'Cancelling…' })).toBeNull();
         fireEvent.click(button('Open in CullSnap'));
         expect(onLoadDir).toHaveBeenCalledWith('/pictures/S1');
@@ -90,8 +90,8 @@ describe('DeviceImportModal cancel', () => {
     });
 
     it.each([
-        [0, 'Import cancelled. No photos were imported.'],
-        [1, 'Import cancelled. 1 photo was imported.'],
+        [0, 'Import cancelled. No photos were saved. Do not delete photos from the device until an import has finished.'],
+        [1, 'Import cancelled. 1 photo from this device is saved. Do not delete photos from the device until an import has finished.'],
     ])('words a cancel after %i photos', async (count, message) => {
         await startImport();
         await cancel();

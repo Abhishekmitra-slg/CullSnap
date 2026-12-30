@@ -333,8 +333,9 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                         <div role="status">
                             Import cancelled.{' '}
                             {cancelled.count === 0
-                                ? 'No photos were imported.'
-                                : cancelled.count === 1 ? '1 photo was imported.' : `${cancelled.count} photos were imported.`}
+                                ? 'No photos were saved.'
+                                : cancelled.count === 1 ? '1 photo from this device is saved.' : `${cancelled.count} photos from this device are saved.`}{' '}
+                            Do not delete photos from the device until an import has finished.
                         </div>
                         {cancelled.count > 0 && (
                             <button className="btn" style={{ flexShrink: 0 }} onClick={() => handleOpenImported(cancelled.path)}>
