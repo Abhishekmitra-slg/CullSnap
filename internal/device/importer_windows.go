@@ -97,10 +97,13 @@ foreach ($subfolder in $dcimFolder.Items()) {
     $destNS = $shell.Namespace($subDestDir)
 
     foreach ($item in $subObj.Items()) {
-        $targetPath = Join-Path $subDestDir $item.Name
+        # Name lacks the extension when Explorer hides extensions (the default).
+        $fileName = $item.ExtendedProperty('System.FileName')
+        if (-not $fileName) { $fileName = $item.Name }
+        $targetPath = Join-Path $subDestDir $fileName
 
-        if (Test-Path $targetPath) {
-            $existing = Get-Item $targetPath
+        if (Test-Path -LiteralPath $targetPath) {
+            $existing = Get-Item -LiteralPath $targetPath
             if ($existing.Length -eq $item.Size) {
                 $copied++
                 @{ type = 'skip'; name = $item.Name;
@@ -113,7 +116,7 @@ foreach ($subfolder in $dcimFolder.Items()) {
         try {
             $destNS.CopyHere($item, 0x0414)
 
-            if (Test-Path $targetPath) {
+            if (Test-Path -LiteralPath $targetPath) {
                 $copied++
                 @{ type = 'copied'; name = $item.Name;
                    progress = $copied; total = $total } |

@@ -15,6 +15,10 @@ const pollInterval = 5 * time.Second
 // devices via the Windows Portable Devices (WPD) PnP class. It matches any
 // device with a USB Vendor ID and emits a JSON array to stdout. Device type
 // classification (iPhone, Android, camera) is handled by parseWPDDevices.
+//
+// "serial" is the last part of the USB instance ID: the device's serial number,
+// or a value Windows derives from the port if it has none. It is never empty,
+// because the detector and the import folder both identify a device by it.
 const detectScript = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -31,19 +35,25 @@ if (-not $devices) {
 
 $result = @()
 foreach ($dev in $devices) {
-    $props = Get-PnpDeviceProperty -InstanceId $dev.InstanceId
-    $serial = ($props | Where-Object KeyName -eq 'DEVPKEY_Device_Serial').Data
+    # A composite device exposes one instance per interface (MI_xx) whose ID ends
+    # in a generated value; the USB serial number is in the parent's ID.
+    $usbID = $dev.InstanceId
+    if ($usbID -match '&MI_[0-9A-Fa-f]{2}') {
+        $parent = (Get-PnpDeviceProperty -InstanceId $usbID -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data
+        if ($parent -match '^USB\\VID_') { $usbID = $parent }
+    }
 
-    $vid = ''
-    $pid = ''
-    if ($dev.InstanceId -match 'VID_([0-9A-Fa-f]+)') { $vid = '0x' + $Matches[1].ToLower() }
-    if ($dev.InstanceId -match 'PID_([0-9A-Fa-f]+)') { $pid = '0x' + $Matches[1].ToLower() }
+    # Do not name this variable $pid: that is PowerShell's read-only process ID.
+    $vendorID = ''
+    $productID = ''
+    if ($dev.InstanceId -match 'VID_([0-9A-Fa-f]+)') { $vendorID = '0x' + $Matches[1].ToLower() }
+    if ($dev.InstanceId -match 'PID_([0-9A-Fa-f]+)') { $productID = '0x' + $Matches[1].ToLower() }
 
     $result += @{
         name      = $dev.FriendlyName
-        serial    = if ($serial) { [string]$serial } else { '' }
-        vendorID  = $vid
-        productID = $pid
+        serial    = ($usbID -split '\\')[-1]
+        vendorID  = $vendorID
+        productID = $productID
     }
 }
 
