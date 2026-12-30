@@ -42,7 +42,6 @@ func TestCompositeScore_OverallScore_WithFaces(t *testing.T) {
 		SharpnessScore: 0.8,
 		FaceCount:      2,
 		BestFaceSharp:  0.9,
-		EyeOpenness:    0.85,
 		BestFaceIdx:    1,
 		Faces: []FaceRegion{
 			{BoundingBox: image.Rect(0, 0, 50, 50), Confidence: 0.88},

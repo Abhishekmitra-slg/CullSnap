@@ -3,92 +3,84 @@ package scoring
 // ScoreWeights holds the per-metric weighting factors used to blend
 // individual quality scores into a single overall score for an image.
 //
-// The five fields correspond to:
-//   - Aesthetic:   overall visual / compositional quality
+// The four fields correspond to:
+//   - Aesthetic:   visual appeal, judged by the photo description model
 //   - Sharpness:   global image sharpness
 //   - Face:        sharpness of the best detected face crop
-//   - Eyes:        openness of the best face's eyes
-//   - Composition: VLM-derived composition quality score
+//   - Composition: composition, judged by the photo description model
 //
 // Weights are stored in [0, 1] and are expected to sum to 1.0.  Use
 // Normalize to enforce that invariant after user edits.
 type ScoreWeights struct {
-	Aesthetic   float64 `json:"aesthetic"`   // default 0.25
+	Aesthetic   float64 `json:"aesthetic"`   // default 0.30
 	Sharpness   float64 `json:"sharpness"`   // default 0.20
 	Face        float64 `json:"face"`        // default 0.20
-	Eyes        float64 `json:"eyes"`        // default 0.10
-	Composition float64 `json:"composition"` // default 0.25 (VLM)
+	Composition float64 `json:"composition"` // default 0.30
 }
 
-// DefaultWeights returns the recommended starting weights.
-// They sum to exactly 1.0: 0.25+0.20+0.20+0.10+0.25 = 1.00.
+// DefaultWeights returns the recommended starting weights, which sum to 1.0.
 func DefaultWeights() ScoreWeights {
 	return ScoreWeights{
-		Aesthetic:   0.25,
+		Aesthetic:   0.30,
 		Sharpness:   0.20,
 		Face:        0.20,
-		Eyes:        0.10,
-		Composition: 0.25,
+		Composition: 0.30,
 	}
 }
 
 // Normalize scales all weights so that they sum to 1.0.
-// If all weights are zero, it returns equal weights {0.2, 0.2, 0.2, 0.2, 0.2}.
+// If all weights are zero, it returns equal weights.
 func (w ScoreWeights) Normalize() ScoreWeights {
-	sum := w.Aesthetic + w.Sharpness + w.Face + w.Eyes + w.Composition
+	sum := w.Aesthetic + w.Sharpness + w.Face + w.Composition
 	if sum == 0 {
-		return ScoreWeights{0.2, 0.2, 0.2, 0.2, 0.2}
+		return ScoreWeights{0.25, 0.25, 0.25, 0.25}
 	}
 	return ScoreWeights{
 		Aesthetic:   w.Aesthetic / sum,
 		Sharpness:   w.Sharpness / sum,
 		Face:        w.Face / sum,
-		Eyes:        w.Eyes / sum,
 		Composition: w.Composition / sum,
 	}
 }
 
-// Apply blends the individual scores in cs into a single overall score.
+// Apply returns the weighted average of the scores in cs that were measured, from
+// 0 to 1. Most photos lack some of them: not every photo has a face, and the
+// photo description model is optional. Counting those as 0 would keep even a
+// perfect photo from a good score.
 //
-// When faces are present (cs.FaceCount > 0) all five weights are used directly.
-// When no faces are detected the Face and Eyes weights are redistributed to
-// Aesthetic, Sharpness, and Composition proportionally, so the result is still
-// meaningful.
-//
-// The returned value is clamped to [0, 1].
+// A score of 0 means that it was not measured, because sharpness is always above 0
+// and a photo that the description model rates at exactly 0 is not worth telling
+// apart. If only scores with a weight of 0 were measured, they count equally.
+// If nothing was measured, the result is 0.
 func (w ScoreWeights) Apply(cs CompositeScore) float64 {
+	parts := []struct{ score, weight float64 }{
+		{cs.AestheticScore, w.Aesthetic},
+		{cs.SharpnessScore, w.Sharpness},
+		{cs.VLMComposition, w.Composition},
+	}
 	if cs.FaceCount > 0 {
-		// All five weights apply.
-		score := w.Aesthetic*cs.AestheticScore +
-			w.Sharpness*cs.SharpnessScore +
-			w.Face*cs.BestFaceSharp +
-			w.Eyes*cs.EyeOpenness +
-			w.Composition*cs.VLMComposition
-		return clamp01(score)
+		parts = append(parts, struct{ score, weight float64 }{cs.BestFaceSharp, w.Face})
 	}
 
-	// No faces: redistribute Face+Eyes to Aesthetic, Sharpness, and Composition
-	// proportionally based on their relative weights.
-	noFacePool := w.Face + w.Eyes
-	basePool := w.Aesthetic + w.Sharpness + w.Composition
-
-	var aestheticEff, sharpnessEff, compositionEff float64
-	if basePool == 0 {
-		// Edge case: Aesthetic, Sharpness, and Composition are all zero.
-		// Split the pool evenly.
-		aestheticEff = noFacePool / 3
-		sharpnessEff = noFacePool / 3
-		compositionEff = noFacePool / 3
-	} else {
-		aestheticEff = w.Aesthetic + noFacePool*(w.Aesthetic/basePool)
-		sharpnessEff = w.Sharpness + noFacePool*(w.Sharpness/basePool)
-		compositionEff = w.Composition + noFacePool*(w.Composition/basePool)
+	var weighted, weights, sum, measured float64
+	for _, part := range parts {
+		if part.score <= 0 {
+			continue
+		}
+		score := clamp01(part.score)
+		weighted += part.weight * score
+		weights += part.weight
+		sum += score
+		measured++
 	}
-
-	score := aestheticEff*cs.AestheticScore +
-		sharpnessEff*cs.SharpnessScore +
-		compositionEff*cs.VLMComposition
-	return clamp01(score)
+	switch {
+	case weights > 0:
+		return clamp01(weighted / weights)
+	case measured > 0:
+		return sum / measured
+	default:
+		return 0
+	}
 }
 
 // clamp01 returns v clamped to the closed interval [0, 1].

@@ -262,7 +262,7 @@ export function HelpModal({ onClose }: HelpModalProps) {
 
     return (
         <div className="settings-overlay" onClick={onClose}>
-            <div className="settings-modal glass-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: 540 }}>
+            <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="Help" onClick={e => e.stopPropagation()} style={{ maxWidth: 540 }}>
                 <div className="settings-header">
                     <h2>Help</h2>
                     <button className="btn icon-btn" onClick={onClose}><X size={16} /></button>

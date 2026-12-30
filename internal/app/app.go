@@ -169,12 +169,6 @@ func (a *App) Startup(ctx context.Context) {
 	go a.deviceDetector.Start(a.ctx)
 	logger.Log.Info("Device detector started")
 
-	// Initialize RAW module (dcraw provisioning)
-	if err := raw.Init(); err != nil {
-		logger.Log.Error("Failed to initialize RAW module", "error", err)
-	}
-	logger.Log.Info("app: RAW module initialized")
-
 	// Initialize AI plugin registry (guard against double Startup from Wails WebView reload).
 	if a.registry == nil {
 		a.registry = scoring.NewRegistry()
@@ -1127,27 +1121,7 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 	// Build AI score lookup if scoring is enabled and has results.
 	var aiScoreFn dedupe.AIScoreFunc
 	if a.aiEnabled && a.registry != nil && a.registry.Available() {
-		var weights scoring.ScoreWeights
-		if a.pipeline != nil {
-			weights = a.pipeline.Weights()
-		} else {
-			weights = scoring.DefaultWeights()
-		}
-		aiScoreFn = func(photoPath string) (float64, bool) {
-			score, scoreErr := a.store.GetAIScore(photoPath)
-			if scoreErr != nil || score == nil {
-				return 0, false
-			}
-			// Recompute with current weights from sub-scores.
-			cs := scoring.CompositeScore{
-				AestheticScore: score.AestheticScore,
-				SharpnessScore: score.SharpnessScore,
-				FaceCount:      score.FaceCount,
-				BestFaceSharp:  score.BestFaceSharpness,
-				EyeOpenness:    score.EyeOpenness,
-			}
-			return cs.OverallScore(weights), true
-		}
+		aiScoreFn = a.comparableScores
 	}
 
 	groups, err = dedupe.SelectKeepers(appCtx, groups, similarityThreshold, thumbnailDir, emitProgress, aiScoreFn)
