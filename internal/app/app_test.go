@@ -196,7 +196,7 @@ func TestGetRatingsForDirectory(t *testing.T) {
 
 	a := NewApp(store)
 
-	dir := "/photos/vacation"
+	dir := filepath.FromSlash("/photos/vacation")
 
 	// Save some ratings
 	if err := a.SetPhotoRating(filepath.Join(dir, "img1.jpg"), 3); err != nil {
@@ -607,7 +607,7 @@ func TestSetPhotoRating_UpdateExisting(t *testing.T) {
 
 	a := NewApp(store)
 
-	path := "/photos/update.jpg"
+	path := filepath.FromSlash("/photos/update.jpg")
 
 	// Set initial rating
 	if err := a.SetPhotoRating(path, 3); err != nil {

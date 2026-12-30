@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.25-00ADD8?style=flat-square&logo=go" alt="Go Version" /></a>
-  <a href="wails.json"><img src="https://img.shields.io/badge/Wails-v2.11-E34F26?style=flat-square" alt="Wails Version" /></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go" alt="Go Version" /></a>
+  <a href="wails.json"><img src="https://img.shields.io/badge/Wails-v2.17-E34F26?style=flat-square" alt="Wails Version" /></a>
   <a href="https://github.com/Abhishekmitra-slg/CullSnap/releases/latest"><img src="https://img.shields.io/github/v/release/Abhishekmitra-slg/CullSnap?style=flat-square&color=blue" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square" alt="License" /></a>
 </p>
@@ -94,7 +94,7 @@ xattr -cr /Applications/CullSnap.app
 ```
 
 ### Building from Source
-Ensure you have [Go 1.25+](https://go.dev/) and Node.js 22+ installed. Then install the Wails CLI:
+Ensure you have [Go 1.26+](https://go.dev/) and Node.js 22+ installed. Then install the Wails CLI:
 ```bash
 go install github.com/wailsapp/wails/v2/cmd/wails@latest
 ```

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,16 @@ import (
 type SQLiteStore struct {
 	db *sql.DB
 	mu sync.RWMutex
+}
+
+// dirLikePattern returns the LIKE pattern matching every path inside dirPath.
+// Paths are stored exactly as the OS reports them, so the separator has to
+// follow the directory's own style: a fixed "/" never matches on Windows.
+func dirLikePattern(dirPath string) string {
+	if runtime.GOOS == "windows" && strings.Contains(dirPath, `\`) {
+		return strings.TrimSuffix(dirPath, `\`) + `\%`
+	}
+	return strings.TrimSuffix(dirPath, "/") + "/%"
 }
 
 func NewSQLiteStore(dbPath string) (*SQLiteStore, error) {
@@ -340,10 +351,8 @@ func (s *SQLiteStore) GetExportedInDirectory(dirPath string) (map[string]bool, e
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	// Append slash if missing to ensure prefix match
-	// Actually, just LIKE 'dir/%'
 	query := "SELECT path FROM exported WHERE path LIKE ?"
-	rows, err := s.db.Query(query, dirPath+"/%")
+	rows, err := s.db.Query(query, dirLikePattern(dirPath))
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +393,7 @@ func (s *SQLiteStore) GetRatingsInDirectory(dirPath string) (map[string]int, err
 	defer s.mu.RUnlock()
 
 	query := "SELECT path, rating FROM ratings WHERE path LIKE ?"
-	rows, err := s.db.Query(query, dirPath+"/%")
+	rows, err := s.db.Query(query, dirLikePattern(dirPath))
 	if err != nil {
 		return nil, err
 	}
@@ -684,7 +693,7 @@ func (s *SQLiteStore) GetAIScoresForFolder(folderPath string) ([]AIScore, error)
 		        COALESCE(aesthetic_score, 0), COALESCE(sharpness_score, 0),
 		        COALESCE(best_face_sharpness, 0), COALESCE(eye_openness, 0)
 		 FROM ai_scores WHERE photo_path LIKE ?`,
-		folderPath+"/%",
+		dirLikePattern(folderPath),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI scores for folder: %w", err)
@@ -911,13 +920,13 @@ func (s *SQLiteStore) DeleteAIDataForFolder(folderPath string) error {
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after Commit
 
-	if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path LIKE ?`, folderPath+"/%"); err != nil {
+	if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
 		return fmt.Errorf("failed to delete face detections: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath); err != nil {
 		return fmt.Errorf("failed to delete face clusters: %w", err)
 	}
-	if _, err := tx.Exec(`DELETE FROM ai_scores WHERE photo_path LIKE ?`, folderPath+"/%"); err != nil {
+	if _, err := tx.Exec(`DELETE FROM ai_scores WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
 		return fmt.Errorf("failed to delete AI scores: %w", err)
 	}
 	if err := deleteVLMDataForFolderTx(tx, folderPath); err != nil {
