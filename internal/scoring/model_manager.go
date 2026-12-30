@@ -1,6 +1,7 @@
 package scoring
 
 import (
+	"cmp"
 	"context"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/netguard"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -94,6 +96,11 @@ func (m *ModelManager) VerifiedPath(name string) (string, error) {
 // Download fetches a model from its URL and verifies the SHA256 hash.
 // The model is written to a temp file first, then renamed on success.
 func (m *ModelManager) Download(ctx context.Context, name string) error {
+	return m.download(ctx, name, func(int64) {})
+}
+
+// download is Download, and tells report how many bytes have arrived.
+func (m *ModelManager) download(ctx context.Context, name string, report func(received int64)) error {
 	spec, ok := m.specs[name]
 	if !ok {
 		return fmt.Errorf("unknown model: %s", name)
@@ -143,7 +150,7 @@ func (m *ModelManager) Download(ctx context.Context, name string) error {
 		os.Remove(tmpPath) //nolint:errcheck // cleanup best-effort
 	}()
 
-	if _, err := io.Copy(tmpFile, resp.Body); err != nil {
+	if _, err := io.Copy(tmpFile, io.TeeReader(resp.Body, &byteCounter{report: report})); err != nil {
 		return fmt.Errorf("write model %s: %w", name, err)
 	}
 	if err := tmpFile.Close(); err != nil {
@@ -193,8 +200,12 @@ func (m *ModelManager) AllDownloaded() bool {
 }
 
 // DownloadAll downloads every registered model that is not already present on
-// disk. progressFn is called for each chunk of data written; it may be nil.
+// disk. progressFn may be nil. It is called as data arrives, with the model being
+// fetched and the bytes received and expected over all models that need fetching,
+// so that present models do not count.
 func (m *ModelManager) DownloadAll(ctx context.Context, progressFn func(name string, downloaded, total int64)) error {
+	var missing []ModelSpec
+	var total int64
 	for name, spec := range m.specs {
 		if m.IsDownloaded(name) {
 			// A damaged file would otherwise stay, and downloading again would not help.
@@ -210,20 +221,26 @@ func (m *ModelManager) DownloadAll(ctx context.Context, progressFn func(name str
 			logger.Log.Warn("scoring: model has no download URL, skipping", "name", name)
 			continue
 		}
+		missing = append(missing, spec)
+		total += spec.Size
+	}
+	slices.SortFunc(missing, func(a, b ModelSpec) int { return cmp.Compare(a.Name, b.Name) })
 
-		logger.Log.Info("scoring: downloading model via DownloadAll", "name", name)
-
-		if progressFn != nil {
-			progressFn(name, 0, spec.Size)
+	var before int64 // expected size of the models fetched so far
+	for _, spec := range missing {
+		report := func(received int64) {
+			if progressFn != nil {
+				// Size is what is expected, so more than that must not count.
+				progressFn(spec.Name, before+min(received, spec.Size), total)
+			}
 		}
-
-		if err := m.Download(ctx, name); err != nil {
-			return fmt.Errorf("download model %s: %w", name, err)
+		logger.Log.Info("scoring: downloading model via DownloadAll", "name", spec.Name)
+		report(0)
+		if err := m.download(ctx, spec.Name, report); err != nil {
+			return fmt.Errorf("download model %s: %w", spec.Name, err)
 		}
-
-		if progressFn != nil {
-			progressFn(name, spec.Size, spec.Size)
-		}
+		report(spec.Size)
+		before += spec.Size
 	}
 	return nil
 }
@@ -235,4 +252,17 @@ func (m *ModelManager) RegisteredModels() []ModelSpec {
 		out = append(out, spec)
 	}
 	return out
+}
+
+// byteCounter reports how many bytes were written to it.
+type byteCounter struct {
+	received int64
+	report   func(received int64)
+}
+
+// Write implements io.Writer.
+func (c *byteCounter) Write(p []byte) (int, error) {
+	c.received += int64(len(p))
+	c.report(c.received)
+	return len(p), nil
 }

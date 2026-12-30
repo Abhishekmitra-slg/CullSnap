@@ -45,12 +45,15 @@ internal/
   image/             — Thumbnail generation + disk cache, HEIC conversion branch
   raw/               — RAW decoder: TIFF IFD (CR2/NEF/ARW/DNG/ORF/RW2/PEF/NRW/SRW), BMFF (CR3), RAF
   paths/             — The only code that knows where data is kept (config, cache, runtime, Pictures)
+  jobs/              — The list of background work that the window shows (progress, stop, result)
   imports/           — Rules for the folder imported photos go to (checks, writability, sync folders), and the one-time move of earlier imports out of the cache (journal in import_moves; a source file is deleted only right after a byte comparison)
   media/             — Media server for the app's pages (127.0.0.1): secret per start, folder allowlist, HEIC singleflight
   heic/              — HEIC/HEIF: sips (macOS), else own container reader + FFmpeg (FFmpeg alone returns one tile of a phone photo)
   dedupe/            — dHash perceptual hashing, multi-factor quality scoring + AI score blending (60/40)
   shots/             — Which files belong to one shot (RAW + JPEG, .xmp edit files, Live Photo video). Ask here before moving or copying a photo
+  filemove/          — Moves the files of a shot into a subfolder and back: never replaces a file, all or none, recorded before each move
   export/            — File copy with video trim
+  xmp/               — Star rating inside .xmp bytes: only the rating's bytes change, what is not understood is refused
   storage/           — SQLite (modernc.org/sqlite, pure Go) — config KV, selections, ratings, cloud data, VLM tables (vlm_scores, vlm_rankings, vlm_ranking_groups, vlm_token_usage)
   video/             — FFmpeg provisioning, trim, thumbnails
   provision/         — Downloads and verifies runtime binaries (FFmpeg, ONNX Runtime) against pinned SHA-256 hashes
@@ -121,6 +124,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **App.Shutdown()**: Must call `vlmManager.Close` before it closes `vlmEvents`, and wait for all work before the database closes. Wails never cancels its own context
 - **Bound methods**: Every exported method of `App` can be called by the window, also before `Startup` is over. After a panic Wails never answers the call. Methods that take time start with `ctx, end, err := a.begin("...")` and `defer end(&err)`
 - **In `internal/app`**: `a.runInBackground` instead of `go`, `a.emit` instead of `EventsEmit`, and `a.config()` to read settings, a snapshot that must not be changed
+- **Long work is a job**: `job := a.jobs.Start(...)` then `defer job.Finish(ctx, &err)`, so that it shows in the window's list and always ends. An error meant for the user is a `userError`
 
 ## CI (GitHub Actions)
 

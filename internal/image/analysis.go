@@ -2,6 +2,7 @@ package image
 
 import (
 	"bytes"
+	"context"
 	"cullsnap/internal/heic"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
@@ -36,7 +37,7 @@ func (tc *ThumbCache) LoadForAnalysis(path string) (image.Image, error) {
 				return nil, fmt.Errorf("extract RAW preview of %s: %w", filepath.Base(path), err)
 			}
 		}
-		img, err = decodeSmaller(bytes.NewReader(preview), true, shrinkForAnalysis)
+		img, err = decodeSmaller(context.Background(), bytes.NewReader(preview), true, shrinkForAnalysis)
 	case ext == ".heic" || ext == ".heif":
 		img, err = tc.loadHEIC(path)
 	default:
@@ -76,7 +77,7 @@ func openUpright(path string) (image.Image, error) {
 		return nil, err
 	}
 	defer f.Close() //nolint:errcheck // read-only
-	return decodeSmaller(f, true, shrinkForAnalysis)
+	return decodeSmaller(context.Background(), f, true, shrinkForAnalysis)
 }
 
 func shrinkForAnalysis(img image.Image) image.Image {

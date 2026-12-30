@@ -2,6 +2,7 @@ package image
 
 import (
 	"bytes"
+	"context"
 	"cullsnap/internal/exif"
 	"image"
 	"os"
@@ -42,13 +43,13 @@ func GetThumbnail(path string) (image.Image, error) {
 		return nil, err
 	}
 
-	return decodeSmaller(f, false, shrinkToThumbnail)
+	return decodeSmaller(context.Background(), f, false, shrinkToThumbnail)
 }
 
 // DecodeRAWThumbnail turns the preview of a RAW file into an upright thumbnail,
 // within the memory set aside for decoding photos.
 func DecodeRAWThumbnail(preview []byte) (image.Image, error) {
-	return decodeSmaller(bytes.NewReader(preview), true, shrinkToThumbnail)
+	return decodeSmaller(context.Background(), bytes.NewReader(preview), true, shrinkToThumbnail)
 }
 
 // shrinkToThumbnail uses Box, the fastest filter, because a folder can hold thousands

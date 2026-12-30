@@ -4,6 +4,7 @@ import {app} from '../models';
 import {device} from '../models';
 import {model} from '../models';
 import {cloudsource} from '../models';
+import {jobs} from '../models';
 import {storage} from '../models';
 import {context} from '../models';
 
@@ -84,6 +85,8 @@ export function GetExportedStatus(arg1:string):Promise<Record<string, boolean>>;
 export function GetImportsMove():Promise<app.ImportsMoveStatus>;
 
 export function GetImportsStatus():Promise<app.ImportsStatus>;
+
+export function GetJobs():Promise<Array<jobs.Job>>;
 
 export function GetMediaURL():Promise<string>;
 
@@ -172,6 +175,8 @@ export function Shutdown():Promise<void>;
 export function StartVLMEngine():Promise<void>;
 
 export function Startup(arg1:context.Context):Promise<void>;
+
+export function StopJob(arg1:number):Promise<void>;
 
 export function StopVLMEngine():Promise<void>;
 
