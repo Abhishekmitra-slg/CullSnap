@@ -17,6 +17,8 @@ export function CancelDeduplicate():Promise<void>;
 
 export function CancelImport(arg1:string):Promise<void>;
 
+export function CancelImportsMove():Promise<void>;
+
 export function CancelMirror(arg1:string,arg2:string):Promise<void>;
 
 export function CheckDedupStatus(arg1:string):Promise<app.DedupStatus>;
@@ -42,6 +44,8 @@ export function DeleteCachedAlbum(arg1:string,arg2:string):Promise<void>;
 export function DeleteVLMModel():Promise<void>;
 
 export function DisconnectCloudSource(arg1:string):Promise<void>;
+
+export function DismissImportsMoveNotice():Promise<void>;
 
 export function DownloadAIModels():Promise<void>;
 
@@ -76,6 +80,8 @@ export function GetCloudSources():Promise<Array<cloudsource.CloudSourceStatus>>;
 export function GetConnectedDevices():Promise<Array<device.Device>>;
 
 export function GetExportedStatus(arg1:string):Promise<Record<string, boolean>>;
+
+export function GetImportsMove():Promise<app.ImportsMoveStatus>;
 
 export function GetImportsStatus():Promise<app.ImportsStatus>;
 
@@ -122,6 +128,8 @@ export function MergeFaceClusters(arg1:number,arg2:number):Promise<void>;
 export function MirrorCloudAlbum(arg1:string,arg2:string,arg3:string):Promise<string>;
 
 export function MoveDuplicates(arg1:string,arg2:Array<string>):Promise<app.MoveDuplicatesResult>;
+
+export function MoveImports():Promise<void>;
 
 export function OpenFolderInFinder(arg1:string):Promise<void>;
 
