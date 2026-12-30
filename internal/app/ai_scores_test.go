@@ -63,3 +63,35 @@ func TestOverallScoreFollowsDescriptionsAndWeights(t *testing.T) {
 		t.Errorf("best photo = %s with %v, want %s with 0.5", path, best, soft)
 	}
 }
+
+func TestComparableScores(t *testing.T) {
+	a := newVLMTestApp(t)
+	const sharper, blurrier, unknown = "/photos/sharper.jpg", "/photos/blurrier.jpg", "/photos/unknown.jpg"
+	for path, quality := range map[string]float64{sharper: 0.95, blurrier: 0.85} {
+		if err := a.store.SaveAIScore(&storage.AIScore{
+			PhotoPath: path, FaceCount: 1, SharpnessScore: quality, BestFaceSharpness: quality,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	describe := func(path string, score float64) {
+		t.Helper()
+		if err := a.store.SaveVLMScore(storage.VLMScoreRow{
+			PhotoPath: path, FolderPath: "/photos", Aesthetic: score, Composition: score,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(when string, wantSharper, wantBlurrier float64) {
+		t.Helper()
+		got := a.comparableScores([]string{sharper, blurrier, unknown})
+		if len(got) != 2 || math.Abs(got[sharper]-wantSharper) > 1e-9 || math.Abs(got[blurrier]-wantBlurrier) > 1e-9 {
+			t.Errorf("%s: got %v, want %v and %v", when, got, wantSharper, wantBlurrier)
+		}
+	}
+
+	describe(sharper, 0.7)
+	check("only the sharper photo described", 0.95, 0.85)
+	describe(blurrier, 0.9)
+	check("both described", 0.8, 0.88)
+}

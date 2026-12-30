@@ -34,6 +34,40 @@ func (a *App) aiScoresForFolder(folderPath string) ([]storage.AIScore, error) {
 	return scores, nil
 }
 
+// comparableScores returns the overall scores of photos that compete with each
+// other, by path. A description usually lowers the score of a sharp photo, so what
+// the description model says only counts if it has described all of them.
+func (a *App) comparableScores(photoPaths []string) map[string]float64 {
+	var scores []*storage.AIScore
+	allDescribed := true
+	for _, path := range photoPaths {
+		score, err := a.store.GetAIScore(path)
+		if err != nil {
+			logger.Log.Warn("app: failed to load AI score", "path", path, "error", err)
+			continue
+		}
+		if score == nil {
+			continue
+		}
+		scores = append(scores, score)
+		if score.AestheticScore <= 0 || score.CompositionScore <= 0 {
+			allDescribed = false
+		}
+	}
+
+	weights := a.scoreWeights()
+	overall := make(map[string]float64, len(scores))
+	for _, score := range scores {
+		if !allDescribed {
+			score.AestheticScore, score.CompositionScore = 0, 0
+		}
+		setOverallScore(score, weights)
+		overall[score.PhotoPath] = score.OverallScore
+	}
+	logger.Log.Debug("app: AI scores for a group", "photos", len(photoPaths), "scored", len(scores), "descriptions", allDescribed)
+	return overall
+}
+
 // bestPhoto returns the photo with the highest overall score.
 func (a *App) bestPhoto(photos []model.Photo) (path string, best float64) {
 	for i := range photos {

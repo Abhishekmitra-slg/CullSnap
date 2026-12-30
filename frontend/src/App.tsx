@@ -52,6 +52,8 @@ function App() {
     const [aiProgress, setAiProgress] = useState<{ scored: number; total: number; phase: string } | null>(null);
     const [aiClusters, setAiClusters] = useState<storage.FaceCluster[]>([]);
     const [finishedAnalyses, setFinishedAnalyses] = useState(0);
+    // Photos whose score arrived since the saved results were last requested.
+    const liveScores = useRef(new Set<string>());
     const [aiEnabled, setAiEnabled] = useState(false);
     const [aiProviderName, setAiProviderName] = useState('');
     const [aiProviderReady, setAiProviderReady] = useState(false);
@@ -186,6 +188,7 @@ function App() {
         const scoredHandler = (data: any) => {
             console.log('[ai] photo-scored:', data?.path);
             if (data?.path && data?.score != null) {
+                liveScores.current.add(data.path);
                 setAiScores(prev => ({
                     ...prev,
                     [data.path]: { score: data.score, faceCount: data.faceCount ?? 0 },
@@ -235,12 +238,18 @@ function App() {
     useEffect(() => {
         if (!currentDir) return;
         let stale = false;
+        liveScores.current.clear();
         GetAIResults(currentDir).then(results => {
             if (stale) return;
             const saved = Object.fromEntries((results?.scores ?? []).map(s =>
                 [s.photoPath, { score: s.overallScore, faceCount: s.faceCount }]));
             // Saved scores follow the current weights, unlike those shown before.
-            setAiScores(prev => ({ ...prev, ...saved }));
+            // Only scores that arrived while loading are newer.
+            const live = new Set(liveScores.current);
+            setAiScores(prev => ({
+                ...saved,
+                ...Object.fromEntries(Object.entries(prev).filter(([path]) => live.has(path) || !(path in saved))),
+            }));
             const people = results?.clusters ?? [];
             setAiClusters(people);
             // Merged, hidden and regrouped people are gone. Filtering by them would

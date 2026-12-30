@@ -80,6 +80,20 @@ func TestCalculateLaplacianVariance(t *testing.T) {
 	}
 }
 
+// scoresFavoring gives one photo the best AI score and all others the worst.
+func scoresFavoring(best string) AIScoreFunc {
+	return func(paths []string) map[string]float64 {
+		scores := make(map[string]float64, len(paths))
+		for _, path := range paths {
+			scores[path] = 0
+			if path == best {
+				scores[path] = 1
+			}
+		}
+		return scores
+	}
+}
+
 func TestFindBestPhotos(t *testing.T) {
 	tmpDir, err := os.MkdirTemp("", "dedupe-best-")
 	if err != nil {
@@ -199,7 +213,7 @@ func TestFindBestPhotos_KeepsOriginalOverRecompressedCopy(t *testing.T) {
 	}
 	keeper := func(photos ...*PhotoInfo) *PhotoInfo {
 		// The first photo gets the best score.
-		aiScore := func(path string) (float64, bool) { return map[string]float64{photos[0].Path: 1}[path], true }
+		aiScore := scoresFavoring(photos[0].Path)
 		group := &DuplicateGroup{Photos: photos}
 		if err := FindBestPhotos(context.Background(), []*DuplicateGroup{group}, "", nil, aiScore); err != nil {
 			t.Fatal(err)

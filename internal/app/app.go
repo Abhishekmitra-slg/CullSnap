@@ -1127,13 +1127,7 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 	// Build AI score lookup if scoring is enabled and has results.
 	var aiScoreFn dedupe.AIScoreFunc
 	if a.aiEnabled && a.registry != nil && a.registry.Available() {
-		aiScoreFn = func(photoPath string) (float64, bool) {
-			score, scoreErr := a.aiScore(photoPath)
-			if scoreErr != nil || score == nil {
-				return 0, false
-			}
-			return score.OverallScore, true
-		}
+		aiScoreFn = a.comparableScores
 	}
 
 	groups, err = dedupe.SelectKeepers(appCtx, groups, similarityThreshold, thumbnailDir, emitProgress, aiScoreFn)

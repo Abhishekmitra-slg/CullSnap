@@ -143,7 +143,7 @@ Tune how different factors contribute to the overall score:
 | Sharpness | 20% | Technical quality, detail |
 | Face Quality | 20% | Portraits and group photos |
 
-The overall score is a weighted average of only what was measured for each photo: sharpness is always measured, and face quality counts only when a face was found. Aesthetic and composition come from the optional photo description model (Gemma 4, set up in Settings) and count only for photos it has described, so described and undescribed photos in one folder are not fully comparable.
+The overall score is a weighted average of only what was measured for each photo: sharpness is always measured, and face quality counts only when a face was found. Aesthetic and composition come from the optional photo description model (Gemma 4, set up in Settings) and count only for photos it has described, so described and undescribed photos in one folder are not fully comparable. Find Duplicates only uses these two when every scored photo in a group was described.
 
 Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the weights updates existing scores at once, without analyzing again.
 

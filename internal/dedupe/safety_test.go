@@ -177,7 +177,7 @@ func TestSelectKeepers_NoTwoKeptPhotosAreSimilar(t *testing.T) {
 	far := photo("far.jpg", 0xFFFFFFFF00000000, 100)
 	groups := []*DuplicateGroup{{Photos: []*PhotoInfo{a, b}}, {Photos: []*PhotoInfo{c}}, {Photos: []*PhotoInfo{far}}}
 	// The AI score makes b the kept photo of the first group.
-	aiScore := func(path string) (float64, bool) { return map[string]float64{b.Path: 1}[path], true }
+	aiScore := scoresFavoring(b.Path)
 
 	groups, err := SelectKeepers(context.Background(), groups, 8, "", nil, aiScore)
 	if err != nil {
