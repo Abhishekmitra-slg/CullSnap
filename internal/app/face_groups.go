@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"slices"
 
 	"github.com/disintegration/imaging"
 )
@@ -142,12 +143,13 @@ func (a *App) runFaceClustering(folderPath string) int {
 	groups := nameFaceGroups(
 		scoring.ClusterFacesAgglomerative(embeddings, scoring.DefaultClusterThreshold), previous, previousOf)
 
-	if err := a.store.DeleteFaceClustersForFolder(folderPath); err != nil {
-		logger.Log.Warn("app: clustering: failed to delete old clusters", "error", err)
-		return 0
-	}
+	people := make([]storage.PersonFaces, 0, len(groups))
 	for _, group := range groups {
-		a.saveFaceGroup(folderPath, group, overall)
+		people = append(people, personFromGroup(folderPath, group, overall))
+	}
+	if err := a.store.ReplaceFaceClusters(folderPath, people); err != nil {
+		logger.Log.Warn("app: clustering: failed to save people", "error", err)
+		return 0
 	}
 
 	logger.Log.Info("app: clustering complete", "clusters", len(groups), "folder", folderPath)
@@ -211,35 +213,71 @@ func nameFaceGroups(clusters []scoring.FaceClusterResult, previous []storage.Fac
 	return groups
 }
 
-// saveFaceGroup stores one person. The photo with the best score represents them.
-func (a *App) saveFaceGroup(folderPath string, group faceGroup, overall map[string]float64) {
+// personFromGroup prepares one person for storage. The photo with the best score
+// represents them.
+func personFromGroup(folderPath string, group faceGroup, overall map[string]float64) storage.PersonFaces {
 	photos := make(map[string]bool)
-	representative := ""
+	person := storage.PersonFaces{FaceCluster: storage.FaceCluster{
+		FolderPath: folderPath, Label: group.label, Hidden: group.hidden,
+	}}
 	for _, face := range group.faces {
 		photos[face.PhotoPath] = true
-		if representative == "" || overall[face.PhotoPath] > overall[representative] {
-			representative = face.PhotoPath
+		person.DetectionIDs = append(person.DetectionIDs, face.DetectionID)
+		if person.RepresentativePath == "" || overall[face.PhotoPath] > overall[person.RepresentativePath] {
+			person.RepresentativePath = face.PhotoPath
 		}
+	}
+	person.PhotoCount = len(photos)
+	return person
+}
+
+// rankingMatches reports whether a ranking is about the photos in which a person
+// appears now. The model may leave a photo out, so the count tells about additions.
+func rankingMatches(ranking *storage.VLMRankingGroupRow, person *storage.FaceCluster, photos []string) bool {
+	if ranking.GroupLabel != person.Label || ranking.PhotoCount != len(photos) {
+		return false
+	}
+	for i := range ranking.Rankings {
+		if !slices.Contains(photos, ranking.Rankings[i].PhotoPath) {
+			return false
+		}
+	}
+	return true
+}
+
+// removeOutdatedRankings deletes the rankings that no longer match a person, for
+// example after a merge or when photos were added. It returns how many there were.
+// The rankings of hidden people stay, for when they are shown again.
+func (a *App) removeOutdatedRankings(folderPath string) int {
+	rankings, err := a.store.GetVLMRankingsForFolder(folderPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to load rankings", "folder", folderPath, "error", err)
+		return 0
+	}
+	people, err := a.store.GetAllFaceClusters(folderPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to load people for rankings", "folder", folderPath, "error", err)
+		return 0
+	}
+	photosOf, err := a.store.GetFaceClusterPhotos(folderPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to load photos of people for rankings", "folder", folderPath, "error", err)
+		return 0
 	}
 
-	id, err := a.store.SaveFaceCluster(&storage.FaceCluster{
-		FolderPath:         folderPath,
-		Label:              group.label,
-		RepresentativePath: representative,
-		PhotoCount:         len(photos),
-	})
-	if err != nil {
-		logger.Log.Warn("app: clustering: failed to save cluster", "error", err)
-		return
-	}
-	if group.hidden {
-		if err := a.store.HideFaceCluster(id, true); err != nil {
-			logger.Log.Warn("app: clustering: failed to hide cluster", "error", err)
+	removed := 0
+	for i := range rankings {
+		if slices.ContainsFunc(people, func(person storage.FaceCluster) bool {
+			return rankingMatches(&rankings[i], &person, photosOf[person.ID])
+		}) {
+			continue
 		}
-	}
-	for _, face := range group.faces {
-		if err := a.store.AssignFaceToCluster(face.DetectionID, id); err != nil {
-			logger.Log.Warn("app: clustering: failed to assign face", "error", err)
+		if err := a.store.DeleteVLMRanking(folderPath, rankings[i].GroupLabel); err != nil {
+			logger.Log.Warn("app: failed to remove outdated ranking", "label", rankings[i].GroupLabel, "error", err)
+			continue
 		}
+		removed++
 	}
+	logger.Log.Debug("app: removed outdated rankings", "folder", folderPath, "removed", removed)
+	return removed
 }

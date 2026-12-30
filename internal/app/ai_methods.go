@@ -34,29 +34,29 @@ func (a *App) GetAIScoringStatus() (*AIScoringStatus, error) {
 	}
 
 	statuses := a.registry.PluginStatuses()
-	allModels := a.registry.DownloadableModels()
-	hasModels := true
-	layout, layoutErr := a.layout()
-	if layoutErr != nil {
-		logger.Log.Warn("app: failed to find the model folder for model check", "error", layoutErr)
-		hasModels = false
-	} else {
-		for _, m := range allModels {
-			p := filepath.Join(layout.Runtime, "models", m.Filename)
-			if _, err := os.Stat(p); err != nil {
-				hasModels = false
-				break
-			}
-		}
-	}
-
 	status := &AIScoringStatus{
 		Enabled:   a.aiEnabled,
 		Plugins:   statuses,
 		Ready:     a.registry.Available(),
-		HasModels: hasModels,
+		HasModels: a.hasModelFiles(),
 	}
 	return status, nil
+}
+
+// hasModelFiles reports whether the files of all AI models are on disk, which does
+// not mean that they can be loaded.
+func (a *App) hasModelFiles() bool {
+	layout, err := a.layout()
+	if err != nil {
+		logger.Log.Warn("app: failed to find the model folder for model check", "error", err)
+		return false
+	}
+	for _, m := range a.registry.DownloadableModels() {
+		if _, err := os.Stat(filepath.Join(layout.Runtime, "models", m.Filename)); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // SetAIScoringEnabled enables or disables AI scoring and persists the setting.
@@ -144,12 +144,14 @@ func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 // analysisPreflight returns why AI analysis cannot start, or nil if it can. The
 // message is shown to the user as is, so platform support is checked before
 // plugin readiness: suggesting a model download on Windows would be a dead end.
-func analysisPreflight(enabled, platformSupported, pluginsReady bool) error {
+func analysisPreflight(enabled, platformSupported, pluginsReady, hasModelFiles bool) error {
 	switch {
 	case !enabled:
 		return errors.New("AI scoring is disabled. Enable it in Settings")
 	case !platformSupported:
 		return errors.New("AI analysis is not supported on Windows yet. The rest of CullSnap works without it")
+	case !pluginsReady && hasModelFiles:
+		return errors.New("AI models could not be loaded. Download them again in Settings under AI Scoring, which replaces damaged files")
 	case !pluginsReady:
 		return errors.New("AI models are not installed. Download them in Settings under AI Scoring")
 	default:
@@ -160,7 +162,7 @@ func analysisPreflight(enabled, platformSupported, pluginsReady bool) error {
 // RunAIAnalysis starts AI scoring and clustering for all photos in a folder.
 func (a *App) RunAIAnalysis(folderPath string) error {
 	pluginsReady := a.registry != nil && a.registry.Available()
-	if err := analysisPreflight(a.aiEnabled, scoring.LocalInferenceSupported, pluginsReady); err != nil {
+	if err := analysisPreflight(a.aiEnabled, scoring.LocalInferenceSupported, pluginsReady, a.registry != nil && a.hasModelFiles()); err != nil {
 		logger.Log.Warn("app: AI analysis not started", "folder", folderPath, "error", err)
 		return err
 	}
@@ -197,13 +199,46 @@ func (a *App) CancelAIAnalysis() error {
 	return nil
 }
 
-// ClearAIData removes all AI scores, face detections, and face clusters
-// for the given folder so the next RunAIAnalysis re-processes every photo.
-func (a *App) ClearAIData(folderPath string) error {
-	logger.Log.Info("app: clearing AI data", "folder", folderPath)
-	if err := a.store.DeleteAIDataForFolder(folderPath); err != nil {
-		logger.Log.Error("app: failed to clear AI data", "error", err)
+// ClearAIData makes the next RunAIAnalysis process every photo of a folder again.
+// Names, merges and hidden people carry over to it, unless forgetPeople is set,
+// which is the only way to undo a merge.
+func (a *App) ClearAIData(folderPath string, forgetPeople bool) error {
+	logger.Log.Info("app: clearing AI data", "folder", folderPath, "forgetPeople", forgetPeople)
+	if forgetPeople {
+		if err := a.store.DeleteAIDataForFolder(folderPath); err != nil {
+			logger.Log.Error("app: failed to clear AI data", "error", err)
+			return fmt.Errorf("clear AI data: %w", err)
+		}
+		return nil
+	}
+
+	// The scores stay until they are replaced, because a photo that cannot be
+	// analysed this time, or is not reached before a cancel, would lose its people.
+	if err := a.store.MarkAIDataOutdated(folderPath); err != nil {
+		logger.Log.Error("app: failed to mark AI data as outdated", "error", err)
 		return fmt.Errorf("clear AI data: %w", err)
+	}
+	return a.forgetMissingPhotos(folderPath)
+}
+
+// forgetMissingPhotos removes the AI data of photos that are no longer in a folder,
+// which no analysis would replace.
+func (a *App) forgetMissingPhotos(folderPath string) error {
+	if _, err := os.Stat(folderPath); err != nil {
+		return fmt.Errorf("open folder: %w", err) // A drive that is not connected has not lost its photos.
+	}
+	scores, err := a.store.GetAIScoresForFolder(folderPath)
+	if err != nil {
+		return fmt.Errorf("load scores: %w", err)
+	}
+	for i := range scores {
+		if _, err := os.Stat(scores[i].PhotoPath); !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		logger.Log.Debug("app: forgetting missing photo", "path", scores[i].PhotoPath)
+		if err := a.store.DeleteAIDataForPhoto(scores[i].PhotoPath); err != nil {
+			return fmt.Errorf("forget missing photo: %w", err)
+		}
 	}
 	return nil
 }
@@ -390,6 +425,12 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	if len(toScore) == 0 {
 		// All photos already scored — skip to clustering.
 		clusterCount := a.runFaceClustering(folderPath)
+		// People may have been merged since, and nothing else would rank them again.
+		if a.removeOutdatedRankings(folderPath) > 0 && a.vlmManager != nil && a.vlmManager.HasProvider() {
+			if plan := vlm.BuildExecutionPlan(total, a.vlmHWProfile.Tier); plan.Stage5Count > 0 {
+				a.runVLMStage5(ctx, folderPath)
+			}
+		}
 		elapsed := time.Since(start).Milliseconds()
 		wailsRuntime.EventsEmit(a.ctx, "ai:complete", AICompleteEvent{
 			Scored:    0,
@@ -406,6 +447,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	numWorkers := workerCount()
 	var scored int64
 	var processed int64
+	var failed int64
 	var totalFaces int64
 
 	work := make(chan int, len(toScore))
@@ -423,7 +465,10 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 				if ctx.Err() != nil {
 					return
 				}
-				a.scoreAndSavePhoto(ctx, toScore[idx].Path, &scored, &totalFaces)
+				if !a.scoreAndSavePhoto(ctx, toScore[idx].Path, &scored, &totalFaces) && !toScore[idx].IsVideo {
+					// A video without a thumbnail has nothing to analyse, which is no failure.
+					atomic.AddInt64(&failed, 1)
+				}
 				// Count every attempt, not only successes: photos that cannot be
 				// decoded would otherwise leave the progress bar stuck.
 				wailsRuntime.EventsEmit(a.ctx, "ai:step-progress", AIStepEvent{
@@ -446,12 +491,24 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		return
 	}
 
-	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "scoring", Total: int(scored)})
+	message, stop := scoringFailure(int(failed), int(scored), total-len(toScore))
+	if stop {
+		logger.Log.Error("app: no photo could be analysed", "photos", total)
+		wailsRuntime.EventsEmit(a.ctx, "ai:error", map[string]interface{}{"step": "scoring", "error": message})
+		return
+	}
+	if message != "" {
+		logger.Log.Warn("app: some photos could not be analysed", "failed", failed, "total", total)
+		wailsRuntime.EventsEmit(a.ctx, "ai:step-failed", map[string]interface{}{"step": "scoring", "error": message})
+	} else {
+		wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "scoring", Total: int(scored)})
+	}
 	logger.Log.Info("app: AI scoring phase complete", "scored", scored, "faces", totalFaces, "total", len(toScore))
 
 	// Step 4: Cluster faces.
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
 	clusterCount := a.runFaceClustering(folderPath)
+	a.removeOutdatedRankings(folderPath)
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
 
 	// A model that was set up but no longer works must not look like a run
@@ -479,7 +536,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		// Step 6: VLM Stage 5 — Pairwise ranking.
 		// Skipped after an engine failure, since another start would block again.
 		if engineOK && plan.Stage5Count > 0 {
-			a.runVLMStage5(ctx, folderPath, plan)
+			a.runVLMStage5(ctx, folderPath)
 		}
 	}
 
@@ -511,7 +568,7 @@ func (a *App) needsAnalysis(photoPath string) bool {
 	if err != nil {
 		logger.Log.Warn("app: failed to load AI score", "path", photoPath, "error", err)
 	}
-	if existing == nil {
+	if existing == nil || existing.Provider == "" { // empty after MarkAIDataOutdated
 		return true
 	}
 	if !a.pipeline.UpToDate(existing.Provider) {
@@ -519,28 +576,62 @@ func (a *App) needsAnalysis(photoPath string) bool {
 		return true
 	}
 	info, err := os.Stat(photoPath)
-	return err != nil || info.ModTime().After(existing.ScoredAt)
+	return err != nil || fileChanged(existing, info)
 }
 
-// scoreAndSavePhoto analyses a single photo and tells the frontend about it.
+// fileChanged reports whether a photo is not the file that was analysed. A date
+// after the analysis is not enough to tell, because a different photo that was
+// copied over this one can be older.
+func fileChanged(score *storage.AIScore, info os.FileInfo) bool {
+	if score.FileModified == 0 {
+		return info.ModTime().After(score.ScoredAt)
+	}
+	return score.FileSize != info.Size() || score.FileModified != info.ModTime().UnixNano()
+}
+
+// scoreAndSavePhoto analyses a single photo and tells the frontend about it. It
+// returns false if that failed.
 func (a *App) scoreAndSavePhoto(
 	ctx context.Context,
 	photoPath string,
 	scored, totalFaces *int64,
-) {
+) bool {
 	faceCount, err := a.analysePhoto(ctx, photoPath)
 	if err != nil {
 		logger.Log.Warn("app: failed to analyse photo", "path", photoPath, "error", err)
-		return
+		return false
 	}
 	atomic.AddInt64(scored, 1)
 	atomic.AddInt64(totalFaces, int64(faceCount))
 	a.emitPhotoScored(photoPath)
+	return true
+}
+
+// scoringFailure returns what to tell the user about photos that could not be
+// analysed, or "" if there are none. stop is true if nothing in the folder has a
+// result, so that the run does not end as if it had worked.
+func scoringFailure(failed, scored, skipped int) (message string, stop bool) {
+	if failed == 0 {
+		return "", false
+	}
+	const rest = "could not be analyzed. The next analysis tries again. The log has the details"
+	if scored == 0 && skipped == 0 {
+		return "The photos " + rest, true
+	}
+	if failed == 1 {
+		return "1 photo " + rest, false
+	}
+	return fmt.Sprintf("%d photos %s", failed, rest), false
 }
 
 // analysePhoto scores a photo, stores the result and returns the number of faces.
 // On an error, the earlier result stays and the photo is analysed again next time.
 func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
+	// Before reading, so that a change in the meantime is noticed the next time.
+	info, err := os.Stat(photoPath)
+	if err != nil {
+		return 0, fmt.Errorf("look up photo: %w", err)
+	}
 	img, detail, err := a.loadPhotoForScoring(photoPath)
 	if err != nil {
 		return 0, fmt.Errorf("read photo: %w", err)
@@ -548,6 +639,17 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 	cs, err := a.pipeline.ExecuteWithDetail(ctx, img, detail)
 	if err != nil {
 		return 0, fmt.Errorf("run models: %w", err)
+	}
+
+	earlier, err := a.store.GetAIScore(photoPath)
+	if err != nil {
+		return 0, err
+	}
+	if earlier != nil && fileChanged(earlier, info) {
+		logger.Log.Debug("app: photo changed, dropping its description", "path", photoPath)
+		if err := a.store.DeleteVLMDataForPhoto(photoPath); err != nil {
+			return 0, err
+		}
 	}
 
 	// The score comes last, because it marks the photo as analysed.
@@ -562,6 +664,8 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 		AestheticScore:    cs.AestheticScore,
 		SharpnessScore:    cs.SharpnessScore,
 		BestFaceSharpness: cs.BestFaceSharp,
+		FileSize:          info.Size(),
+		FileModified:      info.ModTime().UnixNano(),
 	}); err != nil {
 		return 0, err
 	}
@@ -817,7 +921,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 }
 
 // runVLMStage5 ranks photos within face clusters using the VLM.
-func (a *App) runVLMStage5(ctx context.Context, folderPath string, plan vlm.ExecutionPlan) {
+func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
 	clusters, err := a.store.GetFaceClusters(folderPath)
 	if err != nil || len(clusters) == 0 {
 		logger.Log.Debug("app: VLM Stage 5 skipped — no clusters")
@@ -830,6 +934,11 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, plan vlm.Exec
 	// Snapshot custom instructions + hash once per run; same reasoning as Stage 4.
 	customInstructions := a.vlmManager.CustomInstructions()
 	customHash := vlm.HashCustomInstructions(customInstructions)
+
+	photosOf, err := a.store.GetFaceClusterPhotos(folderPath)
+	if err != nil {
+		logger.Log.Warn("app: VLM Stage 5 — failed to load the photos of people", "error", err)
+	}
 
 	// Pre-load existing rankings into a label->row map so the per-cluster cache
 	// check is a hash lookup, not an extra query each iteration.
@@ -851,9 +960,10 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, plan vlm.Exec
 			continue // Only rank groups of 2-5 photos.
 		}
 
-		// Cache hit: cluster already ranked under the current prompt version
-		// and custom-instructions hash — skip the LLM call.
+		// Cache hit: the same photos were already ranked under the current prompt
+		// version and custom-instructions hash — skip the LLM call.
 		if cached, ok := cachedRankings[cluster.Label]; ok &&
+			rankingMatches(&cached, &cluster, photosOf[cluster.ID]) &&
 			cached.PromptVersion == vlm.PromptVersion &&
 			cached.CustomInstructionsHash == customHash {
 			stage5CacheHits++
@@ -934,7 +1044,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, plan vlm.Exec
 		_ = a.store.SaveVLMRanking(storage.VLMRankingGroupRow{ //nolint:errcheck // best-effort persistence
 			FolderPath:             folderPath,
 			GroupLabel:             cluster.Label,
-			PhotoCount:             len(rankings),
+			PhotoCount:             cluster.PhotoCount, // tells later whether photos were added
 			Explanation:            result.Explanation,
 			ModelName:              modelInfo.Name,
 			PromptVersion:          vlm.PromptVersion,
@@ -1003,8 +1113,22 @@ func (a *App) GetVLMScoresForPhoto(photoPath string) (*storage.VLMScoreRow, erro
 }
 
 // GetVLMRankingsForFolder returns all VLM ranking groups for a folder.
+//
+// Rankings of people who were hidden or merged into someone else are left out.
 func (a *App) GetVLMRankingsForFolder(folderPath string) ([]storage.VLMRankingGroupRow, error) {
-	return a.store.GetVLMRankingsForFolder(folderPath)
+	rankings, err := a.store.GetVLMRankingsForFolder(folderPath)
+	if err != nil {
+		return nil, fmt.Errorf("load rankings: %w", err)
+	}
+	people, err := a.store.GetFaceClusters(folderPath)
+	if err != nil {
+		return nil, fmt.Errorf("load people for rankings: %w", err)
+	}
+	return slices.DeleteFunc(rankings, func(ranking storage.VLMRankingGroupRow) bool {
+		return !slices.ContainsFunc(people, func(person storage.FaceCluster) bool {
+			return person.Label == ranking.GroupLabel
+		})
+	}), nil
 }
 
 // mustMarshalJSON marshals v to JSON, returning "[]" on error.

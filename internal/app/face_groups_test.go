@@ -392,3 +392,266 @@ func TestEarlierPerson(t *testing.T) {
 		}
 	}
 }
+
+// TestRankingsFollowPeople verifies that a person is ranked under their current
+// name only, and that a ranking goes once it is about other photos.
+func TestRankingsFollowPeople(t *testing.T) {
+	a := newVLMTestApp(t)
+	const folder = "/photos"
+	photo := func(i int) string { return fmt.Sprintf("%s/%d.jpg", folder, i) }
+	add := func(i, person int) {
+		t.Helper()
+		embedding := make([]float32, 8)
+		embedding[person] = 1
+		if err := a.saveFaces(photo(i), &scoring.CompositeScore{
+			Faces:       []scoring.FaceRegion{{BoundingBox: image.Rect(20, 30, 80, 110)}},
+			Embeddings:  [][]float32{embedding},
+			Recognition: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.store.SaveAIScore(&storage.AIScore{PhotoPath: photo(i), FaceCount: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rank := func(label string, photos ...int) {
+		t.Helper()
+		group := storage.VLMRankingGroupRow{FolderPath: folder, GroupLabel: label, PhotoCount: len(photos)}
+		for i, p := range photos {
+			group.Rankings = append(group.Rankings, storage.VLMRankingRow{PhotoPath: photo(p), Rank: i + 1})
+		}
+		if err := a.store.SaveVLMRanking(group); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := func(label string) int {
+		t.Helper()
+		people, err := a.store.GetAllFaceClusters(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, person := range people {
+			if person.Label == label {
+				return int(person.ID)
+			}
+		}
+		t.Fatalf("no person called %s", label)
+		return 0
+	}
+	check := func(when, want string) {
+		t.Helper()
+		rankings, err := a.GetVLMRankingsForFolder(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, r := range rankings {
+			got = append(got, fmt.Sprintf("%s: %d", r.GroupLabel, len(r.Rankings)))
+		}
+		if fmt.Sprint(got) != want {
+			t.Errorf("rankings %s = %v, want %s", when, got, want)
+		}
+	}
+	analyse := func(wantRemoved int) {
+		t.Helper()
+		a.runFaceClustering(folder)
+		if removed := a.removeOutdatedRankings(folder); removed != wantRemoved {
+			t.Errorf("removed %d outdated rankings, want %d", removed, wantRemoved)
+		}
+	}
+
+	for i, person := range []int{0, 0, 1, 1} {
+		add(i, person)
+	}
+	analyse(0)
+	rank("Person 1", 0, 1)
+	rank("Person 2", 2, 3)
+	rank("Somebody", 0, 1) // left behind by an earlier version
+	check("after the first analysis", "[Person 1: 2 Person 2: 2]")
+
+	if err := a.RenameFaceCluster(id("Person 1"), "Somebody"); err != nil {
+		t.Fatal(err)
+	}
+	check("after a rename", "[Person 2: 2 Somebody: 2]")
+	analyse(0)
+	check("after a rename and an analysis", "[Person 2: 2 Somebody: 2]")
+
+	if err := a.HideFaceCluster(id("Somebody"), true); err != nil {
+		t.Fatal(err)
+	}
+	check("after hiding", "[Person 2: 2]")
+	analyse(0)
+	if err := a.HideFaceCluster(id("Somebody"), false); err != nil {
+		t.Fatal(err)
+	}
+	check("after showing again", "[Person 2: 2 Somebody: 2]")
+
+	if err := a.MergeFaceClusters(id("Person 2"), id("Somebody")); err != nil {
+		t.Fatal(err)
+	}
+	check("after a merge", "[Somebody: 2]")
+	analyse(2)
+	check("after a merge and an analysis", "[]")
+
+	rank("Somebody", 3, 2, 1, 0)
+	rank("Somebody", 3, 2, 1) // the model may leave one out
+	check("after ranking twice", "[Somebody: 3]")
+	add(4, 0)
+	analyse(1)
+}
+
+// TestClearAIData verifies that analysing from scratch processes every photo again
+// and keeps the people, also those in a photo that fails, unless the user asks to
+// forget them. Photos that were deleted no longer count.
+func TestClearAIData(t *testing.T) {
+	for name, tt := range map[string]struct {
+		forget, fail, remove bool
+		want                 string
+	}{
+		"keep people":              {want: "[Mia: 2]"},
+		"keep people when failing": {fail: true, want: "[Mia: 2]"},
+		"photo was deleted":        {remove: true, want: "[Mia: 1]"},
+		"forget people":            {forget: true, want: "[Person 1: 2]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newVLMTestApp(t)
+			detector := &failingModel{fakeModel: fakeModel{name: "detector", available: true}, category: scoring.CategoryDetection}
+			registry := scoring.NewRegistry()
+			registry.Register(detector)
+			registry.Register(&failingModel{fakeModel: fakeModel{name: "recognizer", available: true}, category: scoring.CategoryRecognition})
+			a.pipeline = scoring.NewPipeline(registry)
+
+			folder := t.TempDir()
+			photos := []string{filepath.Join(folder, "0.png"), filepath.Join(folder, "1.png")}
+			for _, photo := range photos {
+				if err := imaging.Save(image.NewGray(image.Rect(0, 0, 300, 200)), photo); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := a.analysePhoto(t.Context(), photo); err != nil {
+					t.Fatal(err)
+				}
+			}
+			a.runFaceClustering(folder)
+			people, err := a.store.GetFaceClusters(folder)
+			if err != nil || len(people) != 1 {
+				t.Fatalf("people = %v, error %v", people, err)
+			}
+			if err := a.RenameFaceCluster(int(people[0].ID), "Mia"); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.store.SaveVLMScore(storage.VLMScoreRow{PhotoPath: photos[0], FolderPath: folder}); err != nil {
+				t.Fatal(err)
+			}
+
+			if tt.remove {
+				if err := os.Remove(photos[1]); err != nil {
+					t.Fatal(err)
+				}
+				photos = photos[:1]
+			}
+			if err := a.ClearAIData(folder, tt.forget); err != nil {
+				t.Fatal(err)
+			}
+			if score, err := a.store.GetVLMScore(photos[0]); err != nil || score != nil {
+				t.Errorf("description after clearing = %v, error %v", score, err)
+			}
+			if tt.fail {
+				detector.fail = func() error { return errors.New("out of memory") }
+			}
+			for _, photo := range photos {
+				if !a.needsAnalysis(photo) {
+					t.Errorf("%s is not analysed again", photo)
+				}
+				if _, err := a.analysePhoto(t.Context(), photo); (err != nil) != tt.fail {
+					t.Fatal(err)
+				}
+			}
+			a.runFaceClustering(folder)
+
+			people, err = a.store.GetFaceClusters(folder)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, person := range people {
+				got = append(got, fmt.Sprintf("%s: %d", person.Label, person.PhotoCount))
+			}
+			if fmt.Sprint(got) != tt.want {
+				t.Errorf("people = %v, want %s", got, tt.want)
+			}
+		})
+	}
+
+	a := newVLMTestApp(t)
+	if err := a.ClearAIData(filepath.Join(t.TempDir(), "unplugged"), false); err == nil {
+		t.Error("no error for a folder that is not there")
+	}
+}
+
+// TestReplacedPhoto covers another photo that was copied over an analysed one.
+func TestReplacedPhoto(t *testing.T) {
+	a := newVLMTestApp(t)
+	registry := scoring.NewRegistry()
+	registry.Register(&fakeModel{name: "recognizer", available: true})
+	a.pipeline = scoring.NewPipeline(registry)
+
+	folder := t.TempDir()
+	photo := filepath.Join(folder, "photo.png")
+	write := func(width int, modified time.Time) {
+		t.Helper()
+		if err := imaging.Save(image.NewGray(image.Rect(0, 0, width, 80)), photo); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(photo, modified, modified); err != nil {
+			t.Fatal(err)
+		}
+	}
+	analyse := func() {
+		t.Helper()
+		if _, err := a.analysePhoto(t.Context(), photo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	describe := func() {
+		t.Helper()
+		if err := a.store.SaveVLMScore(storage.VLMScoreRow{PhotoPath: photo, FolderPath: folder, Aesthetic: 0.9}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	described := func() bool {
+		t.Helper()
+		score, err := a.store.GetVLMScore(photo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return score != nil
+	}
+
+	taken := time.Now().Add(-24 * time.Hour)
+	write(100, taken)
+	analyse()
+	describe()
+	if a.needsAnalysis(photo) {
+		t.Error("an unchanged photo is analysed again")
+	}
+	analyse() // as after new models
+	if !described() {
+		t.Error("an unchanged photo lost its description")
+	}
+
+	write(100, taken.Add(-time.Hour)) // the same size and older
+	if !a.needsAnalysis(photo) {
+		t.Error("an older photo with the same name and size is skipped")
+	}
+	write(200, taken)
+	if !a.needsAnalysis(photo) {
+		t.Error("a photo of another size with the same date is skipped")
+	}
+	analyse()
+	if described() {
+		t.Error("a replaced photo kept the description of the earlier one")
+	}
+	if a.needsAnalysis(photo) {
+		t.Error("a replaced photo is analysed on every run")
+	}
+}

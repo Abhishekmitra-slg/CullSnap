@@ -347,3 +347,35 @@ func TestReplaceFaceDetections(t *testing.T) {
 	}
 	check(3)
 }
+
+// TestReplaceFaceClusters_Failure verifies that a failure leaves the earlier people,
+// who carry the names that the user gave.
+func TestReplaceFaceClusters_Failure(t *testing.T) {
+	store := newTestStore(t)
+	const folder = "/photos"
+	face, err := store.SaveFaceDetection(&FaceDetection{PhotoPath: folder + "/a.jpg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := func(label string) PersonFaces {
+		return PersonFaces{FaceCluster: FaceCluster{Label: label, Hidden: true}, DetectionIDs: []int64{face}}
+	}
+	if err := store.ReplaceFaceClusters(folder, []PersonFaces{person("Mia")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`CREATE TRIGGER fail BEFORE INSERT ON face_clusters WHEN NEW.label = 'Bad'
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceFaceClusters(folder, []PersonFaces{person("Noah"), person("Bad")}); err == nil {
+		t.Error("no error from a failed insert")
+	}
+	people, err := store.GetAllFaceClusters(folder)
+	if err != nil || len(people) != 1 || people[0].Label != "Mia" || !people[0].Hidden {
+		t.Fatalf("people = %+v, error %v, want only Mia, hidden", people, err)
+	}
+	faces, err := store.GetFaceDetectionsForCluster(people[0].ID)
+	if err != nil || len(faces) != 1 {
+		t.Errorf("faces of Mia = %v, error %v", faces, err)
+	}
+}

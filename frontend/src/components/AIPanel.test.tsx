@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as App from '../../wailsjs/go/app/App';
@@ -140,7 +140,7 @@ describe('people in the AIPanel', () => {
         const { user } = await openFaces();
         await user.click(menuButton('Person 2'));
         await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
-        await user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Cancel' }));
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
         await user.click(screen.getByText('Mia'));
         expect(App.MergeFaceClusters).not.toHaveBeenCalled();
     });

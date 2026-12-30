@@ -1218,6 +1218,25 @@ h2 {
   overflow-wrap: anywhere;
 }
 
+.reanalyze-box {
+  width: 420px;
+}
+
+.reanalyze-forget {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.reanalyze-forget small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
+}
+
 .export-failures-list li + li {
   border-top: 1px solid var(--border-color);
 }
