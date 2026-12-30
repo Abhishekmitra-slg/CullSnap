@@ -7,6 +7,10 @@ import (
 	"fmt"
 )
 
+// LocalInferenceSupported is false on Windows: onnxruntime-purego needs dlopen,
+// so no model download can make the face detector available.
+const LocalInferenceSupported = false
+
 // ONNXRuntimeLibName returns the platform-specific library filename.
 // On Windows this is a placeholder since ONNX runtime is not supported.
 func ONNXRuntimeLibName() string {
