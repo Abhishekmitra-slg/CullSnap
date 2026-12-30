@@ -154,6 +154,12 @@ func isMediaInside(dir, filePath string) bool {
 		logger.Log.Debug("media: cannot read file", "path", filePath, "error", err)
 		return false
 	}
+	// The name of the target only counts if the system opens that same file.
+	targetInfo, err := os.Stat(target) //nolint:gosec // only looks at the kind of file
+	if err != nil || !os.SameFile(info, targetInfo) {
+		logger.Log.Debug("media: link leads to another file", "path", filePath, "error", err)
+		return false
+	}
 	// Not IsRegular, because Windows marks some files of cloud folders as irregular.
 	const special = os.ModeDir | os.ModeNamedPipe | os.ModeSocket | os.ModeDevice
 	return info.Mode()&special == 0 && scanner.IsSupportedExt(filepath.Ext(filePath)) &&
@@ -178,8 +184,9 @@ func followLinks(path string) (string, error) {
 			return "", fmt.Errorf("failed to read link: %w", err)
 		}
 		if !filepath.IsAbs(target) {
-			// Not filepath.Join, which removes ".." although a link can come before it.
-			target = filepath.Dir(path) + string(filepath.Separator) + target
+			// Not filepath.Dir or Join, which remove ".." although a link can come before it.
+			folder, _ := filepath.Split(path)
+			target = folder + target
 		}
 		path = target
 	}

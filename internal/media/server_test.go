@@ -138,6 +138,23 @@ func TestServeHTTP_Links(t *testing.T) {
 	}
 }
 
+// The links lead back through a linked folder, where a file with the expected name would
+// hide that the last one leaves for another kind of file.
+func TestServeHTTP_LinksThroughLinkedFolder(t *testing.T) {
+	server, root := newTestServer(t)
+	photos := filepath.Join(root, "Photos")
+	writeFile(t, filepath.Join(root, "Private", "key"))
+	writeFile(t, filepath.Join(photos, "c.jpg"))
+	writeFile(t, filepath.Join(photos, "sub", "inner", "d.jpg"))
+	link(t, filepath.Join("sub", "inner"), filepath.Join(photos, "d"))
+	link(t, filepath.FromSlash("d/../b.jpg"), filepath.Join(photos, "start.jpg"))
+	link(t, "c.jpg", filepath.Join(photos, "sub", "b.jpg"))
+	link(t, filepath.Join(root, "Private", "key"), filepath.Join(photos, "sub", "c.jpg"))
+	if got := server.status(filepath.Join(photos, "start.jpg")); got == http.StatusOK {
+		t.Error("served a file that is not a photo")
+	}
+}
+
 // Below a linked folder, the system understands ".." differently than the check by name.
 // Each kind of photo is opened in its own way.
 func TestServeHTTP_ParentOfLinkedFolder(t *testing.T) {
