@@ -260,3 +260,53 @@ func TestShots_Cancelled(t *testing.T) {
 	assert.Equal(t, []string{"a.jpg", "a.xmp"}, got)
 	assert.Equal(t, before, snapshot(t, src))
 }
+
+// An .xmp file applies to every photo of its name, so shots with the same name must
+// not meet where one of them has edits.
+func TestShots_EditsNeverReachAnotherShot(t *testing.T) {
+	tests := []struct {
+		name  string
+		there []string // in the destination before
+		src   []string
+		pick  []string
+		want  []string
+	}{
+		{
+			name: "edits first", src: []string{"a/IMG_1.JPG", "a/IMG_1.xmp", "b/IMG_1.CR3"},
+			pick: []string{"a/IMG_1.JPG", "b/IMG_1.CR3"},
+			want: []string{"IMG_1.JPG", "IMG_1.xmp", "IMG_1_1.CR3"},
+		},
+		{
+			name: "edits second", src: []string{"a/IMG_1.JPG", "a/IMG_1.xmp", "b/IMG_1.CR3"},
+			pick: []string{"b/IMG_1.CR3", "a/IMG_1.JPG"},
+			want: []string{"IMG_1.CR3", "IMG_1_1.JPG", "IMG_1_1.xmp"},
+		},
+		{
+			name: "edits in the destination, in another case", there: []string{"img_1.XMP"},
+			src: []string{"a/IMG_1.CR3"}, pick: []string{"a/IMG_1.CR3"},
+			want: []string{"img_1.XMP", "IMG_1_1.CR3"},
+		},
+		{
+			name: "edits coming, photo there", there: []string{"IMG_1.CR3", "IMG_1_1.jpg"},
+			src: []string{"a/IMG_1.JPG", "a/IMG_1.xmp"}, pick: []string{"a/IMG_1.JPG"},
+			want: []string{"IMG_1.CR3", "IMG_1_1.jpg", "IMG_1_2.JPG", "IMG_1_2.xmp"},
+		},
+		{
+			name: "no edits on either side", there: []string{"IMG_1.CR3"},
+			src: []string{"a/IMG_1.JPG"}, pick: []string{"a/IMG_1.JPG"},
+			want: []string{"IMG_1.CR3", "IMG_1.JPG"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src, dest := t.TempDir(), t.TempDir()
+			put(t, src, tt.src...)
+			put(t, dest, tt.there...)
+
+			result := export(t, src, picks(src, tt.pick...), dest, DefaultOptions())
+
+			assert.Empty(t, result.Failures)
+			assert.ElementsMatch(t, tt.want, destNames(t, dest))
+		})
+	}
+}

@@ -22,7 +22,9 @@ var copyData = io.Copy
 
 // Shots copies the picked photos and videos to the destination directory, each with
 // the other files of its shot that options ask for. The files of one shot arrive
-// together or not at all, and a file that is already there is never replaced.
+// together or not at all, and a file that is already there is never replaced. A
+// shot is numbered if its name is taken, or if edit files could otherwise apply to
+// a photo of another shot.
 //
 // A shot that fails is recorded in the result, under each of its picked files, and
 // the remaining shots are still exported. An error is returned only when the
@@ -49,6 +51,10 @@ func Shots(ctx context.Context, photos []model.Photo, destDir string, options Op
 		}
 	}()
 
+	inDest, err := readOccupied(destDir)
+	if err != nil {
+		return result, err
+	}
 	units, err := plan(ctx, photos, options)
 	if err != nil {
 		return result, fmt.Errorf("export stopped before it began: %w", err)
@@ -57,7 +63,7 @@ func Shots(ctx context.Context, photos []model.Photo, destDir string, options Op
 		if err := ctx.Err(); err != nil {
 			return result, fmt.Errorf("export stopped after %d of %d files: %w", len(result.Exported), len(photos), err)
 		}
-		if err := exportUnit(u, destDir, partialDir); err != nil {
+		if err := exportUnit(u, inDest, partialDir); err != nil {
 			logger.Log.Error("export: shot failed", "files", u.files, "error", err)
 			for i := range u.picked {
 				result.Failures = append(result.Failures, model.ExportFailure{Path: u.picked[i].Path, Reason: err.Error()})
@@ -75,7 +81,7 @@ func Shots(ctx context.Context, photos []model.Photo, destDir string, options Op
 
 // exportUnit writes the files of one shot into partialDir and moves them into
 // destDir once all of them are complete.
-func exportUnit(u *unit, destDir, partialDir string) (err error) {
+func exportUnit(u *unit, inDest *occupied, partialDir string) (err error) {
 	if u.err != nil {
 		return u.err
 	}
@@ -103,10 +109,23 @@ func exportUnit(u *unit, destDir, partialDir string) (err error) {
 			}
 			return err
 		}
-		requests = append(requests, filemove.Move{OriginalPath: staged, MovedPath: filepath.Join(destDir, filepath.Base(path))})
+		requests = append(requests, filemove.Move{OriginalPath: staged})
 	}
 
-	if _, err := filemove.Place(requests); err != nil {
+	targets, err := inDest.free(u.files)
+	if err != nil {
+		return err
+	}
+	for i := range requests {
+		requests[i].MovedPath = targets[i]
+	}
+	// Place still refuses to replace a file that appeared since the folder was read.
+	moves, err := filemove.Place(requests)
+	// After a failure too: what could not be taken back is there.
+	for _, move := range moves {
+		inDest.add(filepath.Base(move.MovedPath))
+	}
+	if err != nil {
 		return fmt.Errorf("failed to move finished files into place: %w", err)
 	}
 	return nil
