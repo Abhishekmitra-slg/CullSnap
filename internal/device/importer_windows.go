@@ -11,134 +11,202 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
-// importScript is the PowerShell script that imports photos from a device via MTP
-// using the Windows Shell.Application COM object. It reads a JSON object with
-// "destDir" and "deviceName" fields from stdin, finds the device by name,
-// discovers the DCIM folder dynamically, and copies each file to the destination.
-// Progress is reported as NDJSON lines on stdout.
+// importScript is the PowerShell script that imports photos from a phone or
+// camera via MTP/PTP using the Windows Shell.Application COM object. It reads
+// importParams as JSON from stdin and reports progress as NDJSON on stdout.
+//
+// Photos are irreplaceable and may be deleted from the device after an import,
+// so the script never overwrites a file, never guesses between two devices, and
+// counts every photo it could not copy. Each photo is copied to a staging folder
+// first, because the shell chooses the final name and may still be writing.
 //
 // Security: this script is a compile-time constant and is never modified at runtime.
 // Parameters are passed via stdin JSON, never interpolated into the script text.
+// Folder names come from the device and are checked before they are used in a path.
 const importScript = `$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$inputJson = [Console]::In.ReadToEnd()
-$params = $inputJson | ConvertFrom-Json
+# Windows PowerShell would decode stdin with the legacy OEM code page.
+$stdin = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.Encoding]::UTF8)
+$params = $stdin.ReadToEnd() | ConvertFrom-Json
 $destDir = $params.destDir
-$deviceName = $params.deviceName
+$stagingDir = $params.stagingDir
+
+function Emit($fields) { [Console]::Out.WriteLine((ConvertTo-Json -Compress $fields)) }
+
+function Fail($code, $message) {
+    Emit @{ type = 'error'; code = $code; message = $message }
+    exit 1
+}
+
+function Test-SafeName($name) {
+    if (-not $name -or $name -match '^\.+$' -or $name -match '[. ]$') { return $false }
+    if ($name.IndexOfAny([System.IO.Path]::GetInvalidFileNameChars()) -ge 0) { return $false }
+    return $name -notmatch '^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\.|$)'
+}
 
 $shell = New-Object -ComObject Shell.Application
 
-$myComputer = $shell.Namespace(0x11)
-$device = $null
-foreach ($item in $myComputer.Items()) {
-    if ($item.Name -eq $deviceName -or $item.Name -match [regex]::Escape($deviceName)) {
-        $device = $item
-        break
+# The shell path of a portable device contains its instance ID, with # for \.
+# Fall back to the name only for items whose path does not identify them.
+$items = @($shell.Namespace(0x11).Items())
+$found = @($items | Where-Object {
+    $params.deviceKey -and ([string]$_.Path).IndexOf($params.deviceKey, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+})
+if ($found.Count -eq 0) {
+    $found = @($items | Where-Object {
+        $_.Name -eq $params.deviceName -and ([string]$_.Path) -notmatch 'usb#vid_'
+    })
+}
+if ($found.Count -eq 0) {
+    Fail 'no_device' "Device '$($params.deviceName)' not found. Connect it via USB and try again."
+}
+if ($found.Count -gt 1) {
+    Fail 'ambiguous_device' "More than one device is named '$($params.deviceName)'. Disconnect the others and try again."
+}
+$device = $found[0]
+
+# A device can have several storages (internal, SD card), each with a DCIM folder.
+$dcimFolders = @()
+foreach ($storage in $device.GetFolder.Items()) {
+    $storageFolder = $storage.GetFolder
+    if (-not $storageFolder) { continue }
+    foreach ($child in $storageFolder.Items()) {
+        if ($child.Name -eq 'DCIM' -and $child.IsFolder) { $dcimFolders += $child.GetFolder }
     }
 }
-
-if (-not $device) {
-    @{ type = 'error'; code = 'no_device'; message = "Device '$deviceName' not found. Connect it via USB and try again." } |
-        ConvertTo-Json -Compress
-    exit 1
+if ($dcimFolders.Count -eq 0) {
+    Fail 'not_trusted' 'Cannot access device storage. Ensure the device is unlocked and has granted file access, then try again.'
 }
 
-# Find storage that contains DCIM (handles "Internal Storage", "Internal shared storage", "Phone", "SD Card", etc.)
-$storage = $null
-foreach ($storageItem in $device.GetFolder.Items()) {
-    $sub = $storageItem.GetFolder
-    if ($sub) {
-        foreach ($child in $sub.Items()) {
-            if ($child.Name -eq 'DCIM') {
-                $storage = $storageItem
-                break
-            }
-        }
-    }
-    if ($storage) { break }
-}
+$photos = [System.Collections.ArrayList]::new()
+$failed = 0
 
-if (-not $storage) {
-    @{ type = 'error'; code = 'not_trusted';
-       message = 'Cannot access device storage. Ensure the device is unlocked and has granted file access, then try again.' } |
-        ConvertTo-Json -Compress
-    exit 1
-}
-
-$dcim = $storage.GetFolder.Items() |
-    Where-Object { $_.Name -eq 'DCIM' }
-if (-not $dcim) {
-    @{ type = 'error'; code = 'no_dcim'; message = 'No photos found on device (DCIM folder not found).' } |
-        ConvertTo-Json -Compress
-    exit 1
-}
-
-$dcimFolder = $dcim.GetFolder
-$total = 0
-foreach ($sub in $dcimFolder.Items()) {
-    $total += $sub.GetFolder.Items().Count
-}
-
-@{ type = 'enumerate_done'; total = $total; device = $device.Name } |
-    ConvertTo-Json -Compress
-
-$copied = 0
-foreach ($subfolder in $dcimFolder.Items()) {
-    $subObj = $subfolder.GetFolder
-    $subDestDir = Join-Path $destDir $subfolder.Name
-
-    if (-not (Test-Path $subDestDir)) {
-        New-Item -ItemType Directory -Path $subDestDir -Force | Out-Null
-    }
-
-    $destNS = $shell.Namespace($subDestDir)
-
-    foreach ($item in $subObj.Items()) {
-        # Name lacks the extension when Explorer hides extensions (the default).
-        $fileName = $item.ExtendedProperty('System.FileName')
-        if (-not $fileName) { $fileName = $item.Name }
-        $targetPath = Join-Path $subDestDir $fileName
-
-        if (Test-Path -LiteralPath $targetPath) {
-            $existing = Get-Item -LiteralPath $targetPath
-            if ($existing.Length -eq $item.Size) {
-                $copied++
-                @{ type = 'skip'; name = $item.Name;
-                   progress = $copied; total = $total } |
-                    ConvertTo-Json -Compress
+function Find-Photos($folder, $relative, $depth) {
+    foreach ($item in $folder.Items()) {
+        # The shell also reports archives as folders.
+        if ($item.IsFolder -and $item.Name -notmatch '\.(zip|cab|7z|rar|tar|gz)$') {
+            if ($depth -ge 8 -or -not (Test-SafeName $item.Name)) {
+                $script:failed++
+                Emit @{ type = 'copy_failed'; name = $item.Name; message = 'Folder skipped: unsafe name or nested too deeply' }
                 continue
             }
+            Find-Photos $item.GetFolder ([System.IO.Path]::Combine($relative, $item.Name)) ($depth + 1)
+            continue
         }
-
-        try {
-            $destNS.CopyHere($item, 0x0414)
-
-            if (Test-Path -LiteralPath $targetPath) {
-                $copied++
-                @{ type = 'copied'; name = $item.Name;
-                   progress = $copied; total = $total } |
-                    ConvertTo-Json -Compress
-            } else {
-                @{ type = 'copy_failed'; name = $item.Name;
-                   message = 'File not found after copy' } |
-                    ConvertTo-Json -Compress
-                $copied++
-            }
-        } catch {
-            @{ type = 'copy_error'; name = $item.Name;
-               message = $_.Exception.Message } |
-                ConvertTo-Json -Compress
-            $copied++
+        [void]$photos.Add([pscustomobject]@{ Item = $item; Folder = $relative })
+        if ($photos.Count -gt $params.maxFiles) {
+            Fail 'too_many' "Too many files on device (limit is $($params.maxFiles))."
         }
     }
 }
 
-@{ type = 'complete'; copied = $copied; total = $total } |
-    ConvertTo-Json -Compress
+foreach ($dcimFolder in $dcimFolders) { Find-Photos $dcimFolder '' 0 }
+Emit @{ type = 'enumerate_done'; total = $photos.Count; device = $device.Name }
+
+$staging = $shell.Namespace($stagingDir)
+
+# Wait-Copy returns the staged file once the shell has finished writing it, or
+# nothing. The reported size is only a hint: iPhones convert photos on transfer.
+function Wait-Copy($size) {
+    $lastLength = -1
+    $idle = 0
+    while ($true) {
+        $file = Get-ChildItem -LiteralPath $stagingDir -File -Force | Select-Object -First 1
+        $limit = 30
+        if ($file) {
+            $limit = 6000
+            $locked = $false
+            try { [System.IO.File]::Open($file.FullName, 'Open', 'Read', 'None').Dispose() } catch { $locked = $true }
+            if (-not $locked -and ($size -lt 0 -or $file.Length -eq $size -or $idle -ge 5)) {
+                if ($file.Length -eq 0 -and $size -gt 0) { return }
+                return $file
+            }
+            if ($file.Length -ne $lastLength) { $idle = 0; $lastLength = $file.Length }
+        }
+        if ($idle -ge $limit) { return }
+        Start-Sleep -Milliseconds 100
+        $idle++
+    }
+}
+
+# Save-Photo returns 'copied' or 'skip', or throws.
+function Save-Photo($item, $relative) {
+    $name = [string]$item.ExtendedProperty('System.FileName') # Name may lack the extension
+    if (-not $name) { $name = $item.Name }
+    $size = $item.ExtendedProperty('System.Size')
+    if ($null -eq $size) { $size = -1 }
+    $modified = $item.ModifyDate
+    if ($modified -isnot [datetime] -or $modified.Year -lt 1980) { $modified = $null }
+    $targetDir = [System.IO.Path]::Combine($destDir, $relative)
+
+    # Same name, size and time: imported before. Anything less certain is copied
+    # and compared by content, since cameras reuse names such as IMG_0001.
+    if ($size -gt 0 -and $modified -and (Test-SafeName $name)) {
+        $existing = [System.IO.FileInfo]::new([System.IO.Path]::Combine($targetDir, $name))
+        if ($existing.Exists -and $existing.Length -eq $size -and
+            [Math]::Abs(($existing.LastWriteTime - $modified).TotalSeconds) -lt 2) { return 'skip' }
+    }
+
+    Get-ChildItem -LiteralPath $stagingDir -Force | Remove-Item -Recurse -Force
+    $staging.CopyHere($item, 0x0414)
+    $file = Wait-Copy $size
+    if (-not $file) { throw 'The device did not deliver the file' }
+
+    [void][System.IO.Directory]::CreateDirectory($targetDir)
+    $base = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
+    $target = [System.IO.Path]::Combine($targetDir, $file.Name)
+    $number = 1
+    $hash = $null
+    while (Test-Path -LiteralPath $target) {
+        $existing = Get-Item -LiteralPath $target -Force
+        if ($existing.Length -eq $file.Length) {
+            if (-not $hash) { $hash = (Get-FileHash -LiteralPath $file.FullName).Hash }
+            if ((Get-FileHash -LiteralPath $target).Hash -eq $hash) {
+                if ($modified) { $existing.LastWriteTime = $modified }
+                return 'skip'
+            }
+        }
+        $number++
+        $target = [System.IO.Path]::Combine($targetDir, "$base ($number)$($file.Extension)")
+    }
+    [System.IO.File]::Move($file.FullName, $target) # fails rather than overwrites
+    if ($modified) { [System.IO.File]::SetLastWriteTime($target, $modified) }
+    return 'copied'
+}
+
+$done = 0
+$failuresInARow = 0
+foreach ($photo in $photos) {
+    $done++
+    try {
+        $outcome = Save-Photo $photo.Item $photo.Folder
+        $failuresInARow = 0
+        Emit @{ type = $outcome; name = $photo.Item.Name; progress = $done; total = $photos.Count }
+    } catch {
+        $failed++
+        $failuresInARow++
+        Emit @{ type = 'copy_error'; name = $photo.Item.Name; message = $_.Exception.Message }
+        if ($failuresInARow -ge 5) {
+            Fail 'device_lost' 'The device stopped responding. Reconnect and unlock it, then import again to get the remaining photos.'
+        }
+    }
+}
+
+Emit @{ type = 'complete'; copied = $photos.Count; total = $photos.Count; failed = $failed }
 `
+
+// importParams is the JSON that importScript reads from stdin.
+type importParams struct {
+	DestDir    string `json:"destDir"`
+	StagingDir string `json:"stagingDir"`
+	DeviceName string `json:"deviceName"`
+	DeviceKey  string `json:"deviceKey"`
+	MaxFiles   int    `json:"maxFiles"`
+}
 
 // ImportFromDevice imports photos from a connected device via MTP or direct copy
 // on Windows. For mass storage devices (SD cards, USB drives), it copies files
@@ -192,13 +260,32 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 	}
 
 	// MTP/PTP devices: Shell.Application via PowerShell.
-	type importParams struct {
-		DestDir    string `json:"destDir"`
-		DeviceName string `json:"deviceName"`
+	return importFromPortable(ctx, importScript, dev, importDir)
+}
+
+// importFromPortable runs script (importScript, except in tests) for a phone or
+// camera and turns its progress events into a result. If some photos could not
+// be copied it returns the partial result together with an error, so that nobody
+// clears the device believing that everything was imported.
+func importFromPortable(ctx context.Context, script string, dev Device, importDir string) (string, int, error) {
+	// Staging lives outside importDir so an interrupted import leaves no
+	// half-written photo among the imported ones.
+	stagingDir, err := os.MkdirTemp("", "cullsnap-import-")
+	if err != nil {
+		return "", 0, fmt.Errorf("device: failed to create staging dir: %w", err)
 	}
+	defer func() {
+		if rmErr := os.RemoveAll(stagingDir); rmErr != nil {
+			logger.Log.Warn("device: failed to remove staging dir", "dir", stagingDir, "error", rmErr)
+		}
+	}()
+
 	paramsJSON, err := json.Marshal(importParams{
 		DestDir:    importDir,
+		StagingDir: stagingDir,
 		DeviceName: dev.Name,
+		DeviceKey:  shellDeviceKey(dev.instanceID),
+		MaxFiles:   maxFileCount,
 	})
 	if err != nil {
 		return "", 0, fmt.Errorf("device: failed to marshal import params: %w", err)
@@ -206,13 +293,13 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 
 	// Execute via runPowerShellWithStdin which uses the hardened execPowerShell
 	// helper (hardcoded powershellExe constant, no variable executable path).
-	stdout, stderr, runErr := runPowerShellWithStdin(ctx, importScript, paramsJSON)
+	stdout, stderr, runErr := runPowerShellWithStdin(ctx, script, paramsJSON)
 
 	// Parse NDJSON progress lines from the buffered stdout.
 	var (
 		lastErr    error
-		deviceName string
-		totalFiles int
+		enumerated bool
+		failed     int
 	)
 
 	scanner := bufio.NewScanner(bytes.NewReader(stdout))
@@ -233,19 +320,11 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 
 		switch ev.Type {
 		case "enumerate_done":
-			totalFiles = ev.Total
-			deviceName = ev.Device
+			enumerated = true
 			logger.Log.Info("device: enumeration complete",
-				"device", deviceName,
-				"totalFiles", totalFiles,
+				"device", ev.Device,
+				"totalFiles", ev.Total,
 			)
-			if totalFiles > maxFileCount {
-				logger.Log.Error("device: file count exceeds safety limit",
-					"total", totalFiles,
-					"limit", maxFileCount,
-				)
-				return "", 0, fmt.Errorf("device: too many files on device (%d, limit is %d)", totalFiles, maxFileCount)
-			}
 
 		case "copied":
 			logger.Log.Debug("device: copied file",
@@ -281,9 +360,11 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 			)
 
 		case "complete":
+			failed = ev.Failed
 			logger.Log.Info("device: import complete",
 				"copied", ev.Copied,
 				"total", ev.Total,
+				"failed", ev.Failed,
 			)
 
 		default:
@@ -318,7 +399,12 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 	}
 
 	if lastErr != nil {
-		return "", 0, lastErr
+		if !enumerated {
+			return "", 0, lastErr
+		}
+		// Copying had started: keep what was imported before the error.
+		verifyNoPathTraversal(importDir)
+		return importDir, countFilesRecursive(importDir), lastErr
 	}
 
 	// Post-copy security check: remove any files that escape the import directory.
@@ -330,13 +416,26 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 	}
 
 	finalCount := countFilesRecursive(importDir)
+	if failed > 0 {
+		return importDir, finalCount, fmt.Errorf("device: %d files or folders on the device could not be imported — do not delete photos from it, and try again", failed)
+	}
 	logger.Log.Info("device: import finished successfully",
-		"serial", serial,
+		"device", dev.Name,
 		"importDir", importDir,
 		"fileCount", finalCount,
 	)
 
 	return importDir, finalCount, nil
+}
+
+// shellDeviceKey returns the part of a portable device's shell path that
+// identifies it: the instance ID with backslashes replaced by "#". The closing "#"
+// keeps one ID from matching a longer one that starts the same.
+func shellDeviceKey(instanceID string) string {
+	if instanceID == "" {
+		return ""
+	}
+	return strings.ReplaceAll(instanceID, `\`, "#") + "#"
 }
 
 // userFriendlyError maps PowerShell error codes to user-friendly messages.

@@ -17,8 +17,9 @@ const pollInterval = 5 * time.Second
 // classification (iPhone, Android, camera) is handled by parseWPDDevices.
 //
 // "serial" is the last part of the USB instance ID: the device's serial number,
-// or a value Windows derives from the port if it has none. It is never empty,
-// because the detector and the import folder both identify a device by it.
+// or a value Windows derives from the port if it has none. The vendor and product
+// IDs are appended because makers reuse placeholders such as "000000". It must
+// identify one device: the detector and the import folder are keyed by it.
 const detectScript = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -44,16 +45,17 @@ foreach ($dev in $devices) {
     }
 
     # Do not name this variable $pid: that is PowerShell's read-only process ID.
-    $vendorID = ''
-    $productID = ''
+    $vendorID = '0x'
+    $productID = '0x'
     if ($dev.InstanceId -match 'VID_([0-9A-Fa-f]+)') { $vendorID = '0x' + $Matches[1].ToLower() }
     if ($dev.InstanceId -match 'PID_([0-9A-Fa-f]+)') { $productID = '0x' + $Matches[1].ToLower() }
 
     $result += @{
-        name      = $dev.FriendlyName
-        serial    = ($usbID -split '\\')[-1]
-        vendorID  = $vendorID
-        productID = $productID
+        name       = $dev.FriendlyName
+        serial     = ($usbID -split '\\')[-1] + '-' + $vendorID.Substring(2) + $productID.Substring(2)
+        vendorID   = $vendorID
+        productID  = $productID
+        instanceID = $dev.InstanceId
     }
 }
 
@@ -223,10 +225,13 @@ func (d *WindowsDetector) reconcile(found []Device) {
 	// Detect connects: devices found that we didn't know about.
 	var connected []Device
 	for serial, dev := range foundMap {
-		if _, ok := d.devices[serial]; !ok {
-			d.devices[serial] = dev
+		if known, ok := d.devices[serial]; ok {
+			// The instance ID changes if the device moves to another port.
+			dev.DetectedAt = known.DetectedAt
+		} else {
 			connected = append(connected, dev)
 		}
+		d.devices[serial] = dev
 	}
 
 	// Copy callback slices under lock so we can call them outside the lock.

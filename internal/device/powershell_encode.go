@@ -18,6 +18,7 @@ type ProgressEvent struct {
 	Progress int    `json:"progress,omitempty"`
 	Total    int    `json:"total,omitempty"`
 	Copied   int    `json:"copied,omitempty"`
+	Failed   int    `json:"failed,omitempty"`
 	Device   string `json:"device,omitempty"`
 	Code     string `json:"code,omitempty"`
 	Message  string `json:"message,omitempty"`
@@ -39,10 +40,11 @@ func encodePowerShellScript(script string) string {
 
 // wpdDevice is the JSON shape emitted by the Windows WPD detection PowerShell script.
 type wpdDevice struct {
-	Name      string `json:"name"`
-	Serial    string `json:"serial"`
-	VendorID  string `json:"vendorID"`
-	ProductID string `json:"productID"`
+	Name       string `json:"name"`
+	Serial     string `json:"serial"`
+	VendorID   string `json:"vendorID"`
+	ProductID  string `json:"productID"`
+	InstanceID string `json:"instanceID"`
 }
 
 // parseWPDDevices parses the JSON output from the Windows WPD detection script.
@@ -93,6 +95,7 @@ func wpdToDevice(w wpdDevice, now time.Time) Device {
 		Serial:     w.Serial,
 		Type:       classifyVendor(rawVID),
 		DetectedAt: now,
+		instanceID: w.InstanceID,
 	}
 }
 
