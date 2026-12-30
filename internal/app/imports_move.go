@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"cullsnap/internal/dedupe"
+	"cullsnap/internal/filemove"
 	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/paths"
@@ -180,7 +181,7 @@ func (a *App) discardDuplicatePlaceholders(dir string) error {
 			if pair[0] == "" || pair[1] == "" {
 				continue
 			}
-			if _, err := dedupe.DiscardUnfinished(pair[0], pair[1]); err != nil {
+			if _, err := filemove.DiscardUnfinished(pair[0], pair[1], dedupe.DuplicatesDirName); err != nil {
 				return err
 			}
 		}
