@@ -1,6 +1,6 @@
 //go:build windows
 
-package dedupe
+package filemove
 
 import (
 	"errors"

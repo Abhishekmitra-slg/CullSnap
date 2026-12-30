@@ -112,7 +112,7 @@ type fileOps struct {
 	create    func(path string) (copyTarget, error)
 	chtimes   func(path string, atime, mtime time.Time) error
 	chmod     func(path string, mode fs.FileMode) error
-	syncDir   func(path string) error
+	SyncDir   func(path string) error
 	freeSpace func(path string) (uint64, error)
 }
 
@@ -127,7 +127,7 @@ func osFileOps() fileOps {
 		},
 		chtimes: os.Chtimes,
 		chmod:   os.Chmod,
-		syncDir: syncDir,
+		SyncDir: SyncDir,
 		freeSpace: func(path string) (uint64, error) {
 			usage, err := disk.Usage(path)
 			if err != nil {
@@ -183,7 +183,7 @@ func (m *Mover) MoveByCopy(ctx context.Context, progress func(doneBytes, totalBy
 }
 
 func (m *Mover) move(ctx context.Context, byCopy bool, progress func(done, total int64)) (Result, error) {
-	unlock, err := lockFile(m.LockPath)
+	unlock, err := LockFile(m.LockPath)
 	if err != nil {
 		return Result{}, err
 	}
@@ -652,10 +652,10 @@ func (r *run) publish(row Move) {
 // renamed just now, so that it can be renamed back if that fails.
 func (r *run) commit(row Move, renamed bool) {
 	// The new names must be on the disk before the database says so.
-	err := r.ops.syncDir(filepath.Dir(row.TargetDir))
+	err := r.ops.SyncDir(filepath.Dir(row.TargetDir))
 	if err == nil {
 		if parent := filepath.Dir(row.SourceDir); parent != filepath.Dir(row.TargetDir) {
-			if syncErr := r.ops.syncDir(parent); syncErr != nil && !errors.Is(syncErr, fs.ErrNotExist) {
+			if syncErr := r.ops.SyncDir(parent); syncErr != nil && !errors.Is(syncErr, fs.ErrNotExist) {
 				err = syncErr
 			}
 		}

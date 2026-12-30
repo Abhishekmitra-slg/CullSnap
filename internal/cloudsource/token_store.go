@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"cullsnap/internal/logger"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -75,44 +77,89 @@ func (ts *TokenStore) Delete(providerID string) error {
 	// Delete encrypted file if exists
 	tokenPath := ts.tokenPath(providerID)
 	_ = os.Remove(tokenPath)
+	removeTemporary(ts.fallbackDir)
 
 	logger.Log.Debug("token_store: deleted", "provider", providerID)
 	return nil
 }
 
 func (ts *TokenStore) tokenPath(providerID string) string {
-	return filepath.Join(ts.fallbackDir, SanitizeID(providerID)+".enc")
+	return filepath.Join(ts.fallbackDir, SanitizeID(providerID)+tokenSuffix)
 }
 
 func (ts *TokenStore) keyPath() string {
 	return filepath.Join(ts.fallbackDir, ".key")
 }
 
-// getOrCreateKey loads or generates the encryption key (32 bytes, random).
-func (ts *TokenStore) getOrCreateKey() ([]byte, error) {
-	keyFile := ts.keyPath()
+const keySize = 32
 
-	data, err := os.ReadFile(keyFile)
-	if err == nil && len(data) == 32 {
+// readKey returns the encryption key. It never creates one: a new key would make
+// every saved token unreadable.
+func (ts *TokenStore) readKey() ([]byte, error) {
+	key, err := os.ReadFile(ts.keyPath())
+	if err != nil {
+		return nil, fmt.Errorf("token_store: failed to read key: %w", err)
+	}
+	if len(key) != keySize {
+		return nil, fmt.Errorf("token_store: the key has %d bytes, not %d", len(key), keySize)
+	}
+	return key, nil
+}
+
+// getOrCreateKey returns the key, and makes one if there is none. A key that is
+// there but cannot be read is left alone, because the error may pass. One with a
+// wrong length can decrypt nothing, so it is replaced.
+func (ts *TokenStore) getOrCreateKey() ([]byte, error) {
+	data, err := os.ReadFile(ts.keyPath())
+	switch {
+	case err == nil && len(data) == keySize:
 		return data, nil
+	case err == nil:
+		logger.Log.Warn("token_store: replacing a damaged encryption key", "bytes", len(data))
+	case !errors.Is(err, fs.ErrNotExist):
+		return nil, fmt.Errorf("token_store: failed to read key: %w", err)
 	}
 
-	// Generate new random key
-	key := make([]byte, 32)
+	key := make([]byte, keySize)
 	if _, err := io.ReadFull(rand.Reader, key); err != nil {
 		return nil, fmt.Errorf("token_store: failed to generate key: %w", err)
 	}
 
-	if err := os.MkdirAll(ts.fallbackDir, 0o700); err != nil {
-		return nil, fmt.Errorf("token_store: failed to create dir: %w", err)
-	}
-
-	if err := os.WriteFile(keyFile, key, 0o600); err != nil {
+	if err := writePrivate(ts.keyPath(), key); err != nil {
 		return nil, fmt.Errorf("token_store: failed to write key: %w", err)
 	}
 
 	logger.Log.Info("token_store: generated new encryption key (keychain unavailable)")
 	return key, nil
+}
+
+// writePrivate replaces path with data in one step, readable by its owner only, so
+// that a crash leaves the old content or the new one.
+func writePrivate(path string, data []byte) (err error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, temporaryPrefix+"*") // created with mode 0600
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = f.Close()
+			_ = os.Remove(f.Name())
+		}
+	}()
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 func (ts *TokenStore) saveEncrypted(providerID string, plaintext []byte) error {
@@ -138,22 +185,21 @@ func (ts *TokenStore) saveEncrypted(providerID string, plaintext []byte) error {
 
 	ciphertext := gcm.Seal(nonce, nonce, plaintext, nil)
 
-	if err := os.MkdirAll(ts.fallbackDir, 0o700); err != nil {
-		return err
+	if err := writePrivate(ts.tokenPath(providerID), ciphertext); err != nil {
+		return fmt.Errorf("token_store: failed to write token: %w", err)
 	}
-
-	return os.WriteFile(ts.tokenPath(providerID), ciphertext, 0o600)
+	return nil
 }
 
 func (ts *TokenStore) loadEncrypted(providerID string) (*oauth2.Token, error) {
-	key, err := ts.getOrCreateKey()
-	if err != nil {
-		return nil, err
-	}
-
 	data, err := os.ReadFile(ts.tokenPath(providerID))
 	if err != nil {
 		return nil, fmt.Errorf("token_store: no token found for %s: %w", providerID, err)
+	}
+
+	key, err := ts.readKey()
+	if err != nil {
+		return nil, err
 	}
 
 	block, err := aes.NewCipher(key)

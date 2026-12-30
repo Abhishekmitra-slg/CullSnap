@@ -29,6 +29,8 @@ func fakeHome(t *testing.T) string {
 func items(l Layout) map[string]string {
 	return map[string]string{
 		"Database":       l.Database(),
+		"Tokens":         l.Tokens(),
+		"Previews":       l.Previews(),
 		"Log":            l.Log(),
 		"Thumbs":         l.Thumbs(),
 		"ImportStaging":  l.ImportStaging(),
@@ -66,6 +68,7 @@ func TestResolveOverride(t *testing.T) {
 		"ImportStaging":  "cache/import-staging",
 		"DefaultImports": "Pictures/CullSnap Imports",
 	}
+	assert.Equal(t, filepath.Join(dir, "runtime", "previews"), l.EarlierPreviews())
 	for name, got := range items(l) {
 		assert.Equal(t, filepath.Join(dir, filepath.FromSlash(want[name])), got, name)
 		assert.True(t, strings.HasPrefix(got, dir+string(filepath.Separator)), name)
@@ -100,6 +103,12 @@ func TestResolveDefaults(t *testing.T) {
 	assert.Equal(t, filepath.Join(config, "CullSnap", "cullsnap.log"), l.Log())
 	assert.Equal(t, filepath.Join(cache, "CullSnap", "thumbs"), l.Thumbs())
 	assert.Equal(t, filepath.Join(home, ".cullsnap"), l.Runtime)
+	assert.Equal(t, filepath.Join(config, "CullSnap", "tokens"), l.Tokens())
+	assert.Equal(t, filepath.Join(cache, "CullSnap", "previews"), l.Previews())
+	assert.Equal(t, filepath.Join(home, ".cullsnap", "previews"), l.EarlierPreviews())
+	got, err := Home()
+	require.NoError(t, err)
+	assert.Equal(t, home, got)
 	if runtime.GOOS == "windows" {
 		// Windows reports the real known folder whatever the environment says.
 		assert.True(t, filepath.IsAbs(l.Pictures), l.Pictures)

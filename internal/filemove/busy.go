@@ -1,4 +1,4 @@
-package dedupe
+package filemove
 
 import (
 	"cullsnap/internal/logger"
@@ -26,7 +26,7 @@ func retryWhileBusy(operation func() error) error {
 			return err
 		}
 		if logger.Log != nil {
-			logger.Log.Debug("dedupe: file is busy, trying again", "retry", retry, "wait", wait, "error", err)
+			logger.Log.Debug("filemove: file is busy, trying again", "retry", retry, "wait", wait, "error", err)
 		}
 		time.Sleep(wait)
 		wait *= 2

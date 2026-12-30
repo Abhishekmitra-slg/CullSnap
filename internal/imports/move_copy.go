@@ -123,11 +123,11 @@ func (r *run) copyAndCompare(row Move) error {
 				logger.Log.Debug("imports: folder permissions not kept", "path", copied, "error", err)
 			}
 		}
-		if err := r.ops.syncDir(copied); err != nil {
+		if err := r.ops.SyncDir(copied); err != nil {
 			return err
 		}
 	}
-	return r.ops.syncDir(filepath.Dir(hidden))
+	return r.ops.SyncDir(filepath.Dir(hidden))
 }
 
 func (r *run) addProgress(n int) {
@@ -334,7 +334,7 @@ func coveredBy(copied, source string) (bool, error) {
 // ClearSources removes the originals of the folders that were copied and whose
 // paths are saved: each file only right after it was compared with its copy.
 func (m *Mover) ClearSources(ctx context.Context) (Result, error) {
-	unlock, err := lockFile(m.LockPath)
+	unlock, err := LockFile(m.LockPath)
 	if err != nil {
 		return Result{}, err
 	}
@@ -386,7 +386,7 @@ func (r *run) clearSource(row Move) {
 		r.res.problem("Cannot read %s: %v", row.SourceDir, err)
 		return
 	}
-	if err := r.ops.syncDir(filepath.Dir(row.TargetDir)); err != nil {
+	if err := r.ops.SyncDir(filepath.Dir(row.TargetDir)); err != nil {
 		r.res.problem("%s was kept: %v", row.SourceDir, err)
 		return
 	}
