@@ -3,6 +3,7 @@ package icloud
 import (
 	"context"
 	"cullsnap/internal/cloudsource"
+	"path/filepath"
 	"testing"
 )
 
@@ -48,25 +49,40 @@ func TestProviderStub_Authenticate(t *testing.T) {
 	_ = p.Authenticate(context.Background())
 }
 
-func TestProviderStub_ListAlbums(t *testing.T) {
-	p := New(nil)
-	_, err := p.ListAlbums(context.Background())
-	// Non-darwin returns error; darwin may succeed or fail.
-	// Just verify no panic.
-	_ = err
-}
+// TestProvider_CancelledContext covers the calls that reach Photos.app on macOS.
+// They use a cancelled context because a live one opens Photos and waits forever
+// for a permission dialog when nobody is there to answer it.
+func TestProvider_CancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
 
-func TestProviderStub_ListMediaInAlbum(t *testing.T) {
-	p := New(nil)
-	_, err := p.ListMediaInAlbum(context.Background(), "test-album")
-	_ = err
-}
-
-func TestProviderStub_Download(t *testing.T) {
 	p := New(nil)
 	media := cloudsource.RemoteMedia{ID: "test", Filename: "test.jpg"}
-	err := p.Download(context.Background(), media, "/tmp/test.jpg", nil)
-	_ = err
+	localPath := filepath.Join(t.TempDir(), "test.jpg")
+
+	tests := []struct {
+		name string
+		call func() error
+	}{
+		{"ListAlbums", func() error {
+			_, err := p.ListAlbums(ctx)
+			return err
+		}},
+		{"ListMediaInAlbum", func() error {
+			_, err := p.ListMediaInAlbum(ctx, "test-album")
+			return err
+		}},
+		{"Download", func() error {
+			return p.Download(ctx, media, localPath, nil)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.call(); err == nil {
+				t.Error("expected an error when the context is already cancelled")
+			}
+		})
+	}
 }
 
 func TestProviderImplementsCloudSourceInterface(t *testing.T) {
