@@ -1,6 +1,7 @@
 package device
 
 import (
+	"cullsnap/internal/scanner"
 	"fmt"
 	"io"
 	"os"
@@ -138,12 +139,19 @@ func verifyNoPathTraversal(rootDir string) int {
 	return removed
 }
 
-// countFilesRecursive counts all non-directory entries under dir, recursively.
+// countFilesRecursive counts all non-directory entries under dir, recursively,
+// leaving out the hidden ones so that the count matches what the app shows.
 // Returns 0 if the directory does not exist or cannot be read.
 func countFilesRecursive(dir string) int {
 	count := 0
-	_ = filepath.Walk(dir, func(_ string, info os.FileInfo, err error) error {
+	_ = filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
+			return nil
+		}
+		if scanner.IsHidden(dir, path) {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if !info.IsDir() {
