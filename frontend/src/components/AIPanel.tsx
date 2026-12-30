@@ -9,6 +9,7 @@ import {
     HideFaceCluster,
     CancelAIAnalysis,
 } from '../../wailsjs/go/app/App';
+import { baseName } from '../paths';
 import './AIPanel.css';
 
 type TabId = 'scores' | 'rankings' | 'faces';
@@ -28,6 +29,7 @@ interface AIClusterData {
 
 interface Props {
     visible: boolean;
+    currentDir: string;
     onClose: () => void;
     activePhotoPath: string;
     analysisProgress: AIProgressData | null;
@@ -73,7 +75,7 @@ function SubScoreBar({ label, value, color }: { label: string; value: number; co
 }
 
 export default function AIPanel({
-    visible, onClose, activePhotoPath, analysisProgress, isAnalyzing,
+    visible, currentDir, onClose, activePhotoPath, analysisProgress, isAnalyzing,
     clusters, aiScores, faceFilter, onFilterByFace, onPeopleChanged, onSortByScore, onMinQuality,
     onHasFacesFilter, providerName, providerReady, onOpenSettings, onReanalyze,
 }: Props) {
@@ -169,16 +171,11 @@ export default function AIPanel({
     // Load rankings and stale VLM status when panel becomes visible and we have scored photos
     useEffect(() => {
         if (!visible) return;
-        const paths = Object.keys(aiScores);
-        const folderPath = paths.length > 0 && paths[0].includes('/')
-            ? paths[0].substring(0, paths[0].lastIndexOf('/'))
-            : '';
-
-        if (folderPath) {
-            console.debug('[AIPanel] fetching VLM rankings for folder', folderPath);
+        if (currentDir) {
+            console.debug('[AIPanel] fetching VLM rankings for folder', currentDir);
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             import('../../wailsjs/go/app/App').then((mod: any) => {
-                return mod.GetVLMRankingsForFolder(folderPath) as Promise<unknown>;
+                return mod.GetVLMRankingsForFolder(currentDir) as Promise<unknown>;
             }).then((result: unknown) => {
                 console.debug('[AIPanel] VLM rankings result:', result);
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -202,7 +199,7 @@ export default function AIPanel({
             console.warn('[AIPanel] Failed to get stale VLM status:', err);
             setStaleVLM(false);
         });
-    }, [visible, aiScores]);
+    }, [visible, aiScores, currentDir]);
 
     // Close context menu on click outside
     useEffect(() => {
@@ -646,7 +643,7 @@ export default function AIPanel({
                                             {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                                             {(group.rankings as any[]).map((item: any, ri: number) => {
                                                 const filename = typeof item.photoPath === 'string'
-                                                    ? item.photoPath.split('/').pop() ?? item.photoPath
+                                                    ? baseName(item.photoPath)
                                                     : '';
                                                 const medalColor =
                                                     item.rank === 1 ? '#f59e0b' :

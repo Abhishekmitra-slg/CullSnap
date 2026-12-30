@@ -922,6 +922,7 @@ function App() {
                 visible={aiPanelVisible}
                 onClose={() => setAiPanelVisible(false)}
                 activePhotoPath={activePhotoPath}
+                currentDir={currentDir}
                 analysisProgress={aiProgress}
                 isAnalyzing={isAnalyzing}
                 clusters={aiClusters.map(c => ({

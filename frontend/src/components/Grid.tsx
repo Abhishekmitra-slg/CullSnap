@@ -3,6 +3,7 @@ import { model } from '../../wailsjs/go/models';
 import { useRef, useCallback, useState, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { mediaURL } from '../mediaURL';
+import { baseName } from '../paths';
 
 interface GridProps {
     photos: model.Photo[];
@@ -186,7 +187,7 @@ export function Grid({
                                         )}
                                         <img
                                             src={imgSrc}
-                                            alt={photo.Path.split('/').pop()}
+                                            alt={baseName(photo.Path)}
                                             className="thumbnail-image"
                                             loading="lazy"
                                             decoding="async"
@@ -234,7 +235,7 @@ export function Grid({
                                 >
                                     <img
                                         src={imgSrc}
-                                        alt={photo.Path.split('/').pop()}
+                                        alt={baseName(photo.Path)}
                                         className="thumbnail-image"
                                         loading="lazy"
                                         decoding="async"
