@@ -1,8 +1,11 @@
 package storage
 
 import (
+	"cullsnap/internal/logger"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -37,4 +40,26 @@ func TestDuplicateMoves_RestorePathSurvivesUpgradeAndRestart(t *testing.T) {
 	moves, err = store.GetLastDuplicateMoves("/p")
 	require.NoError(t, err)
 	require.Equal(t, []DuplicateMove{want}, moves)
+}
+
+func TestMarksWithoutReadableDate(t *testing.T) {
+	require.NoError(t, logger.Init(os.DevNull))
+	for name, value := range map[string]any{"empty": nil, "not a date": "yesterday"} {
+		t.Run(name, func(t *testing.T) {
+			store, err := NewSQLiteStore(filepath.Join(t.TempDir(), "test.db"))
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, store.Close()) })
+			_, err = store.db.Exec(`INSERT INTO rejected (path, rejected_at) VALUES ('/p/a.jpg', ?)`, value)
+			require.NoError(t, err)
+
+			at, err := store.RejectedAt("/p/a.jpg")
+			require.NoError(t, err)
+			require.True(t, at.IsZero())
+
+			require.NoError(t, store.MovePhotoData("/p/a.jpg", "/p/a_1.jpg", time.Now()))
+			var path string
+			require.NoError(t, store.db.QueryRow(`SELECT path FROM rejected`).Scan(&path))
+			require.Equal(t, "/p/a_1.jpg", path)
+		})
+	}
 }

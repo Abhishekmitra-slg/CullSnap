@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cullsnap/internal/logger"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -156,10 +157,24 @@ func (s *SQLiteStore) RejectedAt(path string) (time.Time, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	var at time.Time
-	err := s.db.QueryRow(`SELECT rejected_at FROM rejected WHERE path = ?`, path).Scan(&at)
+	at, err := scanMarkedAt(s.db.QueryRow(`SELECT rejected_at FROM rejected WHERE path = ?`, path), path)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, fmt.Errorf("failed to read when %s was rejected: %w", path, err)
+	}
+	return at, nil
+}
+
+// scanMarkedAt reads the date of a mark. One that is empty or not a date, as in a
+// row from an older version or a damaged one, reads as the zero time, older than
+// every move, so that it cannot stop an undo or a plan for good.
+func scanMarkedAt(row *sql.Row, path string) (time.Time, error) {
+	var value any
+	if err := row.Scan(&value); err != nil {
+		return time.Time{}, err
+	}
+	at, ok := value.(time.Time)
+	if !ok {
+		logger.Log.Warn("storage: a mark has no readable date, treating it as old", "path", path, "value", value)
 	}
 	return at, nil
 }
@@ -190,10 +205,9 @@ func (s *SQLiteStore) MovePhotoData(oldPath, newPath string, markedBefore time.T
 		for _, c := range photoPathColumns {
 			if c.markedAt != "" && !markedBefore.IsZero() {
 				// Compared here, because SQLite cannot compare the stored times.
-				var marked time.Time
 				//nolint:gosec // G201: the names come from a fixed list
 				query := fmt.Sprintf(`SELECT %s FROM %s WHERE %s = ?`, c.markedAt, c.table, c.column)
-				err := tx.QueryRow(query, oldPath).Scan(&marked)
+				marked, err := scanMarkedAt(tx.QueryRow(query, oldPath), oldPath)
 				switch {
 				case errors.Is(err, sql.ErrNoRows):
 					continue
