@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // GetConnectedDevices returns the list of currently connected Apple mobile devices.
 func (a *App) GetConnectedDevices() []device.Device {
-	if a.deviceDetector == nil {
+	if a.waitReady() != nil || a.deviceDetector == nil {
 		logger.Log.Debug("device: GetConnectedDevices called but detector is nil")
 		return nil
 	}
@@ -24,14 +22,19 @@ func (a *App) GetConnectedDevices() []device.Device {
 // ImportFromDevice imports photos from a connected device via Image Capture.
 // Returns the import directory path. On partial failure the directory may
 // still contain some imported files.
-func (a *App) ImportFromDevice(serial string) (string, error) {
-	baseDir := filepath.Join(a.cfg.CacheDir, "imports")
+func (a *App) ImportFromDevice(serial string) (_ string, err error) {
+	ctx, end, err := a.begin("device import")
+	if err != nil {
+		return "", err
+	}
+	defer end(&err)
+	baseDir := filepath.Join(a.config().CacheDir, "imports")
 	logger.Log.Info("device: starting import", "serial", serial, "baseDir", baseDir)
 
-	importDir, count, err := device.ImportFromDevice(a.ctx, serial, baseDir)
+	importDir, count, err := device.ImportFromDevice(ctx, serial, baseDir)
 	if err != nil {
 		logger.Log.Error("device: import failed", "serial", serial, "error", err, "partialCount", count)
-		wailsRuntime.EventsEmit(a.ctx, "device-import-error", map[string]interface{}{
+		a.emit("device-import-error", map[string]interface{}{
 			"serial": serial,
 			"error":  err.Error(),
 			"count":  count,
@@ -47,7 +50,7 @@ func (a *App) ImportFromDevice(serial string) (string, error) {
 	if a.OnAllowDir != nil {
 		a.OnAllowDir(importDir)
 	}
-	wailsRuntime.EventsEmit(a.ctx, "device-import-complete", map[string]interface{}{
+	a.emit("device-import-complete", map[string]interface{}{
 		"serial": serial,
 		"count":  count,
 		"path":   importDir,
@@ -70,8 +73,13 @@ type ImportStats struct {
 }
 
 // GetImportStats returns disk usage statistics for the device import cache.
-func (a *App) GetImportStats() (ImportStats, error) {
-	importDir := filepath.Join(a.cfg.CacheDir, "imports")
+func (a *App) GetImportStats() (_ ImportStats, err error) {
+	_, end, err := a.begin("import usage")
+	if err != nil {
+		return ImportStats{}, err
+	}
+	defer end(&err)
+	importDir := filepath.Join(a.config().CacheDir, "imports")
 	stats := ImportStats{
 		DeviceStats: make(map[string]int64),
 		DevicePaths: make(map[string]string),

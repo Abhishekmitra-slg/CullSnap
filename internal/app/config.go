@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+const defaultCloudCacheMB = 10240 // 10 GB
+
 // SystemProbe holds detected hardware and OS capabilities.
 type SystemProbe struct {
 	OS          string `json:"OS"`
@@ -87,7 +89,8 @@ func DeriveDefaults(probe SystemProbe, layout paths.Layout) AppConfig {
 	cfg.AutoUpdate = "notify"
 
 	cfg.UseNativeSips = runtime.GOOS == "darwin"
-	cfg.MaxCloudCacheMB = 10240 // 10 GB
+	cfg.MaxCloudCacheMB = defaultCloudCacheMB
+	cfg.AIProvider = "local"
 
 	return cfg
 }

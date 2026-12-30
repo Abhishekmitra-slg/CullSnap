@@ -46,7 +46,8 @@ func TestGetImportStats(t *testing.T) {
 				}
 			}
 
-			a := &App{cfg: &AppConfig{CacheDir: cacheDir}}
+			a := &App{}
+			a.settings.current.Store(&AppConfig{CacheDir: cacheDir})
 			got, err := a.GetImportStats()
 			if err != nil {
 				t.Fatalf("GetImportStats: %v", err)

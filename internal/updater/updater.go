@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/x509"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/safely"
 	"encoding/pem"
 	"fmt"
 	"os"
@@ -22,6 +23,10 @@ const (
 	repoSlug      = "Abhishekmitra-slg/CullSnap"
 	checkInterval = 6 * time.Hour
 	cooldownSec   = 60
+
+	// Without limits, a connection that goes silent blocks updates until a restart.
+	checkTimeout    = 2 * time.Minute
+	downloadTimeout = 30 * time.Minute
 )
 
 // State represents the update lifecycle state machine.
@@ -48,6 +53,7 @@ type Updater struct {
 	shouldRun      bool
 	lastCheck      time.Time
 	config         selfupdate.Config // configured with validator + filters
+	running        sync.WaitGroup    // goroutines, for Wait
 }
 
 // NewUpdater constructs an Updater. ctx may be nil during testing.
@@ -194,7 +200,50 @@ func (u *Updater) Start() {
 	if !u.shouldRun {
 		return
 	}
-	go u.backgroundLoop()
+	u.goSafely("update checks", u.backgroundLoop)
+}
+
+// limited returns the context of the app with a time limit. A nil context, as in tests,
+// stays nil, which makes requests fail.
+func (u *Updater) limited(timeout time.Duration) (context.Context, context.CancelFunc) {
+	if u.ctx == nil {
+		return nil, func() {}
+	}
+	return context.WithTimeout(u.ctx, timeout)
+}
+
+// goSafely runs fn in a goroutine that Wait waits for. A panic becomes a failed update.
+func (u *Updater) goSafely(what string, fn func()) {
+	if u.ctx != nil && u.ctx.Err() != nil {
+		return // the app is closing
+	}
+	u.running.Add(1)
+	go func() {
+		defer u.running.Done()
+		err := safely.Do(what, func() error {
+			fn()
+			return nil
+		})
+		if err != nil {
+			u.handleError(err.Error())
+		}
+	}()
+}
+
+// Wait reports whether all update work ended before ctx was done. The work ends when
+// the context of the Updater does.
+func (u *Updater) Wait(ctx context.Context) bool {
+	done := make(chan struct{})
+	go func() {
+		u.running.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // backgroundLoop runs an immediate check then rechecks on each interval tick
@@ -231,7 +280,7 @@ func (u *Updater) CheckNow() error {
 		return fmt.Errorf("cooldown: please wait %d seconds", cooldownSec-int(elapsed.Seconds()))
 	}
 
-	go u.check()
+	u.goSafely("update check", u.check)
 	return nil
 }
 
@@ -253,7 +302,9 @@ func (u *Updater) check() {
 		return
 	}
 
-	latest, found, err := suUpdater.DetectLatest(u.ctx, selfupdate.ParseSlug(repoSlug))
+	ctx, cancel := u.limited(checkTimeout)
+	defer cancel()
+	latest, found, err := suUpdater.DetectLatest(ctx, selfupdate.ParseSlug(repoSlug))
 	if err != nil {
 		u.handleError(fmt.Sprintf("Update check failed: %v", err))
 		return
@@ -306,7 +357,7 @@ func (u *Updater) handleError(msg string) {
 	u.mu.Lock()
 	u.state = StateError
 	u.mu.Unlock()
-	if u.ctx != nil {
+	if u.ctx != nil && u.ctx.Err() == nil {
 		runtime.EventsEmit(u.ctx, "update:error", map[string]string{"message": msg})
 	}
 }
@@ -327,7 +378,7 @@ func (u *Updater) DownloadUpdate() error {
 		return fmt.Errorf("no update available to download")
 	}
 
-	go u.download()
+	u.goSafely("update download", u.download)
 	return nil
 }
 
@@ -368,7 +419,9 @@ func (u *Updater) download() {
 		return
 	}
 
-	err = suUpdater.UpdateTo(u.ctx, release, exe)
+	ctx, cancel := u.limited(downloadTimeout)
+	defer cancel()
+	err = suUpdater.UpdateTo(ctx, release, exe)
 	if err != nil {
 		u.handleError(fmt.Sprintf("Update failed: %v", err))
 		return

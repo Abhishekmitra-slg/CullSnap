@@ -119,7 +119,7 @@ func TestGetAboutInfo(t *testing.T) {
   role: QA
   bio: Tests things.
 `
-	a.cfg = &AppConfig{}
+	a.settings.current.Store(&AppConfig{})
 
 	info := a.GetAboutInfo()
 
@@ -156,7 +156,7 @@ func TestGetAboutInfo_NoContributors(t *testing.T) {
 	a := NewApp(store)
 	a.Version = "dev"
 	a.ContributorsRaw = ""
-	a.cfg = &AppConfig{}
+	a.settings.current.Store(&AppConfig{})
 
 	info := a.GetAboutInfo()
 	if len(info.Contributors) != 0 {

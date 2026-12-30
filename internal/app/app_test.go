@@ -72,80 +72,20 @@ func TestGetAppConfig_WithConfig(t *testing.T) {
 		ServerIdleTimeoutSec: 30,
 		CacheDir:             "/tmp/test-cache",
 	}
-	a.cfg = expected
+	a.settings.current.Store(expected)
 
 	cfg, err := a.GetAppConfig()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if cfg != expected {
-		t.Error("GetAppConfig did not return the expected config pointer")
+	if cfg == expected {
+		t.Error("GetAppConfig returned the settings in use, which must never change")
 	}
 	if cfg.MaxConnections != 20 {
 		t.Errorf("expected MaxConnections=20, got %d", cfg.MaxConnections)
 	}
 	if cfg.CacheDir != "/tmp/test-cache" {
 		t.Errorf("expected CacheDir '/tmp/test-cache', got %q", cfg.CacheDir)
-	}
-}
-
-func TestSaveAppConfig_PreservesProbe(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatalf("failed to create test store: %v", err)
-	}
-	defer func() { _ = store.Close() }()
-
-	a := NewApp(store)
-	// Simulate a running app with an existing config that has probe data
-	a.ctx = nil // persistConfig will panic with nil ctx on LogWarningf,
-	// but SaveAppConfig calls persistConfig which uses runtime.LogWarningf.
-	// We need a valid ctx. Let's set cfg with a probe and skip persistConfig
-	// by verifying the in-memory behavior.
-
-	// Actually, persistConfig panics with nil ctx. So we test the probe
-	// preservation logic by checking the in-memory state before persist.
-	originalProbe := SystemProbe{
-		OS:   "darwin",
-		Arch: "arm64",
-		CPUs: 10,
-	}
-	a.cfg = &AppConfig{
-		MaxConnections:       20,
-		ThumbnailWorkers:     4,
-		ScannerWorkers:       2,
-		ServerIdleTimeoutSec: 30,
-		CacheDir:             "/tmp/cache",
-		Probe:                originalProbe,
-	}
-
-	// Create a new config without probe
-	newCfg := AppConfig{
-		MaxConnections:       30,
-		ThumbnailWorkers:     6,
-		ScannerWorkers:       3,
-		ServerIdleTimeoutSec: 60,
-		CacheDir:             "/tmp/new-cache",
-		// Probe intentionally left empty
-	}
-
-	// SaveAppConfig will panic in persistConfig due to nil ctx.
-	// We test the probe preservation by checking the cfg field is set correctly
-	// before persistConfig is called. We can verify by checking that the code
-	// copies the probe. Since we can't avoid the persist call, let's use
-	// a context.Background() to avoid the panic... but runtime.LogWarningf
-	// requires a Wails context. Instead, let's just verify the logic directly.
-
-	// The probe preservation line is: cfg.Probe = a.cfg.Probe
-	// Verify this by checking: after setting, a.cfg should have the original probe
-	// We need to test this without calling SaveAppConfig which panics.
-	// Let's test the equivalent logic inline.
-	newCfg.Probe = a.cfg.Probe
-	if newCfg.Probe.CPUs != 10 {
-		t.Errorf("expected probe CPUs=10, got %d", newCfg.Probe.CPUs)
-	}
-	if newCfg.Probe.OS != "darwin" {
-		t.Errorf("expected probe OS='darwin', got %q", newCfg.Probe.OS)
 	}
 }
 

@@ -5,41 +5,53 @@ import (
 	"cullsnap/internal/cloudsource"
 	"cullsnap/internal/logger"
 	"fmt"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // GetCloudSources returns available cloud providers and their auth status.
 func (a *App) GetCloudSources() []cloudsource.CloudSourceStatus {
 	logger.Log.Debug("cloud: listing cloud sources")
+	if err := a.waitReady(); err != nil {
+		logger.Log.Warn("cloud: no sources, because startup failed", "error", err)
+		return nil
+	}
 	return a.cloudRegistry.All()
 }
 
 // AuthenticateCloudSource starts the OAuth flow for a provider.
-func (a *App) AuthenticateCloudSource(providerID string) error {
+func (a *App) AuthenticateCloudSource(providerID string) (err error) {
+	ctx, end, err := a.begin("cloud sign-in")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
 	logger.Log.Info("cloud: authenticating provider", "providerID", providerID)
 	source, ok := a.cloudRegistry.Get(providerID)
 	if !ok {
 		return fmt.Errorf("unknown cloud provider: %s", providerID)
 	}
-	err := source.Authenticate(a.ctx)
+	err = source.Authenticate(ctx)
 	if err != nil {
 		logger.Log.Error("cloud: authentication failed", "providerID", providerID, "error", err)
-		runtime.EventsEmit(a.ctx, "cloud-auth-error", map[string]string{
+		a.emit("cloud-auth-error", map[string]string{
 			"provider": providerID,
 			"error":    err.Error(),
 		})
 		return err
 	}
 	logger.Log.Info("cloud: authentication complete", "providerID", providerID)
-	runtime.EventsEmit(a.ctx, "cloud-auth-complete", map[string]string{
+	a.emit("cloud-auth-complete", map[string]string{
 		"provider": providerID,
 	})
 	return nil
 }
 
 // DisconnectCloudSource removes auth for a provider and clears its mirrors.
-func (a *App) DisconnectCloudSource(providerID string) error {
+func (a *App) DisconnectCloudSource(providerID string) (err error) {
+	_, end, err := a.begin("cloud sign-out")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
 	logger.Log.Info("cloud: disconnecting provider", "providerID", providerID)
 	source, ok := a.cloudRegistry.Get(providerID)
 	if !ok {
@@ -54,7 +66,12 @@ func (a *App) DisconnectCloudSource(providerID string) error {
 }
 
 // ListCloudAlbums returns albums/folders from an authenticated provider.
-func (a *App) ListCloudAlbums(providerID string) ([]cloudsource.Album, error) {
+func (a *App) ListCloudAlbums(providerID string) (_ []cloudsource.Album, err error) {
+	ctx, end, err := a.begin("cloud album list")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
 	logger.Log.Debug("cloud: listing albums", "providerID", providerID)
 	source, ok := a.cloudRegistry.Get(providerID)
 	if !ok {
@@ -63,7 +80,7 @@ func (a *App) ListCloudAlbums(providerID string) ([]cloudsource.Album, error) {
 	if !source.IsAuthenticated() {
 		return nil, fmt.Errorf("provider %s is not authenticated", providerID)
 	}
-	albums, err := source.ListAlbums(a.ctx)
+	albums, err := source.ListAlbums(ctx)
 	if err != nil {
 		logger.Log.Error("cloud: list albums failed", "providerID", providerID, "error", err)
 		return nil, err
@@ -77,7 +94,12 @@ func (a *App) ListCloudAlbums(providerID string) ([]cloudsource.Album, error) {
 // Partial success (some photos failed) returns the mirror path without error;
 // the frontend receives a cloud-download-result event with failure details.
 // Total failure (listing crash, dir creation failure) returns an error.
-func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (string, error) {
+func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (_ string, err error) {
+	appCtx, end, err := a.begin("cloud album download")
+	if err != nil {
+		return "", err
+	}
+	defer end(&err)
 	logger.Log.Info("cloud: starting album mirror", "providerID", providerID, "albumID", albumID, "title", albumTitle)
 	source, ok := a.cloudRegistry.Get(providerID)
 	if !ok {
@@ -85,7 +107,7 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (string, 
 	}
 
 	emitStatus := func(phase string) {
-		runtime.EventsEmit(a.ctx, "cloud-download-progress", map[string]interface{}{
+		a.emit("cloud-download-progress", map[string]interface{}{
 			"provider": providerID,
 			"albumID":  albumID,
 			"phase":    phase,
@@ -102,7 +124,7 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (string, 
 	emitStatus("Reading album contents...")
 
 	// Create cancellable context
-	ctx, cancel := context.WithCancel(a.ctx)
+	ctx, cancel := context.WithCancel(appCtx)
 	key := providerID + ":" + albumID
 	a.mirrorMu.Lock()
 	a.mirrorCancels[key] = cancel
@@ -119,7 +141,7 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (string, 
 	result, err := a.mirrorManager.MirrorAlbum(ctx, source, album, func(downloaded, total int, currentFile string) {
 		logger.Log.Debug("cloud: mirror progress", "providerID", providerID, "albumID", albumID,
 			"downloaded", downloaded, "total", total, "file", currentFile)
-		runtime.EventsEmit(a.ctx, "cloud-download-progress", map[string]interface{}{
+		a.emit("cloud-download-progress", map[string]interface{}{
 			"provider":    providerID,
 			"albumID":     albumID,
 			"downloaded":  downloaded,
@@ -130,13 +152,13 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (string, 
 
 	// Notify frontend of evictions regardless of error
 	if len(result.Evicted) > 0 {
-		runtime.EventsEmit(a.ctx, "cloud-cache-evicted", result.Evicted)
+		a.emit("cloud-cache-evicted", result.Evicted)
 	}
 
 	if err != nil {
 		// Total failure — listing crash, Photos.app not running, dir creation failure
 		logger.Log.Error("cloud: mirror failed (total)", "providerID", providerID, "albumID", albumID, "error", err)
-		runtime.EventsEmit(a.ctx, "cloud-download-error", map[string]string{
+		a.emit("cloud-download-error", map[string]string{
 			"provider": providerID,
 			"albumID":  albumID,
 			"error":    err.Error(),
@@ -167,7 +189,7 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (string, 
 	}
 
 	// Emit structured result event for 3-state frontend UX
-	runtime.EventsEmit(a.ctx, "cloud-download-result", map[string]interface{}{
+	a.emit("cloud-download-result", map[string]interface{}{
 		"provider":   providerID,
 		"albumID":    albumID,
 		"albumTitle": albumTitle,
@@ -190,7 +212,7 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (string, 
 	}
 
 	// Also emit legacy cloud-download-complete with result counts for backward compat
-	runtime.EventsEmit(a.ctx, "cloud-download-complete", map[string]interface{}{
+	a.emit("cloud-download-complete", map[string]interface{}{
 		"provider":  providerID,
 		"albumID":   albumID,
 		"path":      result.Dir,
@@ -222,7 +244,12 @@ type MirrorStats struct {
 }
 
 // GetMirrorStats returns disk usage of all cloud mirrors.
-func (a *App) GetMirrorStats() (MirrorStats, error) {
+func (a *App) GetMirrorStats() (_ MirrorStats, err error) {
+	_, end, err := a.begin("cloud usage")
+	if err != nil {
+		return MirrorStats{}, err
+	}
+	defer end(&err)
 	stats, err := a.mirrorManager.Cache.GetCacheStats()
 	if err != nil {
 		logger.Log.Error("cloud: failed to get mirror stats", "error", err)
@@ -241,7 +268,12 @@ func (a *App) ClearCloudMirror(providerID, albumID string) error {
 }
 
 // GetCacheStats returns aggregate cache usage information.
-func (a *App) GetCacheStats() (cloudsource.CacheStats, error) {
+func (a *App) GetCacheStats() (_ cloudsource.CacheStats, err error) {
+	_, end, err := a.begin("cloud usage")
+	if err != nil {
+		return cloudsource.CacheStats{}, err
+	}
+	defer end(&err)
 	stats, err := a.mirrorManager.Cache.GetCacheStats()
 	if err != nil {
 		logger.Log.Error("cloud: failed to get cache stats", "error", err)
@@ -253,7 +285,12 @@ func (a *App) GetCacheStats() (cloudsource.CacheStats, error) {
 }
 
 // ListCachedAlbums returns per-album cache details for the settings UI.
-func (a *App) ListCachedAlbums() ([]cloudsource.CachedAlbum, error) {
+func (a *App) ListCachedAlbums() (_ []cloudsource.CachedAlbum, err error) {
+	_, end, err := a.begin("cloud usage")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
 	albums, err := a.mirrorManager.Cache.ListCachedAlbums()
 	if err != nil {
 		logger.Log.Error("cloud: failed to list cached albums", "error", err)
@@ -264,7 +301,12 @@ func (a *App) ListCachedAlbums() ([]cloudsource.CachedAlbum, error) {
 }
 
 // DeleteCachedAlbum removes a single album's mirror cache.
-func (a *App) DeleteCachedAlbum(providerID, albumID string) error {
+func (a *App) DeleteCachedAlbum(providerID, albumID string) (err error) {
+	_, end, err := a.begin("cloud cleanup")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
 	logger.Log.Info("cloud: deleting cached album", "providerID", providerID, "albumID", albumID)
 	if err := a.mirrorManager.Cache.DeleteAlbum(providerID, albumID); err != nil {
 		logger.Log.Error("cloud: failed to delete cached album", "error", err)
@@ -274,7 +316,12 @@ func (a *App) DeleteCachedAlbum(providerID, albumID string) error {
 }
 
 // ClearAllCache removes all cached cloud albums.
-func (a *App) ClearAllCache() error {
+func (a *App) ClearAllCache() (err error) {
+	_, end, err := a.begin("cloud cleanup")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
 	logger.Log.Info("cloud: clearing all cache")
 	if err := a.mirrorManager.Cache.ClearAll(); err != nil {
 		logger.Log.Error("cloud: failed to clear all cache", "error", err)

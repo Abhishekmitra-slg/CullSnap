@@ -1,6 +1,7 @@
 package export
 
 import (
+	"context"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"os"
@@ -51,7 +52,7 @@ func TestExportSelections_BadFileDoesNotStopTheRest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := ExportSelections([]model.Photo{
+	result, err := ExportSelections(t.Context(), []model.Photo{
 		{Path: first}, {Path: missing}, {Path: unreadable}, {Path: last},
 	}, dest)
 	if err != nil {
@@ -98,7 +99,7 @@ func TestExportSelections_KeepsModTime(t *testing.T) {
 			// An existing file of the same name makes the export pick another one.
 			writeFile(t, filepath.Join(dest, "a.jpg"), "already there")
 
-			result, err := ExportSelections([]model.Photo{tt.photo}, dest)
+			result, err := ExportSelections(context.Background(), []model.Photo{tt.photo}, dest)
 			if err != nil || len(result.Failures) != 0 {
 				t.Fatalf("export failed: %v %+v", err, result.Failures)
 			}
@@ -132,7 +133,7 @@ func TestExportSelections_UnusableDestination(t *testing.T) {
 	blocker := filepath.Join(dir, "file")
 	writeFile(t, blocker, "not a directory")
 
-	if _, err := ExportSelections(nil, filepath.Join(blocker, "session")); err == nil {
+	if _, err := ExportSelections(t.Context(), nil, filepath.Join(blocker, "session")); err == nil {
 		t.Error("expected an error when the destination cannot be created")
 	}
 }
