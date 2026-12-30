@@ -2,6 +2,7 @@ package scoring
 
 import (
 	"context"
+	"errors"
 	"image"
 	"testing"
 )
@@ -183,6 +184,35 @@ func TestPipeline_Execute_Cancellation(t *testing.T) {
 		// Finished promptly — pass.
 	case <-context.Background().Done():
 		t.Fatal("Execute() blocked indefinitely on cancelled context")
+	}
+}
+
+type failingPlugin struct{ mockPlugin }
+
+func (p *failingPlugin) Process(context.Context, image.Image) (PluginResult, error) {
+	return PluginResult{}, errors.New("model failed")
+}
+
+func (p *failingPlugin) ProcessRegions(context.Context, image.Image, []FaceRegion) (PluginResult, error) {
+	return PluginResult{}, errors.New("model failed")
+}
+
+// TestPipeline_Execute_Failures verifies that a result never looks like a photo
+// without people only because a model failed.
+func TestPipeline_Execute_Failures(t *testing.T) {
+	face := FaceRegion{BoundingBox: image.Rect(10, 10, 50, 50)}
+	for category, wantErr := range map[PluginCategory]bool{
+		CategoryDetection:   true,
+		CategoryRecognition: true,
+		CategoryQuality:     false,
+	} {
+		reg := NewRegistry()
+		reg.Register(newMockDetector("detector", true, []FaceRegion{face}))
+		reg.Register(&failingPlugin{mockPlugin{name: "failing", category: category, available: true}})
+		cs, err := NewPipeline(reg).Execute(t.Context(), makeTestImage(64, 64))
+		if (err != nil) != wantErr || (cs == nil) != wantErr {
+			t.Errorf("%s fails: result %v, error %v", category, cs, err)
+		}
 	}
 }
 

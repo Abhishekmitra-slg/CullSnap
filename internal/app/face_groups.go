@@ -118,8 +118,9 @@ func (a *App) runFaceClustering(folderPath string) int {
 		overall[score.PhotoPath] = score.OverallScore
 		detections, detErr := a.store.GetFaceDetections(score.PhotoPath)
 		if detErr != nil {
+			// Going on would drop the people who are only in this photo.
 			logger.Log.Warn("app: clustering: failed to load faces", "path", score.PhotoPath, "error", detErr)
-			continue
+			return 0
 		}
 		for _, det := range detections {
 			embedding := bytesToFloat32Slice(det.Embedding)
