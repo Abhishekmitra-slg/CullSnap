@@ -44,8 +44,11 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
     const imageRef = useRef<HTMLImageElement>(null);
     const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
 
+    // Videos have no EXIF. Depending on the path alone avoids reloading on every trim change.
+    const exifPath = photo && !photo.IsVideo ? photo.Path : '';
+
     useEffect(() => {
-        if (!photo || photo.IsVideo) {
+        if (!exifPath) {
             setExif(null);
             return;
         }
@@ -54,7 +57,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         const loadExif = async () => {
             try {
                 const { GetPhotoEXIF } = await import('../../wailsjs/go/app/App');
-                const data = await GetPhotoEXIF(photo.Path);
+                const data = await GetPhotoEXIF(exifPath);
                 if (!cancelled && data) {
                     setExif({
                         camera: data.camera || '—',
@@ -71,7 +74,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         };
         loadExif();
         return () => { cancelled = true; };
-    }, [photo?.Path, photo?.IsVideo]);
+    }, [exifPath]);
 
     // Track displayed image dimensions via ResizeObserver
     useEffect(() => {

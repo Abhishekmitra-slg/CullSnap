@@ -197,27 +197,24 @@ func TestManagerScorePhotoAccessor(t *testing.T) {
 
 // --- TestManagerCrashRecoveryMaxRestarts ---
 
-// TestManagerCrashRecoveryMaxRestarts creates a Manager with MaxRestarts=2,
-// then directly calls handleCrash three times (exceeding the limit) and verifies
-// that the state transitions to StateError.
+// TestManagerCrashRecoveryMaxRestarts lets every restart succeed and the engine
+// fail again right away, as the health monitor would report it.
 func TestManagerCrashRecoveryMaxRestarts(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	cfg.MaxRestarts = 2
 	cfg.RestartBackoff = 0 // no sleep between retries in tests
 
-	// Use a provider whose Start always fails so the restart loop gives up quickly.
-	mp := &mockProvider{
-		startErr: errors.New("intentional start failure"),
+	m := NewManager(cfg, nil)
+	m.SetProvider(&mockProvider{})
+	if err := m.EnsureRunning(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 
-	m := NewManager(cfg, nil)
-	m.SetProvider(mp)
-
-	// Manually drive the crash/restart logic by calling handleCrash until
-	// restartCount > MaxRestarts. Each call to handleCrash increments restartCount.
-	// With MaxRestarts=2 we need 3 calls: counts 1, 2, 3 — on count 3 it gives up.
-	for range 3 {
-		m.handleCrash()
+	for i := range 3 {
+		err := m.restart(m.run)
+		if gaveUp := errors.Is(err, ErrEngineUnavailable); gaveUp != (i == 2) {
+			t.Errorf("restart %d = %v", i+1, err)
+		}
 	}
 
 	if got := m.State(); got != StateError {

@@ -122,13 +122,13 @@ func TestInit_RealDownload(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home) // Windows
-	require.NoError(t, Init())
+	require.NoError(t, Init(filepath.Join(home, ".cullsnap")))
 	version := GetFFmpegVersion()
 	require.NotEqual(t, "not installed", version, "verified ffmpeg does not run")
 	require.NotEmpty(t, ffprobePath)
 
 	// An altered copy, such as one from a version that did not verify, is replaced.
 	require.NoError(t, os.WriteFile(ffmpegPath, []byte("altered"), 0o755))
-	require.NoError(t, Init())
+	require.NoError(t, Init(filepath.Join(home, ".cullsnap")))
 	assert.Equal(t, version, GetFFmpegVersion())
 }

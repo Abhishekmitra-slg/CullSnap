@@ -13,11 +13,13 @@ cd frontend && npm run dev   # Frontend only
 make build                   # Lint + build (VERSION=vX.Y.Z for release)
 make test                    # Go tests: go test ./internal/...
 make lint                    # go fmt + go vet
+CULLSNAP_DATA_DIR=/abs/dir   # Keep all app data below this folder, so tests and builds never touch real data
 
 # Frontend
 cd frontend && npm ci        # Install deps
 cd frontend && npx tsc --noEmit  # Type check
 cd frontend && npm test          # Vitest + React Testing Library
+cd frontend && npm run lint      # ESLint, including the React hooks rules
 
 # Formatting — ALWAYS use golangci-lint, never standalone gofumpt
 golangci-lint fmt ./internal/...
@@ -38,6 +40,7 @@ internal/
   scanner/           — Directory walker (jpg/png/heic/raw/video)
   image/             — Thumbnail generation + disk cache, HEIC conversion branch
   raw/               — RAW decoder: TIFF IFD (CR2/NEF/ARW/DNG/ORF/RW2/PEF/NRW/SRW), BMFF (CR3), RAF
+  paths/             — The only code that knows where data is kept (config, cache, runtime, Pictures)
   media/             — Media server for the app's pages (127.0.0.1): secret per start, folder allowlist, HEIC singleflight
   heic/              — HEIC/HEIF: sips (macOS), else own container reader + FFmpeg (FFmpeg alone returns one tile of a phone photo)
   dedupe/            — dHash perceptual hashing, multi-factor quality scoring + AI score blending (60/40)
@@ -46,6 +49,8 @@ internal/
   video/             — FFmpeg provisioning, trim, thumbnails
   provision/         — Downloads and verifies runtime binaries (FFmpeg, ONNX Runtime) against pinned SHA-256 hashes
   hiddenexec/        — Starts console helpers without a visible window on Windows
+  netguard/          — Runs web requests that may take any time but must not stall
+  safely/            — Turns a panic in background work into an error, so that it can't end the app
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
   model/             — Shared types
