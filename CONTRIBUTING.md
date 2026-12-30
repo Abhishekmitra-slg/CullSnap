@@ -16,9 +16,9 @@ The CLA is managed via [CLA Assistant](https://cla-assistant.io/) and will autom
 
 ### Prerequisites
 
-- Go 1.25+
+- Go 1.26+
 - Node.js 22+
-- Wails CLI: `go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0`
+- Wails CLI: `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.7`
 - FFmpeg (optional, for video features)
 
 ### Setup

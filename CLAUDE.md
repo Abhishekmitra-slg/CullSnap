@@ -94,9 +94,9 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 
 ## CI (GitHub Actions)
 
-- **ci.yml**: lint (golangci-lint v2.1.6 from source), test (race + coverage >= 53%), build, frontend-lint (tsc), security (govulncheck + gitleaks)
+- **ci.yml**: lint (golangci-lint v2.16.0 from source), test (race + coverage >= 53% on Linux, race on macOS + Windows), build, frontend-lint (tsc), security (govulncheck + gitleaks)
 - **release.yml**: Wails build (mac/windows/linux), extract macOS binary, SHA256 checksums + ECDSA signature, GitHub Release, homebrew-tap update
-- **Go 1.25**, Node 22
+- **Go 1.26**, Node 22
 
 ## Code Style
 
