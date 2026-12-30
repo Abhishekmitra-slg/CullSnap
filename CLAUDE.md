@@ -63,6 +63,8 @@ internal/
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
 frontend/src/
   App.tsx            — Main app shell
+  styles/            — tokens.css (the only file with colour values; contrast is tested) and base.css
+  compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
   components/        — Grid, Viewer, Sidebar, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIProgressModal, AIPanel, AIOnboardingModal, BottomBar, etc.
   main.tsx           — React entry point
 frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI runs tsc before wails build)

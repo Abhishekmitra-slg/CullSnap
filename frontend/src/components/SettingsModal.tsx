@@ -260,7 +260,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 onClick={() => setConfirmAction(null)}>
                                 Cancel
                             </button>
-                            <button className="btn" style={{ fontSize: '0.8rem', padding: '4px 12px', backgroundColor: 'var(--danger)', borderColor: 'var(--danger)' }}
+                            <button className="btn btn-danger" style={{ fontSize: '0.8rem', padding: '4px 12px' }}
                                 onClick={confirmAction.action}>
                                 Confirm
                             </button>

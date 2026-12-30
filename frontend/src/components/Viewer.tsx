@@ -412,7 +412,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
 
             {/* Filename overlay — top right */}
             <div className="viewer-info-overlay glass-panel">
-                <div style={{ fontWeight: 600, color: 'white', wordBreak: 'break-all', fontSize: '0.8125rem' }}>
+                <div style={{ fontWeight: 600, color: 'var(--text-primary)', wordBreak: 'break-all', fontSize: '0.8125rem' }}>
                     {filename}
                 </div>
                 <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>{mbSize} MB</div>

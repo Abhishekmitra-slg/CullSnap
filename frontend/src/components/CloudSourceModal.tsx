@@ -370,8 +370,8 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                             );
                         })()}
                         <button
-                            className="btn"
-                            style={{ marginTop: 8, backgroundColor: 'var(--danger)', borderColor: 'var(--danger)' }}
+                            className="btn btn-danger"
+                            style={{ marginTop: 8 }}
                             onClick={handleCancelMirror}
                         >
                             Cancel
