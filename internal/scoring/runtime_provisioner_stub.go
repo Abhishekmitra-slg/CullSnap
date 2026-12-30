@@ -11,10 +11,9 @@ import (
 // so no model download can make the face detector available.
 const LocalInferenceSupported = false
 
-// ONNXRuntimeLibName returns the platform-specific library filename.
-// On Windows this is a placeholder since ONNX runtime is not supported.
-func ONNXRuntimeLibName() string {
-	return "onnxruntime.dll"
+// InstalledONNXRuntime always fails on Windows, where no runtime is ever loaded.
+func InstalledONNXRuntime(_ string) (string, error) {
+	return "", fmt.Errorf("ONNX runtime not supported on Windows")
 }
 
 // ProvisionONNXRuntime is not supported on Windows.

@@ -18,11 +18,12 @@ import (
 const (
 	scrfdModelName = "scrfd_2_5g"
 	// scrfdModelURL is the direct HuggingFace resolve URL for scrfd_2.5g.onnx
-	// hosted in the JackCui/facefusion repository (3.29 MB, stable URL).
+	// hosted in the JackCui/facefusion repository. It names an exact revision,
+	// because a file that is replaced on "main" would no longer match the hash.
 	// Input:  "input.1" — [1, 3, 640, 640] float32
 	// Outputs: score_8/16/32 — confidence per anchor per stride
 	//          bbox_8/16/32  — bbox deltas per anchor per stride
-	scrfdModelURL    = "https://huggingface.co/JackCui/facefusion/resolve/main/scrfd_2.5g.onnx"
+	scrfdModelURL    = "https://huggingface.co/JackCui/facefusion/resolve/c2db4e4febf9d418db6846860a4b0f7cc91a0a41/scrfd_2.5g.onnx"
 	scrfdModelSHA256 = "bc24bb349491481c3ca793cf89306723162c280cb284c5a5e49df3760bf5c2ce"
 	scrfdModelFile   = "scrfd_2_5g.onnx"
 	scrfdInputSize   = 640
@@ -30,7 +31,7 @@ const (
 	scrfdIOUThresh   = 0.4
 
 	// scrfdModelSize is the exact model file size in bytes (3.29 MB).
-	scrfdModelSizeMB = 3_450_109
+	scrfdModelSizeMB = 3_290_207
 )
 
 // scrfdTensor holds the extracted data from a single ONNX output tensor.
@@ -85,6 +86,10 @@ func (p *FaceDetectorPlugin) Init(libPath string) error {
 	defer p.mu.Unlock()
 
 	if p.initialized {
+		// The model may have been downloaded since the last Init.
+		if p.session == nil && p.modelManager != nil && p.modelManager.IsDownloaded(scrfdModelName) {
+			return p.loadSessionLocked()
+		}
 		logger.Log.Debug("scoring: face-detector already initialized")
 		return nil
 	}

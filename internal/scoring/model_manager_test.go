@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -227,5 +229,24 @@ func TestModelManager_RegisteredModels(t *testing.T) {
 	registered := mm.RegisteredModels()
 	if len(registered) != 2 {
 		t.Errorf("RegisteredModels count = %d, want 2", len(registered))
+	}
+}
+
+func TestModelManager_Download_RequiresHash(t *testing.T) {
+	requested := false
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requested = true }))
+	defer srv.Close()
+
+	mm, err := NewModelManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mm.Register(ModelSpec{Name: "unpinned", Filename: "unpinned.onnx", URL: srv.URL})
+
+	if err := mm.Download(context.Background(), "unpinned"); err == nil {
+		t.Error("expected a model without a hash to be refused")
+	}
+	if requested || mm.IsDownloaded("unpinned") {
+		t.Error("model without a hash was downloaded")
 	}
 }
