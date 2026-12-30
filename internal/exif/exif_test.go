@@ -202,3 +202,25 @@ func TestDecode_DamagedFilesDoNotPanic(t *testing.T) {
 		}
 	}
 }
+
+func FuzzDecode(f *testing.F) {
+	order := binary.LittleEndian
+	f.Add(photo(order))
+	f.Add(inJPEG(photo(binary.BigEndian)))
+	f.Add(inJPEG(buildTIFF(order, false, nil, []field{
+		{tagThumbOffset, typeLong, 1, order.AppendUint32(nil, 8)},
+		{tagThumbLength, typeLong, 1, order.AppendUint32(nil, 4)},
+	})))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if d, err := decode(data); err == nil {
+			for _, s := range []string{d.Make, d.Model, d.LensModel} {
+				if len(s) > maxText {
+					t.Errorf("text of %d bytes", len(s))
+				}
+			}
+		}
+		if thumb, err := Thumbnail(bytes.NewReader(data), int64(len(data))); err == nil && !bytes.Contains(data, thumb) {
+			t.Error("the thumbnail is not part of the file")
+		}
+	})
+}
