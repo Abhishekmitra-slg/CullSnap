@@ -249,7 +249,11 @@ func TestSizesGet_AbandonedWhileWaitingForMemory(t *testing.T) {
 	defer cancel()
 	_, err := sizes.Get(ctx, SizeLarge, "photo", opener(jpegOf(t, colorPhoto(900, 600))))
 	require.ErrorIs(t, err, context.DeadlineExceeded)
-	require.Eventually(t, func() bool { return len(sizes.slots[SizeLarge]) == 0 }, 5*time.Second, time.Millisecond)
+	// Taking every place waits for the abandoned flight to end, which also reads the
+	// budget that the cleanup puts back.
+	for range makersPerSize {
+		sizes.slots[SizeLarge] <- struct{}{}
+	}
 	assert.NoDirExists(t, filepath.Join(dir, string(SizeLarge)))
 }
 
