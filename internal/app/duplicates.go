@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"cullsnap/internal/dedupe"
+	"cullsnap/internal/filemove"
+	"cullsnap/internal/jobs"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/storage"
@@ -79,12 +81,12 @@ type duplicateJournal struct {
 	dir     string
 }
 
-// RecordMove implements dedupe.MoveJournal.
+// RecordMove implements filemove.Journal.
 func (j *duplicateJournal) RecordMove(originalPath, movedPath string, size int64) (int64, error) {
 	return j.store.RecordDuplicateMove(j.batchID, j.dir, originalPath, movedPath, size)
 }
 
-// ForgetMove implements dedupe.MoveJournal.
+// ForgetMove implements filemove.Journal.
 func (j *duplicateJournal) ForgetMove(id int64) error {
 	return j.store.DeleteDuplicateMove(id)
 }
@@ -117,6 +119,18 @@ func (a *App) emitDedupeProgress(current, total int, message string) {
 	})
 }
 
+// startDedupeJob lists a scan, move or undo as a job. Stopping the job cancels the
+// returned context, and progress reports to the job as well as to the window. The
+// context lives until the run ends, which cancels its parent.
+func (a *App) startDedupeJob(parent context.Context, kind, dir string) (context.Context, func(current, total int, message string), *jobs.Handle) {
+	ctx, cancel := context.WithCancel(parent)
+	job := a.jobs.Start(kind, filepath.Clean(dir), unitPhotos, cancel)
+	return ctx, func(current, total int, message string) {
+		job.Progress(int64(current), int64(total), message)
+		a.emitDedupeProgress(current, total, message)
+	}, job
+}
+
 func (a *App) setDuplicatePlan(plan duplicatePlan) {
 	a.dedupeMutex.Lock()
 	defer a.dedupeMutex.Unlock()
@@ -136,7 +150,13 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesR
 		return nil, err
 	}
 	defer finish()
-	return a.moveDuplicates(ctx, dirPath, paths, a.emitDedupeProgress)
+	ctx, progress, job := a.startDedupeJob(ctx, jobDuplicateMove, dirPath)
+	defer job.Finish(ctx, &err)
+	res, err := a.moveDuplicates(ctx, dirPath, paths, progress)
+	if res != nil && len(res.Errors) > 0 {
+		reportFailures(ctx, job, len(res.Moved), "Some photos could not be moved. Details are in the log.")
+	}
+	return res, err
 }
 
 func (a *App) moveDuplicates(ctx context.Context, dirPath string, paths []string, progress func(current, total int, message string)) (*MoveDuplicatesResult, error) {
@@ -158,7 +178,9 @@ func (a *App) moveDuplicates(ctx context.Context, dirPath string, paths []string
 	logger.Log.Info("dedup: moving confirmed duplicates", "path", dir, "photos", len(shots), "files", len(paths))
 	sweepTemporaryCopies(paths)
 	journal := &duplicateJournal{store: a.store, batchID: time.Now().UnixNano(), dir: dir}
-	moves, errs := dedupe.MoveDuplicates(ctx, shots, journal, progress)
+	moves, errs := filemove.All(ctx, shots, dedupe.DuplicatesDirName, journal, func(current, total int) {
+		progress(current, total, "Moving duplicate files...")
+	})
 
 	res := &MoveDuplicatesResult{Moved: make([]MovedDuplicate, 0, len(moves)), Errors: []string{}}
 	for _, m := range moves {
@@ -188,7 +210,13 @@ func (a *App) UndoDuplicateMove(dirPath string) (_ *UndoDuplicatesResult, err er
 		return nil, err
 	}
 	defer finish()
-	return a.undoDuplicateMove(ctx, dirPath, a.emitDedupeProgress)
+	ctx, progress, job := a.startDedupeJob(ctx, jobDuplicateUndo, dirPath)
+	defer job.Finish(ctx, &err)
+	res, err := a.undoDuplicateMove(ctx, dirPath, progress)
+	if res != nil && len(res.Errors) > 0 {
+		reportFailures(ctx, job, res.Restored, "Some photos could not be restored. Details are in the log.")
+	}
+	return res, err
 }
 
 func (a *App) undoDuplicateMove(ctx context.Context, dirPath string, progress func(current, total int, message string)) (*UndoDuplicatesResult, error) {
@@ -262,7 +290,7 @@ func (a *App) undoShot(shot []storage.DuplicateMove, res *UndoDuplicatesResult) 
 	for _, m := range files {
 		resume = resume && m.RestorePath != ""
 	}
-	requests := make([]dedupe.Move, 0, len(files))
+	requests := make([]filemove.Move, 0, len(files))
 	wanted := make(map[string]string, len(files)) // by moved path
 	journal := &restoreJournal{store: a.store, ids: make(map[string]int64, len(files))}
 	for _, m := range files {
@@ -270,16 +298,16 @@ func (a *App) undoShot(shot []storage.DuplicateMove, res *UndoDuplicatesResult) 
 		if resume {
 			target = m.RestorePath
 		} else if m.RestorePath != "" {
-			if _, err := dedupe.DiscardUnfinished(m.RestorePath, m.MovedPath); err != nil {
+			if _, err := filemove.DiscardUnfinished(m.RestorePath, m.MovedPath, dedupe.DuplicatesDirName); err != nil {
 				return err
 			}
 		}
-		requests = append(requests, dedupe.Move{OriginalPath: target, MovedPath: m.MovedPath})
+		requests = append(requests, filemove.Move{OriginalPath: target, MovedPath: m.MovedPath})
 		wanted[m.MovedPath] = m.OriginalPath
 		journal.ids[m.MovedPath] = m.ID
 	}
 	logger.Log.Debug("dedup: restoring photo", "path", files[0].MovedPath, "files", len(files), "resume", resume)
-	restored, err := dedupe.RestoreDuplicate(requests, journal)
+	restored, err := filemove.Restore(requests, dedupe.DuplicatesDirName, journal)
 	if err != nil {
 		err = fmt.Errorf("failed to restore %s: %w", files[0].OriginalPath, err)
 	}
@@ -305,7 +333,7 @@ func (a *App) checkRestorable(m storage.DuplicateMove, res *UndoDuplicatesResult
 	if m.RestorePath != "" {
 		// The crash may have come while a restored file was moved back again because
 		// another file of the photo failed. Its place then only holds the name.
-		if _, err := dedupe.DiscardUnfinished(m.MovedPath, m.RestorePath); err != nil {
+		if _, err := filemove.DiscardUnfinished(m.MovedPath, m.RestorePath, dedupe.DuplicatesDirName); err != nil {
 			return false, err
 		}
 	}
@@ -332,7 +360,7 @@ func (a *App) checkRestorable(m storage.DuplicateMove, res *UndoDuplicatesResult
 
 	// The app can crash after recording a move but before finishing it. The
 	// original is then still in place, and the other file only holds the name.
-	unfinished, err := dedupe.DiscardUnfinished(m.MovedPath, m.OriginalPath)
+	unfinished, err := filemove.DiscardUnfinished(m.MovedPath, m.OriginalPath, dedupe.DuplicatesDirName)
 	if err != nil {
 		return false, err
 	}
@@ -353,7 +381,7 @@ func wasRestored(m storage.DuplicateMove) bool {
 		return false
 	}
 	info, err := os.Lstat(m.RestorePath)
-	return err == nil && info.Size() == m.Size && !dedupe.IsReservation(m.RestorePath, m.MovedPath)
+	return err == nil && info.Size() == m.Size && !filemove.IsReservation(m.RestorePath, m.MovedPath)
 }
 
 // restoreJournal stores where an undo puts each file, before it moves.
@@ -362,7 +390,7 @@ type restoreJournal struct {
 	ids   map[string]int64 // record IDs by the path in the duplicates folder
 }
 
-// RecordMove implements dedupe.MoveJournal.
+// RecordMove implements filemove.Journal.
 func (j *restoreJournal) RecordMove(originalPath, movedPath string, _ int64) (int64, error) {
 	id, ok := j.ids[originalPath]
 	if !ok {
@@ -371,7 +399,7 @@ func (j *restoreJournal) RecordMove(originalPath, movedPath string, _ int64) (in
 	return id, j.store.SetDuplicateRestorePath(id, movedPath)
 }
 
-// ForgetMove implements dedupe.MoveJournal. The record itself stays, because the
+// ForgetMove implements filemove.Journal. The record itself stays, because the
 // photo is still in the duplicates folder.
 func (j *restoreJournal) ForgetMove(id int64) error {
 	return j.store.SetDuplicateRestorePath(id, "")
@@ -388,7 +416,7 @@ func sweepTemporaryCopies(paths []string) {
 				continue
 			}
 			swept[dir] = true
-			if err := dedupe.SweepTemporaryCopies(dir); err != nil {
+			if err := filemove.SweepTemporaryCopies(dir); err != nil {
 				logger.Log.Debug("dedup: temporary copies not swept", "dir", dir, "error", err)
 			}
 		}

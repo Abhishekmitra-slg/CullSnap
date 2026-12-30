@@ -8,12 +8,14 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"cullsnap/internal/heic"
+	"cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/safely"
 	"cullsnap/internal/scanner"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -43,6 +45,7 @@ type Server struct {
 	allowedDirs   []string           // directories the user has explicitly opened
 	heicGroup     singleflight.Group // dedup concurrent HEIC conversions
 	rawGroup      singleflight.Group // dedup concurrent RAW extractions, which are read-only once shared
+	sizes         *image.Sizes       // prepared copies of photos, smaller than the original
 	useNativeSips bool               // controls sips vs FFmpeg for HEIC conversion
 
 	// Replaced in tests.
@@ -59,6 +62,7 @@ func NewServer(ctx context.Context, cacheDir string, maxConnections int, useNati
 		ctx:           ctx,
 		cacheDir:      cacheDir,
 		useNativeSips: useNativeSips,
+		sizes:         image.NewSizes(ctx, cacheDir),
 
 		extractPreview: raw.ExtractFullPreview,
 		convertHEIC:    heic.ConvertToJPEG,
@@ -230,39 +234,148 @@ func (h *Server) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	// Acquire semaphore slot — blocks if maxConnections are already active.
-	// The web view abandons requests when the user scrolls on, and those must neither
-	// keep waiting nor do the work. Waiting also ends when the app shuts down.
-	select {
-	case h.sem <- struct{}{}:
-		defer func() { <-h.sem }()
-	case <-h.ctx.Done():
-		http.Error(res, "server shutting down", http.StatusServiceUnavailable)
-		return
-	case <-req.Context().Done():
-		abandoned(res, query.Get("path"))
-		return
-	}
-	// A free slot and a cancelled request can be ready at once, and select picks either.
-	if req.Context().Err() != nil {
-		abandoned(res, query.Get("path"))
+	if query.Has("size") {
+		h.serveSized(res, req, query.Get("path"), query.Get("size"))
 		return
 	}
 
-	filePath := query.Get("path")
-	if filePath == "" {
-		http.Error(res, "Missing path parameter", http.StatusBadRequest)
+	release, ok := h.acquire(res, req, query.Get("path"))
+	if !ok {
 		return
 	}
+	defer release()
+	if filePath, ok := h.allowedPath(res, query.Get("path")); ok {
+		h.serveFile(res, req, filePath)
+	}
+}
+
+// acquire takes one of the connections that may serve files at the same time. It blocks
+// while all are taken. The web view abandons requests when the user scrolls on, and
+// those must neither keep waiting nor do the work. Waiting also ends when the app shuts
+// down.
+func (h *Server) acquire(res http.ResponseWriter, req *http.Request, filePath string) (release func(), ok bool) {
+	select {
+	case h.sem <- struct{}{}:
+		release = func() { <-h.sem }
+	case <-h.ctx.Done():
+		http.Error(res, "server shutting down", http.StatusServiceUnavailable)
+		return nil, false
+	case <-req.Context().Done():
+		abandoned(res, filePath)
+		return nil, false
+	}
+	// A free slot and a cancelled request can be ready at once, and select picks either.
+	if req.Context().Err() != nil {
+		release()
+		abandoned(res, filePath)
+		return nil, false
+	}
+	return release, true
+}
+
+// allowedPath returns the file that the "path" parameter names, if it may be served, and
+// answers the request otherwise.
+func (h *Server) allowedPath(res http.ResponseWriter, param string) (string, bool) {
+	if param == "" {
+		http.Error(res, "Missing path parameter", http.StatusBadRequest)
+		return "", false
+	}
 	// The system goes back from the target of a link at "..", but the check below by name.
-	filePath = filepath.Clean(filePath)
+	filePath := filepath.Clean(param)
 	if !h.isPathAllowed(filePath) {
 		logger.Log.Warn("media: blocked request for path outside allowed directories", "path", filePath)
 		http.Error(res, "Forbidden", http.StatusForbidden)
+		return "", false
+	}
+	return filePath, true
+}
+
+// serveSized serves the copy of a photo in one of the prepared sizes, and the original
+// if there is none. Making a copy takes no connection, so that it cannot keep videos and
+// thumbnails waiting.
+func (h *Server) serveSized(res http.ResponseWriter, req *http.Request, param, sizeName string) {
+	filePath, ok := h.allowedPath(res, param)
+	if !ok {
 		return
+	}
+	size, ok := image.ParseSize(sizeName)
+	if !ok {
+		http.Error(res, "Unknown size", http.StatusBadRequest)
+		return
+	}
+
+	etag := fileETag(filePath)
+	var copyPath string
+	if open := h.copySource(filePath, etag); open != nil && etag != "" {
+		var err error
+		copyPath, err = h.sizes.Get(req.Context(), size, strings.Join([]string{string(size), filePath, etag, raw.PreviewVersion}, "\x00"), open)
+		switch {
+		case errors.Is(err, context.Canceled):
+			abandoned(res, filePath)
+			return
+		case errors.Is(err, image.ErrUseOriginal):
+		case err != nil:
+			logger.Log.Warn("media: serving the original, because no copy could be made", "path", filePath, "size", size, "error", err)
+		}
+	}
+
+	release, ok := h.acquire(res, req, filePath)
+	if !ok {
+		return
+	}
+	defer release()
+	if copyPath != "" {
+		// The limit on disk space can have removed it meanwhile.
+		f, err := os.Open(copyPath) //nolint:gosec // the name is a hash
+		if err == nil {
+			defer func() { _ = f.Close() }() // read-only
+			// The address names the original, which another program can replace.
+			res.Header().Set("Cache-Control", "private, no-cache")
+			res.Header().Set("ETag", fmt.Sprintf(`"%s-%s"`, strings.Trim(etag, `"`), size))
+			res.Header().Set("Content-Type", "image/jpeg")
+			http.ServeContent(res, req, "", time.Time{}, f)
+			return
+		}
+		logger.Log.Debug("media: picture copy is gone", "path", filePath, "error", err)
 	}
 	h.serveFile(res, req, filePath)
 }
+
+// copySource returns what opens the JPEG that the viewer shows for a file, or nil for a
+// file that is only served as it is.
+func (h *Server) copySource(filePath, etag string) func() (io.ReadSeekCloser, error) {
+	ext := strings.ToLower(filepath.Ext(filePath))
+	switch {
+	case raw.IsRAWExt(ext):
+		return func() (io.ReadSeekCloser, error) {
+			preview, err := raw.GetCachedPreview(filePath)
+			if err != nil {
+				if preview, err = h.rawPreview(filePath, etag); err != nil {
+					return nil, err
+				}
+			}
+			return readerNopCloser{bytes.NewReader(preview)}, nil
+		}
+	case raw.IsHEICExt(ext):
+		return func() (io.ReadSeekCloser, error) {
+			converted, err := h.heicJPEG(filePath, etag)
+			if err != nil {
+				return nil, err
+			}
+			return os.Open(converted) //nolint:gosec // the name is a hash
+		}
+	case ext == ".jpg" || ext == ".jpeg":
+		return func() (io.ReadSeekCloser, error) {
+			return os.Open(filePath) //nolint:gosec // checked by isPathAllowed
+		}
+	}
+	return nil
+}
+
+// readerNopCloser lets bytes in memory stand in for a file.
+type readerNopCloser struct{ *bytes.Reader }
+
+func (readerNopCloser) Close() error { return nil }
 
 // abandoned answers a request that nobody waits for anymore.
 func abandoned(res http.ResponseWriter, filePath string) {
@@ -340,40 +453,45 @@ func (h *Server) serveFile(res http.ResponseWriter, req *http.Request, filePath 
 
 	// HEIC/HEIF: convert to JPEG, cache, and serve
 	if raw.IsHEICExt(ext) {
-		heicCacheDir := filepath.Join(h.cacheDir, "heic")
-		os.MkdirAll(heicCacheDir, 0o700) //nolint:errcheck,gosec // best-effort cache dir creation
-		cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(filePath+etag)))
-		cachedPath := filepath.Join(heicCacheDir, cacheKey+".jpg")
-
-		// Check cache first
-		if _, err := os.Stat(cachedPath); err == nil { //nolint:gosec // the name is a hash
-			logger.Log.Debug("media: serving cached HEIC conversion", "path", filePath)
-			res.Header().Set("Content-Type", "image/jpeg")
-			http.ServeFile(res, req, cachedPath) //nolint:gosec // the name is a hash
-			return
-		}
-
-		// Convert with singleflight to dedup concurrent requests for same file
-		logger.Log.Debug("media: converting HEIC to JPEG", "path", filePath, "useSips", h.useNativeSips)
-		_, err, _ := h.heicGroup.Do(cacheKey, func() (interface{}, error) {
-			// singleflight hands a panic on to every waiting caller, so it becomes an error.
-			return nil, safely.Do("HEIC conversion", func() error {
-				return h.convertHEIC(filePath, cachedPath, h.useNativeSips)
-			})
-		})
+		cachedPath, err := h.heicJPEG(filePath, etag)
 		if err != nil {
 			logger.Log.Error("HEIC conversion failed", "path", filePath, "error", err)
 			http.Error(res, "HEIC conversion failed", http.StatusInternalServerError)
 			return
 		}
-
-		logger.Log.Debug("media: HEIC conversion complete", "path", filePath, "cached", cachedPath)
 		res.Header().Set("Content-Type", "image/jpeg")
 		http.ServeFile(res, req, cachedPath) //nolint:gosec // the name is a hash
 		return
 	}
 
 	http.ServeFile(res, req, filePath) //nolint:gosec // checked by isPathAllowed
+}
+
+// heicJPEG returns the converted copy of a HEIC photo, and converts it first if there is
+// none. Concurrent requests for the same content share one conversion.
+func (h *Server) heicJPEG(filePath, etag string) (string, error) {
+	heicCacheDir := filepath.Join(h.cacheDir, "heic")
+	os.MkdirAll(heicCacheDir, 0o700) //nolint:errcheck,gosec // best-effort cache dir creation
+	cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(filePath+etag)))
+	cachedPath := filepath.Join(heicCacheDir, cacheKey+".jpg")
+
+	if _, err := os.Stat(cachedPath); err == nil { //nolint:gosec // the name is a hash
+		logger.Log.Debug("media: cached HEIC conversion", "path", filePath)
+		return cachedPath, nil
+	}
+
+	logger.Log.Debug("media: converting HEIC to JPEG", "path", filePath, "useSips", h.useNativeSips)
+	_, err, _ := h.heicGroup.Do(cacheKey, func() (interface{}, error) {
+		// singleflight hands a panic on to every waiting caller, so it becomes an error.
+		return nil, safely.Do("HEIC conversion", func() error {
+			return h.convertHEIC(filePath, cachedPath, h.useNativeSips)
+		})
+	})
+	if err != nil {
+		return "", err
+	}
+	logger.Log.Debug("media: HEIC conversion complete", "path", filePath, "cached", cachedPath)
+	return cachedPath, nil
 }
 
 // fileETag identifies the current content of a file, or is empty if it cannot be
