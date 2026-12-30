@@ -35,7 +35,7 @@ All data stays on your device. The folders are in a different place on each syst
 
 - **Thumbnails:** Cached in the cache folder
 - **Cloud mirrors:** Cached in its `cloud` subfolder
-- **Device imports:** Saved in `CullSnap Imports` in your Pictures folder, or in a folder you choose in Settings. Photos imported with earlier versions are moved there from the `imports` subfolder of the cache folder at the first start. CullSnap asks first if they have to be copied. Until they are moved, deleting the cache folder deletes them, and tools that clean up caches can do so too. If your Pictures folder or the folder you choose is synced, for example by OneDrive or iCloud, that service uploads the imported photos, also the moved ones
+- **Device imports:** Saved in `CullSnap Imports` in your Pictures folder, or in a folder you choose in Settings. Photos imported with earlier versions are moved there from the `imports` subfolder of the cache folder at the first start. CullSnap asks first if they have to be copied or if OneDrive would upload them. Until they are moved, deleting the cache folder deletes them, and tools that clean up caches can do so too. If your Pictures folder or the folder you choose is synced, for example by OneDrive or iCloud, that service uploads the imported photos, also the moved ones
 - **Selections and ratings:** Stored in a local SQLite database in the data folder
 - **OAuth tokens:** Stored in your OS keychain (never in plaintext)
 

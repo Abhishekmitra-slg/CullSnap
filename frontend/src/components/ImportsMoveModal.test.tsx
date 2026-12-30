@@ -63,6 +63,12 @@ describe('ImportsMoveModal', () => {
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
+    it('says before it moves that a sync service will upload the photos', async () => {
+        vi.mocked(GetImportsMove).mockResolvedValue(pending({ syncProvider: 'OneDrive' }));
+        show();
+        expect(await screen.findByText(/syncs to OneDrive, which will upload the photos/)).toBeTruthy();
+    });
+
     it('asks before it moves and can be put off', async () => {
         vi.mocked(GetImportsMove).mockResolvedValue(pending());
         show();

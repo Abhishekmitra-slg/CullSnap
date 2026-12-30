@@ -65,10 +65,8 @@ type Journal interface {
 const (
 	// HiddenPrefix starts the name of a folder that holds an unfinished copy.
 	HiddenPrefix = ".cullsnap-moving-"
-	// gphoto2 downloads waited beside the imports in earlier versions.
-	skippedFolder = "gphoto2 staging"
-	spareBytes    = 500 << 20
-	maxNames      = 1000
+	spareBytes   = 500 << 20
+	maxNames     = 1000
 )
 
 // ErrBusy means that another CullSnap is moving the folders.
@@ -288,7 +286,7 @@ func deviceFolders(root string) ([]string, error) {
 		switch {
 		case !entry.Type().IsDir(): // includes links and Windows junctions
 			logger.Log.Info("imports: not a folder, left where it is", "path", path, "type", entry.Type().String())
-		case entry.Name() == skippedFolder || strings.HasPrefix(entry.Name(), HiddenPrefix):
+		case entry.Name() == earlierStaging || strings.HasPrefix(entry.Name(), HiddenPrefix):
 			logger.Log.Debug("imports: folder left where it is", "path", path)
 		default:
 			folders = append(folders, path)

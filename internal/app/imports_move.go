@@ -45,6 +45,7 @@ type ImportsMoveStatus struct {
 	PendingPhotos int                 `json:"pendingPhotos"`
 	PendingBytes  int64               `json:"pendingBytes"`
 	TargetDir     string              `json:"targetDir"`
+	SyncProvider  string              `json:"syncProvider"` // "" if the target is not synced
 	Problems      []string            `json:"problems"`
 	Running       bool                `json:"running"`
 }
@@ -125,11 +126,9 @@ func (a *App) importsMover() (*imports.Mover, error) {
 	if err != nil {
 		return nil, err
 	}
-	var sources []string
-	for _, dir := range []string{a.config().CacheDir, layout.Thumbs()} {
-		if filepath.IsAbs(dir) && !slices.Contains(sources, filepath.Join(dir, "imports")) {
-			sources = append(sources, filepath.Join(dir, "imports"))
-		}
+	sources, err := a.earlierImportsDirs()
+	if err != nil {
+		return nil, err
 	}
 	return imports.NewMover(noticeJournal{a.store, a}, a.usableImportsDir, sources,
 		filepath.Join(layout.Config, "imports-move.lock"), a.discardDuplicatePlaceholders), nil
@@ -187,12 +186,37 @@ func (a *App) moveImportsAtStartup(ctx context.Context) {
 		}
 		return
 	}
+	if ask, err := a.asksBeforeMove(); ask || err != nil {
+		if err != nil {
+			logger.Log.Error("imports: cannot move earlier imports", "error", err)
+		}
+		return
+	}
 	res, err := mover.MoveByRename(ctx)
 	if err != nil {
 		logger.Log.Error("imports: moving earlier imports failed", "error", err)
 		res.Problems = append(res.Problems, err.Error())
 	}
 	a.setImportsMoveProblems(res.Problems)
+}
+
+// asksBeforeMove reports whether earlier imports must wait for the user because a
+// sync service would upload them. Once a move has begun, the user has agreed.
+func (a *App) asksBeforeMove() (bool, error) {
+	dir, _, err := a.importsDir()
+	if err != nil {
+		return false, err
+	}
+	provider := imports.SyncProvider(dir)
+	if provider == "" {
+		return false, nil
+	}
+	begun, err := a.store.Pending()
+	if err != nil {
+		return false, fmt.Errorf("read the unfinished moves: %w", err)
+	}
+	logger.Log.Info("imports: the imports folder is synced", "provider", provider, "movesBegun", len(begun))
+	return len(begun) == 0, nil
 }
 
 // clearImportSources removes originals that an earlier run copied but did not
@@ -240,6 +264,7 @@ func (a *App) GetImportsMove() (status ImportsMoveStatus, err error) {
 		return status, err
 	}
 	status.TargetDir = dir
+	status.SyncProvider = imports.SyncProvider(dir)
 	status.Running = a.importsMove.copying.Load()
 
 	a.importsMove.mu.Lock()

@@ -408,6 +408,7 @@ export namespace app {
 	    pendingPhotos: number;
 	    pendingBytes: number;
 	    targetDir: string;
+	    syncProvider: string;
 	    problems: string[];
 	    running: boolean;
 	
@@ -421,6 +422,7 @@ export namespace app {
 	        this.pendingPhotos = source["pendingPhotos"];
 	        this.pendingBytes = source["pendingBytes"];
 	        this.targetDir = source["targetDir"];
+	        this.syncProvider = source["syncProvider"];
 	        this.problems = source["problems"];
 	        this.running = source["running"];
 	    }

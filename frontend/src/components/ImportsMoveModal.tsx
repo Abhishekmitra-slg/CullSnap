@@ -104,6 +104,11 @@ export function ImportsMoveModal({ onShowFolder, onMoved }: ImportsMoveModalProp
                             in a cache folder that the system may empty. Move {pending === 1 ? 'it' : 'them'} to {status.targetDir}?
                         </p>
                     )}
+                    {view === 'pending' && status.syncProvider && (
+                        <p style={{ color: '#d4a017' }}>
+                            That folder syncs to {status.syncProvider}, which will upload the photos. You can choose another folder in Settings first.
+                        </p>
+                    )}
                     {view === 'running' && (
                         <>
                             <p>Moving your photos to {status.targetDir}…</p>

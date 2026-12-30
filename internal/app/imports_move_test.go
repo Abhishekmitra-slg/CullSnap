@@ -256,3 +256,22 @@ func TestMoveImportsAcrossDisks(t *testing.T) {
 	assert.Empty(t, status.Problems)
 	assert.False(t, status.Running)
 }
+
+func TestStartupAsksBeforeMovingToSyncedFolder(t *testing.T) {
+	a := newMoveApp(t)
+	source := filepath.Join(a.config().CacheDir, "imports", "phone")
+	writePhoto(t, filepath.Join(source, "a.jpg"), "photo a")
+	t.Setenv("OneDrive", a.Paths.Pictures)
+
+	a.moveImportsAtStartup(t.Context())
+	status, err := a.GetImportsMove()
+	require.NoError(t, err)
+	assert.Equal(t, 1, status.PendingPhotos)
+	assert.Equal(t, "OneDrive", status.SyncProvider)
+	assert.Empty(t, status.Moved)
+	assert.FileExists(t, filepath.Join(source, "a.jpg"))
+
+	require.NoError(t, a.MoveImports())
+	assert.FileExists(t, filepath.Join(a.Paths.DefaultImports(), "phone", "a.jpg"))
+	assert.NoFileExists(t, filepath.Join(source, "a.jpg"))
+}
