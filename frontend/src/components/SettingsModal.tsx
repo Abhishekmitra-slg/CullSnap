@@ -19,7 +19,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
     const [deletingAlbum, setDeletingAlbum] = useState<string | null>(null);
     const [downloadingModels, setDownloadingModels] = useState(false);
     const [downloadResult, setDownloadResult] = useState<string | null>(null);
-    const [weights, setWeights] = useState({ aesthetic: 0.25, sharpness: 0.20, face: 0.20, eyes: 0.10, composition: 0.25 });
+    const [weights, setWeights] = useState({ aesthetic: 0.30, sharpness: 0.20, face: 0.20, composition: 0.30 });
     const [saveError, setSaveError] = useState<string | null>(null);
     const [vlmStatus, setVlmStatus] = useState<any>(null);
     const [vlmError, setVlmError] = useState<string | null>(null);
@@ -50,11 +50,10 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
         GetAIWeights().then(w => {
             if (w) {
                 setWeights({
-                    aesthetic: w.aesthetic ?? 0.25,
+                    aesthetic: w.aesthetic ?? 0.30,
                     sharpness: w.sharpness ?? 0.20,
                     face: w.face ?? 0.20,
-                    eyes: w.eyes ?? 0.10,
-                    composition: (w as any).composition ?? 0.25,
+                    composition: w.composition ?? 0.30,
                 });
             }
         }).catch(e => console.error('[settings] failed to load AI weights:', e));
@@ -180,13 +179,12 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
         try {
             await SaveAppConfig(config);
             // Normalize weights so they sum to 1.0 before saving
-            const total = weights.aesthetic + weights.sharpness + weights.face + weights.eyes + weights.composition;
+            const total = weights.aesthetic + weights.sharpness + weights.face + weights.composition;
             const normalized = total > 0
                 ? {
                     aesthetic: weights.aesthetic / total,
                     sharpness: weights.sharpness / total,
                     face: weights.face / total,
-                    eyes: weights.eyes / total,
                     composition: weights.composition / total,
                 }
                 : weights;
@@ -213,7 +211,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
     if (!config) {
         return (
             <div className="settings-overlay">
-                <div className="settings-modal glass-panel">
+                <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="Settings">
                     <p style={{ color: 'var(--text-secondary)' }}>Loading...</p>
                 </div>
             </div>
@@ -222,7 +220,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
 
     return (
         <div className="settings-overlay" onClick={onClose}>
-            <div className="settings-modal glass-panel" onClick={e => e.stopPropagation()}>
+            <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="Settings" onClick={e => e.stopPropagation()}>
                 <div className="settings-header">
                     <h2>Settings</h2>
                     <button className="btn icon-btn" onClick={onClose}><X size={16} /></button>
@@ -608,20 +606,19 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                                     <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.8rem' }}>Score Weights</span>
                                     <button
-                                        onClick={() => setWeights({ aesthetic: 0.25, sharpness: 0.20, face: 0.20, eyes: 0.10, composition: 0.25 })}
+                                        onClick={() => setWeights({ aesthetic: 0.30, sharpness: 0.20, face: 0.20, composition: 0.30 })}
                                         style={{ background: 'none', border: 'none', color: '#818cf8', fontSize: '0.7rem', cursor: 'pointer' }}
                                     >
                                         Reset to Defaults
                                     </button>
                                 </div>
                                 {(() => {
-                                    const total = weights.aesthetic + weights.sharpness + weights.face + weights.eyes + weights.composition;
+                                    const total = weights.aesthetic + weights.sharpness + weights.face + weights.composition;
                                     const pct = (v: number) => total > 0 ? Math.round(v / total * 100) : 0;
                                     const sliders: { key: keyof typeof weights; label: string; color: string }[] = [
-                                        { key: 'aesthetic', label: 'Aesthetic', color: '#a78bfa' },
+                                        { key: 'aesthetic', label: 'Aesthetic (AI)', color: '#a78bfa' },
                                         { key: 'sharpness', label: 'Sharpness', color: '#4ade80' },
                                         { key: 'face', label: 'Face Quality', color: '#fbbf24' },
-                                        { key: 'eyes', label: 'Eyes Open', color: '#60a5fa' },
                                         { key: 'composition', label: 'Composition (AI)', color: '#f472b6' },
                                     ];
                                     return sliders.map(({ key, label, color }) => (
@@ -640,7 +637,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                     ));
                                 })()}
                                 <div style={{ fontSize: '0.65rem', color: '#555', marginTop: 4 }}>
-                                    Weights are auto-normalized to 100%.
+                                    Weights are auto-normalized to 100%. The score only counts what was measured: faces if there are any, and (AI) parts if the photo was described.
                                 </div>
                             </div>
 

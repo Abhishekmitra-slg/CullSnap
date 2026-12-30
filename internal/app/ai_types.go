@@ -49,7 +49,6 @@ type AIWeightsConfig struct {
 	Aesthetic   float64 `json:"aesthetic"`
 	Sharpness   float64 `json:"sharpness"`
 	Face        float64 `json:"face"`
-	Eyes        float64 `json:"eyes"`
 	Composition float64 `json:"composition"`
 }
 

@@ -307,7 +307,7 @@ export function Sidebar({
             {/* Export Name Dialog */}
             {exportDialog && (
                 <div className="export-name-dialog" onClick={() => setExportDialog(null)}>
-                    <div className="export-name-dialog-box" onClick={e => e.stopPropagation()}>
+                    <div className="export-name-dialog-box" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Name export folder">
                         <h3>Name Export Folder</h3>
                         <input
                             type="text"

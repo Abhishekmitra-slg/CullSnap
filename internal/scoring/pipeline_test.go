@@ -150,7 +150,7 @@ func TestPipeline_Execute_UnavailablePlugin(t *testing.T) {
 func TestPipeline_SetWeights(t *testing.T) {
 	pl := NewPipeline(NewRegistry())
 
-	custom := ScoreWeights{Aesthetic: 0.5, Sharpness: 0.2, Face: 0.2, Eyes: 0.1}
+	custom := ScoreWeights{Aesthetic: 0.5, Sharpness: 0.2, Face: 0.2, Composition: 0.1}
 	pl.SetWeights(custom)
 
 	got := pl.Weights()
@@ -183,19 +183,6 @@ func TestPipeline_Execute_Cancellation(t *testing.T) {
 		// Finished promptly — pass.
 	case <-context.Background().Done():
 		t.Fatal("Execute() blocked indefinitely on cancelled context")
-	}
-}
-
-// TestEstimateEyeOpenness_NoLandmarks verifies that a FaceRegion with all-zero
-// landmarks returns the neutral 0.5 score.
-func TestEstimateEyeOpenness_NoLandmarks(t *testing.T) {
-	face := FaceRegion{
-		BoundingBox: image.Rect(0, 0, 100, 100),
-		// Landmarks all zero — no landmark data.
-	}
-	got := estimateEyeOpenness(face)
-	if got != 0.5 {
-		t.Errorf("estimateEyeOpenness(noLandmarks) = %f, want 0.5", got)
 	}
 }
 

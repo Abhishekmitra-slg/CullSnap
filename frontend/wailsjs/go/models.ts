@@ -94,7 +94,6 @@ export namespace app {
 	    aesthetic: number;
 	    sharpness: number;
 	    face: number;
-	    eyes: number;
 	    composition: number;
 	
 	    static createFrom(source: any = {}) {
@@ -106,7 +105,6 @@ export namespace app {
 	        this.aesthetic = source["aesthetic"];
 	        this.sharpness = source["sharpness"];
 	        this.face = source["face"];
-	        this.eyes = source["eyes"];
 	        this.composition = source["composition"];
 	    }
 	}
@@ -986,7 +984,7 @@ export namespace storage {
 	    aestheticScore: number;
 	    sharpnessScore: number;
 	    bestFaceSharpness: number;
-	    eyeOpenness: number;
+	    compositionScore: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIScore(source);
@@ -1002,7 +1000,7 @@ export namespace storage {
 	        this.aestheticScore = source["aestheticScore"];
 	        this.sharpnessScore = source["sharpnessScore"];
 	        this.bestFaceSharpness = source["bestFaceSharpness"];
-	        this.eyeOpenness = source["eyeOpenness"];
+	        this.compositionScore = source["compositionScore"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1056,7 +1054,6 @@ export namespace storage {
 	    bboxW: number;
 	    bboxH: number;
 	    eyeSharpness: number;
-	    eyesOpen: boolean;
 	    expression: number;
 	    confidence: number;
 	    embedding?: number[];
@@ -1075,7 +1072,6 @@ export namespace storage {
 	        this.bboxW = source["bboxW"];
 	        this.bboxH = source["bboxH"];
 	        this.eyeSharpness = source["eyeSharpness"];
-	        this.eyesOpen = source["eyesOpen"];
 	        this.expression = source["expression"];
 	        this.confidence = source["confidence"];
 	        this.embedding = source["embedding"];
