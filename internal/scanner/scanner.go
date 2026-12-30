@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"context"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/raw"
@@ -46,6 +47,7 @@ type Summary struct {
 
 // walker holds the state of one scan.
 type walker struct {
+	ctx       context.Context
 	root      string
 	batchSize int
 	batchFn   func(batch []model.Photo, done bool)
@@ -64,6 +66,9 @@ func IsHidden(root, path string) bool {
 // visit is the filepath.WalkDirFunc of a scan. Only a root that cannot be read
 // ends the scan: one locked folder must not hide everything next to it.
 func (w *walker) visit(path string, d os.DirEntry, err error) error {
+	if ctxErr := w.ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
 	if err != nil {
 		if path == w.root {
 			return err
@@ -147,17 +152,18 @@ func (w *walker) emit(done bool) {
 // Hidden and unreadable entries below root are skipped; an error means that root
 // itself could not be read.
 func ScanDirectoryStream(root string, batchSize int, batchFn func(batch []model.Photo, done bool)) error {
-	_, err := ScanDirectoryStreamSummary(root, batchSize, batchFn)
+	_, err := ScanDirectoryStreamSummary(context.Background(), root, batchSize, batchFn)
 	return err
 }
 
-// ScanDirectoryStreamSummary is ScanDirectoryStream that also reports what was skipped.
-func ScanDirectoryStreamSummary(root string, batchSize int, batchFn func(batch []model.Photo, done bool)) (Summary, error) {
+// ScanDirectoryStreamSummary is ScanDirectoryStream that also reports what was
+// skipped and stops, with the context's error, once ctx is cancelled.
+func ScanDirectoryStreamSummary(ctx context.Context, root string, batchSize int, batchFn func(batch []model.Photo, done bool)) (Summary, error) {
 	if batchSize <= 0 {
 		batchSize = 50
 	}
 
-	w := &walker{root: root, batchSize: batchSize, batchFn: batchFn}
+	w := &walker{ctx: ctx, root: root, batchSize: batchSize, batchFn: batchFn}
 	err := filepath.WalkDir(root, w.visit)
 
 	// Final batch (may be empty for empty dirs)
