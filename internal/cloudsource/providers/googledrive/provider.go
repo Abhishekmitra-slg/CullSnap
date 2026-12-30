@@ -5,6 +5,7 @@ import (
 	"cullsnap/internal/cloudsource"
 	"cullsnap/internal/logger"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -82,7 +83,10 @@ func (p *Provider) getClient(ctx context.Context) *DriveClient {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.client == nil && p.token != nil {
-		ts := p.oauthConfig.TokenSource(ctx, p.token)
+		// The library renews the token with a request of its own, which ignores the
+		// context and the stall limit of the request that needs it.
+		tokenCtx := context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Timeout: stallTimeout})
+		ts := p.oauthConfig.TokenSource(tokenCtx, p.token)
 		p.client = NewDriveClient(oauth2.NewClient(ctx, ts))
 	}
 	return p.client
@@ -167,16 +171,29 @@ func (p *Provider) Download(ctx context.Context, media cloudsource.RemoteMedia, 
 		return err
 	}
 
-	f, err := os.OpenFile(localPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	// A download that fails halfway must not leave a cut-off photo under the final
+	// name, where the next mirror run would take it for a complete one.
+	f, err := os.CreateTemp(filepath.Dir(localPath), ".drive-*.partial") // readable only by the user
 	if err != nil {
+		return fmt.Errorf("drive: failed to create temporary file: %w", err)
+	}
+	defer func() {
+		// After a successful rename both calls find nothing left to do.
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+	}()
+
+	if err := client.DownloadFile(ctx, media.ID, f, progressFn); err != nil {
 		return err
 	}
-
-	dlErr := client.DownloadFile(ctx, media.ID, f, progressFn)
-	if closeErr := f.Close(); closeErr != nil && dlErr == nil {
-		return fmt.Errorf("drive: close file failed: %w", closeErr)
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("drive: close file failed: %w", err)
 	}
-	return dlErr
+	if err := os.Rename(f.Name(), localPath); err != nil {
+		return fmt.Errorf("drive: failed to store download: %w", err)
+	}
+	logger.Log.Debug("drive: stored download", "file", media.Filename)
+	return nil
 }
 
 func (p *Provider) Disconnect() error {

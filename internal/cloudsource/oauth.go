@@ -15,7 +15,15 @@ import (
 	"golang.org/x/oauth2"
 )
 
-const oauthTimeout = 5 * time.Minute
+const (
+	oauthTimeout = 5 * time.Minute
+
+	// shutdownTimeout is how long the callback server may take to finish.
+	shutdownTimeout = 2 * time.Second
+)
+
+// exchangeTimeout bounds the request that trades the code for the tokens.
+var exchangeTimeout = time.Minute
 
 // generateCodeVerifier creates a PKCE code_verifier (43-128 random chars).
 func generateCodeVerifier() (string, error) {
@@ -46,6 +54,17 @@ type OAuthResult struct {
 	Code  string
 	State string
 	Error string
+}
+
+// stopCallbackServer lets the answer to the browser go out, but does not wait long:
+// a browser can hold on to a connection that it never uses.
+func stopCallbackServer(server *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := server.Shutdown(ctx); err != nil {
+		logger.Log.Debug("oauth: closing the callback server", "error", err)
+		_ = server.Close() // best effort
+	}
 }
 
 // StartOAuthFlow performs the OAuth2 authorization code flow with PKCE.
@@ -101,11 +120,18 @@ func StartOAuthFlow(ctx context.Context, config *oauth2.Config, openBrowser func
 			w.Write([]byte("<html><body><h2>Authorization Successful</h2><p>You can close this tab and return to CullSnap.</p></body></html>")) //nolint:errcheck,gosec // best-effort response to browser
 		}
 
-		resultCh <- result
+		// The first answer wins. A reload of the page must not block its handler, which
+		// would also keep the server from shutting down.
+		select {
+		case resultCh <- result:
+		default:
+			logger.Log.Debug("oauth: ignoring a repeated callback")
+		}
 	})
 
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second} //nolint:gosec // loopback-only, short-lived
 	go server.Serve(listener)                                                 //nolint:errcheck // shutdown handled below
+	defer stopCallbackServer(server)                                          // on every way out
 
 	// Open browser
 	logger.Log.Debug("oauth: opening browser for authorization", "url", authURL)
@@ -122,12 +148,11 @@ func StartOAuthFlow(ctx context.Context, config *oauth2.Config, openBrowser func
 	case result = <-resultCh:
 		// Got callback
 	case <-timeoutCtx.Done():
-		server.Shutdown(context.Background()) //nolint:errcheck,gosec // best-effort shutdown
 		return nil, fmt.Errorf("oauth: timed out waiting for authorization")
 	}
 
 	// Shutdown listener immediately (single-use)
-	server.Shutdown(context.Background()) //nolint:errcheck,gosec // best-effort shutdown
+	stopCallbackServer(server)
 
 	if result.Error != "" {
 		return nil, fmt.Errorf("oauth: authorization denied: %s", result.Error)
@@ -138,8 +163,11 @@ func StartOAuthFlow(ctx context.Context, config *oauth2.Config, openBrowser func
 		return nil, fmt.Errorf("oauth: state mismatch (possible CSRF)")
 	}
 
-	// Exchange code for token with PKCE verifier
-	token, err := config.Exchange(ctx, result.Code,
+	// Exchange code for token with PKCE verifier. Bounded, because a token endpoint
+	// that never answers would otherwise leave the sign-in waiting forever.
+	exchangeCtx, cancelExchange := context.WithTimeout(ctx, exchangeTimeout)
+	defer cancelExchange()
+	token, err := config.Exchange(exchangeCtx, result.Code,
 		oauth2.SetAuthURLParam("code_verifier", verifier),
 	)
 	if err != nil {

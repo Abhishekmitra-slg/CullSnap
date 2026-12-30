@@ -50,6 +50,8 @@ internal/
   video/             — FFmpeg provisioning, trim, thumbnails
   provision/         — Downloads and verifies runtime binaries (FFmpeg, ONNX Runtime) against pinned SHA-256 hashes
   hiddenexec/        — Starts console helpers without a visible window on Windows
+  netguard/          — Runs web requests that may take any time but must not stall
+  safely/            — Turns a panic in background work into an error, so that it can't end the app
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
   model/             — Shared types
