@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/provision"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -23,11 +24,28 @@ const (
 	versionTimeout   = 10 * time.Second
 )
 
-// Paths of the verified tools; empty while a tool is unavailable.
+// Paths of the verified tools; empty while a tool is unavailable. They change while the
+// app runs, because the first download goes on behind the open window.
 var (
+	toolsMu     sync.RWMutex
 	ffmpegPath  string
 	ffprobePath string
+	installing  bool
 )
+
+// tool returns the path of a verified tool, or an error for the user.
+func tool(name string, path *string) (string, error) {
+	toolsMu.RLock()
+	defer toolsMu.RUnlock()
+	switch {
+	case *path != "":
+		return *path, nil
+	case installing:
+		return "", fmt.Errorf("%s is still being downloaded, try again in a few minutes", name)
+	default:
+		return "", fmt.Errorf("%s is not available", name)
+	}
+}
 
 const ffmpegStaticBase = "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/"
 
@@ -69,67 +87,91 @@ func gzTool(asset, sha256 string) provision.Binary {
 	}
 }
 
-// Init makes FFmpeg available, downloading it if needed. Until it succeeds the
-// package has no binary to run, so a file that fails verification is never used.
-// The tools are kept in the bin folder of cullsnapDir.
+// Init enables the tools that an earlier Install left in cullsnapDir. It never uses the
+// network, so it can run before the window opens. The error says what is missing.
 func Init(cullsnapDir string) error {
+	return initTools(context.Background(), cullsnapDir, func(_ context.Context, path string, b provision.Binary) error {
+		return provision.Verify(path, b.SHA256)
+	})
+}
+
+// Install makes FFmpeg available, downloading about 160 MB if needed. Until a tool
+// passes verification the package has no path for it, so a bad file is never used.
+func Install(ctx context.Context, cullsnapDir string) error {
+	setInstalling(true)
+	defer setInstalling(false)
+	return initTools(ctx, cullsnapDir, provision.Ensure)
+}
+
+func setInstalling(now bool) {
+	toolsMu.Lock()
+	defer toolsMu.Unlock()
+	installing = now
+}
+
+// Ready reports whether both tools are available.
+func Ready() bool {
+	toolsMu.RLock()
+	defer toolsMu.RUnlock()
+	return ffmpegPath != "" && ffprobePath != ""
+}
+
+func initTools(ctx context.Context, cullsnapDir string, ensure func(ctx context.Context, path string, b provision.Binary) error) error {
 	platform := runtime.GOOS + "/" + runtime.GOARCH
 	tools, ok := ffmpegPlatforms[platform]
 	if !ok {
 		return fmt.Errorf("cannot provision FFmpeg: unsupported platform %s", platform)
 	}
-	return initTools(filepath.Join(cullsnapDir, "bin"), tools)
+	return enableTools(ctx, filepath.Join(cullsnapDir, "bin"), tools, ensure)
 }
 
-// initTools installs or verifies both tools in binDir and enables those that pass.
-func initTools(binDir string, tools ffmpegTools) error {
-	ffmpegPath, ffprobePath = "", ""
-
+// enableTools enables each tool in binDir for which ensure succeeds.
+func enableTools(ctx context.Context, binDir string, tools ffmpegTools, ensure func(ctx context.Context, path string, b provision.Binary) error) error {
 	ext := ""
 	if runtime.GOOS == "windows" {
 		ext = ".exe"
 	}
-	ffmpegDest := filepath.Join(binDir, "ffmpeg"+ext)
-	ffprobeDest := filepath.Join(binDir, "ffprobe"+ext)
+	enable := func(name string, b provision.Binary, path *string) error {
+		dest := filepath.Join(binDir, name+ext)
+		err := ensure(ctx, dest, b)
+		toolsMu.Lock()
+		defer toolsMu.Unlock()
+		if err != nil {
+			*path = ""
+			return fmt.Errorf("%s unavailable: %w", name, err)
+		}
+		*path = dest
+		logger.Log.Debug("video: tool ready", "path", dest)
+		return nil
+	}
 
-	// Init runs before the window opens and each tool is about 80 MB, so both are
-	// handled at the same time.
-	ctx := context.Background()
+	// Each tool is about 80 MB, so both are handled at the same time.
 	var ffmpegErr, ffprobeErr error
 	var wg sync.WaitGroup
-	wg.Go(func() { ffmpegErr = provision.Ensure(ctx, ffmpegDest, tools.ffmpeg) })
-	wg.Go(func() { ffprobeErr = provision.Ensure(ctx, ffprobeDest, tools.ffprobe) })
+	wg.Go(func() { ffmpegErr = enable("ffmpeg", tools.ffmpeg, &ffmpegPath) })
+	wg.Go(func() { ffprobeErr = enable("ffprobe", tools.ffprobe, &ffprobePath) })
 	wg.Wait()
-
-	if ffprobeErr != nil {
-		// ffprobe is non-fatal: ffmpeg alone covers most functionality.
-		logger.Log.Warn("video: ffprobe unavailable, continuing without it", "error", ffprobeErr)
-	} else {
-		ffprobePath = ffprobeDest
-	}
-	if ffmpegErr != nil {
-		return fmt.Errorf("ffmpeg unavailable: %w", ffmpegErr)
-	}
-	ffmpegPath = ffmpegDest
-	logger.Log.Debug("video: FFmpeg ready", "ffmpeg", ffmpegPath, "ffprobe", ffprobePath)
-	return nil
+	return errors.Join(ffmpegErr, ffprobeErr)
 }
 
 // FFmpegPath returns the resolved path to the ffmpeg binary, or "" if not available.
 func FFmpegPath() string {
+	toolsMu.RLock()
+	defer toolsMu.RUnlock()
 	return ffmpegPath
 }
 
 // GetDuration returns the duration of a video in seconds.
 func GetDuration(path string) (float64, error) {
-	if ffprobePath == "" {
-		return 0, fmt.Errorf("ffprobe not available — cannot get video duration")
+	ffprobe, err := tool("ffprobe", &ffprobePath)
+	if err != nil {
+		return 0, fmt.Errorf("cannot get video duration: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), durationTimeout)
 	defer cancel()
 
-	// ffprobePath is set to a fixed path under ~/.cullsnap/bin/ during Init, once verified; not user input. #nosec G204
-	cmd := hiddenexec.CommandContext(ctx, ffprobePath, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	// ffprobe is a fixed path under ~/.cullsnap/bin/, set once verified; not user input. #nosec G204
+	cmd := hiddenexec.CommandContext(ctx, ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, fmt.Errorf("ffprobe failed: %w", err)
@@ -145,21 +187,22 @@ func GetDuration(path string) (float64, error) {
 
 // ExtractThumbnail extracts the first frame of a video to a standard JPEG file.
 func ExtractThumbnail(videoPath, outPath string) error {
-	if ffmpegPath == "" {
-		return fmt.Errorf("ffmpeg not available — cannot extract thumbnail")
+	ffmpeg, err := tool("FFmpeg", &ffmpegPath)
+	if err != nil {
+		return fmt.Errorf("cannot extract thumbnail: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), thumbnailTimeout)
 	defer cancel()
 
 	// Move -ss before -i for fast seeking. Use -update 1 to treat output as a single image.
 	// Explicitly set -f mjpeg because output path ends in .tmp
-	// ffmpegPath is set to a fixed path under ~/.cullsnap/bin/ during Init, once verified; not user input. #nosec G204
-	cmd := hiddenexec.CommandContext(ctx, ffmpegPath, "-y", "-ss", "0.5", "-i", videoPath, "-vframes", "1", "-update", "1", "-q:v", "2", "-f", "mjpeg", outPath) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	// ffmpeg is a fixed path under ~/.cullsnap/bin/, set once verified; not user input. #nosec G204
+	cmd := hiddenexec.CommandContext(ctx, ffmpeg, "-y", "-ss", "0.5", "-i", videoPath, "-vframes", "1", "-update", "1", "-q:v", "2", "-f", "mjpeg", outPath) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	if out, err := cmd.CombinedOutput(); err != nil {
 		logger.Log.Warn("ffmpeg thumbnail first attempt failed, trying fallback", "error", err, "output", string(out))
 		// Fallback to start of file — reuse same timeout context.
-		// ffmpegPath is set to a fixed path under ~/.cullsnap/bin/ during Init, once verified; not user input. #nosec G204
-		cmdFallback := hiddenexec.CommandContext(ctx, ffmpegPath, "-y", "-i", videoPath, "-vframes", "1", "-update", "1", "-q:v", "2", "-f", "mjpeg", outPath) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+		// ffmpeg is a fixed path under ~/.cullsnap/bin/, set once verified; not user input. #nosec G204
+		cmdFallback := hiddenexec.CommandContext(ctx, ffmpeg, "-y", "-i", videoPath, "-vframes", "1", "-update", "1", "-q:v", "2", "-f", "mjpeg", outPath) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 		if outF, errF := cmdFallback.CombinedOutput(); errF != nil {
 			logger.Log.Warn("ffmpeg thumbnail fallback also failed", "error", errF, "output", string(outF))
 			return fmt.Errorf("ffmpeg thumbnail extraction failed for %s: %w", videoPath, errF)
@@ -171,8 +214,9 @@ func ExtractThumbnail(videoPath, outPath string) error {
 // TrimVideo losslessly copies the [start, end) range of src, in seconds from the
 // beginning of the file, into dest.
 func TrimVideo(src, dest string, start, end float64) error {
-	if ffmpegPath == "" {
-		return fmt.Errorf("ffmpeg not available — cannot trim video")
+	ffmpeg, err := tool("FFmpeg", &ffmpegPath)
+	if err != nil {
+		return fmt.Errorf("cannot trim video: %w", err)
 	}
 	if end <= start {
 		return fmt.Errorf("invalid trim range: end %.3fs is not after start %.3fs", end, start)
@@ -189,8 +233,8 @@ func TrimVideo(src, dest string, start, end float64) error {
 	// Input-side seek resets output timestamps to zero, so the range must be given
 	// as a length (-t). An end position (-to) would be measured from the new zero
 	// and produce a clip that is too long by the start offset.
-	// ffmpegPath is set to a fixed path under ~/.cullsnap/bin/ during Init, once verified; not user input. #nosec G204
-	cmd := hiddenexec.CommandContext(ctx, ffmpegPath, "-hide_banner", "-nostdin", "-v", "error", "-y", "-ss", startStr, "-i", src, "-t", lengthStr, "-c", "copy", dest) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	// ffmpeg is a fixed path under ~/.cullsnap/bin/, set once verified; not user input. #nosec G204
+	cmd := hiddenexec.CommandContext(ctx, ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-y", "-ss", startStr, "-i", src, "-t", lengthStr, "-c", "copy", dest) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("ffmpeg trim failed: %w: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -199,14 +243,15 @@ func TrimVideo(src, dest string, start, end float64) error {
 
 // GetFFmpegVersion returns the FFmpeg version string, or "not installed" if unavailable.
 func GetFFmpegVersion() string {
-	if ffmpegPath == "" {
+	ffmpeg := FFmpegPath()
+	if ffmpeg == "" {
 		return "not installed"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), versionTimeout)
 	defer cancel()
 
-	// ffmpegPath is set to a fixed path under ~/.cullsnap/bin/ during Init, once verified; not user input. #nosec G204
-	cmd := hiddenexec.CommandContext(ctx, ffmpegPath, "-version") // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	// ffmpeg is a fixed path under ~/.cullsnap/bin/, set once verified; not user input. #nosec G204
+	cmd := hiddenexec.CommandContext(ctx, ffmpeg, "-version") // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	out, err := cmd.Output()
 	if err != nil {
 		return "not installed"

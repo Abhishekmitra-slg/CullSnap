@@ -143,7 +143,8 @@ func (a *App) runFaceClustering(folderPath string) int {
 	overall := make(map[string]float64, len(scores))
 	previousOf := make(map[int64]int64)
 	var embeddings []scoring.FaceEmbedding
-	for _, score := range scores {
+	for i := range scores {
+		score := &scores[i]
 		overall[score.PhotoPath] = score.OverallScore
 		detections, detErr := a.store.GetFaceDetections(score.PhotoPath)
 		if detErr != nil {
