@@ -17,6 +17,7 @@ import { model as appModel, app as appTypes, storage } from '../wailsjs/go/model
 import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
 import AIPanel from './components/AIPanel';
 import { BottomBar } from './components/BottomBar';
+import { mediaURL } from './mediaURL';
 
 interface SystemMetrics {
     cpu: number;
@@ -927,8 +928,8 @@ function App() {
                     id: c.id,
                     label: c.label,
                     count: c.photoCount,
-                    thumbnail: `http://localhost:34342/wails-media?path=${encodeURIComponent(
-                        photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath)}`,
+                    thumbnail: mediaURL(
+                        photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath),
                 }))}
                 aiScores={aiScores}
                 faceFilter={aiFaceFilter}

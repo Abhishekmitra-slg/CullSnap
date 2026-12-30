@@ -79,6 +79,8 @@ export function GetExportedStatus(arg1:string):Promise<Record<string, boolean>>;
 
 export function GetImportStats():Promise<app.ImportStats>;
 
+export function GetMediaURL():Promise<string>;
+
 export function GetMirrorStats():Promise<app.MirrorStats>;
 
 export function GetPhotoAIScore(arg1:string):Promise<app.PhotoAIScore>;

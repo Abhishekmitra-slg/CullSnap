@@ -1,0 +1,343 @@
+// Package media serves photos and videos to the pages of the app over a local HTTP server.
+package media
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"cullsnap/internal/heic"
+	"cullsnap/internal/logger"
+	"cullsnap/internal/raw"
+	"cullsnap/internal/scanner"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/sync/singleflight"
+)
+
+const (
+	mediaPath     = "/wails-media"
+	preferredPort = 34342
+)
+
+// Server serves the photos and videos in the folders that the user opened, and the
+// cached thumbnails. Any website and program on this computer can reach a local port,
+// so each request needs a secret that only the pages of the app get.
+type Server struct {
+	token         string
+	sem           chan struct{}      // limits concurrent file-serving goroutines
+	ctx           context.Context    // cancelled on app shutdown
+	cacheDir      string             // thumbnails, always allowed
+	allowedMu     sync.RWMutex       // protects allowedDirs
+	allowedDirs   []string           // directories the user has explicitly opened
+	heicGroup     singleflight.Group // dedup concurrent HEIC conversions
+	useNativeSips bool               // controls sips vs FFmpeg for HEIC conversion
+}
+
+// NewServer creates a server that handles up to maxConnections requests at a time until
+// ctx is done.
+func NewServer(ctx context.Context, cacheDir string, maxConnections int, useNativeSips bool) *Server {
+	return &Server{
+		token:         rand.Text(),
+		sem:           make(chan struct{}, maxConnections),
+		ctx:           ctx,
+		cacheDir:      cacheDir,
+		useNativeSips: useNativeSips,
+	}
+}
+
+// Start listens on this computer only and returns the address for the pages of the app,
+// to which they add "&path=" and the file. The address contains the secret, so it must
+// not be logged.
+func (h *Server) Start() (string, error) {
+	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", preferredPort))
+	if err != nil {
+		// Usually a second window of the app, whose server does not know this secret.
+		logger.Log.Warn("media: port is in use, choosing another one", "port", preferredPort, "error", err)
+		if listener, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			return "", fmt.Errorf("failed to start media server: %w", err)
+		}
+	}
+	server := &http.Server{
+		Handler:      panicRecoveryMiddleware(h),
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 0, // MUST be 0 — streaming large video files has no fixed deadline
+		IdleTimeout:  30 * time.Second,
+		BaseContext:  func(_ net.Listener) context.Context { return h.ctx },
+	}
+	go func() {
+		<-h.ctx.Done()
+		server.Close() //nolint:errcheck,gosec // best-effort shutdown
+	}()
+	go func() {
+		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Log.Error("media: server stopped", "error", err)
+		}
+	}()
+	logger.Log.Debug("media: server started", "address", listener.Addr().String())
+	_, port, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		return "", fmt.Errorf("failed to read media server port: %w", err)
+	}
+	return "http://localhost:" + port + mediaPath + "?token=" + h.token, nil
+}
+
+// AllowDirectory adds a directory to the ones that the server may serve files from.
+func (h *Server) AllowDirectory(dir string) {
+	if dir == "" {
+		return
+	}
+	cleaned := filepath.Clean(dir)
+	h.allowedMu.Lock()
+	defer h.allowedMu.Unlock()
+	for _, d := range h.allowedDirs {
+		if d == cleaned {
+			return
+		}
+	}
+	h.allowedDirs = append(h.allowedDirs, cleaned)
+}
+
+// isPathAllowed reports whether filePath is a photo or video in an allowed directory or
+// in the thumbnail cache.
+func (h *Server) isPathAllowed(filePath string) bool {
+	h.allowedMu.RLock()
+	dirs := append([]string{h.cacheDir}, h.allowedDirs...)
+	h.allowedMu.RUnlock()
+	for _, dir := range dirs {
+		if isInside(dir, filePath) && isMediaInside(dir, filePath) {
+			return true
+		}
+	}
+	return false
+}
+
+// isMediaInside reports whether filePath is still a photo or video in dir after all links
+// are followed. The scanner lists a photo that is itself a link, wherever it leads, but
+// it does not enter linked folders.
+func isMediaInside(dir, filePath string) bool {
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		logger.Log.Debug("media: cannot resolve folder", "path", dir, "error", err)
+		return false
+	}
+	realParent, err := filepath.EvalSymlinks(filepath.Dir(filePath))
+	if err != nil {
+		logger.Log.Debug("media: cannot resolve folder of file", "path", filePath, "error", err)
+		return false
+	}
+	realFile, err := filepath.EvalSymlinks(filePath)
+	if err != nil {
+		logger.Log.Debug("media: cannot resolve file", "path", filePath, "error", err)
+		return false
+	}
+	return isInside(realDir, realParent) && scanner.IsSupportedExt(filepath.Ext(filePath)) &&
+		scanner.IsSupportedExt(filepath.Ext(realFile))
+}
+
+// isInside reports whether path is dir or below it, without looking at the disk.
+func isInside(dir, path string) bool {
+	if !filepath.IsAbs(dir) || !filepath.IsAbs(path) {
+		return false
+	}
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+// ServeHTTP serves the file in the "path" parameter. It sends no CORS headers, because
+// the app only shows the files and no page needs to read their content.
+func (h *Server) ServeHTTP(res http.ResponseWriter, req *http.Request) {
+	if req.URL.Path != mediaPath {
+		http.Error(res, "Not found", http.StatusNotFound)
+		return
+	}
+	if req.Method != http.MethodGet && req.Method != http.MethodHead {
+		http.Error(res, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	query := req.URL.Query()
+	// Checked before anything else, so that others cannot use up the connections either.
+	if subtle.ConstantTimeCompare([]byte(query.Get("token")), []byte(h.token)) != 1 {
+		logger.Log.Warn("media: blocked request without the secret of the app", "origin", req.Header.Get("Origin"))
+		http.Error(res, "Forbidden", http.StatusForbidden)
+		return
+	}
+
+	// Acquire semaphore slot — blocks if maxConnections are already active.
+	// context.Done() escape ensures we don't leak goroutines on app shutdown.
+	select {
+	case h.sem <- struct{}{}:
+		defer func() { <-h.sem }()
+	case <-h.ctx.Done():
+		http.Error(res, "server shutting down", http.StatusServiceUnavailable)
+		return
+	}
+
+	filePath := query.Get("path")
+	if filePath == "" {
+		http.Error(res, "Missing path parameter", http.StatusBadRequest)
+		return
+	}
+	if !h.isPathAllowed(filePath) {
+		logger.Log.Warn("media: blocked request for path outside allowed directories", "path", filePath)
+		http.Error(res, "Forbidden", http.StatusForbidden)
+		return
+	}
+	h.serveFile(res, req, filePath)
+}
+
+func (h *Server) serveFile(res http.ResponseWriter, req *http.Request, filePath string) {
+	logger.Log.Debug("MediaServer serving media", "path", filePath)
+
+	etag := fileETag(filePath)
+	setCacheControl(res, filePath, h.cacheDir, etag)
+
+	// RAW files: extract and serve JPEG preview instead of raw binary
+	ext := strings.ToLower(filepath.Ext(filePath))
+	if raw.IsRAWExt(ext) {
+		logger.Log.Debug("media: serving RAW preview", "path", filePath)
+
+		// Try cache first
+		if cached, err := raw.GetCachedPreview(filePath); err == nil {
+			res.Header().Set("Content-Type", "image/jpeg")
+			http.ServeContent(res, req, "", time.Time{}, bytes.NewReader(cached))
+			return
+		}
+
+		// Extract and cache
+		start := time.Now()
+		previewBytes, err := raw.ExtractPreview(filePath)
+		if err != nil {
+			logger.Log.Error("media: RAW preview extraction failed", "path", filePath, "error", err)
+			http.Error(res, "failed to extract RAW preview", http.StatusInternalServerError)
+			return
+		}
+
+		_ = raw.CachePreview(filePath, previewBytes)
+		logger.Log.Debug("media: RAW preview served", "path", filePath, "bytes", len(previewBytes), "duration", time.Since(start))
+
+		res.Header().Set("Content-Type", "image/jpeg")
+		http.ServeContent(res, req, "", time.Time{}, bytes.NewReader(previewBytes))
+		return
+	}
+
+	// HEIC/HEIF: convert to JPEG, cache, and serve
+	if raw.IsHEICExt(ext) {
+		heicCacheDir := filepath.Join(h.cacheDir, "heic")
+		os.MkdirAll(heicCacheDir, 0o700) //nolint:errcheck,gosec // best-effort cache dir creation
+		cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(filePath+etag)))
+		cachedPath := filepath.Join(heicCacheDir, cacheKey+".jpg")
+
+		// Check cache first
+		if _, err := os.Stat(cachedPath); err == nil { //nolint:gosec // the name is a hash
+			logger.Log.Debug("media: serving cached HEIC conversion", "path", filePath)
+			res.Header().Set("Content-Type", "image/jpeg")
+			http.ServeFile(res, req, cachedPath) //nolint:gosec // the name is a hash
+			return
+		}
+
+		// Convert with singleflight to dedup concurrent requests for same file
+		logger.Log.Debug("media: converting HEIC to JPEG", "path", filePath, "useSips", h.useNativeSips)
+		_, err, _ := h.heicGroup.Do(cacheKey, func() (interface{}, error) {
+			return nil, heic.ConvertToJPEG(filePath, cachedPath, h.useNativeSips)
+		})
+		if err != nil {
+			logger.Log.Error("HEIC conversion failed", "path", filePath, "error", err)
+			http.Error(res, "HEIC conversion failed", http.StatusInternalServerError)
+			return
+		}
+
+		logger.Log.Debug("media: HEIC conversion complete", "path", filePath, "cached", cachedPath)
+		res.Header().Set("Content-Type", "image/jpeg")
+		http.ServeFile(res, req, cachedPath) //nolint:gosec // the name is a hash
+		return
+	}
+
+	http.ServeFile(res, req, filePath) //nolint:gosec // checked by isPathAllowed
+}
+
+// fileETag identifies the current content of a file, or is empty if it cannot be
+// read. The size matters too, because a copied file can have an older time.
+func fileETag(filePath string) string {
+	info, err := os.Stat(filePath) //nolint:gosec // checked by isPathAllowed
+	if err != nil {
+		return ""
+	}
+	if raw.IsHEICExt(filepath.Ext(filePath)) {
+		// The served JPEG also depends on how the app converts the photo.
+		return fmt.Sprintf(`"%x-%x-v%d"`, info.ModTime().UnixNano(), info.Size(), heic.ConversionVersion)
+	}
+	return fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size())
+}
+
+// setCacheControl sets the caching headers based on the served file type.
+func setCacheControl(w http.ResponseWriter, filePath, cacheDir, etag string) {
+	ext := strings.ToLower(filepath.Ext(filePath))
+	switch {
+	case isInside(cacheDir, filePath):
+		// Thumbnails: long-lived public cache
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+	case scanner.IsVideoExt(ext):
+		// Videos: never cache — browser cache unsuitable for large range-request files
+		w.Header().Set("Cache-Control", "no-store")
+	default:
+		// Full-res photos: cached, but checked on every use, because another program
+		// can replace the file under the same name.
+		w.Header().Set("Cache-Control", "private, no-cache")
+		if etag != "" {
+			w.Header().Set("ETag", etag)
+		}
+	}
+}
+
+// trackingWriter wraps http.ResponseWriter and records whether WriteHeader has been called.
+// Used by panicRecoveryMiddleware to avoid a "superfluous WriteHeader" warning when
+// http.ServeFile has already started writing before the panic occurred.
+type trackingWriter struct {
+	http.ResponseWriter
+	headerWritten bool
+}
+
+func (tw *trackingWriter) WriteHeader(status int) {
+	tw.headerWritten = true
+	tw.ResponseWriter.WriteHeader(status)
+}
+
+func (tw *trackingWriter) Write(b []byte) (int, error) {
+	tw.headerWritten = true
+	return tw.ResponseWriter.Write(b)
+}
+
+// Unwrap returns the underlying ResponseWriter, enabling http.ResponseController
+// to traverse wrapper chains (e.g. for Flush or SetWriteDeadline).
+func (tw *trackingWriter) Unwrap() http.ResponseWriter {
+	return tw.ResponseWriter
+}
+
+// panicRecoveryMiddleware wraps any HTTP handler with a deferred recover.
+// If the handler panics (e.g. broken pipe when client disconnects mid-stream),
+// the panic is logged and a 500 is returned rather than crashing the process.
+func panicRecoveryMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tw := &trackingWriter{ResponseWriter: w}
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("MediaServer: recovered from panic: %v", rec)
+				if !tw.headerWritten {
+					tw.WriteHeader(http.StatusInternalServerError)
+				}
+			}
+		}()
+		next.ServeHTTP(tw, r)
+	})
+}

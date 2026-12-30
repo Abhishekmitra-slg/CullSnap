@@ -1,4 +1,5 @@
 import { app, model } from '../../wailsjs/go/models';
+import { mediaURL } from '../mediaURL';
 
 interface DuplicateReviewModalProps {
     groups: app.DuplicateGroup[];
@@ -10,7 +11,7 @@ interface DuplicateReviewModalProps {
 }
 
 function ReviewFile({ file, keep, selected, rating }: { file: model.Photo; keep: boolean; selected: boolean; rating: number }) {
-    const src = `http://localhost:34342/wails-media?path=${encodeURIComponent(file.ThumbnailPath || file.Path)}`;
+    const src = mediaURL(file.ThumbnailPath || file.Path);
     const name = file.Path.split(/[\\/]/).pop();
     return (
         <figure className={`duplicate-review-photo ${keep ? 'keep' : ''}`} title={file.Path}>

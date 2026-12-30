@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Check, Eye, EyeOff } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
+import { mediaURL } from '../mediaURL';
 
 interface PhotoEXIF {
     camera: string;
@@ -103,7 +104,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
     // The web view reuses an image it has already shown without asking the server, so
     // the size and time make the URL new when a scan finds a replaced file.
     const mediaUrl = photo && !photo.IsVideo
-        ? `http://localhost:34342/wails-media?path=${encodeURIComponent(photo.Path)}&v=${photo.Size}-${encodeURIComponent(String(photo.TakenAt))}`
+        ? `${mediaURL(photo.Path)}&v=${photo.Size}-${encodeURIComponent(String(photo.TakenAt))}`
         : '';
 
     if (!photo) {
@@ -220,7 +221,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                     <video
                         key={photo.Path}
                         ref={videoRef}
-                        src={`http://localhost:34342/wails-media?path=${encodeURIComponent(photo.Path)}`}
+                        src={mediaURL(photo.Path)}
                         className="viewer-image" // reuse CSS
                         controls
                         onDurationChange={e => setLoadedVideo({ path: photo.Path, duration: e.currentTarget.duration })}
