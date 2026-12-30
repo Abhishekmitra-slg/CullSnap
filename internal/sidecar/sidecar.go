@@ -350,12 +350,24 @@ func sweepReservation(path string) bool {
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || time.Since(info.ModTime()) < sweepAge || !isLeftover(path, info) {
 		return false
 	}
-	if err := os.Remove(path); err != nil {
+	if err := removeLeftover(path); err != nil {
 		logDebug("sidecar: leftover stays", "path", path, "error", err)
 		return false
 	}
 	logDebug("sidecar: removed leftover", "path", path)
 	return true
+}
+
+// removeLeftover removes a leftover that may be replaced: an empty file can also
+// be one that somebody locked or gave a second name.
+func removeLeftover(path string) error {
+	if _, err := writable(path); err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("failed to remove the leftover: %w", err)
+	}
+	return nil
 }
 
 // reserve takes the name of a new sidecar, also from what a crash left there.
@@ -368,7 +380,7 @@ func reserve(path string) error {
 	if statErr != nil || !info.Mode().IsRegular() || !isLeftover(path, info) {
 		return err
 	}
-	if removeErr := os.Remove(path); removeErr != nil {
+	if removeErr := removeLeftover(path); removeErr != nil {
 		return removeErr
 	}
 	return filemove.Reserve(path, reservedFor(path))

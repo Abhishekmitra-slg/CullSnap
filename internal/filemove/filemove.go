@@ -595,7 +595,7 @@ func Reserve(path, src string) error {
 func IsPartialReservation(path, src string) bool {
 	text := reservationText(src)
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() >= int64(len(text)) {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > int64(len(text)) {
 		return false
 	}
 	content, err := os.ReadFile(path)

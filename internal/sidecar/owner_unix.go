@@ -28,12 +28,14 @@ func keepOwner(tmp string, old fs.FileInfo) error {
 	if os.Lchown(tmp, int(want.Uid), int(want.Gid)) == nil {
 		return nil
 	}
-	if have.Gid != want.Gid {
+	// Where the group may do no more than everyone, its change makes no difference.
+	mode := old.Mode().Perm()
+	if have.Gid != want.Gid && (mode>>3)&0o7 != mode&0o7 {
 		if err := os.Lchown(tmp, -1, int(want.Gid)); err != nil {
 			return fmt.Errorf("its group would change (%w): %w", err, ErrRefused)
 		}
 	}
-	if have.Uid != want.Uid && old.Mode().Perm()&0o020 == 0 {
+	if have.Uid != want.Uid && mode&0o020 == 0 {
 		return fmt.Errorf("its owner could no longer change it: %w", ErrRefused)
 	}
 	return nil

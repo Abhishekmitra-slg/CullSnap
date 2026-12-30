@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -382,6 +383,8 @@ func TestUnfinishedReservation(t *testing.T) {
 		"empty": "",
 		"cut":   "CullSnap reserved th",
 		"zeros": "\x00\x00\x00\x00",
+		// A power cut can leave the whole length and none of the text.
+		"all zeros": strings.Repeat("\x00", len("CullSnap reserved this name for IMG_1.xmp\n")),
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -417,4 +420,34 @@ func TestListSweepsOldReservations(t *testing.T) {
 	}
 	list(t, dir)
 	assert.Equal(t, []string{"C.xmp", "D.xmp"}, names(t, dir))
+}
+
+func TestEmptyFileThatMayNotBeReplaced(t *testing.T) {
+	for name, lock := range map[string]func(t *testing.T, side string){
+		"read-only": func(t *testing.T, side string) {
+			t.Helper()
+			require.NoError(t, os.Chmod(side, 0o444))
+		},
+		"second name": func(t *testing.T, side string) {
+			t.Helper()
+			if runtime.GOOS == "windows" {
+				t.Skip("hard links are not detected on Windows")
+			}
+			if err := os.Link(side, filepath.Join(t.TempDir(), "other.xmp")); err != nil {
+				t.Skip("hard links cannot be made here:", err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			photo, side := filepath.Join(dir, "IMG_1.CR3"), filepath.Join(dir, "IMG_1.xmp")
+			put(t, photo, nil)
+			put(t, side, nil)
+			age(t, side, 2*unfinishedAge)
+			lock(t, side)
+			t.Cleanup(func() { _ = os.Chmod(side, 0o644) })
+
+			refused(t, dir, list(t, dir), 0, ErrRefused)
+		})
+	}
 }
