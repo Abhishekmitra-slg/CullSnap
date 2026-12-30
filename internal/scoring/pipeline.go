@@ -37,7 +37,6 @@ func (p *Pipeline) SetWeights(w ScoreWeights) {
 		"aesthetic", w.Aesthetic,
 		"sharpness", w.Sharpness,
 		"face", w.Face,
-		"eyes", w.Eyes,
 	)
 }
 
@@ -207,7 +206,6 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 		"aesthetic", cs.AestheticScore,
 		"sharpness", cs.SharpnessScore,
 		"best_face_sharp", cs.BestFaceSharp,
-		"eye_openness", cs.EyeOpenness,
 	)
 
 	return cs, nil
@@ -301,67 +299,11 @@ func (p *Pipeline) mergeResults(
 
 		cs.BestFaceSharp = bestSharp
 		cs.BestFaceIdx = bestIdx
-
-		// Eye openness for the best face.
-		cs.EyeOpenness = estimateEyeOpenness(faces[bestIdx])
 		logger.Log.Debug("scoring: pipeline: best face",
 			"index", bestIdx,
 			"sharp", bestSharp,
-			"eye_openness", cs.EyeOpenness,
 		)
 	}
 
 	return cs
-}
-
-// estimateEyeOpenness estimates how open the eyes are based on landmark
-// positions. The result is in [0, 1] where 1 means fully open.
-//
-// When no landmarks are available (all zero), 0.5 is returned as a neutral
-// default so the score is not penalised for missing data.
-func estimateEyeOpenness(face FaceRegion) float64 {
-	lm := face.Landmarks
-
-	// Check whether any landmark is non-zero.
-	hasLandmarks := false
-	for _, pt := range lm {
-		if pt[0] != 0 || pt[1] != 0 {
-			hasLandmarks = true
-			break
-		}
-	}
-	if !hasLandmarks {
-		return 0.5
-	}
-
-	// Landmark layout (YuNet 5-point):
-	//   [0] left eye, [1] right eye, [2] nose tip, [3] left mouth, [4] right mouth,
-	//   as seen in the photo
-	// All values are normalised to [0, 1] relative to the face bounding box.
-	leftEyeY := float64(lm[0][1])
-	rightEyeY := float64(lm[1][1])
-	noseY := float64(lm[2][1])
-
-	avgEyeY := (leftEyeY + rightEyeY) / 2.0
-
-	bb := face.BoundingBox
-	faceHeight := float64(bb.Dy())
-	if faceHeight == 0 {
-		// Fall back to landmark-based height estimation.
-		// Use nose-to-eye ratio within the [0,1] normalised space.
-		ratio := noseY - avgEyeY
-		// Normalise [0.15, 0.35] → [0, 1].
-		openness := (ratio - 0.15) / (0.35 - 0.15)
-		return clamp01(openness)
-	}
-
-	// When bounding box is available, compute ratio in pixel space using
-	// normalised Y coordinates scaled by face height.
-	eyeYPx := avgEyeY * faceHeight
-	noseYPx := noseY * faceHeight
-
-	ratio := (noseYPx - eyeYPx) / faceHeight
-	// Normalise [0.15, 0.35] → [0, 1].
-	openness := (ratio - 0.15) / (0.35 - 0.15)
-	return clamp01(openness)
 }
