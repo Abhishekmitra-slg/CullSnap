@@ -10,6 +10,7 @@ import (
 	"cullsnap/internal/export"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
+	"cullsnap/internal/paths"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/scoring"
@@ -80,6 +81,7 @@ type App struct {
 	UpdatePublicKey         []byte           // ECDSA public key for update signature verification
 	GoogleDriveClientID     string           // OAuth client ID (injected via ldflags or env var)
 	GoogleDriveClientSecret string           // OAuth client secret (injected via ldflags or env var)
+	Paths                   paths.Layout     // data folders, set from main; read through layout()
 	updater                 *updater.Updater // manages self-update checks
 	cloudRegistry           *cloudsource.Registry
 	mirrorManager           *cloudsource.MirrorManager
@@ -105,6 +107,20 @@ func NewApp(store *storage.SQLiteStore) *App {
 	return &App{store: store}
 }
 
+// layout returns the data folders that main set. An App built without them, as in
+// tests, gets the default ones.
+func (a *App) layout() (paths.Layout, error) {
+	if a.Paths != (paths.Layout{}) {
+		return a.Paths, nil
+	}
+	l, err := paths.Resolve()
+	if err != nil {
+		logger.Log.Error("app: failed to resolve data folders", "error", err)
+		return paths.Layout{}, fmt.Errorf("resolve data folders: %w", err)
+	}
+	return l, nil
+}
+
 // Startup is called when the app starts. The context is saved
 // so we can call the runtime methods
 func (a *App) Startup(ctx context.Context) {
@@ -117,7 +133,7 @@ func (a *App) Startup(ctx context.Context) {
 	// without re-signing. Must run before any TCC-gated operations.
 	ensureBundleSigned()
 
-	home, _ := os.UserHomeDir()
+	layout, _ := a.layout() // logged there; main has already set it
 	a.cfg = a.loadOrInitConfig(video.FFmpegPath())
 
 	tc, err := cullImage.NewThumbCache(a.cfg.CacheDir, a.cfg.UseNativeSips)
@@ -174,7 +190,7 @@ func (a *App) Startup(ctx context.Context) {
 		a.registry = scoring.NewRegistry()
 		a.pipeline = scoring.NewPipeline(a.registry)
 
-		cullsnapDir := filepath.Join(home, ".cullsnap")
+		cullsnapDir := layout.Runtime
 
 		if detector, err := scoring.NewFaceDetectorPlugin(cullsnapDir); err == nil {
 			a.registry.Register(detector)
@@ -206,7 +222,7 @@ func (a *App) Startup(ctx context.Context) {
 		if raw, _ := a.store.GetConfig(vlm.ConfigKeyCustomInstructions); raw != "" {
 			a.vlmManager.SetCustomInstructions(vlm.SanitizeCustomInstructions(raw))
 		}
-		a.restoreVLMModel(filepath.Join(home, ".cullsnap"))
+		a.restoreVLMModel(layout.Runtime)
 		logger.Log.Debug("app: VLM manager initialized", "tier", a.vlmHWProfile.Tier)
 	}
 
@@ -235,7 +251,8 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	maxConn, _ := a.store.GetConfig("maxConnections")
 	if maxConn == "" {
 		probe := RunSystemProbe(ffmpegPath)
-		cfg := DeriveDefaults(probe)
+		layout, _ := a.layout() // logged there
+		cfg := DeriveDefaults(probe, layout)
 		a.persistConfig(&cfg)
 		return &cfg
 	}
@@ -301,8 +318,8 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 		cfg.ServerIdleTimeoutSec = 30
 	}
 	if cfg.CacheDir == "" {
-		cacheBase, _ := os.UserCacheDir()
-		cfg.CacheDir = filepath.Join(cacheBase, "CullSnap", "thumbs")
+		layout, _ := a.layout() // logged there
+		cfg.CacheDir = layout.Thumbs()
 	}
 	return cfg
 }
@@ -435,7 +452,11 @@ func parseContributors(raw string) []Contributor {
 // ResetAppConfig re-runs the system probe and resets config to derived defaults.
 func (a *App) ResetAppConfig() (*AppConfig, error) {
 	probe := RunSystemProbe(video.FFmpegPath())
-	cfg := DeriveDefaults(probe)
+	layout, err := a.layout()
+	if err != nil {
+		return nil, err
+	}
+	cfg := DeriveDefaults(probe, layout)
 	a.cfg = &cfg
 	if err := a.store.DeleteAllConfig(); err != nil {
 		return nil, err
@@ -801,8 +822,11 @@ func (a *App) GetRecentFolders() ([]string, error) {
 
 // OpenLog opens the log file
 func (a *App) OpenLog() {
-	configDir, _ := os.UserConfigDir()
-	logPath := filepath.Join(configDir, "CullSnap", "cullsnap.log")
+	layout, err := a.layout()
+	if err != nil {
+		return
+	}
+	logPath := layout.Log()
 	// Fallback to exec.Command as BrowserOpenURL can struggle with file:// on mac
 	switch stdruntime.GOOS {
 	case "darwin":

@@ -36,13 +36,13 @@ func (a *App) GetAIScoringStatus() (*AIScoringStatus, error) {
 	statuses := a.registry.PluginStatuses()
 	allModels := a.registry.DownloadableModels()
 	hasModels := true
-	home, homeErr := os.UserHomeDir()
-	if homeErr != nil {
-		logger.Log.Warn("app: failed to get home dir for model check", "error", homeErr)
+	layout, layoutErr := a.layout()
+	if layoutErr != nil {
+		logger.Log.Warn("app: failed to find the model folder for model check", "error", layoutErr)
 		hasModels = false
 	} else {
 		for _, m := range allModels {
-			p := filepath.Join(home, ".cullsnap", "models", m.Filename)
+			p := filepath.Join(layout.Runtime, "models", m.Filename)
 			if _, err := os.Stat(p); err != nil {
 				hasModels = false
 				break
@@ -216,11 +216,11 @@ func (a *App) DownloadAIModels() error {
 		return fmt.Errorf("plugin registry not initialized")
 	}
 
-	home, err := os.UserHomeDir()
+	layout, err := a.layout()
 	if err != nil {
-		return fmt.Errorf("get home dir: %w", err)
+		return err
 	}
-	cullsnapDir := filepath.Join(home, ".cullsnap")
+	cullsnapDir := layout.Runtime
 
 	// Step 1: Provision ONNX Runtime shared library.
 	libPath, err := scoring.ProvisionONNXRuntime(a.ctx, cullsnapDir)
@@ -1077,11 +1077,11 @@ func (a *App) GetVLMDetailedStatus() VLMDetailedStatus {
 
 // GetAIStorageInfo returns disk usage for AI models, runtime, and scores DB.
 func (a *App) GetAIStorageInfo() AIStorageInfo {
-	home, err := os.UserHomeDir()
+	layout, err := a.layout()
 	if err != nil {
 		return AIStorageInfo{}
 	}
-	cullsnapDir := filepath.Join(home, ".cullsnap")
+	cullsnapDir := layout.Runtime
 
 	modelName, _ := a.store.GetConfig(vlm.ConfigKeyModelName)
 	backend, _ := a.store.GetConfig(vlm.ConfigKeyBackend)
@@ -1109,9 +1109,8 @@ func (a *App) GetAIStorageInfo() AIStorageInfo {
 	}
 
 	// DB size.
-	dbPath := filepath.Join(cullsnapDir, "cullsnap.db")
 	var dbSize int64
-	if info, statErr := os.Stat(dbPath); statErr == nil {
+	if info, statErr := os.Stat(layout.Database()); statErr == nil {
 		dbSize = info.Size()
 	}
 
