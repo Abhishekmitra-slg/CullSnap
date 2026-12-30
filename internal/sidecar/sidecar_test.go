@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -367,4 +368,53 @@ func TestPhotoElsewhere(t *testing.T) {
 	_, f := folder(t, "IMG_1.CR3")
 	_, err := f.Read(filepath.Join(t.TempDir(), "IMG_1.CR3"))
 	assert.Error(t, err)
+}
+
+// age makes a file look as old as d.
+func age(t *testing.T, path string, d time.Duration) {
+	t.Helper()
+	then := time.Now().Add(-d)
+	require.NoError(t, os.Chtimes(path, then, then))
+}
+
+func TestUnfinishedReservation(t *testing.T) {
+	for name, content := range map[string]string{
+		"empty": "",
+		"cut":   "CullSnap reserved th",
+		"zeros": "\x00\x00\x00\x00",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			photo, side := filepath.Join(dir, "IMG_1.CR3"), filepath.Join(dir, "IMG_1.xmp")
+			put(t, photo, nil)
+			put(t, side, []byte(content))
+
+			// It can still be another program's file that is about to be filled.
+			_, err := list(t, dir).Write(photo, 0, 4)
+			require.ErrorIs(t, err, xmp.ErrUnsupported)
+
+			age(t, side, 2*unfinishedAge)
+			_, err = list(t, dir).Write(photo, 0, 4)
+			require.NoError(t, err)
+			assert.Equal(t, 4, stars(t, side))
+		})
+	}
+}
+
+func TestListSweepsOldReservations(t *testing.T) {
+	dir := t.TempDir()
+	whole, cut := filepath.Join(dir, "A.xmp"), filepath.Join(dir, "B.xmp")
+	require.NoError(t, filemove.Reserve(whole, "A.xmp"))
+	put(t, cut, []byte("CullSnap reserved"))
+	put(t, filepath.Join(dir, "C.xmp"), nil)
+	put(t, filepath.Join(dir, "D.xmp"), []byte("someone's notes"))
+
+	list(t, dir)
+	assert.Equal(t, []string{"A.xmp", "B.xmp", "C.xmp", "D.xmp"}, names(t, dir), "new ones stay")
+
+	for _, name := range names(t, dir) {
+		age(t, filepath.Join(dir, name), 2*sweepAge)
+	}
+	list(t, dir)
+	assert.Equal(t, []string{"C.xmp", "D.xmp"}, names(t, dir))
 }

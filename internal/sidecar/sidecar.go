@@ -97,6 +97,9 @@ func List(ctx context.Context, dir string) (*Folder, error) {
 		// Whatever has a sidecar's name is listed, also what is not a file: writing
 		// has to see it and refuse.
 		if raw.IsSidecar(path) {
+			if sweepReservation(path) {
+				continue
+			}
 			f.addSidecar(entry.Name())
 			sidecarPaths = append(sidecarPaths, path)
 			continue
@@ -260,7 +263,7 @@ func read(path string) (File, error) {
 	if !imports.IsFile(path, info.Mode()) {
 		return File{}, fmt.Errorf("failed to read %s, which is not a file: %w", path, ErrRefused)
 	}
-	if filemove.IsReservation(path, reservedFor(path)) {
+	if isLeftover(path, info) {
 		return File{Path: path}, nil
 	}
 	in, err := os.Open(path)
@@ -323,6 +326,54 @@ func (f *Folder) Write(photo string, base, stars int) (File, error) {
 	return saved, nil
 }
 
+// Ages at which what a crash left of a new sidecar is taken for that. An empty
+// file can also be one that another program has just created and not yet filled.
+const (
+	unfinishedAge = time.Minute
+	sweepAge      = time.Hour
+)
+
+// isLeftover says whether the file holds nothing but what CullSnap puts in a name
+// it takes: all of the reservation, or what a crash let reach the disk of it.
+func isLeftover(path string, info fs.FileInfo) bool {
+	if filemove.IsReservation(path, reservedFor(path)) {
+		return true
+	}
+	return time.Since(info.ModTime()) >= unfinishedAge && filemove.IsPartialReservation(path, reservedFor(path))
+}
+
+// sweepReservation removes an old reservation that a crash left, and says whether
+// it did. An empty file stays: nothing tells that it is ours, and writing takes
+// it over anyway.
+func sweepReservation(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || time.Since(info.ModTime()) < sweepAge || !isLeftover(path, info) {
+		return false
+	}
+	if err := os.Remove(path); err != nil {
+		logDebug("sidecar: leftover stays", "path", path, "error", err)
+		return false
+	}
+	logDebug("sidecar: removed leftover", "path", path)
+	return true
+}
+
+// reserve takes the name of a new sidecar, also from what a crash left there.
+func reserve(path string) error {
+	err := filemove.Reserve(path, reservedFor(path))
+	if !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	info, statErr := os.Lstat(path)
+	if statErr != nil || !info.Mode().IsRegular() || !isLeftover(path, info) {
+		return err
+	}
+	if removeErr := os.Remove(path); removeErr != nil {
+		return removeErr
+	}
+	return filemove.Reserve(path, reservedFor(path))
+}
+
 // reservedFor is what the reservation of a new sidecar is marked with: the name
 // alone, so that one a crash left is still known after the folder was renamed.
 func reservedFor(path string) string {
@@ -359,10 +410,15 @@ func replace(old *File, data []byte) (saved File, err error) {
 	}
 
 	if old.Exists {
+		// A new file belongs to whoever writes it, which can lock others out of
+		// a sidecar that they share.
+		if err := keepOwner(tmp.Name(), info); err != nil {
+			return File{}, fmt.Errorf("failed to replace %s: %w", old.Path, err)
+		}
 		// Finder tags and the like belong to the file, not to its content.
 		copyAttributes(old.Path, tmp.Name())
 	} else {
-		if err := filemove.Reserve(old.Path, reservedFor(old.Path)); errors.Is(err, fs.ErrExist) {
+		if err := reserve(old.Path); errors.Is(err, fs.ErrExist) {
 			return File{}, fmt.Errorf("failed to create %s: %w", old.Path, ErrChanged)
 		} else if err != nil {
 			return File{}, fmt.Errorf("failed to create %s: %w", old.Path, err)
@@ -409,6 +465,10 @@ func writable(path string) (fs.FileInfo, error) {
 	}
 	// The mode says whether the owner locked the file, and the system whether we
 	// may write it: it can belong to someone else in a folder that we share.
+	if linked(info) {
+		// The other names would keep the old rating and no longer be this file.
+		return nil, fmt.Errorf("failed to replace %s, which has several names: %w", path, ErrRefused)
+	}
 	if !imports.IsFile(path, info.Mode()) || info.Mode().Perm()&0o200 == 0 || !mayWrite(path) {
 		return nil, fmt.Errorf("failed to replace %s, which is read-only or not a file: %w", path, ErrRefused)
 	}
