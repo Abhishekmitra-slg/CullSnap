@@ -488,9 +488,9 @@ h2 {
 .viewer-zoom-controls button {
   padding: 5px 10px;
   font-size: 0.75rem;
-  color: var(--color-on-overlay);
-  background: var(--color-overlay);
-  border: 1px solid var(--color-overlay-line);
+  color: var(--color-text);
+  background: var(--color-raised);
+  border: 1px solid var(--color-control-line);
   border-radius: var(--radius-control);
   cursor: pointer;
 }
@@ -501,8 +501,9 @@ h2 {
 }
 
 .viewer-zoom-controls button[aria-pressed="true"] {
-  background: var(--color-on-overlay);
-  color: var(--color-overlay);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .viewer-zoom-note {
