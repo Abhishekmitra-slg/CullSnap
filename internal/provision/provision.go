@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/netguard"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -24,7 +25,7 @@ import (
 )
 
 const (
-	// downloadTimeout stops a stalled connection from blocking startup forever.
+	// downloadTimeout bounds a download that is too slow to be of use.
 	downloadTimeout = 10 * time.Minute
 
 	// maxBytes bounds both the download and the unpacked file, so that a hostile
@@ -40,6 +41,9 @@ const (
 
 // ErrChecksumMismatch reports a file whose content is not the pinned one.
 var ErrChecksumMismatch = errors.New("checksum mismatch")
+
+// stallTimeout is how long a download may go without receiving anything.
+var stallTimeout = time.Minute
 
 // Binary describes a file to install from a release archive.
 type Binary struct {
@@ -104,7 +108,7 @@ func download(ctx context.Context, path string, b Binary) error {
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := netguard.Do(http.DefaultClient, req, stallTimeout)
 	if err != nil {
 		return fmt.Errorf("failed to download: %w", err)
 	}

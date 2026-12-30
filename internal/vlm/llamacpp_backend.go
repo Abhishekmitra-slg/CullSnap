@@ -39,6 +39,7 @@ type LlamaCppBackend struct {
 	modelPath     string
 	projectorPath string // empty for text-only models
 	modelEntry    ModelEntry
+	recordDir     string // where running engines are noted, or empty to not note them
 	cmd           *exec.Cmd
 	port          int
 	token         string
@@ -130,6 +131,11 @@ func (b *LlamaCppBackend) Start(ctx context.Context) error {
 		if _, err := os.Stat(b.projectorPath); err != nil {
 			return fmt.Errorf("vlm: llamacpp: image projector not found at %q: %w", b.projectorPath, err)
 		}
+	}
+
+	// Replacing b.cmd below would lose track of a process that still runs.
+	if err := b.stopLocked(ctx); err != nil {
+		return fmt.Errorf("vlm: llamacpp: stop previous server: %w", err)
 	}
 
 	var lastErr error
@@ -260,8 +266,10 @@ func (b *LlamaCppBackend) startOnceLocked(ctx context.Context) (error, bool) {
 	b.procDone = procDone
 	b.waitErr = nil
 
+	removeRecord := b.recordProcess(cmd.Process.Pid)
 	go func() {
 		err := cmd.Wait()
+		removeRecord()
 		b.waitErr = err
 		close(procDone)
 	}()
@@ -293,6 +301,20 @@ func (b *LlamaCppBackend) startOnceLocked(ctx context.Context) (error, bool) {
 	}
 
 	return nil, false
+}
+
+// recordProcess notes the engine so that a later start of the app can stop it if
+// this one crashes. The engine is still useful if that fails.
+func (b *LlamaCppBackend) recordProcess(pid int) (remove func()) {
+	if b.recordDir == "" {
+		return func() {}
+	}
+	remove, err := recordEngine(b.recordDir, pid)
+	if err != nil {
+		logger.Log.Warn("vlm: llamacpp: engine is not recorded", slog.Any("error", err))
+		return func() {}
+	}
+	return remove
 }
 
 // waitForReady polls /health until the server responds OK, the deadline expires,
@@ -376,6 +398,13 @@ func (b *LlamaCppBackend) waitForReady(ctx context.Context, baseURL string) erro
 // Uses the shared procDone channel populated by the Wait goroutine spawned in Start.
 func (b *LlamaCppBackend) Stop(ctx context.Context) error {
 	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.stopLocked(ctx)
+}
+
+// stopLocked implements Stop. It must be called with b.mu held, so that no new
+// process starts before the old one has freed its memory.
+func (b *LlamaCppBackend) stopLocked(ctx context.Context) error {
 	cmd := b.cmd
 	cancelStderr := b.cancelStderr
 	procDone := b.procDone
@@ -384,7 +413,6 @@ func (b *LlamaCppBackend) Stop(ctx context.Context) error {
 	b.cancelStderr = nil
 	b.procDone = nil
 	b.stderrBuf = nil
-	b.mu.Unlock()
 
 	if cmd == nil || cmd.Process == nil {
 		if logger.Log != nil {

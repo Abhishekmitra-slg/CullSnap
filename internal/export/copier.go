@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // ExportSelections copies selected photos to the destination directory.
@@ -65,6 +66,14 @@ func exportSingleFile(p model.Photo, destDir, partialDir string) error {
 		return err
 	}
 
+	// Done here so that copies and trimmed videos are treated alike, and before the
+	// rename so the file never appears under its final name with the wrong date.
+	// A failure is only logged: some drives refuse to set times, and a complete file
+	// with today's date is better than no file.
+	if err := keepModTime(p.Path, partialPath); err != nil {
+		logger.Log.Warn("export: could not keep the original date", "path", p.Path, "error", err)
+	}
+
 	destPath, err := uniquePath(filepath.Join(destDir, filename))
 	if err != nil {
 		return err
@@ -72,6 +81,21 @@ func exportSingleFile(p model.Photo, destDir, partialDir string) error {
 	if err := os.Rename(partialPath, destPath); err != nil {
 		return fmt.Errorf("failed to move finished file into place: %w", err)
 	}
+	return nil
+}
+
+// keepModTime gives dst the modification time of src, which other apps use to put
+// photos in order.
+func keepModTime(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return fmt.Errorf("failed to read source date: %w", err)
+	}
+	// The zero access time leaves that one as it is.
+	if err := os.Chtimes(dst, time.Time{}, info.ModTime()); err != nil {
+		return fmt.Errorf("failed to set file date: %w", err)
+	}
+	logger.Log.Debug("export: kept original date", "path", src, "modTime", info.ModTime())
 	return nil
 }
 

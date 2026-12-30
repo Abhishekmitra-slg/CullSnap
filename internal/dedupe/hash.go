@@ -7,6 +7,7 @@ import (
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
+	"cullsnap/internal/scanner"
 	"errors"
 	"fmt"
 	"image"
@@ -169,6 +170,17 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 				logger.Log.Debug("dedupe: skipping duplicates folder", "path", path)
 			}
 			return filepath.SkipDir
+		}
+		// The grid does not show hidden entries, so they must not be compared either:
+		// a copy in ".Trashes" could be kept while the visible photo is moved away.
+		if scanner.IsHidden(dirPath, path) {
+			if logger.Log != nil {
+				logger.Log.Debug("dedupe: skipping hidden entry", "path", path)
+			}
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		switch {
 		case d.IsDir():

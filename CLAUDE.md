@@ -19,6 +19,7 @@ CULLSNAP_DATA_DIR=/abs/dir   # Keep all app data below this folder, so tests and
 cd frontend && npm ci        # Install deps
 cd frontend && npx tsc --noEmit  # Type check
 cd frontend && npm test          # Vitest + React Testing Library
+cd frontend && npm run lint      # ESLint, including the React hooks rules
 
 # Formatting — ALWAYS use golangci-lint, never standalone gofumpt
 golangci-lint fmt ./internal/...
@@ -48,6 +49,8 @@ internal/
   video/             — FFmpeg provisioning, trim, thumbnails
   provision/         — Downloads and verifies runtime binaries (FFmpeg, ONNX Runtime) against pinned SHA-256 hashes
   hiddenexec/        — Starts console helpers without a visible window on Windows
+  netguard/          — Runs web requests that may take any time but must not stall
+  safely/            — Turns a panic in background work into an error, so that it can't end the app
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
   model/             — Shared types
