@@ -2,6 +2,7 @@ package device
 
 import (
 	"context"
+	"cullsnap/internal/logger"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,6 +19,7 @@ func TestNewDetector(t *testing.T) {
 }
 
 func TestNewDetector_StartStop(t *testing.T) {
+	logger.Init(os.DevNull) //nolint:errcheck // test init
 	d := NewDetector()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // cancel immediately so Start returns quickly
