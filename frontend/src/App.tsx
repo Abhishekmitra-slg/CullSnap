@@ -239,8 +239,8 @@ function App() {
             if (stale) return;
             const saved = Object.fromEntries((results?.scores ?? []).map(s =>
                 [s.photoPath, { score: s.overallScore, faceCount: s.faceCount }]));
-            // Scores that arrived meanwhile are newer.
-            setAiScores(prev => ({ ...saved, ...prev }));
+            // Saved scores follow the current weights, unlike those shown before.
+            setAiScores(prev => ({ ...prev, ...saved }));
             const people = results?.clusters ?? [];
             setAiClusters(people);
             // Merged, hidden and regrouped people are gone. Filtering by them would
@@ -979,7 +979,7 @@ function App() {
                 />
             )}
 
-            {settingsOpen && <SettingsModal onClose={() => { setSettingsOpen(false); refreshAIStatus(); }} setShowAIOnboarding={setShowAIOnboarding} aiOnboardingOpen={showAIOnboarding} />}
+            {settingsOpen && <SettingsModal onClose={() => { setSettingsOpen(false); refreshAIStatus(); setFinishedAnalyses(n => n + 1); }} setShowAIOnboarding={setShowAIOnboarding} aiOnboardingOpen={showAIOnboarding} />}
             {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
             {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
             {cloudOpen && <CloudSourceModal onClose={() => setCloudOpen(false)} onLoadDir={loadDirectory} />}

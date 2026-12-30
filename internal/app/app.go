@@ -1127,26 +1127,12 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 	// Build AI score lookup if scoring is enabled and has results.
 	var aiScoreFn dedupe.AIScoreFunc
 	if a.aiEnabled && a.registry != nil && a.registry.Available() {
-		var weights scoring.ScoreWeights
-		if a.pipeline != nil {
-			weights = a.pipeline.Weights()
-		} else {
-			weights = scoring.DefaultWeights()
-		}
 		aiScoreFn = func(photoPath string) (float64, bool) {
-			score, scoreErr := a.store.GetAIScore(photoPath)
+			score, scoreErr := a.aiScore(photoPath)
 			if scoreErr != nil || score == nil {
 				return 0, false
 			}
-			// Recompute with current weights from sub-scores.
-			cs := scoring.CompositeScore{
-				AestheticScore: score.AestheticScore,
-				SharpnessScore: score.SharpnessScore,
-				FaceCount:      score.FaceCount,
-				BestFaceSharp:  score.BestFaceSharpness,
-				EyeOpenness:    score.EyeOpenness,
-			}
-			return cs.OverallScore(weights), true
+			return score.OverallScore, true
 		}
 	}
 
