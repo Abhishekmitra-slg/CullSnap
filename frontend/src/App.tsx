@@ -7,11 +7,12 @@ import { AboutModal } from './components/AboutModal';
 import { HelpModal } from './components/HelpModal';
 import { CloudSourceModal } from './components/CloudSourceModal';
 import { DeviceImportModal } from './components/DeviceImportModal';
+import { DuplicateReviewModal } from './components/DuplicateReviewModal';
 import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIProgressModal } from './components/AIProgressModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
-import { SelectDirectory, ScanDirectory, ScanAndDeduplicate, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, ExportPhotos, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
+import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, ExportPhotos, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
 import { model as appModel, app as appTypes, storage } from '../wailsjs/go/models';
 import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
 import AIPanel from './components/AIPanel';
@@ -65,6 +66,9 @@ function App() {
     const [vlmExplanations, setVlmExplanations] = useState<Record<string, { photoPath: string; aesthetic: number; composition: number; sceneType: string; explanation: string }>>({});
     const [showAIOnboarding, setShowAIOnboarding] = useState(false);
     const [dedupCompleted, setDedupCompleted] = useState(false);
+    const [duplicatePlan, setDuplicatePlan] = useState<appTypes.DuplicateGroup[] | null>(null);
+    const [duplicateUndoCount, setDuplicateUndoCount] = useState(0);
+    const [dedupeNotice, setDedupeNotice] = useState<string | null>(null);
     const [thumbProgress, setThumbProgress] = useState<{current: number, total: number, heicCount?: number, heicDecoder?: string} | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
@@ -534,6 +538,8 @@ function App() {
 
             setDuplicateGroups([]);
             setDedupCompleted(false);
+            setDuplicatePlan(null);
+            setDuplicateUndoCount(0);
 
             // Load star ratings
             try {
@@ -546,6 +552,7 @@ function App() {
             // Auto-detect existing dedup results
             try {
                 const status = await CheckDedupStatus(dir);
+                setDuplicateUndoCount(status?.undoCount || 0);
                 if (status && status.hasDuplicates && status.duplicates) {
                     setDuplicateGroups([status.duplicates]);
                     setDedupCompleted(true);
@@ -601,26 +608,19 @@ function App() {
         }).catch(handleAnalysisStartError);
     };
 
-    const handleDeduplicate = async () => {
-        if (!currentDir) return;
+    // Runs one duplicate operation behind the progress overlay. Failures go to an
+    // in-app notice because alert() does nothing in the macOS webview.
+    const runDuplicateOperation = async (failureLabel: string, operation: () => Promise<void>) => {
         setIsDeduplicating(true);
         setDedupeProgress(null);
+        setDedupeNotice(null);
         try {
-            const result = await ScanAndDeduplicate(currentDir, 8);
-            if (result) {
-                setPhotos(result.uniquePhotos || []);
-                setDuplicateGroups(result.duplicateGroups || []);
-                if (result.uniquePhotos && result.uniquePhotos.length > 0) {
-                    setActivePhoto(result.uniquePhotos[0]);
-                    setActivePhotoPath(result.uniquePhotos[0].Path);
-                } else {
-                    setActivePhoto(null);
-                    setActivePhotoPath('');
-                }
-            }
+            await operation();
         } catch (e) {
-            console.error("Deduplication failed", e);
-            alert(`Deduplication failed: ${e}`);
+            console.error(failureLabel, e);
+            if (!String(e).includes('context canceled')) {
+                setDedupeNotice(`${failureLabel}: ${e}`);
+            }
         } finally {
             setIsDeduplicating(false);
             setDedupeProgress(null);
@@ -629,10 +629,74 @@ function App() {
         }
     };
 
+    const handleDeduplicate = () => {
+        if (!currentDir) return;
+        return runDuplicateOperation('Finding duplicates failed', async () => {
+            const result = await FindDuplicates(currentDir, 8);
+            // Show photos by date taken. Files that were not compared, such as videos, go last.
+            const order = new Map((result.uniquePhotos || []).map((p, i) => [p.Path, i]));
+            const rank = (p: appModel.Photo) => order.get(p.Path) ?? order.size;
+            setPhotos(prev => [...prev].sort((a, b) => rank(a) - rank(b)));
+
+            if (result.duplicateGroups && result.duplicateGroups.length > 0) {
+                setDuplicatePlan(result.duplicateGroups);
+            } else {
+                setDedupeNotice('No duplicates found. No files were moved.');
+            }
+        });
+    };
+
+    const handleConfirmMoveDuplicates = () => {
+        if (!duplicatePlan) return;
+        const planned = duplicatePlan.flatMap(g => g.duplicates);
+        setDuplicatePlan(null);
+        return runDuplicateOperation('Moving duplicates failed', async () => {
+            const result = await MoveDuplicates(currentDir, planned.map(p => p.Path));
+            const newPaths = new Map(result.moved.map(m => [m.originalPath, m.movedPath]));
+            const movedPhotos = planned
+                .filter(p => newPaths.has(p.Path))
+                .map(p => appModel.Photo.createFrom({ ...p, Path: newPaths.get(p.Path) }));
+
+            if (movedPhotos.length > 0) {
+                const remaining = photos.filter(p => !newPaths.has(p.Path));
+                setPhotos(remaining);
+                setDuplicateGroups(prev => [...prev, movedPhotos]);
+                setDedupCompleted(true);
+                setDuplicateUndoCount(movedPhotos.length);
+                if (newPaths.has(activePhotoPath)) {
+                    setActivePhoto(remaining[0] || null);
+                    setActivePhotoPath(remaining[0]?.Path || '');
+                }
+            }
+
+            const parts = [`Moved ${movedPhotos.length} of ${planned.length} duplicates.`];
+            if (result.cancelled) parts.push('You cancelled the rest.');
+            if (result.errors.length > 0) parts.push(`${result.errors.length} could not be moved: ${result.errors[0]}`);
+            if (movedPhotos.length > 0) parts.push('Use Undo Last Move in the sidebar to put them back.');
+            setDedupeNotice(parts.join(' '));
+        });
+    };
+
+    const handleUndoDuplicateMove = () => {
+        if (!currentDir) return;
+        return runDuplicateOperation('Undo failed', async () => {
+            const result = await UndoDuplicateMove(currentDir);
+            // Not awaited: the reload also builds thumbnails, which should not hold up the overlay.
+            void loadDirectory(currentDir);
+
+            const parts = [`Restored ${result.restored} photo${result.restored !== 1 ? 's' : ''}.`];
+            if (result.renamed.length > 0) parts.push(`${result.renamed.length} got a new name because the original name was taken.`);
+            if (result.missing.length > 0) parts.push(`${result.missing.length} were no longer in the duplicates folder.`);
+            if (result.cancelled) parts.push('You cancelled the rest.');
+            if (result.errors.length > 0) parts.push(`${result.errors.length} could not be restored: ${result.errors[0]}`);
+            setDedupeNotice(parts.join(' '));
+        });
+    };
+
     const handleCancelDeduplicate = () => {
         CancelDeduplicate();
         // We do not set isDeduplicating to false here immediately,
-        // we let the ScanAndDeduplicate promise resolve/reject to finish cleanup.
+        // we let the running operation's promise resolve/reject to finish cleanup.
     };
 
     const handleToggleSelection = async (path: string) => {
@@ -749,6 +813,8 @@ function App() {
                 onOpenFolder={handleOpenFolder}
                 onLoadDir={loadDirectory}
                 onDeduplicate={handleDeduplicate}
+                duplicateUndoCount={duplicateUndoCount}
+                onUndoDuplicateMove={handleUndoDuplicateMove}
                 isDeduplicating={isDeduplicating}
                 photos={photos}
                 selectedPaths={selectedPaths}
@@ -851,6 +917,23 @@ function App() {
                 <div className="export-toast">
                     {exportSuccess}
                 </div>
+            )}
+
+            {dedupeNotice && (
+                <div className="dedupe-notice" role="status">
+                    <span>{dedupeNotice}</span>
+                    <button className="btn" onClick={() => setDedupeNotice(null)}>Dismiss</button>
+                </div>
+            )}
+
+            {duplicatePlan && (
+                <DuplicateReviewModal
+                    groups={duplicatePlan}
+                    selectedPaths={selectedPaths}
+                    ratings={ratings}
+                    onConfirm={handleConfirmMoveDuplicates}
+                    onCancel={() => setDuplicatePlan(null)}
+                />
             )}
 
             {settingsOpen && <SettingsModal onClose={() => { setSettingsOpen(false); refreshAIStatus(); }} />}
