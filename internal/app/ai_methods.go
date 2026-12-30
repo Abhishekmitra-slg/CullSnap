@@ -75,7 +75,7 @@ func (a *App) GetAIResults(folderPath string) (*AIResults, error) {
 		return nil, fmt.Errorf("failed to get AI scores: %w", err)
 	}
 
-	clusters, err := a.store.GetFaceClusters(folderPath)
+	people, err := a.store.GetAllFaceClusters(folderPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get face clusters: %w", err)
 	}
@@ -84,18 +84,26 @@ func (a *App) GetAIResults(folderPath string) (*AIResults, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to get photos of face clusters: %w", err)
 	}
-	for i := range clusters {
-		clusters[i].PhotoPaths = photos[clusters[i].ID]
-		clusters[i].PhotoCount = len(clusters[i].PhotoPaths)
+	var clusters, hidden []storage.FaceCluster
+	for i := range people {
+		person := people[i]
+		person.PhotoPaths = photos[person.ID]
+		person.PhotoCount = len(person.PhotoPaths)
+		if person.Hidden {
+			hidden = append(hidden, person)
+		} else {
+			clusters = append(clusters, person)
+		}
 	}
 
 	logger.Log.Debug("app: AI results loaded",
 		"folder", folderPath,
 		"scoreCount", len(scores),
 		"clusterCount", len(clusters),
+		"hiddenCount", len(hidden),
 	)
 
-	return &AIResults{Scores: scores, Clusters: clusters}, nil
+	return &AIResults{Scores: scores, Clusters: clusters, HiddenClusters: hidden}, nil
 }
 
 // GetPhotoAIScore returns the AI score and face detections for a single photo.

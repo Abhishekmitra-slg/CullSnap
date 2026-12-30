@@ -51,6 +51,7 @@ function App() {
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [aiProgress, setAiProgress] = useState<{ scored: number; total: number; phase: string } | null>(null);
     const [aiClusters, setAiClusters] = useState<storage.FaceCluster[]>([]);
+    const [aiHiddenPeople, setAiHiddenPeople] = useState<storage.FaceCluster[]>([]);
     const [finishedAnalyses, setFinishedAnalyses] = useState(0);
     // Photos whose score arrived since the saved results were last requested.
     const liveScores = useRef(new Set<string>());
@@ -227,6 +228,7 @@ function App() {
     useEffect(() => {
         setAiScores({});
         setAiClusters([]);
+        setAiHiddenPeople([]);
         setAiFaceFilter([]);
     }, [currentDir]);
 
@@ -249,6 +251,7 @@ function App() {
             }));
             const people = results?.clusters ?? [];
             setAiClusters(people);
+            setAiHiddenPeople(results?.hiddenClusters ?? []);
             // Merged, hidden and regrouped people are gone. Filtering by them would
             // leave an empty grid.
             setAiFaceFilter(prev => prev.filter(id => people.some(c => c.id === id)));
@@ -296,6 +299,13 @@ function App() {
 
         return result;
     }, [photos, aiScores, aiMinQuality, aiHasFaces, aiFaceFilter, aiSortByScore, aiClusters]);
+
+    const toPanelPerson = (c: storage.FaceCluster) => ({
+        id: c.id,
+        label: c.label,
+        count: c.photoCount,
+        thumbnail: mediaURL(photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath),
+    });
 
     // Cleanup debounce timer on unmount
     useEffect(() => {
@@ -681,6 +691,7 @@ function App() {
         setShowAIModal(true);
         setAiScores({});
         setAiClusters([]);
+        setAiHiddenPeople([]);
         ClearAIData(currentDir).then(() => {
             return RunAIAnalysis(currentDir);
         }).catch(handleAnalysisStartError);
@@ -802,16 +813,27 @@ function App() {
         setActivePhoto(prev => (prev?.Path === path) ? appModel.Photo.createFrom({ ...prev, TrimStart: start, TrimEnd: end }) : prev);
     }, []);
 
-    // Load face detections when active photo changes
+    // Load face detections when the active photo or the people change
     useEffect(() => {
         if (!activePhotoPath) {
             setActivePhotoDetections([]);
             return;
         }
+        let stale = false;
         GetPhotoAIScore(activePhotoPath).then(result => {
-            setActivePhotoDetections(result?.detections || []);
-        }).catch(() => setActivePhotoDetections([]));
-    }, [activePhotoPath]);
+            if (!stale) setActivePhotoDetections(result?.detections || []);
+        }).catch(err => {
+            console.warn('[ai] failed to load faces:', err);
+            if (!stale) setActivePhotoDetections([]);
+        });
+        return () => { stale = true; };
+    }, [activePhotoPath, finishedAnalyses]);
+
+    // Filtering by a person who is hidden or gone would leave an empty grid.
+    const viewerFaces = useMemo(() => activePhotoDetections.map(face => ({
+        ...face,
+        clusterId: aiClusters.some(c => c.id === face.clusterId) ? face.clusterId : undefined,
+    })), [activePhotoDetections, aiClusters]);
 
     return (
         <div id="App" className="app-container" data-theme={theme}>
@@ -935,7 +957,7 @@ function App() {
                     photo={activePhoto}
                     onTrimChange={handleTrimChange}
                     isSelected={selectedPaths.has(activePhotoPath || '')}
-                    faceDetections={activePhotoDetections}
+                    faceDetections={viewerFaces}
                     aiPanelVisible={aiPanelVisible}
                     onFaceClick={(clusterId) => {
                         setAiFaceFilter([clusterId]);
@@ -950,13 +972,8 @@ function App() {
                 activePhotoPath={activePhotoPath}
                 analysisProgress={aiProgress}
                 isAnalyzing={isAnalyzing}
-                clusters={aiClusters.map(c => ({
-                    id: c.id,
-                    label: c.label,
-                    count: c.photoCount,
-                    thumbnail: mediaURL(
-                        photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath),
-                }))}
+                clusters={aiClusters.map(toPanelPerson)}
+                hiddenPeople={aiHiddenPeople.map(toPanelPerson)}
                 aiScores={aiScores}
                 faceFilter={aiFaceFilter}
                 onFilterByFace={setAiFaceFilter}

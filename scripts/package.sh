@@ -7,13 +7,8 @@ set -e
 
 echo "📸 Starting Unified CullSnap Build Pipeline"
 
-# 1. Ensure Wails is installed
-if ! command -v wails &> /dev/null; then
-    echo "⚠️ Wails CLI not found. Installing github.com/wailsapp/wails/v2/cmd/wails@latest..."
-    go install github.com/wailsapp/wails/v2/cmd/wails@latest
-else
-    echo "✅ Wails CLI detected."
-fi
+# 1. Work from the repository root; scripts/wails.sh picks the Wails version.
+cd "$(dirname "$0")/.."
 
 # 2. Determine OS via uname
 OS="$(uname -s)"
@@ -61,6 +56,6 @@ echo "🔨 Selected Target: ${TARGET}"
 
 # 4. Trigger Wails Build
 echo "🚀 Compiling..."
-go run github.com/wailsapp/wails/v2/cmd/wails@latest build -platform "${TARGET}" -clean -m
+bash scripts/wails.sh build -platform "${TARGET}" -clean -m
 
 echo "✅ Build Complete! Your application is ready in the ./build/bin folder."

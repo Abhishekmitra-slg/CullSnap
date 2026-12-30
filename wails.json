@@ -2,13 +2,17 @@
   "$schema": "https://wails.io/schemas/config.v2.json",
   "name": "CullSnap",
   "outputfilename": "CullSnap",
-  "frontend:install": "npm install --include=dev",
+  "frontend:install": "npm ci --include=dev",
   "frontend:build": "npm run build",
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
     "name": "Abhishek Mitra",
     "email": "Abhishekmitra-slg@users.noreply.github.com"
+  },
+  "info": {
+    "productVersion": "0.0.0",
+    "copyright": "Copyright © Abhishek Mitra"
   },
   "linux": {
     "app_id": "com.abhishekmitra.cullsnap",

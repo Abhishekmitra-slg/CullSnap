@@ -100,6 +100,27 @@ function ShortcutsTab() {
             </div>
             <div>
                 <h4 style={{ margin: '0 0 8px', fontSize: '0.78rem', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Zoom
+                </h4>
+                <ShortcutRow
+                    keys={<Kbd>Z</Kbd>}
+                    description="Switch between fit and 100% (or click the photo)"
+                />
+                <ShortcutRow
+                    keys={<><Kbd>Shift</Kbd><Kbd>&larr;&uarr;&darr;&rarr;</Kbd></>}
+                    description="Move around a zoomed photo (or drag it)"
+                />
+                <ShortcutRow
+                    keys={<Kbd>F</Kbd>}
+                    description="Zoom to the next detected face"
+                />
+                <ShortcutRow
+                    keys={<Kbd>Esc</Kbd>}
+                    description="Back to fit"
+                />
+            </div>
+            <div>
+                <h4 style={{ margin: '0 0 8px', fontSize: '0.78rem', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Selection & Rating
                 </h4>
                 <ShortcutRow
