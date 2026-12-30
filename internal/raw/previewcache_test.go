@@ -2,6 +2,8 @@ package raw
 
 import (
 	"bytes"
+	"image"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,7 +42,11 @@ func TestCachePreview_Roundtrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	data := []byte("fake JPEG preview data for testing")
+	var enc bytes.Buffer
+	if err := jpeg.Encode(&enc, image.NewGray(image.Rect(0, 0, 8, 8)), nil); err != nil {
+		t.Fatal(err)
+	}
+	data := enc.Bytes()
 	if err := CachePreview(tmpFile, data); err != nil {
 		t.Fatalf("CachePreview failed: %v", err)
 	}
@@ -51,6 +57,22 @@ func TestCachePreview_Roundtrip(t *testing.T) {
 	}
 	if !bytes.Equal(loaded, data) {
 		t.Errorf("cached data mismatch: got %d bytes, want %d bytes", len(loaded), len(data))
+	}
+}
+
+// Older versions cached CR2 sensor data as the preview. Such an entry must count
+// as a miss, or the photo stays blank after an update.
+func TestGetCachedPreview_UndecodableIsMiss(t *testing.T) {
+	origDir := previewCacheDir
+	defer func() { previewCacheDir = origDir }()
+
+	previewCacheDir = t.TempDir()
+
+	if err := CachePreview("photo.cr2", []byte{0xFF, 0xD8, 0xFF, 0xC3}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := GetCachedPreview("photo.cr2"); err == nil {
+		t.Error("expected a cache miss for data that does not decode")
 	}
 }
 
