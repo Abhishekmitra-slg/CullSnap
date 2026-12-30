@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/netguard"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -18,6 +19,9 @@ const (
 	modelDirPerm         = 0o700
 	modelFilePerm        = 0o600
 )
+
+// modelStallTimeout is how long a download may go without receiving anything.
+var modelStallTimeout = time.Minute
 
 // ModelManager handles downloading and caching ONNX models in ~/.cullsnap/models/.
 type ModelManager struct {
@@ -99,7 +103,7 @@ func (m *ModelManager) Download(ctx context.Context, name string) error {
 		return fmt.Errorf("create request: %w", err)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := netguard.Do(http.DefaultClient, req, modelStallTimeout)
 	if err != nil {
 		return fmt.Errorf("download model %s: %w", name, err)
 	}

@@ -3,7 +3,10 @@ package cloudsource
 import (
 	"context"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/netguard"
+	"cullsnap/internal/safely"
 	"cullsnap/internal/storage"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -175,7 +178,17 @@ func (m *MirrorManager) MirrorAlbum(
 				}
 
 				localPath := filepath.Join(mirrorDir, SanitizeID(item.ID)+filepath.Ext(item.Filename))
-				dlErr := source.Download(ctx, item, localPath, nil)
+				// A panic while handling one item must neither end the app nor stop the others.
+				dlErr := safely.Do("download of "+item.Filename, func() error {
+					if err := source.Download(ctx, item, localPath, nil); err != nil {
+						return err
+					}
+					// Save metadata for staleness detection
+					if err := m.store.SaveCloudMediaMeta(localPath, item.ID, providerID, item.UpdatedAt); err != nil {
+						logger.Log.Debug("mirror: metadata not saved", "file", item.Filename, "error", err)
+					}
+					return nil
+				})
 
 				mu.Lock()
 				if dlErr != nil {
@@ -188,8 +201,6 @@ func (m *MirrorManager) MirrorAlbum(
 						Reason:   reason,
 					})
 				} else {
-					// Save metadata for staleness detection
-					_ = m.store.SaveCloudMediaMeta(localPath, item.ID, providerID, item.UpdatedAt)
 					succeeded++
 				}
 				completed++
@@ -235,6 +246,9 @@ func (m *MirrorManager) MirrorAlbum(
 func classifyDownloadError(err error) string {
 	if err == nil {
 		return ""
+	}
+	if errors.Is(err, netguard.ErrStalled) {
+		return "timeout"
 	}
 	msg := err.Error()
 	switch {

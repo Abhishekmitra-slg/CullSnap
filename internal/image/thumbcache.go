@@ -7,6 +7,7 @@ import (
 	"cullsnap/internal/heic"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
+	"cullsnap/internal/safely"
 	"cullsnap/internal/video"
 	"fmt"
 	"image"
@@ -20,11 +21,17 @@ import (
 	"github.com/disintegration/imaging"
 )
 
+// extractVideoThumbnail is replaced in tests, which have no FFmpeg.
+var extractVideoThumbnail = video.ExtractThumbnail
+
 // ThumbCache manages a disk-based thumbnail cache.
 // Thumbnails are stored in a user-private directory with restricted permissions.
 type ThumbCache struct {
 	cacheDir      string
 	useNativeSips bool
+
+	// generate replaces GenerateThumbnail in GenerateBatch, for tests.
+	generate func(path string, modTime time.Time) (string, error)
 }
 
 // NewThumbCache creates a ThumbCache at the given directory with 0700 permissions.
@@ -140,16 +147,7 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 	}
 
 	if isVideo {
-		// Extract thumbnail directly to the cache file (atomic rename not as easy with external commands,
-		// but we can extract to temp and rename)
-		tmpPath := thumbPath + ".tmp"
-		if err := video.ExtractThumbnail(path, tmpPath); err != nil {
-			_ = os.Remove(tmpPath) // best-effort cleanup
-			return "", fmt.Errorf("video thumbnail extraction failed for %s: %w", filepath.Base(path), err)
-		}
-
-		if err := os.Rename(tmpPath, thumbPath); err != nil {
-			_ = os.Remove(tmpPath) // best-effort cleanup
+		if err := storeVideoThumbnail(path, thumbPath); err != nil {
 			return "", err
 		}
 	} else {
@@ -166,6 +164,36 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 
 	logger.Log.Debug("Thumbnail generated", "file", filepath.Base(path), "thumb", filepath.Base(thumbPath))
 	return thumbPath, nil
+}
+
+// storeVideoThumbnail has FFmpeg write a frame of the video under a temporary name and
+// then moves it into place. The name is unique, as in storeThumbnail.
+func storeVideoThumbnail(path, thumbPath string) error {
+	f, err := os.CreateTemp(filepath.Dir(thumbPath), "thumb-*.tmp") // readable only by the user
+	if err != nil {
+		return fmt.Errorf("failed to create thumbnail file: %w", err)
+	}
+	defer func() { _ = os.Remove(f.Name()) }() // gone already if all went well
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("failed to close thumbnail file: %w", err)
+	}
+
+	logger.Log.Debug("thumbcache: extracting video thumbnail", "path", path, "temp", f.Name())
+	if err := extractVideoThumbnail(path, f.Name()); err != nil {
+		return fmt.Errorf("video thumbnail extraction failed for %s: %w", filepath.Base(path), err)
+	}
+	// The file exists beforehand, so check that FFmpeg wrote a frame into it.
+	info, err := os.Stat(f.Name())
+	if err != nil {
+		return fmt.Errorf("failed to inspect video thumbnail: %w", err)
+	}
+	if info.Size() == 0 {
+		return fmt.Errorf("video thumbnail extraction produced nothing for %s", filepath.Base(path))
+	}
+	if err := os.Rename(f.Name(), thumbPath); err != nil {
+		return fmt.Errorf("failed to store thumbnail: %w", err)
+	}
+	return nil
 }
 
 // storeThumbnail writes a thumbnail under a temporary name first, so that no partial
@@ -269,12 +297,15 @@ func (tc *ThumbCache) GenerateBatch(
 				// Check cache first
 				thumbPath := tc.GetCachedPath(item.Path, item.ModTime)
 				if thumbPath == "" {
-					// Generate thumbnail with per-item timeout.
-					itemCtx, itemCancel := context.WithTimeout(ctx, 60*time.Second)
-					var err error
-					_ = itemCtx // timeout propagates via ctx if GenerateThumbnail is updated later
-					thumbPath, err = tc.GenerateThumbnail(item.Path, item.ModTime)
-					itemCancel()
+					generate := tc.GenerateThumbnail
+					if tc.generate != nil {
+						generate = tc.generate
+					}
+					// A photo that makes a decoder panic must not end the app.
+					err := safely.Do("thumbnail generation", func() (err error) {
+						thumbPath, err = generate(item.Path, item.ModTime)
+						return err
+					})
 					if err != nil {
 						logger.Log.Warn("image: thumbnail generation failed",
 							"path", item.Path,
