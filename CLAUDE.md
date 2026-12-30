@@ -70,7 +70,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 
 - **Plugin architecture**: `ScoringPlugin` interface, `Registry` for registration, `Pipeline` for orchestration
 - **ONNX Models**: SCRFD-2.5GF (face detection, ~3MB), ArcFace-MobileFaceNet (face recognition, ~14MB)
-- **VLM Models**: Gemma 4 E4B (~2.8GB) / E2B (~1.5GB) — downloaded at runtime, managed by `internal/vlm/`
+- **VLM Models**: Gemma 4 E4B (~5.6GB) / E2B (~3.8GB), each a GGUF plus an image projector (`mmproj`) — downloaded at runtime, managed by `internal/vlm/`. URLs name an exact Hugging Face revision, never `main`
 - **Runtime**: ONNX Runtime via `github.com/shota3506/onnxruntime-purego` — no CGO, downloads `.dylib`/`.so` at runtime
 - **Worker pool**: `NumCPU/2` goroutines, bounded 1-8, shared ONNX sessions with per-model mutex
 - **Score weights**: User-configurable (aesthetic/sharpness/face/eyes/composition), persisted to config KV, auto-normalized
@@ -78,7 +78,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **VLM runtime**: Manager state machine (8 states), dual backends (llama.cpp + MLX), idle timeout, crash recovery with exponential backoff
 - **Face clustering**: Agglomerative with cosine similarity, threshold 0.45, capped at 2000 faces
 - **Platform**: macOS + Linux (ONNX via purego). Windows stubbed (Available()=false)
-- **Models stored**: `~/.cullsnap/models/` (ONNX + GGUF), ONNX Runtime lib in `~/.cullsnap/lib/`, llama-server in `~/.cullsnap/bin/`
+- **Models stored**: `~/.cullsnap/models/` (ONNX + GGUF), ONNX Runtime lib in `~/.cullsnap/lib/`, llama-server in `~/.cullsnap/bin/<llama.cpp build>/`
 
 ## Gotchas
 

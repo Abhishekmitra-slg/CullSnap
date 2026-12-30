@@ -116,6 +116,43 @@ func (m *Manager) SetProvider(p VLMProvider) {
 	}
 }
 
+// ReplaceProvider stops the running engine, if any, and switches to p. A nil p
+// leaves the manager without a model. Unlike SetProvider it is safe while the
+// engine is up: dropping a running provider would orphan its process, which
+// holds gigabytes of memory.
+func (m *Manager) ReplaceProvider(ctx context.Context, p VLMProvider) error {
+	m.mu.Lock()
+	if m.state == StateStarting || m.state == StateShuttingDown {
+		state := m.state
+		m.mu.Unlock()
+		return fmt.Errorf("vlm: manager: engine is busy (%s), try again in a moment", state)
+	}
+	old := m.provider
+	m.state = StateShuttingDown // keeps EnsureRunning from restarting the old engine
+	m.cancelIdleTimerLocked()
+	m.cancelHealthMonitorLocked()
+	m.mu.Unlock()
+
+	if old != nil {
+		stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := old.Stop(stopCtx); err != nil && logger.Log != nil {
+			logger.Log.Warn("vlm: manager: previous engine did not stop cleanly", slog.Any("error", err))
+		}
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.provider = p
+	m.state = StateOff
+	m.restartCount = 0
+	m.emitLocked("state_change", "model changed")
+	if logger.Log != nil {
+		logger.Log.Debug("vlm: manager: provider replaced", slog.Bool("configured", p != nil))
+	}
+	return nil
+}
+
 // HasProvider reports whether a model has been configured. Callers skip the VLM
 // stages when it is false: an optional model that was never installed is not an
 // engine failure worth showing to the user.

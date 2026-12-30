@@ -6,9 +6,10 @@ import { app } from '../../wailsjs/go/models';
 interface SettingsModalProps {
     onClose: () => void;
     setShowAIOnboarding?: (v: boolean) => void;
+    aiOnboardingOpen?: boolean;
 }
 
-export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalProps) {
+export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }: SettingsModalProps) {
     const [config, setConfig] = useState<app.AppConfig | null>(null);
     const [saving, setSaving] = useState(false);
     const [mirrorStats, setMirrorStats] = useState<any>(null);
@@ -22,6 +23,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
     const [weights, setWeights] = useState({ aesthetic: 0.25, sharpness: 0.20, face: 0.20, eyes: 0.10, composition: 0.25 });
     const [saveError, setSaveError] = useState<string | null>(null);
     const [vlmStatus, setVlmStatus] = useState<any>(null);
+    const [vlmError, setVlmError] = useState<string | null>(null);
     const [vlmLoading, setVlmLoading] = useState(false);
     const [customInstructions, setCustomInstructions] = useState('');
     const [confirmDeleteModel, setConfirmDeleteModel] = useState(false);
@@ -57,6 +59,11 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
                 });
             }
         }).catch(e => console.error('[settings] failed to load AI weights:', e));
+    }, []);
+
+    // Runs again when the model setup window closes, so its result shows here.
+    useEffect(() => {
+        if (aiOnboardingOpen) return;
         import('../../wailsjs/go/app/App').then((mod: any) => {
             if (typeof mod.GetVLMDetailedStatus === 'function') {
                 mod.GetVLMDetailedStatus()
@@ -84,7 +91,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
                     .catch((e: any) => console.error('[settings] failed to load AI storage info:', e));
             }
         }).catch((e: any) => console.error('[settings] VLM import failed:', e));
-    }, []);
+    }, [aiOnboardingOpen]);
 
     const loadMirrorStats = async () => {
         try {
@@ -676,6 +683,12 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
                                     )}
                                 </div>
 
+                                {vlmStatus?.setupIssue && (
+                                    <div role="alert" style={{ fontSize: '0.72rem', color: '#fbbf24', marginBottom: 8 }}>
+                                        {vlmStatus.setupIssue}
+                                    </div>
+                                )}
+
                                 {vlmStatus && vlmStatus.modelName && (
                                     <div style={{ marginBottom: 8 }}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -702,9 +715,10 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
                                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                                     <button
                                         className="settings-btn"
-                                        disabled={vlmLoading || vlmStatus?.state === 'ready'}
+                                        disabled={vlmLoading || !vlmStatus?.modelName || vlmStatus?.state === 'ready'}
                                         onClick={() => {
                                             setVlmLoading(true);
+                                            setVlmError(null);
                                             import('../../wailsjs/go/app/App').then((mod: any) => {
                                                 if (typeof mod.StartVLMEngine !== 'function') {
                                                     setVlmLoading(false);
@@ -717,7 +731,10 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
                                                         console.debug('[settings] VLM started, status:', s);
                                                         if (s) setVlmStatus(s);
                                                     })
-                                                    .catch((e: any) => console.error('[settings] failed to start VLM:', e))
+                                                    .catch((e: any) => {
+                                                        console.error('[settings] failed to start VLM:', e);
+                                                        setVlmError('The engine could not start: ' + String(e?.message ?? e));
+                                                    })
                                                     .finally(() => setVlmLoading(false));
                                             });
                                         }}
@@ -729,6 +746,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
                                         disabled={vlmLoading || vlmStatus?.state !== 'ready'}
                                         onClick={() => {
                                             setVlmLoading(true);
+                                            setVlmError(null);
                                             import('../../wailsjs/go/app/App').then((mod: any) => {
                                                 if (typeof mod.StopVLMEngine !== 'function') {
                                                     setVlmLoading(false);
@@ -750,7 +768,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
                                     </button>
                                 </div>
 
-                                {vlmStatus && vlmStatus.modelName && (
+                                {vlmStatus && (vlmStatus.modelName || vlmStatus.setupIssue) && (
                                     <div style={{ marginTop: 8 }}>
                                         {confirmDeleteModel ? (
                                             <div style={{
@@ -771,6 +789,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
                                                         disabled={deletingModel}
                                                         onClick={() => {
                                                             setDeletingModel(true);
+                                                            setVlmError(null);
                                                             import('../../wailsjs/go/app/App').then((mod: any) => {
                                                                 if (typeof mod.DeleteVLMModel !== 'function') {
                                                                     setDeletingModel(false);
@@ -790,7 +809,10 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
                                                                             }
                                                                         });
                                                                     })
-                                                                    .catch((e: any) => console.error('[settings] failed to delete VLM model:', e))
+                                                                    .catch((e: any) => {
+                                                                        console.error('[settings] failed to delete VLM model:', e);
+                                                                        setVlmError('The model could not be deleted: ' + String(e?.message ?? e));
+                                                                    })
                                                                     .finally(() => {
                                                                         setDeletingModel(false);
                                                                         setConfirmDeleteModel(false);
@@ -811,6 +833,12 @@ export function SettingsModal({ onClose, setShowAIOnboarding }: SettingsModalPro
                                                 Delete Model
                                             </button>
                                         )}
+                                    </div>
+                                )}
+
+                                {vlmError && (
+                                    <div role="alert" style={{ fontSize: '0.72rem', color: '#ef4444', marginTop: 8, maxHeight: 120, overflowY: 'auto', overflowWrap: 'anywhere' }}>
+                                        {vlmError}
                                     </div>
                                 )}
 

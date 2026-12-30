@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -19,7 +21,7 @@ const (
 	llamaCppBackendName     = "llamacpp"
 	llamaCppCtxSize         = 4096
 	llamaCppGPULayers       = 99
-	llamaCppReadyTimeout    = 60 * time.Second
+	llamaCppReadyTimeout    = 3 * time.Minute // several GB of weights may come from a slow disk
 	llamaCppReadyPoll       = 500 * time.Millisecond
 	llamaCppStopGrace       = 5 * time.Second
 	llamaCppTokenBytesLen   = 32
@@ -32,16 +34,17 @@ var llamaCppDefaultTokenBudgets = []int{70, 140, 280, 560, 1120}
 
 // LlamaCppBackend implements VLMProvider using a local llama-server process.
 type LlamaCppBackend struct {
-	mu           sync.Mutex
-	binaryPath   string
-	modelPath    string
-	modelEntry   ModelEntry
-	cmd          *exec.Cmd
-	port         int
-	token        string
-	client       *Client
-	cancelStderr context.CancelFunc
-	stderrBuf    *boundedBuffer
+	mu            sync.Mutex
+	binaryPath    string
+	modelPath     string
+	projectorPath string // empty for text-only models
+	modelEntry    ModelEntry
+	cmd           *exec.Cmd
+	port          int
+	token         string
+	client        *Client
+	cancelStderr  context.CancelFunc
+	stderrBuf     *boundedBuffer
 	// procDone is closed once cmd.Wait() returns; waitErr holds the exit error.
 	// Shared between waitForReady (fast crash detection) and Stop (exit coordination).
 	procDone chan struct{}
@@ -49,6 +52,7 @@ type LlamaCppBackend struct {
 }
 
 // NewLlamaCppBackend creates a new LlamaCppBackend with the given binary and model paths.
+// The entry's image projector is expected next to the model file.
 func NewLlamaCppBackend(binaryPath, modelPath string, entry ModelEntry) *LlamaCppBackend {
 	if logger.Log != nil {
 		logger.Log.Debug("vlm: llamacpp: creating backend",
@@ -58,10 +62,15 @@ func NewLlamaCppBackend(binaryPath, modelPath string, entry ModelEntry) *LlamaCp
 			slog.String("variant", entry.Variant),
 		)
 	}
+	var projectorPath string
+	if entry.Projector.Filename != "" {
+		projectorPath = filepath.Join(filepath.Dir(modelPath), entry.Projector.Filename)
+	}
 	return &LlamaCppBackend{
-		binaryPath: binaryPath,
-		modelPath:  modelPath,
-		modelEntry: entry,
+		binaryPath:    binaryPath,
+		modelPath:     modelPath,
+		projectorPath: projectorPath,
+		modelEntry:    entry,
 	}
 }
 
@@ -90,7 +99,7 @@ func (b *LlamaCppBackend) ModelInfo() ModelInfo {
 // Start launches the llama-server subprocess and waits for it to be ready.
 // Wraps startOnceLocked in a bounded retry loop so a rare TOCTOU port
 // collision between findFreePort() and subprocess bind cannot strand the
-// caller on a 60s waitForReady timeout.
+// caller on a full waitForReady timeout.
 func (b *LlamaCppBackend) Start(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -118,6 +127,12 @@ func (b *LlamaCppBackend) Start(ctx context.Context) error {
 		return fmt.Errorf("vlm: llamacpp: model not found at %q: %w", b.modelPath, err)
 	}
 
+	if b.projectorPath != "" {
+		if _, err := os.Stat(b.projectorPath); err != nil {
+			return fmt.Errorf("vlm: llamacpp: image projector not found at %q: %w", b.projectorPath, err)
+		}
+	}
+
 	var lastErr error
 	for attempt := 1; attempt <= llamaCppMaxStartRetries; attempt++ {
 		if err := ctx.Err(); err != nil {
@@ -142,6 +157,28 @@ func (b *LlamaCppBackend) Start(ctx context.Context) error {
 	return fmt.Errorf("vlm: llamacpp: failed after %d start attempts: %w", llamaCppMaxStartRetries, lastErr)
 }
 
+// serverArgs builds the llama-server command line. The model is only used for
+// short, independent requests from this process, so everything else is off.
+func (b *LlamaCppBackend) serverArgs(port int) []string {
+	args := []string{
+		"--model", b.modelPath,
+		"--host", llamaCppHost,
+		"--port", strconv.Itoa(port),
+		"--ctx-size", strconv.Itoa(llamaCppCtxSize),
+		"--n-gpu-layers", strconv.Itoa(llamaCppGPULayers),
+		"--parallel", "1", // requests are sent one at a time
+		"--cache-ram", "0", // defaults to 8 GB of saved prompts that we never reuse
+		"--reasoning", "off", // Gemma 4 otherwise spends the whole token budget thinking
+		"--offline",
+		"--no-ui",
+		"--no-slots",
+	}
+	if b.projectorPath != "" {
+		args = append(args, "--mmproj", b.projectorPath)
+	}
+	return args
+}
+
 // startOnceLocked performs a single launch attempt. Must be called with b.mu held.
 // The bool return indicates whether the caller should retry: true for failures
 // after cmd.Start() succeeded (covers port TOCTOU, transient subprocess crashes),
@@ -159,14 +196,7 @@ func (b *LlamaCppBackend) startOnceLocked(ctx context.Context) (error, bool) {
 		return fmt.Errorf("vlm: llamacpp: generate session token: %w", err), false
 	}
 
-	args := []string{
-		"--model", b.modelPath,
-		"--host", llamaCppHost,
-		"--port", fmt.Sprintf("%d", port),
-		"--ctx-size", fmt.Sprintf("%d", llamaCppCtxSize),
-		"--n-gpu-layers", fmt.Sprintf("%d", llamaCppGPULayers),
-		"--api-key", token,
-	}
+	args := b.serverArgs(port)
 
 	if logger.Log != nil {
 		logger.Log.Debug("vlm: llamacpp: launching server",
@@ -181,6 +211,9 @@ func (b *LlamaCppBackend) startOnceLocked(ctx context.Context) (error, bool) {
 	// Use background context for the subprocess — its lifetime is managed by Stop(),
 	// not by the transient caller's context. The caller's ctx is only used for waitForReady.
 	cmd := hiddenexec.CommandContext(context.Background(), b.binaryPath, args...) // #nosec G204 -- binaryPath provisioned by CullSnap // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	// Passed in the environment because other local users can read the arguments
+	// of a running process.
+	cmd.Env = append(os.Environ(), "LLAMA_API_KEY="+token)
 	stderrPipe, pipeErr := cmd.StderrPipe()
 	if pipeErr != nil {
 		cancelStderr()
