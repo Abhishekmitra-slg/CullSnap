@@ -11,27 +11,65 @@ var jpegExtensions = map[string]bool{
 	".jpg": true, ".jpeg": true,
 }
 
+// ShotKey identifies the files that a camera wrote for one shot.
+type ShotKey struct {
+	dir  string
+	base string // lowercase, no extension
+}
+
+// ShotKeyOf returns the key of a file: its folder and its name without the
+// extension, ignoring case because cameras and tools mix cases.
+func ShotKeyOf(path string) ShotKey {
+	stem, _ := SplitShotPath(path)
+	return ShotKey{
+		dir:  filepath.Dir(stem),
+		base: strings.ToLower(filepath.Base(stem)),
+	}
+}
+
+// SidecarExt is the extension of the files in which photo editors store edits,
+// ratings and keywords for a photo they do not modify.
+const SidecarExt = ".xmp"
+
+// IsSidecar reports whether path is an edit file that belongs to a photo.
+func IsSidecar(path string) bool {
+	return strings.EqualFold(filepath.Ext(path), SidecarExt)
+}
+
+// SplitShotPath splits a path into the part that all files of a shot share and the
+// rest. Adobe names the edits of IMG_1.CR3 "IMG_1.xmp", while darktable and digiKam
+// use "IMG_1.CR3.xmp". The shared part is IMG_1 for all of these.
+func SplitShotPath(path string) (stem, ext string) {
+	ext = filepath.Ext(path)
+	stem = strings.TrimSuffix(path, ext)
+	if IsSidecar(path) {
+		if inner := filepath.Ext(stem); ImageExtensions()[strings.ToLower(inner)] {
+			stem = strings.TrimSuffix(stem, inner)
+			ext = inner + ext
+		}
+	}
+	return stem, ext
+}
+
+// IsJPEGExt returns true if the given extension (with leading dot) is a JPEG extension.
+func IsJPEGExt(ext string) bool {
+	return jpegExtensions[strings.ToLower(ext)]
+}
+
 // PairRAWJPEG identifies RAW+JPEG companion pairs in a photo list.
 // Same base filename + same directory = pair. Case-insensitive.
 // RAW is primary, JPEG is marked as companion.
 func PairRAWJPEG(photos []model.Photo) []model.Photo {
-	type fileKey struct {
-		dir  string
-		base string // lowercase, no extension
-	}
-
-	rawFiles := make(map[fileKey]int)
-	jpegFiles := make(map[fileKey]int)
+	rawFiles := make(map[ShotKey]int)
+	jpegFiles := make(map[ShotKey]int)
 
 	for i := range photos {
 		ext := strings.ToLower(filepath.Ext(photos[i].Path))
-		dir := filepath.Dir(photos[i].Path)
-		base := strings.ToLower(strings.TrimSuffix(filepath.Base(photos[i].Path), filepath.Ext(photos[i].Path)))
-		key := fileKey{dir: dir, base: base}
+		key := ShotKeyOf(photos[i].Path)
 
 		if IsRAWExt(ext) {
 			rawFiles[key] = i
-		} else if jpegExtensions[ext] {
+		} else if IsJPEGExt(ext) {
 			jpegFiles[key] = i
 		}
 	}

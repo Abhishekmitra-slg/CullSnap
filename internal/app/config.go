@@ -129,7 +129,9 @@ func detectStorageHint() string {
 	}
 }
 
-// RunSystemProbe collects hardware and OS information.
+// RunSystemProbe collects hardware and OS information. Pass video.FFmpegPath(),
+// which is empty when FFmpeg failed verification, so that a file CullSnap refuses
+// to run is not reported as available.
 func RunSystemProbe(ffmpegPath string) SystemProbe {
 	probe := SystemProbe{
 		OS:          runtime.GOOS,

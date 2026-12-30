@@ -3,12 +3,15 @@ package dedupe
 import (
 	"context"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/raw"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // DuplicatesDirName is the subfolder that receives moved duplicates.
@@ -17,10 +20,20 @@ const DuplicatesDirName = "duplicates"
 // maxNameAttempts bounds the search for a free file name.
 const maxNameAttempts = 100000
 
+// Names of the temporary files that hold an unfinished copy, and the age at which one
+// must be a leftover from a crash. The name includes the start time, because the
+// modification time becomes that of the photo.
+const (
+	tempFilePrefix = ".cullsnap-"
+	tempFileSuffix = ".tmp"
+	staleCopyAge   = time.Hour
+)
+
 // Tests replace these to simulate file systems that report misleading errors.
 var (
-	renameFile   = os.Rename
-	removeSource = os.Remove
+	renameFile    = os.Rename
+	removeSource  = os.Remove
+	removeCreated = os.Remove
 )
 
 // IsDuplicatesDir reports whether a folder name refers to the duplicates folder.
@@ -45,59 +58,81 @@ type Move struct {
 	MovedPath    string
 }
 
-// MoveDuplicate moves a photo into a "duplicates" subfolder of its own folder.
-// It never replaces a file: if the name is taken, the photo gets a numbered name.
-// A nil journal makes the move without recording it.
-func MoveDuplicate(originalPath string, journal MoveJournal) (string, error) {
-	dir := filepath.Dir(originalPath)
-	if IsDuplicatesDir(filepath.Base(dir)) {
-		return "", fmt.Errorf("failed to move %s: it is already in a duplicates folder", originalPath)
+// MoveDuplicate moves the files of one photo into a "duplicates" subfolder of
+// their own folder. It never replaces a file: if a name is taken, all files of the
+// photo get the same number, so that a RAW and its JPEG still match.
+//
+// The files move together or not at all. If one fails, the others go back. The
+// returned moves are the files that are at a new place when it returns; on error
+// that is normally none. A nil journal makes the move without recording it.
+func MoveDuplicate(files []string, journal MoveJournal) ([]Move, error) {
+	requests := make([]Move, 0, len(files))
+	for _, path := range files {
+		dir := filepath.Dir(path)
+		if IsDuplicatesDir(filepath.Base(dir)) {
+			return nil, fmt.Errorf("failed to move %s: it is already in a duplicates folder", path)
+		}
+		// Check the source first so a bad path does not leave an empty folder behind.
+		if _, err := os.Lstat(path); err != nil {
+			return nil, fmt.Errorf("failed to inspect duplicate: %w", err)
+		}
+		requests = append(requests, Move{
+			OriginalPath: path,
+			MovedPath:    filepath.Join(dir, DuplicatesDirName, filepath.Base(path)),
+		})
 	}
-	// Check the source first so a bad path does not leave an empty folder behind.
-	if _, err := os.Lstat(originalPath); err != nil {
-		return "", fmt.Errorf("failed to inspect duplicate: %w", err)
+	for _, request := range requests {
+		if err := os.MkdirAll(filepath.Dir(request.MovedPath), 0o755); err != nil {
+			return nil, fmt.Errorf("failed to create duplicates dir: %w", err)
+		}
 	}
-
-	dupeDir := filepath.Join(dir, DuplicatesDirName)
-	if err := os.MkdirAll(dupeDir, 0o755); err != nil {
-		return "", fmt.Errorf("failed to create duplicates dir: %w", err)
-	}
-	return moveWithoutReplacing(originalPath, filepath.Join(dupeDir, filepath.Base(originalPath)), journal)
+	return moveTogether(requests, journal, false)
 }
 
-// MoveDuplicates moves the given photos one by one. It returns every completed
-// move even when it is cancelled or some files fail, so callers can report and
-// undo exactly what happened. A cancellation is the last error in the slice.
-func MoveDuplicates(ctx context.Context, paths []string, journal MoveJournal, progressCallback func(current, total int, message string)) ([]Move, []error) {
+// MoveDuplicates moves the given photos one by one, each as a list of its files.
+// It returns every completed move even when it is cancelled or some photos fail,
+// so callers can report and undo exactly what happened. Cancelling never splits a
+// photo. A cancellation is the last error in the slice.
+func MoveDuplicates(ctx context.Context, photos [][]string, journal MoveJournal, progressCallback func(current, total int, message string)) ([]Move, []error) {
 	var moves []Move
 	var errs []error
-	for i, path := range paths {
+	for i, files := range photos {
 		if err := ctx.Err(); err != nil {
 			return moves, append(errs, err)
 		}
-		movedPath, err := MoveDuplicate(path, journal)
+		moved, err := MoveDuplicate(files, journal)
+		moves = append(moves, moved...)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("failed to move %s: %w", path, err))
-		} else {
-			moves = append(moves, Move{OriginalPath: path, MovedPath: movedPath})
+			errs = append(errs, fmt.Errorf("failed to move %s: %w", strings.Join(files, " and "), err))
 		}
 		if progressCallback != nil {
-			progressCallback(i+1, len(paths), "Moving duplicate files...")
+			progressCallback(i+1, len(photos), "Moving duplicate files...")
 		}
 	}
 	return moves, errs
 }
 
-// RestoreDuplicate moves a photo back to its original path and returns where it
-// ended up. If another file now has the original name, the photo is restored
-// next to it under a numbered name instead of replacing it.
-func RestoreDuplicate(movedPath, originalPath string) (string, error) {
-	restoredPath, err := moveWithoutReplacing(movedPath, originalPath, nil)
-	if err != nil {
-		return "", err
+// RestoreDuplicate moves the files of one photo back to their original paths,
+// together or not at all. In the result, MovedPath is where a file came from and
+// OriginalPath is where it is now. If another file has an original name by now, all
+// files of the photo are restored under the same numbered name instead.
+//
+// The journal is told the final name of every file before the first one moves, with
+// the file's current path as the original path. After a crash, the caller can then
+// continue with the same names. A nil journal restores without recording.
+func RestoreDuplicate(files []Move, journal MoveJournal) ([]Move, error) {
+	requests := make([]Move, 0, len(files))
+	for _, file := range files {
+		requests = append(requests, Move{OriginalPath: file.MovedPath, MovedPath: file.OriginalPath})
 	}
-	removeEmptyDuplicatesDir(filepath.Dir(movedPath))
-	return restoredPath, nil
+	moves, err := moveTogether(requests, journal, true)
+
+	restored := make([]Move, 0, len(moves))
+	for _, move := range moves {
+		restored = append(restored, Move{OriginalPath: move.MovedPath, MovedPath: move.OriginalPath})
+		removeEmptyDuplicatesDir(filepath.Dir(move.OriginalPath))
+	}
+	return restored, err
 }
 
 // removeEmptyDuplicatesDir tidies up after an undo. os.Remove only deletes empty
@@ -116,76 +151,297 @@ func removeEmptyDuplicatesDir(dir string) {
 	}
 }
 
-// moveWithoutReplacing moves src to wanted, or to a numbered variant if wanted is taken.
+// pendingMove is a move whose target name is reserved.
+type pendingMove struct {
+	src, dst string
+	info     os.FileInfo
+	copied   os.FileInfo // our copy at dst, once one was made
+	recordID int64
+	recorded bool
+	// unfinished means that something is still at dst after a rollback, so the record
+	// has to stay.
+	unfinished bool
+}
+
+// moveTogether moves every request, or none of them. MovedPath is the wanted name
+// and can change to a numbered one. The returned moves are the files that are at a
+// new place, which on error is only a file that could not be moved back.
 //
 // os.Rename silently replaces its target, and checking for the target first would
-// leave a race. Instead the name is reserved with an exclusive create, and only that
-// empty reservation is ever replaced. Hard links would also work, but the exFAT
-// format used by most memory cards does not support them.
-func moveWithoutReplacing(src, wanted string, journal MoveJournal) (movedPath string, err error) {
-	info, err := os.Lstat(src)
-	if err != nil {
-		return "", fmt.Errorf("failed to inspect source: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("failed to move %s: not a regular file", src)
+// leave a race. Instead names are reserved with an exclusive create, and only those
+// reservations are ever replaced. Hard links would also work, but the exFAT format
+// used by most memory cards does not support them.
+func moveTogether(requests []Move, journal MoveJournal, restoring bool) ([]Move, error) {
+	pending := make([]*pendingMove, 0, len(requests))
+	for _, request := range requests {
+		info, err := identify(request.OriginalPath)
+		if err != nil {
+			return nil, fmt.Errorf("failed to inspect source: %w", err)
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("failed to move %s: not a regular file", request.OriginalPath)
+		}
+		pending = append(pending, &pendingMove{src: request.OriginalPath, info: info})
 	}
 
-	dst, err := reserveName(wanted)
+	names, err := reserveNames(requests)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	recorded := false
-	var recordID int64
-	defer func() {
-		if err == nil {
-			return
+	for i, name := range names {
+		pending[i].dst = name
+	}
+
+	// Record all files before the first one moves. After a crash halfway, undo then
+	// knows about every file of the photo.
+	for _, p := range pending {
+		if err = p.record(journal); err != nil {
+			left, rollBackErr := rollBack(pending, 0, journal, restoring)
+			return left, errors.Join(err, rollBackErr)
 		}
-		// dst is only our own reservation or an unfinished copy as long as src is
-		// still there. Otherwise dst could be the last copy, so keep it and its record.
-		if _, statErr := os.Lstat(src); statErr != nil {
-			err = errors.Join(err, fmt.Errorf("kept %s because the source is not readable: %w", dst, statErr))
-			return
+	}
+
+	for i, p := range pending {
+		if moveErr := p.move(); moveErr != nil {
+			left, rollBackErr := rollBack(pending, i, journal, restoring)
+			return left, errors.Join(moveErr, rollBackErr)
 		}
-		if removeErr := os.Remove(dst); removeErr != nil {
-			err = errors.Join(err, fmt.Errorf("failed to remove unfinished file: %w", removeErr))
+	}
+
+	moves := make([]Move, 0, len(pending))
+	for _, p := range pending {
+		moves = append(moves, Move{OriginalPath: p.src, MovedPath: p.dst})
+	}
+	return moves, nil
+}
+
+// rollBack undoes a photo's move after one of its files failed: the files before
+// failed have moved already. It returns the files that could not go back.
+//
+// Records are only dropped once every file is in place. A crash before that must not
+// leave a photo of which only some files have a record.
+func rollBack(pending []*pendingMove, failed int, journal MoveJournal, restoring bool) ([]Move, error) {
+	left, backErr := moveBack(pending[:failed])
+	kept, err := cancelMoves(pending[failed:])
+	left = append(left, kept...)
+	err = errors.Join(backErr, err)
+	if restoring && len(left) > 0 {
+		// The next undo needs the recorded names, so that the rest of the photo gets
+		// the same name as the file that is already back.
+		return left, err
+	}
+	for _, p := range pending {
+		if !p.unfinished {
+			err = errors.Join(err, p.forget(journal))
 		}
-		if recorded {
-			if forgetErr := journal.ForgetMove(recordID); forgetErr != nil {
-				err = errors.Join(err, fmt.Errorf("failed to clear move record: %w", forgetErr))
+	}
+	return left, err
+}
+
+// moveBack undoes completed moves. It returns the files that could not go back.
+func moveBack(done []*pendingMove) (left []Move, err error) {
+	for _, p := range done {
+		back, backErr := moveTogether([]Move{{OriginalPath: p.dst, MovedPath: p.src}}, nil, false)
+		if backErr != nil {
+			err = errors.Join(err, fmt.Errorf("failed to move %s back: %w", p.dst, backErr))
+			left = append(left, Move{OriginalPath: p.src, MovedPath: p.dst})
+			p.unfinished = true
+			continue
+		}
+		if back[0].MovedPath != p.src {
+			err = errors.Join(err, fmt.Errorf("%s is now %s because its name was taken", p.src, back[0].MovedPath))
+		}
+	}
+	return left, err
+}
+
+// cancelMoves cleans up after moves that failed or never started. It returns the
+// files whose only readable copy is at the new place.
+//
+// It only deletes what this move wrote: the reservation, or a spare copy. Another
+// program can replace either of them at any time, and that file is not ours.
+func cancelMoves(pending []*pendingMove) (left []Move, err error) {
+	for _, p := range pending {
+		reserved := IsReservation(p.dst, p.src)
+		if !reserved {
+			// dst may hold photo data. It is a spare copy only while src is still there.
+			if _, statErr := os.Lstat(p.src); statErr != nil {
+				err = errors.Join(err, fmt.Errorf("kept %s because the source is not readable: %w", p.dst, statErr))
+				if _, dstErr := os.Lstat(p.dst); dstErr == nil {
+					left = append(left, Move{OriginalPath: p.src, MovedPath: p.dst})
+				}
+				p.unfinished = true
+				continue
 			}
 		}
-	}()
-
-	if journal != nil {
-		if recordID, err = journal.RecordMove(src, dst, info.Size()); err != nil {
-			return "", fmt.Errorf("failed to record move: %w", err)
+		if reserved || p.ownsCopy() {
+			if removeErr := removeWhileOurs(p.dst, func() bool { return IsReservation(p.dst, p.src) || p.ownsCopy() }); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+				err = errors.Join(err, fmt.Errorf("failed to remove unused file: %w", removeErr))
+				p.unfinished = true
+			}
+		} else if logger.Log != nil {
+			logger.Log.Warn("dedupe: target is not ours, left alone", "path", p.dst)
 		}
-		recorded = true
+	}
+	return left, err
+}
+
+func (p *pendingMove) record(journal MoveJournal) error {
+	if journal == nil {
+		return nil
+	}
+	id, err := journal.RecordMove(p.src, p.dst, p.info.Size())
+	if err != nil {
+		return fmt.Errorf("failed to record move: %w", err)
+	}
+	p.recordID, p.recorded = id, true
+	return nil
+}
+
+func (p *pendingMove) forget(journal MoveJournal) error {
+	if !p.recorded {
+		return nil
+	}
+	if err := journal.ForgetMove(p.recordID); err != nil {
+		return fmt.Errorf("failed to clear move record: %w", err)
+	}
+	p.recorded = false
+	return nil
+}
+
+// ownsCopy reports whether dst is still the copy that this move made.
+func (p *pendingMove) ownsCopy() bool {
+	if p.copied == nil {
+		return false
+	}
+	current, err := os.Lstat(p.dst)
+	return err == nil && os.SameFile(p.copied, current) &&
+		current.Size() == p.copied.Size() && current.ModTime().Equal(p.copied.ModTime())
+}
+
+// move puts src at the reserved name dst. It leaves the cleanup after an error to
+// cancelMoves. dst is always either the reservation or a complete file.
+func (p *pendingMove) move() error {
+	renameErr := retryWhileBusy(func() error { return replaceReservation(renameFile, p.src, p.dst, p.src) })
+	if renameErr == nil || movedDespiteError(p.src, p.dst, p.info) {
+		if logger.Log != nil {
+			logger.Log.Debug("dedupe: moved file", "from", p.src, "to", p.dst)
+		}
+		return nil
 	}
 
-	renameErr := renameFile(src, dst)
-	if renameErr == nil || movedDespiteError(src, dst, info) {
-		if logger.Log != nil {
-			logger.Log.Debug("dedupe: moved file", "from", src, "to", dst)
-		}
-		return dst, nil
+	if errors.Is(renameErr, errNotReserved) {
+		return fmt.Errorf("failed to move %s: %w", p.src, renameErr)
 	}
 
 	// Rename cannot cross file systems, so fall back to copy and delete.
 	if logger.Log != nil {
-		logger.Log.Debug("dedupe: rename failed, copying instead", "from", src, "to", dst, "error", renameErr)
+		logger.Log.Debug("dedupe: rename failed, copying instead", "from", p.src, "to", p.dst, "error", renameErr)
 	}
-	if err = copyFile(src, dst); err != nil {
-		return "", fmt.Errorf("failed to copy after rename failed (%w): %w", renameErr, err)
+	copied, err := copyInto(p.src, p.dst, p.info)
+	if err != nil {
+		return fmt.Errorf("failed to copy after rename failed (%w): %w", renameErr, err)
 	}
-	if err = os.Chtimes(dst, info.ModTime(), info.ModTime()); err != nil {
-		return "", fmt.Errorf("failed to preserve modification time: %w", err)
+	p.copied = copied
+	// Never delete the original unless a complete copy is in place.
+	if copied.Size() != p.info.Size() {
+		return fmt.Errorf("failed to copy %s: it changed while it was copied", p.src)
 	}
-	if err = removeSource(src); err != nil && !movedDespiteError(src, dst, info) {
-		return "", fmt.Errorf("failed to remove original post-copy: %w", err)
+	if err := removeCopied(p.src, p.info); err != nil && !movedDespiteError(p.src, p.dst, p.info) {
+		return fmt.Errorf("failed to remove original post-copy: %w", err)
 	}
-	return dst, nil
+	return nil
+}
+
+// errNotReserved means that another program wrote to a name that we had reserved.
+var errNotReserved = errors.New("another program changed the target")
+
+// replaceReservation renames from to dst if dst is still reserved for src. Every
+// attempt checks this again, because time passes between retries.
+func replaceReservation(rename func(from, to string) error, from, dst, src string) error {
+	if !IsReservation(dst, src) {
+		return fmt.Errorf("failed to use %s: %w", dst, errNotReserved)
+	}
+	return rename(from, dst)
+}
+
+// copyInto copies src over the reservation dst. It copies to a temporary file next
+// to dst first, so that a crash never leaves half a photo under a photo's name. It
+// returns the identity of the new file.
+func copyInto(src, dst string, info os.FileInfo) (copied os.FileInfo, err error) {
+	tmp, err := os.CreateTemp(filepath.Dir(dst), fmt.Sprintf("%s%d-*%s", tempFilePrefix, time.Now().Unix(), tempFileSuffix))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create temporary file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer func() {
+		if err != nil {
+			if removeErr := retryWhileBusy(func() error { return os.Remove(tmpPath) }); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+				err = errors.Join(err, fmt.Errorf("failed to remove temporary file: %w", removeErr))
+			}
+		}
+	}()
+	if err = tmp.Close(); err != nil {
+		return nil, fmt.Errorf("failed to close temporary file: %w", err)
+	}
+	if err := copyFile(src, tmpPath); err != nil {
+		return nil, err
+	}
+	if err = os.Chtimes(tmpPath, info.ModTime(), info.ModTime()); err != nil {
+		return nil, fmt.Errorf("failed to preserve modification time: %w", err)
+	}
+	// This comes after the time, which Windows cannot set on a read-only file. Some
+	// file systems have no permissions, and that must not stop the move.
+	if chmodErr := os.Chmod(tmpPath, info.Mode().Perm()); chmodErr != nil && logger.Log != nil {
+		logger.Log.Debug("dedupe: permissions not preserved", "path", dst, "error", chmodErr)
+	}
+	// Copying can take long enough for another program to use the name.
+	err = retryWhileBusy(func() error { return replaceReservation(os.Rename, tmpPath, dst, src) })
+	if err != nil {
+		return nil, fmt.Errorf("failed to finish copy: %w", err)
+	}
+	copied, err = identify(dst)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check copy: %w", err)
+	}
+	return copied, nil
+}
+
+// identify returns the info of a file in a form that os.SameFile can still compare
+// after the path changed. Windows otherwise looks up the identity by path, and only
+// on the first comparison.
+func identify(path string) (os.FileInfo, error) {
+	info, err := os.Lstat(path)
+	if err == nil {
+		os.SameFile(info, info)
+	}
+	return info, err
+}
+
+// SweepTemporaryCopies removes copies in dir that a crash left unfinished. Recent
+// ones stay, because another running CullSnap could still be writing them.
+func SweepTemporaryCopies(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("failed to look for unfinished copies: %w", err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.Type().IsRegular() || !strings.HasPrefix(name, tempFilePrefix) || !strings.HasSuffix(name, tempFileSuffix) {
+			continue
+		}
+		started, _, _ := strings.Cut(strings.TrimPrefix(name, tempFilePrefix), "-")
+		seconds, parseErr := strconv.ParseInt(started, 10, 64)
+		if parseErr != nil || time.Since(time.Unix(seconds, 0)) < staleCopyAge {
+			continue
+		}
+		if removeErr := os.Remove(filepath.Join(dir, name)); removeErr != nil {
+			err = errors.Join(err, fmt.Errorf("failed to remove unfinished copy: %w", removeErr))
+		} else if logger.Log != nil {
+			logger.Log.Debug("dedupe: removed unfinished copy", "dir", dir, "name", name)
+		}
+	}
+	return err
 }
 
 // movedDespiteError reports whether dst holds the complete file and src is gone,
@@ -193,7 +449,7 @@ func moveWithoutReplacing(src, wanted string, journal MoveJournal) (movedPath st
 // the reply to a successful request is lost. dst is then the only copy.
 func movedDespiteError(src, dst string, original os.FileInfo) bool {
 	moved, err := os.Lstat(dst)
-	if err != nil {
+	if err != nil || IsReservation(dst, src) {
 		return false
 	}
 	if os.SameFile(original, moved) {
@@ -203,26 +459,128 @@ func movedDespiteError(src, dst string, original os.FileInfo) bool {
 	return errors.Is(err, os.ErrNotExist) && moved.Size() == original.Size()
 }
 
-// reserveName creates an empty file at wanted, or at the first free numbered
-// variant (photo_1.jpg, photo_2.jpg, ...), and returns its path.
-func reserveName(wanted string) (string, error) {
-	ext := filepath.Ext(wanted)
-	stem := strings.TrimSuffix(wanted, ext)
-	candidate := wanted
-	for i := 1; i <= maxNameAttempts; i++ {
-		f, err := os.OpenFile(candidate, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+// reservationText is the content of the file that holds a name until src moves
+// there. Naming src tells our own leftovers from a crash apart from user files. It
+// also makes reusing one safe: whoever wrote it wanted to put the same file there.
+func reservationText(src string) string {
+	return "CullSnap reserved this name for " + src + "\n"
+}
+
+// IsReservation reports whether path is still the reservation for src, which holds
+// no photo data.
+func IsReservation(path, src string) bool {
+	text := reservationText(src)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(text)) {
+		return false
+	}
+	var content []byte
+	err = retryWhileBusy(func() (readErr error) {
+		content, readErr = os.ReadFile(path)
+		return readErr
+	})
+	return err == nil && string(content) == text
+}
+
+// removeWhileOurs deletes a file that this package created and no longer needs. The
+// program that keeps the file busy could also replace it, so every attempt checks
+// again whether it is still ours. If not, there is nothing left to delete.
+func removeWhileOurs(path string, isOurs func() bool) error {
+	return retryWhileBusy(func() error {
+		if !isOurs() {
+			return nil
+		}
+		return removeCreated(path)
+	})
+}
+
+// removeCopied deletes the source after it was copied. Every attempt checks that the
+// file is still the one that was copied, so that a newer version is never lost.
+func removeCopied(src string, copied os.FileInfo) error {
+	return retryWhileBusy(func() error {
+		current, err := os.Lstat(src)
+		if err != nil {
+			return err
+		}
+		if current.Size() != copied.Size() || !current.ModTime().Equal(copied.ModTime()) {
+			return fmt.Errorf("%s changed while it was copied", src)
+		}
+		return removeSource(src)
+	})
+}
+
+// DiscardUnfinished removes the reservation that a crash left at movedPath before
+// the photo at originalPath moved. It reports whether there was one.
+func DiscardUnfinished(movedPath, originalPath string) (bool, error) {
+	if !IsReservation(movedPath, originalPath) {
+		return false, nil
+	}
+	if err := removeWhileOurs(movedPath, func() bool { return IsReservation(movedPath, originalPath) }); err != nil {
+		return true, fmt.Errorf("failed to remove unused file: %w", err)
+	}
+	removeEmptyDuplicatesDir(filepath.Dir(movedPath))
+	return true, nil
+}
+
+// reserveNames reserves the MovedPath of every request and returns the names. If
+// any name is taken, all of them get the same number (photo_1.jpg and photo_1.cr3),
+// because files of one shot are matched by name.
+func reserveNames(requests []Move) ([]string, error) {
+	for i := range maxNameAttempts {
+		names, err := reserveExact(requests, i)
 		if err == nil {
-			if err := f.Close(); err != nil {
-				return "", errors.Join(fmt.Errorf("failed to reserve %s: %w", candidate, err), os.Remove(candidate))
-			}
-			return candidate, nil
+			return names, nil
 		}
 		if !errors.Is(err, os.ErrExist) {
-			return "", fmt.Errorf("failed to reserve %s: %w", candidate, err)
+			return nil, err
 		}
-		candidate = fmt.Sprintf("%s_%d%s", stem, i, ext)
 	}
-	return "", fmt.Errorf("failed to find a free name for %s", wanted)
+	return nil, fmt.Errorf("failed to find a free name for %s", requests[0].MovedPath)
+}
+
+// reserveExact reserves every name with the given number, or none. Zero means no
+// number. The error is os.ErrExist only if a name is taken.
+func reserveExact(requests []Move, number int) ([]string, error) {
+	names := make([]string, 0, len(requests))
+	for _, request := range requests {
+		name := request.MovedPath
+		if number > 0 {
+			stem, ext := raw.SplitShotPath(name)
+			name = fmt.Sprintf("%s_%d%s", stem, number, ext)
+		}
+		if err := reserve(name, request.OriginalPath); err != nil {
+			err = fmt.Errorf("failed to reserve %s: %w", name, err)
+			for j, reserved := range names {
+				if !IsReservation(reserved, requests[j].OriginalPath) {
+					continue
+				}
+				if removeErr := removeWhileOurs(reserved, func() bool { return IsReservation(reserved, requests[j].OriginalPath) }); removeErr != nil {
+					// Do not wrap err: trying more names would leave more files behind.
+					return nil, fmt.Errorf("%v: failed to remove unused file: %w", err, removeErr) //nolint:errorlint // see above
+				}
+			}
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+// reserve creates the reservation of path for src, or takes over one that a crash
+// left behind. The error is os.ErrExist if any other file has the name.
+func reserve(path, src string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) && IsReservation(path, src) {
+			return nil
+		}
+		return err
+	}
+	_, err = f.WriteString(reservationText(src))
+	if err = errors.Join(err, f.Close()); err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
 }
 
 // copyFile is a utility for cross-device fallback. dst is truncated, so callers

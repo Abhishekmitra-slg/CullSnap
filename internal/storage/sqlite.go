@@ -230,6 +230,8 @@ func (s *SQLiteStore) initSchema() error {
 		"ALTER TABLE vlm_scores ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE vlm_rankings ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE vlm_ranking_groups ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
+		// Lets an interrupted undo of Find Duplicates continue with the same names.
+		"ALTER TABLE duplicate_moves ADD COLUMN restore_path TEXT NOT NULL DEFAULT ''",
 	}
 	for _, stmt := range alterStatements {
 		if _, err := s.db.Exec(stmt); err != nil {
@@ -311,7 +313,7 @@ func (s *SQLiteStore) AddRecent(path string) error {
 
 	// Keep only top 30
 	cleanup := `DELETE FROM recents WHERE path NOT IN (
-		SELECT path FROM recents ORDER BY accessed_at DESC LIMIT 30
+		SELECT path FROM recents ORDER BY accessed_at DESC, rowid DESC LIMIT 30
 	)`
 	_, err = s.db.Exec(cleanup)
 	return err
@@ -321,7 +323,9 @@ func (s *SQLiteStore) GetRecents() ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	rows, err := s.db.Query("SELECT path FROM recents ORDER BY accessed_at DESC")
+	// The Windows clock can return the same time twice. Every AddRecent creates a new
+	// row, so the row number tells which one is newer.
+	rows, err := s.db.Query("SELECT path FROM recents ORDER BY accessed_at DESC, rowid DESC")
 	if err != nil {
 		return nil, err
 	}

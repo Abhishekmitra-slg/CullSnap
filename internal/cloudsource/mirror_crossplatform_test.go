@@ -2,6 +2,7 @@ package cloudsource
 
 import (
 	"context"
+	"cullsnap/internal/storage"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,17 +41,47 @@ func TestMirrorManager_EnsureMirrorDir_Idempotent(t *testing.T) {
 	}
 }
 
-func TestMirrorManager_ClearMirror_NonExistent(t *testing.T) {
+func TestMirrorManager_ClearMirror(t *testing.T) {
 	base := t.TempDir()
-	mm := NewMirrorManager(base, nil, 1024, 4)
-	// ClearMirror calls store.DeleteCloudMirror which will panic with nil store.
-	// Verify it doesn't panic on the os.RemoveAll part at least.
-	defer func() {
-		if r := recover(); r != nil {
-			t.Skip("nil store panics as expected in this test context")
+	store, err := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	mm := NewMirrorManager(base, store, 1024, 4)
+
+	if err := mm.ClearMirror("nonexistent", "album"); err != nil {
+		t.Errorf("clearing a mirror that does not exist: %v", err)
+	}
+
+	dir, other := mm.MirrorPath("provider", "album"), mm.MirrorPath("provider", "other")
+	for album, d := range map[string]string{"album": dir, "other": other} {
+		if err := store.SaveCloudMirror("provider", album, "Title", d); err != nil {
+			t.Fatal(err)
 		}
-	}()
-	_ = mm.ClearMirror("nonexistent", "album")
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, "photo.jpg"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := mm.ClearMirror("provider", "album"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("expected the mirror to be gone, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(other, "photo.jpg")); err != nil {
+		t.Errorf("another album was touched: %v", err)
+	}
+	mirrors, err := store.ListCloudMirrors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mirrors) != 1 || mirrors[0].AlbumID != "other" {
+		t.Errorf("expected only the record of the other album to stay, got %+v", mirrors)
+	}
 }
 
 func TestDiskUsage_WithFiles(t *testing.T) {

@@ -18,11 +18,12 @@ import (
 const (
 	scrfdModelName = "scrfd_2_5g"
 	// scrfdModelURL is the direct HuggingFace resolve URL for scrfd_2.5g.onnx
-	// hosted in the JackCui/facefusion repository (3.29 MB, stable URL).
+	// hosted in the JackCui/facefusion repository. It names an exact revision,
+	// because a file that is replaced on "main" would no longer match the hash.
 	// Input:  "input.1" — [1, 3, 640, 640] float32
 	// Outputs: score_8/16/32 — confidence per anchor per stride
 	//          bbox_8/16/32  — bbox deltas per anchor per stride
-	scrfdModelURL    = "https://huggingface.co/JackCui/facefusion/resolve/main/scrfd_2.5g.onnx"
+	scrfdModelURL    = "https://huggingface.co/JackCui/facefusion/resolve/c2db4e4febf9d418db6846860a4b0f7cc91a0a41/scrfd_2.5g.onnx"
 	scrfdModelSHA256 = "bc24bb349491481c3ca793cf89306723162c280cb284c5a5e49df3760bf5c2ce"
 	scrfdModelFile   = "scrfd_2_5g.onnx"
 	scrfdInputSize   = 640
@@ -30,7 +31,7 @@ const (
 	scrfdIOUThresh   = 0.4
 
 	// scrfdModelSize is the exact model file size in bytes (3.29 MB).
-	scrfdModelSizeMB = 3_450_109
+	scrfdModelSizeMB = 3_290_207
 )
 
 // scrfdTensor holds the extracted data from a single ONNX output tensor.
@@ -85,6 +86,10 @@ func (p *FaceDetectorPlugin) Init(libPath string) error {
 	defer p.mu.Unlock()
 
 	if p.initialized {
+		// The model may have been downloaded since the last Init.
+		if p.session == nil && p.modelManager != nil && p.modelManager.IsDownloaded(scrfdModelName) {
+			return p.loadSessionLocked()
+		}
 		logger.Log.Debug("scoring: face-detector already initialized")
 		return nil
 	}
@@ -311,7 +316,8 @@ func parseSCRFDStridedOutputs(tensors []scrfdTensor, imgW, imgH int, confThresh 
 	// Track which tensors have been claimed to prevent cross-stride reuse.
 	used := make(map[int]bool)
 
-	var faces []FaceRegion
+	// Not nil: nil means the format is unknown and starts the generic parser.
+	faces := []FaceRegion{}
 	found := false
 
 	for _, stride := range strides {
@@ -355,18 +361,14 @@ func parseSCRFDStridedOutputs(tensors []scrfdTensor, imgW, imgH int, confThresh 
 				if used[i] {
 					continue
 				}
-				n := tensorNumElements(t.shape)
-				if n == 0 {
-					continue
-				}
 				switch {
-				case scoreData == nil && n == numLocs && matchesScoreShape(t.shape, numLocs) && i != boxIdx && i != kpsIdx:
+				case scoreData == nil && matchesScoreShape(t.shape, numLocs) && i != boxIdx && i != kpsIdx:
 					scoreData = t.data
 					scoreIdx = i
-				case boxData == nil && n == numLocs*4 && matchesBoxShape(t.shape, numLocs) && i != scoreIdx && i != kpsIdx:
+				case boxData == nil && matchesBoxShape(t.shape, numLocs) && i != scoreIdx && i != kpsIdx:
 					boxData = t.data
 					boxIdx = i
-				case kpsData == nil && n == numLocs*10 && matchesKpsShape(t.shape, numLocs) && i != scoreIdx && i != boxIdx:
+				case kpsData == nil && matchesKpsShape(t.shape, numLocs) && i != scoreIdx && i != boxIdx:
 					kpsData = t.data
 					kpsIdx = i
 				}
@@ -440,15 +442,16 @@ func parseSCRFDStridedOutputs(tensors []scrfdTensor, imgW, imgH int, confThresh 
 			}
 
 			// Parse 5 landmarks if available.
-			if kpsData != nil {
+			if kpsData != nil && x2 > x1 && y2 > y1 {
 				kpsOff := i * 10
 				if kpsOff+10 <= len(kpsData) {
 					for k := range 5 {
-						lx := float64(kpsData[kpsOff+k*2]) * scaleX
-						ly := float64(kpsData[kpsOff+k*2+1]) * scaleY
-						// Clamp to [0,1] normalised.
-						face.Landmarks[k][0] = float32(lx / float64(imgW))
-						face.Landmarks[k][1] = float32(ly / float64(imgH))
+						// Like the box, each point is an offset from the anchor in strides.
+						lx := (anchor[0] + float64(kpsData[kpsOff+k*2])*float64(stride)) * scaleX
+						ly := (anchor[1] + float64(kpsData[kpsOff+k*2+1])*float64(stride)) * scaleY
+						// Normalised to the face box, as estimateEyeOpenness expects.
+						face.Landmarks[k][0] = float32((lx - x1) / (x2 - x1))
+						face.Landmarks[k][1] = float32((ly - y1) / (y2 - y1))
 					}
 				}
 			}
@@ -631,17 +634,23 @@ func tensorNameAt(tensors []scrfdTensor, idx int) string {
 	return tensors[idx].name
 }
 
+// lastDim returns the number of values per anchor. Element counts alone are
+// ambiguous: stride 16 boxes have as many values as stride 8 scores.
+func lastDim(shape []int64) int64 {
+	if len(shape) == 0 {
+		return 0
+	}
+	return shape[len(shape)-1]
+}
+
 func matchesScoreShape(shape []int64, numLocs int) bool {
-	n := tensorNumElements(shape)
-	return n == numLocs
+	return tensorNumElements(shape) == numLocs && lastDim(shape) != 4 && lastDim(shape) != 10
 }
 
 func matchesBoxShape(shape []int64, numLocs int) bool {
-	n := tensorNumElements(shape)
-	return n == numLocs*4
+	return tensorNumElements(shape) == numLocs*4 && lastDim(shape) == 4
 }
 
 func matchesKpsShape(shape []int64, numLocs int) bool {
-	n := tensorNumElements(shape)
-	return n == numLocs*10
+	return tensorNumElements(shape) == numLocs*10 && lastDim(shape) == 10
 }

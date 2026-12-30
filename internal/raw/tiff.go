@@ -31,6 +31,7 @@ const (
 // Safety limits.
 const (
 	maxIFDs   = 20
+	maxValues = 1 << 16 // values read from one tag
 	jpegSOI   = 0xFFD8
 	tiffMagic = 42
 	bigTIFF   = 43
@@ -40,15 +41,6 @@ const (
 	orfMagicRS = 0x5253 // Olympus ORF: "RS" (IIRS)
 	rw2Magic   = 0x0055 // Panasonic RW2
 )
-
-// TIFF data type sizes (indexed by type ID 1..5).
-var tiffTypeSize = map[uint16]uint32{
-	1: 1, // BYTE
-	2: 1, // ASCII
-	3: 2, // SHORT
-	4: 4, // LONG
-	5: 8, // RATIONAL
-}
 
 // jpegPreview holds information about a JPEG preview found in an IFD.
 type jpegPreview struct {
@@ -218,6 +210,8 @@ func parseIFD(f *os.File, bo binary.ByteOrder, offset uint32, fileSize int64, in
 	var subIFDOffsets []uint32
 	hasCompression := false
 
+	// The lists below are read once per IFD, or a small file that repeats a tag
+	// thousands of times could make us read gigabytes.
 	for i := 0; i < int(entryCount); i++ {
 		entry := entriesBuf[i*12 : i*12+12]
 		tag := bo.Uint16(entry[0:2])
@@ -230,15 +224,21 @@ func parseIFD(f *os.File, bo binary.ByteOrder, offset uint32, fileSize int64, in
 			compression = readTagValue(bo, typ, count, valueOrOffset)
 			hasCompression = true
 		case tagStripOffsets:
-			stripOffsets = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			if stripOffsets == nil {
+				stripOffsets = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			}
 		case tagStripByteCounts:
-			stripByteCounts = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			if stripByteCounts == nil {
+				stripByteCounts = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			}
 		case tagJPEGInterchangeFormat:
 			jpegOffset = readTagValue(bo, typ, count, valueOrOffset)
 		case tagJPEGInterchangeFormatLen:
 			jpegLength = readTagValue(bo, typ, count, valueOrOffset)
 		case tagSubIFDs:
-			subIFDOffsets = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			if subIFDOffsets == nil {
+				subIFDOffsets = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			}
 		case tagNewSubFileType:
 			// Read but we don't filter on it; we collect all JPEG previews and pick the largest.
 			_ = readTagValue(bo, typ, count, valueOrOffset)
@@ -292,19 +292,23 @@ func readTagValue(bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset [
 	}
 }
 
-// readTagValues reads an array of values from a tag. If count*typeSize <= 4,
+// readTagValues reads an array of values from a tag. If they fit in 4 bytes,
 // the values are inline in the offset field; otherwise, the offset field points
 // to the data location in the file.
 func readTagValues(f *os.File, bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset []byte, fileSize int64) []uint32 {
-	if count == 0 {
+	if count == 0 || count > maxValues {
 		return nil
 	}
 
-	ts, ok := tiffTypeSize[typ]
-	if !ok {
-		ts = 4 // default to LONG size for unknown types
+	// The size must match how the loop below reads each type.
+	size := int64(4)
+	switch typ {
+	case 1: // BYTE
+		size = 1
+	case 3: // SHORT
+		size = 2
 	}
-	totalBytes := count * ts
+	totalBytes := int64(count) * size
 
 	var data []byte
 	if totalBytes <= 4 {
@@ -313,7 +317,7 @@ func readTagValues(f *os.File, bo binary.ByteOrder, typ uint16, count uint32, va
 	} else {
 		// Value stored at the offset pointed to by the field.
 		off := bo.Uint32(valueOrOffset[0:4])
-		if int64(off)+int64(totalBytes) > fileSize {
+		if int64(off)+totalBytes > fileSize {
 			return nil
 		}
 		data = make([]byte, totalBytes)

@@ -55,7 +55,7 @@ function GettingStartedTab() {
         },
         {
             title: '4. Find duplicates',
-            text: 'Click Find Duplicates to automatically detect near-identical photos using perceptual hashing. You review the result before anything moves. Confirmed duplicates go to a "duplicates" folder, and Undo Last Move puts them back.',
+            text: 'Click Find Duplicates to automatically detect near-identical photos using perceptual hashing. A RAW file and its matching JPEG count as one photo and always stay together, along with their .xmp edit files. You review the result before anything moves. Confirmed duplicates go to a "duplicates" folder, and Undo Last Move puts them back.',
         },
         {
             title: '5. Export',
