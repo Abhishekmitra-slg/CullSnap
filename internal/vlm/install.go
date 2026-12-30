@@ -138,8 +138,9 @@ func missingBytes(cullsnapDir string, entry ModelEntry) int64 {
 // starting it. Name and backend may come from saved settings, so they are only
 // used to look up the registry. Any problem with the files is reported as
 // ErrSetupIncomplete here, where the user can be told what to do, rather than as
-// an engine failure in the middle of an analysis.
-func OpenModel(cullsnapDir, name, backend string) (VLMProvider, ModelEntry, error) {
+// an engine failure in the middle of an analysis. onCheck follows the check of the
+// model files, which can take minutes when the engine starts. It may be nil.
+func OpenModel(cullsnapDir, name, backend string, onCheck CheckProgress) (VLMProvider, ModelEntry, error) {
 	entry, ok := LookupModel(name, backend)
 	if !ok || !entry.Available {
 		return nil, ModelEntry{}, fmt.Errorf("%w: model %q (%s) is not available", ErrSetupIncomplete, name, backend)
@@ -159,7 +160,7 @@ func OpenModel(cullsnapDir, name, backend string) (VLMProvider, ModelEntry, erro
 		if err := verifyEngine(ctx, LlamaServerDir(cullsnapDir), llamaServerFilesDigest()); err != nil {
 			return err
 		}
-		return verifyModels(ctx, cullsnapDir, entry.Files())
+		return verifyModels(ctx, cullsnapDir, entry.Files(), onCheck)
 	}
 	return server, entry, nil
 }

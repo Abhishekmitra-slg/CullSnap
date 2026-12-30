@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { X, CheckCircle, Circle, Loader, AlertCircle } from 'lucide-react';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { CancelAIAnalysis } from '../../wailsjs/go/app/App';
+import { useModelCheck } from '../useModelCheck';
 
 type StepStatus = 'pending' | 'running' | 'done' | 'error';
 
@@ -47,6 +48,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
     const [elapsed, setElapsed] = useState(0);
     const [eta, setEta] = useState<string | null>(null);
     const [minimized, setMinimized] = useState(false);
+    const modelCheck = useModelCheck();
     const [latestResult, setLatestResult] = useState<{ photoPath: string; explanation: string; aesthetic: number } | null>(null);
     const startTimeRef = useRef<number>(0);
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -234,7 +236,9 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
 
     if (minimized) {
         const activeStep = steps.find(s => s.status === 'running');
-        const progressText = activeStep
+        const progressText = modelCheck !== null && !complete
+            ? `Checking the AI model (${modelCheck}%)`
+            : activeStep
             ? activeStep.label + (activeStep.total && activeStep.total > 0
                 ? ` (${activeStep.count ?? 0}/${activeStep.total})`
                 : '')
@@ -424,6 +428,15 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                                 </div>
                             ))}
                         </div>
+
+                        {modelCheck !== null && !errorMsg && (
+                            <div role="status" style={{ marginBottom: 16, fontSize: '0.78rem', color: '#aaa', lineHeight: 1.4 }}>
+                                Checking the AI model files: {modelCheck}%
+                                <div style={{ fontSize: '0.7rem', color: '#888' }}>
+                                    This happens only when the files are new or have changed. On a slow disk it can take a few minutes.
+                                </div>
+                            </div>
+                        )}
 
                         {/* Footer */}
                         <div style={{

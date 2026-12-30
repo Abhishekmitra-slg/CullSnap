@@ -83,7 +83,9 @@ func (a *App) restoreVLMModel(cullsnapDir string) {
 // useVLMModel switches the manager to an installed model. The engine itself
 // starts on first use, so this is cheap.
 func (a *App) useVLMModel(cullsnapDir, name, backend string) error {
-	provider, entry, err := vlm.OpenModel(cullsnapDir, name, backend)
+	provider, entry, err := vlm.OpenModel(cullsnapDir, name, backend, func(percent int) {
+		wailsRuntime.EventsEmit(a.ctx, "vlm:model-check", percent)
+	})
 	if err != nil {
 		return fmt.Errorf("open VLM model: %w", err)
 	}

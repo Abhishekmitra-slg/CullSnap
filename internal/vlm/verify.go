@@ -92,9 +92,12 @@ func describeModel(path, sha string) (verifiedModel, error) {
 
 // verifyModels checks the content of the model files. Reading gigabytes takes many
 // seconds, so a file is only read if its size or date differs from the last check.
-// A change that keeps both is therefore not noticed.
-func verifyModels(ctx context.Context, cullsnapDir string, files []ModelFile) error {
+// A change that keeps both is therefore not noticed. onProgress may be nil.
+func verifyModels(ctx context.Context, cullsnapDir string, files []ModelFile, onProgress CheckProgress) error {
 	known := loadVerifiedModels(cullsnapDir)
+	var unread []ModelFile
+	var states []verifiedModel
+	progress := checkProgress{report: onProgress, last: -1}
 	for _, file := range files {
 		if shouldSkipHashVerification(file.SHA256) {
 			return fmt.Errorf("vlm: no checksum for model file %s", file.Filename)
@@ -107,11 +110,22 @@ func verifyModels(ctx context.Context, cullsnapDir string, files []ModelFile) er
 		if known[file.Filename] == before {
 			continue
 		}
+		unread = append(unread, file)
+		states = append(states, before)
+		progress.total += before.Size
+	}
+	if len(unread) == 0 {
+		return nil
+	}
+
+	progress.show()
+	defer progress.finish() // also after a failure, so that nothing shows a check that is over
+	for i, file := range unread {
 		if logger.Log != nil {
 			logger.Log.Info("vlm: checking model file, because it is new or was changed", "file", file.Filename)
 		}
 		start := time.Now()
-		got, err := hashFile(ctx, path)
+		got, err := hashFileTo(ctx, ModelDownloadPath(cullsnapDir, file.Filename), &progress)
 		if err != nil {
 			return fmt.Errorf("vlm: read model file: %w", err)
 		}
@@ -121,8 +135,8 @@ func verifyModels(ctx context.Context, cullsnapDir string, files []ModelFile) er
 		if logger.Log != nil {
 			logger.Log.Debug("vlm: model file verified", "file", file.Filename, "took", time.Since(start))
 		}
-		// before, not the state now: a change while reading has to be noticed next time.
-		known[file.Filename] = before
+		// The state before, not now: a change while reading has to be noticed next time.
+		known[file.Filename] = states[i]
 		saveVerifiedModels(cullsnapDir, known)
 	}
 	return nil
@@ -178,6 +192,40 @@ func saveVerifiedModels(cullsnapDir string, known map[string]verifiedModel) {
 	}
 }
 
+// CheckProgress is told how much of the model files has been read, in percent. The
+// last call is always 100, also if the check failed.
+type CheckProgress func(percent int)
+
+// checkProgress counts the bytes written to it and reports each full percent once.
+type checkProgress struct {
+	report      CheckProgress
+	done, total int64
+	last        int
+}
+
+func (p *checkProgress) Write(data []byte) (int, error) {
+	p.done += int64(len(data))
+	p.show()
+	return len(data), nil
+}
+
+func (p *checkProgress) show() {
+	if p.total <= 0 {
+		return
+	}
+	// 100 is kept for the end. Reading is over then, but not yet the comparison.
+	p.set(int(min(p.done*100/p.total, 99)))
+}
+
+func (p *checkProgress) finish() { p.set(100) }
+
+func (p *checkProgress) set(percent int) {
+	if p.report != nil && percent != p.last {
+		p.last = percent
+		p.report(percent)
+	}
+}
+
 // contextReader ends a long read when ctx is cancelled.
 type contextReader struct {
 	ctx context.Context //nolint:containedctx // lives only as long as one hashFile call
@@ -192,6 +240,11 @@ func (c contextReader) Read(p []byte) (int, error) {
 }
 
 func hashFile(ctx context.Context, path string) (string, error) {
+	return hashFileTo(ctx, path, io.Discard)
+}
+
+// hashFileTo also writes what it reads to progress.
+func hashFileTo(ctx context.Context, path string, progress io.Writer) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -199,7 +252,7 @@ func hashFile(ctx context.Context, path string) (string, error) {
 	defer f.Close() //nolint:errcheck // read-only file close
 
 	h := sha256.New()
-	if _, err := io.CopyBuffer(h, contextReader{ctx, f}, make([]byte, 1<<20)); err != nil {
+	if _, err := io.CopyBuffer(io.MultiWriter(h, progress), contextReader{ctx, f}, make([]byte, 1<<20)); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

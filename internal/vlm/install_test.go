@@ -113,7 +113,7 @@ func TestInstall(t *testing.T) {
 	if err := verifyEngine(t.Context(), LlamaServerDir(home), engine.files); err != nil {
 		t.Errorf("engine after repair: %v", err)
 	}
-	if err := verifyModels(t.Context(), home, entry.Files()); err != nil {
+	if err := verifyModels(t.Context(), home, entry.Files(), nil); err != nil {
 		t.Errorf("model after repair: %v", err)
 	}
 }
@@ -235,7 +235,7 @@ func TestOpenModel(t *testing.T) {
 			if tt.damage != nil {
 				tt.damage(t, home, entry)
 			}
-			provider, _, err := OpenModel(home, tt.name, tt.backend)
+			provider, _, err := OpenModel(home, tt.name, tt.backend, nil)
 			if tt.ok {
 				if err != nil {
 					t.Fatalf("OpenModel: %v", err)

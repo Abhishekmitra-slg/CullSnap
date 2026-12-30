@@ -3,9 +3,11 @@ package vlm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -104,7 +106,7 @@ func TestVerifyModels(t *testing.T) {
 	}
 	check := func(when string, ok bool) {
 		t.Helper()
-		if err := verifyModels(t.Context(), home, []ModelFile{file}); (err == nil) != ok {
+		if err := verifyModels(t.Context(), home, []ModelFile{file}, nil); (err == nil) != ok {
 			t.Errorf("%s: %v, want ok %v", when, err, ok)
 		}
 	}
@@ -140,7 +142,7 @@ func TestVerifyModelsCancelled(t *testing.T) {
 	writeTestFile(t, ModelDownloadPath(home, "m.gguf"), "weights")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	err := verifyModels(ctx, home, []ModelFile{{Filename: "m.gguf", SHA256: testSHA([]byte("weights"))}})
+	err := verifyModels(ctx, home, []ModelFile{{Filename: "m.gguf", SHA256: testSHA([]byte("weights"))}}, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("verifyModels = %v, want context.Canceled", err)
 	}
@@ -152,7 +154,7 @@ func TestStartRefusesChangedFiles(t *testing.T) {
 	home := t.TempDir()
 	const name = "gemma-4-e2b-it"
 	writeInstalledModel(t, home, name) // a fake program and empty models of the right size
-	provider, _, err := OpenModel(home, name, "llamacpp")
+	provider, _, err := OpenModel(home, name, "llamacpp", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,4 +164,32 @@ func TestStartRefusesChangedFiles(t *testing.T) {
 	if !errors.Is(err, ErrSetupIncomplete) || !errors.Is(err, ErrEngineUnavailable) {
 		t.Errorf("EnsureRunning = %v, want ErrSetupIncomplete and ErrEngineUnavailable", err)
 	}
+}
+
+// TestVerifyModelsProgress verifies that the check reports only what it reads, and
+// always its end, so that the window can show it and stop showing it.
+func TestVerifyModelsProgress(t *testing.T) {
+	home := t.TempDir()
+	content := strings.Repeat("x", 3<<20)
+	files := []ModelFile{
+		{Filename: "a.gguf", SHA256: testSHA([]byte(content))},
+		{Filename: "b.gguf", SHA256: testSHA([]byte(content))},
+	}
+	for _, file := range files {
+		writeTestFile(t, ModelDownloadPath(home, file.Filename), content)
+	}
+	check := func(want string) {
+		t.Helper()
+		var got []int
+		_ = verifyModels(t.Context(), home, files, func(percent int) { got = append(got, percent) })
+		if fmt.Sprint(got) != want {
+			t.Errorf("progress = %v, want %s", got, want)
+		}
+	}
+
+	check("[0 16 33 50 66 83 99 100]")
+	check("[]")
+
+	writeTestFile(t, ModelDownloadPath(home, "b.gguf"), content[1:])
+	check("[0 33 66 99 100]")
 }
