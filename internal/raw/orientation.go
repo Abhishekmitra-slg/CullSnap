@@ -7,6 +7,8 @@ import (
 	"image/jpeg"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 )
 
 // The camera records how it was held in the RAW file, but most embedded previews
@@ -50,6 +52,17 @@ func orient(path, ext string, preview []byte) []byte {
 	out = append(out, preview[:2]...)
 	out = append(out, segment...)
 	return append(out, preview[2:]...)
+}
+
+// IsTurned reports whether the RAW file at path records that its picture has to be
+// turned or mirrored to stand upright, and its preview relies on us to say so.
+func IsTurned(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	if !IsRAWExt(ext) || ext == ".raf" {
+		return false
+	}
+	value := readOrientation(path, ext)
+	return value >= 2 && value <= 8
 }
 
 // hasExif reports whether the JPEG has an Exif block before its picture data.

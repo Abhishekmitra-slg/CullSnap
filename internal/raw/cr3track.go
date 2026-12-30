@@ -9,9 +9,14 @@ import (
 	"io"
 )
 
-// maxTrackJPEG bounds what one preview may allocate. A full-size JPEG from a
-// Canon body is a few megabytes.
-const maxTrackJPEG = 64 << 20
+// Limits that keep a crafted file from costing much time or memory. A full-size
+// JPEG from a Canon body is a few megabytes, its header sits at the start, and a
+// file has only a handful of tracks.
+const (
+	maxTrackJPEG  = 64 << 20
+	maxJPEGHeader = 1 << 20
+	maxTracks     = 8
+)
 
 // sample is where one track's picture is stored in the file.
 type sample struct {
@@ -25,19 +30,21 @@ func findTrackJPEG(r io.ReaderAt, fileSize int64) ([]byte, error) {
 	var best sample
 	bestPixels := 0
 
-	for _, moov := range childBoxes(r, 0, fileSize, "moov") {
-		for _, trak := range childBoxes(r, moov.offset, moov.offset+moov.size, "trak") {
-			s, ok := trackSample(r, trak)
-			if !ok || s.size > maxTrackJPEG || s.offset < 0 || s.offset > fileSize-s.size {
-				continue
-			}
-			cfg, err := jpeg.DecodeConfig(io.NewSectionReader(r, s.offset, s.size))
-			if err != nil {
-				continue // not a JPEG
-			}
-			if pixels := cfg.Width * cfg.Height; pixels > bestPixels {
-				best, bestPixels = s, pixels
-			}
+	var tracks []sample
+	if moov := childBoxes(r, 0, fileSize, "moov"); len(moov) > 0 {
+		tracks = childBoxes(r, moov[0].offset, moov[0].offset+moov[0].size, "trak")
+	}
+	for _, trak := range tracks[:min(len(tracks), maxTracks)] {
+		s, ok := trackSample(r, trak)
+		if !ok || s.size > maxTrackJPEG || s.offset < 0 || s.offset > fileSize-s.size {
+			continue
+		}
+		cfg, err := jpeg.DecodeConfig(io.NewSectionReader(r, s.offset, min(s.size, maxJPEGHeader)))
+		if err != nil {
+			continue // not a JPEG
+		}
+		if pixels := cfg.Width * cfg.Height; pixels > bestPixels {
+			best, bestPixels = s, pixels
 		}
 	}
 	if bestPixels == 0 {

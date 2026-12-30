@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
+	"cullsnap/internal/raw"
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
@@ -19,6 +20,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -120,7 +122,24 @@ func (a *App) GetPhotoAIScore(photoPath string) (*PhotoAIScore, error) {
 		return nil, fmt.Errorf("failed to get face detections: %w", err)
 	}
 
+	// Face boxes found before the photo was turned upright would sit in the wrong
+	// places. Analysing the folder again finds them anew.
+	if existing, err := a.store.GetAIScore(photoPath); err == nil && existing != nil && analyzedSideways(photoPath, existing.Provider) {
+		logger.Log.Debug("app: hiding face boxes from a sideways analysis", "path", photoPath)
+		detections = nil
+	}
+
 	return &PhotoAIScore{Score: score, Detections: detections}, nil
+}
+
+// uprightMark ends the provider of a score made from a turned RAW photo that was
+// read upright.
+const uprightMark = "+upright"
+
+// analyzedSideways reports whether a score was made before the photo's
+// orientation was applied.
+func analyzedSideways(photoPath, provider string) bool {
+	return !strings.HasSuffix(provider, uprightMark) && raw.IsTurned(photoPath)
 }
 
 // RenameFaceCluster updates the label for a face cluster.
@@ -518,6 +537,10 @@ func (a *App) needsAnalysis(photoPath string) bool {
 		logger.Log.Debug("app: analysing again with new models", "path", photoPath, "before", existing.Provider)
 		return true
 	}
+	if analyzedSideways(photoPath, existing.Provider) {
+		logger.Log.Debug("app: analysing a turned photo again", "path", photoPath)
+		return true
+	}
 	info, err := os.Stat(photoPath)
 	return err != nil || info.ModTime().After(existing.ScoredAt)
 }
@@ -550,6 +573,11 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 		return 0, fmt.Errorf("run models: %w", err)
 	}
 
+	provider := cs.Provider
+	if raw.IsTurned(photoPath) {
+		provider += uprightMark
+	}
+
 	// The score comes last, because it marks the photo as analysed.
 	if err := a.saveFaces(photoPath, cs); err != nil {
 		return 0, err
@@ -558,7 +586,7 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 		PhotoPath:         photoPath,
 		OverallScore:      cs.OverallScore(a.pipeline.Weights()),
 		FaceCount:         cs.FaceCount,
-		Provider:          cs.Provider,
+		Provider:          provider,
 		AestheticScore:    cs.AestheticScore,
 		SharpnessScore:    cs.SharpnessScore,
 		BestFaceSharpness: cs.BestFaceSharp,

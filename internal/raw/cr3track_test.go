@@ -51,7 +51,7 @@ func TestExtractCR3Preview_PrefersFullSizeTrack(t *testing.T) {
 	for name, wide := range map[string]bool{"co64": true, "stco": false} {
 		t.Run(name, func(t *testing.T) {
 			path := writeCR3TempFile(t, "test.cr3", buildCR3WithTracks(preview, wide, smaller, full, sensorData))
-			got, err := extractCR3Preview(path)
+			got, err := extractCR3Preview(path, true)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -68,7 +68,49 @@ func TestExtractCR3Preview_DamagedTracksFallBack(t *testing.T) {
 
 	// Cutting into the full-size picture leaves the preview usable.
 	path := writeCR3TempFile(t, "cut.cr3", data[:len(data)-10])
-	got, err := extractCR3Preview(path)
+	got, err := extractCR3Preview(path, true)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !bytes.Equal(got, preview) {
+		t.Fatalf("got %d bytes, want the %d-byte preview", len(got), len(preview))
+	}
+}
+
+// Thumbnails and analysis take the screen-sized preview, which is much cheaper.
+func TestExtractPreview_CR3SizeByUse(t *testing.T) {
+	preview := buildValidJPEG(t, 160, 120)
+	full := buildValidJPEG(t, 600, 400)
+	path := writeCR3TempFile(t, "test.cr3", buildCR3WithTracks(preview, true, full))
+
+	for name, tt := range map[string]struct {
+		extract func(string) ([]byte, error)
+		want    []byte
+	}{
+		"screen": {ExtractPreview, preview},
+		"full":   {ExtractFullPreview, full},
+	} {
+		got, err := tt.extract(path)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !bytes.Equal(got, tt.want) {
+			t.Errorf("%s: got %d bytes, want %d", name, len(got), len(tt.want))
+		}
+	}
+}
+
+// Only the first few tracks are looked at, so that a crafted file stays cheap.
+func TestExtractCR3Preview_ManyTracks(t *testing.T) {
+	preview := buildValidJPEG(t, 160, 120)
+	pictures := make([][]byte, maxTracks+1)
+	for i := range pictures {
+		pictures[i] = []byte("not a picture")
+	}
+	pictures[maxTracks] = buildValidJPEG(t, 600, 400)
+	path := writeCR3TempFile(t, "many.cr3", buildCR3WithTracks(preview, true, pictures...))
+
+	got, err := ExtractFullPreview(path)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

@@ -18,11 +18,10 @@ var prvwUUID = [16]byte{
 // crafted file runs out of stack, which ends the process.
 const maxBoxDepth = 32
 
-// extractCR3Preview extracts the embedded JPEG preview from a CR3 (Canon BMFF) file.
-// Pass 0: takes the full-resolution JPEG track.
-// Pass 1: looks for PRVW UUID box (the ~1620x1080 preview).
-// Pass 2: looks for THMB box inside container boxes (Canon R-series fallback).
-func extractCR3Preview(path string) ([]byte, error) {
+// extractCR3Preview extracts an embedded JPEG from a CR3 (Canon BMFF) file. CR3
+// holds a full-resolution JPEG track, a ~1620x1080 PRVW box and a small THMB box.
+// full asks for the track first; otherwise PRVW comes first.
+func extractCR3Preview(path string, full bool) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("cr3: open: %w", err)
@@ -35,29 +34,25 @@ func extractCR3Preview(path string) ([]byte, error) {
 	}
 	fileSize := info.Size()
 
-	logger.Log.Debug("cr3: parsing BMFF boxes", "path", path, "fileSize", fileSize)
+	logger.Log.Debug("cr3: parsing BMFF boxes", "path", path, "fileSize", fileSize, "full", full)
 
-	data, err := findTrackJPEG(f, fileSize)
-	if err == nil {
-		return data, nil
+	readers := []func(*os.File, int64) ([]byte, error){
+		findPRVWInFile,
+		func(f *os.File, size int64) ([]byte, error) { return findTrackJPEG(f, size) },
+		findTHMBInFile,
 	}
-	logger.Log.Debug("cr3: no full-size JPEG, trying PRVW", "path", path, "error", err)
-
-	// Pass 1: Look for PRVW UUID box (standard Canon CR3 preview).
-	data, err = findPRVWInFile(f, fileSize)
-	if err == nil {
-		return data, nil
+	if full {
+		readers[0], readers[1] = readers[1], readers[0]
 	}
-	logger.Log.Debug("cr3: PRVW not found, trying THMB fallback", "path", path)
-
-	// Pass 2: Look for THMB box (some Canon R-series cameras).
-	data, err = findTHMBInFile(f, fileSize)
-	if err == nil {
-		return data, nil
+	for _, read := range readers {
+		data, err := read(f, fileSize)
+		if err == nil {
+			return data, nil
+		}
+		logger.Log.Debug("cr3: trying the next preview", "path", path, "error", err)
 	}
-	logger.Log.Debug("cr3: THMB not found either", "path", path)
 
-	return nil, fmt.Errorf("cr3: no preview found in %s (tried PRVW and THMB)", path)
+	return nil, fmt.Errorf("cr3: no preview found in %s", path)
 }
 
 // findPRVWInFile walks the root-level BMFF boxes looking for the PRVW UUID box.

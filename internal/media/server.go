@@ -60,7 +60,7 @@ func NewServer(ctx context.Context, cacheDir string, maxConnections int, useNati
 		cacheDir:      cacheDir,
 		useNativeSips: useNativeSips,
 
-		extractPreview: raw.ExtractPreview,
+		extractPreview: raw.ExtractFullPreview,
 		convertHEIC:    heic.ConvertToJPEG,
 	}
 }

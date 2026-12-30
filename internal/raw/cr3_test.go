@@ -69,7 +69,7 @@ func TestExtractCR3Preview_ValidFile(t *testing.T) {
 	cr3Data := buildSyntheticCR3(minimalJPEG)
 	path := writeCR3TempFile(t, "test.cr3", cr3Data)
 
-	got, err := extractCR3Preview(path)
+	got, err := extractCR3Preview(path, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestExtractCR3Preview_NoPRVWBox(t *testing.T) {
 
 	path := writeCR3TempFile(t, "no_prvw.cr3", cr3Data)
 
-	_, err := extractCR3Preview(path)
+	_, err := extractCR3Preview(path, false)
 	if err == nil {
 		t.Fatal("expected error for file without PRVW box")
 	}
@@ -109,7 +109,7 @@ func TestExtractCR3Preview_NoPRVWBox(t *testing.T) {
 func TestExtractCR3Preview_EmptyFile(t *testing.T) {
 	path := writeCR3TempFile(t, "empty.cr3", []byte{})
 
-	_, err := extractCR3Preview(path)
+	_, err := extractCR3Preview(path, false)
 	if err == nil {
 		t.Fatal("expected error for empty file")
 	}
@@ -124,7 +124,7 @@ func TestExtractCR3Preview_TruncatedBox(t *testing.T) {
 
 	path := writeCR3TempFile(t, "truncated.cr3", header)
 
-	_, err := extractCR3Preview(path)
+	_, err := extractCR3Preview(path, false)
 	if err == nil {
 		t.Fatal("expected error for truncated file")
 	}
@@ -154,7 +154,7 @@ func TestExtractCR3Preview_THMBFallback(t *testing.T) {
 	cr3Data := buildSyntheticCR3WithTHMBOnly(minimalJPEG)
 	path := writeCR3TempFile(t, "thmb_fallback.cr3", cr3Data)
 
-	data, err := extractCR3Preview(path)
+	data, err := extractCR3Preview(path, false)
 	if err != nil {
 		t.Fatalf("expected THMB fallback to succeed: %v", err)
 	}
@@ -183,7 +183,7 @@ func TestExtractCR3Preview_THMBFallback_MultipleSizes(t *testing.T) {
 
 	path := writeCR3TempFile(t, "thmb_multiple.cr3", file)
 
-	data, err := extractCR3Preview(path)
+	data, err := extractCR3Preview(path, false)
 	if err != nil {
 		t.Fatalf("expected THMB fallback to succeed: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestExtractCR3Preview_NoPRVWNoTHMB(t *testing.T) {
 	ftyp := buildBMFFBox("ftyp", []byte("cr3 "))
 	path := writeCR3TempFile(t, "no_preview.cr3", ftyp)
 
-	_, err := extractCR3Preview(path)
+	_, err := extractCR3Preview(path, false)
 	if err == nil {
 		t.Fatal("expected error when neither PRVW nor THMB is present")
 	}
