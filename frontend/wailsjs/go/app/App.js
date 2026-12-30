@@ -150,6 +150,10 @@ export function GetMirrorStats() {
   return window['go']['app']['App']['GetMirrorStats']();
 }
 
+export function GetPersonPicture(arg1) {
+  return window['go']['app']['App']['GetPersonPicture'](arg1);
+}
+
 export function GetPhotoAIScore(arg1) {
   return window['go']['app']['App']['GetPhotoAIScore'](arg1);
 }

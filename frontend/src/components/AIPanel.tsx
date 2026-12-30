@@ -12,6 +12,7 @@ import {
 import { baseName } from '../paths';
 import { MergePeopleModal } from './MergePeopleModal';
 import { PersonMenu } from './PersonMenu';
+import { PersonPicture } from './PersonPicture';
 import './AIPanel.css';
 
 type TabId = 'scores' | 'rankings' | 'faces';
@@ -794,7 +795,7 @@ export default function AIPanel({
                                                         ? `Merge with ${cluster.label}` : `Filter by ${cluster.label}`}
                                                     aria-pressed={merging ? undefined : faceFilter.includes(cluster.id)}
                                                 >
-                                                    {cluster.thumbnail && <img src={cluster.thumbnail} alt="" />}
+                                                    <PersonPicture person={cluster} />
                                                 </button>
                                                 <span className="face-chip-count">{cluster.count}</span>
                                                 {!merging && (
@@ -847,7 +848,7 @@ export default function AIPanel({
                                             <ul>
                                                 {hiddenPeople.map(person => (
                                                     <li key={person.id}>
-                                                        <img src={person.thumbnail} alt="" />
+                                                        <div className="hidden-picture"><PersonPicture person={person} /></div>
                                                         <span>{person.label}</span>
                                                         <button
                                                             aria-label={`Show ${person.label} again`}
