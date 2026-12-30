@@ -9,11 +9,11 @@ import (
 )
 
 const (
-	scrfdModelName   = "scrfd_2_5g"
-	scrfdModelURL    = "" // placeholder — will be populated in Task 21
-	scrfdModelSHA256 = "" // placeholder — will be populated in Task 21
-	scrfdModelFile   = "scrfd_2_5g.onnx"
-	scrfdModelSizeMB = 3 * 1024 * 1024
+	yunetModelName   = "yunet_2023mar"
+	yunetModelURL    = "" // not downloaded on Windows
+	yunetModelSHA256 = "" // not downloaded on Windows
+	yunetModelFile   = "face_detection_yunet_2023mar.onnx"
+	yunetModelSize   = 232_589
 )
 
 // FaceDetectorPlugin is a stub on Windows where onnxruntime-purego is not supported.
@@ -29,15 +29,15 @@ func (p *FaceDetectorPlugin) Name() string { return "face-detector" }
 // Category returns CategoryDetection.
 func (p *FaceDetectorPlugin) Category() PluginCategory { return CategoryDetection }
 
-// Models returns the SCRFD model spec (for UI display purposes).
+// Models returns the YuNet model spec (for UI display purposes).
 func (p *FaceDetectorPlugin) Models() []ModelSpec {
 	return []ModelSpec{
 		{
-			Name:     scrfdModelName,
-			Filename: scrfdModelFile,
-			URL:      scrfdModelURL,
-			SHA256:   scrfdModelSHA256,
-			Size:     scrfdModelSizeMB,
+			Name:     yunetModelName,
+			Filename: yunetModelFile,
+			URL:      yunetModelURL,
+			SHA256:   yunetModelSHA256,
+			Size:     yunetModelSize,
 		},
 	}
 }

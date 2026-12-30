@@ -3,10 +3,13 @@
 package scoring
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"math"
 	"testing"
+
+	"golang.org/x/image/draw"
 )
 
 // TestFaceDetectorPlugin_Interface verifies FaceDetectorPlugin implements ScoringPlugin.
@@ -30,11 +33,11 @@ func TestFaceDetectorPlugin_Metadata(t *testing.T) {
 	if len(models) != 1 {
 		t.Fatalf("Models() returned %d models, want 1", len(models))
 	}
-	if models[0].Name != scrfdModelName {
-		t.Errorf("Models()[0].Name = %q, want %q", models[0].Name, scrfdModelName)
+	if models[0].Name != yunetModelName {
+		t.Errorf("Models()[0].Name = %q, want %q", models[0].Name, yunetModelName)
 	}
-	if models[0].Filename != scrfdModelFile {
-		t.Errorf("Models()[0].Filename = %q, want %q", models[0].Filename, scrfdModelFile)
+	if models[0].Filename != yunetModelFile {
+		t.Errorf("Models()[0].Filename = %q, want %q", models[0].Filename, yunetModelFile)
 	}
 }
 
@@ -119,77 +122,132 @@ func TestNMS_EmptyInput(t *testing.T) {
 	}
 }
 
-// TestPreprocessForSCRFD_OutputShape verifies a 300×200 image yields a
-// 3*640*640 element tensor.
-func TestPreprocessForSCRFD_OutputShape(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 300, 200))
-	tensor := preprocessForSCRFD(img, scrfdInputSize)
-
-	want := 3 * scrfdInputSize * scrfdInputSize
-	if len(tensor) != want {
-		t.Errorf("tensor length = %d, want %d", len(tensor), want)
+// yunetTensors returns model outputs in which no cell holds a face.
+func yunetTensors() map[string][]float32 {
+	tensors := make(map[string][]float32)
+	for _, stride := range yunetStrides {
+		cells := (yunetInputSize / stride) * (yunetInputSize / stride)
+		tensors[fmt.Sprintf("cls_%d", stride)] = make([]float32, cells)
+		tensors[fmt.Sprintf("obj_%d", stride)] = make([]float32, cells)
+		tensors[fmt.Sprintf("bbox_%d", stride)] = make([]float32, cells*4)
+		tensors[fmt.Sprintf("kps_%d", stride)] = make([]float32, cells*10)
 	}
+	return tensors
 }
 
-// TestPreprocessForSCRFD_ValuesNormalized verifies that all output values are in [-1,1]
-// after mean=[127.5] std=[128] normalization.
-func TestPreprocessForSCRFD_ValuesNormalized(t *testing.T) {
-	// Create a bright-red 50×50 image.
-	img := image.NewRGBA(image.Rect(0, 0, 50, 50))
-	for y := range 50 {
-		for x := range 50 {
-			img.Set(x, y, color.RGBA{R: 255, G: 128, B: 0, A: 255})
+// TestDecodeYuNet_NoFaces guards against a repeat of an earlier bug, where
+// photos without people were reported to hold thousands of faces.
+func TestDecodeYuNet_NoFaces(t *testing.T) {
+	tensors := yunetTensors()
+	for _, stride := range yunetStrides {
+		for _, name := range []string{"bbox", "kps"} {
+			data := tensors[fmt.Sprintf("%s_%d", name, stride)]
+			for i := range data {
+				data[i] = 2 // large values that must not be taken for scores
+			}
 		}
 	}
-
-	tensor := preprocessForSCRFD(img, scrfdInputSize)
-	for i, v := range tensor {
-		if v < -1.01 || v > 1.01 {
-			t.Errorf("tensor[%d] = %f, out of [-1,1] range", i, v)
-			break
-		}
+	faces, err := decodeYuNet(tensors, image.Rect(0, 0, 640, 480), 1, yunetConfThresh)
+	if err != nil {
+		t.Fatalf("decodeYuNet: %v", err)
 	}
-}
-
-// The shipped model names its outputs "446", "469" and so on, and its stride 16
-// boxes have as many values as the stride 8 scores. Taking one for the other
-// reported thousands of faces in photos without people.
-func TestParseSCRFDStridedOutputs_NumericNames(t *testing.T) {
-	tensor := func(name string, rows, cols int, value float32) scrfdTensor {
-		data := make([]float32, rows*cols)
-		for i := range data {
-			data[i] = value
-		}
-		return scrfdTensor{name: name, shape: []int64{int64(rows), int64(cols)}, data: data}
-	}
-	// The outputs come from a map, so any order must work. Boxes first is the worst case.
-	tensors := []scrfdTensor{
-		tensor("449", 12800, 4, 2), tensor("469", 3200, 4, 2), tensor("489", 800, 4, 2),
-		tensor("452", 12800, 10, 2), tensor("472", 3200, 10, 2), tensor("492", 800, 10, 2),
-		tensor("446", 12800, 1, 0.01), tensor("466", 3200, 1, 0.01), tensor("486", 800, 1, 0.01),
-	}
-
-	faces := parseSCRFDStridedOutputs(tensors, 640, 640, scrfdConfThresh)
 	if len(faces) != 0 {
 		t.Fatalf("got %d faces, want none", len(faces))
 	}
-	if faces == nil {
-		t.Fatal("got nil for a known format, which starts the generic parser")
+}
+
+func TestDecodeYuNet_PlacesFace(t *testing.T) {
+	// One face in the stride 32 grid at column 4, row 3, 64x64 input pixels.
+	const cell = 3*20 + 4
+	withFace := func(cls, obj float32) map[string][]float32 {
+		tensors := yunetTensors()
+		tensors["cls_32"][cell] = cls
+		tensors["obj_32"][cell] = obj
+		tensors["bbox_32"][cell*4+2] = float32(math.Log(2))
+		tensors["bbox_32"][cell*4+3] = float32(math.Log(2))
+		tensors["kps_32"][cell*10] = -0.5 // left eye, a quarter into the box
+		return tensors
 	}
 
-	tensors[7].data[0] = 0.9 // first anchor of stride 16
-	faces = parseSCRFDStridedOutputs(tensors, 640, 640, scrfdConfThresh)
-	if len(faces) != 1 {
-		t.Fatalf("got %d faces, want 1", len(faces))
+	tests := []struct {
+		name     string
+		cls, obj float32
+		bounds   image.Rectangle
+		scale    float64
+		want     image.Rectangle // empty: no face expected
+		wantEyeX float32
+	}{
+		{"same size", 0.9, 0.9, image.Rect(0, 0, 640, 640), 1, image.Rect(96, 64, 160, 128), 0.25},
+		{"photo half the size", 0.9, 0.9, image.Rect(0, 0, 320, 200), 2, image.Rect(48, 32, 80, 64), 0.25},
+		{"photo with an offset", 0.9, 0.9, image.Rect(10, 20, 650, 660), 1, image.Rect(106, 84, 170, 148), 0.25},
+		{"clipped to the photo", 0.9, 0.9, image.Rect(0, 0, 144, 640), 1, image.Rect(96, 64, 144, 128), 1.0 / 3},
+		{"scores above one", 1.2, 1.1, image.Rect(0, 0, 640, 640), 1, image.Rect(96, 64, 160, 128), 0.25},
+		{"one low score", 0.9, 0.3, image.Rect(0, 0, 640, 640), 1, image.Rectangle{}, 0},
 	}
-	if faces[0].Confidence < 0.89 || faces[0].Confidence > 0.91 {
-		t.Errorf("confidence = %v, want 0.9", faces[0].Confidence)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			faces, err := decodeYuNet(withFace(tt.cls, tt.obj), tt.bounds, tt.scale, yunetConfThresh)
+			if err != nil {
+				t.Fatalf("decodeYuNet: %v", err)
+			}
+			if tt.want.Empty() {
+				if len(faces) != 0 {
+					t.Fatalf("got %d faces, want none", len(faces))
+				}
+				return
+			}
+			if len(faces) != 1 {
+				t.Fatalf("got %d faces, want 1", len(faces))
+			}
+			face := faces[0]
+			if face.BoundingBox != tt.want {
+				t.Errorf("box = %v, want %v", face.BoundingBox, tt.want)
+			}
+			if face.Confidence < yunetConfThresh || face.Confidence > 1 {
+				t.Errorf("confidence = %v, want %v to 1", face.Confidence, yunetConfThresh)
+			}
+			if got := face.Landmarks[0][0]; math.Abs(float64(got-tt.wantEyeX)) > 1e-4 {
+				t.Errorf("left eye x = %v, want %v", got, tt.wantEyeX)
+			}
+		})
 	}
-	if got := faces[0].BoundingBox.Size(); got.X != 64 || got.Y != 64 {
-		t.Errorf("box size = %v, want 64x64", got)
+}
+
+func TestDecodeYuNet_UnexpectedOutput(t *testing.T) {
+	missing := yunetTensors()
+	delete(missing, "kps_16")
+	short := yunetTensors()
+	short["cls_8"] = short["cls_8"][:10]
+
+	for name, tensors := range map[string]map[string][]float32{
+		"missing output": missing, "short output": short, "no outputs": nil,
+	} {
+		if _, err := decodeYuNet(tensors, image.Rect(0, 0, 640, 640), 1, yunetConfThresh); err == nil {
+			t.Errorf("%s: got no error", name)
+		}
 	}
-	// The test landmarks sit at the same offset as the bottom right box corner.
-	if got := faces[0].Landmarks[0]; got != [2]float32{1, 1} {
-		t.Errorf("landmark = %v, want [1 1]", got)
+}
+
+func TestPreprocessForYuNet(t *testing.T) {
+	img := image.NewRGBA(image.Rect(5, 5, 305, 155)) // 300x150, not at the origin
+	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{R: 200, G: 100, B: 50, A: 255}), image.Point{}, draw.Src)
+
+	tensor, scale := preprocessForYuNet(img, yunetInputSize)
+	plane := yunetInputSize * yunetInputSize
+	if len(tensor) != 3*plane {
+		t.Fatalf("tensor has %d values, want %d", len(tensor), 3*plane)
+	}
+	if want := 640.0 / 300; math.Abs(scale-want) > 1e-9 {
+		t.Errorf("scale = %v, want %v", scale, want)
+	}
+	// Row 100 lies in the photo, row 400 in the black area below it.
+	inside, below := 100*yunetInputSize+320, 400*yunetInputSize+320
+	for channel, want := range []float32{50, 100, 200} { // BGR
+		if got := tensor[channel*plane+inside]; math.Abs(float64(got-want)) > 1 {
+			t.Errorf("channel %d in the photo = %v, want %v", channel, got, want)
+		}
+		if got := tensor[channel*plane+below]; got != 0 {
+			t.Errorf("channel %d below the photo = %v, want 0", channel, got)
+		}
 	}
 }
