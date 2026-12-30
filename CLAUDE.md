@@ -67,7 +67,7 @@ frontend/src/
   styles/            — tokens.css (the only file with colour values; contrast is tested) and base.css
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
   components/        — Grid, Viewer, Sidebar, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIProgressModal, AIPanel, AIOnboardingModal, BottomBar, etc.
-  hooks/             — React hooks (useBackendEvent, useZoom, useModelCheck)
+  hooks/             — React hooks: useShoot (folder load: useFolder, useMarks, useActivePhoto), useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   main.tsx           — React entry point
 frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI runs tsc before wails build)
 ```
