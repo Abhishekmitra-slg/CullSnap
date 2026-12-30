@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -196,8 +197,14 @@ function Save-Photo($item, $relative) {
         $number++
         $target = [System.IO.Path]::Combine($targetDir, "$base ($number)$($file.Extension)")
     }
-    [System.IO.File]::Move($file.FullName, $target) # fails rather than overwrites
-    if ($modified) { [System.IO.File]::SetLastWriteTime($target, $modified) }
+    # The staging folder may be on another drive, where a move is a copy that
+    # closing the app would cut short. So the photo moves in under a temporary name first:
+    # a rename within the folder gives it its name.
+    $part = [System.IO.Path]::Combine($targetDir, [string]$params.partName)
+    if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
+    [System.IO.File]::Move($file.FullName, $part)
+    if ($modified) { [System.IO.File]::SetLastWriteTime($part, $modified) }
+    [System.IO.File]::Move($part, $target) # fails rather than overwrites
     return $outcome
 }
 
@@ -231,6 +238,7 @@ type importParams struct {
 	DeviceName string `json:"deviceName"`
 	DeviceKey  string `json:"deviceKey"`
 	MaxFiles   int    `json:"maxFiles"`
+	PartName   string `json:"partName"` // see removePartFiles
 
 	// ConvertsPhotos allows for copies whose size differs from the reported one.
 	ConvertsPhotos bool `json:"convertsPhotos"`
@@ -308,12 +316,14 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 		}
 	}()
 
+	partName := fmt.Sprintf("cullsnap-%08x.part", rand.Uint32()) //nolint:gosec // G404: only has to be unused
 	paramsJSON, err := json.Marshal(importParams{
 		DestDir:    importDir,
 		StagingDir: stagingDir,
 		DeviceName: dev.Name,
 		DeviceKey:  shellDeviceKey(dev.instanceID),
 		MaxFiles:   maxFileCount,
+		PartName:   partName,
 
 		ConvertsPhotos: dev.Type == "iphone",
 	})
@@ -324,6 +334,8 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 	// Execute via runPowerShellWithStdin which uses the hardened execPowerShell
 	// helper (hardcoded powershellExe constant, no variable executable path).
 	stdout, stderr, runErr := runPowerShellWithStdin(ctx, script, paramsJSON)
+	// The script may have been stopped with a photo on its way in.
+	removePartFiles(importDir, partName)
 
 	// Parse NDJSON progress lines from the buffered stdout.
 	var (

@@ -83,6 +83,17 @@ describe('SettingsModal imported photos', () => {
         expect(screen.queryByRole('button', { name: 'Show in folder' })).toBeNull();
     });
 
+    it('warns about earlier imports in the cache and opens their folder', async () => {
+        vi.mocked(GetImportsStatus).mockResolvedValue(status({
+            deviceStats: {}, devicePaths: {}, totalBytes: 0, earlierDirs: ['/cache/thumbs/imports'],
+        }));
+        render(<SettingsModal onClose={vi.fn()} />);
+        expect(await screen.findByText(/can delete them, so keep a copy elsewhere/)).toBeTruthy();
+        expect(screen.queryByText('No imported photos yet')).toBeNull();
+        await userEvent.click(screen.getByRole('button', { name: 'Show earlier imports' }));
+        expect(OpenFolderInFinder).toHaveBeenLastCalledWith('/cache/thumbs/imports');
+    });
+
     it('shows why a folder was refused', async () => {
         vi.mocked(ChooseImportsFolder).mockRejectedValue('That folder cannot be used');
         render(<SettingsModal onClose={vi.fn()} />);

@@ -101,6 +101,34 @@ func Contains(parent, child string) (bool, error) {
 	return within(resolveExisting(parent), resolveExisting(child)), nil
 }
 
+// earlierStaging is where earlier versions kept unfinished gphoto2 downloads,
+// beside the imported photos.
+const earlierStaging = "gphoto2 staging"
+
+// HoldsImports reports whether dir, a folder that earlier versions imported to,
+// still holds any file. What cannot be read counts, because it may be a photo.
+func HoldsImports(dir string) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			logger.Log.Warn("imports: cannot read earlier imports", "path", path, "error", err)
+			found = true
+		case entry.IsDir() && path == filepath.Join(dir, earlierStaging):
+			return filepath.SkipDir
+		case entry.Type().IsRegular() && entry.Name() != ".DS_Store":
+			found = true
+		}
+		if found {
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
+}
+
 // SyncProvider returns the name of the service that uploads the files in dir, or
 // "" if none is known to.
 func SyncProvider(dir string) string {

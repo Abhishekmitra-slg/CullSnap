@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -281,5 +282,51 @@ func TestGetImportsStatus(t *testing.T) {
 				wantMissing(t, dir)
 			}
 		})
+	}
+}
+
+func TestGetImportsStatus_EarlierImports(t *testing.T) {
+	a, root := newImportsApp(t)
+	changeConfig(a, func(cfg *AppConfig) { cfg.CacheDir = filepath.Join(root, "own-cache") })
+	own := filepath.Join(a.config().CacheDir, "imports")
+	standard := filepath.Join(a.Paths.Thumbs(), "imports")
+
+	want := func(step string, dirs ...string) {
+		t.Helper()
+		status, err := a.GetImportsStatus()
+		if err != nil || !slices.Equal(status.EarlierDirs, dirs) || status.TotalBytes != 0 {
+			t.Errorf("%s: status = %+v, %v; want EarlierDirs %v", step, status, err, dirs)
+		}
+	}
+	write := func(path string) {
+		t.Helper()
+		makeDir(t, filepath.Dir(path))
+		if err := os.WriteFile(path, []byte("photo"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	want("no folders")
+	makeDir(t, own, "phone", "2024")
+	write(filepath.Join(own, "gphoto2 staging", "unfinished.jpg"))
+	want("empty device folder and an unfinished download")
+	write(filepath.Join(standard, "phone", "2024", "a.jpg"))
+	want("standard cache folder", standard)
+	write(filepath.Join(own, "camera", "b.jpg"))
+	want("both cache folders", own, standard)
+}
+
+func TestUseImportsFolder_LinkToRefusedFolder(t *testing.T) {
+	a, root := newImportsApp(t)
+	parent := makeDir(t, root, "photos")
+	inCache := makeDir(t, a.Paths.Cache, "imports")
+	if err := os.Symlink(inCache, filepath.Join(parent, paths.ImportsDirName)); err != nil {
+		t.Skipf("cannot create links here: %v", err)
+	}
+	if _, err := a.useImportsFolder(parent); err == nil {
+		t.Error("useImportsFolder accepted a link into the cache")
+	}
+	if a.config().ImportsDir != "" {
+		t.Errorf("ImportsDir = %q, want it unchanged", a.config().ImportsDir)
 	}
 }

@@ -46,7 +46,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
     - **Android**: Windows (MTP native), Linux (GVFS MTP / gphoto2), macOS (gphoto2 or PTP mode)
     - **Digital Cameras**: All platforms via PTP (Image Capture on macOS, Shell.Application on Windows, gphoto2 on Linux)
     - **SD Cards / USB Drives**: Direct file copy from mounted DCIM folder on all platforms
-    - Photos are saved to **CullSnap Imports** in your Pictures folder, or a folder you choose in Settings. CullSnap never deletes them.
+    - Photos are saved to **CullSnap Imports** in your Pictures folder, or a folder you choose in Settings. CullSnap never deletes them. If that folder is synced, for example by OneDrive or iCloud, the photos are uploaded there.
 -   **JPEG & PNG Processing**: High-performance embedded thumbnail extraction with EXIF-aware orientation and parallel goroutine generation.
 -   **EXIF Metadata**: Frosted-glass overlay card displaying Camera, Lens, ISO, Aperture, Shutter Speed, and Date Taken.
 -   **Stable Media Architecture**: Dedicated high-speed server, reachable only from the app itself, with panic recovery, connection semaphore, structured shutdown, and MIME-correct headers for all video formats.

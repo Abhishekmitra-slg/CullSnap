@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -37,6 +38,7 @@ type ImportsStatus struct {
 	TotalBytes   int64             `json:"totalBytes"`
 	DeviceStats  map[string]int64  `json:"deviceStats"` // serial -> bytes
 	DevicePaths  map[string]string `json:"devicePaths"` // serial -> import folder
+	EarlierDirs  []string          `json:"earlierDirs"` // cache folders that still hold photos of earlier versions
 }
 
 // importsDir returns the folder that imported photos go to. The default is not
@@ -50,6 +52,23 @@ func (a *App) importsDir() (dir string, isDefault bool, err error) {
 		return "", false, err
 	}
 	return layout.DefaultImports(), true, nil
+}
+
+// earlierImportsDirs returns the folders where earlier versions kept imported
+// photos. They are in the cache, so a tool that cleans up caches can delete them.
+func (a *App) earlierImportsDirs() ([]string, error) {
+	layout, err := a.layout()
+	if err != nil {
+		return nil, err
+	}
+	var dirs []string
+	for _, cache := range []string{a.config().CacheDir, layout.Thumbs()} {
+		dir := filepath.Join(cache, "imports")
+		if filepath.IsAbs(cache) && !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs, nil
 }
 
 // prepareImportsDir returns the imports folder, ready for an import from serial.
@@ -117,7 +136,15 @@ func (a *App) useImportsFolder(dir string) (ImportsStatus, error) {
 		if err := imports.CheckFolder(dir, forbidden); err != nil {
 			return "", err
 		}
-		return createImportsDirIn(dir)
+		created, err := createImportsDirIn(dir)
+		if err != nil {
+			return "", err
+		}
+		// It may have existed before, as a link to a folder that is refused.
+		if err := imports.CheckFolder(created, forbidden); err != nil {
+			return "", err
+		}
+		return created, nil
 	}); err != nil {
 		return ImportsStatus{}, err
 	}
@@ -146,7 +173,7 @@ func createImportsDirIn(parent string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: the user's own folder
 		return "", imports.WriteError(parent, err)
 	}
-	return dir, imports.CheckWritable(dir)
+	return dir, nil
 }
 
 // changeImportsDir saves the folder that choose returns, unless it fails or an
@@ -193,6 +220,16 @@ func (a *App) GetImportsStatus() (_ ImportsStatus, err error) {
 		SyncProvider: imports.SyncProvider(dir),
 		DeviceStats:  make(map[string]int64),
 		DevicePaths:  make(map[string]string),
+		EarlierDirs:  []string{},
+	}
+	earlier, err := a.earlierImportsDirs()
+	if err != nil {
+		return ImportsStatus{}, err
+	}
+	for _, earlierDir := range earlier {
+		if imports.HoldsImports(earlierDir) {
+			status.EarlierDirs = append(status.EarlierDirs, earlierDir)
+		}
 	}
 
 	info, err := os.Stat(dir)

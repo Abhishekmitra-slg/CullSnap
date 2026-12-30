@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/scanner"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -216,4 +217,28 @@ func countFiles(dir string) int {
 		}
 	}
 	return count
+}
+
+// removePartFiles removes the files called name below dir. The Windows import
+// uses a name of its own for each run, for the photo that is on its way into the
+// folder, so this never touches a file that anything else made.
+func removePartFiles(dir, name string) {
+	// A root keeps a link in the folder from leading a removal out of it.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		logger.Log.Warn("device: cannot look for an unfinished copy", "dir", dir, "error", err)
+		return
+	}
+	defer func() { _ = root.Close() }()
+	_ = fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() || entry.Name() != name {
+			return nil
+		}
+		if err := root.Remove(path); err != nil {
+			logger.Log.Warn("device: failed to remove an unfinished copy", "dir", dir, "path", path, "error", err)
+		} else {
+			logger.Log.Debug("device: removed an unfinished copy", "dir", dir, "path", path)
+		}
+		return nil
+	})
 }

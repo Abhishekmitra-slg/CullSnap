@@ -396,6 +396,7 @@ export namespace app {
 	    totalBytes: number;
 	    deviceStats: Record<string, number>;
 	    devicePaths: Record<string, string>;
+	    earlierDirs: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new ImportsStatus(source);
@@ -411,6 +412,7 @@ export namespace app {
 	        this.totalBytes = source["totalBytes"];
 	        this.deviceStats = source["deviceStats"];
 	        this.devicePaths = source["devicePaths"];
+	        this.earlierDirs = source["earlierDirs"];
 	    }
 	}
 	export class MirrorStats {

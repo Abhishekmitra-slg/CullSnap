@@ -577,7 +577,19 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                             ))}
                         </div>
                     )}
-                    {imports && (imports.totalBytes || 0) === 0 && (
+                    {(imports?.earlierDirs ?? []).map(dir => (
+                        <div key={dir} style={{ fontSize: '0.75rem', color: '#d4a017', marginTop: 8 }}>
+                            <div>
+                                Photos you imported with earlier versions are still in the cache folder. Tools that clean up caches can delete them, so keep a copy elsewhere.
+                            </div>
+                            <div style={{ color: 'var(--text-primary)', wordBreak: 'break-all', margin: '4px 0' }}>{dir}</div>
+                            <button className="btn outline" style={{ fontSize: '0.8rem' }} onClick={() => OpenFolderInFinder(dir)}>
+                                <FolderOpen size={12} />
+                                Show earlier imports
+                            </button>
+                        </div>
+                    ))}
+                    {imports && (imports.totalBytes || 0) === 0 && !imports.earlierDirs?.length && (
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 6 }}>
                             No imported photos yet
                         </div>
