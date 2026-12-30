@@ -1,0 +1,88 @@
+.viewport {
+  position: fixed;
+  right: var(--space-4);
+  /* Above the status bar */
+  bottom: 52px;
+  z-index: var(--layer-toast);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-2);
+  width: 340px;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-raised);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+  color: var(--color-text);
+}
+
+/* Over the limit: kept until there is room. */
+.toast[data-limited] {
+  display: none;
+}
+
+.icon {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.success .icon {
+  color: var(--color-pick);
+}
+
+.error .icon {
+  color: var(--color-reject);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast .title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-13);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.detail {
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.action,
+.close {
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-12);
+  cursor: pointer;
+}
+
+.action {
+  padding: 2px var(--space-2);
+  border-color: var(--color-control-line);
+}
+
+.close {
+  display: flex;
+  padding: 2px;
+}
+
+.action:hover,
+.close:hover {
+  background: var(--color-hover);
+}

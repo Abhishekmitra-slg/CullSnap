@@ -1,0 +1,88 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-dialog);
+  background: var(--color-scrim);
+}
+
+.popup {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: var(--layer-dialog);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  padding: var(--space-5);
+  background: var(--color-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+  color: var(--color-text);
+}
+
+.small {
+  width: 380px;
+}
+
+.medium {
+  width: 520px;
+}
+
+.large {
+  width: 760px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Set out in full, because the old screens style every h2. */
+.popup .title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-15);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.close {
+  display: flex;
+  flex-shrink: 0;
+  padding: var(--space-2);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--color-hover);
+}
+
+.description {
+  color: var(--color-text-2);
+}
+
+.body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.body:empty {
+  display: none;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

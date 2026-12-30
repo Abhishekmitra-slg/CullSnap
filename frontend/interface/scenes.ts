@@ -9,6 +9,8 @@ export interface Scene {
     folder?: boolean;
     /** The clicks that lead to the state. */
     open?: (page: Page) => Promise<unknown>;
+    /** The gallery page of the base components instead of the app. */
+    components?: boolean;
 }
 
 const dialog = (page: Page) => expect(page.getByRole('dialog')).toBeVisible();
@@ -28,6 +30,21 @@ export const scenes: Scene[] = [
     {name: 'ai-panel', folder: true, open: page => page.getByTitle('Toggle AI Panel (⌘I)').click()},
     {name: 'whats-new', backend: 'whats-new', open: dialog},
     {name: 'imports-move', backend: 'imports-move', open: dialog},
+    {name: 'ui-components', components: true},
+    {name: 'ui-dialog', components: true, open: press('Open dialog')},
+    {name: 'ui-alert', components: true, open: async page => {
+        await page.getByRole('button', {name: 'Open question'}).click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+    }},
+    {name: 'ui-menu', components: true, open: async page => {
+        await page.getByRole('button', {name: 'Open menu'}).click();
+        await expect(page.getByRole('menu')).toBeVisible();
+    }},
+    {name: 'ui-toasts', components: true, open: async page => {
+        await page.getByRole('button', {name: 'Show toasts'}).click();
+        await expect(page.getByText('Could not export')).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
 ];
 
 export type Theme = 'dark' | 'light';
@@ -44,10 +61,13 @@ export async function show(page: Page, scene: Scene, theme: Theme): Promise<stri
     });
     // The export folder is named after the time.
     await page.clock.setFixedTime(new Date('2026-10-04T18:30:00Z'));
-    await page.goto(`/gallery.html?scene=${scene.backend ?? 'default'}`);
-
-    // The sidebar's button is behind any dialog that opens at start.
-    if (theme === 'light') await page.getByTitle('Switch to light mode').dispatchEvent('click');
+    if (scene.components) {
+        await page.goto(`/gallery.html?scene=components&theme=${theme}`);
+    } else {
+        await page.goto(`/gallery.html?scene=${scene.backend ?? 'default'}`);
+        // The sidebar's button is behind any dialog that opens at start.
+        if (theme === 'light') await page.getByTitle('Switch to light mode').dispatchEvent('click');
+    }
     if (scene.folder) {
         await page.getByRole('button', {name: 'Open Folder'}).click();
         await expect(page.getByRole('button', {name: 'Export (2)'})).toBeVisible();

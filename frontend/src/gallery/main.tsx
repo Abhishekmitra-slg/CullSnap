@@ -3,5 +3,12 @@
 import '../compat';
 import {installFakeBackend} from './fakeBackend';
 
-installFakeBackend(new URLSearchParams(window.location.search).get('scene') ?? 'empty');
-void import('../main');
+const query = new URLSearchParams(window.location.search);
+const scene = query.get('scene') ?? 'empty';
+
+if (scene === 'components') {
+    void import('./components').then(page => page.showComponents(query.get('theme') ?? 'dark'));
+} else {
+    installFakeBackend(scene);
+    void import('../main');
+}
