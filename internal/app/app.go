@@ -116,8 +116,10 @@ func NewApp(store *storage.SQLiteStore) *App {
 }
 
 // HoldUntilStarted makes methods that need Startup wait for it. Call it before the window
-// opens, since the window can call methods while Startup still runs.
-func (a *App) HoldUntilStarted() {
+// opens, since the window can call methods while Startup still runs. It is not a method,
+// because Wails lets the window call every exported one, and a late call would make all
+// methods wait forever.
+func HoldUntilStarted(a *App) {
 	a.ready = make(chan struct{})
 }
 

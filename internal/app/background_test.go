@@ -138,7 +138,7 @@ func TestCallsWaitForStartup(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			a, _ := newRunningApp(t)
-			a.HoldUntilStarted()
+			HoldUntilStarted(a)
 			answered := make(chan error, 1)
 			go func() {
 				_, err := a.GetAIScoringStatus()
