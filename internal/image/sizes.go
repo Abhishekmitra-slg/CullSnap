@@ -184,7 +184,7 @@ func (s *Sizes) run(ctx context.Context, f *flight, size Size, longEdge int, tar
 	if s.flights[target] == f {
 		delete(s.flights, target)
 	}
-	if len(s.flights) == 0 && f.err == nil {
+	if len(s.flights) == 0 {
 		// Go would keep the memory of the full photos until its next collection, which
 		// can be minutes away while the app is idle. It waits, because a collection after
 		// every photo would slow down someone who goes through them.
