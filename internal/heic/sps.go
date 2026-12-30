@@ -2,6 +2,7 @@ package heic
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 )
 
@@ -20,6 +21,10 @@ func unitType(unit []byte) int {
 // example 3 in the usual format (4:2:0 with 8 bits). HEIF files repeat the format
 // outside of the HEVC data, but the decoder does not look at that copy.
 func pixelHalfBytes(sps []byte) (int, error) {
+	// Photos have a single layer. The format of others is stored in another way.
+	if len(sps) < 2 || sps[0]&1 != 0 || sps[1]>>3 != 0 {
+		return 0, errors.New("unsupported HEVC layer")
+	}
 	// A 3 after two zeros only keeps the data from looking like a start code.
 	r := &bitReader{data: bytes.ReplaceAll(sps, []byte{0, 0, 3}, []byte{0, 0})}
 	r.skip(16 + 4) // unit header, video settings number

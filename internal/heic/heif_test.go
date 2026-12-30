@@ -420,6 +420,13 @@ func TestPixelHalfBytes(t *testing.T) {
 			}
 		})
 	}
+	for name, header := range map[string][2]byte{"layer 1": {unitSPS << 1, 1<<3 | 1}, "layer 32": {unitSPS<<1 | 1, 1}} {
+		sps := build("010" + size + "1" + "1")
+		sps[0], sps[1] = header[0], header[1]
+		if _, err := pixelHalfBytes(sps); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
 }
 
 // Photos come from anywhere, so no content may crash the app or exhaust its memory.
