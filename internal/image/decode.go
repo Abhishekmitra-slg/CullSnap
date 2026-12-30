@@ -48,8 +48,8 @@ func Decode(r io.ReadSeeker) (image.Image, error) {
 	return img, err
 }
 
-// decodeUpright is Decode for pictures that must be turned the way the camera was held.
-func decodeUpright(r io.ReadSeeker) (image.Image, error) {
+// DecodeUpright is Decode for pictures that must be turned the way the camera was held.
+func DecodeUpright(r io.ReadSeeker) (image.Image, error) {
 	if err := checkSize(r); err != nil {
 		return nil, err
 	}

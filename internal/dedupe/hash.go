@@ -57,7 +57,7 @@ func hashImage(path string) (result *goimagehash.ImageHash, err error) {
 		if extractErr != nil {
 			return nil, fmt.Errorf("RAW preview extraction failed: %w", extractErr)
 		}
-		decoded, decErr := cullImage.Decode(bytes.NewReader(previewBytes))
+		decoded, decErr := cullImage.DecodeUpright(bytes.NewReader(previewBytes))
 		if decErr != nil {
 			return nil, fmt.Errorf("failed to decode RAW preview: %w", decErr)
 		}

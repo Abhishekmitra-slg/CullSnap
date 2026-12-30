@@ -50,5 +50,5 @@ func ExtractPreview(path string) (data []byte, err error) {
 	}
 
 	logger.Log.Debug("preview: extracted", "path", path, "size", len(data))
-	return data, nil
+	return orient(path, ext, data), nil
 }

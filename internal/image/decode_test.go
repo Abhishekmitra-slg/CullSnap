@@ -116,7 +116,7 @@ func TestDecodeUpright(t *testing.T) {
 	data := append([]byte{0xFF, 0xD8, 0xFF, 0xE1, 0, byte(len(exif) + 2)}, exif...)
 	data = append(data, plain.Bytes()[2:]...)
 
-	img, err := decodeUpright(bytes.NewReader(data))
+	img, err := DecodeUpright(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

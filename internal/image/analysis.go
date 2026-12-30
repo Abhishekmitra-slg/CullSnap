@@ -34,7 +34,7 @@ func (tc *ThumbCache) LoadForAnalysis(path string) (image.Image, error) {
 				return nil, fmt.Errorf("extract RAW preview of %s: %w", filepath.Base(path), err)
 			}
 		}
-		img, err = decodeUpright(bytes.NewReader(preview))
+		img, err = DecodeUpright(bytes.NewReader(preview))
 	case ext == ".heic" || ext == ".heif":
 		img, err = tc.loadHEIC(path)
 	default:
@@ -74,5 +74,5 @@ func openUpright(path string) (image.Image, error) {
 		return nil, err
 	}
 	defer f.Close() //nolint:errcheck // read-only
-	return decodeUpright(f)
+	return DecodeUpright(f)
 }
