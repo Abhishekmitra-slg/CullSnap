@@ -585,6 +585,9 @@ type FaceCluster struct {
 	RepresentativePath string `json:"representativePath"`
 	PhotoCount         int    `json:"photoCount"`
 	Hidden             bool   `json:"hidden"`
+	// PhotoPaths lists the photos of this person. The app fills it in from the
+	// detections, it is not stored.
+	PhotoPaths []string `json:"photoPaths"`
 }
 
 // VLMScoreRow stores a single VLM scoring result.
@@ -715,6 +718,46 @@ func (s *SQLiteStore) GetAIScoresForFolder(folderPath string) ([]AIScore, error)
 		scores = append(scores, score)
 	}
 	return scores, nil
+}
+
+// DeleteFaceDetections removes the faces of one photo, so that analysing it again
+// does not store them twice.
+func (s *SQLiteStore) DeleteFaceDetections(photoPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.db.Exec(`DELETE FROM face_detections WHERE photo_path = ?`, photoPath); err != nil {
+		return fmt.Errorf("failed to delete face detections: %w", err)
+	}
+	return nil
+}
+
+// GetFaceClusterPhotos returns the photos in which each person of a folder
+// appears, by cluster ID. A photo is listed once per person.
+func (s *SQLiteStore) GetFaceClusterPhotos(folderPath string) (map[int64][]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(
+		`SELECT DISTINCT d.cluster_id, d.photo_path FROM face_detections d
+		 JOIN face_clusters c ON c.id = d.cluster_id
+		 WHERE c.folder_path = ? ORDER BY d.photo_path`, folderPath,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get photos of face clusters: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	photos := make(map[int64][]string)
+	for rows.Next() {
+		var id int64
+		var path string
+		if err := rows.Scan(&id, &path); err != nil {
+			return nil, fmt.Errorf("failed to scan photo of face cluster: %w", err)
+		}
+		photos[id] = append(photos[id], path)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read photos of face clusters: %w", err)
+	}
+	return photos, nil
 }
 
 // SaveFaceDetection inserts a face detection record and returns the new ID.
@@ -869,6 +912,20 @@ func (s *SQLiteStore) MergeFaceClusters(sourceID, targetID int64) error {
 		return fmt.Errorf("begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
+
+	// Both must exist: moving faces to a person who was deleted in the meantime,
+	// for example by a new analysis, would leave them in no group at all.
+	var found int
+	err = tx.QueryRow(
+		`SELECT COUNT(*) FROM face_clusters t JOIN face_clusters s ON s.folder_path = t.folder_path
+		 WHERE t.id = ? AND s.id = ? AND t.id <> s.id`, targetID, sourceID,
+	).Scan(&found)
+	if err != nil {
+		return fmt.Errorf("failed to look up face clusters: %w", err)
+	}
+	if found == 0 {
+		return fmt.Errorf("cannot merge person %d into %d: they are the same or no longer exist in one folder", sourceID, targetID)
+	}
 
 	// Reassign all detections from source to target.
 	_, err = tx.Exec(`UPDATE face_detections SET cluster_id = ? WHERE cluster_id = ?`, targetID, sourceID)

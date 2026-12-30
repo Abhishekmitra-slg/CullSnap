@@ -135,3 +135,53 @@ func TestAverageEmbeddings(t *testing.T) {
 		t.Errorf("expected [0.5, 0.5], got [%f, %f]", result[0], result[1])
 	}
 }
+
+// TestClusterFacesAgglomerative_MeanSimilarity verifies that a group is judged by
+// all of its faces. The average of varied faces looks alike to everyone, so
+// comparing averages made large groups swallow other people.
+func TestClusterFacesAgglomerative_MeanSimilarity(t *testing.T) {
+	// Every face shares 0.3 of its look with every other, and people nothing more.
+	common := math.Sqrt(0.3)
+	own := math.Sqrt(0.7)
+	var faces []FaceEmbedding
+	for i := range 30 {
+		v := make([]float32, 31)
+		v[0] = float32(common)
+		v[i+1] = float32(own)
+		faces = append(faces, FaceEmbedding{DetectionID: int64(i), Embedding: v})
+	}
+	faces = append(faces, faces[0]) // the same person twice
+
+	clusters := ClusterFacesAgglomerative(faces, DefaultClusterThreshold)
+	if len(clusters) != 30 {
+		t.Fatalf("got %d groups, want 30", len(clusters))
+	}
+	if len(clusters[0].Faces) != 2 {
+		t.Errorf("largest group has %d faces and is not first, want 2", len(clusters[0].Faces))
+	}
+}
+
+func TestClusterFaces_BeyondLimit(t *testing.T) {
+	const people, limit = 7, 50
+	faces := make([]FaceEmbedding, limit+30)
+	for i := range faces {
+		v := make([]float32, people+1)
+		person := i % people
+		if i == len(faces)-1 {
+			person = people // someone who only appears after the limit
+		}
+		v[person] = 1
+		faces[i] = FaceEmbedding{DetectionID: int64(i), Embedding: v}
+	}
+	clusters := clusterFaces(faces, DefaultClusterThreshold, limit)
+	if len(clusters) != people+1 {
+		t.Fatalf("got %d groups, want %d", len(clusters), people+1)
+	}
+	total := 0
+	for _, c := range clusters {
+		total += len(c.Faces)
+	}
+	if total != len(faces) {
+		t.Errorf("%d of %d faces are in a group", total, len(faces))
+	}
+}

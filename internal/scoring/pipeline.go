@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/logger"
 	"image"
+	"math"
 	"sync"
 	"time"
 
@@ -58,6 +59,13 @@ func (p *Pipeline) Weights() ScoreWeights {
 //
 // Stage 3: Results are merged into a CompositeScore.
 func (p *Pipeline) Execute(ctx context.Context, img image.Image) (*CompositeScore, error) {
+	return p.ExecuteWithDetail(ctx, img, img)
+}
+
+// ExecuteWithDetail is Execute with a larger copy of the same photo, in which
+// faces are detected and recognised. Sharpness is still measured on img, so its
+// scores stay comparable, and the returned faces are in img coordinates.
+func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Image) (*CompositeScore, error) {
 	logger.Log.Debug("scoring: pipeline: execute start")
 
 	detectors := p.registry.GetByCategory(CategoryDetection)
@@ -91,7 +99,7 @@ func (p *Pipeline) Execute(ctx context.Context, img image.Image) (*CompositeScor
 		}
 		det := det // capture
 		eg.Go(func() error {
-			result, err := det.Process(egCtx, img)
+			result, err := det.Process(egCtx, detail)
 			if err != nil {
 				if egCtx.Err() != nil {
 					return egCtx.Err()
@@ -175,7 +183,7 @@ func (p *Pipeline) Execute(ctx context.Context, img image.Image) (*CompositeScor
 				return nil, ctx.Err()
 			}
 
-			result, err := rec.ProcessRegions(ctx, img, faces)
+			result, err := rec.ProcessRegions(ctx, detail, faces)
 			if err != nil {
 				logger.Log.Warn("scoring: pipeline: recognition plugin failed, continuing",
 					"name", rp.Name(),
@@ -192,7 +200,7 @@ func (p *Pipeline) Execute(ctx context.Context, img image.Image) (*CompositeScor
 	}
 
 	// ── Stage 3 ─────────────────────────────────────────────────────────────
-	cs := p.mergeResults(faces, embeddings, qualityResults, img)
+	cs := p.mergeResults(scaleFaces(faces, detail.Bounds(), img.Bounds()), embeddings, qualityResults, img)
 
 	logger.Log.Debug("scoring: pipeline: execute complete",
 		"face_count", cs.FaceCount,
@@ -203,6 +211,26 @@ func (p *Pipeline) Execute(ctx context.Context, img image.Image) (*CompositeScor
 	)
 
 	return cs, nil
+}
+
+// scaleFaces returns faces with their boxes moved from one copy of a photo to
+// another. Landmarks are relative to the box, so they stay as they are.
+func scaleFaces(faces []FaceRegion, from, to image.Rectangle) []FaceRegion {
+	if from == to || from.Empty() {
+		return faces
+	}
+	scaleX := float64(to.Dx()) / float64(from.Dx())
+	scaleY := float64(to.Dy()) / float64(from.Dy())
+	scaled := make([]FaceRegion, len(faces))
+	for i, face := range faces {
+		box := face.BoundingBox.Sub(from.Min)
+		face.BoundingBox = image.Rect(
+			int(math.Floor(float64(box.Min.X)*scaleX)), int(math.Floor(float64(box.Min.Y)*scaleY)),
+			int(math.Ceil(float64(box.Max.X)*scaleX)), int(math.Ceil(float64(box.Max.Y)*scaleY)),
+		).Add(to.Min).Intersect(to)
+		scaled[i] = face
+	}
+	return scaled
 }
 
 // mergeResults combines detection, recognition, and quality outputs into a
@@ -222,9 +250,14 @@ func (p *Pipeline) mergeResults(
 
 	// Flatten embeddings from FaceEmbedding slice into [][]float32.
 	if len(embeddings) > 0 {
-		embVecs := make([][]float32, len(embeddings))
-		for i, e := range embeddings {
-			embVecs[i] = e.Embedding
+		// Faces can be without an embedding, so match by face and not by order.
+		embVecs := make([][]float32, len(faces))
+		for _, e := range embeddings {
+			if e.DetectionID < 0 || e.DetectionID >= int64(len(faces)) {
+				logger.Log.Warn("scoring: pipeline: embedding for unknown face", "face", e.DetectionID)
+				continue
+			}
+			embVecs[e.DetectionID] = e.Embedding
 		}
 		cs.Embeddings = embVecs
 	}

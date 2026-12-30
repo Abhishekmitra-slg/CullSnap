@@ -9,13 +9,11 @@ import (
 )
 
 const (
-	arcfaceModelName   = "arcface_mobilefacenet"
-	arcfaceModelURL    = "" // placeholder — will be populated in Task 21
-	arcfaceModelSHA256 = "" // placeholder — will be populated in Task 21
-	arcfaceModelFile   = "arcface_mobilefacenet.onnx"
-	arcfaceInputSize   = 112
-	arcfaceEmbedDim    = 512
-	arcfaceModelSizeMB = 4 * 1024 * 1024
+	aurafaceModelName   = "auraface_v1"
+	aurafaceModelURL    = "" // not downloaded on Windows
+	aurafaceModelSHA256 = "" // not downloaded on Windows
+	aurafaceModelFile   = "auraface_v1_glintr100.onnx"
+	aurafaceModelSize   = 260_694_151
 )
 
 // FaceEmbedderPlugin is a stub on Windows where onnxruntime-purego is not supported.
@@ -31,15 +29,15 @@ func (p *FaceEmbedderPlugin) Name() string { return "face-embedder" }
 // Category returns CategoryRecognition.
 func (p *FaceEmbedderPlugin) Category() PluginCategory { return CategoryRecognition }
 
-// Models returns the ArcFace model spec (for UI display purposes).
+// Models returns the AuraFace model spec (for UI display purposes).
 func (p *FaceEmbedderPlugin) Models() []ModelSpec {
 	return []ModelSpec{
 		{
-			Name:     arcfaceModelName,
-			Filename: arcfaceModelFile,
-			URL:      arcfaceModelURL,
-			SHA256:   arcfaceModelSHA256,
-			Size:     arcfaceModelSizeMB,
+			Name:     aurafaceModelName,
+			Filename: aurafaceModelFile,
+			URL:      aurafaceModelURL,
+			SHA256:   aurafaceModelSHA256,
+			Size:     aurafaceModelSize,
 		},
 	}
 }

@@ -48,7 +48,7 @@ func Decode(r io.ReadSeeker) (image.Image, error) {
 	return img, err
 }
 
-// decodeUpright is like Decode, and also applies the rotation noted in a JPEG.
+// decodeUpright is Decode for pictures that must be turned the way the camera was held.
 func decodeUpright(r io.ReadSeeker) (image.Image, error) {
 	if err := checkSize(r); err != nil {
 		return nil, err
@@ -56,7 +56,8 @@ func decodeUpright(r io.ReadSeeker) (image.Image, error) {
 	return imaging.Decode(r, imaging.AutoOrientation(true))
 }
 
-// checkSize reads the header of a picture and returns to the start of r.
+// checkSize returns an error if the picture claims an unreasonable size. Otherwise
+// it leaves r at the start.
 func checkSize(r io.ReadSeeker) error {
 	cfg, format, err := image.DecodeConfig(r)
 	if err != nil {

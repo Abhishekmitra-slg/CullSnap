@@ -21,10 +21,22 @@ var allowedBinDirs = []string{
 	"/bin/",
 	"/sbin/",
 	"/opt/homebrew/bin/",
+	// Homebrew's bin folders only hold links to these.
+	"/usr/local/Cellar/",
+	"/opt/homebrew/Cellar/",
 }
+
+// homebrewBinDirs are missing from the PATH of an app started from the Finder.
+var homebrewBinDirs = []string{"/opt/homebrew/bin", "/usr/local/bin"}
 
 func resolveSecureBinary(name string) (string, error) {
 	path, err := exec.LookPath(name)
+	for _, dir := range homebrewBinDirs {
+		if err == nil {
+			break
+		}
+		path, err = exec.LookPath(filepath.Join(dir, name))
+	}
 	if err != nil {
 		return "", fmt.Errorf("%s not found: %w", name, err)
 	}

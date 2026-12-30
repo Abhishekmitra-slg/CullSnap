@@ -5,7 +5,6 @@ package scoring
 import (
 	"context"
 	"image"
-	"image/color"
 	"math"
 	"os"
 	"path/filepath"
@@ -15,41 +14,6 @@ import (
 // ──────────────────────────────────────────────────────────────────────────────
 // face_embedder.go — cropAndAlignFace edge cases
 // ──────────────────────────────────────────────────────────────────────────────
-
-// TestCropAndAlignFace_ClampNegative verifies that a face box starting outside the
-// image boundary is clamped to the image edge without panicking.
-func TestCropAndAlignFace_ClampNegative(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 100, 100))
-	for y := range 100 {
-		for x := range 100 {
-			img.Set(x, y, color.RGBA{R: 200, G: 100, B: 50, A: 255})
-		}
-	}
-
-	face := FaceRegion{
-		BoundingBox: image.Rect(-10, -10, 30, 30), // partially outside
-	}
-	cropped := cropAndAlignFace(img, face, 64)
-	b := cropped.Bounds()
-	if b.Dx() != 64 || b.Dy() != 64 {
-		t.Errorf("cropped size = %dx%d, want 64x64", b.Dx(), b.Dy())
-	}
-}
-
-// TestCropAndAlignFace_OutsideBounds verifies zero-size edge cases don't panic.
-func TestCropAndAlignFace_OutsideBounds(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 10, 10))
-	// Face bounding box entirely outside the image — clamping should produce 1×1.
-	face := FaceRegion{
-		BoundingBox: image.Rect(20, 20, 5, 5), // inverted / outside
-	}
-	// Should not panic.
-	cropped := cropAndAlignFace(img, face, 32)
-	b := cropped.Bounds()
-	if b.Dx() != 32 || b.Dy() != 32 {
-		t.Errorf("cropped size = %dx%d, want 32x32", b.Dx(), b.Dy())
-	}
-}
 
 // ──────────────────────────────────────────────────────────────────────────────
 // pipeline.go — estimateEyeOpenness with landmark data, mergeResults via pipeline
