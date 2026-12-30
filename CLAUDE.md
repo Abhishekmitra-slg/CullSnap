@@ -15,6 +15,7 @@ bash scripts/wails.sh generate module   # Regenerate frontend/wailsjs (CI fails 
 # Build
 make build                   # Lint + build (VERSION=vX.Y.Z for release)
 make test                    # Go tests: go test ./internal/...
+CULLSNAP_TEST_MODELS=1 go test -v -run TestRealModels ./internal/app  # Whole analyses with the real AI models (270 MB download)
 make lint                    # go fmt + go vet
 CULLSNAP_DATA_DIR=/abs/dir   # Keep all app data below this folder, so tests and builds never touch real data. Not redirected: sign-in tokens (keychain) and the system's temp folder
 
@@ -77,7 +78,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Dedup hashes/quality scores** computed from 300px cached thumbnails (not originals) for USB drive perf
 - **Platform build tags** on device/ and heic/ packages for cross-platform compilation
 - **No CGO**: All inference (ONNX, future VLM) uses purego or external subprocesses. Keeps cross-compilation clean and CI simple
-- **External binary pattern**: FFmpeg and ONNX Runtime are provisioned at runtime to `~/.cullsnap/`. New runtimes (llama-server, MLX) follow this same pattern. Never run or load a downloaded file that has not matched a pinned hash, including one already on disk: use `provision.Ensure`, and `ModelManager.VerifiedPath` for ONNX models
+- **External binary pattern**: FFmpeg and ONNX Runtime are provisioned at runtime to `~/.cullsnap/`. New runtimes (llama-server, MLX) follow this same pattern. Never run or load a downloaded file that has not matched a pinned hash, including one already on disk: use `provision.Ensure`, `ModelManager.VerifiedPath` for ONNX models, and `internal/vlm/verify.go` for the photo description engine
 
 ## AI Scoring
 
@@ -86,6 +87,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **VLM Models**: Gemma 4 E4B (~5.6GB) / E2B (~3.8GB), each a GGUF plus an image projector (`mmproj`) — downloaded at runtime, managed by `internal/vlm/`. URLs name an exact Hugging Face revision, never `main`
 - **Runtime**: ONNX Runtime via `github.com/shota3506/onnxruntime-purego` — no CGO, downloads `.dylib`/`.so` at runtime
 - **Worker pool**: `NumCPU/2` goroutines, bounded 1-8, shared ONNX sessions with per-model mutex
+- **Model memory**: The ONNX models are only loaded while photos are scored (`onnxModel`), and `Pipeline.Unload` frees them before the VLM starts. Freed native memory must be handed back with `returnFreedMemory`, or it grows with every analysis
 - **Score weights**: User-configurable (aesthetic/composition/sharpness/face), persisted to config KV, auto-normalized. The overall score is computed when it is read, from the measured parts only, where a stored 0 means not measured
 - **VLM pipeline**: Stage 4 (individual scoring) + Stage 5 (pairwise ranking) run after ONNX stages. Adaptive threshold sends only top-N photos to VLM
 - **VLM runtime**: Manager state machine (8 states), dual backends (llama.cpp + MLX), idle timeout, crash recovery with exponential backoff

@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GetAIWeights, GetAppConfig, ChooseImportsFolder, GetCacheStats, GetImportsStatus, ListCachedAlbums, OpenFolderInFinder, UseDefaultImportsFolder } from '../../wailsjs/go/app/App';
+import { GetAIWeights, GetAppConfig, ChooseImportsFolder, GetCacheStats, GetImportsStatus, ListCachedAlbums, OpenFolderInFinder, SaveAppConfig, UseDefaultImportsFolder } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 import { SettingsModal } from './SettingsModal';
 
@@ -20,6 +20,8 @@ vi.mock('../../wailsjs/go/app/App', () => ({
     GetAIWeights: vi.fn(),
     SetAIWeights: vi.fn(),
 }));
+
+vi.mock('../../wailsjs/runtime/runtime', () => ({ EventsOn: vi.fn(() => () => {}) }));
 
 afterEach(cleanup);
 
@@ -99,5 +101,16 @@ describe('SettingsModal imported photos', () => {
         render(<SettingsModal onClose={vi.fn()} />);
         await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
         expect((await screen.findByRole('alert')).textContent).toBe('That folder cannot be used');
+    });
+
+    it('saves whether the AI engine keeps running', async () => {
+        vi.mocked(GetAppConfig).mockResolvedValue(app.AppConfig.createFrom({ aiScoringEnabled: true, probe: { OS: 'darwin' } }));
+        render(<SettingsModal onClose={vi.fn()} />);
+        const checkbox = await screen.findByRole('checkbox', { name: 'Keep AI Engine Running' });
+        expect(checkbox).toHaveProperty('checked', false);
+        await userEvent.click(checkbox);
+        expect(checkbox).toHaveProperty('checked', true);
+        await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
+        expect(vi.mocked(SaveAppConfig).mock.lastCall?.[0]).toMatchObject({ keepAIEngineRunning: true });
     });
 });

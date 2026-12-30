@@ -34,6 +34,7 @@ type AppConfig struct {
 	AIScoringEnabled     bool        `json:"aiScoringEnabled"`
 	AIProvider           string      `json:"aiProvider"` // "local" or "cloud"
 	ImportsDir           string      `json:"importsDir"` // "" means the default folder
+	KeepAIEngineRunning  bool        `json:"keepAIEngineRunning"`
 	Probe                SystemProbe `json:"probe"`
 }
 

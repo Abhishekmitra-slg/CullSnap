@@ -210,6 +210,7 @@ export namespace app {
 	    aiScoringEnabled: boolean;
 	    aiProvider: string;
 	    importsDir: string;
+	    keepAIEngineRunning: boolean;
 	    probe: SystemProbe;
 	
 	    static createFrom(source: any = {}) {
@@ -229,6 +230,7 @@ export namespace app {
 	        this.aiScoringEnabled = source["aiScoringEnabled"];
 	        this.aiProvider = source["aiProvider"];
 	        this.importsDir = source["importsDir"];
+	        this.keepAIEngineRunning = source["keepAIEngineRunning"];
 	        this.probe = this.convertValues(source["probe"], SystemProbe);
 	    }
 	

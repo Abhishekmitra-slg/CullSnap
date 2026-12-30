@@ -56,6 +56,12 @@ jobs:
           CULLSNAP_TEST_GPHOTO2: '1'
         run: go test -race -coverprofile=coverage.out -covermode=atomic ./internal/...
 
+      # Not with the other tests: -v shows the memory use, which the race detector distorts.
+      - name: Run whole analyses with the real AI models
+        env:
+          CULLSNAP_TEST_MODELS: '1'
+        run: go test -v -count=1 -timeout 8m -run TestRealModels ./internal/app
+
       - name: Check coverage threshold
         run: |
           COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
@@ -106,6 +112,13 @@ jobs:
           CULLSNAP_TEST_GPHOTO2: '1'
         run: go test -race -timeout 5m ./internal/...
 
+      # Not with the other tests: -v shows the memory use, which the race detector distorts.
+      - name: Run whole analyses with the real AI models
+        if: runner.os == 'macOS'
+        env:
+          CULLSNAP_TEST_MODELS: '1'
+        run: go test -v -count=1 -timeout 8m -run TestRealModels ./internal/app
+
       # Same build as release.yml, so a break in the packaged app shows up here
       # rather than on a release tag.
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
@@ -132,6 +145,21 @@ jobs:
           minimums="$(vtool -show-build "$app/Contents/MacOS/CullSnap" | awk '$1 == "minos" {print $2}')"
           echo "$minimums"
           test "$(echo "$minimums" | tr '\n' ' ')" = "12.0 12.0 "
+
+      # The updater replaces only the program inside CullSnap.app, so this
+      # updates one built version with another and starts it.
+      - name: Check that an in-app update keeps a valid signature
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          # Signed as release.yml signs it.
+          codesign --force --deep --sign - build/bin/CullSnap.app
+          ditto build/bin/CullSnap.app "$RUNNER_TEMP/old/CullSnap.app"
+          VERSION=v9.8.8 bash scripts/wails.sh build -platform ${{ matrix.platform }} -clean -m
+          codesign --force --deep --sign - build/bin/CullSnap.app
+          cp build/bin/CullSnap.app/Contents/MacOS/CullSnap "$RUNNER_TEMP/new-program"
+          CULLSNAP_TEST_OLD_APP="$RUNNER_TEMP/old/CullSnap.app" \
+          CULLSNAP_TEST_NEW_BINARY="$RUNNER_TEMP/new-program" \
+            go test -count=1 -v -run TestUpdatedBundleKeepsSignature ./internal/updater/
 
       - name: Check Windows version details
         if: ${{ !cancelled() && runner.os == 'Windows' }}

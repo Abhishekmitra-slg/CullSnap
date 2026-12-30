@@ -13,7 +13,6 @@ const (
 	ConfigKeyModelVariant       = "vlm_model_variant"
 	ConfigKeyBackend            = "vlm_backend"
 	ConfigKeyKeepAlive          = "vlm_keep_alive"
-	ConfigKeyIdleTimeout        = "vlm_idle_timeout_sec"
 	ConfigKeyCustomInstructions = "vlm_custom_instructions"
 	ConfigKeySetupComplete      = "vlm_setup_complete"
 

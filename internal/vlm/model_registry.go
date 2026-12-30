@@ -150,6 +150,15 @@ var llamaServerSHA256s = map[string]string{
 	"linux/amd64":  "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b",
 }
 
+// llamaServerFilesDigests holds the engineDigest of each installed release, keyed
+// by "GOOS/GOARCH". It is checked every time before the engine runs. When the
+// build changes, TestPinnedEngineFiles can print the new values.
+var llamaServerFilesDigests = map[string]string{
+	"darwin/arm64": "ef6cfb25c543bd241a35c26a1162d303adabf7cd5c69fa93b7e9999e79cebf34",
+	"darwin/amd64": "763d1fc30fa62adea2a19902778a3bdf78e26af303389f6caedfed087b2bd1b7",
+	"linux/amd64":  "4a62274875160aa903326ea44a426ab28ff4c652cacd4180f6b3fbd8deb210aa",
+}
+
 // LookupModel returns the ModelEntry matching name and backend.
 // Returns entries regardless of their Available flag so callers that need to
 // inspect unavailable backends (tests, diagnostics) can still reach them.
@@ -263,6 +272,12 @@ func LlamaServerSHA256() string {
 		logger.Log.Debug("vlm: llama-server SHA256 resolved", "platform", key)
 	}
 	return sha
+}
+
+// llamaServerFilesDigest returns the engineDigest for the current platform, or ""
+// if there is no engine for it, which verifyEngine rejects.
+func llamaServerFilesDigest() string {
+	return llamaServerFilesDigests[runtime.GOOS+"/"+runtime.GOARCH]
 }
 
 // LlamaServerPlatforms returns the sorted list of "GOOS/GOARCH" keys for which

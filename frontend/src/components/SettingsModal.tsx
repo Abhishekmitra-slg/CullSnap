@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, RotateCcw, Cloud, Trash2, Smartphone, FolderOpen } from 'lucide-react';
 import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportsStatus, ChooseImportsFolder, UseDefaultImportsFolder, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
+import { useModelCheck } from '../useModelCheck';
 
 interface SettingsModalProps {
     onClose: () => void;
@@ -26,6 +27,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
     const [vlmStatus, setVlmStatus] = useState<any>(null);
     const [vlmError, setVlmError] = useState<string | null>(null);
     const [vlmLoading, setVlmLoading] = useState(false);
+    const modelCheck = useModelCheck();
     const [customInstructions, setCustomInstructions] = useState('');
     const [confirmDeleteModel, setConfirmDeleteModel] = useState(false);
     const [deletingModel, setDeletingModel] = useState(false);
@@ -778,7 +780,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                             });
                                         }}
                                     >
-                                        {vlmLoading ? 'Starting...' : 'Start'}
+                                        {modelCheck !== null ? `Checking the model: ${modelCheck}%` : vlmLoading ? 'Starting...' : 'Start'}
                                     </button>
                                     <button
                                         className="settings-btn"
@@ -884,8 +886,8 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, cursor: 'pointer', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                                     <input
                                         type="checkbox"
-                                        checked={(config as any).vlmKeepRunning || false}
-                                        onChange={e => setConfig(app.AppConfig.createFrom({ ...config, vlmKeepRunning: e.target.checked } as any))}
+                                        checked={config.keepAIEngineRunning || false}
+                                        onChange={e => setConfig(app.AppConfig.createFrom({ ...config, keepAIEngineRunning: e.target.checked }))}
                                         style={{ accentColor: '#818cf8' }}
                                     />
                                     Keep AI Engine Running
