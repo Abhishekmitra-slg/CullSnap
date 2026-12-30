@@ -117,11 +117,7 @@ func (a *App) Startup(ctx context.Context) {
 	ensureBundleSigned()
 
 	home, _ := os.UserHomeDir()
-	ffmpegPath := filepath.Join(home, ".cullsnap", "bin", "ffmpeg")
-	if stdruntime.GOOS == "windows" {
-		ffmpegPath += ".exe"
-	}
-	a.cfg = a.loadOrInitConfig(ffmpegPath)
+	a.cfg = a.loadOrInitConfig(video.FFmpegPath())
 
 	tc, err := cullImage.NewThumbCache(a.cfg.CacheDir, a.cfg.UseNativeSips)
 	if err != nil {
@@ -440,12 +436,7 @@ func parseContributors(raw string) []Contributor {
 
 // ResetAppConfig re-runs the system probe and resets config to derived defaults.
 func (a *App) ResetAppConfig() (*AppConfig, error) {
-	home, _ := os.UserHomeDir()
-	ffmpegPath := filepath.Join(home, ".cullsnap", "bin", "ffmpeg")
-	if stdruntime.GOOS == "windows" {
-		ffmpegPath += ".exe"
-	}
-	probe := RunSystemProbe(ffmpegPath)
+	probe := RunSystemProbe(video.FFmpegPath())
 	cfg := DeriveDefaults(probe)
 	a.cfg = &cfg
 	if err := a.store.DeleteAllConfig(); err != nil {

@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -30,6 +31,8 @@ const (
 	// archive cannot fill the disk before its hash is known. A file cut off here
 	// fails verification.
 	maxBytes = 512 * 1024 * 1024
+
+	partialSuffix = ".partial"
 
 	// installedPerm is only applied after verification.
 	installedPerm = 0o755
@@ -120,8 +123,9 @@ func download(ctx context.Context, path string, b Binary) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("failed to create %s: %w", dir, err)
 	}
+	removeStalePartials(dir)
 	// Same directory as path, so that the final rename is atomic.
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.partial")
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*"+partialSuffix)
 	if err != nil {
 		return fmt.Errorf("failed to create temporary file: %w", err)
 	}
@@ -151,6 +155,32 @@ func download(ctx context.Context, path string, b Binary) error {
 	}
 	logger.Log.Info("provision: installed and verified", "path", path)
 	return nil
+}
+
+// removeStalePartials deletes temporary files left by a CullSnap that was killed
+// while downloading. Newer ones are kept: another instance may be writing them.
+func removeStalePartials(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		logger.Log.Warn("provision: failed to look for old temporary files", "dir", dir, "error", err)
+		return
+	}
+	for _, entry := range entries {
+		// The leading dot separates these from the resumable downloads of internal/vlm.
+		if !strings.HasPrefix(entry.Name(), ".") || !strings.HasSuffix(entry.Name(), partialSuffix) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() || time.Since(info.ModTime()) <= downloadTimeout {
+			continue
+		}
+		stale := filepath.Join(dir, entry.Name())
+		if err := os.Remove(stale); err != nil {
+			logger.Log.Warn("provision: failed to remove old temporary file", "path", stale, "error", err)
+			continue
+		}
+		logger.Log.Debug("provision: removed old temporary file", "path", stale)
+	}
 }
 
 func compare(source, got, want string) error {

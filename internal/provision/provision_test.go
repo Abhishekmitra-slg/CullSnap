@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -176,4 +177,24 @@ func TestVerify(t *testing.T) {
 	assert.NoError(t, Verify(path, digest(genuine)))
 	assert.ErrorIs(t, Verify(path, digest("other")), ErrChecksumMismatch)
 	assert.ErrorIs(t, Verify(path, ""), ErrChecksumMismatch)
+}
+
+func TestEnsure_RemovesOnlyStalePartials(t *testing.T) {
+	url, _ := serve(t, http.StatusOK, gzipped(t, genuine))
+	dir := t.TempDir()
+	old := time.Now().Add(-2 * downloadTimeout)
+	for name, modified := range map[string]time.Time{
+		".tool.1.partial":    old,
+		".tool.2.partial":    time.Now(), // another instance may be writing it
+		"model.gguf.partial": old,        // a resumable download of another package
+		"other":              old,
+	} {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(path, []byte("x"), 0o600))
+		require.NoError(t, os.Chtimes(path, modified, modified))
+	}
+
+	require.NoError(t, Ensure(context.Background(), filepath.Join(dir, "tool"), Binary{URL: url, SHA256: digest(genuine), Unpack: gunzip}))
+
+	assert.Equal(t, []string{".tool.2.partial", "model.gguf.partial", "other", "tool"}, fileNames(t, dir))
 }
