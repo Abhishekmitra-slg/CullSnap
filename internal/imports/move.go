@@ -58,6 +58,8 @@ type Journal interface {
 	Finish(id int64) error
 	// Mentions reports whether a stored value is exactly folder.
 	Mentions(folder string) (bool, error)
+	// Uses reports whether a stored value is folder or something below it.
+	Uses(folder string) (bool, error)
 	// ReplaceFolder changes the stored values that are exactly oldDir to newDir.
 	ReplaceFolder(oldDir, newDir string) error
 }
@@ -354,13 +356,13 @@ func sameFolder(a, b string) bool {
 	return err == nil && os.SameFile(first, second)
 }
 
-// measure counts the regular files below dir.
+// measure counts the files below dir.
 func measure(dir string) (files int, bytes int64, err error) {
-	err = filepath.WalkDir(dir, func(_ string, entry fs.DirEntry, walkErr error) error {
+	err = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if !entry.Type().IsRegular() {
+		if !IsFile(path, entry.Type()) {
 			return nil
 		}
 		info, err := entry.Info()
@@ -383,7 +385,7 @@ func (r *run) start(source string) {
 		r.res.problem("%s holds the imports folder and was not moved.", source)
 		return
 	}
-	target, err := freeName(r.root, filepath.Base(source))
+	target, err := r.freeName(r.root, filepath.Base(source))
 	if err != nil {
 		r.res.problem("Cannot move %s: %v", source, err)
 		return
@@ -396,8 +398,10 @@ func (r *run) start(source string) {
 	r.advance(Move{ID: id, SourceDir: source, TargetDir: target, State: StatePlanned})
 }
 
-// freeName returns name in dir, numbered if something else has it.
-func freeName(dir, name string) (string, error) {
+// freeName returns name in dir, numbered if something else has it or if saved
+// ratings and the like still name a folder that was there: the photos that move in
+// must not get those of others.
+func (r *run) freeName(dir, name string) (string, error) {
 	for number := 1; number < maxNames; number++ {
 		path := filepath.Join(dir, name)
 		if number > 1 {
@@ -405,6 +409,14 @@ func freeName(dir, name string) (string, error) {
 		}
 		_, err := os.Lstat(path)
 		if errors.Is(err, fs.ErrNotExist) {
+			used, err := r.Journal.Uses(path)
+			if err != nil {
+				return "", err
+			}
+			if used {
+				logger.Log.Debug("imports: saved data names a folder that is gone", "path", path)
+				continue
+			}
 			return path, nil
 		}
 		if err != nil {
@@ -489,7 +501,7 @@ func (r *run) advancePlanned(row Move, source bool) {
 		if !r.discardHidden(&row) {
 			return
 		}
-		next, err := freeName(r.root, filepath.Base(row.SourceDir))
+		next, err := r.freeName(r.root, filepath.Base(row.SourceDir))
 		if err != nil || !r.retarget(&row, next) {
 			r.res.problem("Cannot move %s to the new imports folder: %v", row.SourceDir, err)
 			return
@@ -516,7 +528,7 @@ func (r *run) advancePlanned(row Move, source bool) {
 			return
 		}
 		if taken, err := exists(row.TargetDir); err != nil || taken {
-			next, err := freeName(filepath.Dir(row.TargetDir), filepath.Base(row.SourceDir))
+			next, err := r.freeName(filepath.Dir(row.TargetDir), filepath.Base(row.SourceDir))
 			if err != nil || !r.retarget(&row, next) {
 				r.res.problem("Cannot move %s: no free name: %v", row.SourceDir, err)
 				return
@@ -623,7 +635,7 @@ func (r *run) publish(row Move) {
 		return
 	}
 	if taken {
-		next, err := freeName(filepath.Dir(row.TargetDir), filepath.Base(row.SourceDir))
+		next, err := r.freeName(filepath.Dir(row.TargetDir), filepath.Base(row.SourceDir))
 		if err != nil || !r.retarget(&row, next) {
 			r.res.problem("Cannot move %s: no free name: %v", row.SourceDir, err)
 			return

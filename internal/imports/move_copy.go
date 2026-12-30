@@ -36,7 +36,7 @@ func readTree(root string) (tree, error) {
 		switch {
 		case entry.Type().IsDir():
 			t.dirs = append(t.dirs, rel)
-		case entry.Type().IsRegular():
+		case IsFile(path, entry.Type()):
 			t.files = append(t.files, rel)
 		default:
 			t.other = append(t.other, rel)
@@ -142,7 +142,7 @@ func (r *run) copyFile(source, target string) (err error) {
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() {
+	if !IsFile(source, info.Mode()) {
 		return fmt.Errorf("%s is no longer a file", source)
 	}
 	in, err := os.Open(source)
@@ -198,7 +198,7 @@ func (r *run) copyFile(source, target string) (err error) {
 	return nil
 }
 
-// equal reports whether both are regular files, not one and the same, with the
+// equal reports whether both are files, not one and the same, with the
 // same content.
 func (r *run) equal(source, target string, read func(int)) (bool, error) {
 	first, err := os.Lstat(source)
@@ -213,7 +213,7 @@ func (r *run) equal(source, target string, read func(int)) (bool, error) {
 		return false, err
 	}
 	// The same file under two names has no copy to fall back on.
-	if !first.Mode().IsRegular() || !second.Mode().IsRegular() || os.SameFile(first, second) || first.Size() != second.Size() {
+	if !IsFile(source, first.Mode()) || !IsFile(target, second.Mode()) || os.SameFile(first, second) || first.Size() != second.Size() {
 		return false, nil
 	}
 	a, err := os.Open(source)
@@ -301,11 +301,16 @@ func (r *run) discardHidden(row *Move) bool {
 }
 
 // coveredBy reports whether every file below copy has a file at the same place
-// below source that is at least as long.
+// below source that is at least as long. A copy with anything but files and
+// folders is not covered: we never made that, so it cannot be judged.
 func coveredBy(copied, source string) (bool, error) {
 	t, err := readTree(copied)
 	if err != nil {
 		return false, err
+	}
+	if len(t.other) > 0 {
+		logger.Log.Warn("imports: unfinished copy holds links or special files", "path", copied, "found", t.other)
+		return false, nil
 	}
 	for _, rel := range t.files {
 		mine, err := os.Lstat(filepath.Join(copied, rel))
@@ -319,7 +324,7 @@ func coveredBy(copied, source string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if !original.Mode().IsRegular() || original.Size() < mine.Size() {
+		if !IsFile(filepath.Join(source, rel), original.Mode()) || original.Size() < mine.Size() {
 			return false, nil
 		}
 	}

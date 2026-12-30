@@ -242,6 +242,23 @@ func (s *SQLiteStore) Mentions(folder string) (bool, error) {
 	return false, nil
 }
 
+// Uses reports whether a stored path is folder or below it.
+func (s *SQLiteStore) Uses(folder string) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, c := range movedPathColumns {
+		var found bool
+		query := fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %[1]s WHERE %[2]s = ?1 OR substr(%[2]s, 1, length(?2)) = ?2)`, c.table, c.column) //nolint:gosec // fixed list
+		if err := s.db.QueryRow(query, folder, folder+string(filepath.Separator)).Scan(&found); err != nil {
+			return false, fmt.Errorf("failed to search %s.%s: %w", c.table, c.column, err)
+		}
+		if found {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // ReplaceFolder changes the stored paths that are exactly oldDir to newDir.
 func (s *SQLiteStore) ReplaceFolder(oldDir, newDir string) error {
 	err := s.durable(func(tx *sql.Tx) error {

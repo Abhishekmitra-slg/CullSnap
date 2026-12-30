@@ -275,3 +275,32 @@ func TestStartupAsksBeforeMovingToSyncedFolder(t *testing.T) {
 	assert.FileExists(t, filepath.Join(a.Paths.DefaultImports(), "phone", "a.jpg"))
 	assert.NoFileExists(t, filepath.Join(source, "a.jpg"))
 }
+
+func TestRedirectedAppLeavesOtherFoldersAlone(t *testing.T) {
+	a := newMoveApp(t)
+	t.Setenv(paths.DataDirEnv, filepath.Dir(a.Paths.Cache))
+	other := t.TempDir()
+	changeConfig(a, func(cfg *AppConfig) { cfg.CacheDir = other })
+	photo := filepath.Join(other, "imports", "phone", "a.jpg")
+	writePhoto(t, photo, "a real photo")
+	inside := filepath.Join(a.Paths.Thumbs(), "imports", "camera", "b.jpg")
+	writePhoto(t, inside, "a test photo")
+
+	a.moveImportsAtStartup(t.Context())
+	assert.FileExists(t, photo)
+	assert.NoFileExists(t, inside)
+
+	writePhoto(t, inside, "a test photo")
+	changeConfig(a, func(cfg *AppConfig) { cfg.ImportsDir = makeDir(t, other, "CullSnap Imports") })
+	a.moveImportsAtStartup(t.Context())
+	assert.FileExists(t, inside)
+}
+
+func TestNoMoveDuringAnAnalysis(t *testing.T) {
+	a := newMoveApp(t)
+	photo := filepath.Join(a.config().CacheDir, "imports", "phone", "a.jpg")
+	writePhoto(t, photo, "photo a")
+	a.analysesRunning.Add(1)
+	assert.ErrorContains(t, a.MoveImports(), "being analyzed")
+	assert.FileExists(t, photo)
+}

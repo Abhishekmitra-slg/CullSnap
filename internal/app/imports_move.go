@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -129,6 +130,22 @@ func (a *App) importsMover() (*imports.Mover, error) {
 	sources, err := a.earlierImportsDirs()
 	if err != nil {
 		return nil, err
+	}
+	// The settings can come from a copy of a real database, and then name real
+	// folders. A redirected app must not touch those.
+	if dataDir := os.Getenv(paths.DataDirEnv); dataDir != "" {
+		target, _, err := a.importsDir()
+		if err != nil {
+			return nil, err
+		}
+		outside := func(dir string) bool {
+			inside, err := imports.Contains(dataDir, dir)
+			return err != nil || !inside
+		}
+		if sources = slices.DeleteFunc(sources, outside); len(sources) == 0 || outside(target) {
+			logger.Log.Info("imports: not moving folders outside the data folder", "dataDir", dataDir, "target", target)
+			return nil, nil
+		}
 	}
 	return imports.NewMover(noticeJournal{a.store, a}, a.usableImportsDir, sources,
 		filepath.Join(layout.Config, "imports-move.lock"), a.discardDuplicatePlaceholders), nil
@@ -305,6 +322,10 @@ func (a *App) MoveImports() (err error) {
 		return userError("Find Duplicates is still running. Try again when it has finished.")
 	}
 	defer a.dedupeRunMu.Unlock()
+	// An analysis saves its results under the paths it started with.
+	if a.analysesRunning.Load() > 0 {
+		return userError("Photos are being analyzed. Try again when that has finished.")
+	}
 	mover, err := a.importsMover()
 	if err != nil {
 		return err

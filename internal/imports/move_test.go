@@ -654,6 +654,54 @@ func TestStaleCopyWithMoreThanTheSourceIsKept(t *testing.T) {
 	assert.Empty(t, e.rows())
 }
 
+func TestStaleCopyWithALinkIsKept(t *testing.T) {
+	e := newEnv(t)
+	source := e.addDevice("phone", map[string]string{"a.jpg": "photo a"})
+	_, err := e.store.Plan(source, filepath.Join(e.to, "phone"))
+	require.NoError(t, err)
+	hidden := filepath.Join(e.to, imports.HiddenPrefix+"1")
+	write(t, filepath.Join(hidden, "a.jpg"), "photo a")
+	if err := os.Symlink(source, filepath.Join(hidden, "unknown")); err != nil {
+		t.Skipf("cannot create links here: %v", err)
+	}
+
+	res := runAll(t, e.copyOnly(e.mover()))
+	assert.Len(t, res.Problems, 1)
+	assert.FileExists(t, filepath.Join(hidden, "a.jpg"))
+	require.Len(t, res.Moved, 1)
+	assert.Empty(t, e.rows())
+}
+
+// The ratings of a folder that is gone must not go to the photos that move in.
+func TestNameWithSavedRatingsIsNotUsed(t *testing.T) {
+	e := newEnv(t)
+	e.addDevice("phone", map[string]string{"a.jpg": "photo a"})
+	require.NoError(t, e.store.SaveRating(join(e.to, "phone/a.jpg"), 5))
+
+	res := runAll(t, e.mover())
+	require.Len(t, res.Moved, 1)
+	assert.Equal(t, filepath.Join(e.to, "phone (2)"), res.Moved[0].To)
+	ratings, err := e.store.GetRatingsInDirectory(res.Moved[0].To)
+	require.NoError(t, err)
+	assert.Empty(t, ratings)
+}
+
+func TestIsFile(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a.jpg")
+	write(t, file, "photo")
+	assert.True(t, imports.IsFile(file, 0o644))
+	assert.True(t, imports.IsFile(file, fs.ModeIrregular|0o666), "a file that is only online")
+	assert.False(t, imports.IsFile(dir, fs.ModeDir|0o755))
+	assert.False(t, imports.IsFile(dir, fs.ModeDir|fs.ModeIrregular))
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(file, link); err != nil {
+		t.Skipf("cannot create links here: %v", err)
+	}
+	assert.False(t, imports.IsFile(link, fs.ModeSymlink))
+	assert.False(t, imports.IsFile(link, fs.ModeIrregular), "a junction")
+}
+
 func TestChosenFolderMissingOrChanged(t *testing.T) {
 	e := newEnv(t)
 	source := e.addDevice("phone", map[string]string{"a.jpg": "photo a"})

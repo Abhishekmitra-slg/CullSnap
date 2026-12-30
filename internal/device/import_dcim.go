@@ -3,6 +3,7 @@ package device
 import (
 	"bytes"
 	"context"
+	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/scanner"
 	"errors"
@@ -187,7 +188,7 @@ func savePhoto(src, target string, taken map[string]bool, trustTime bool) error 
 		if err != nil {
 			return fmt.Errorf("failed to check for an earlier import: %w", err)
 		}
-		if !existing.Mode().IsRegular() || existing.Size() != srcInfo.Size() {
+		if !imports.IsFile(target, existing.Mode()) || existing.Size() != srcInfo.Size() {
 			continue
 		}
 		if trustTime && !taken[takenKey(target)] && timeKnown(srcInfo.ModTime()) && existing.ModTime().Sub(srcInfo.ModTime()).Abs() <= importTimeTolerance {
