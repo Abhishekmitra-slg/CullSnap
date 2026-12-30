@@ -197,6 +197,93 @@ func TestMoveDuplicate_ReportsFileThatCannotGoBack(t *testing.T) {
 	}
 }
 
+func TestAttachSidecars(t *testing.T) {
+	tests := []struct {
+		name       string
+		photos     []string
+		sidecars   []string
+		otherMedia []string
+		want       map[string][]string // photo path to its edit files
+	}{
+		{
+			name: "Adobe name with a pair", photos: []string{"d/a.cr3", "d/a.jpg"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{"d/a.jpg": {"d/a.xmp"}},
+		},
+		{
+			name: "darktable names for both files of a pair", photos: []string{"d/a.CR3", "d/a.jpg"},
+			sidecars: []string{"d/a.cr3.xmp", "d/a.jpg.xmp"}, want: map[string][]string{"d/a.jpg": {"d/a.cr3.xmp", "d/a.jpg.xmp"}},
+		},
+		{
+			name: "single JPEG, name differs in case", photos: []string{"d/A.JPG"},
+			sidecars: []string{"d/a.XMP"}, want: map[string][]string{"d/A.JPG": {"d/a.XMP"}},
+		},
+		{
+			name: "RAW wins over PNG and video", photos: []string{"d/a.cr3", "d/a.png"}, otherMedia: []string{"d/a.mov"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{"d/a.cr3": {"d/a.xmp"}},
+		},
+		{
+			name: "unclear: JPEG and video", photos: []string{"d/a.jpg"}, otherMedia: []string{"d/a.mov"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{},
+		},
+		{
+			name: "unclear: two separate RAWs", photos: []string{"d/a.cr2", "d/a.dng"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{},
+		},
+		{
+			name: "belongs to a video", otherMedia: []string{"d/a.mov"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{},
+		},
+		{
+			name: "photo of the edit file is gone", photos: []string{"d/a.jpg"},
+			sidecars: []string{"d/a.cr3.xmp"}, want: map[string][]string{},
+		},
+		{
+			name: "other folder", photos: []string{"d/a.jpg"},
+			sidecars: []string{"e/a.xmp", "e/a.jpg.xmp"}, want: map[string][]string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			photos := groupShots(tt.photos)
+			attachSidecars(photos, tt.sidecars, tt.otherMedia)
+			got := map[string][]string{}
+			for _, p := range photos {
+				if len(p.Sidecars) > 0 {
+					got[p.Path] = p.Sidecars
+				}
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// If any name is taken, edit files must keep matching their photo.
+func TestMoveDuplicate_NumbersSidecarsLikeTheirPhoto(t *testing.T) {
+	dir := t.TempDir()
+	var files []string
+	for _, ext := range []string{".jpg", ".CR3", ".xmp", ".CR3.xmp"} {
+		path := filepath.Join(dir, "IMG_1"+ext)
+		writeFile(t, path, ext)
+		files = append(files, path)
+	}
+	writeFile(t, filepath.Join(dir, "duplicates", "IMG_1.xmp"), "old")
+
+	moves, err := MoveDuplicate(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, ext := range []string{".jpg", ".CR3", ".xmp", ".CR3.xmp"} {
+		want := filepath.Join(dir, "duplicates", "IMG_1_1"+ext)
+		if moves[i].MovedPath != want {
+			t.Errorf("moved to %s, want %s", moves[i].MovedPath, want)
+		}
+		assertContent(t, want, ext)
+	}
+	assertContent(t, filepath.Join(dir, "duplicates", "IMG_1.xmp"), "old")
+}
+
 // After a crash, the name can still be reserved. The next attempt must take it over
 // instead of numbering the photo, but only if it was reserved for the same file.
 func TestReserve_TakesOverOnlyItsOwnLeftover(t *testing.T) {

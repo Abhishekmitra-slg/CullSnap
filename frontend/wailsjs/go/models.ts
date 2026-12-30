@@ -287,6 +287,7 @@ export namespace app {
 	}
 	export class DuplicateShot {
 	    files: model.Photo[];
+	    sidecars: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new DuplicateShot(source);
@@ -295,6 +296,7 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.files = this.convertValues(source["files"], model.Photo);
+	        this.sidecars = source["sidecars"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

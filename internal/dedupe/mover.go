@@ -3,6 +3,7 @@ package dedupe
 import (
 	"context"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/raw"
 	"errors"
 	"fmt"
 	"io"
@@ -475,8 +476,8 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 	for _, request := range requests {
 		name := request.MovedPath
 		if number > 0 {
-			ext := filepath.Ext(name)
-			name = fmt.Sprintf("%s_%d%s", strings.TrimSuffix(name, ext), number, ext)
+			stem, ext := raw.SplitShotPath(name)
+			name = fmt.Sprintf("%s_%d%s", stem, number, ext)
 		}
 		if err := reserve(name, request.OriginalPath); err != nil {
 			err = fmt.Errorf("failed to reserve %s: %w", name, err)
