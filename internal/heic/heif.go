@@ -22,7 +22,7 @@ const (
 	maxFileSize   = 256 << 20
 	maxPixels     = 400_000_000
 	maxTiles      = 4096
-	maxExtents    = 1 << 16 // in the whole file
+	maxEntries    = 1 << 18 // of all lists in the file together
 	maxProperties = 255     // of one item
 	// maxOverhead is what a stream may have beyond the content of the file: the
 	// decoder settings, which each tile repeats, and the markers between the parts.
@@ -140,7 +140,7 @@ type extent struct {
 type container struct {
 	file       []byte
 	inside     []byte // the idat box
-	extentSum  int
+	entries    int    // read so far, see maxEntries
 	primary    uint32
 	types      map[uint32]string
 	extents    map[uint32][]extent
@@ -186,6 +186,13 @@ func parseContainer(data []byte) (*container, error) {
 	return c, err
 }
 
+// addEntry counts an entry of any list. It returns false if there are too many, since
+// an entry can use far more memory than space in the file.
+func (c *container) addEntry() bool {
+	c.entries++
+	return c.entries <= maxEntries
+}
+
 func (c *container) parsePrimary(r *reader) {
 	version, _ := r.versionAndFlags()
 	c.primary = r.id(version > 0)
@@ -206,7 +213,7 @@ func (c *container) parseTypes(r *reader) {
 		id := entry.id(version > 2)
 		entry.uint(2) // protection
 		itemType := string(entry.take(4))
-		if entry.failed {
+		if entry.failed || !c.addEntry() {
 			return errTruncated
 		}
 		c.types[id] = itemType
@@ -241,7 +248,7 @@ func (c *container) parseLocations(r *reader) {
 				return
 			}
 			// An extent can take no space in the file, so its size does not limit them.
-			if c.extentSum++; c.extentSum > maxExtents {
+			if !c.addEntry() {
 				r.failed = true
 				return
 			}
@@ -260,6 +267,9 @@ func (c *container) parseReferences(r *reader) {
 		ref := &reader{data: body}
 		from := ref.id(wide)
 		for n := ref.uint(2); n > 0 && !ref.failed; n-- {
+			if !c.addEntry() {
+				return errTruncated
+			}
 			c.tiles[from] = append(c.tiles[from], ref.id(wide))
 		}
 		if ref.failed {
@@ -275,6 +285,9 @@ func (c *container) parseProperties(r *reader) {
 		switch kind {
 		case "ipco":
 			return eachBox(body, func(kind string, body []byte) error {
+				if !c.addEntry() {
+					return errTruncated
+				}
 				c.properties = append(c.properties, property{kind: kind, body: body})
 				return nil
 			})
@@ -289,7 +302,7 @@ func (c *container) parseProperties(r *reader) {
 					if flags&1 != 0 {
 						index = index<<8 | assoc.uint(1)
 					}
-					if len(c.assigned[id]) >= maxProperties {
+					if len(c.assigned[id]) >= maxProperties || !c.addEntry() {
 						return errTruncated
 					}
 					if index > 0 { // 0 means "none"
@@ -329,15 +342,24 @@ func (c *container) size(item uint32) (width, height int, err error) {
 	return width, height, nil
 }
 
-// addTransforms adds the rotations, flips and crops that a viewer has to apply. Their
-// order matters.
+// addTransforms adds the rotation, flip and crop that a viewer has to apply. Their
+// order matters. The format allows each only once, and FFmpeg needs memory for a whole
+// picture per filter.
 func (c *container) addTransforms(p *photo) error {
+	seen := make(map[string]bool)
 	for _, index := range c.assigned[c.primary] {
 		if index >= len(c.properties) {
 			return errTruncated
 		}
+		kind := c.properties[index].kind
+		if kind == "irot" || kind == "imir" || kind == "clap" {
+			if seen[kind] {
+				return fmt.Errorf("%w: more than one %s", errTruncated, kind)
+			}
+			seen[kind] = true
+		}
 		r := &reader{data: c.properties[index].body}
-		switch c.properties[index].kind {
+		switch kind {
 		case "irot":
 			switch r.uint(1) & 3 { // quarter turns to the left
 			case 1:

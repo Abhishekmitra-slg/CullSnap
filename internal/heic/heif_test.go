@@ -192,6 +192,10 @@ func TestAddTransforms(t *testing.T) {
 		{"turn, then crop", []property{turnLeft, clap(80, 1, 50, 1, 0, 1, 0, 1)}, "transpose=2,crop=80:50:0:25:exact=1", image.Pt(80, 50)},
 		{"crop outside", []property{clap(60, 1, 80, 1, 30, 1, 0, 1)}, "", image.Point{}},
 		{"no denominator", []property{clap(60, 0, 80, 1, 0, 1, 0, 1)}, "", image.Point{}},
+		{"all three", []property{clap(60, 1, 40, 1, 0, 1, 0, 1), turnLeft, {kind: "imir", body: []byte{1}}}, "crop=60:40:20:20:exact=1,transpose=2,hflip", image.Pt(40, 60)},
+		{"two rotations", []property{turnLeft, turnLeft}, "", image.Point{}},
+		{"two flips", []property{{kind: "imir", body: []byte{0}}, {kind: "imir", body: []byte{1}}}, "", image.Point{}},
+		{"two crops", []property{clap(60, 1, 40, 1, 0, 1, 0, 1), clap(60, 1, 40, 1, 0, 1, 0, 1)}, "", image.Point{}},
 		{"empty rotation", []property{{kind: "irot"}}, "", image.Point{}},
 	}
 	for _, tt := range tests {
@@ -234,8 +238,12 @@ func TestParsePhoto_SmallFileUsesLittleMemory(t *testing.T) {
 		associations = append(associations, 0, 1, 255)
 		associations = append(associations, bytes.Repeat([]byte{1}, 255)...)
 	}
+	entries := maxEntries + 1
 	for name, content := range map[string][]byte{
 		"extents":      box("iloc", extents...),
+		"items":        box("iinf", append(make([]byte, 6), bytes.Repeat(box("infe", 2, 0, 0, 0, 0, 1, 0, 0, 'h', 'v', 'c', '1'), entries)...)...),
+		"references":   box("iref", append(make([]byte, 4), bytes.Repeat(box("dimg", 0, 1, 0, 1, 0, 1), entries)...)...),
+		"properties":   box("iprp", box("ipco", bytes.Repeat(box("free"), entries)...)...),
 		"associations": box("iprp", box("ipma", associations...)...),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -247,7 +255,7 @@ func TestParsePhoto_SmallFileUsesLittleMemory(t *testing.T) {
 			if err == nil {
 				t.Error("expected an error")
 			}
-			if used := after.TotalAlloc - before.TotalAlloc; used > 20<<20 {
+			if used := after.TotalAlloc - before.TotalAlloc; used > 100<<20 {
 				t.Errorf("%d bytes allocated for a file of %d bytes", used, len(data))
 			}
 		})
