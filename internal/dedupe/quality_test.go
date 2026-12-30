@@ -231,6 +231,16 @@ func TestFindBestPhotos_KeepsOriginalOverRecompressedCopy(t *testing.T) {
 	if got := keeper(better, larger); got != better {
 		t.Errorf("kept %s, want the better burst shot", got.Path)
 	}
+
+	// If one file is much smaller, a detail of 1% of the width still tells them apart.
+	draw.Draw(img, image.Rect(310, 160, 316, 163), image.NewUniform(color.Gray{Y: 180}), image.Point{}, draw.Src)
+	better = save("eyes-open-small.jpg", 40)
+	if share := fileSize(better) / fileSize(larger); share > maxRecompressedSizeShare {
+		t.Fatalf("the better shot has %.2f of the other's size, want a small file", share)
+	}
+	if got := keeper(better, larger); got != better {
+		t.Errorf("kept %s, want the better burst shot with the small file", got.Path)
+	}
 }
 
 func TestIsRecompressedCopy_IgnoresRAW(t *testing.T) {
