@@ -37,6 +37,9 @@ linters:
         - performance
       disabled-checks:
         - hugeParam
+      settings:
+        rangeValCopy:
+          sizeThreshold: 160 # device.Device is 136 bytes; ranging over a few of them is fine
   exclusions:
     rules:
       - path: "(.+)_test\\.go"
