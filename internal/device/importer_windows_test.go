@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -232,5 +233,73 @@ func TestImport_RejectsUnsafeFolderNames(t *testing.T) {
 			}
 			wantTree(t, parent, map[string]string{"x/y/dest/A/1.jpg": "good"})
 		})
+	}
+}
+
+// slowCopy replaces the shell's copy into the staging folder. The file appears
+// about a second after CopyHere returns, with the given number of bytes.
+func slowCopy(bytes int) string {
+	return `
+$global:copyBytes = ` + strconv.Itoa(bytes) + `
+$global:mockedNewObject = ${function:New-Object}
+function New-Object { param($ComObject)
+    $shell = & $global:mockedNewObject -ComObject $ComObject
+    $shell | Add-Member -Force -PassThru ScriptMethod Namespace { param($path)
+        if ($path -is [int]) { return $global:thisPC }
+        if ([string]$path -notlike '*cullsnap-import-*') { return realFolder $path }
+        $staging = [pscustomobject]@{ Dir = [string]$path }
+        $staging | Add-Member -PassThru ScriptMethod CopyHere { param($item, $flags)
+            $content = [System.IO.File]::ReadAllBytes($item.Path)
+            $part = $this.Dir + '.part'
+            [System.IO.File]::WriteAllBytes($part, $content[0..($global:copyBytes - 1)])
+            $target = Join-Path $this.Dir ([System.IO.Path]::GetFileName($item.Path))
+            Start-Process -WindowStyle Hidden cmd.exe "/c ping -n 2 127.0.0.1 >nul & move ""$part"" ""$target"""
+        }
+    }
+}
+`
+}
+
+func TestImport_IncompleteCopies(t *testing.T) {
+	const content = "0123456789"
+	tests := []struct {
+		name, deviceType string
+		copyBytes        int
+		want             map[string]string
+		wantErr          string
+	}{
+		{"late but complete", "android", 10, map[string]string{"A/1.jpg": content}, ""},
+		{"cut short", "android", 5, map[string]string{}, "could not be imported"},
+		{"cut short, unknown device", "camera", 5, map[string]string{}, "could not be imported"},
+		{"other size from an iPhone", "iphone", 5, map[string]string{"A/1.jpg": content[:5]}, "may be incomplete"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			phone := newPhone(t, map[string]string{"S/DCIM/A/1.jpg": content})
+			shell := mockShell(phoneItem("P", phonePath("serial1"), phone)) + slowCopy(tt.copyBytes)
+			dest := t.TempDir()
+			dev := Device{Name: "P", Type: tt.deviceType, instanceID: testInstanceID}
+			_, err := runImport(t, shell, dev, dest)
+			if (err == nil) != (tt.wantErr == "") || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Errorf("error = %v, want %q", err, tt.wantErr)
+			}
+			wantTree(t, dest, tt.want)
+			if tt.deviceType == "iphone" { // the same content again proves the transfer
+				if _, err := runImport(t, shell, dev, dest); err != nil {
+					t.Errorf("second import: %v", err)
+				}
+				wantTree(t, dest, tt.want)
+			}
+		})
+	}
+}
+
+func TestImport_RequiresCompleteEvent(t *testing.T) {
+	if err := logger.Init(os.DevNull); err != nil {
+		t.Fatal(err)
+	}
+	const script = `[Console]::Out.WriteLine('{"type":"enumerate_done","total":3}')`
+	if _, _, err := importFromPortable(context.Background(), script, Device{Name: "P"}, t.TempDir()); err == nil {
+		t.Error("want an error when the script ends without a complete event")
 	}
 }

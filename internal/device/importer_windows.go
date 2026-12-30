@@ -8,6 +8,7 @@ import (
 	"context"
 	"cullsnap/internal/logger"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,31 +110,37 @@ Emit @{ type = 'enumerate_done'; total = $photos.Count; device = $device.Name }
 
 $staging = $shell.Namespace($stagingDir)
 
-# Wait-Copy returns the staged file once the shell has finished writing it, or
-# nothing. The reported size is only a hint: iPhones convert photos on transfer.
+# Wait-Copy returns the staged file once nothing writes to it any more, or
+# nothing if there is none. The caller must check whether it is complete.
 function Wait-Copy($size) {
+    $waited = 0
     $lastLength = -1
-    $idle = 0
+    $unchanged = 0
     while ($true) {
         $file = Get-ChildItem -LiteralPath $stagingDir -File -Force | Select-Object -First 1
-        $limit = 30
-        if ($file) {
-            $limit = 6000
-            $locked = $false
-            try { [System.IO.File]::Open($file.FullName, 'Open', 'Read', 'None').Dispose() } catch { $locked = $true }
-            if (-not $locked -and ($size -lt 0 -or $file.Length -eq $size -or $idle -ge 5)) {
-                if ($file.Length -eq 0 -and $size -gt 0) { return }
-                return $file
-            }
-            if ($file.Length -ne $lastLength) { $idle = 0; $lastLength = $file.Length }
+        if (-not $file) {
+            if ($waited -ge 30) { return }
+            $waited++
+        } else {
+            $length = $file.Length
+            $locked = $true
+            try {
+                $stream = [System.IO.File]::Open($file.FullName, 'Open', 'Read', 'None')
+                $length = $stream.Length
+                $stream.Dispose()
+                $locked = $false
+            } catch [System.IO.IOException] { }
+
+            if ($length -ne $lastLength) { $lastLength = $length; $unchanged = 0 } else { $unchanged++ }
+            if (-not $locked -and ($length -eq $size -or $unchanged -ge 10)) { $file.Refresh(); return $file }
+            if ($unchanged -ge 6000) { return }
         }
-        if ($idle -ge $limit) { return }
         Start-Sleep -Milliseconds 100
-        $idle++
     }
 }
 
-# Save-Photo returns 'copied' or 'skip', or throws.
+# Save-Photo returns 'copied', 'unverified' or 'skip', or throws. 'unverified'
+# means the photo was saved, but its size does not prove that it is complete.
 function Save-Photo($item, $relative) {
     $name = [string]$item.ExtendedProperty('System.FileName') # Name may lack the extension
     if (-not $name) { $name = $item.Name }
@@ -154,7 +161,16 @@ function Save-Photo($item, $relative) {
     Get-ChildItem -LiteralPath $stagingDir -Force | Remove-Item -Recurse -Force
     $staging.CopyHere($item, 0x0414)
     $file = Wait-Copy $size
-    if (-not $file) { throw 'The device did not deliver the file' }
+    if (-not $file -or ($file.Length -eq 0 -and $size -ne 0)) { throw 'The device did not deliver the file' }
+    $outcome = 'copied'
+    if ($file.Length -ne $size) {
+        # iPhones may convert a photo on transfer, which changes its size. From
+        # any other device, a different size means that the copy was cut short.
+        if ($size -ge 0 -and -not $params.convertsPhotos) {
+            throw "The copy is incomplete ($($file.Length) of $size bytes)"
+        }
+        $outcome = 'unverified'
+    }
 
     [void][System.IO.Directory]::CreateDirectory($targetDir)
     $base = [System.IO.Path]::GetFileNameWithoutExtension($file.Name)
@@ -166,6 +182,7 @@ function Save-Photo($item, $relative) {
         if ($existing.Length -eq $file.Length) {
             if (-not $hash) { $hash = (Get-FileHash -LiteralPath $file.FullName).Hash }
             if ((Get-FileHash -LiteralPath $target).Hash -eq $hash) {
+                # A second transfer with the same content also settles 'unverified'.
                 if ($modified) { $existing.LastWriteTime = $modified }
                 return 'skip'
             }
@@ -175,15 +192,17 @@ function Save-Photo($item, $relative) {
     }
     [System.IO.File]::Move($file.FullName, $target) # fails rather than overwrites
     if ($modified) { [System.IO.File]::SetLastWriteTime($target, $modified) }
-    return 'copied'
+    return $outcome
 }
 
 $done = 0
+$unverified = 0
 $failuresInARow = 0
 foreach ($photo in $photos) {
     $done++
     try {
         $outcome = Save-Photo $photo.Item $photo.Folder
+        if ($outcome -eq 'unverified') { $unverified++ }
         $failuresInARow = 0
         Emit @{ type = $outcome; name = $photo.Item.Name; progress = $done; total = $photos.Count }
     } catch {
@@ -196,7 +215,7 @@ foreach ($photo in $photos) {
     }
 }
 
-Emit @{ type = 'complete'; copied = $photos.Count; total = $photos.Count; failed = $failed }
+Emit @{ type = 'complete'; copied = $photos.Count; total = $photos.Count; failed = $failed; unverified = $unverified }
 `
 
 // importParams is the JSON that importScript reads from stdin.
@@ -206,6 +225,9 @@ type importParams struct {
 	DeviceName string `json:"deviceName"`
 	DeviceKey  string `json:"deviceKey"`
 	MaxFiles   int    `json:"maxFiles"`
+
+	// ConvertsPhotos allows for copies whose size differs from the reported one.
+	ConvertsPhotos bool `json:"convertsPhotos"`
 }
 
 // ImportFromDevice imports photos from a connected device via MTP or direct copy
@@ -286,6 +308,8 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 		DeviceName: dev.Name,
 		DeviceKey:  shellDeviceKey(dev.instanceID),
 		MaxFiles:   maxFileCount,
+
+		ConvertsPhotos: dev.Type == "iphone",
 	})
 	if err != nil {
 		return "", 0, fmt.Errorf("device: failed to marshal import params: %w", err)
@@ -299,7 +323,9 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 	var (
 		lastErr    error
 		enumerated bool
+		completed  bool
 		failed     int
+		unverified int
 	)
 
 	scanner := bufio.NewScanner(bytes.NewReader(stdout))
@@ -333,6 +359,13 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 				"total", ev.Total,
 			)
 
+		case "unverified":
+			logger.Log.Warn("device: copied file has an unexpected size",
+				"name", ev.Name,
+				"progress", ev.Progress,
+				"total", ev.Total,
+			)
+
 		case "skip":
 			logger.Log.Debug("device: skipped existing file",
 				"name", ev.Name,
@@ -360,11 +393,14 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 			)
 
 		case "complete":
+			completed = true
 			failed = ev.Failed
+			unverified = ev.Unverified
 			logger.Log.Info("device: import complete",
 				"copied", ev.Copied,
 				"total", ev.Total,
 				"failed", ev.Failed,
+				"unverified", ev.Unverified,
 			)
 
 		default:
@@ -416,8 +452,14 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 	}
 
 	finalCount := countFilesRecursive(importDir)
-	if failed > 0 {
+	switch {
+	case !completed:
+		// The script exits with an error if it stops early, so this is a safeguard.
+		return importDir, finalCount, errors.New("device: import ended early — do not delete photos from the device, and try again")
+	case failed > 0:
 		return importDir, finalCount, fmt.Errorf("device: %d files or folders on the device could not be imported — do not delete photos from it, and try again", failed)
+	case unverified > 0:
+		return importDir, finalCount, fmt.Errorf("device: %d photos were imported but may be incomplete, because their size differs from what the device reported — import again to verify them, and do not delete the originals before that", unverified)
 	}
 	logger.Log.Info("device: import finished successfully",
 		"device", dev.Name,

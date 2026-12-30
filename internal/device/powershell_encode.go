@@ -13,15 +13,16 @@ import (
 // ProgressEvent is a structured JSON line emitted by CullSnap PowerShell scripts
 // to report import progress back to the Go host over stdout.
 type ProgressEvent struct {
-	Type     string `json:"type"`
-	Name     string `json:"name,omitempty"`
-	Progress int    `json:"progress,omitempty"`
-	Total    int    `json:"total,omitempty"`
-	Copied   int    `json:"copied,omitempty"`
-	Failed   int    `json:"failed,omitempty"`
-	Device   string `json:"device,omitempty"`
-	Code     string `json:"code,omitempty"`
-	Message  string `json:"message,omitempty"`
+	Type       string `json:"type"`
+	Name       string `json:"name,omitempty"`
+	Progress   int    `json:"progress,omitempty"`
+	Total      int    `json:"total,omitempty"`
+	Copied     int    `json:"copied,omitempty"`
+	Failed     int    `json:"failed,omitempty"`
+	Unverified int    `json:"unverified,omitempty"`
+	Device     string `json:"device,omitempty"`
+	Code       string `json:"code,omitempty"`
+	Message    string `json:"message,omitempty"`
 }
 
 // encodePowerShellScript encodes a PowerShell script as base64 UTF-16LE suitable
