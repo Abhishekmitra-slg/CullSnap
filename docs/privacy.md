@@ -5,7 +5,7 @@ title: Privacy Policy
 
 # Privacy Policy
 
-**Last updated:** March 24, 2026
+**Last updated:** December 30, 2026
 
 ## Overview
 
@@ -40,7 +40,7 @@ All data stays on your device. The folders are in a different place on each syst
 
 - **Thumbnails:** Cached in the cache folder
 - **Cloud mirrors:** Cached in its `cloud` subfolder
-- **Device imports:** Stored in its `imports` subfolder. Tools that clean up caches can delete them, so keep a copy of these photos elsewhere
+- **Device imports:** Saved in `CullSnap Imports` in your Pictures folder, or in a folder you choose in Settings. Photos imported with earlier versions stay in the `imports` subfolder of the cache folder
 - **Selections and ratings:** Stored in a local SQLite database in the data folder
 - **OAuth tokens:** Stored in your OS keychain (never in plaintext)
 
@@ -69,8 +69,8 @@ CullSnap uses the Google Drive API under Google's Terms of Service. When you aut
 
 - Disconnect cloud sources in Settings to delete cached tokens and mirrored files
 - Clear cloud mirrors in Settings, one album at a time or all at once
-- Photos imported from a device are your originals, so CullSnap does not delete them; on macOS, open their folder from Settings to remove them yourself
-- Uninstall CullSnap and delete its data and cache folders (see Data Storage) and `~/.cullsnap/` to remove all local data. Deleting the cache folder also deletes photos imported from a device, so copy the ones you want to keep first
+- Photos imported from a device are your originals, so CullSnap never deletes them; open their folder from Settings to remove them yourself
+- Uninstall CullSnap and delete its data and cache folders (see Data Storage) and `~/.cullsnap/` to remove all other local data. Photos imported with earlier versions are in the cache folder and are deleted with it, so copy the ones you want to keep first. Newer imports are in your imports folder and are not affected
 
 ## Contact
 

@@ -76,7 +76,7 @@
   <text x="48" y="440" text-anchor="middle" fill="white" font-size="14" font-weight="700">5</text>
   <text x="82" y="420" fill="#880e4f" font-size="13" font-weight="600">Post-Copy Verification</text>
   <text x="82" y="438" fill="#ad1457" font-size="11">After MTP file copy, walks import directory and resolves all symlinks.</text>
-  <text x="82" y="454" fill="#ad1457" font-size="11">Removes any file whose resolved path escapes the expected root directory.</text>
+  <text x="82" y="454" fill="#ad1457" font-size="11">Logs any entry that resolves outside the import folder; deletes nothing.</text>
   <text x="610" y="436" fill="#880e4f" font-size="10" font-weight="600" text-anchor="middle">Prevents: Malicious MTP Files</text>
   <rect x="540" y="442" width="140" height="18" rx="9" fill="#e91e63" opacity="0.15"/>
   <text x="610" y="455" fill="#ad1457" font-size="9" text-anchor="middle">Defends against BadUSB</text>
