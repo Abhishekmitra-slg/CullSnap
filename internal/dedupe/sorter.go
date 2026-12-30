@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"cullsnap/internal/exif"
+	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
 	"fmt"
 	"os"
@@ -100,6 +101,12 @@ func ExtractFullEXIF(path string) (*FullEXIF, error) {
 	}
 	if !e.DateTaken.IsZero() {
 		info.DateTaken = e.DateTaken.Format("Jan 2, 2006 3:04 PM")
+	}
+	// An Exif block can hold none of these, such as the one that only turns a RAW
+	// preview. There is then nothing to show.
+	if *info == (FullEXIF{}) {
+		logger.Log.Debug("exif: no fields to show", "path", path)
+		return nil, fmt.Errorf("no EXIF details in %s", filepath.Base(path))
 	}
 	return info, nil
 }
