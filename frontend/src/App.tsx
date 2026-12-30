@@ -913,6 +913,8 @@ function App() {
             {duplicatePlan && (
                 <DuplicateReviewModal
                     groups={duplicatePlan}
+                    selectedPaths={selectedPaths}
+                    ratings={ratings}
                     onConfirm={handleConfirmMoveDuplicates}
                     onCancel={() => setDuplicatePlan(null)}
                 />

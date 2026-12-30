@@ -270,3 +270,21 @@ func TestScanDirectoryStream_ZeroBatchSize(t *testing.T) {
 		t.Errorf("expected 1 batch (default batchSize=50), got %d", batchCount)
 	}
 }
+
+func TestScanDirectoryStream_SkipsDuplicatesDirInAnyCase(t *testing.T) {
+	dir := t.TempDir()
+	dupeDir := filepath.Join(dir, "Duplicates")
+	if err := os.Mkdir(dupeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dupeDir, "a.jpg"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	photos, err := ScanDirectory(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(photos) != 0 {
+		t.Errorf("expected the folder to be skipped, got %d photos", len(photos))
+	}
+}

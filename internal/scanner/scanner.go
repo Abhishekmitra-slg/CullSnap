@@ -45,7 +45,8 @@ func ScanDirectoryStream(root string, batchSize int, batchFn func(batch []model.
 			return err
 		}
 		if d.IsDir() {
-			if d.Name() == "duplicates" {
+			// macOS and Windows treat "Duplicates" as the same folder.
+			if strings.EqualFold(d.Name(), "duplicates") {
 				return filepath.SkipDir
 			}
 			return nil

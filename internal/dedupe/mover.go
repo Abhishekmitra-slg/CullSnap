@@ -17,6 +17,12 @@ const DuplicatesDirName = "duplicates"
 // maxNameAttempts bounds the search for a free file name.
 const maxNameAttempts = 100000
 
+// Tests replace these to simulate file systems that report misleading errors.
+var (
+	renameFile   = os.Rename
+	removeSource = os.Remove
+)
+
 // IsDuplicatesDir reports whether a folder name refers to the duplicates folder.
 // The comparison ignores case because macOS and Windows file systems usually do:
 // there, "Duplicates" and "duplicates" are the same folder.
@@ -124,8 +130,12 @@ func moveWithoutReplacing(src, wanted string, journal MoveJournal) (movedPath st
 		if err == nil {
 			return
 		}
-		// Every failure path below leaves src in place, so dst is only our own
-		// reservation or an unfinished copy.
+		// dst is only our own reservation or an unfinished copy as long as src is
+		// still there. Otherwise dst could be the last copy, so keep it and its record.
+		if _, statErr := os.Lstat(src); statErr != nil {
+			err = errors.Join(err, fmt.Errorf("kept %s because the source is not readable: %w", dst, statErr))
+			return
+		}
 		if removeErr := os.Remove(dst); removeErr != nil {
 			err = errors.Join(err, fmt.Errorf("failed to remove unfinished file: %w", removeErr))
 		}
@@ -143,8 +153,8 @@ func moveWithoutReplacing(src, wanted string, journal MoveJournal) (movedPath st
 		recorded = true
 	}
 
-	renameErr := os.Rename(src, dst)
-	if renameErr == nil {
+	renameErr := renameFile(src, dst)
+	if renameErr == nil || movedDespiteError(src, dst, info) {
 		if logger.Log != nil {
 			logger.Log.Debug("dedupe: moved file", "from", src, "to", dst)
 		}
@@ -161,10 +171,25 @@ func moveWithoutReplacing(src, wanted string, journal MoveJournal) (movedPath st
 	if err = os.Chtimes(dst, info.ModTime(), info.ModTime()); err != nil {
 		return "", fmt.Errorf("failed to preserve modification time: %w", err)
 	}
-	if err = os.Remove(src); err != nil {
+	if err = removeSource(src); err != nil && !movedDespiteError(src, dst, info) {
 		return "", fmt.Errorf("failed to remove original post-copy: %w", err)
 	}
 	return dst, nil
+}
+
+// movedDespiteError reports whether dst holds the complete file and src is gone,
+// even though the file system returned an error. Network drives can do that when
+// the reply to a successful request is lost. dst is then the only copy.
+func movedDespiteError(src, dst string, original os.FileInfo) bool {
+	moved, err := os.Lstat(dst)
+	if err != nil {
+		return false
+	}
+	if os.SameFile(original, moved) {
+		return true
+	}
+	_, err = os.Lstat(src)
+	return errors.Is(err, os.ErrNotExist) && moved.Size() == original.Size()
 }
 
 // reserveName creates an empty file at wanted, or at the first free numbered

@@ -354,3 +354,90 @@ func TestMoveWithoutReplacing_AcrossFileSystems(t *testing.T) {
 		t.Errorf("expected the source to be gone, got %v", err)
 	}
 }
+
+// Network drives can report an error for a rename or delete that did happen.
+// The file at the new location is then the only copy and must survive.
+func TestMove_KeepsOnlyCopyWhenFileSystemReportsFalseError(t *testing.T) {
+	errFalse := errors.New("network reported an error")
+	falseError := func(operation func() error) error {
+		if err := operation(); err != nil {
+			return err
+		}
+		return errFalse
+	}
+	tests := []struct {
+		name   string
+		rename func(src, dst string) error
+		remove func(path string) error
+	}{
+		{
+			name:   "rename succeeded",
+			rename: func(src, dst string) error { return falseError(func() error { return os.Rename(src, dst) }) },
+			remove: os.Remove,
+		},
+		{
+			name:   "delete after copy succeeded",
+			rename: func(_, _ string) error { return errors.New("cross-device link") },
+			remove: func(path string) error { return falseError(func() error { return os.Remove(path) }) },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			renameFile, removeSource = tt.rename, tt.remove
+			t.Cleanup(func() { renameFile, removeSource = os.Rename, os.Remove })
+			dir := t.TempDir()
+			src := filepath.Join(dir, "photo.jpg")
+			writeFile(t, src, "only copy")
+			journal := &fakeJournal{records: map[int64]string{}}
+
+			moved, err := MoveDuplicate(src, journal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertContent(t, moved, "only copy")
+			if len(journal.records) != 1 {
+				t.Errorf("expected the move to stay undoable, got %v", journal.records)
+			}
+
+			restored, err := RestoreDuplicate(moved, src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertContent(t, restored, "only copy")
+		})
+	}
+}
+
+// If the source vanishes and the new file does not look complete, nothing is
+// deleted and the record stays, because it is unclear which file is good.
+func TestMove_DeletesNothingWhenSourceVanishes(t *testing.T) {
+	renameFile = func(src, _ string) error { return errors.Join(os.Remove(src), errors.New("rename failed")) }
+	t.Cleanup(func() { renameFile = os.Rename })
+	dir := t.TempDir()
+	src := filepath.Join(dir, "photo.jpg")
+	writeFile(t, src, "x")
+	journal := &fakeJournal{records: map[int64]string{}}
+	if _, err := MoveDuplicate(src, journal); err == nil {
+		t.Fatal("expected an error")
+	}
+	if len(listFiles(t, dir)) != 1 || len(journal.records) != 1 {
+		t.Errorf("files=%v records=%v", listFiles(t, dir), journal.records)
+	}
+}
+
+func TestMove_CleansUpWhenDeleteReallyFails(t *testing.T) {
+	renameFile = func(_, _ string) error { return errors.New("cross-device link") }
+	removeSource = func(_ string) error { return errors.New("permission denied") }
+	t.Cleanup(func() { renameFile, removeSource = os.Rename, os.Remove })
+	dir := t.TempDir()
+	src := filepath.Join(dir, "photo.jpg")
+	writeFile(t, src, "x")
+	journal := &fakeJournal{records: map[int64]string{}}
+	if _, err := MoveDuplicate(src, journal); err == nil {
+		t.Fatal("expected an error")
+	}
+	assertContent(t, src, "x")
+	if len(listFiles(t, dir)) != 1 || len(journal.records) != 0 {
+		t.Errorf("files=%v records=%v", listFiles(t, dir), journal.records)
+	}
+}

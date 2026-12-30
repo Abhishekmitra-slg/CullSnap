@@ -893,6 +893,17 @@ h2 {
   flex-direction: column;
 }
 
+.duplicate-review-warning,
+.duplicate-review-mark {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.duplicate-review-warning {
+  margin: 10px 0 0;
+  font-size: 0.8125rem;
+}
+
 .duplicate-review-groups {
   overflow-y: auto;
   margin: 16px 0;
