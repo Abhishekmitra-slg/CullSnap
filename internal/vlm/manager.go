@@ -561,7 +561,8 @@ func checkHealth(ctx context.Context, p VLMProvider) error {
 }
 
 // restart replaces an engine run that no longer works, after a wait that doubles
-// each time. Once MaxRestarts is exceeded without an answer in between, it gives up with ErrEngineUnavailable.
+// each time. Once MaxRestarts is exceeded without an answer in between, it gives up
+// with ErrEngineUnavailable.
 // If the run is over already, somebody else took care of it.
 func (m *Manager) restart(run int) error {
 	m.mu.Lock()
