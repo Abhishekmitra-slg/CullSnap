@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/storage"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,6 +45,35 @@ func TestRunSystemProbe_WithValidFFmpeg(t *testing.T) {
 	probe := RunSystemProbe(fakePath)
 	if !probe.FFmpegReady {
 		t.Error("expected FFmpegReady=true when file exists")
+	}
+}
+
+// A file at the expected path is not enough: FFmpeg only counts once verified.
+func TestResetAppConfig_UnverifiedFFmpegNotReady(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // Windows
+	binDir := filepath.Join(home, ".cullsnap", "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"ffmpeg", "ffmpeg.exe"} {
+		if err := os.WriteFile(filepath.Join(binDir, name), []byte("unverified"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store, err := storage.NewSQLiteStore(filepath.Join(home, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	cfg, err := NewApp(store).ResetAppConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Probe.FFmpegReady {
+		t.Error("unverified FFmpeg is reported as available")
 	}
 }
 

@@ -689,7 +689,7 @@ function App() {
                 setPhotos(remaining);
                 setDuplicateGroups(prev => [...prev, movedPhotos]);
                 setDedupCompleted(true);
-                                if (newPaths.has(activePhotoPath)) {
+                if (newPaths.has(activePhotoPath)) {
                     setActivePhoto(remaining[0] || null);
                     setActivePhotoPath(remaining[0]?.Path || '');
                 }

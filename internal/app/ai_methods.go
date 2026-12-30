@@ -36,7 +36,7 @@ func (a *App) GetAIScoringStatus() (*AIScoringStatus, error) {
 	}
 
 	statuses := a.registry.PluginStatuses()
-	allModels := a.registry.AllModels()
+	allModels := a.registry.DownloadableModels()
 	hasModels := true
 	home, homeErr := os.UserHomeDir()
 	if homeErr != nil {
@@ -44,10 +44,6 @@ func (a *App) GetAIScoringStatus() (*AIScoringStatus, error) {
 		hasModels = false
 	} else {
 		for _, m := range allModels {
-			if m.URL == "" {
-				// Model spec is a placeholder — not yet sourced.
-				continue
-			}
 			p := filepath.Join(home, ".cullsnap", "models", m.Filename)
 			if _, err := os.Stat(p); err != nil {
 				hasModels = false
@@ -225,7 +221,7 @@ func (a *App) DownloadAIModels() error {
 	if mmErr != nil {
 		return fmt.Errorf("create model manager: %w", mmErr)
 	}
-	allModels := a.registry.AllModels()
+	allModels := a.registry.DownloadableModels()
 	mm.RegisterAll(allModels)
 	if dlErr := mm.DownloadAll(a.ctx, nil); dlErr != nil {
 		return fmt.Errorf("download models: %w", dlErr)

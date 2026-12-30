@@ -68,16 +68,17 @@ func groupShots(paths []string) []*PhotoInfo {
 //
 //   - IMG_1.CR3.xmp belongs to the file IMG_1.CR3.
 //   - IMG_1.xmp belongs to the RAW file IMG_1, since editors write edits into other
-//     formats directly. Without a RAW it belongs to the only photo or video with
-//     that name.
+//     formats directly. Without a RAW it belongs to the photo if no other file has
+//     that name, not even one of a type that the app does not know.
 //
 // An edit file that could belong to several files stays where it is, because
 // moving it could take the edits away from a photo that is kept.
-func attachSidecars(photos []*PhotoInfo, sidecars, otherMedia []string) {
-	byFile := make(map[string]*PhotoInfo) // lowercase path
+func attachSidecars(photos []*PhotoInfo, sidecars, otherFiles []string) {
+	byPath := make(map[string]*PhotoInfo)
+	byLowerPath := make(map[string][]*PhotoInfo)
 	type owners struct {
 		withRAW []*PhotoInfo
-		all     int // photos and other media with this name
+		all     int // photos and other files with this name
 		any     *PhotoInfo
 	}
 	byShot := make(map[raw.ShotKey]*owners)
@@ -94,27 +95,33 @@ func attachSidecars(photos []*PhotoInfo, sidecars, otherMedia []string) {
 		o.any = p
 		hasRAW := false
 		for _, file := range p.PhotoFiles() {
-			byFile[strings.ToLower(file)] = p
+			byPath[file] = p
+			byLowerPath[strings.ToLower(file)] = append(byLowerPath[strings.ToLower(file)], p)
 			hasRAW = hasRAW || raw.IsRAWExt(filepath.Ext(file))
 		}
 		if hasRAW {
 			o.withRAW = append(o.withRAW, p)
 		}
 	}
-	for _, path := range otherMedia {
+	for _, path := range otherFiles {
 		ownersOf(path).all++
 	}
 
 	for _, sidecar := range sidecars {
 		var owner *PhotoInfo
 		if _, ext := raw.SplitShotPath(sidecar); !strings.EqualFold(ext, raw.SidecarExt) {
-			owner = byFile[strings.ToLower(strings.TrimSuffix(sidecar, filepath.Ext(sidecar)))]
+			// Tools mix cases, but on some disks A.jpg and a.jpg are different photos.
+			file := strings.TrimSuffix(sidecar, filepath.Ext(sidecar))
+			owner = byPath[file]
+			if candidates := byLowerPath[strings.ToLower(file)]; owner == nil && len(candidates) == 1 {
+				owner = candidates[0]
+			}
 		} else {
 			switch o := ownersOf(sidecar); {
 			case len(o.withRAW) == 1:
 				owner = o.withRAW[0]
 			case len(o.withRAW) == 0 && o.all == 1:
-				owner = o.any // nil if the only file is a video
+				owner = o.any // nil if the only file is not a photo
 			}
 		}
 		if owner == nil {

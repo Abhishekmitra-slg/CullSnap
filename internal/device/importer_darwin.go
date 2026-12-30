@@ -43,7 +43,7 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 	switch {
 	case dev.Type == "storage" && dev.MountPath != "":
 		// Mass storage / SD card: direct file copy from volume
-		count, err = importFromVolume(ctx, dev.MountPath, importDir)
+		count, err = importDCIM(ctx, dev.MountPath, importDir)
 
 	case dev.Type == "android":
 		// Android: try gphoto2, fall back to Image Capture guidance
@@ -113,70 +113,6 @@ func importFromImageCapture(ctx context.Context, serial, importDir string) (int,
 	count := countFiles(importDir)
 	logger.Log.Info("device: Image Capture import complete", "serial", serial, "files", count)
 	return count, nil
-}
-
-// importFromVolume copies files from a mounted volume's DCIM folder.
-func importFromVolume(ctx context.Context, mountPath, destDir string) (int, error) {
-	dcimPath := filepath.Join(mountPath, "DCIM")
-	if _, err := os.Stat(dcimPath); os.IsNotExist(err) {
-		logger.Log.Info("device: no DCIM folder found", "mountPath", mountPath)
-		return 0, nil
-	}
-
-	total := countFilesRecursive(dcimPath)
-	logger.Log.Info("device: DCIM enumeration complete", "total", total)
-	if total > maxFileCount {
-		return 0, fmt.Errorf("device: too many files (%d, limit is %d)", total, maxFileCount)
-	}
-
-	copied := 0
-	err := filepath.Walk(dcimPath, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			return nil
-		}
-
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-
-		if info.IsDir() {
-			return nil
-		}
-
-		relPath, err := filepath.Rel(dcimPath, path)
-		if err != nil {
-			return nil
-		}
-
-		destPath := filepath.Join(destDir, relPath)
-
-		if existingInfo, err := os.Stat(destPath); err == nil {
-			if existingInfo.Size() == info.Size() {
-				copied++
-				return nil
-			}
-		}
-
-		if err := os.MkdirAll(filepath.Dir(destPath), 0o700); err != nil {
-			return nil
-		}
-
-		if err := copyFile(path, destPath); err != nil {
-			logger.Log.Warn("device: failed to copy file", "name", info.Name(), "error", err)
-			return nil
-		}
-
-		copied++
-		if copied%100 == 0 {
-			logger.Log.Debug("device: copy progress", "copied", copied, "total", total)
-		}
-
-		return nil
-	})
-
-	return copied, err
 }
 
 // importFromGphoto2Darwin uses gphoto2 to import photos from a PTP/MTP device on macOS.
