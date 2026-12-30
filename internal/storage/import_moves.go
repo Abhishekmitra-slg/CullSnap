@@ -21,6 +21,7 @@ var movedPathColumns = []struct{ table, column string }{
 	{"recents", "path"},
 	{"exported", "path"},
 	{"ratings", "path"},
+	{"rejected", "path"},
 	{"ai_scores", "photo_path"},
 	{"scoring_plugins", "photo_path"},
 	{"face_clusters", "folder_path"},
