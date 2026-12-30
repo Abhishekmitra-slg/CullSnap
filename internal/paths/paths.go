@@ -13,6 +13,9 @@ const DataDirEnv = "CULLSNAP_DATA_DIR"
 
 const appName = "CullSnap"
 
+// ImportsDirName is the folder that CullSnap creates for imported photos.
+const ImportsDirName = appName + " Imports"
+
 // Layout holds the root folders. Methods return the full path of each item.
 type Layout struct{ Config, Cache, Runtime, Pictures string }
 
@@ -73,4 +76,4 @@ func (l Layout) Previews() string { return filepath.Join(l.Cache, "previews") }
 func (l Layout) ImportStaging() string { return filepath.Join(l.Cache, "import-staging") }
 
 // DefaultImports is the folder that imported photos go to by default.
-func (l Layout) DefaultImports() string { return filepath.Join(l.Pictures, appName+" Imports") }
+func (l Layout) DefaultImports() string { return filepath.Join(l.Pictures, ImportsDirName) }

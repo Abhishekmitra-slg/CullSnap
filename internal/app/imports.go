@@ -3,11 +3,13 @@ package app
 import (
 	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/paths"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -83,7 +85,7 @@ func (a *App) ChooseImportsFolder() (ImportsStatus, error) {
 		return ImportsStatus{}, err
 	}
 	options := wailsRuntime.OpenDialogOptions{
-		Title:                "Choose the Folder for Imported Photos",
+		Title:                "Choose Where to Create the CullSnap Imports Folder",
 		CanCreateDirectories: true,
 	}
 	// The dialog fails to open on a folder that does not exist.
@@ -106,13 +108,16 @@ func (a *App) useImportsFolder(dir string) (ImportsStatus, error) {
 	if dir == "" {
 		return a.GetImportsStatus()
 	}
-	if err := a.changeImportsDir(dir, func() error {
+	if err := a.changeImportsDir(func() (string, error) {
 		layout, err := a.layout()
 		if err != nil {
-			return err
+			return "", err
 		}
 		forbidden := []string{layout.Config, layout.Cache, layout.Runtime, os.TempDir(), a.config().CacheDir}
-		return imports.CheckFolder(dir, forbidden)
+		if err := imports.CheckFolder(dir, forbidden); err != nil {
+			return "", err
+		}
+		return createImportsDirIn(dir)
 	}); err != nil {
 		return ImportsStatus{}, err
 	}
@@ -124,20 +129,36 @@ func (a *App) UseDefaultImportsFolder() (ImportsStatus, error) {
 	if err := a.waitReady(); err != nil {
 		return ImportsStatus{}, err
 	}
-	if err := a.changeImportsDir("", func() error { return nil }); err != nil {
+	if err := a.changeImportsDir(func() (string, error) { return "", nil }); err != nil {
 		return ImportsStatus{}, err
 	}
 	return a.GetImportsStatus()
 }
 
-// changeImportsDir saves dir if check passes and no import is running.
-func (a *App) changeImportsDir(dir string, check func() error) error {
+// createImportsDirIn returns the imports folder inside parent, the folder the user
+// chose. Imports get a folder of their own, so that the photos already in parent
+// are not taken for imported ones. If the user chose such a folder, it is used.
+func createImportsDirIn(parent string) (string, error) {
+	if strings.EqualFold(filepath.Base(parent), paths.ImportsDirName) {
+		return parent, nil
+	}
+	dir := filepath.Join(parent, paths.ImportsDirName)
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: the user's own folder
+		return "", imports.WriteError(parent, err)
+	}
+	return dir, imports.CheckWritable(dir)
+}
+
+// changeImportsDir saves the folder that choose returns, unless it fails or an
+// import is running. An empty folder means the default.
+func (a *App) changeImportsDir(choose func() (string, error)) error {
 	if !a.importsMu.TryLock() {
 		return errImportsBusy
 	}
 	defer a.importsMu.Unlock()
-	if err := check(); err != nil {
-		logger.Log.Warn("imports: folder rejected", "dir", dir, "error", err)
+	dir, err := choose()
+	if err != nil {
+		logger.Log.Warn("imports: folder rejected", "error", err)
 		return err
 	}
 

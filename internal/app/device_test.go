@@ -134,7 +134,9 @@ func TestUseImportsFolder_Refused(t *testing.T) {
 
 func TestImportsDirSetting(t *testing.T) {
 	a, root := newImportsApp(t)
-	chosen := makeDir(t, root, "photos")
+	parent := makeDir(t, root, "photos")
+	makeDir(t, parent, "holiday") // the user's own, not an import
+	chosen := filepath.Join(parent, paths.ImportsDirName)
 
 	wantDir := func(step, want string) {
 		t.Helper()
@@ -154,9 +156,12 @@ func TestImportsDirSetting(t *testing.T) {
 		}
 	}
 
-	status, err := a.useImportsFolder(chosen)
-	if err != nil || status.Dir != chosen || status.IsDefault {
-		t.Fatalf("useImportsFolder = %+v, %v", status, err)
+	// Choosing the parent creates the folder, and choosing the folder itself uses it.
+	for _, dir := range []string{parent, chosen} {
+		status, err := a.useImportsFolder(dir)
+		if err != nil || status.Dir != chosen || status.IsDefault || len(status.DeviceStats) != 0 {
+			t.Fatalf("useImportsFolder(%q) = %+v, %v", dir, status, err)
+		}
 	}
 	wantStored("choose", chosen)
 
