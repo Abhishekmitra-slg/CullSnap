@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -189,6 +190,13 @@ func TestFindBestPhotos_KeepsOriginalOverRecompressedCopy(t *testing.T) {
 		}
 		return &PhotoInfo{Path: path, Hash: hash}
 	}
+	fileSize := func(photo *PhotoInfo) float64 {
+		info, err := os.Stat(photo.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return float64(info.Size())
+	}
 	keeper := func(photos ...*PhotoInfo) *PhotoInfo {
 		// The first photo gets the best score.
 		aiScore := func(path string) (float64, bool) { return map[string]float64{photos[0].Path: 1}[path], true }
@@ -209,5 +217,27 @@ func TestFindBestPhotos_KeepsOriginalOverRecompressedCopy(t *testing.T) {
 	otherShot := save("other.jpg", 40)
 	if got := keeper(otherShot, original); got != otherShot {
 		t.Errorf("kept %s, want the better shot", got.Path)
+	}
+
+	// Burst shots can differ in a detail that is too small to notice here, such as
+	// closed eyes. Their files are about the same size, so the score decides.
+	draw.Draw(img, image.Rect(300, 150, 330, 180), image.White, image.Point{}, draw.Src)
+	larger := save("eyes-closed.jpg", 95)
+	draw.Draw(img, image.Rect(310, 160, 313, 162), image.NewUniform(color.Gray{Y: 225}), image.Point{}, draw.Src)
+	better := save("eyes-open.jpg", 92)
+	if share := fileSize(better) / fileSize(larger); share >= 1 || share < 0.75 {
+		t.Fatalf("the better shot has %.2f of the other's size, want slightly less", share)
+	}
+	if got := keeper(better, larger); got != better {
+		t.Errorf("kept %s, want the better burst shot", got.Path)
+	}
+}
+
+func TestIsRecompressedCopy_IgnoresRAW(t *testing.T) {
+	grid := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+	small := &photoScores{photo: &PhotoInfo{Path: "a.cr2"}, pixels: math.MaxInt, fileSize: 1, grid: grid}
+	large := &photoScores{photo: &PhotoInfo{Path: "b.cr2"}, pixels: math.MaxInt, fileSize: 100, grid: grid}
+	if isRecompressedCopy(small, large) {
+		t.Error("a RAW file counts as a recompressed copy")
 	}
 }

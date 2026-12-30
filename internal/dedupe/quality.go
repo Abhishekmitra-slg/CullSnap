@@ -40,8 +40,12 @@ const aiFaceWeight = 0.40
 const minKeeperPixelShare = 0.9
 
 // Recompressing a photo changes the average brightness of a small area by less than
-// this (0-255). Two shots of a burst differ more, at least where something moved.
+// this (0-255). Two shots of a burst usually differ more where something moved.
 const maxRecompressionDiff = 6
+
+// A recompressed copy is at most this share of the original's file size. Saved four
+// camera JPEGs again: 61-65% at quality 70, 82-86% at quality 80.
+const maxRecompressedSizeShare = 0.7
 
 // AIScoreFunc returns the AI face-based quality score (0.0-1.0) for a photo path.
 // Returns 0 and false if no AI score is available for this photo.
@@ -130,8 +134,11 @@ func brightnessGrid(thumb image.Image) *image.NRGBA {
 // isRecompressedCopy reports whether a shows the same shot as b, saved again in the
 // same format and resolution but with less data. Compression noise can even raise
 // the sharpness score of such a copy, so scores must not decide between the two.
+// Burst shots can look as similar, but their files are about the same size. RAW
+// files are never copies of each other.
 func isRecompressedCopy(a, b *photoScores) bool {
-	if a.pixels != b.pixels || a.fileSize >= b.fileSize ||
+	if a.pixels != b.pixels || a.pixels == math.MaxInt ||
+		float64(a.fileSize) > maxRecompressedSizeShare*float64(b.fileSize) ||
 		!strings.EqualFold(filepath.Ext(a.photo.Path), filepath.Ext(b.photo.Path)) ||
 		a.grid.Bounds() != b.grid.Bounds() {
 		return false
