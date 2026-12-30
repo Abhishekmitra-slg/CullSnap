@@ -101,6 +101,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Wails TS bindings** (`frontend/wailsjs/`) must be committed — CI needs them for `tsc`
 - **Starting console programs**: Use `hiddenexec.CommandContext`, not `os/exec` — otherwise Windows opens a visible console window per launch. Enforced by `TestNoVisibleConsoleLaunches`
 - **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`)
+- **Interface errors** reach `cullsnap.log` through `reportError` (`frontend/src/errorLog.ts`); `console.error` alone is invisible to users
 - **SanitizeID** must reject "." and ".." to prevent path traversal via public Wails endpoints
 - **Database schema changes**: Append a step to `upgradeSteps` in `internal/storage/upgrade_steps.go`. Never edit, reorder or remove one. A step may only add tables, columns or indexes, because released versions must still open the file. `NewSQLiteStore` backs the file up first and runs all missing steps in one transaction
 - **VLM JSON parsing**: Non-greedy regex `\{.*?\}` breaks on nested objects — use brace-depth counting (`extractFirstJSONObject`)

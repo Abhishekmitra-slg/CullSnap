@@ -1,5 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { OpenLog } from '../../wailsjs/go/app/App';
+import { reportError } from '../errorLog';
 
 interface ErrorBoundaryProps {
     children: ReactNode;
@@ -22,6 +23,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
     componentDidCatch(error: Error, info: ErrorInfo) {
         console.error('[ui] the interface crashed:', error, info.componentStack);
+        reportError('render', error, info.componentStack ?? '');
     }
 
     render() {
