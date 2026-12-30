@@ -1,0 +1,234 @@
+package storage
+
+import (
+	"database/sql"
+	"fmt"
+)
+
+// upgradeSteps brings a database to the current layout. The number of a step is
+// its position, starting at 1, and is stored in the database as user_version.
+//
+// Only ever append to this list. Never edit, reorder or remove a step: databases
+// that have already run it will not run it again. A step may only add tables,
+// columns or indexes. Released versions such as v2.16.4 do not check the version
+// and must still be able to open the file.
+var upgradeSteps = []upgradeStep{
+	{name: "create the first numbered layout", apply: createBaseline},
+	{name: "notice when a different photo has the same name", apply: addScoredFileState},
+}
+
+// createBaseline creates the layout that existed before upgrades were numbered.
+// Older databases have any part of it, so everything here skips what is there.
+func createBaseline(tx *sql.Tx) error {
+	queries := []string{
+		`CREATE TABLE IF NOT EXISTS selections (
+			path TEXT PRIMARY KEY,
+			session_id TEXT,
+			selected_at DATETIME
+		);`,
+		`CREATE TABLE IF NOT EXISTS recents (
+			path TEXT PRIMARY KEY,
+			accessed_at DATETIME
+		);`,
+		`CREATE TABLE IF NOT EXISTS exported (
+			path TEXT PRIMARY KEY,
+			exported_at DATETIME
+		);`,
+		`CREATE TABLE IF NOT EXISTS ratings (
+			path TEXT PRIMARY KEY,
+			rating INTEGER DEFAULT 0,
+			updated_at DATETIME
+		);`,
+		`CREATE TABLE IF NOT EXISTS app_config (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);`,
+		`CREATE TABLE IF NOT EXISTS cloud_mirrors (
+    provider_id  TEXT NOT NULL,
+    album_id     TEXT NOT NULL,
+    album_title  TEXT NOT NULL,
+    local_path   TEXT NOT NULL,
+    synced_at    DATETIME,
+    PRIMARY KEY (provider_id, album_id)
+);`,
+		`CREATE TABLE IF NOT EXISTS cloud_media_meta (
+    local_path        TEXT PRIMARY KEY,
+    remote_id         TEXT NOT NULL,
+    provider_id       TEXT NOT NULL,
+    remote_updated_at DATETIME
+);`,
+		`CREATE TABLE IF NOT EXISTS ai_scores (
+    photo_path TEXT PRIMARY KEY,
+    overall_score REAL NOT NULL,
+    face_count INTEGER NOT NULL DEFAULT 0,
+    provider TEXT NOT NULL,
+    scored_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);`,
+		`CREATE TABLE IF NOT EXISTS face_clusters (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    folder_path TEXT NOT NULL,
+    label TEXT NOT NULL,
+    representative_path TEXT,
+    photo_count INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0
+);`,
+		`CREATE TABLE IF NOT EXISTS face_detections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    photo_path TEXT NOT NULL,
+    cluster_id INTEGER,
+    bbox_x INTEGER NOT NULL,
+    bbox_y INTEGER NOT NULL,
+    bbox_w INTEGER NOT NULL,
+    bbox_h INTEGER NOT NULL,
+    eye_sharpness REAL NOT NULL DEFAULT 0,
+    eyes_open INTEGER NOT NULL DEFAULT 0,
+    expression REAL NOT NULL DEFAULT 0,
+    confidence REAL NOT NULL DEFAULT 0,
+    embedding BLOB,
+    FOREIGN KEY (cluster_id) REFERENCES face_clusters(id) ON DELETE SET NULL
+);`,
+		`CREATE INDEX IF NOT EXISTS idx_face_detections_photo ON face_detections(photo_path);`,
+		`CREATE INDEX IF NOT EXISTS idx_face_detections_cluster ON face_detections(cluster_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_face_clusters_folder ON face_clusters(folder_path);`,
+		`CREATE INDEX IF NOT EXISTS idx_ai_scores_score ON ai_scores(overall_score);`,
+		`CREATE TABLE IF NOT EXISTS vlm_scores (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			photo_path TEXT NOT NULL UNIQUE,
+			folder_path TEXT NOT NULL,
+			aesthetic REAL NOT NULL DEFAULT 0,
+			composition REAL NOT NULL DEFAULT 0,
+			expression REAL NOT NULL DEFAULT 0,
+			technical_quality REAL NOT NULL DEFAULT 0,
+			scene_type TEXT NOT NULL DEFAULT '',
+			issues TEXT NOT NULL DEFAULT '',
+			explanation TEXT NOT NULL DEFAULT '',
+			tokens_used INTEGER NOT NULL DEFAULT 0,
+			model_name TEXT NOT NULL DEFAULT '',
+			model_variant TEXT NOT NULL DEFAULT '',
+			backend TEXT NOT NULL DEFAULT '',
+			prompt_version INTEGER NOT NULL DEFAULT 0,
+			custom_instructions_hash TEXT NOT NULL DEFAULT '',
+			scored_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);`,
+		`CREATE TABLE IF NOT EXISTS vlm_rankings (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			folder_path TEXT NOT NULL,
+			group_label TEXT NOT NULL,
+			photo_path TEXT NOT NULL,
+			rank INTEGER NOT NULL,
+			relative_score REAL NOT NULL DEFAULT 0,
+			notes TEXT NOT NULL DEFAULT '',
+			tokens_used INTEGER NOT NULL DEFAULT 0,
+			model_name TEXT NOT NULL DEFAULT '',
+			prompt_version INTEGER NOT NULL DEFAULT 0,
+			custom_instructions_hash TEXT NOT NULL DEFAULT '',
+			ranked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE(folder_path, group_label, photo_path)
+		);`,
+		`CREATE TABLE IF NOT EXISTS vlm_ranking_groups (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			folder_path TEXT NOT NULL,
+			group_label TEXT NOT NULL,
+			photo_count INTEGER NOT NULL DEFAULT 0,
+			explanation TEXT NOT NULL DEFAULT '',
+			model_name TEXT NOT NULL DEFAULT '',
+			prompt_version INTEGER NOT NULL DEFAULT 0,
+			custom_instructions_hash TEXT NOT NULL DEFAULT '',
+			ranked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE(folder_path, group_label)
+		);`,
+		`CREATE TABLE IF NOT EXISTS vlm_token_usage (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			provider TEXT NOT NULL DEFAULT '',
+			folder_path TEXT NOT NULL DEFAULT '',
+			stage TEXT NOT NULL DEFAULT '',
+			tokens_input INTEGER NOT NULL DEFAULT 0,
+			tokens_output INTEGER NOT NULL DEFAULT 0,
+			photo_count INTEGER NOT NULL DEFAULT 0,
+			recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);`,
+		`CREATE TABLE IF NOT EXISTS duplicate_moves (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			batch_id INTEGER NOT NULL,
+			folder_path TEXT NOT NULL,
+			original_path TEXT NOT NULL,
+			moved_path TEXT NOT NULL,
+			size INTEGER NOT NULL,
+			moved_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_duplicate_moves_folder ON duplicate_moves(folder_path);`,
+		`CREATE INDEX IF NOT EXISTS idx_vlm_scores_folder ON vlm_scores(folder_path);`,
+		`CREATE INDEX IF NOT EXISTS idx_vlm_scores_prompt_ver ON vlm_scores(prompt_version);`,
+		`CREATE INDEX IF NOT EXISTS idx_vlm_rankings_folder ON vlm_rankings(folder_path);`,
+		`CREATE INDEX IF NOT EXISTS idx_vlm_token_usage_provider ON vlm_token_usage(provider);`,
+	}
+
+	for _, query := range queries {
+		if _, err := tx.Exec(query); err != nil {
+			return fmt.Errorf("failed to create schema: %w", err)
+		}
+	}
+
+	columns := []struct{ table, column, definition string }{
+		{"ai_scores", "aesthetic_score", "REAL NOT NULL DEFAULT 0"},
+		{"ai_scores", "sharpness_score", "REAL NOT NULL DEFAULT 0"},
+		{"ai_scores", "best_face_sharpness", "REAL NOT NULL DEFAULT 0"},
+		{"ai_scores", "eye_openness", "REAL NOT NULL DEFAULT 0"},
+		{"face_clusters", "centroid", "BLOB"},
+		// custom_instructions_hash columns for VLM cache invalidation (#114).
+		// Default '' matches the sentinel returned by vlm.HashCustomInstructions("")
+		// so legacy rows remain valid when the user has no custom instructions set.
+		{"vlm_scores", "custom_instructions_hash", "TEXT NOT NULL DEFAULT ''"},
+		{"vlm_rankings", "custom_instructions_hash", "TEXT NOT NULL DEFAULT ''"},
+		{"vlm_ranking_groups", "custom_instructions_hash", "TEXT NOT NULL DEFAULT ''"},
+		// Lets an interrupted undo of Find Duplicates continue with the same names.
+		{"duplicate_moves", "restore_path", "TEXT NOT NULL DEFAULT ''"},
+	}
+	for _, c := range columns {
+		if err := addColumnIfMissing(tx, c.table, c.column, c.definition); err != nil {
+			return err
+		}
+	}
+
+	// Create scoring_plugins table for per-plugin score provenance.
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS scoring_plugins (
+		photo_path TEXT NOT NULL,
+		plugin_name TEXT NOT NULL,
+		version TEXT,
+		scored_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		PRIMARY KEY (photo_path, plugin_name)
+	)`); err != nil {
+		return fmt.Errorf("failed to create scoring_plugins table: %w", err)
+	}
+	return nil
+}
+
+// addScoredFileState stores the size and date of the file that a score belongs to.
+// Earlier scores keep 0 until their photo is analysed again.
+func addScoredFileState(tx *sql.Tx) error {
+	for _, column := range []string{"file_size", "file_modified"} {
+		if err := addColumnIfMissing(tx, "ai_scores", column, "INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// addColumnIfMissing adds a column unless the table already has it. SQLite has
+// no ADD COLUMN IF NOT EXISTS. The arguments go into the statement as they are,
+// so they must be constants from this package.
+func addColumnIfMissing(tx *sql.Tx, table, column, definition string) error {
+	var found int
+	err := tx.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ? COLLATE NOCASE",
+		table, column).Scan(&found)
+	if err != nil {
+		return fmt.Errorf("failed to look up column %s.%s: %w", table, column, err)
+	}
+	if found > 0 {
+		return nil
+	}
+	if _, err := tx.Exec("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition); err != nil {
+		return fmt.Errorf("failed to add column %s.%s: %w", table, column, err)
+	}
+	return nil
+}

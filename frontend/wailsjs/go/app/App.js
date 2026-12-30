@@ -214,6 +214,10 @@ export function ListCloudAlbums(arg1) {
   return window['go']['app']['App']['ListCloudAlbums'](arg1);
 }
 
+export function LogFrontendError(arg1, arg2, arg3) {
+  return window['go']['app']['App']['LogFrontendError'](arg1, arg2, arg3);
+}
+
 export function MergeFaceClusters(arg1, arg2) {
   return window['go']['app']['App']['MergeFaceClusters'](arg1, arg2);
 }

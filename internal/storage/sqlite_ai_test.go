@@ -1,6 +1,9 @@
 package storage
 
 import (
+	"errors"
+	"fmt"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -179,6 +182,51 @@ func TestMergeFaceClusters(t *testing.T) {
 	dets, _ := store.GetFaceDetections("/photos/b.jpg")
 	if len(dets) != 1 || *dets[0].ClusterID != id1 {
 		t.Error("detection not reassigned to target cluster")
+	}
+}
+
+// TestPeopleSurviveRestart verifies that a merge into a named person and a hidden
+// person are still there after the app was closed.
+func TestPeopleSurviveRestart(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "cullsnap.db")
+	store := newStoreAt(t, dbPath)
+	people := make([]int64, 3)
+	for i := range people {
+		id, err := store.SaveFaceCluster(&FaceCluster{FolderPath: "/photos", Label: fmt.Sprintf("Person %d", i+1), PhotoCount: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.SaveFaceDetection(&FaceDetection{PhotoPath: fmt.Sprintf("/photos/%d.jpg", i), ClusterID: &id}); err != nil {
+			t.Fatal(err)
+		}
+		people[i] = id
+	}
+	err := errors.Join(
+		store.RenameFaceCluster(people[0], "Mae"),
+		store.MergeFaceClusters(people[1], people[0]),
+		store.HideFaceCluster(people[2], true),
+		store.Close(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store = newStoreAt(t, dbPath)
+	clusters, err := store.GetAllFaceClusters("/photos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range clusters {
+		got = append(got, fmt.Sprintf("%s %d hidden=%t", c.Label, c.PhotoCount, c.Hidden))
+	}
+	slices.Sort(got)
+	if want := []string{"Mae 2 hidden=false", "Person 3 1 hidden=true"}; !slices.Equal(got, want) {
+		t.Errorf("people after a restart = %v, want %v", got, want)
+	}
+	faces, err := store.GetFaceDetections("/photos/1.jpg")
+	if err != nil || len(faces) != 1 || faces[0].ClusterID == nil || *faces[0].ClusterID != people[0] {
+		t.Errorf("face of the merged person = %+v, %v, want it to belong to Mae", faces, err)
 	}
 }
 
