@@ -84,3 +84,60 @@ describe('photo shortcuts', () => {
         expect(backend.SetPhotoRating).not.toHaveBeenCalled();
     });
 });
+
+describe('selection', () => {
+    const exportButton = (count: number) => screen.getByRole('button', { name: `Export (${count})` });
+
+    it('is restored when a folder is opened again', async () => {
+        vi.mocked(backend.GetSelections).mockResolvedValue({ '/photos/a.jpg': true });
+        await openFolder();
+        expect(exportButton(1)).toBeTruthy();
+    });
+
+    it('can be taken back', async () => {
+        await openFolder();
+        press('s');
+        await waitFor(() => expect(exportButton(1)).toBeTruthy());
+        press('s');
+        await waitFor(() => expect(exportButton(0)).toBeTruthy());
+        expect(backend.ToggleSelection).toHaveBeenLastCalledWith('/photos/a.jpg', '/photos', false);
+    });
+
+    it('is undone when it cannot be saved', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(backend.ToggleSelection).mockRejectedValue(new Error('disk full'));
+        await openFolder();
+        press('s');
+        await waitFor(() => expect(backend.ToggleSelection).toHaveBeenCalled());
+        await waitFor(() => expect(exportButton(0)).toBeTruthy());
+    });
+});
+
+describe('export results', () => {
+    // exportSelected selects the active photo and exports it under the suggested name.
+    async function exportSelected() {
+        const user = await openFolder();
+        press('s');
+        await user.click(screen.getByRole('button', { name: 'Export (1)' }));
+        await screen.findByRole('textbox');
+        await user.click(screen.getByRole('button', { name: 'Export' }));
+    }
+
+    it('unselects what was exported and says how many', async () => {
+        vi.mocked(backend.ExportPhotos).mockResolvedValue(
+            model.ExportResult.createFrom({ exported: ['/photos/a.jpg'], failures: [] }));
+        await exportSelected();
+
+        expect(await screen.findByText('Exported 1 item')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Export (0)' })).toBeTruthy();
+    });
+
+    it('lists failed files and keeps them selected', async () => {
+        vi.mocked(backend.ExportPhotos).mockResolvedValue(
+            model.ExportResult.createFrom({ exported: [], failures: [{ path: '/photos/a.jpg', reason: 'disk full' }] }));
+        await exportSelected();
+
+        expect((await screen.findByRole('alertdialog')).textContent).toContain('disk full');
+        expect(screen.getByRole('button', { name: 'Export (1)' })).toBeTruthy();
+    });
+});

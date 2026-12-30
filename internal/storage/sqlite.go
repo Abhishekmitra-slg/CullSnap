@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cullsnap/internal/logger"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -27,35 +28,39 @@ func dirLikePattern(dirPath string) string {
 	return strings.TrimSuffix(dirPath, "/") + "/%"
 }
 
+// maxOpenConns caps the connection pool. SQLite supports one writer at a time,
+// so a small pool is enough.
+const maxOpenConns = 4
+
+// connectionParams are part of the data source name because most SQLite settings
+// belong to a connection, not to the database file. The pool opens and replaces
+// connections on its own, and the driver applies these to every one of them.
+//
+// busy_timeout makes a connection wait for a lock instead of failing with
+// "database is locked". _txlock=immediate takes the write lock when a transaction
+// begins: every transaction here writes, and one that starts by reading would
+// otherwise fail at once, without waiting, if another writer got in first.
+const connectionParams = "?_txlock=immediate" +
+	"&_pragma=busy_timeout(5000)" +
+	"&_pragma=foreign_keys(1)" +
+	"&_pragma=journal_mode(WAL)" +
+	"&_pragma=synchronous(NORMAL)" +
+	"&_pragma=cache_size(-64000)" +
+	"&_pragma=temp_store(MEMORY)"
+
+// NewSQLiteStore opens the database at dbPath, creating or upgrading it as needed.
 func NewSQLiteStore(dbPath string) (*SQLiteStore, error) {
-	db, err := sql.Open("sqlite", dbPath)
+	db, err := sql.Open("sqlite", dbPath+connectionParams)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
 	if err := db.Ping(); err != nil {
+		_ = db.Close()
 		return nil, fmt.Errorf("failed to ping database: %w", err)
 	}
 
-	// Performance pragmas — applied once per connection.
-	pragmas := []string{
-		"PRAGMA journal_mode = WAL",
-		"PRAGMA synchronous = NORMAL",
-		"PRAGMA cache_size = -64000",
-		"PRAGMA busy_timeout = 5000",
-		"PRAGMA foreign_keys = ON",
-		"PRAGMA temp_store = MEMORY",
-	}
-	for _, p := range pragmas {
-		if _, err := db.Exec(p); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("failed to set pragma %q: %w", p, err)
-		}
-	}
-
-	// Connection pool configuration for SQLite.
-	// SQLite supports one writer at a time; keep pool small to avoid contention.
-	db.SetMaxOpenConns(4)
+	db.SetMaxOpenConns(maxOpenConns)
 	db.SetMaxIdleConns(2)
 
 	store := &SQLiteStore{db: db}
@@ -253,9 +258,32 @@ func (s *SQLiteStore) initSchema() error {
 		return fmt.Errorf("failed to create scoring_plugins table: %w", err)
 	}
 
+	if err := s.clearDanglingFaceLinks(); err != nil {
+		return err
+	}
+
 	// Clean up stale NIMA scores — NIMA replaced by VLM.
 	s.db.Exec("DELETE FROM scoring_plugins WHERE plugin_name = 'NIMA'") //nolint:errcheck
 
+	return nil
+}
+
+// clearDanglingFaceLinks unlinks faces from people who no longer exist. Earlier
+// versions enforced foreign keys on only one connection of the pool, so deleting
+// a person could leave such links behind. The faces themselves are kept.
+func (s *SQLiteStore) clearDanglingFaceLinks() error {
+	result, err := s.db.Exec(`UPDATE face_detections SET cluster_id = NULL
+		WHERE cluster_id IS NOT NULL AND cluster_id NOT IN (SELECT id FROM face_clusters)`)
+	if err != nil {
+		return fmt.Errorf("failed to clear links to deleted face groups: %w", err)
+	}
+	cleared, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to count cleared face links: %w", err)
+	}
+	if cleared > 0 && logger.Log != nil {
+		logger.Log.Debug("storage: cleared links to deleted face groups", "faces", cleared)
+	}
 	return nil
 }
 
@@ -722,17 +750,6 @@ func (s *SQLiteStore) GetAIScoresForFolder(folderPath string) ([]AIScore, error)
 	return scores, nil
 }
 
-// DeleteFaceDetections removes the faces of one photo, so that analysing it again
-// does not store them twice.
-func (s *SQLiteStore) DeleteFaceDetections(photoPath string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, err := s.db.Exec(`DELETE FROM face_detections WHERE photo_path = ?`, photoPath); err != nil {
-		return fmt.Errorf("failed to delete face detections: %w", err)
-	}
-	return nil
-}
-
 // GetFaceClusterPhotos returns the photos in which each person of a folder
 // appears, by cluster ID. A photo is listed once per person.
 func (s *SQLiteStore) GetFaceClusterPhotos(folderPath string) (map[int64][]string, error) {
@@ -766,7 +783,15 @@ func (s *SQLiteStore) GetFaceClusterPhotos(folderPath string) (map[int64][]strin
 func (s *SQLiteStore) SaveFaceDetection(det *FaceDetection) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result, err := s.db.Exec(
+	return insertFaceDetection(s.db, det)
+}
+
+// insertFaceDetection inserts a face through a database or a transaction.
+func insertFaceDetection(db interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}, det *FaceDetection,
+) (int64, error) {
+	result, err := db.Exec(
 		`INSERT INTO face_detections (photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		det.PhotoPath, det.ClusterID, det.BboxX, det.BboxY, det.BboxW, det.BboxH,
@@ -776,6 +801,29 @@ func (s *SQLiteStore) SaveFaceDetection(det *FaceDetection) (int64, error) {
 		return 0, fmt.Errorf("failed to save face detection: %w", err)
 	}
 	return result.LastInsertId()
+}
+
+// ReplaceFaceDetections stores the faces of one photo in place of the earlier ones.
+// It happens in one transaction, because names and merges hang on the earlier faces.
+func (s *SQLiteStore) ReplaceFaceDetections(photoPath string, faces []FaceDetection) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin face replace tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
+
+	if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path = ?`, photoPath); err != nil {
+		return fmt.Errorf("failed to delete face detections: %w", err)
+	}
+	for i := range faces {
+		if _, err := insertFaceDetection(tx, &faces[i]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // GetFaceDetections retrieves all face detections for a photo.

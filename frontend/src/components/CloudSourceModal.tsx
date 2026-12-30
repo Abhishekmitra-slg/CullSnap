@@ -133,6 +133,9 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
             EventsOff('cloud-download-complete');
             EventsOff('cloud-download-result');
         };
+        // The two load functions are new on every render, so listing them would
+        // re-register the events constantly. They only call setters and the backend.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [onLoadDir, onClose]);
 
     const isPermissionDeniedError = (e: unknown): boolean => {
