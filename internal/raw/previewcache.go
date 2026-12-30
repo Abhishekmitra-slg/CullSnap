@@ -1,9 +1,11 @@
 package raw
 
 import (
+	"bytes"
 	"crypto/md5"
 	"cullsnap/internal/logger"
 	"fmt"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 )
@@ -21,11 +23,15 @@ func InitPreviewCache() error {
 }
 
 // GetCachedPreview returns a previously cached preview JPEG for the given RAW file path.
+// Older versions cached CR2 sensor data here, so an entry that does not decode is an error.
 func GetCachedPreview(path string) ([]byte, error) {
 	cachePath := previewCachePath(path)
 	data, err := os.ReadFile(cachePath)
 	if err != nil {
 		return nil, err
+	}
+	if _, err := jpeg.DecodeConfig(bytes.NewReader(data)); err != nil {
+		return nil, fmt.Errorf("cached preview does not decode: %w", err)
 	}
 	logger.Log.Debug("raw: preview cache hit", "path", path)
 	return data, nil

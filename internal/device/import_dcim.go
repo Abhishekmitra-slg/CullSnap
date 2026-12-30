@@ -28,8 +28,9 @@ const (
 // uses it, which is only safe if nothing else imports at the same time.
 var importMu sync.Mutex
 
-// importDCIM copies everything below root/DCIM into destDir and returns how many
-// files are now imported, including those from earlier imports.
+// importDCIM copies everything below the DCIM folders of a mounted card or phone
+// into destDir and returns how many files are now imported, including those from
+// earlier imports.
 //
 // Photos are irreplaceable and may be deleted from the card afterwards, so it
 // never overwrites a file and returns an error if any file could not be copied.
@@ -37,22 +38,22 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 	importMu.Lock()
 	defer importMu.Unlock()
 
-	dcimPath := filepath.Join(root, "DCIM")
-	if _, err := os.Stat(dcimPath); errors.Is(err, fs.ErrNotExist) {
-		logger.Log.Info("device: no DCIM folder found", "root", root)
-		return 0, nil
-	} else if err != nil {
-		return 0, fmt.Errorf("device: failed to open DCIM folder: %w", err)
+	dcimPaths, err := findDCIM(root)
+	if err != nil {
+		return 0, err
 	}
-
-	total := countFilesRecursive(dcimPath)
-	logger.Log.Info("device: DCIM enumeration complete", "total", total)
+	total := 0
+	for _, dcimPath := range dcimPaths {
+		total += countFilesRecursive(dcimPath)
+	}
+	logger.Log.Info("device: DCIM enumeration complete", "folders", len(dcimPaths), "total", total)
 	if total > maxFileCount {
 		return 0, fmt.Errorf("device: too many files (%d, limit is %d)", total, maxFileCount)
 	}
 
 	imported, failed, failuresInARow := 0, 0, 0
-	err := filepath.WalkDir(dcimPath, func(path string, entry fs.DirEntry, walkErr error) error {
+	taken := map[string]bool{}
+	importEntry := func(dcimPath, path string, entry fs.DirEntry, walkErr error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -65,7 +66,7 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 			if entry.IsDir() {
 				return nil
 			}
-			walkErr = importFile(dcimPath, path, destDir)
+			walkErr = importFile(dcimPath, path, destDir, taken)
 		}
 		if walkErr != nil {
 			logger.Log.Warn("device: failed to import", "path", path, "error", walkErr)
@@ -82,9 +83,14 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 			logger.Log.Debug("device: import progress", "imported", imported, "total", total)
 		}
 		return nil
-	})
-	if err != nil {
-		return imported, err
+	}
+	for _, dcimPath := range dcimPaths {
+		err := filepath.WalkDir(dcimPath, func(path string, entry fs.DirEntry, walkErr error) error {
+			return importEntry(dcimPath, path, entry, walkErr)
+		})
+		if err != nil {
+			return imported, err
+		}
 	}
 	if failed > 0 {
 		return imported, notImportedError(failed)
@@ -92,12 +98,44 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 	return imported, nil
 }
 
+// findDCIM returns root/DCIM or, for phones on Linux whose mount holds one folder
+// per storage, the DCIM folder of each storage. Finding none is an error: the card
+// was removed or the phone is locked, and reporting "0 files imported" as a
+// success could pass for an empty device. A link does not count as a DCIM folder.
+func findDCIM(root string) ([]string, error) {
+	// An unreadable folder is kept: walking it fails, which is then reported.
+	isDCIM := func(path string) bool {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return !errors.Is(err, fs.ErrNotExist)
+		}
+		return info.IsDir()
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, fmt.Errorf("device: cannot read the device — it may have been removed: %w", err)
+	}
+	if dcimPath := filepath.Join(root, "DCIM"); isDCIM(dcimPath) {
+		return []string{dcimPath}, nil
+	}
+	var found []string
+	for _, entry := range entries {
+		if dcimPath := filepath.Join(root, entry.Name(), "DCIM"); entry.IsDir() && isDCIM(dcimPath) {
+			found = append(found, dcimPath)
+		}
+	}
+	if len(found) == 0 {
+		return nil, errors.New("device: no DCIM folder found — if it is a phone, unlock it, allow file access and try again")
+	}
+	return found, nil
+}
+
 // notImportedError tells the user that an import is incomplete.
 func notImportedError(count int) error {
 	return fmt.Errorf("device: %d files or folders on the device could not be imported — do not delete photos from it, and try again", count)
 }
 
-func importFile(dcimPath, path, destDir string) error {
+func importFile(dcimPath, path, destDir string, taken map[string]bool) error {
 	rel, err := filepath.Rel(dcimPath, path)
 	if err != nil {
 		return fmt.Errorf("failed to get relative path: %w", err)
@@ -106,13 +144,17 @@ func importFile(dcimPath, path, destDir string) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return fmt.Errorf("failed to create import folder: %w", err)
 	}
-	return savePhoto(path, target)
+	return savePhoto(path, target, taken)
 }
 
 // savePhoto copies src to target. Cameras reuse names such as IMG_0001, so if
 // target is a different photo, src is saved as "IMG_0001 (2).JPG" instead. If
 // src was imported before, nothing is copied.
-func savePhoto(src, target string) error {
+//
+// taken holds the files that already belong to another photo of this import. A
+// phone's two storages can hold photos alike in name, size and time, so for those
+// files only the content can tell whether src was imported.
+func savePhoto(src, target string, taken map[string]bool) error {
 	srcInfo, err := os.Stat(src)
 	if err != nil {
 		return fmt.Errorf("failed to read photo: %w", err)
@@ -134,7 +176,8 @@ func savePhoto(src, target string) error {
 		if !existing.Mode().IsRegular() || existing.Size() != srcInfo.Size() {
 			continue
 		}
-		if timeKnown(srcInfo.ModTime()) && existing.ModTime().Sub(srcInfo.ModTime()).Abs() <= importTimeTolerance {
+		if !taken[takenKey(target)] && timeKnown(srcInfo.ModTime()) && existing.ModTime().Sub(srcInfo.ModTime()).Abs() <= importTimeTolerance {
+			taken[takenKey(target)] = true
 			return nil // same name, size and time: imported before
 		}
 		same, err := sameContent(src, target)
@@ -142,6 +185,7 @@ func savePhoto(src, target string) error {
 			return fmt.Errorf("failed to compare with an earlier import: %w", err)
 		}
 		if same {
+			taken[takenKey(target)] = true
 			keepTime(target, srcInfo.ModTime())
 			return nil
 		}
@@ -162,8 +206,15 @@ func savePhoto(src, target string) error {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("failed to finish copy: %w", err)
 	}
+	taken[takenKey(target)] = true
 	keepTime(target, srcInfo.ModTime())
 	return nil
+}
+
+// takenKey ignores case because macOS and Windows treat 1.jpg and 1.JPG as one
+// file. Where they are two files, this only causes an extra comparison.
+func takenKey(path string) string {
+	return strings.ToLower(path)
 }
 
 // timeKnown reports whether a modification time is real. Phones that do not
