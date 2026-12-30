@@ -125,6 +125,53 @@ func TestUndoDuplicateMove_RestoresPairUnderOneName(t *testing.T) {
 	require.Empty(t, left)
 }
 
+func TestDuplicates_EditFilesFollowTheirPhoto(t *testing.T) {
+	a, _ := newDuplicatesApp(t)
+	dir := newPairFolder(t, "IMG_1", "IMG_2")
+	for _, name := range []string{"IMG_1.xmp", "IMG_1.RAF.xmp", "IMG_2.xmp", "IMG_2.RAF.xmp", "unrelated.xmp"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("edits of "+name), 0o644))
+	}
+	ctx := context.Background()
+	before := snapshot(t, dir)
+
+	res, err := a.findDuplicates(ctx, dir, 8, noProgress)
+	require.NoError(t, err)
+	require.Len(t, res.DuplicateGroups, 1)
+	require.Len(t, res.DuplicateGroups[0].Duplicates, 1)
+	require.Len(t, res.DuplicateGroups[0].Duplicates[0].Sidecars, 2)
+	paths := proposedPaths(res)
+	require.Len(t, paths, 4)
+
+	// Leaving the edits behind is not possible, even if the frontend asks for it.
+	_, err = a.moveDuplicates(ctx, dir, paths[:2], noProgress)
+	require.ErrorContains(t, err, "belongs together")
+	require.Equal(t, before, snapshot(t, dir))
+
+	_, err = a.findDuplicates(ctx, dir, 8, noProgress)
+	require.NoError(t, err)
+	moved, err := a.moveDuplicates(ctx, dir, paths, noProgress)
+	require.NoError(t, err)
+	require.Len(t, moved.Moved, 4)
+	after := snapshot(t, dir)
+	for _, path := range paths {
+		require.NotContains(t, after, path)
+		require.Equal(t, before[path], after[filepath.Join(dir, "duplicates", filepath.Base(path))])
+	}
+	require.Contains(t, after, filepath.Join(dir, "unrelated.xmp"))
+
+	// A taken name renames the whole photo, edits included.
+	require.NoError(t, os.WriteFile(paths[0], []byte("newer"), 0o644))
+	undone, err := a.undoDuplicateMove(ctx, dir, noProgress)
+	require.NoError(t, err)
+	require.Equal(t, 4, undone.Restored)
+	require.Len(t, undone.Renamed, 4)
+	restored := snapshot(t, dir)
+	stem := paths[0][:len(paths[0])-len(".JPG")]
+	for _, ext := range []string{".JPG", ".RAF", ".xmp", ".RAF.xmp"} {
+		require.Equal(t, before[stem+ext], restored[stem+"_1"+ext])
+	}
+}
+
 // reservation is what a killed move leaves at a name that src was about to get.
 // TestMove_CrashLeavesRecoverableState in the dedupe package checks that this is the
 // state a crash really produces.

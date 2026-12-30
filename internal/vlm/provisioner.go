@@ -151,6 +151,14 @@ func DownloadFileResumable(
 // clean download may still succeed.
 var errStalePartial = errors.New("vlm: partial file does not match the download")
 
+// downloadStallTimeout is how long a download may go without receiving anything.
+// There is no limit on the total time, since a model can take hours on a slow line.
+var downloadStallTimeout = time.Minute
+
+// errDownloadStalled ends a download whose connection went quiet, which would
+// otherwise block forever. The partial file stays, so trying again resumes it.
+var errDownloadStalled = errors.New("the download stopped receiving data. Check your connection and try again to continue where it left off")
+
 // downloadFile makes a single attempt; see DownloadFileResumable.
 func downloadFile(
 	ctx context.Context,
@@ -219,6 +227,11 @@ func downloadFile(
 
 	start := time.Now()
 
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	stall := time.AfterFunc(downloadStallTimeout, func() { cancel(errDownloadStalled) })
+	defer stall.Stop()
+
 	// Build the HTTP request, adding a Range header when resuming.
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -230,6 +243,9 @@ func downloadFile(
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
+		if errors.Is(context.Cause(ctx), errDownloadStalled) {
+			return nil, errDownloadStalled
+		}
 		return nil, fmt.Errorf("vlm: http get %q: %w", url, err)
 	}
 	defer resp.Body.Close() //nolint:errcheck // HTTP response body close
@@ -277,11 +293,12 @@ func downloadFile(
 	for {
 		if ctx.Err() != nil {
 			_ = f.Close()
-			return nil, ctx.Err()
+			return nil, context.Cause(ctx)
 		}
 
 		n, readErr := resp.Body.Read(buf)
 		if n > 0 {
+			stall.Reset(downloadStallTimeout)
 			if _, writeErr := f.Write(buf[:n]); writeErr != nil {
 				_ = f.Close()
 				return nil, fmt.Errorf("vlm: write to partial file: %w", writeErr)
@@ -296,6 +313,9 @@ func downloadFile(
 		}
 		if readErr != nil {
 			_ = f.Close()
+			if errors.Is(context.Cause(ctx), errDownloadStalled) {
+				return nil, errDownloadStalled
+			}
 			return nil, fmt.Errorf("vlm: read response body: %w", readErr)
 		}
 	}

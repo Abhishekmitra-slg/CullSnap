@@ -14,6 +14,8 @@ type Device struct {
 	Type       string    `json:"type"`      // "iphone", "android", "camera", "storage", "" (legacy)
 	MountPath  string    `json:"mountPath"` // Filesystem mount path (GVFS on Linux, empty on macOS/Windows)
 	DetectedAt time.Time `json:"detectedAt"`
+
+	instanceID string // Windows only: finds this exact device in the shell; changes with the USB port
 }
 
 // Detector watches for USB device connect/disconnect events.

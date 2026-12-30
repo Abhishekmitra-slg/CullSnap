@@ -57,6 +57,7 @@ func proposedPaths(res *DedupeResult) []string {
 			for j := range duplicates[i].Files {
 				paths = append(paths, duplicates[i].Files[j].Path)
 			}
+			paths = append(paths, duplicates[i].Sidecars...)
 		}
 	}
 	return paths

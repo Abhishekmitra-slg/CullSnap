@@ -1,0 +1,208 @@
+package device
+
+import (
+	"context"
+	"cullsnap/internal/logger"
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+)
+
+// photoTime is the default modification time of files made by newCard.
+var photoTime = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+type cardFile struct {
+	content  string
+	modified time.Time // zero means photoTime
+}
+
+func newCard(t *testing.T, files map[string]cardFile) string {
+	t.Helper()
+	if err := logger.Init(os.DevNull); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for name, file := range files {
+		path := filepath.Join(root, "DCIM", filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(file.content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if file.modified.IsZero() {
+			file.modified = photoTime
+		}
+		if err := os.Chtimes(path, file.modified, file.modified); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func wantImported(t *testing.T, dir string, want map[string]string) {
+	t.Helper()
+	got := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		got[filepath.ToSlash(rel)] = string(content)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("imported files = %q\nwant %q", got, want)
+	}
+}
+
+func TestImportDCIM_CopiesAndRepeats(t *testing.T) {
+	card := newCard(t, map[string]cardFile{
+		"100CANON/IMG_0001.JPG": {content: "one"},
+		"100CANON/IMG_0002.JPG": {content: "two"},
+		"Camera/Burst/3.jpg":    {content: "nested"},
+		"loose.jpg":             {content: "directly in DCIM"},
+	})
+	want := map[string]string{
+		"100CANON/IMG_0001.JPG": "one", "100CANON/IMG_0002.JPG": "two",
+		"Camera/Burst/3.jpg": "nested", "loose.jpg": "directly in DCIM",
+	}
+	dest := t.TempDir()
+	for range 2 {
+		count, err := importDCIM(context.Background(), card, dest)
+		if err != nil || count != len(want) {
+			t.Fatalf("importDCIM = %d, %v; want %d", count, err, len(want))
+		}
+		wantImported(t, dest, want)
+	}
+	info, err := os.Stat(filepath.Join(dest, "loose.jpg"))
+	if err != nil || !info.ModTime().Equal(photoTime) {
+		t.Errorf("time of imported photo = %v, %v; want %v", info.ModTime(), err, photoTime)
+	}
+}
+
+func TestImportDCIM_NeverOverwrites(t *testing.T) {
+	const name = "100CANON/IMG_0001.JPG"
+	later := photoTime.Add(24 * time.Hour)
+	noTime := time.Unix(0, 0)
+	tests := []struct {
+		name          string
+		first, second cardFile
+		want          map[string]string
+	}{
+		{
+			"different size",
+			cardFile{content: "photo A"},
+			cardFile{content: "longer photo B", modified: later},
+			map[string]string{name: "photo A", "100CANON/IMG_0001 (2).JPG": "longer photo B"},
+		},
+		{
+			"same size",
+			cardFile{content: "photo A"},
+			cardFile{content: "photo B", modified: later},
+			map[string]string{name: "photo A", "100CANON/IMG_0001 (2).JPG": "photo B"},
+		},
+		{
+			"same size, times unknown",
+			cardFile{content: "photo A", modified: noTime},
+			cardFile{content: "photo B", modified: noTime},
+			map[string]string{name: "photo A", "100CANON/IMG_0001 (2).JPG": "photo B"},
+		},
+		{
+			"same photo with another time",
+			cardFile{content: "photo A"},
+			cardFile{content: "photo A", modified: later},
+			map[string]string{name: "photo A"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dest := t.TempDir()
+			// The last import repeats the second card and must not add a copy.
+			for _, file := range []cardFile{tt.first, tt.second, tt.second} {
+				if _, err := importDCIM(context.Background(), newCard(t, map[string]cardFile{name: file}), dest); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wantImported(t, dest, tt.want)
+		})
+	}
+}
+
+func TestImportDCIM_NoDCIM(t *testing.T) {
+	dest := t.TempDir()
+	if count, err := importDCIM(context.Background(), newCard(t, nil), dest); err != nil || count != 0 {
+		t.Errorf("importDCIM = %d, %v; want 0, nil", count, err)
+	}
+}
+
+func TestImportDCIM_Cancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	dest := t.TempDir()
+	card := newCard(t, map[string]cardFile{"A/1.jpg": {content: "x"}})
+	if _, err := importDCIM(ctx, card, dest); !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want context.Canceled", err)
+	}
+	wantImported(t, dest, map[string]string{})
+}
+
+func TestImportDCIM_ReportsFailures(t *testing.T) {
+	card := newCard(t, map[string]cardFile{"A/1.jpg": {content: "x"}, "B/2.jpg": {content: "y"}})
+	dest := t.TempDir()
+	// A file where folder A belongs makes that photo fail on every platform.
+	if err := os.WriteFile(filepath.Join(dest, "A"), []byte("in the way"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	count, err := importDCIM(context.Background(), card, dest)
+	if err == nil || count != 1 {
+		t.Errorf("importDCIM = %d, %v; want 1 and an error", count, err)
+	}
+	wantImported(t, dest, map[string]string{"A": "in the way", "B/2.jpg": "y"})
+}
+
+func TestImportDCIM_StopsWhenEverythingFails(t *testing.T) {
+	files := map[string]cardFile{}
+	for _, name := range []string{"1", "2", "3", "4", "5", "6", "7"} {
+		files["A/"+name+".jpg"] = cardFile{content: "x"}
+	}
+	files["B/8.jpg"] = cardFile{content: "never reached"}
+	dest := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dest, "A"), []byte("in the way"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := importDCIM(context.Background(), newCard(t, files), dest); err == nil {
+		t.Error("want an error")
+	}
+	wantImported(t, dest, map[string]string{"A": "in the way"})
+}
+
+func TestImportDCIM_DoesNotFollowLinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating links needs extra rights on Windows")
+	}
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte("private"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	card := newCard(t, map[string]cardFile{"A/1.jpg": {content: "x"}})
+	if err := os.Symlink(secret, filepath.Join(card, "DCIM", "A", "2.jpg")); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	if _, err := importDCIM(context.Background(), card, dest); err != nil {
+		t.Fatal(err)
+	}
+	wantImported(t, dest, map[string]string{"A/1.jpg": "x"})
+}
