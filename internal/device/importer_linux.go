@@ -47,10 +47,10 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 		if !validateGVFSPath(dev.MountPath, uid) {
 			return "", 0, fmt.Errorf("device: GVFS mount path failed security validation: %s", dev.MountPath)
 		}
-		count, err = importFromGVFS(ctx, dev.MountPath, importDir)
+		count, err = importDCIM(ctx, dev.MountPath, importDir)
 
 	case dev.Type == "storage" && dev.MountPath != "":
-		count, err = importFromMassStorage(ctx, dev.MountPath, importDir)
+		count, err = importDCIM(ctx, dev.MountPath, importDir)
 
 	default:
 		count, err = importFromGphoto2(ctx, importDir)
@@ -79,77 +79,6 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 		"fileCount", finalCount,
 	)
 	return importDir, finalCount, nil
-}
-
-func importFromGVFS(ctx context.Context, mountPath, destDir string) (int, error) {
-	dcimPath := filepath.Join(mountPath, "DCIM")
-	if _, err := os.Stat(dcimPath); os.IsNotExist(err) {
-		logger.Log.Info("device: no DCIM folder found", "mountPath", mountPath)
-		return 0, nil
-	}
-
-	total := countDCIMFiles(dcimPath)
-	logger.Log.Info("device: DCIM enumeration complete", "total", total)
-	if total > maxFileCount {
-		return 0, fmt.Errorf("device: too many files (%d, limit is %d)", total, maxFileCount)
-	}
-
-	copied := 0
-	err := filepath.Walk(dcimPath, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			logger.Log.Warn("device: walk error", "path", path, "error", walkErr)
-			return nil
-		}
-
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-
-		if info.IsDir() {
-			return nil
-		}
-
-		relPath, err := filepath.Rel(dcimPath, path)
-		if err != nil {
-			logger.Log.Warn("device: failed to compute relative path", "path", path, "error", err)
-			return nil
-		}
-
-		destPath := filepath.Join(destDir, relPath)
-
-		if existingInfo, err := os.Stat(destPath); err == nil {
-			if existingInfo.Size() == info.Size() {
-				logger.Log.Debug("device: skipping existing file", "name", info.Name())
-				copied++
-				return nil
-			}
-		}
-
-		if err := os.MkdirAll(filepath.Dir(destPath), 0o700); err != nil {
-			logger.Log.Warn("device: failed to create subdir", "error", err)
-			return nil
-		}
-
-		if err := copyFile(path, destPath); err != nil {
-			logger.Log.Warn("device: failed to copy file", "name", info.Name(), "error", err)
-			return nil
-		}
-
-		copied++
-		if copied%100 == 0 {
-			logger.Log.Debug("device: copy progress", "copied", copied, "total", total)
-		}
-
-		return nil
-	})
-
-	return copied, err
-}
-
-func importFromMassStorage(ctx context.Context, mountPath, destDir string) (int, error) {
-	return importFromGVFS(ctx, mountPath, destDir)
 }
 
 func importFromGphoto2(ctx context.Context, destDir string) (int, error) {
@@ -186,18 +115,4 @@ func importFromGphoto2(ctx context.Context, destDir string) (int, error) {
 	count := countFilesRecursive(destDir)
 	logger.Log.Info("device: gphoto2 import complete", "files", count)
 	return count, nil
-}
-
-func countDCIMFiles(dcimDir string) int {
-	count := 0
-	_ = filepath.Walk(dcimDir, func(_ string, info os.FileInfo, err error) error {
-		if err != nil {
-			return nil
-		}
-		if !info.IsDir() {
-			count++
-		}
-		return nil
-	})
-	return count
 }
