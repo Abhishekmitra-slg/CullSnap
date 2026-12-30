@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	stdruntime "runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -358,7 +359,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "scanning", Total: total})
 	logger.Log.Info("app: AI analysis scanning complete", "photos", total)
 
-	// Step 2: Filter already-scored photos (check mtime).
+	// Step 2: Filter already-scored photos.
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-started", AIStepEvent{Step: "filtering", Total: total})
 	var toScore []model.Photo
 	for i := range photos {
@@ -371,15 +372,9 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 			})
 			return
 		}
-		existing, _ := a.store.GetAIScore(photos[i].Path)
-		if existing != nil {
-			info, statErr := os.Stat(photos[i].Path)
-			if statErr == nil && !info.ModTime().After(existing.ScoredAt) {
-				// Already scored and file hasn't changed — skip.
-				continue
-			}
+		if a.needsAnalysis(photos[i].Path) {
+			toScore = append(toScore, photos[i])
 		}
-		toScore = append(toScore, photos[i])
 	}
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "filtering", Total: len(toScore)})
 	logger.Log.Info("app: AI analysis filtering complete", "toScore", len(toScore), "skipped", total-len(toScore))
@@ -501,60 +496,96 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	)
 }
 
-// scoreAndSavePhoto scores a single photo, saves results to DB, and emits events.
+// needsAnalysis reports whether a photo has no score yet, was changed since, or was
+// analysed before a model was added or replaced.
+func (a *App) needsAnalysis(photoPath string) bool {
+	existing, err := a.store.GetAIScore(photoPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to load AI score", "path", photoPath, "error", err)
+	}
+	if existing == nil {
+		return true
+	}
+	if !a.pipeline.UpToDate(existing.Provider) {
+		logger.Log.Debug("app: analysing again with new models", "path", photoPath, "before", existing.Provider)
+		return true
+	}
+	info, err := os.Stat(photoPath)
+	return err != nil || info.ModTime().After(existing.ScoredAt)
+}
+
+// scoreAndSavePhoto analyses a single photo and tells the frontend about it.
 func (a *App) scoreAndSavePhoto(
 	ctx context.Context,
 	photoPath string,
 	scored, totalFaces *int64,
 ) {
+	faceCount, err := a.analysePhoto(ctx, photoPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to analyse photo", "path", photoPath, "error", err)
+		return
+	}
+	atomic.AddInt64(scored, 1)
+	atomic.AddInt64(totalFaces, int64(faceCount))
+	a.emitPhotoScored(photoPath)
+}
+
+// analysePhoto scores a photo, stores the result and returns the number of faces.
+// On an error, the earlier result stays and the photo is analysed again next time.
+func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 	img, detail, err := a.loadPhotoForScoring(photoPath)
 	if err != nil {
-		logger.Log.Warn("app: failed to read photo for scoring", "path", photoPath, "error", err)
-		return
+		return 0, fmt.Errorf("read photo: %w", err)
+	}
+	cs, err := a.pipeline.ExecuteWithDetail(ctx, img, detail)
+	if err != nil {
+		return 0, fmt.Errorf("run models: %w", err)
 	}
 
-	// Run the pipeline.
-	cs, pipeErr := a.pipeline.ExecuteWithDetail(ctx, img, detail)
-	if pipeErr != nil {
-		logger.Log.Warn("app: pipeline failed", "path", photoPath, "error", pipeErr)
-		return
+	// The score comes last, because it marks the photo as analysed.
+	if err := a.saveFaces(photoPath, cs); err != nil {
+		return 0, err
 	}
-	if cs == nil {
-		logger.Log.Warn("app: pipeline returned nil score", "path", photoPath)
-		return
-	}
-
-	// Compute overall score with current weights.
-	weights := a.pipeline.Weights()
-	overall := cs.OverallScore(weights)
-
-	// Save AIScore to DB.
-	aiScore := &storage.AIScore{
+	if err := a.store.SaveAIScore(&storage.AIScore{
 		PhotoPath:         photoPath,
-		OverallScore:      overall,
+		OverallScore:      cs.OverallScore(a.pipeline.Weights()),
 		FaceCount:         cs.FaceCount,
 		Provider:          cs.Provider,
 		AestheticScore:    cs.AestheticScore,
 		SharpnessScore:    cs.SharpnessScore,
 		BestFaceSharpness: cs.BestFaceSharp,
+	}); err != nil {
+		return 0, err
 	}
-	if dbErr := a.store.SaveAIScore(aiScore); dbErr != nil {
-		logger.Log.Warn("app: failed to save AI score", "path", photoPath, "error", dbErr)
+	return len(cs.Faces), nil
+}
+
+// saveFaces replaces the stored faces of a photo with those just found. On an error,
+// the earlier faces are still there.
+func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore) error {
+	previous, err := a.store.GetFaceDetections(photoPath)
+	if err != nil {
+		return fmt.Errorf("load earlier faces: %w", err)
+	}
+	if !cs.Recognition && slices.ContainsFunc(previous, func(face storage.FaceDetection) bool {
+		return len(face.Embedding) > 0
+	}) {
+		// The new faces cannot be grouped. The photo is analysed again once the
+		// recognition model is back, so until then the people stay as they are.
+		logger.Log.Debug("app: keeping earlier faces without face recognition", "path", photoPath)
+		return nil
 	}
 
-	// Save face detections and embeddings.
-	if err := a.store.DeleteFaceDetections(photoPath); err != nil {
-		logger.Log.Warn("app: failed to remove earlier face detections", "path", photoPath, "error", err)
-	}
-	faceCount := len(cs.Faces)
+	faces := make([]storage.FaceDetection, 0, len(cs.Faces))
 	for i, face := range cs.Faces {
 		// Only assign sharpness to the best face; others get 0.
 		eyeSharp := 0.0
 		if i == cs.BestFaceIdx {
 			eyeSharp = cs.BestFaceSharp
 		}
-		det := &storage.FaceDetection{
+		det := storage.FaceDetection{
 			PhotoPath:    photoPath,
+			ClusterID:    earlierPerson(face.BoundingBox, previous),
 			BboxX:        face.BoundingBox.Min.X,
 			BboxY:        face.BoundingBox.Min.Y,
 			BboxW:        face.BoundingBox.Dx(),
@@ -566,18 +597,13 @@ func (a *App) scoreAndSavePhoto(
 		if i < len(cs.Embeddings) && len(cs.Embeddings[i]) > 0 {
 			det.Embedding = float32SliceToBytes(cs.Embeddings[i])
 		}
-		detID, detErr := a.store.SaveFaceDetection(det)
-		if detErr != nil {
-			logger.Log.Warn("app: failed to save face detection", "error", detErr)
-		}
-		logger.Log.Debug("app: saved face detection", "path", photoPath, "detID", detID, "face", i)
+		faces = append(faces, det)
 	}
-
-	atomic.AddInt64(scored, 1)
-	atomic.AddInt64(totalFaces, int64(faceCount))
-
-	// Emit events.
-	a.emitPhotoScored(photoPath)
+	if err := a.store.ReplaceFaceDetections(photoPath, faces); err != nil {
+		return fmt.Errorf("replace faces: %w", err)
+	}
+	logger.Log.Debug("app: saved faces", "path", photoPath, "count", len(faces))
+	return nil
 }
 
 // emitPhotoScored sends the current overall score of a photo to the frontend.

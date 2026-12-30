@@ -133,6 +133,10 @@ type CompositeScore struct {
 	// grouped per face (outer slice index matches Faces index).
 	Embeddings [][]float32
 
+	// Recognition reports whether a recognition model was available. Without one,
+	// faces have no embeddings, which says nothing about the people in the photo.
+	Recognition bool
+
 	// BestFaceSharp is the sharpness score of the best face crop (0.0–1.0).
 	BestFaceSharp float64
 

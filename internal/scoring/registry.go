@@ -3,6 +3,7 @@ package scoring
 import (
 	"cullsnap/internal/logger"
 	"fmt"
+	"slices"
 	"sync"
 )
 
@@ -72,6 +73,24 @@ func (r *Registry) AllModels() []ModelSpec {
 		models = append(models, p.Models()...)
 	}
 	return models
+}
+
+// availableModels returns the names of the models of all available plugins, sorted.
+func (r *Registry) availableModels() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	var names []string
+	for _, p := range r.plugins {
+		if !p.Available() {
+			continue
+		}
+		for _, spec := range p.Models() {
+			names = append(names, spec.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // DownloadableModels returns the models that can be installed. It leaves out

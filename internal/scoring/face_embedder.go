@@ -73,11 +73,12 @@ func (p *FaceEmbedderPlugin) Models() []ModelSpec {
 	}
 }
 
-// Available reports whether the plugin is initialized and the model is downloaded.
+// Available reports whether the model is loaded. A model that was downloaded but
+// could not be loaded is not available, because every photo would fail.
 func (p *FaceEmbedderPlugin) Available() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.initialized && p.modelManager != nil && p.modelManager.IsDownloaded(aurafaceModelName)
+	return p.initialized && p.session != nil
 }
 
 // Init loads the ONNX runtime from libPath and registers the AuraFace model.
@@ -175,7 +176,9 @@ func (p *FaceEmbedderPlugin) Process(_ context.Context, _ image.Image) (PluginRe
 
 // ProcessRegions iterates over each detected face in faces, crops and aligns it
 // from img, runs AuraFace inference, and returns L2-normalized 512-dimensional
-// embeddings in PluginResult.Embeddings.
+// embeddings in PluginResult.Embeddings. Faces that are too small or have no usable
+// landmarks are left out. Any other face without an embedding is an error, because
+// the caller could not tell it from a face that cannot be recognised.
 func (p *FaceEmbedderPlugin) ProcessRegions(ctx context.Context, img image.Image, faces []FaceRegion) (PluginResult, error) {
 	p.mu.Lock()
 	if !p.initialized || p.session == nil {
@@ -213,8 +216,7 @@ func (p *FaceEmbedderPlugin) ProcessRegions(ctx context.Context, img image.Image
 
 		inputTensor, err := onnxruntime.NewTensorValue(rt, inputData, []int64{1, 3, faceCropSize, faceCropSize})
 		if err != nil {
-			logger.Log.Warn("scoring: face-embedder create tensor failed", "faceIdx", i, "error", err)
-			continue
+			return PluginResult{}, fmt.Errorf("face-embedder: create input tensor for face %d: %w", i, err)
 		}
 
 		inputName := "input"
@@ -227,8 +229,7 @@ func (p *FaceEmbedderPlugin) ProcessRegions(ctx context.Context, img image.Image
 		})
 		inputTensor.Close()
 		if err != nil {
-			logger.Log.Warn("scoring: face-embedder ONNX inference failed", "faceIdx", i, "error", err)
-			continue
+			return PluginResult{}, fmt.Errorf("face-embedder: ONNX inference for face %d: %w", i, err)
 		}
 
 		var embedding []float32
@@ -251,8 +252,7 @@ func (p *FaceEmbedderPlugin) ProcessRegions(ctx context.Context, img image.Image
 		}
 
 		if embedding == nil {
-			logger.Log.Warn("scoring: face-embedder no valid embedding output", "faceIdx", i)
-			continue
+			return PluginResult{}, fmt.Errorf("face-embedder: no valid embedding for face %d", i)
 		}
 
 		embeddings = append(embeddings, FaceEmbedding{
