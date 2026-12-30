@@ -3,6 +3,7 @@ package dedupe
 import (
 	"bytes"
 	"context"
+	"cullsnap/internal/exif"
 	"cullsnap/internal/raw"
 	"fmt"
 	"os"
@@ -10,9 +11,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/rwcarlsen/goexif/exif"
-	"github.com/rwcarlsen/goexif/tiff"
 )
 
 // PhotoMeta holds enriched information about a photo, specifically EXIF data.
@@ -24,7 +22,7 @@ type PhotoMeta struct {
 }
 
 // isTIFFBasedRAW returns true for RAW formats whose file structure starts with
-// a TIFF header, meaning exif.Decode can read EXIF directly from the file stream.
+// a TIFF header, meaning exif.Decode can read EXIF directly from the file.
 func isTIFFBasedRAW(ext string) bool {
 	switch ext {
 	case ".cr2", ".nef", ".arw", ".dng":
@@ -33,45 +31,39 @@ func isTIFFBasedRAW(ext string) bool {
 	return false
 }
 
-// ExtractDateTaken efficiently extracts EXIF metadata without allocating full images into memory.
-func ExtractDateTaken(path string) (time.Time, bool) {
+// readEXIF reads the EXIF data of a photo without loading the whole file.
+func readEXIF(path string) (*exif.Data, error) {
 	ext := strings.ToLower(filepath.Ext(path))
 
 	// Non-TIFF RAW formats: extract EXIF from the embedded JPEG preview.
 	if raw.IsRAWExt(ext) && !isTIFFBasedRAW(ext) {
-		previewBytes, err := raw.ExtractPreview(path)
+		preview, err := raw.ExtractPreview(path)
 		if err != nil {
-			return time.Time{}, false
+			return nil, fmt.Errorf("RAW preview extraction failed: %w", err)
 		}
-		e, err := exif.Decode(bytes.NewReader(previewBytes))
-		if err != nil {
-			return time.Time{}, false
-		}
-		date, err := e.DateTime()
-		if err != nil || date.IsZero() {
-			return time.Time{}, false
-		}
-		return date, true
+		return exif.Decode(bytes.NewReader(preview), int64(len(preview)))
 	}
 
-	// TIFF-based RAW and standard JPEG/PNG: exif.Decode works directly on the file.
+	// TIFF-based RAW and JPEG: exif.Decode works directly on the file.
 	file, err := os.Open(path)
 	if err != nil {
-		return time.Time{}, false
+		return nil, err
 	}
-	defer func() { _ = file.Close() }()
-
-	e, err := exif.Decode(file)
+	defer func() { _ = file.Close() }() // read-only
+	info, err := file.Stat()
 	if err != nil {
+		return nil, err
+	}
+	return exif.Decode(file, info.Size())
+}
+
+// ExtractDateTaken returns the date a photo was taken, or false if it is unknown.
+func ExtractDateTaken(path string) (time.Time, bool) {
+	e, err := readEXIF(path)
+	if err != nil || e.DateTaken.IsZero() {
 		return time.Time{}, false
 	}
-
-	date, err := e.DateTime()
-	if err != nil || date.IsZero() {
-		return time.Time{}, false
-	}
-
-	return date, true
+	return e.DateTaken, true
 }
 
 // FullEXIF contains detailed EXIF metadata for display purposes.
@@ -85,99 +77,31 @@ type FullEXIF struct {
 }
 
 // ExtractFullEXIF extracts comprehensive EXIF metadata from a photo.
-func ExtractFullEXIF(path string) (_ *FullEXIF, err error) {
-	ext := strings.ToLower(filepath.Ext(path))
-
-	var e *exif.Exif
-
-	// Non-TIFF RAW formats: extract EXIF from the embedded JPEG preview.
-	if raw.IsRAWExt(ext) && !isTIFFBasedRAW(ext) {
-		previewBytes, extractErr := raw.ExtractPreview(path)
-		if extractErr != nil {
-			return nil, fmt.Errorf("RAW preview extraction failed: %w", extractErr)
-		}
-		decoded, decErr := exif.Decode(bytes.NewReader(previewBytes))
-		if decErr != nil {
-			return nil, fmt.Errorf("no EXIF data in RAW preview: %w", decErr)
-		}
-		e = decoded
-	} else {
-		// TIFF-based RAW and standard JPEG/PNG: exif.Decode works directly on the file.
-		file, openErr := os.Open(path)
-		if openErr != nil {
-			return nil, openErr
-		}
-		defer func() {
-			if cerr := file.Close(); cerr != nil && err == nil {
-				err = cerr
-			}
-		}()
-
-		decoded, decErr := exif.Decode(file)
-		if decErr != nil {
-			return nil, fmt.Errorf("no EXIF data: %w", decErr)
-		}
-		e = decoded
-	}
-
-	info := &FullEXIF{}
-
-	// Camera make + model
-	if make, err := e.Get(exif.Make); err == nil {
-		info.Camera = tagString(make)
-	}
-	if model, err := e.Get(exif.Model); err == nil {
-		if info.Camera != "" {
-			info.Camera += " "
-		}
-		info.Camera += tagString(model)
-	}
-
-	// Lens
-	if lens, err := e.Get(exif.LensModel); err == nil {
-		info.Lens = tagString(lens)
-	}
-
-	// ISO
-	if iso, err := e.Get(exif.ISOSpeedRatings); err == nil {
-		info.ISO = tagString(iso)
-	}
-
-	// Aperture (FNumber)
-	if fnum, err := e.Get(exif.FNumber); err == nil {
-		n, d, _ := fnum.Rat2(0)
-		if d != 0 {
-			info.Aperture = fmt.Sprintf("f/%.1f", float64(n)/float64(d))
-		}
-	}
-
-	// Shutter speed (ExposureTime)
-	if exp, err := e.Get(exif.ExposureTime); err == nil {
-		n, d, _ := exp.Rat2(0)
-		if d != 0 {
-			if n == 1 {
-				info.Shutter = fmt.Sprintf("1/%ds", d)
-			} else {
-				info.Shutter = fmt.Sprintf("%.1fs", float64(n)/float64(d))
-			}
-		}
-	}
-
-	// Date taken
-	if date, err := e.DateTime(); err == nil && !date.IsZero() {
-		info.DateTaken = date.Format("Jan 2, 2006 3:04 PM")
-	}
-
-	return info, nil
-}
-
-// tagString safely extracts a string from a TIFF tag.
-func tagString(t *tiff.Tag) string {
-	s, err := t.StringVal()
+func ExtractFullEXIF(path string) (*FullEXIF, error) {
+	e, err := readEXIF(path)
 	if err != nil {
-		return t.String()
+		return nil, err
 	}
-	return s
+
+	info := &FullEXIF{
+		Camera: strings.TrimSpace(e.Make + " " + e.Model),
+		Lens:   e.LensModel,
+		ISO:    e.ISO,
+	}
+	if f := e.FNumber; f.Den != 0 {
+		info.Aperture = fmt.Sprintf("f/%.1f", float64(f.Num)/float64(f.Den))
+	}
+	if t := e.ExposureTime; t.Den != 0 {
+		if t.Num == 1 {
+			info.Shutter = fmt.Sprintf("1/%ds", t.Den)
+		} else {
+			info.Shutter = fmt.Sprintf("%.1fs", float64(t.Num)/float64(t.Den))
+		}
+	}
+	if !e.DateTaken.IsZero() {
+		info.DateTaken = e.DateTaken.Format("Jan 2, 2006 3:04 PM")
+	}
+	return info, nil
 }
 
 // SortGroupsByDate extracts dates from the "Unique" representation inside a group

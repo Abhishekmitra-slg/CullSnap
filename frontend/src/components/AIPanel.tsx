@@ -128,7 +128,7 @@ export default function AIPanel({
         if (isAnalyzing) setStatusOpen(true);
     }, [isAnalyzing]);
 
-    // Load photo AI score when active photo changes
+    // Load photo AI score when active photo changes or an analysis ends
     useEffect(() => {
         if (!activePhotoPath) {
             setPhotoScore(null);
@@ -140,9 +140,9 @@ export default function AIPanel({
                 console.warn('Failed to get photo AI score:', err);
                 setPhotoScore(null);
             });
-    }, [activePhotoPath]);
+    }, [activePhotoPath, isAnalyzing]);
 
-    // Load VLM score when active photo changes
+    // Load VLM score when active photo changes or an analysis ends
     useEffect(() => {
         if (!activePhotoPath) {
             setVlmScore(null);
@@ -159,7 +159,7 @@ export default function AIPanel({
             console.warn('[AIPanel] Failed to get VLM score:', err);
             setVlmScore(null);
         });
-    }, [activePhotoPath]);
+    }, [activePhotoPath, isAnalyzing]);
 
     // Load rankings and stale VLM status when panel becomes visible and we have scored photos
     useEffect(() => {
@@ -515,12 +515,12 @@ export default function AIPanel({
                                                     </div>
                                                     <SubScoreBar
                                                         label="Composition"
-                                                        value={(vlmScore.composition ?? 0) / 100}
+                                                        value={vlmScore.composition ?? 0}
                                                         color="#818cf8"
                                                     />
                                                     <SubScoreBar
                                                         label="Aesthetic"
-                                                        value={(vlmScore.aesthetic ?? 0) / 100}
+                                                        value={vlmScore.aesthetic ?? 0}
                                                         color="#a78bfa"
                                                     />
                                                     {vlmScore.explanation && (

@@ -1,8 +1,11 @@
 package raw
 
 import (
+	"bytes"
 	"cullsnap/internal/logger"
 	"encoding/binary"
+	"image"
+	"image/jpeg"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -598,5 +601,45 @@ func TestIsAcceptedTIFFMagic(t *testing.T) {
 		if got != tt.accepted {
 			t.Errorf("isAcceptedTIFFMagic(0x%04X) = %v, want %v", tt.magic, got, tt.accepted)
 		}
+	}
+}
+
+// Canon CR2 stores its sensor data as a lossless JPEG in a later IFD. It is
+// larger than the real preview, but image decoders cannot open it.
+func TestParseTIFF_SkipsLosslessSensorData(t *testing.T) {
+	bo := binary.LittleEndian
+	var enc bytes.Buffer
+	if err := jpeg.Encode(&enc, image.NewGray(image.Rect(0, 0, 32, 16)), nil); err != nil {
+		t.Fatal(err)
+	}
+	preview := enc.Bytes()
+	// SOI, then a lossless (SOF3) frame header.
+	sensor := make([]byte, len(preview)*4)
+	copy(sensor, []byte{0xFF, 0xD8, 0xFF, 0xC3, 0x00, 0x0B, 0x0E, 0x00, 0x10, 0x00, 0x20, 0x01, 0x01, 0x11, 0x00})
+
+	const ifdSize = 2 + 3*12 + 4
+	ifds := [2]uint32{8, 8 + ifdSize}
+	previewOff := uint32(8 + 2*ifdSize)
+	sensorOff := previewOff + uint32(len(preview))
+	buf := make([]byte, int(sensorOff)+len(sensor))
+	writeTIFFHeader(buf, bo, tiffMagic, ifds[0])
+	writeIFD := func(pos, offset, size, next uint32) {
+		bo.PutUint16(buf[pos:], 3)
+		writeIFDEntryShortInline(buf[pos+2:], bo, tagCompression, compressionOJPEG)
+		writeIFDEntry(buf[pos+14:], bo, tagStripOffsets, 4, 1, offset)
+		writeIFDEntry(buf[pos+26:], bo, tagStripByteCounts, 4, 1, size)
+		bo.PutUint32(buf[pos+38:], next)
+	}
+	writeIFD(ifds[0], previewOff, uint32(len(preview)), ifds[1])
+	writeIFD(ifds[1], sensorOff, uint32(len(sensor)), 0)
+	copy(buf[previewOff:], preview)
+	copy(buf[sensorOff:], sensor)
+
+	got, err := extractTIFFPreview(writeTempFile(t, buf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, preview) {
+		t.Fatalf("got %d bytes, want the %d byte preview", len(got), len(preview))
 	}
 }
