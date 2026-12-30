@@ -55,7 +55,9 @@ internal/
   heic/              — HEIC/HEIF: sips (macOS), else own container reader + FFmpeg (FFmpeg alone returns one tile of a phone photo)
   dedupe/            — dHash perceptual hashing, multi-factor quality scoring + AI score blending (60/40)
   shots/             — Which files belong to one shot (RAW + JPEG, .xmp edit files, Live Photo video). Ask here before moving or copying a photo
+  filemove/          — Moves the files of a shot into a subfolder and back: never replaces a file, all or none, recorded before each move
   export/            — File copy with video trim
+  xmp/               — Star rating inside .xmp bytes: only the rating's bytes change, what is not understood is refused
   storage/           — SQLite (modernc.org/sqlite, pure Go) — config KV, selections, ratings, cloud data, VLM tables (vlm_scores, vlm_rankings, vlm_ranking_groups, vlm_token_usage)
   video/             — FFmpeg provisioning, trim, thumbnails
   provision/         — Downloads and verifies runtime binaries (FFmpeg, ONNX Runtime) against pinned SHA-256 hashes
@@ -73,7 +75,7 @@ frontend/src/
   gallery/           — The app with a stand-in backend, for interface tests only (frontend/interface/). A new backend call on a pictured screen needs an answer in fakeBackend.ts
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
   components/        — Grid, Viewer, Sidebar, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIProgressModal, AIPanel, AIOnboardingModal, BottomBar, etc.
-  hooks/             — React hooks (useBackendEvent, useZoom, useModelCheck)
+  hooks/             — React hooks: useShoot (folder load: useFolder, useMarks, useActivePhoto), useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   main.tsx           — React entry point
 frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI runs tsc before wails build)
 ```

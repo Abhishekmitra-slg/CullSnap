@@ -1,6 +1,6 @@
 //go:build !windows
 
-package dedupe
+package filemove
 
 // isBusyError is always false: other systems let a program replace or delete a file
 // that is open elsewhere.

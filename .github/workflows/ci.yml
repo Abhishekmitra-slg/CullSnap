@@ -56,6 +56,10 @@ jobs:
           CULLSNAP_TEST_GPHOTO2: '1'
         run: go test -race -coverprofile=coverage.out -covermode=atomic ./internal/...
 
+      # The .xmp files belong to the user: no input may change more than the rating.
+      - name: Fuzz the .xmp rating change
+        run: go test -run='^$' -fuzz=FuzzWithRating -fuzztime=10s -fuzzminimizetime=1x ./internal/xmp
+
       # Not with the other tests: -v shows the memory use, which the race detector distorts.
       - name: Run whole analyses with the real AI models
         env:
@@ -111,6 +115,10 @@ jobs:
           CULLSNAP_TEST_DOWNLOADS: '1'
           CULLSNAP_TEST_GPHOTO2: '1'
         run: go test -race -timeout 5m ./internal/...
+
+      # The .xmp files belong to the user: no input may change more than the rating.
+      - name: Fuzz the .xmp rating change
+        run: go test -run='^$' -fuzz=FuzzWithRating -fuzztime=10s -fuzzminimizetime=1x ./internal/xmp
 
       # Not with the other tests: -v shows the memory use, which the race detector distorts.
       - name: Run whole analyses with the real AI models
