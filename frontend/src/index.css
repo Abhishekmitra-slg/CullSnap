@@ -406,25 +406,11 @@ h2 {
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   aspect-ratio: 4/3;
-  /* Shimmer animation until image loads */
-  background: linear-gradient(
-    90deg,
-    var(--bg-card) 25%,
-    rgba(255, 255, 255, 0.06) 50%,
-    var(--bg-card) 75%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.5s ease-in-out infinite;
 }
 
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
-}
-
-.thumbnail-card.loaded {
-  background: var(--bg-card);
-  animation: none;
 }
 
 .thumbnail-card:hover {
@@ -448,6 +434,17 @@ h2 {
   height: 100%;
   display: block;
   object-fit: cover;
+}
+
+.thumbnail-image.loading {
+  background: linear-gradient(
+    90deg,
+    var(--bg-card) 25%,
+    rgba(255, 255, 255, 0.06) 50%,
+    var(--bg-card) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
 }
 
 
@@ -571,6 +568,72 @@ h2 {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+
+/* The photo and what is drawn on it. The zoom sets its position and size. */
+.viewer-photo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-in;
+  touch-action: none;
+  user-select: none;
+}
+
+.viewer-photo.whole {
+  cursor: default;
+}
+
+.viewer-photo.zoomed {
+  cursor: grab;
+}
+
+.viewer-photo.zoomed:active {
+  cursor: grabbing;
+}
+
+.viewer-photo > img {
+  width: 100%;
+  height: 100%;
+}
+
+.viewer-zoom-controls {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 10;
+}
+
+.viewer-zoom-controls button {
+  padding: 5px 10px;
+  font-size: 0.75rem;
+  color: white;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.viewer-zoom-controls button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.viewer-zoom-controls button[aria-pressed="true"] {
+  background: var(--accent);
+}
+
+.viewer-zoom-note {
+  padding: 5px 10px;
+  font-size: 0.75rem;
+  color: white;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 6px;
 }
 
 /* EXIF Panel — Bottom-Right Frosted Glass Card */
@@ -1216,6 +1279,25 @@ h2 {
   font-size: 0.8125rem;
   color: var(--text-primary);
   overflow-wrap: anywhere;
+}
+
+.reanalyze-box {
+  width: 420px;
+}
+
+.reanalyze-forget {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.reanalyze-forget small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-secondary);
 }
 
 .export-failures-list li + li {

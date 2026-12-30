@@ -88,19 +88,20 @@ func TestBytesToFloat32Slice_Empty(t *testing.T) {
 // start, and the user was told to download models that cannot run there.
 func TestAnalysisPreflight(t *testing.T) {
 	tests := []struct {
-		name                               string
-		enabled, platformSupported, plugin bool
-		wantSubstr                         string // empty means analysis may start
+		name                                      string
+		enabled, platformSupported, plugin, files bool
+		wantSubstr                                string // empty means analysis may start
 	}{
-		{"ready", true, true, true, ""},
-		{"disabled", false, true, true, "disabled"},
-		{"models missing", true, true, false, "Download"},
-		{"unsupported platform", true, false, false, "not supported on Windows"},
-		{"disabled wins over unsupported", false, false, false, "disabled"},
+		{"ready", true, true, true, true, ""},
+		{"disabled", false, true, true, true, "disabled"},
+		{"models missing", true, true, false, false, "Download"},
+		{"models damaged", true, true, false, true, "could not be loaded"},
+		{"unsupported platform", true, false, false, false, "not supported on Windows"},
+		{"disabled wins over unsupported", false, false, false, false, "disabled"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := analysisPreflight(tc.enabled, tc.platformSupported, tc.plugin)
+			err := analysisPreflight(tc.enabled, tc.platformSupported, tc.plugin, tc.files)
 			if tc.wantSubstr == "" {
 				if err != nil {
 					t.Fatalf("analysisPreflight() = %v, want nil", err)
@@ -111,5 +112,24 @@ func TestAnalysisPreflight(t *testing.T) {
 				t.Fatalf("analysisPreflight() = %v, want error containing %q", err, tc.wantSubstr)
 			}
 		})
+	}
+}
+
+func TestScoringFailure(t *testing.T) {
+	tests := []struct {
+		failed, scored, skipped int
+		wantSubstr              string // empty means that nothing failed
+		wantStop                bool
+	}{
+		{0, 5, 0, "", false},
+		{1, 4, 0, "1 photo could not", false},
+		{2, 0, 7, "2 photos could not", false}, // the others were analysed earlier
+		{5, 0, 0, "The photos could not", true},
+	}
+	for _, tc := range tests {
+		message, stop := scoringFailure(tc.failed, tc.scored, tc.skipped)
+		if stop != tc.wantStop || (message == "") != (tc.wantSubstr == "") || !strings.Contains(message, tc.wantSubstr) {
+			t.Errorf("scoringFailure(%d, %d, %d) = %q, %v", tc.failed, tc.scored, tc.skipped, message, stop)
+		}
 	}
 }

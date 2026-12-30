@@ -178,8 +178,13 @@ func (m *ModelManager) AllDownloaded() bool {
 func (m *ModelManager) DownloadAll(ctx context.Context, progressFn func(name string, downloaded, total int64)) error {
 	for name, spec := range m.specs {
 		if m.IsDownloaded(name) {
-			logger.Log.Debug("scoring: model already present, skipping", "name", name)
-			continue
+			// A damaged file would otherwise stay, and downloading again would not help.
+			err := m.verifyHash(m.ModelPath(name), spec.SHA256)
+			if err == nil || spec.SHA256 == "" {
+				logger.Log.Debug("scoring: model already present, skipping", "name", name)
+				continue
+			}
+			logger.Log.Warn("scoring: replacing model that does not match its checksum", "name", name, "error", err)
 		}
 
 		if spec.URL == "" {

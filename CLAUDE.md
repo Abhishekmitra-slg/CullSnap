@@ -88,6 +88,8 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **VLM pipeline**: Stage 4 (individual scoring) + Stage 5 (pairwise ranking) run after ONNX stages. Adaptive threshold sends only top-N photos to VLM
 - **VLM runtime**: Manager state machine (8 states), dual backends (llama.cpp + MLX), idle timeout, crash recovery with exponential backoff
 - **Face clustering**: Agglomerative by mean cosine similarity, threshold 0.35 (measured with AuraFace). Faces beyond 2000 join the closest group. Names, merges and hidden people carry over to the next analysis
+- **Rankings**: Stored by person label. `removeOutdatedRankings` drops those that no longer match a person's photos, so call it after grouping faces
+- **Changed photos**: A score stores the size and exact date of its file. Any difference analyzes the photo again and drops its description
 - **New models**: Every score stores the names of the models that made it (`Pipeline.Provider`), and photos are analyzed again once when a new name is available. Give a replaced model a new `ModelSpec.Name`
 - **Platform**: macOS + Linux (ONNX via purego). Windows stubbed (Available()=false)
 - **Models stored**: `~/.cullsnap/models/` (ONNX + GGUF), ONNX Runtime lib in `~/.cullsnap/lib/`, llama-server in `~/.cullsnap/bin/<llama.cpp build>/`
@@ -105,7 +107,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **SanitizeID** must reject "." and ".." to prevent path traversal via public Wails endpoints
 - **Database schema changes**: Append a step to `upgradeSteps` in `internal/storage/upgrade_steps.go`. Never edit, reorder or remove one. A step may only add tables, columns or indexes, because released versions must still open the file. `NewSQLiteStore` backs the file up first and runs all missing steps in one transaction
 - **VLM JSON parsing**: Non-greedy regex `\{.*?\}` breaks on nested objects — use brace-depth counting (`extractFirstJSONObject`)
-- **SQLiteStore mutex**: Every write method MUST acquire `s.mu.Lock()` — missing mutex on `AssignFaceToCluster` was a review finding
+- **SQLiteStore mutex**: Every write method MUST acquire `s.mu.Lock()` — a missing one was a review finding
 - **VLM pipeline slice passing**: Pass full `toScore` slice to VLM stages, not `toScore[:scored]` — `scored` is an atomic counter, not an index
 - **App.Shutdown()**: Must close `vlmEvents` channel in shutdown to prevent goroutine leak from `forwardVLMEvents`
 

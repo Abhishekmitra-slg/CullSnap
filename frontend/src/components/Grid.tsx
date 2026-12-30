@@ -3,6 +3,7 @@ import { model } from '../../wailsjs/go/models';
 import { useRef, useCallback, useState, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { mediaURL } from '../mediaURL';
+import { Thumbnail } from './Thumbnail';
 
 interface GridProps {
     photos: model.Photo[];
@@ -184,15 +185,9 @@ export function Grid({
                                                 }} />
                                             </div>
                                         )}
-                                        <img
+                                        <Thumbnail
                                             src={imgSrc}
                                             alt={photo.Path.split('/').pop()}
-                                            className="thumbnail-image"
-                                            loading="lazy"
-                                            decoding="async"
-                                            onLoad={(e) => {
-                                                (e.target as HTMLImageElement).closest('.thumbnail-card')?.classList.add('loaded');
-                                            }}
                                         />
                                         <div className="star-rating">
                                             {[1, 2, 3, 4, 5].map((star) => (
@@ -232,15 +227,9 @@ export function Grid({
                                     onClick={() => onPhotoClick(photo)}
                                     style={{ opacity: 0.55 }}
                                 >
-                                    <img
+                                    <Thumbnail
                                         src={imgSrc}
                                         alt={photo.Path.split('/').pop()}
-                                        className="thumbnail-image"
-                                        loading="lazy"
-                                        decoding="async"
-                                        onLoad={(e) => {
-                                            (e.target as HTMLImageElement).closest('.thumbnail-card')?.classList.add('loaded');
-                                        }}
                                     />
                                 </div>
                             );

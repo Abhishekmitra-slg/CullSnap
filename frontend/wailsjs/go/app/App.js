@@ -38,8 +38,8 @@ export function CheckForUpdate() {
   return window['go']['app']['App']['CheckForUpdate']();
 }
 
-export function ClearAIData(arg1) {
-  return window['go']['app']['App']['ClearAIData'](arg1);
+export function ClearAIData(arg1, arg2) {
+  return window['go']['app']['App']['ClearAIData'](arg1, arg2);
 }
 
 export function ClearAllCache() {
@@ -266,8 +266,8 @@ export function SaveAppConfig(arg1) {
   return window['go']['app']['App']['SaveAppConfig'](arg1);
 }
 
-export function ScanDirectory(arg1) {
-  return window['go']['app']['App']['ScanDirectory'](arg1);
+export function ScanDirectory(arg1, arg2) {
+  return window['go']['app']['App']['ScanDirectory'](arg1, arg2);
 }
 
 export function SelectDirectory() {
