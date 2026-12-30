@@ -111,6 +111,10 @@ func HoldsImports(dir string) bool {
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = resolved // WalkDir does not follow a link, not even the first one
 	}
+	// EvalSymlinks does not follow a Windows junction.
+	if target, err := os.Readlink(dir); err == nil && filepath.IsAbs(target) {
+		dir = target
+	}
 	found := false
 	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		switch {
