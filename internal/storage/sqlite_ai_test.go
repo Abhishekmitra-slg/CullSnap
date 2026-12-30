@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -301,4 +302,48 @@ func TestAIScoreIncludesDescription(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestReplaceFaceDetections(t *testing.T) {
+	store := newTestStore(t)
+	const photo = "/photos/a.jpg"
+	replace := func(widths ...int) error {
+		var faces []FaceDetection
+		for _, width := range widths {
+			faces = append(faces, FaceDetection{PhotoPath: photo, BboxW: width})
+		}
+		return store.ReplaceFaceDetections(photo, faces)
+	}
+	check := func(want ...int) {
+		t.Helper()
+		faces, err := store.GetFaceDetections(photo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int
+		for _, face := range faces {
+			got = append(got, face.BboxW)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("faces = %v, want %v", got, want)
+		}
+	}
+
+	if err := replace(1, 2); err != nil {
+		t.Fatal(err)
+	}
+	check(1, 2)
+	if err := replace(3); err != nil {
+		t.Fatal(err)
+	}
+	check(3)
+
+	if _, err := store.db.Exec(`CREATE TRIGGER fail BEFORE INSERT ON face_detections WHEN NEW.bbox_w = 5
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := replace(4, 5); err == nil {
+		t.Error("no error from a failed insert")
+	}
+	check(3)
 }

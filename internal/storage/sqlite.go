@@ -570,17 +570,6 @@ func (s *SQLiteStore) GetAIScoresForFolder(folderPath string) ([]AIScore, error)
 	return scores, nil
 }
 
-// DeleteFaceDetections removes the faces of one photo, so that analysing it again
-// does not store them twice.
-func (s *SQLiteStore) DeleteFaceDetections(photoPath string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, err := s.db.Exec(`DELETE FROM face_detections WHERE photo_path = ?`, photoPath); err != nil {
-		return fmt.Errorf("failed to delete face detections: %w", err)
-	}
-	return nil
-}
-
 // GetFaceClusterPhotos returns the photos in which each person of a folder
 // appears, by cluster ID. A photo is listed once per person.
 func (s *SQLiteStore) GetFaceClusterPhotos(folderPath string) (map[int64][]string, error) {
@@ -614,7 +603,15 @@ func (s *SQLiteStore) GetFaceClusterPhotos(folderPath string) (map[int64][]strin
 func (s *SQLiteStore) SaveFaceDetection(det *FaceDetection) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result, err := s.db.Exec(
+	return insertFaceDetection(s.db, det)
+}
+
+// insertFaceDetection inserts a face through a database or a transaction.
+func insertFaceDetection(db interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}, det *FaceDetection,
+) (int64, error) {
+	result, err := db.Exec(
 		`INSERT INTO face_detections (photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		det.PhotoPath, det.ClusterID, det.BboxX, det.BboxY, det.BboxW, det.BboxH,
@@ -624,6 +621,29 @@ func (s *SQLiteStore) SaveFaceDetection(det *FaceDetection) (int64, error) {
 		return 0, fmt.Errorf("failed to save face detection: %w", err)
 	}
 	return result.LastInsertId()
+}
+
+// ReplaceFaceDetections stores the faces of one photo in place of the earlier ones.
+// It happens in one transaction, because names and merges hang on the earlier faces.
+func (s *SQLiteStore) ReplaceFaceDetections(photoPath string, faces []FaceDetection) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin face replace tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
+
+	if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path = ?`, photoPath); err != nil {
+		return fmt.Errorf("failed to delete face detections: %w", err)
+	}
+	for i := range faces {
+		if _, err := insertFaceDetection(tx, &faces[i]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // GetFaceDetections retrieves all face detections for a photo.
