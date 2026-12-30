@@ -48,10 +48,7 @@ CullSnap does not operate any servers. No telemetry, analytics, or usage data is
 
 ## Database Backups
 
-When a new version of CullSnap changes its database, it first saves a copy of the old one, named `cullsnap.db.backup-v…`, in the same folder. The three newest copies are kept:
-- **macOS:** `~/Library/Application Support/CullSnap/`
-- **Windows:** `%AppData%\CullSnap\`
-- **Linux:** `~/.config/CullSnap/`
+When a new version of CullSnap changes its database, it first saves a copy of the old one, named `cullsnap.db.backup-v…`, in the data folder listed above. The three newest copies are kept.
 
 A copy holds everything the database held at that time: selections, ratings, folder and file names, settings, AI scores and face data. Clearing AI data in CullSnap does not remove it from these copies. You can delete them at any time.
 
