@@ -162,6 +162,16 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 12. **Export**: Click **Export (N)**. Choose a destination, name the folder in the inline dialog, and CullSnap copies all full-resolution originals and trimmed videos to the new folder.
 13. **Settings**: Click the gear icon to view system info, adjust performance sliders, configure HEIC decoder, and manage cloud storage cache.
 
+## 🛟 Restoring a Database Backup
+
+Before an update changes the database, CullSnap saves a copy next to it. The [privacy page](PRIVACY.md#database-backups) lists the folder for each system. To go back to a copy:
+
+1.  Quit CullSnap.
+2.  Move `cullsnap.db`, `cullsnap.db-wal` and `cullsnap.db-shm` (the last two may not exist) to another folder.
+3.  Rename the backup, for example `cullsnap.db.backup-v0-20270115T093000Z`, to `cullsnap.db`. The date and time in its name are in UTC.
+
+Ratings, selections and names changed after that time are not in the copy. If photos were moved since then, the copy still lists their old location. Your photo files are not affected.
+
 ## 📷 Supported Formats
 
 | Category | Formats |
