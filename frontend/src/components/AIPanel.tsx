@@ -176,6 +176,9 @@ export default function AIPanel({
         });
     }, [activePhotoPath, isAnalyzing, activeScore]);
 
+    // Rankings carry the names of the people, so they change along with them.
+    const visiblePeople = clusters.map(c => `${c.id}:${c.label}`).join('\n');
+
     // Load rankings and stale VLM status when panel becomes visible and we have scored photos
     useEffect(() => {
         if (!visible) return;
@@ -212,7 +215,7 @@ export default function AIPanel({
             console.warn('[AIPanel] Failed to get stale VLM status:', err);
             setStaleVLM(false);
         });
-    }, [visible, aiScores]);
+    }, [visible, aiScores, visiblePeople]);
 
     const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
@@ -236,12 +239,15 @@ export default function AIPanel({
         facesRef.current?.querySelector<HTMLElement>(`[data-person="${focusId}"]`)?.focus();
     }, []);
 
-    // The menu button is gone while merging, so move the focus on to the people.
+    // The menu button is gone while merging, so move the focus to the person beside it.
+    // Without scrolling, which would put someone else under the pointer.
     useEffect(() => {
         if (!merging) return;
-        (facesRef.current?.querySelector<HTMLElement>('.merge-target .face-chip-avatar')
-            ?? facesRef.current?.querySelector<HTMLElement>('.face-notice button'))?.focus();
-    }, [merging]);
+        const chip = facesRef.current?.querySelector(`[data-person="${mergeSource}"]`)?.closest('.face-chip');
+        const beside = chip?.nextElementSibling ?? chip?.previousElementSibling;
+        (beside?.querySelector<HTMLElement>('.face-chip-avatar')
+            ?? facesRef.current?.querySelector<HTMLElement>('.face-notice button'))?.focus({ preventScroll: true });
+    }, [merging, mergeSource]);
 
     // A merge must not wait, unseen, behind a closed panel.
     useEffect(() => {
@@ -749,22 +755,18 @@ export default function AIPanel({
                 {/* Tab: Faces */}
                 {activeTab === 'faces' && (
                     <div className="ai-section" style={{ borderTop: 'none' }} ref={facesRef}>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '4px 8px 0' }}>
-                            {faceFilter.length > 0 && (
-                                <button
-                                    onClick={() => { onFilterByFace([]); }}
-                                    style={{ background: 'none', border: 'none', color: '#6c63ff', fontSize: '0.65rem', cursor: 'pointer' }}
-                                >
-                                    Clear filter
-                                </button>
+                        {/* One row of a fixed height, so that the people below never move from
+                            under the pointer when a merge starts or a filter is set. */}
+                        <div className="face-notice">
+                            {mergePerson ? (
+                                <>
+                                    <span role="status">Choose who to merge with {mergePerson.label}</span>
+                                    <button onClick={() => endMerge(mergePerson.id)}>Cancel</button>
+                                </>
+                            ) : faceFilter.length > 0 && (
+                                <button onClick={() => { onFilterByFace([]); }}>Clear filter</button>
                             )}
                         </div>
-                        {mergePerson && (
-                            <div className="face-notice" role="status">
-                                <span>Choose the person to merge with {mergePerson.label}.</span>
-                                <button onClick={() => endMerge(mergePerson.id)}>Cancel</button>
-                            </div>
-                        )}
                         <div className="ai-section-body" style={{ maxHeight: 'none' }}>
                             <div className="ai-section-body-inner">
                                 {isAnalyzing && clusters.length === 0 ? (

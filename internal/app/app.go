@@ -830,14 +830,14 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	}
 	sessionDir := filepath.Join(destDir, folderName)
 
-	result, err = export.ExportSelections(ctx, photos, sessionDir)
-	if err != nil {
-		logger.Log.Error("export: could not start", "dest", sessionDir, "error", err)
-		return result, err
+	result, exportErr := export.ExportSelections(ctx, photos, sessionDir)
+	if exportErr != nil {
+		logger.Log.Error("export: did not finish", "dest", sessionDir, "exported", len(result.Exported), "error", exportErr)
 	}
 
-	// The files are already on disk, so a bookkeeping error is logged rather than
-	// reported as a failed export.
+	// Also for an export that was cut short by quitting: these files are already on
+	// disk. For the same reason, a bookkeeping error is logged rather than reported as
+	// a failed export.
 	for _, path := range result.Exported {
 		if err := a.store.MarkExported(path); err != nil {
 			logger.Log.Warn("export: failed to mark file exported", "path", path, "error", err)
@@ -846,7 +846,7 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 			logger.Log.Warn("export: failed to clear selection", "path", path, "error", err)
 		}
 	}
-	return result, nil
+	return result, exportErr
 }
 
 // GetRecentFolders returns previously accessed folders

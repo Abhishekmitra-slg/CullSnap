@@ -54,6 +54,8 @@ type Updater struct {
 	lastCheck      time.Time
 	config         selfupdate.Config // configured with validator + filters
 	running        sync.WaitGroup    // goroutines, for Wait
+	runningMu      sync.Mutex        // guards closing, and running.Add against Wait
+	closing        bool
 }
 
 // NewUpdater constructs an Updater. ctx may be nil during testing.
@@ -214,10 +216,13 @@ func (u *Updater) limited(timeout time.Duration) (context.Context, context.Cance
 
 // goSafely runs fn in a goroutine that Wait waits for. A panic becomes a failed update.
 func (u *Updater) goSafely(what string, fn func()) {
-	if u.ctx != nil && u.ctx.Err() != nil {
-		return // the app is closing
+	u.runningMu.Lock()
+	if u.closing {
+		u.runningMu.Unlock()
+		return
 	}
 	u.running.Add(1)
+	u.runningMu.Unlock()
 	go func() {
 		defer u.running.Done()
 		err := safely.Do(what, func() error {
@@ -231,8 +236,12 @@ func (u *Updater) goSafely(what string, fn func()) {
 }
 
 // Wait reports whether all update work ended before ctx was done. The work ends when
-// the context of the Updater does.
+// the context of the Updater does. No new work starts after this call.
 func (u *Updater) Wait(ctx context.Context) bool {
+	u.runningMu.Lock()
+	u.closing = true
+	u.runningMu.Unlock()
+
 	done := make(chan struct{})
 	go func() {
 		u.running.Wait()

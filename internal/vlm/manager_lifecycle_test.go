@@ -357,6 +357,38 @@ func TestManagerStopDuringRestart(t *testing.T) {
 	}
 }
 
+// Stopping the engine in Settings must not be undone by a photo that failed because of it.
+func TestManagerStopDuringPhoto(t *testing.T) {
+	p := &engineProvider{inferGate: make(chan struct{})}
+	m := testManager(t, p, nil)
+	scored := make(chan error, 1)
+	go func() {
+		_, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "a"})
+		scored <- err
+	}()
+	waitForState(t, m, StateReady)
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		m.mu.Lock()
+		reading := m.inFlight > 0
+		m.mu.Unlock()
+		if reading {
+			break
+		}
+	}
+	if err := m.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	close(p.inferGate)
+	within(t, "ScorePhoto", func() {
+		if err := <-scored; err == nil {
+			t.Error("the photo was scored by a stopped engine")
+		}
+	})
+	if _, _, starts := p.counts(); starts != 1 || m.State() != StateOff {
+		t.Errorf("starts = %d in state %v, want 1 and off", starts, m.State())
+	}
+}
+
 // After Close the owner closes the event channel, so nothing may be sent any
 // more, and work that is still winding down must not start the engine again.
 func TestManagerClose(t *testing.T) {

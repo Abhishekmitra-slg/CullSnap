@@ -162,7 +162,7 @@ func TestModelManager_DownloadAll_AlreadyDownloaded(t *testing.T) {
 		Name:     "present",
 		Filename: "present.onnx",
 		URL:      "http://localhost:1/should-not-be-fetched.onnx",
-		SHA256:   "abc",
+		SHA256:   "3a6eb0790f39ac87c94f3856b2dd2c5d110e6811602261a9a923d3bb23adc8b7",
 	})
 
 	// Create the file so IsDownloaded returns true.
@@ -190,7 +190,7 @@ func TestModelManager_DownloadAll_ProgressCallback(t *testing.T) {
 		Name:     "present",
 		Filename: "present.onnx",
 		URL:      "http://localhost:1/should-not-be-fetched.onnx",
-		SHA256:   "abc",
+		SHA256:   "18ac3e7343f016890c510e93f935261169d9e3f565436429830faf0934f4f8e4",
 	})
 	mm.Register(ModelSpec{
 		Name:     "no-url",

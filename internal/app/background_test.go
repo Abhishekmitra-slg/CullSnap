@@ -259,6 +259,48 @@ func TestExportStopsAtShutdown(t *testing.T) {
 	}
 }
 
+// endsAfter is a context that ends once it was asked a number of times whether it has.
+type endsAfter struct {
+	context.Context
+	asks atomic.Int32
+}
+
+func (c *endsAfter) Err() error {
+	if c.asks.Add(-1) < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+// Files that were exported before the app quit must not look unexported afterwards.
+func TestShortenedExportIsRecorded(t *testing.T) {
+	a, _ := newRunningApp(t)
+	src := t.TempDir()
+	var photos []model.Photo
+	for _, name := range []string{"a.jpg", "b.jpg"} {
+		photo := filepath.Join(src, name)
+		if err := os.WriteFile(photo, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		photos = append(photos, model.Photo{Path: photo})
+	}
+	ctx := &endsAfter{Context: a.ctx}
+	ctx.asks.Store(1) // the export asks before each file
+	a.ctx = ctx
+
+	result, err := a.ExportPhotos(photos, t.TempDir(), "out")
+	if !errors.Is(err, context.Canceled) || len(result.Exported) != 1 {
+		t.Fatalf("exported %v with error %v, want one file and context.Canceled", result.Exported, err)
+	}
+	exported, err := a.store.GetExportedInDirectory(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exported[photos[0].Path] || len(exported) != 1 {
+		t.Errorf("recorded as exported: %v, want only the first file", exported)
+	}
+}
+
 func TestShutdownEndsEngineEvents(t *testing.T) {
 	a, _ := newRunningApp(t)
 	a.vlmEvents = make(chan vlm.ManagerEvent, 1)
