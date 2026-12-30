@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -268,6 +269,7 @@ func TestAppendHEVC_LimitsStream(t *testing.T) {
 	c := &container{
 		file:       unit,
 		extents:    map[uint32][]extent{1: {{length: uint64(len(unit))}}},
+		halfBytes:  3,
 		properties: []property{{kind: "hvcC", body: append(make([]byte, 21), 3, 0)}},
 		assigned:   map[uint32][]int{1: {0}},
 	}
@@ -298,6 +300,68 @@ func TestConvertToJPEG_RejectsPictureAboveClaimedSize(t *testing.T) {
 	}
 	if err := ConvertToJPEG(src, filepath.Join(dir, "out.jpg"), false); err == nil {
 		t.Error("expected an error")
+	}
+}
+
+// A small file can hold a picture that takes gigabytes when it is decoded.
+func TestParsePhoto_LimitsDecodedSize(t *testing.T) {
+	setSize := func(data []byte, width, height uint32) []byte {
+		data = bytes.Clone(data)
+		at := bytes.Index(data, []byte("ispe"))
+		binary.BigEndian.PutUint32(data[at+8:], width)
+		binary.BigEndian.PutUint32(data[at+12:], height)
+		return data
+	}
+	single, err := os.ReadFile(filepath.Join("testdata", "orientation-3.heic"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []uint32{7000, 12000} {
+		_, err := parsePhoto(setSize(single, size, size))
+		if tooLarge := size*size > maxTilePixels; tooLarge != (err != nil) {
+			t.Errorf("%d x %d: got error %v", size, size, err)
+		}
+	}
+}
+
+func TestPixelHalfBytes(t *testing.T) {
+	// The start of the picture format up to the number of layers, then the given bits.
+	build := func(bits string) []byte {
+		all := "0100001000000001" + "0000" + "000" + "1" + strings.Repeat("01", 48) + "1" + bits
+		for len(all)%8 != 0 {
+			all += "0"
+		}
+		var data []byte
+		for i := 0; i < len(all); i += 8 {
+			b, err := strconv.ParseUint(all[i:i+8], 2, 8)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data = append(data, byte(b))
+		}
+		return data
+	}
+	const size = "010" + "010" + "0" // width, height, no borders
+	tests := []struct {
+		name, bits string
+		want       int // 0 if an error is expected
+	}{
+		{"gray, 8 bits", "1" + size + "1" + "1", 2},
+		{"4:2:0, 8 bits", "010" + size + "1" + "1", 3},
+		{"4:2:0, 10 bits", "010" + size + "011" + "011", 6},
+		{"4:2:2, 10 bits", "011" + size + "011" + "011", 8},
+		{"4:4:4, 12 bits", "00100" + "0" + size + "00101" + "00101", 12},
+		{"4:2:0, 10 bits only for colors", "010" + size + "1" + "011", 6},
+		{"unknown colors", "00101" + size + "1" + "1", 0},
+		{"cut off", "010", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := pixelHalfBytes(build(tt.bits))
+			if got != tt.want || (err != nil) != (tt.want == 0) {
+				t.Errorf("got %d, %v, want %d", got, err, tt.want)
+			}
+		})
 	}
 }
 

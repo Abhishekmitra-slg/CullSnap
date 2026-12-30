@@ -119,6 +119,13 @@ func convertFFmpeg(heicPath, jpegPath string) error {
 }
 
 func joinTiles(ffmpegBin string, p *photo, jpegPath string) error {
+	if p.columns*p.rows == 1 {
+		// Counting would take memory for more copies of the picture, and FFmpeg fails if
+		// there is none.
+		_, err := execFFmpeg(ffmpegBin, p.stream, p.tilePixels, "-f", "hevc", "-i", "pipe:0",
+			"-vf", strings.Join(p.filters, ","), "-frames:v", "1", "-q:v", "2", "-update", "1", "-y", jpegPath)
+		return err
+	}
 	filters := append([]string{fmt.Sprintf("tile=%dx%d", p.columns, p.rows)}, p.filters...)
 	// FFmpeg moves the following tiles up if it cannot decode one, and reports success.
 	// The second output has a line for each decoded tile, so that they can be counted.

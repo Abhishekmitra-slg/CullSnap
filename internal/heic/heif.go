@@ -20,10 +20,13 @@ import (
 // Limits for untrusted files. Real photos stay far below all of them.
 const (
 	maxFileSize   = 256 << 20
-	maxPixels     = 400_000_000
-	maxTiles      = 4096
-	maxEntries    = 1 << 18 // of all lists in the file together
-	maxProperties = 255     // of one item
+	maxPixels     = 250_000_000 // the largest phone photos have 200 million
+	maxTilePixels = 64_000_000  // the largest full-frame camera photos have 61 million
+	// maxDecodedBytes allows maxPixels in the usual format, which has 1.5 bytes per pixel.
+	maxDecodedBytes = maxPixels * 3 / 2
+	maxTiles        = 4096
+	maxEntries      = 1 << 18 // of all lists in the file together
+	maxProperties   = 255     // of one item
 	// maxOverhead is what a stream may have beyond the content of the file: the
 	// decoder settings, which each tile repeats, and the markers between the parts.
 	maxOverhead = 4 << 20
@@ -105,6 +108,9 @@ func parsePhoto(data []byte) (*photo, error) {
 	if err := c.addTransforms(p); err != nil {
 		return nil, err
 	}
+	if p.tilePixels > maxTilePixels {
+		return nil, fmt.Errorf("unsupported tile size: %d pixels", p.tilePixels)
+	}
 	if itemType != "hvc1" && itemType != "grid" {
 		return p, nil
 	}
@@ -112,6 +118,9 @@ func parsePhoto(data []byte) (*photo, error) {
 	for _, tile := range tiles {
 		if p.stream, err = c.appendHEVC(p.stream, tile); err != nil {
 			return nil, fmt.Errorf("failed to read tile %d: %w", tile, err)
+		}
+		if size := p.tilePixels * len(tiles) * c.halfBytes / 2; size > maxDecodedBytes {
+			return nil, fmt.Errorf("photo is too large: %d bytes when decoded", size)
 		}
 	}
 	return p, nil
@@ -146,6 +155,7 @@ type container struct {
 	file       []byte
 	inside     []byte // the idat box
 	entries    int    // read so far, see maxEntries
+	halfBytes  int    // see pixelHalfBytes; the highest of all tiles read so far
 	primary    uint32
 	types      map[uint32]string
 	extents    map[uint32][]extent
@@ -499,12 +509,20 @@ func (c *container) appendHEVC(stream []byte, item uint32) ([]byte, error) {
 	for arrays := config.uint(1); arrays > 0 && !config.failed; arrays-- {
 		config.uint(1) // kind of setting
 		for n := config.uint(2); n > 0 && !config.failed; n-- {
-			if stream, err = c.appendUnit(stream, config.take(config.uint(2))); err != nil {
+			unit := config.take(config.uint(2))
+			if unitType(unit) == unitSPS {
+				halfBytes, err := pixelHalfBytes(unit)
+				if err != nil {
+					return nil, err
+				}
+				c.halfBytes = max(c.halfBytes, halfBytes)
+			}
+			if stream, err = c.appendUnit(stream, unit); err != nil {
 				return nil, err
 			}
 		}
 	}
-	if config.failed {
+	if config.failed || c.halfBytes == 0 {
 		return nil, errTruncated
 	}
 
@@ -514,7 +532,8 @@ func (c *container) appendHEVC(stream []byte, item uint32) ([]byte, error) {
 	}
 	for r := (&reader{data: data}); len(r.data) > 0; {
 		unit := r.take(r.uint(lengthSize))
-		if r.failed {
+		// The format was taken from the settings above, so the image must not replace them.
+		if r.failed || unitType(unit) == unitSPS {
 			return nil, errTruncated
 		}
 		if stream, err = c.appendUnit(stream, unit); err != nil {
