@@ -47,7 +47,7 @@ internal/
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
   model/             — Shared types
-  scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (SCRFD), face recognition (ArcFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
+  scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (ArcFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
 frontend/src/
   App.tsx            — Main app shell
@@ -70,7 +70,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 ## AI Scoring
 
 - **Plugin architecture**: `ScoringPlugin` interface, `Registry` for registration, `Pipeline` for orchestration
-- **ONNX Models**: SCRFD-2.5GF (face detection, ~3MB), ArcFace-MobileFaceNet (face recognition, ~14MB)
+- **ONNX Models**: YuNet (face detection, ~230KB, MIT), ArcFace-MobileFaceNet (face recognition, ~14MB)
 - **VLM Models**: Gemma 4 E4B (~5.6GB) / E2B (~3.8GB), each a GGUF plus an image projector (`mmproj`) — downloaded at runtime, managed by `internal/vlm/`. URLs name an exact Hugging Face revision, never `main`
 - **Runtime**: ONNX Runtime via `github.com/shota3506/onnxruntime-purego` — no CGO, downloads `.dylib`/`.so` at runtime
 - **Worker pool**: `NumCPU/2` goroutines, bounded 1-8, shared ONNX sessions with per-model mutex

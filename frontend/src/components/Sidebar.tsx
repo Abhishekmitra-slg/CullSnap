@@ -90,7 +90,10 @@ export function Sidebar({
         try {
             const destDir = await SelectExportDirectory();
             if (!destDir) return;
-            const defaultName = "Session_" + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+            const now = new Date();
+            // toISOString() is UTC, so shift it to get the local date and time.
+            const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+            const defaultName = "Session_" + local.toISOString().replace(/[-:T]/g, '').slice(0, 14);
             setExportDialog({ destDir, folderName: defaultName });
         } catch (e) {
             console.error(e);
@@ -271,7 +274,7 @@ export function Sidebar({
                     {isExporting ? 'Exporting...' : `Export (${selectedCount})`}
                 </button>
 
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div className="sidebar-icon-row">
                     <button className="btn w-full justify-center" onClick={OpenLog} title="Open Logs">
                         <FileText size={14} />
                     </button>
