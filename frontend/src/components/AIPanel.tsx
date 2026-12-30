@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import {
-    X, ChevronDown, ChevronRight, Sparkles, Users, Eye, EyeOff,
+    X, ChevronDown, ChevronRight, Sparkles, Users, Eye, EyeOff, MoreHorizontal,
 } from 'lucide-react';
 import {
     GetPhotoAIScore,
@@ -9,6 +9,7 @@ import {
     HideFaceCluster,
     CancelAIAnalysis,
 } from '../../wailsjs/go/app/App';
+import { PersonMenu } from './PersonMenu';
 import './AIPanel.css';
 
 type TabId = 'scores' | 'rankings' | 'faces';
@@ -33,6 +34,7 @@ interface Props {
     analysisProgress: AIProgressData | null;
     isAnalyzing: boolean;
     clusters: AIClusterData[];
+    hiddenPeople: AIClusterData[];
     aiScores: Record<string, { score: number; faceCount: number }>;
     faceFilter: number[];
     onFilterByFace: (clusterIds: number[]) => void;
@@ -74,7 +76,7 @@ function SubScoreBar({ label, value, color }: { label: string; value: number; co
 
 export default function AIPanel({
     visible, onClose, activePhotoPath, analysisProgress, isAnalyzing,
-    clusters, aiScores, faceFilter, onFilterByFace, onPeopleChanged, onSortByScore, onMinQuality,
+    clusters, hiddenPeople, aiScores, faceFilter, onFilterByFace, onPeopleChanged, onSortByScore, onMinQuality,
     onHasFacesFilter, providerName, providerReady, onOpenSettings, onReanalyze,
 }: Props) {
     // Section collapse state
@@ -88,6 +90,7 @@ export default function AIPanel({
     const [editingLabel, setEditingLabel] = useState<number | null>(null);
     const [editValue, setEditValue] = useState('');
     const [mergeMode, setMergeMode] = useState<number | null>(null);
+    const [showHidden, setShowHidden] = useState(false);
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; clusterId: number } | null>(null);
 
     // Selected photo AI data
@@ -204,13 +207,7 @@ export default function AIPanel({
         });
     }, [visible, aiScores]);
 
-    // Close context menu on click outside
-    useEffect(() => {
-        if (!contextMenu) return;
-        const handler = () => setContextMenu(null);
-        window.addEventListener('click', handler);
-        return () => window.removeEventListener('click', handler);
-    }, [contextMenu]);
+    const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
     // Close context menu and merge mode on Escape
     useEffect(() => {
@@ -256,6 +253,18 @@ export default function AIPanel({
         setContextMenu({ x: e.clientX, y: e.clientY, clusterId });
     }, []);
 
+    const handleMenuButton = useCallback((e: React.MouseEvent<HTMLButtonElement>, clusterId: number) => {
+        e.stopPropagation(); // The chip around it filters by this person.
+        const button = e.currentTarget.getBoundingClientRect();
+        setContextMenu({ x: button.left, y: button.bottom + 4, clusterId });
+    }, []);
+
+    const handleHide = useCallback((clusterId: number, hidden: boolean) => {
+        HideFaceCluster(clusterId, hidden).catch((err: unknown) =>
+            console.warn('Hide failed:', err)
+        ).finally(onPeopleChanged);
+    }, [onPeopleChanged]);
+
     const handleCancel = useCallback(() => {
         CancelAIAnalysis().catch((err: unknown) => console.warn('Cancel failed:', err));
     }, []);
@@ -265,6 +274,9 @@ export default function AIPanel({
         const s = seconds % 60;
         return `${m}:${s.toString().padStart(2, '0')}`;
     };
+
+    const menuPerson = clusters.find(c => c.id === contextMenu?.clusterId);
+    const mergePerson = clusters.find(c => c.id === mergeMode);
 
     const activeFilterCount = [sortByScore, minQuality > 0, hasFaces].filter(Boolean).length
         + faceFilter.length;
@@ -702,6 +714,12 @@ export default function AIPanel({
                                 </button>
                             )}
                         </div>
+                        {mergePerson && (
+                            <div className="face-notice" role="status">
+                                <span>Click the person that {mergePerson.label} belongs to.</span>
+                                <button onClick={() => setMergeMode(null)}>Cancel</button>
+                            </div>
+                        )}
                         <div className="ai-section-body" style={{ maxHeight: 'none' }}>
                             <div className="ai-section-body-inner">
                                 {isAnalyzing && clusters.length === 0 ? (
@@ -711,7 +729,9 @@ export default function AIPanel({
                                         ))}
                                     </div>
                                 ) : clusters.length === 0 ? (
-                                    <span style={{ color: '#555', fontSize: '0.7rem' }}>No people detected</span>
+                                    <span style={{ color: '#555', fontSize: '0.7rem' }}>
+                                        {hiddenPeople.length > 0 ? 'Everyone found is hidden' : 'No people detected'}
+                                    </span>
                                 ) : (
                                     <div className="face-chips">
                                         {clusters.map((cluster, index) => (
@@ -728,6 +748,17 @@ export default function AIPanel({
                                                     )}
                                                 </div>
                                                 <span className="face-chip-count">{cluster.count}</span>
+                                                {mergeMode === null && (
+                                                    <button
+                                                        className="face-chip-menu"
+                                                        title="Rename, merge or hide"
+                                                        aria-label={`Rename, merge or hide ${cluster.label}`}
+                                                        aria-haspopup="menu"
+                                                        onClick={e => handleMenuButton(e, cluster.id)}
+                                                    >
+                                                        <MoreHorizontal size={12} />
+                                                    </button>
+                                                )}
                                                 {editingLabel === cluster.id ? (
                                                     <input
                                                         className="face-chip-label-input"
@@ -744,6 +775,7 @@ export default function AIPanel({
                                                     <span
                                                         className="face-chip-label"
                                                         onClick={e => {
+                                                            if (mergeMode !== null) return; // The chip merges.
                                                             e.stopPropagation();
                                                             setEditingLabel(cluster.id);
                                                             setEditValue(cluster.label);
@@ -756,6 +788,30 @@ export default function AIPanel({
                                         ))}
                                     </div>
                                 )}
+                                {hiddenPeople.length > 0 && (
+                                    <div className="hidden-people">
+                                        <button aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>
+                                            {showHidden ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                                            Hidden people ({hiddenPeople.length})
+                                        </button>
+                                        {showHidden && (
+                                            <ul>
+                                                {hiddenPeople.map(person => (
+                                                    <li key={person.id}>
+                                                        <img src={person.thumbnail} alt="" />
+                                                        <span>{person.label}</span>
+                                                        <button
+                                                            aria-label={`Show ${person.label} again`}
+                                                            onClick={() => handleHide(person.id, false)}
+                                                        >
+                                                            Show again
+                                                        </button>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -765,38 +821,17 @@ export default function AIPanel({
             {/* Error announcement for screen readers */}
             <div className="ai-sr-only" aria-live="polite" id="ai-error-announce" />
 
-            {/* Context menu */}
-            {contextMenu && (
-                <div className="ai-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
-                    <button
-                        className="ai-context-menu-item"
-                        onClick={() => {
-                            setEditingLabel(contextMenu.clusterId);
-                            const c = clusters.find(cl => cl.id === contextMenu.clusterId);
-                            setEditValue(c?.label || '');
-                            setContextMenu(null);
-                        }}
-                    >
-                        Rename
-                    </button>
-                    <button
-                        className="ai-context-menu-item"
-                        onClick={() => { setMergeMode(contextMenu.clusterId); setContextMenu(null); }}
-                    >
-                        Merge with...
-                    </button>
-                    <button
-                        className="ai-context-menu-item"
-                        onClick={() => {
-                            HideFaceCluster(contextMenu.clusterId, true).catch((err: unknown) =>
-                                console.warn('Hide failed:', err)
-                            ).finally(onPeopleChanged);
-                            setContextMenu(null);
-                        }}
-                    >
-                        Hide from filter
-                    </button>
-                </div>
+            {visible && menuPerson && contextMenu && (
+                <PersonMenu
+                    key={menuPerson.id}
+                    x={contextMenu.x}
+                    y={contextMenu.y}
+                    label={menuPerson.label}
+                    onRename={() => { setEditingLabel(menuPerson.id); setEditValue(menuPerson.label); }}
+                    onMerge={() => setMergeMode(menuPerson.id)}
+                    onHide={() => handleHide(menuPerson.id, true)}
+                    onClose={closeContextMenu}
+                />
             )}
         </div>
     );

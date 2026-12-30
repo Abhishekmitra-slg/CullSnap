@@ -3,6 +3,7 @@ export namespace app {
 	export class AIResults {
 	    scores: storage.AIScore[];
 	    clusters: storage.FaceCluster[];
+	    hiddenClusters: storage.FaceCluster[];
 	
 	    static createFrom(source: any = {}) {
 	        return new AIResults(source);
@@ -12,6 +13,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.scores = this.convertValues(source["scores"], storage.AIScore);
 	        this.clusters = this.convertValues(source["clusters"], storage.FaceCluster);
+	        this.hiddenClusters = this.convertValues(source["hiddenClusters"], storage.FaceCluster);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
