@@ -55,7 +55,10 @@ func TestMirrorManager_ClearMirror(t *testing.T) {
 	}
 
 	dir, other := mm.MirrorPath("provider", "album"), mm.MirrorPath("provider", "other")
-	for _, d := range []string{dir, other} {
+	for album, d := range map[string]string{"album": dir, "other": other} {
+		if err := store.SaveCloudMirror("provider", album, "Title", d); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -71,6 +74,13 @@ func TestMirrorManager_ClearMirror(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(other, "photo.jpg")); err != nil {
 		t.Errorf("another album was touched: %v", err)
+	}
+	mirrors, err := store.ListCloudMirrors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mirrors) != 1 || mirrors[0].AlbumID != "other" {
+		t.Errorf("expected only the record of the other album to stay, got %+v", mirrors)
 	}
 }
 
