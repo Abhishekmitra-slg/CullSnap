@@ -10,7 +10,7 @@ import (
 
 const scanBatchSize = 50
 
-// scanBatchEvent carries photos found after the first batch of a scan.
+// scanBatchEvent carries the next photos of a scan, in folder order.
 type scanBatchEvent struct {
 	ScanID string        `json:"scanId"`
 	Photos []model.Photo `json:"photos"`
@@ -23,9 +23,12 @@ type scanCompleteEvent struct {
 	Unreadable int    `json:"unreadable"`
 }
 
-// ScanDirectory returns the first batch of photos immediately and streams
-// remaining batches as "scan-batch" events. Emits "scan-complete" when done.
-// Video enrichment runs once after the full scan completes.
+// ScanDirectory returns the photos of a folder that fits in one batch. A larger
+// folder returns none: all of its batches are streamed as "scan-batch" events,
+// the first one included, so that the interface shows them while the scan runs.
+// Returning the first batch instead would put it behind the ones streamed before
+// the call ends. Emits "scan-complete" when done. Video enrichment runs once
+// after the full scan completes.
 //
 // The caller chooses scanID and finds it in both events: they are sent while the
 // call is still running, so an id returned by the call would arrive too late to
@@ -55,12 +58,12 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 	ctx, cancel := a.newScanContext()
 	defer cancel()
 
-	var firstBatch []model.Photo
-	var firstBatchSet bool
+	var onlyBatch []model.Photo // the whole result of a folder that fits in one batch
+	var streaming bool
 	var videoPaths []string
 	var totalCount int
 
-	summary, err := scanner.ScanDirectoryStreamSummary(ctx, path, scanBatchSize, func(batch []model.Photo, _ bool) {
+	summary, err := scanner.ScanDirectoryStreamSummary(ctx, path, scanBatchSize, func(batch []model.Photo, done bool) {
 		// Collect video paths for enrichment
 		for i := range batch {
 			if batch[i].IsVideo {
@@ -69,13 +72,12 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 		}
 		totalCount += len(batch)
 
-		if !firstBatchSet {
-			firstBatch = batch // the scanner hands over its own copy
-			firstBatchSet = true
+		if done && !streaming {
+			onlyBatch = batch // the scanner hands over its own copy
 			return
 		}
+		streaming = true
 
-		// Subsequent batches — emit as events
 		if len(batch) > 0 && ctx.Err() == nil {
 			logger.Log.Debug("Emitting scan-batch", "scanID", scanID, "count", len(batch), "total", totalCount)
 			emit("scan-batch", scanBatchEvent{ScanID: scanID, Photos: batch})
@@ -101,7 +103,7 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 		enrich(videoPaths)
 	}
 
-	return firstBatch, nil
+	return onlyBatch, nil
 }
 
 // newScanContext cancels the running scan and returns the context of a new one.
