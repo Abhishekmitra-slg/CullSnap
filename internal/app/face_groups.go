@@ -97,6 +97,17 @@ func earlierPerson(box image.Rectangle, previous []storage.FaceDetection) *int64
 	return person
 }
 
+// similarFaces returns the earlier faces that look like the same person.
+func similarFaces(embedding []float32, previous []storage.FaceDetection) []storage.FaceDetection {
+	var similar []storage.FaceDetection
+	for i := range previous {
+		if scoring.CosineSim(embedding, bytesToFloat32Slice(previous[i].Embedding)) >= scoring.DefaultClusterThreshold {
+			similar = append(similar, previous[i])
+		}
+	}
+	return similar
+}
+
 // runFaceClustering groups the stored faces of a folder by person and saves the
 // result. It returns the number of people.
 func (a *App) runFaceClustering(folderPath string) int {

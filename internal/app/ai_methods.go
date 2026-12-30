@@ -204,6 +204,17 @@ func (a *App) CancelAIAnalysis() error {
 // which is the only way to undo a merge.
 func (a *App) ClearAIData(folderPath string, forgetPeople bool) error {
 	logger.Log.Info("app: clearing AI data", "folder", folderPath, "forgetPeople", forgetPeople)
+	// Before anything is deleted: a drive that is not connected has not lost its
+	// photos, and they could not be analysed again. Its folder can still be there, empty.
+	entries, err := os.ReadDir(folderPath)
+	if err != nil {
+		logger.Log.Error("app: AI data not cleared, folder cannot be read", "folder", folderPath, "error", err)
+		return fmt.Errorf("open folder: %w", err)
+	}
+	if len(entries) == 0 {
+		logger.Log.Error("app: AI data not cleared, folder is empty", "folder", folderPath)
+		return errors.New("the folder is empty. If it is on a drive, check that the drive is connected")
+	}
 	if forgetPeople {
 		if err := a.store.DeleteAIDataForFolder(folderPath); err != nil {
 			logger.Log.Error("app: failed to clear AI data", "error", err)
@@ -224,9 +235,6 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) error {
 // forgetMissingPhotos removes the AI data of photos that are no longer in a folder,
 // which no analysis would replace.
 func (a *App) forgetMissingPhotos(folderPath string) error {
-	if _, err := os.Stat(folderPath); err != nil {
-		return fmt.Errorf("open folder: %w", err) // A drive that is not connected has not lost its photos.
-	}
 	scores, err := a.store.GetAIScoresForFolder(folderPath)
 	if err != nil {
 		return fmt.Errorf("load scores: %w", err)
@@ -645,7 +653,8 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if earlier != nil && fileChanged(earlier, info) {
+	replaced := earlier != nil && fileChanged(earlier, info)
+	if replaced {
 		logger.Log.Debug("app: photo changed, dropping its description", "path", photoPath)
 		if err := a.store.DeleteVLMDataForPhoto(photoPath); err != nil {
 			return 0, err
@@ -653,7 +662,7 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 	}
 
 	// The score comes last, because it marks the photo as analysed.
-	if err := a.saveFaces(photoPath, cs); err != nil {
+	if err := a.saveFaces(photoPath, cs, replaced); err != nil {
 		return 0, err
 	}
 	if err := a.store.SaveAIScore(&storage.AIScore{
@@ -673,13 +682,14 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 }
 
 // saveFaces replaces the stored faces of a photo with those just found. On an error,
-// the earlier faces are still there.
-func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore) error {
+// the earlier faces are still there. replaced means that the file was changed since
+// they were found, so that someone else can be at the same place now.
+func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced bool) error {
 	previous, err := a.store.GetFaceDetections(photoPath)
 	if err != nil {
 		return fmt.Errorf("load earlier faces: %w", err)
 	}
-	if !cs.Recognition && slices.ContainsFunc(previous, func(face storage.FaceDetection) bool {
+	if !cs.Recognition && !replaced && slices.ContainsFunc(previous, func(face storage.FaceDetection) bool {
 		return len(face.Embedding) > 0
 	}) {
 		// The new faces cannot be grouped. The photo is analysed again once the
@@ -695,9 +705,17 @@ func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore) error {
 		if i == cs.BestFaceIdx {
 			eyeSharp = cs.BestFaceSharp
 		}
+		var embedding []float32
+		if i < len(cs.Embeddings) {
+			embedding = cs.Embeddings[i]
+		}
+		candidates := previous
+		if replaced {
+			candidates = similarFaces(embedding, previous)
+		}
 		det := storage.FaceDetection{
 			PhotoPath:    photoPath,
-			ClusterID:    earlierPerson(face.BoundingBox, previous),
+			ClusterID:    earlierPerson(face.BoundingBox, candidates),
 			BboxX:        face.BoundingBox.Min.X,
 			BboxY:        face.BoundingBox.Min.Y,
 			BboxW:        face.BoundingBox.Dx(),
@@ -706,8 +724,8 @@ func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore) error {
 			EyeSharpness: eyeSharp,
 		}
 		// Attach embedding if available.
-		if i < len(cs.Embeddings) && len(cs.Embeddings[i]) > 0 {
-			det.Embedding = float32SliceToBytes(cs.Embeddings[i])
+		if len(embedding) > 0 {
+			det.Embedding = float32SliceToBytes(embedding)
 		}
 		faces = append(faces, det)
 	}
