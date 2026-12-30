@@ -915,7 +915,8 @@ function App() {
                     id: c.id,
                     label: c.label,
                     count: c.photoCount,
-                    thumbnail: c.representativePath,
+                    thumbnail: `http://localhost:34342/wails-media?path=${encodeURIComponent(
+                        photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath)}`,
                 }))}
                 aiScores={aiScores}
                 onFilterByFace={setAiFaceFilter}
