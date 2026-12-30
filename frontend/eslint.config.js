@@ -47,6 +47,12 @@ export default tseslint.config(
         files: ['src/**/*.{ts,tsx}'],
         ignores: ['src/**/*.test.{ts,tsx}'],
         rules: {
+            'no-restricted-properties': ['error',
+                ...['EventsOff', 'EventsOffAll'].map(property => ({
+                    property,
+                    message: 'Use useBackendEvent, or the function that EventsOn returns.',
+                })),
+            ],
             'no-restricted-imports': ['error', {
                 patterns: [{
                     group: ['**/wailsjs/runtime/runtime'],

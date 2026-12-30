@@ -22,6 +22,17 @@ type userError string
 
 func (e userError) Error() string { return string(e) }
 
+// UserMessage makes a failed job show the error as it stands.
+func (e userError) UserMessage() string { return string(e) }
+
+// countedPhotos is "1 photo" or "n photos".
+func countedPhotos(n int) string {
+	if n == 1 {
+		return "1 photo"
+	}
+	return fmt.Sprintf("%d photos", n)
+}
+
 const errImportsBusy = userError("CullSnap is already importing or changing the imports folder. Try again when it has finished.")
 
 func unavailableImportsDir(dir string) error {

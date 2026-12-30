@@ -51,8 +51,20 @@ func (a *App) ScanDirectory(path, scanID string) (firstBatch []model.Photo, err 
 		a.OnAllowDir(path)
 	}
 
+	job := a.jobs.Start(jobScan, path, unitPhotos, nil)
+	defer job.Finish(a.appContext(), &err)
+	var found int64
 	return a.scanDirectory(path, scanID,
-		func(name string, data any) { a.emit(name, data) },
+		func(name string, data any) {
+			switch event := data.(type) {
+			case scanBatchEvent:
+				found += int64(len(event.Photos))
+				job.Progress(found, 0, "")
+			case scanCompleteEvent:
+				job.Progress(int64(event.Total), int64(event.Total), "")
+			}
+			a.emit(name, data)
+		},
 		a.startEnrichment)
 }
 
