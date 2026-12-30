@@ -133,6 +133,21 @@ jobs:
           echo "$minimums"
           test "$(echo "$minimums" | tr '\n' ' ')" = "12.0 12.0 "
 
+      # The updater replaces only the program inside CullSnap.app, so this
+      # updates one built version with another and starts it.
+      - name: Check that an in-app update keeps a valid signature
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          # Signed as release.yml signs it.
+          codesign --force --deep --sign - build/bin/CullSnap.app
+          ditto build/bin/CullSnap.app "$RUNNER_TEMP/old/CullSnap.app"
+          VERSION=v9.8.8 bash scripts/wails.sh build -platform ${{ matrix.platform }} -clean -m
+          codesign --force --deep --sign - build/bin/CullSnap.app
+          cp build/bin/CullSnap.app/Contents/MacOS/CullSnap "$RUNNER_TEMP/new-program"
+          CULLSNAP_TEST_OLD_APP="$RUNNER_TEMP/old/CullSnap.app" \
+          CULLSNAP_TEST_NEW_BINARY="$RUNNER_TEMP/new-program" \
+            go test -count=1 -v -run TestUpdatedBundleKeepsSignature ./internal/updater/
+
       - name: Check Windows version details
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: pwsh
