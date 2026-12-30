@@ -64,8 +64,9 @@ func (a *App) CancelImport(serial string) error {
 
 // ImportStats holds disk usage information for the device import cache.
 type ImportStats struct {
-	TotalBytes  int64            `json:"totalBytes"`
-	DeviceStats map[string]int64 `json:"deviceStats"` // serial -> bytes
+	TotalBytes  int64             `json:"totalBytes"`
+	DeviceStats map[string]int64  `json:"deviceStats"` // serial -> bytes
+	DevicePaths map[string]string `json:"devicePaths"` // serial -> import folder
 }
 
 // GetImportStats returns disk usage statistics for the device import cache.
@@ -73,6 +74,7 @@ func (a *App) GetImportStats() (ImportStats, error) {
 	importDir := filepath.Join(a.cfg.CacheDir, "imports")
 	stats := ImportStats{
 		DeviceStats: make(map[string]int64),
+		DevicePaths: make(map[string]string),
 	}
 
 	entries, err := os.ReadDir(importDir)
@@ -105,6 +107,7 @@ func (a *App) GetImportStats() (ImportStats, error) {
 			continue
 		}
 		stats.DeviceStats[entry.Name()] = deviceTotal
+		stats.DevicePaths[entry.Name()] = deviceDir
 		stats.TotalBytes += deviceTotal
 	}
 
@@ -125,16 +128,4 @@ func (a *App) CheckDeviceDependencies() device.DependencyStatus {
 		"missing", status.MissingPackages,
 	)
 	return status
-}
-
-// ClearImportCache removes the cached import directory for a specific device.
-func (a *App) ClearImportCache(serial string) error {
-	importDir := filepath.Join(a.cfg.CacheDir, "imports", device.SanitizeSerial(serial))
-	logger.Log.Info("device: clearing import cache", "serial", serial, "dir", importDir)
-	if err := os.RemoveAll(importDir); err != nil {
-		logger.Log.Error("device: failed to clear import cache", "serial", serial, "error", err)
-		return fmt.Errorf("failed to clear import cache: %w", err)
-	}
-	logger.Log.Info("device: import cache cleared", "serial", serial)
-	return nil
 }
