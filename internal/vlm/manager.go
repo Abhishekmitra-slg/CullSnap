@@ -262,8 +262,9 @@ func (m *Manager) EnsureRunning(ctx context.Context) error {
 		case <-ctx.Done():
 		}
 		m.mu.Lock()
-		// If the caller that started it gave up, this one still needs the engine.
-		if ctx.Err() == nil && attempt.err != nil && !errors.Is(attempt.err, context.Canceled) {
+		// Any other error means that the caller that started it gave up or ran out
+		// of time. This one still needs the engine.
+		if ctx.Err() == nil && errors.Is(attempt.err, ErrEngineUnavailable) {
 			return attempt.err
 		}
 	}
@@ -315,8 +316,16 @@ func (m *Manager) startLocked(attempt *startAttempt) error {
 	m.mu.Lock()
 
 	if m.state != StateStarting {
-		// Stop or ReplaceProvider took over. It waits for this attempt and then
-		// stops the provider, also if the start succeeded just before that.
+		// Stop or ReplaceProvider took over. It may have stopped waiting for this
+		// attempt, so an engine that started after all has to be stopped here.
+		if err == nil {
+			m.mu.Unlock()
+			stopErr := stopProvider(context.Background(), p, nil)
+			m.mu.Lock()
+			if stopErr != nil && logger.Log != nil {
+				logger.Log.Warn("vlm: manager: engine did not stop cleanly", slog.Any("error", stopErr))
+			}
+		}
 		return fmt.Errorf("vlm: manager: stopped while starting: %w", context.Canceled)
 	}
 	if err != nil && attempt.ctx.Err() != nil {

@@ -51,10 +51,7 @@ func newTestLlamaCppBackend(t *testing.T, srvURL string) *LlamaCppBackend {
 	b := NewLlamaCppBackend("/not/used", "/not/used", ModelEntry{
 		Name: "gemma-test", Variant: "Q4_K_M", Backend: "llamacpp",
 	})
-	b.mu.Lock()
-	b.port = port
-	b.client = NewClient(srvURL, "test-token", "gemma-test")
-	b.mu.Unlock()
+	b.server.Store(&engineServer{port: port, client: NewClient(srvURL, "test-token", "gemma-test")})
 	return b
 }
 
@@ -490,4 +487,16 @@ func TestManagerStatusDuringStart(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Status blocked while the engine was starting")
 	}
+}
+
+// Start holds the lock of the backend for minutes. A cancelled photo must not wait for it.
+func TestLlamaCppBackendHealthDuringStart(t *testing.T) {
+	b := NewLlamaCppBackend("/not/used", "/not/used", ModelEntry{})
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	within(t, "Health", func() {
+		if err := b.Health(context.Background()); err == nil {
+			t.Error("Health reported an engine that is not ready")
+		}
+	})
 }

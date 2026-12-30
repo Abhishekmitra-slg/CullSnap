@@ -217,6 +217,62 @@ func TestManagerCancelDuringStart(t *testing.T) {
 	})
 }
 
+// The time limit of one analysis must not fail another one.
+func TestManagerTimeoutDuringStart(t *testing.T) {
+	p := &engineProvider{startGate: make(chan struct{})}
+	m := testManager(t, p, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	started := make(chan error, 1)
+	go func() { started <- m.EnsureRunning(ctx) }()
+	waitForState(t, m, StateStarting)
+
+	second := make(chan error, 1)
+	go func() { second <- m.EnsureRunning(context.Background()) }()
+	within(t, "EnsureRunning", func() {
+		if err := <-started; !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("error = %v, want context.DeadlineExceeded", err)
+		}
+	})
+	close(p.startGate)
+	within(t, "second EnsureRunning", func() {
+		if err := <-second; err != nil {
+			t.Errorf("second caller failed: %v", err)
+		}
+	})
+}
+
+// stubbornProvider finishes its start although it was cancelled.
+type stubbornProvider struct{ engineProvider }
+
+func (p *stubbornProvider) Start(context.Context) error {
+	return p.engineProvider.Start(context.Background())
+}
+
+// A Stop that ran out of time must not leave behind an engine that starts later.
+func TestManagerStopTimeoutDuringStart(t *testing.T) {
+	p := &stubbornProvider{engineProvider{startGate: make(chan struct{})}}
+	m := testManager(t, p, nil)
+	started := make(chan error, 1)
+	go func() { started <- m.EnsureRunning(context.Background()) }()
+	waitForState(t, m, StateStarting)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if err := m.Stop(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Stop error = %v, want context.DeadlineExceeded", err)
+	}
+	close(p.startGate)
+	within(t, "EnsureRunning", func() {
+		if err := <-started; err == nil {
+			t.Error("EnsureRunning reported a running engine after Stop")
+		}
+	})
+	if running, _, starts := p.counts(); running != 0 || starts != 1 {
+		t.Errorf("running = %d, starts = %d, want the started engine to be stopped", running, starts)
+	}
+}
+
 // A crash costs the photo that caused it, not all the photos after it, and the
 // old process must be gone before a new one starts.
 func TestManagerRecoversFromCrash(t *testing.T) {
