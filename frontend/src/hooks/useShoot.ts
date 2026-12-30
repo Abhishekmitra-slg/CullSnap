@@ -8,7 +8,7 @@ import { useMarks } from './useMarks';
 /** Puts the open folder, the marks on its photos, the active photo and the duplicates together. */
 export function useShoot() {
     const folder = useFolder();
-    const marks = useMarks(folder.dir);
+    const marks = useMarks(folder.photosDir);
     const active = useActivePhoto();
     const duplicates = useDuplicates(folder, active);
 

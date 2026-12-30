@@ -205,6 +205,10 @@ function App() {
                 <Notice onDismiss={duplicates.dismissNotice}>{duplicates.notice}</Notice>
             )}
 
+            {marks.problem && (
+                <Notice onDismiss={marks.dismissProblem}>{marks.problem}</Notice>
+            )}
+
             {dialogs.isOpen('reanalyze') && (
                 <ReanalyzeModal
                     photoCount={photos.filter(p => !p.IsVideo).length}

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
@@ -80,6 +80,22 @@ describe('opening a second folder during a scan', () => {
         await act(async () => { failFirst(new Error('database is busy')); });
 
         expect(screen.getByRole('button', { name: 'Export (1)' })).toBeTruthy();
+    });
+
+    it('saves a pick under the folder of the photo on screen', async () => {
+        vi.mocked(backend.ScanDirectory)
+            .mockResolvedValueOnce([photo('/first/a.jpg')])
+            .mockReturnValue(new Promise(() => {}) as never);
+        const user = userEvent.setup();
+        render(<App />);
+
+        await openFolder(user);
+        await waitFor(() => expect(backend.PreloadThumbnailsForPhotos).toHaveBeenCalled());
+        await openFolder(user);
+        await waitFor(() => expect(backend.ScanDirectory).toHaveBeenCalledTimes(2));
+        fireEvent.keyDown(window, { key: 's' });
+
+        expect(backend.ToggleSelection).toHaveBeenCalledWith('/first/a.jpg', '/first', true);
     });
 
     it('says how much of a folder could not be read', async () => {

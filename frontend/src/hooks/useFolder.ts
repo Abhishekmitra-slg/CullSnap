@@ -25,6 +25,11 @@ export interface FolderLoad {
 export interface Folder {
     dir: string;
     photos: model.Photo[];
+    /**
+     * The folder that the shown photos came from. It stays behind dir while a new
+     * folder is read, and the old photos are still on screen.
+     */
+    photosDir: string;
     loading: boolean;
     thumbProgress: ThumbProgress | null;
     /** How many folders or files the scan could not read. */
@@ -49,6 +54,7 @@ export interface Folder {
 export function useFolder(): Folder {
     const [dir, setDir] = useState('');
     const [photos, setPhotos] = useState<model.Photo[]>([]);
+    const [photosDir, setPhotosDir] = useState('');
     const [loading, setLoading] = useState(false);
     const [thumbProgress, setThumbProgress] = useState<ThumbProgress | null>(null);
     const [unreadable, setUnreadable] = useState(0);
@@ -94,14 +100,20 @@ export function useFolder(): Folder {
         setPhotos(change);
     }, []);
 
-    const appendBatch = (batch: model.Photo[]) => {
+    // Shows the photos collected for a folder.
+    const show = useCallback((from: string) => {
+        setPhotosDir(from);
+        setPhotos([...scanPhotosRef.current]);
+    }, []);
+
+    const appendBatch = (batch: model.Photo[], from: string) => {
         if (!batch || batch.length === 0) return;
         // Wails events deliver raw objects — wrap them as Photo instances
         const wrapped = batch.map(p => model.Photo.createFrom(p));
         scanPhotosRef.current = [...scanPhotosRef.current, ...wrapped];
         if (!scanRafRef.current) {
             scanRafRef.current = requestAnimationFrame(() => {
-                setPhotos([...scanPhotosRef.current]);
+                show(from);
                 scanRafRef.current = 0;
             });
         }
@@ -180,7 +192,7 @@ export function useFolder(): Folder {
             // (events fire during the RPC call as batches are found)
             const offBatch = EventsOn('scan-batch', (data: any) => {
                 if (data?.scanId !== scanId) return;
-                appendBatch(data.photos);
+                appendBatch(data.photos, next);
             });
             const offComplete = EventsOn('scan-complete', (data: any) => {
                 if (data?.scanId !== scanId) return;
@@ -196,7 +208,7 @@ export function useFolder(): Folder {
 
             // Merge first batch into accumulator and flush at once (don't wait for rAF)
             scanPhotosRef.current = [...scanPhotosRef.current, ...wrapped];
-            setPhotos([...scanPhotosRef.current]);
+            show(next);
 
             listenForVideoLengths();
             return { dir: next, isStale, photos: () => scanPhotosRef.current };
@@ -223,7 +235,7 @@ export function useFolder(): Folder {
     };
 
     return {
-        dir, photos, loading, thumbProgress, unreadable, videoToolsMissing,
+        dir, photos, photosDir, loading, thumbProgress, unreadable, videoToolsMissing,
         dismissUnreadable: () => setUnreadable(0),
         dismissVideoToolsMissing: () => setVideoToolsMissing(false),
         scan, finish, fail, update,
