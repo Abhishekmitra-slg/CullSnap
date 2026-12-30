@@ -139,7 +139,7 @@ export function RunAIAnalysis(arg1:string):Promise<void>;
 
 export function SaveAppConfig(arg1:app.AppConfig):Promise<void>;
 
-export function ScanDirectory(arg1:string):Promise<Array<model.Photo>>;
+export function ScanDirectory(arg1:string,arg2:string):Promise<Array<model.Photo>>;
 
 export function SelectDirectory():Promise<string>;
 
