@@ -274,7 +274,7 @@ func cancelMoves(pending []*pendingMove) (left []Move, err error) {
 			}
 		}
 		if reserved || p.ownsCopy() {
-			if removeErr := os.Remove(p.dst); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			if removeErr := removeUnused(p.dst); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 				err = errors.Join(err, fmt.Errorf("failed to remove unused file: %w", removeErr))
 				p.unfinished = true
 			}
@@ -321,15 +321,16 @@ func (p *pendingMove) ownsCopy() bool {
 // move puts src at the reserved name dst. It leaves the cleanup after an error to
 // cancelMoves. dst is always either the reservation or a complete file.
 func (p *pendingMove) move() error {
-	if !IsReservation(p.dst, p.src) {
-		return fmt.Errorf("failed to move %s: another program changed %s", p.src, p.dst)
-	}
-	renameErr := renameFile(p.src, p.dst)
+	renameErr := retryWhileBusy(func() error { return replaceReservation(renameFile, p.src, p.dst, p.src) })
 	if renameErr == nil || movedDespiteError(p.src, p.dst, p.info) {
 		if logger.Log != nil {
 			logger.Log.Debug("dedupe: moved file", "from", p.src, "to", p.dst)
 		}
 		return nil
+	}
+
+	if errors.Is(renameErr, errNotReserved) {
+		return fmt.Errorf("failed to move %s: %w", p.src, renameErr)
 	}
 
 	// Rename cannot cross file systems, so fall back to copy and delete.
@@ -345,10 +346,22 @@ func (p *pendingMove) move() error {
 	if copied.Size() != p.info.Size() {
 		return fmt.Errorf("failed to copy %s: it changed while it was copied", p.src)
 	}
-	if err := removeSource(p.src); err != nil && !movedDespiteError(p.src, p.dst, p.info) {
+	if err := retryWhileBusy(func() error { return removeSource(p.src) }); err != nil && !movedDespiteError(p.src, p.dst, p.info) {
 		return fmt.Errorf("failed to remove original post-copy: %w", err)
 	}
 	return nil
+}
+
+// errNotReserved means that another program wrote to a name that we had reserved.
+var errNotReserved = errors.New("another program changed the target")
+
+// replaceReservation renames from to dst if dst is still reserved for src. Every
+// attempt checks this again, because time passes between retries.
+func replaceReservation(rename func(from, to string) error, from, dst, src string) error {
+	if !IsReservation(dst, src) {
+		return fmt.Errorf("failed to use %s: %w", dst, errNotReserved)
+	}
+	return rename(from, dst)
 }
 
 // copyInto copies src over the reservation dst. It copies to a temporary file next
@@ -362,7 +375,7 @@ func copyInto(src, dst string, info os.FileInfo) (copied os.FileInfo, err error)
 	tmpPath := tmp.Name()
 	defer func() {
 		if err != nil {
-			if removeErr := os.Remove(tmpPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			if removeErr := removeUnused(tmpPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 				err = errors.Join(err, fmt.Errorf("failed to remove temporary file: %w", removeErr))
 			}
 		}
@@ -382,10 +395,8 @@ func copyInto(src, dst string, info os.FileInfo) (copied os.FileInfo, err error)
 		logger.Log.Debug("dedupe: permissions not preserved", "path", dst, "error", chmodErr)
 	}
 	// Copying can take long enough for another program to use the name.
-	if !IsReservation(dst, src) {
-		return nil, fmt.Errorf("another program changed %s", dst)
-	}
-	if err = os.Rename(tmpPath, dst); err != nil {
+	err = retryWhileBusy(func() error { return replaceReservation(os.Rename, tmpPath, dst, src) })
+	if err != nil {
 		return nil, fmt.Errorf("failed to finish copy: %w", err)
 	}
 	copied, err = identify(dst)
@@ -462,8 +473,17 @@ func IsReservation(path, src string) bool {
 	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(text)) {
 		return false
 	}
-	content, err := os.ReadFile(path)
+	var content []byte
+	err = retryWhileBusy(func() (readErr error) {
+		content, readErr = os.ReadFile(path)
+		return readErr
+	})
 	return err == nil && string(content) == text
+}
+
+// removeUnused deletes a file that this package created and no longer needs.
+func removeUnused(path string) error {
+	return retryWhileBusy(func() error { return os.Remove(path) })
 }
 
 // DiscardUnfinished removes the reservation that a crash left at movedPath before
@@ -472,7 +492,7 @@ func DiscardUnfinished(movedPath, originalPath string) (bool, error) {
 	if !IsReservation(movedPath, originalPath) {
 		return false, nil
 	}
-	if err := os.Remove(movedPath); err != nil {
+	if err := removeUnused(movedPath); err != nil {
 		return true, fmt.Errorf("failed to remove unused file: %w", err)
 	}
 	removeEmptyDuplicatesDir(filepath.Dir(movedPath))
@@ -511,7 +531,7 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 				if !IsReservation(reserved, requests[j].OriginalPath) {
 					continue
 				}
-				if removeErr := os.Remove(reserved); removeErr != nil {
+				if removeErr := removeUnused(reserved); removeErr != nil {
 					// Do not wrap err: trying more names would leave more files behind.
 					return nil, fmt.Errorf("%v: failed to remove unused file: %w", err, removeErr) //nolint:errorlint // see above
 				}
