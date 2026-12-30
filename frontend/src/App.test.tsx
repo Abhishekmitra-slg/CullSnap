@@ -141,3 +141,37 @@ describe('export results', () => {
         expect(screen.getByRole('button', { name: 'Export (1)' })).toBeTruthy();
     });
 });
+
+describe('analyzing from scratch', () => {
+    // analyseAgain confirms the dialog for a folder in which Mia was found.
+    async function analyseAgain() {
+        vi.mocked(backend.GetAIResults).mockResolvedValue({
+            scores: [{ photoPath: '/photos/a.jpg', overallScore: 0.8, faceCount: 1 }],
+            clusters: [{ id: 1, label: 'Mia', photoCount: 1, representativePath: '/photos/a.jpg', photoPaths: ['/photos/a.jpg'] }],
+        } as never);
+        vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ enabled: true, ready: true } as never);
+        const user = await openFolder();
+        press('a');
+        await user.click(screen.getByRole('button', { name: /^faces/i }));
+        await screen.findByText('Mia');
+        await user.click(await screen.findByRole('button', { name: /re-analyze from scratch/i }));
+        await user.click(await screen.findByRole('button', { name: 'Analyze again' }));
+    }
+
+    it('keeps the results on the screen when the folder cannot be read', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(backend.ClearAIData).mockRejectedValue(new Error('open folder: no such file'));
+        await analyseAgain();
+
+        expect((await screen.findAllByText(/no such file/)).length).toBeGreaterThan(0);
+        expect(screen.getByText('Mia')).toBeTruthy();
+        expect(backend.RunAIAnalysis).not.toHaveBeenCalled();
+    });
+
+    it('starts without the earlier results', async () => {
+        await analyseAgain();
+
+        await waitFor(() => expect(backend.RunAIAnalysis).toHaveBeenCalledWith('/photos'));
+        expect(screen.queryByText('Mia')).toBeNull();
+    });
+});

@@ -250,3 +250,38 @@ func TestModelManager_Download_RequiresHash(t *testing.T) {
 		t.Error("model without a hash was downloaded")
 	}
 }
+
+// TestModelManager_DownloadAll_ReplacesDamagedFile verifies that downloading again
+// repairs a model that is on disk but damaged, and leaves an intact one alone.
+func TestModelManager_DownloadAll_ReplacesDamagedFile(t *testing.T) {
+	const content = "model"
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		fmt.Fprint(w, content)
+	}))
+	defer srv.Close()
+	mm, err := NewModelManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mm.Register(ModelSpec{
+		Name: "model", URL: srv.URL, Filename: "model.onnx", SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(content))),
+	})
+	path := mm.ModelPath("model")
+	if err := os.WriteFile(path, []byte("mod"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		if err := mm.DownloadAll(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != content {
+		t.Errorf("model = %q, error %v", got, err)
+	}
+	if requests != 1 {
+		t.Errorf("%d downloads, want 1", requests)
+	}
+}
