@@ -68,6 +68,7 @@ function App() {
     const [dedupCompleted, setDedupCompleted] = useState(false);
     const [duplicatePlan, setDuplicatePlan] = useState<appTypes.DuplicateGroup[] | null>(null);
     const [duplicateUndoCount, setDuplicateUndoCount] = useState(0);
+    const [notComparedNote, setNotComparedNote] = useState('');
     const [dedupeNotice, setDedupeNotice] = useState<string | null>(null);
     const [thumbProgress, setThumbProgress] = useState<{current: number, total: number, heicCount?: number, heicDecoder?: string} | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
@@ -638,10 +639,13 @@ function App() {
             const rank = (p: appModel.Photo) => order.get(p.Path) ?? order.size;
             setPhotos(prev => [...prev].sort((a, b) => rank(a) - rank(b)));
 
+            const skipped = result.notCompared;
+            const note = skipped > 0 ? `${skipped} photo${skipped !== 1 ? 's' : ''} could not be compared.` : '';
+            setNotComparedNote(note);
             if (result.duplicateGroups && result.duplicateGroups.length > 0) {
                 setDuplicatePlan(result.duplicateGroups);
             } else {
-                setDedupeNotice('No duplicates found. No files were moved.');
+                setDedupeNotice(`No duplicates found. No files were moved. ${note}`.trim());
             }
         });
     };
@@ -934,6 +938,7 @@ function App() {
                     groups={duplicatePlan}
                     selectedPaths={selectedPaths}
                     ratings={ratings}
+                    note={notComparedNote}
                     onConfirm={handleConfirmMoveDuplicates}
                     onCancel={() => setDuplicatePlan(null)}
                 />

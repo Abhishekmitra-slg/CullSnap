@@ -923,6 +923,7 @@ func (a *App) emitSystemMetrics() {
 type DedupeResult struct {
 	UniquePhotos    []model.Photo    `json:"uniquePhotos"`
 	DuplicateGroups []DuplicateGroup `json:"duplicateGroups"`
+	NotCompared     int              `json:"notCompared"` // photos that could not be read
 }
 
 // DuplicateGroup is the photo that stays in place and the ones proposed for moving.
@@ -1195,6 +1196,21 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 			photo.IsRAWCompanion = meta.IsRAWCompanion
 		}
 		return photo, true
+	}
+
+	compared := make(map[string]bool)
+	for _, g := range groups {
+		for _, p := range g.Photos {
+			for _, filePath := range p.PhotoFiles() {
+				compared[filePath] = true
+			}
+		}
+	}
+	for i := range scannedPhotos {
+		if p := &scannedPhotos[i]; !p.IsVideo && !compared[p.Path] {
+			logger.Log.Warn("dedup: photo was not compared", "path", p.Path)
+			res.NotCompared++
+		}
 	}
 
 	plan := duplicatePlan{dir: filepath.Clean(path), shotOf: make(map[string]int)}

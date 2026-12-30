@@ -4,6 +4,7 @@ interface DuplicateReviewModalProps {
     groups: app.DuplicateGroup[];
     selectedPaths: Set<string>;
     ratings: Record<string, number>;
+    note: string;
     onConfirm: () => void;
     onCancel: () => void;
 }
@@ -27,7 +28,7 @@ function ReviewFile({ file, keep, selected, rating }: { file: model.Photo; keep:
 }
 
 // An in-app dialog, because window.confirm() does nothing in the macOS webview.
-export function DuplicateReviewModal({ groups, selectedPaths, ratings, onConfirm, onCancel }: DuplicateReviewModalProps) {
+export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onConfirm, onCancel }: DuplicateReviewModalProps) {
     const shots = groups.flatMap(g => g.duplicates);
     const fileCount = shots.reduce((total, shot) => total + shot.files.length + shot.sidecars.length, 0);
     const label = `${shots.length} duplicate${shots.length !== 1 ? 's' : ''}`;
@@ -56,6 +57,7 @@ export function DuplicateReviewModal({ groups, selectedPaths, ratings, onConfirm
                 <h2 id="duplicate-review-title" style={{ margin: 0 }}>Move {label}{fileCount > shots.length ? ` (${fileCount} files)` : ''}?</h2>
                 <p style={{ color: 'var(--text-secondary)', margin: '8px 0 0' }}>
                     Nothing has moved yet. The photos marked Move go to a "duplicates" folder next to the originals. You can undo this afterwards.
+                    {note && ` ${note}`}
                 </p>
                 {markedCount > 0 && (
                     <p className="duplicate-review-warning" role="alert">
