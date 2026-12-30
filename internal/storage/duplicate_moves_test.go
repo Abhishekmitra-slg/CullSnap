@@ -23,7 +23,7 @@ func TestDuplicateMoves_RestorePathSurvivesUpgradeAndRestart(t *testing.T) {
 
 	store, err = NewSQLiteStore(dbPath)
 	require.NoError(t, err)
-	want := DuplicateMove{ID: id, OriginalPath: "/p/a.jpg", MovedPath: "/p/duplicates/a.jpg", Size: 5}
+	want := DuplicateMove{ID: id, OriginalPath: "/p/a.jpg", MovedPath: "/p/duplicates/a.jpg", Size: 5, BatchID: 1}
 	moves, err := store.GetLastDuplicateMoves("/p")
 	require.NoError(t, err)
 	require.Equal(t, []DuplicateMove{want}, moves)

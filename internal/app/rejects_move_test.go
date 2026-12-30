@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -166,8 +167,12 @@ func TestMoveRejects(t *testing.T) {
 			moves: []string{"IMG_1.MOV", "IMG_1.MOV.xmp"},
 		},
 		{
-			name: "a video", files: map[string][]byte{"clip.mp4": nil, "clip.mp4.xmp": nil, "clip.xmp": nil},
+			name: "a video", files: map[string][]byte{"clip.mp4": nil, "clip.mp4.xmp": nil, "clip.xmp": nil, "clip.jpg": nil},
 			rejected: []string{"clip.mp4"}, moves: []string{"clip.mp4", "clip.mp4.xmp"},
+		},
+		{
+			name: "a video takes the edits named after its name alone", files: map[string][]byte{"clip.mp4": nil, "clip.xmp": nil},
+			rejected: []string{"clip.mp4"}, moves: []string{"clip.mp4", "clip.xmp"},
 		},
 		{
 			name: "a subfolder", files: map[string][]byte{"day2/a.jpg": nil, "a.jpg": nil},
@@ -400,4 +405,84 @@ func TestMoveRejectsIsListedAsAJob(t *testing.T) {
 	assert.Equal(t, int64(1), last().Done)
 	f.undo()
 	assert.Equal(t, jobRejectsUndo, last().Kind)
+}
+
+// A file that later gets the old name of a moved reject was not rejected.
+func TestPlanRejectsLeavesNewcomerAlone(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": []byte("mine")})
+	f.flag("reject", "a.jpg")
+	f.move(f.plan(false))
+	f.write("a.jpg", []byte("newcomer"))
+
+	plan := f.plan(false)
+	assert.Empty(t, plan.Shots)
+	assert.Empty(t, plan.NotFound)
+
+	// Unless the person rejects it too. The clock of Windows is coarse.
+	time.Sleep(20 * time.Millisecond)
+	f.flag("reject", "a.jpg")
+	assert.Len(t, f.plan(false).Shots, 1)
+}
+
+// Put back by hand, or never moved: it is the rejected photo itself.
+func TestPlanRejectsListsPhotoThatIsBack(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil})
+	f.flag("reject", "a.jpg")
+	f.move(f.plan(false))
+	require.NoError(t, os.Rename(f.path("CullSnap Rejects/a.jpg"), f.path("a.jpg")))
+
+	assert.Len(t, f.plan(false).Shots, 1)
+}
+
+// What the person marked after the move is about the file that has the name now.
+func TestUndoLeavesTheNewcomerItsMarks(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": []byte("mine"), "b.jpg": []byte("mine too")})
+	f.flag("reject", "a.jpg", "b.jpg")
+	require.NoError(t, f.a.SetPhotoRatings(f.paths("a.jpg", "b.jpg"), 2))
+	f.move(f.plan(false))
+
+	f.write("a.jpg", []byte("newcomer"))
+	f.write("b.jpg", []byte("unmarked newcomer"))
+	time.Sleep(20 * time.Millisecond)
+	f.flag("pick", "a.jpg")
+	require.NoError(t, f.a.SetPhotoRating(f.path("a.jpg"), 5))
+	f.undo()
+
+	ratings, err := f.a.GetRatingsForDirectory(f.dir)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{f.path("a.jpg"): 5, f.path("b_1.jpg"): 2}, ratings)
+	picked, err := f.a.GetSelections(f.dir)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{f.path("a.jpg"): true}, picked)
+	rejected, err := f.a.GetRejected(f.dir)
+	require.NoError(t, err)
+	assert.Equal(t, f.paths("b_1.jpg"), rejected)
+}
+
+// A video keeps its edits when a name is taken, on the way there and back.
+func TestMoveRejectsNumbersVideoWithItsEdits(t *testing.T) {
+	for _, ext := range []string{".mp4", ".mov", ".webm", ".mkv", ".avi"} {
+		t.Run(ext, func(t *testing.T) {
+			clip, edits := "clip"+ext, "clip"+ext+".xmp"
+			f := newRejectsFolder(t, map[string][]byte{
+				clip: []byte("video"), edits: []byte("edits"), "CullSnap Rejects/" + clip: []byte("older"),
+			})
+			f.flag("reject", clip)
+			f.move(f.plan(false))
+			assert.Equal(t, map[string]string{
+				"CullSnap Rejects/" + clip:               "older",
+				"CullSnap Rejects/clip_1" + ext:          "video",
+				"CullSnap Rejects/clip_1" + ext + ".xmp": "edits",
+			}, f.snapshot())
+
+			f.write(clip, []byte("newcomer"))
+			f.undo()
+			assert.Equal(t, map[string]string{
+				"CullSnap Rejects/" + clip: "older",
+				clip:                       "newcomer",
+				"clip_1" + ext:             "video",
+				"clip_1" + ext + ".xmp":    "edits",
+			}, f.snapshot())
+		})
+	}
 }

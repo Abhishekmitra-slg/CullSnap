@@ -307,6 +307,7 @@ func (a *App) undoShot(shot []storage.DuplicateMove, folder string, res *UndoDup
 	}
 	requests := make([]filemove.Move, 0, len(files))
 	wanted := make(map[string]string, len(files)) // by moved path
+	batchOf := make(map[string]int64, len(files)) // by moved path
 	journal := &restoreJournal{store: a.store, ids: make(map[string]int64, len(files))}
 	for _, m := range files {
 		target := m.OriginalPath
@@ -319,6 +320,7 @@ func (a *App) undoShot(shot []storage.DuplicateMove, folder string, res *UndoDup
 		}
 		requests = append(requests, filemove.Move{OriginalPath: target, MovedPath: m.MovedPath})
 		wanted[m.MovedPath] = m.OriginalPath
+		batchOf[m.MovedPath] = m.BatchID
 		journal.ids[m.MovedPath] = m.ID
 	}
 	logger.Log.Debug("dedup: restoring photo", "path", files[0].MovedPath, "files", len(files), "resume", resume)
@@ -330,7 +332,7 @@ func (a *App) undoShot(shot []storage.DuplicateMove, folder string, res *UndoDup
 		res.Restored++
 		if original := wanted[file.MovedPath]; file.OriginalPath != original {
 			res.Renamed = append(res.Renamed, file.OriginalPath)
-			err = errors.Join(err, a.store.MovePhotoData(original, file.OriginalPath))
+			err = errors.Join(err, a.movePhotoData(original, file.OriginalPath, batchOf[file.MovedPath]))
 		}
 		err = errors.Join(err, a.store.DeleteDuplicateMove(journal.ids[file.MovedPath]))
 	}
@@ -361,7 +363,7 @@ func (a *App) checkRestorable(m storage.DuplicateMove, folder string, res *UndoD
 		res.Restored++
 		if m.RestorePath != m.OriginalPath {
 			res.Renamed = append(res.Renamed, m.RestorePath)
-			if err := a.store.MovePhotoData(m.OriginalPath, m.RestorePath); err != nil {
+			if err := a.movePhotoData(m.OriginalPath, m.RestorePath, m.BatchID); err != nil {
 				return false, err
 			}
 		}
@@ -391,6 +393,17 @@ func (a *App) checkRestorable(m storage.DuplicateMove, folder string, res *UndoD
 		return false, a.store.DeleteDuplicateMove(m.ID)
 	}
 	return true, nil
+}
+
+// movePhotoData lets the marks of a photo follow it to the name it was restored
+// under. If another file has the old name, what was marked since the move belongs
+// to that file.
+func (a *App) movePhotoData(oldPath, newPath string, batchID int64) error {
+	var markedBefore time.Time
+	if _, err := os.Lstat(oldPath); err == nil {
+		markedBefore = time.Unix(0, batchID)
+	}
+	return a.store.MovePhotoData(oldPath, newPath, markedBefore)
 }
 
 // wasRestored reports whether an earlier undo already put the photo at the place it

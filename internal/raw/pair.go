@@ -34,6 +34,16 @@ const SidecarExt = ".xmp"
 // LiveVideoExt is the extension of the video of a Live Photo.
 const LiveVideoExt = ".mov"
 
+// videoExtensions are the videos that the app lists.
+var videoExtensions = map[string]bool{
+	".mp4": true, ".mov": true, ".webm": true, ".mkv": true, ".avi": true,
+}
+
+// IsVideoExt reports whether an extension (with leading dot) is that of a video.
+func IsVideoExt(ext string) bool {
+	return videoExtensions[strings.ToLower(ext)]
+}
+
 // IsSidecar reports whether path is an edit file that belongs to a photo.
 func IsSidecar(path string) bool {
 	return strings.EqualFold(filepath.Ext(path), SidecarExt)
@@ -42,13 +52,13 @@ func IsSidecar(path string) bool {
 // SplitShotPath splits a path into the part that all files of a shot share and the
 // rest. Adobe names the edits of IMG_1.CR3 "IMG_1.xmp", while darktable and digiKam
 // use "IMG_1.CR3.xmp". The shared part is IMG_1 for all of these, and also for the
-// "IMG_1.MOV.xmp" of a Live Photo's video, which has to keep the name of its video.
+// "IMG_1.MOV.xmp" of a video, which has to keep the name of its video.
 func SplitShotPath(path string) (stem, ext string) {
 	ext = filepath.Ext(path)
 	stem = strings.TrimSuffix(path, ext)
 	if IsSidecar(path) {
 		inner := filepath.Ext(stem)
-		if ImageExtensions()[strings.ToLower(inner)] || strings.EqualFold(inner, LiveVideoExt) {
+		if ImageExtensions()[strings.ToLower(inner)] || IsVideoExt(inner) {
 			stem = strings.TrimSuffix(stem, inner)
 			ext = inner + ext
 		}

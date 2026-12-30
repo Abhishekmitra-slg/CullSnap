@@ -2,8 +2,10 @@ package storage
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // MoveKind says why a file was moved. Each kind is undone on its own.
@@ -24,6 +26,9 @@ type DuplicateMove struct {
 	// RestorePath is where an undo that has started puts the file, or empty. It
 	// lets the undo continue with the same names after a crash.
 	RestorePath string
+	// BatchID is the time of the batch in nanoseconds. GetLastMoves and MovedFrom
+	// set it.
+	BatchID int64
 }
 
 // RecordDuplicateMove stores a move so that it can be undone after a restart.
@@ -86,7 +91,7 @@ func (s *SQLiteStore) GetLastMoves(kind MoveKind, folderPath string) (moves []Du
 	defer s.mu.RUnlock()
 
 	rows, err := s.db.Query(
-		`SELECT id, original_path, moved_path, size, restore_path FROM duplicate_moves
+		`SELECT id, original_path, moved_path, size, restore_path, batch_id FROM duplicate_moves
 		 WHERE kind = ?1 AND folder_path = ?2 AND batch_id = (
 			SELECT batch_id FROM duplicate_moves WHERE kind = ?1 AND folder_path = ?2 ORDER BY id DESC LIMIT 1
 		 ) ORDER BY id DESC`,
@@ -103,7 +108,7 @@ func (s *SQLiteStore) GetLastMoves(kind MoveKind, folderPath string) (moves []Du
 
 	for rows.Next() {
 		var m DuplicateMove
-		if err := rows.Scan(&m.ID, &m.OriginalPath, &m.MovedPath, &m.Size, &m.RestorePath); err != nil {
+		if err := rows.Scan(&m.ID, &m.OriginalPath, &m.MovedPath, &m.Size, &m.RestorePath, &m.BatchID); err != nil {
 			return nil, fmt.Errorf("failed to read duplicate move: %w", err)
 		}
 		moves = append(moves, m)
@@ -114,14 +119,14 @@ func (s *SQLiteStore) GetLastMoves(kind MoveKind, folderPath string) (moves []Du
 	return moves, nil
 }
 
-// MovedFrom returns the original paths below dirPath of files that are moved aside
-// by moves of one kind and can still be brought back.
-func (s *SQLiteStore) MovedFrom(kind MoveKind, dirPath string) (paths map[string]bool, err error) {
+// MovedFrom returns, by original path, the moves of one kind of files below
+// dirPath that can still be brought back.
+func (s *SQLiteStore) MovedFrom(kind MoveKind, dirPath string) (moves map[string][]DuplicateMove, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	prefix := strings.TrimSuffix(dirLikePattern(dirPath), "%")
-	rows, err := s.db.Query(`SELECT original_path FROM duplicate_moves
+	rows, err := s.db.Query(`SELECT original_path, moved_path, batch_id FROM duplicate_moves
 		WHERE kind = ?1 AND substr(original_path, 1, length(?2)) = ?2`, kind, prefix)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query %s moves: %w", kind, err)
@@ -131,41 +136,73 @@ func (s *SQLiteStore) MovedFrom(kind MoveKind, dirPath string) (paths map[string
 			err = fmt.Errorf("failed to close %s moves query: %w", kind, closeErr)
 		}
 	}()
-	paths = make(map[string]bool)
+	moves = make(map[string][]DuplicateMove)
 	for rows.Next() {
-		var path string
-		if err := rows.Scan(&path); err != nil {
+		var m DuplicateMove
+		if err := rows.Scan(&m.OriginalPath, &m.MovedPath, &m.BatchID); err != nil {
 			return nil, fmt.Errorf("failed to read %s move: %w", kind, err)
 		}
-		paths[path] = true
+		moves[m.OriginalPath] = append(moves[m.OriginalPath], m)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read %s moves: %w", kind, err)
 	}
-	return paths, nil
+	return moves, nil
+}
+
+// RejectedAt returns when the photo at path was rejected, or the zero time if it
+// is not.
+func (s *SQLiteStore) RejectedAt(path string) (time.Time, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var at time.Time
+	err := s.db.QueryRow(`SELECT rejected_at FROM rejected WHERE path = ?`, path).Scan(&at)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, fmt.Errorf("failed to read when %s was rejected: %w", path, err)
+	}
+	return at, nil
 }
 
 // photoPathColumns are the columns of movedPathColumns that name one photo, so
-// that what they hold has to follow the photo when it gets another name.
-var photoPathColumns = []struct{ table, column string }{
-	{"selections", "path"},
-	{"rejected", "path"},
-	{"exported", "path"},
-	{"ratings", "path"},
-	{"ai_scores", "photo_path"},
-	{"scoring_plugins", "photo_path"},
-	{"face_clusters", "representative_path"},
-	{"face_detections", "photo_path"},
-	{"vlm_scores", "photo_path"},
-	{"vlm_rankings", "photo_path"},
+// that what they hold has to follow the photo when it gets another name. markedAt
+// is the column that says when the person marked the photo, or "" for what the app
+// found out itself and can find out again.
+var photoPathColumns = []struct{ table, column, markedAt string }{
+	{"selections", "path", "selected_at"},
+	{"rejected", "path", "rejected_at"},
+	{"exported", "path", "exported_at"},
+	{"ratings", "path", "updated_at"},
+	{"ai_scores", "photo_path", ""},
+	{"scoring_plugins", "photo_path", ""},
+	{"face_clusters", "representative_path", ""},
+	{"face_detections", "photo_path", ""},
+	{"vlm_scores", "photo_path", ""},
+	{"vlm_rankings", "photo_path", ""},
 }
 
 // MovePhotoData gives what is stored about the photo at oldPath to newPath, its
 // flag and stars among it. An undo needs this when another file took the old name.
-func (s *SQLiteStore) MovePhotoData(oldPath, newPath string) error {
+// While that file is there, markedBefore is the time of the move: marks made later
+// are about the other file and stay with it. The zero time moves every mark.
+func (s *SQLiteStore) MovePhotoData(oldPath, newPath string, markedBefore time.Time) error {
 	err := s.inTransaction(func(tx *sql.Tx) error {
 		for _, c := range photoPathColumns {
-			// The table and column names come from the list above.
+			if c.markedAt != "" && !markedBefore.IsZero() {
+				// Compared here, because SQLite cannot compare the stored times.
+				var marked time.Time
+				//nolint:gosec // G201: the names come from a fixed list
+				query := fmt.Sprintf(`SELECT %s FROM %s WHERE %s = ?`, c.markedAt, c.table, c.column)
+				err := tx.QueryRow(query, oldPath).Scan(&marked)
+				switch {
+				case errors.Is(err, sql.ErrNoRows):
+					continue
+				case err != nil:
+					return fmt.Errorf("failed to read %s.%s: %w", c.table, c.markedAt, err)
+				case marked.After(markedBefore):
+					continue
+				}
+			}
 			//nolint:gosec // G201: the names come from a fixed list
 			query := fmt.Sprintf(`UPDATE OR REPLACE %s SET %s = ?2 WHERE %[2]s = ?1`, c.table, c.column)
 			if _, err := tx.Exec(query, oldPath, newPath); err != nil {

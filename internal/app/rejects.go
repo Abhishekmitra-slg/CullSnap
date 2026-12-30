@@ -209,7 +209,7 @@ func listedBelow(dir, path string) bool {
 }
 
 // findRejectsIn adds the rejected photos of one folder to found.
-func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []string, movedBefore map[string]bool, withPartners bool, found *rejectsFound) error {
+func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []string, movedBefore map[string][]storage.DuplicateMove, withPartners bool, found *rejectsFound) error {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		// Most likely the drive is unplugged. Nothing of this folder moves.
@@ -236,12 +236,17 @@ func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []strin
 	isRejected := make(map[string]bool, len(rejected))
 	for _, path := range rejected {
 		if present[path] {
-			isRejected[path] = true
-		} else if !movedBefore[path] {
+			newcomer, err := a.tookPlaceOfReject(path, movedBefore[path])
+			if err != nil {
+				return err
+			}
+			// The flag is the moved photo's, not this file's.
+			isRejected[path] = !newcomer
+		} else if movedBefore[path] == nil {
 			found.notFound = append(found.notFound, path)
 		}
 	}
-	if len(isRejected) == 0 {
+	if !slices.ContainsFunc(rejected, func(path string) bool { return isRejected[path] }) {
 		return nil
 	}
 
@@ -290,13 +295,49 @@ func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []strin
 	}
 
 	// Videos that were rejected themselves and do not move with a photo.
+	named := make(map[raw.ShotKey]int)
+	for _, path := range slices.Concat(images, others) {
+		named[raw.ShotKeyOf(path)]++
+	}
 	for _, video := range others {
 		if isRejected[video] && !moving[video] {
 			files := append([]string{video}, shots.EditsOf(video, sidecars, others)...)
+			// clip.xmp is the video's if no other file is called clip.
+			if named[raw.ShotKeyOf(video)] == 1 {
+				for _, sidecar := range sidecars {
+					_, ext := raw.SplitShotPath(sidecar)
+					if strings.EqualFold(ext, raw.SidecarExt) && raw.ShotKeyOf(sidecar) == raw.ShotKeyOf(video) {
+						files = append(files, sidecar)
+					}
+				}
+			}
 			found.shots = append(found.shots, plannedShot{photos: []string{video}, rejected: []string{video}, files: files})
 		}
 	}
 	return nil
+}
+
+// tookPlaceOfReject reports whether the file at path is another one than the
+// rejected photo that was moved from there: the moved one is still where it went,
+// and the person has not rejected this one since.
+func (a *App) tookPlaceOfReject(path string, moves []storage.DuplicateMove) (bool, error) {
+	if len(moves) == 0 {
+		return false, nil
+	}
+	rejectedAt, err := a.store.RejectedAt(path)
+	if err != nil {
+		return false, fmt.Errorf("failed to check the flag of %s: %w", path, err)
+	}
+	for _, m := range moves {
+		if rejectedAt.After(time.Unix(0, m.BatchID)) {
+			continue
+		}
+		// Gone, or only a placeholder: put back by hand, or never moved.
+		if _, err := os.Lstat(m.MovedPath); err == nil && !filemove.IsReservation(m.MovedPath, path) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (a *App) emitRejectsProgress(current, total int, message string) {
