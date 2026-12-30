@@ -23,12 +23,13 @@ import (
 
 // PhotoInfo holds deduplication info for a single photo.
 type PhotoInfo struct {
-	Path      string
-	Hash      *goimagehash.ImageHash
-	IsUnique  bool
-	GroupID   string    // used to bind duplicate photos together
-	DateTaken time.Time // cached EXIF date
-	HasDate   bool      // whether DateTaken is valid
+	Path       string
+	Companions []string // other files of the same shot, such as the RAW next to a JPEG
+	Hash       *goimagehash.ImageHash
+	IsUnique   bool
+	GroupID    string    // used to bind duplicate photos together
+	DateTaken  time.Time // cached EXIF date
+	HasDate    bool      // whether DateTaken is valid
 }
 
 // Group similar images based on perceptual hash.
@@ -143,18 +144,17 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 	}
 
 	// 2. Hash images concurrently
-	photos := make([]*PhotoInfo, len(paths))
+	photos := groupShots(paths)
 	g := new(errgroup.Group)
 	g.SetLimit(runtime.NumCPU()) // Limit concurrency to avoid memory exhaustion
 
 	var processedCount int32
-	totalCount := len(paths)
+	totalCount := len(photos)
 	if progressCallback != nil {
 		progressCallback(0, totalCount, "Hashing images...")
 	}
 
-	for i, path := range paths {
-		i, path := i, path
+	for _, photo := range photos {
 		g.Go(func() error {
 			select {
 			case <-ctx.Done():
@@ -162,21 +162,16 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 			default:
 			}
 
-			hash, err := hashImageFromThumbnail(path, thumbnailDir)
+			hash, err := hashImageFromThumbnail(photo.Path, thumbnailDir)
 			if err != nil {
 				// Skipping corrupted files gracefully instead of failing entire batch
-				photos[i] = &PhotoInfo{Path: path}
-
 				count := atomic.AddInt32(&processedCount, 1)
 				if progressCallback != nil {
 					progressCallback(int(count), totalCount, "Hashing images...")
 				}
 				return nil
 			}
-			photos[i] = &PhotoInfo{
-				Path: path,
-				Hash: hash,
-			}
+			photo.Hash = hash
 
 			count := atomic.AddInt32(&processedCount, 1)
 			if progressCallback != nil {
