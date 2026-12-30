@@ -213,6 +213,18 @@ func TestImport_PicksTheRightDevice(t *testing.T) {
 	}
 }
 
+func TestImport_ReportsUnreadableStorage(t *testing.T) {
+	phone := newPhone(t, map[string]string{"S/DCIM/A/1.jpg": "x"})
+	storages := `(fakeFolder @((realFolder '` + phone + `').Items().Item(0); (fakeItem 'SD Card' '' $null)))`
+	shell := mockShell(`(fakeItem 'P' '` + phonePath("serial1") + `' ` + storages + `)`)
+	dest := t.TempDir()
+	_, err := runImport(t, shell, Device{Name: "P", instanceID: testInstanceID}, dest)
+	if err == nil || !strings.Contains(err.Error(), "could not be imported") {
+		t.Errorf("error = %v, want a report of the unreadable storage", err)
+	}
+	wantTree(t, dest, map[string]string{"A/1.jpg": "x"})
+}
+
 func TestImport_RejectsUnsafeFolderNames(t *testing.T) {
 	good := newPhone(t, map[string]string{"1.jpg": "good"})
 	evil := newPhone(t, map[string]string{"evil.jpg": "evil"})

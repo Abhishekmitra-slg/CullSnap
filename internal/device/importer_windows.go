@@ -72,9 +72,16 @@ $device = $found[0]
 
 # A device can have several storages (internal, SD card), each with a DCIM folder.
 $dcimFolders = @()
+$failed = 0
 foreach ($storage in $device.GetFolder.Items()) {
     $storageFolder = $storage.GetFolder
-    if (-not $storageFolder) { continue }
+    if (-not $storageFolder) {
+        if ($storage.IsFolder) {
+            $failed++
+            Emit @{ type = 'copy_failed'; name = $storage.Name; message = 'Storage cannot be opened' }
+        }
+        continue
+    }
     foreach ($child in $storageFolder.Items()) {
         if ($child.Name -eq 'DCIM' -and $child.IsFolder) { $dcimFolders += $child.GetFolder }
     }
@@ -84,7 +91,6 @@ if ($dcimFolders.Count -eq 0) {
 }
 
 $photos = [System.Collections.ArrayList]::new()
-$failed = 0
 
 function Find-Photos($folder, $relative, $depth) {
     foreach ($item in $folder.Items()) {
