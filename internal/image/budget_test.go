@@ -2,6 +2,7 @@ package image
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/jpeg"
 	"sync"
@@ -36,7 +37,7 @@ func TestDecodeSmallerSharesMemory(t *testing.T) {
 			var wg sync.WaitGroup
 			for range 6 {
 				wg.Go(func() {
-					img, err := decodeSmaller(bytes.NewReader(photo.Bytes()), false, func(img image.Image) image.Image {
+					img, err := decodeSmaller(context.Background(), bytes.NewReader(photo.Bytes()), false, func(img image.Image) image.Image {
 						now := running.Add(1)
 						for seen := most.Load(); now > seen && !most.CompareAndSwap(seen, now); seen = most.Load() {
 						}
@@ -68,7 +69,7 @@ func TestDecodeSmallerFreesMemoryAfterFailure(t *testing.T) {
 	t.Cleanup(func() { decodeBudget = original })
 
 	cutOff := photo.Bytes()[:photo.Len()*3/4]
-	if _, err := decodeSmaller(bytes.NewReader(cutOff), false, func(img image.Image) image.Image { return img }); err == nil {
+	if _, err := decodeSmaller(context.Background(), bytes.NewReader(cutOff), false, func(img image.Image) image.Image { return img }); err == nil {
 		t.Fatal("the test needs a photo that fails to decode")
 	}
 	if !limit.free.TryAcquire(1) {

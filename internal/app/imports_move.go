@@ -268,10 +268,17 @@ func (a *App) clearImportSources(ctx context.Context) {
 		}
 		return
 	}
+	job := a.jobs.Start(jobImportsMove, "", unitBytes, nil)
+	var jobErr error
+	defer job.Finish(ctx, &jobErr)
 	res, err := mover.ClearSources(ctx)
 	if err != nil {
 		logger.Log.Error("imports: removing old folders failed", "error", err)
 		res.Problems = append(res.Problems, err.Error())
+		jobErr = err
+	}
+	if len(res.Problems) > 0 {
+		job.Problem("Some old folders of imported photos could not be removed.")
 	}
 	a.importsMove.mu.Lock()
 	defer a.importsMove.mu.Unlock()
@@ -354,9 +361,12 @@ func (a *App) MoveImports() (err error) {
 	if a.analysesRunning.Load() > 0 {
 		return userError("Photos are being analyzed. Try again when that has finished.")
 	}
+	job := a.jobs.Start(jobImportsMove, "", unitBytes, cancel)
+	defer job.Finish(ctx, &err)
 
 	var last time.Time
 	res, err := mover.MoveByCopy(ctx, func(done, total int64) {
+		job.Progress(done, total, "")
 		if done < total && time.Since(last) < progressInterval {
 			return
 		}
@@ -367,6 +377,9 @@ func (a *App) MoveImports() (err error) {
 	cleared, clearErr := mover.ClearSources(appCtx)
 	a.setDuplicatePlan(duplicatePlan{}) // it may name old paths
 	a.setImportsMoveProblems(append(res.Problems, cleared.Problems...))
+	if len(res.Problems)+len(cleared.Problems) > 0 {
+		reportFailures(ctx, job, len(res.Moved), "Some imported photos could not be moved.")
+	}
 
 	moved := []ImportsFolderMove{}
 	for _, m := range res.Moved {

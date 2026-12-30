@@ -1,0 +1,321 @@
+/**
+ * Pins what the main screen does, so that splitting App.tsx can't change it unnoticed.
+ */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as backend from '../wailsjs/go/app/App';
+import { app, model } from '../wailsjs/go/models';
+import App from './App';
+import { emit, reset } from './hooks/fakeRuntime';
+
+vi.mock('../wailsjs/go/app/App');
+vi.mock('../wailsjs/runtime/runtime', () => import('./hooks/fakeRuntime'));
+
+const photo = (name: string, extra: Record<string, unknown> = {}) =>
+    model.Photo.createFrom({ Path: `/photos/${name}`, ThumbnailPath: '', TrimStart: 0, TrimEnd: 0, ...extra });
+// Six photos in the grid of four columns, which the 800 px of jsdom give.
+const names = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg'];
+
+beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    });
+    // jsdom has no layout. The grid only draws the rows that fit its size.
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(2000);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    Element.prototype.scrollIntoView = () => {};
+    // jsdom drives its animation frames with a timer. One asked for while a test fakes
+    // the timers never comes, and neither does any later one.
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => window.setTimeout(callback, 0));
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id));
+    for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockResolvedValue(undefined);
+    vi.mocked(backend.SelectDirectory).mockResolvedValue('/photos');
+    vi.mocked(backend.ScanDirectory).mockResolvedValue(names.map(name => photo(name)));
+});
+
+afterEach(() => {
+    cleanup();
+    reset();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(window, { key, ...init });
+const send = (event: string, data?: unknown) => act(() => emit(event, data));
+const grid = () => document.querySelector<HTMLElement>('.grid-panel')!;
+const cards = () => Array.from(grid().querySelectorAll<HTMLElement>(':scope > div:first-child .thumbnail-card'));
+const shown = () => cards().map(card => card.querySelector('img')!.alt);
+const highlighted = () => cards().find(card => card.classList.contains('active'))?.querySelector('img')!.alt;
+const inViewer = () => document.querySelector<HTMLImageElement>('.viewer-panel img')?.alt;
+
+async function openFolder() {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /open folder/i }));
+    await waitFor(() => expect(backend.PreloadThumbnailsForPhotos).toHaveBeenCalled());
+    await act(async () => {});
+    return user;
+}
+
+describe('arrow keys', () => {
+    it('move by one photo and by one row, and stop at both ends', async () => {
+        await openFolder();
+        const steps: [string, string][] = [
+            ['ArrowLeft', 'a.jpg'],
+            ['ArrowUp', 'a.jpg'],
+            ['ArrowRight', 'b.jpg'],
+            ['ArrowDown', 'f.jpg'],
+            ['ArrowRight', 'f.jpg'],
+            ['ArrowDown', 'f.jpg'],
+            ['ArrowUp', 'b.jpg'],
+            ['ArrowLeft', 'a.jpg'],
+            ['ArrowDown', 'e.jpg'],
+            ['ArrowDown', 'f.jpg'], // the last row is short
+        ];
+        for (const [key, expected] of steps) {
+            press(key);
+            expect(highlighted(), `after ${key}`).toBe(expected);
+        }
+    });
+
+    it('move the highlight at once and the viewer 80 ms later', async () => {
+        await openFolder();
+        vi.useFakeTimers();
+        press('ArrowRight');
+        expect(highlighted()).toBe('b.jpg');
+        act(() => { vi.advanceTimersByTime(79); });
+        expect(inViewer()).toBe('a.jpg');
+        act(() => { vi.advanceTimersByTime(1); });
+        expect(inViewer()).toBe('b.jpg');
+    });
+});
+
+describe('rating', () => {
+    it('is cleared by the same star again', async () => {
+        await openFolder();
+        press('3');
+        press('3');
+
+        expect(vi.mocked(backend.SetPhotoRating).mock.calls).toEqual([['/photos/a.jpg', 3], ['/photos/a.jpg', 0]]);
+    });
+});
+
+describe('filters and order', () => {
+    const scores: Record<string, [number, number]> = {
+        'a.jpg': [0.3, 0], 'b.jpg': [0.9, 1], 'c.jpg': [0.6, 0], 'd.jpg': [0.8, 2], 'e.jpg': [0.5, 1],
+        // f.jpg was not analyzed.
+    };
+
+    async function openPanel() {
+        vi.mocked(backend.GetAIResults).mockResolvedValue({
+            scores: Object.entries(scores).map(([name, [overallScore, faceCount]]) =>
+                ({ photoPath: `/photos/${name}`, overallScore, faceCount })),
+            clusters: [{ id: 1, label: 'Mia', photoCount: 2, representativePath: '/photos/b.jpg', photoPaths: ['/photos/b.jpg', '/photos/e.jpg'] }],
+        } as never);
+        const user = await openFolder();
+        press('a');
+        return user;
+    }
+
+    const toggle = (user: ReturnType<typeof userEvent.setup>, label: string) =>
+        user.click(screen.getByText(label).parentElement!.querySelector('input')!);
+    const minQuality = (value: number) =>
+        fireEvent.change(document.querySelector('input[type="range"]')!, { target: { value: String(value) } });
+
+    it('sorts by score, photos without one last', async () => {
+        const user = await openPanel();
+        await toggle(user, 'Sort by AI Score');
+        expect(shown()).toEqual(['b.jpg', 'd.jpg', 'c.jpg', 'e.jpg', 'a.jpg', 'f.jpg']);
+    });
+
+    it('keeps the photos of at least the minimum quality', async () => {
+        await openPanel();
+        minQuality(60);
+        expect(shown()).toEqual(['b.jpg', 'c.jpg', 'd.jpg']);
+    });
+
+    it('keeps the photos with faces', async () => {
+        const user = await openPanel();
+        await toggle(user, 'Has faces');
+        expect(shown()).toEqual(['b.jpg', 'd.jpg', 'e.jpg']);
+    });
+
+    it('keeps the photos of a person, also together with the other filters', async () => {
+        const user = await openPanel();
+        await user.click(screen.getByRole('button', { name: /^faces/i }));
+        await user.click(document.querySelector<HTMLElement>('[data-person="1"]')!);
+        expect(shown()).toEqual(['b.jpg', 'e.jpg']);
+
+        await user.click(screen.getByRole('button', { name: /^scores/i }));
+        await toggle(user, 'Sort by AI Score');
+        await toggle(user, 'Has faces');
+        minQuality(60);
+        expect(shown()).toEqual(['b.jpg']);
+
+        await user.click(screen.getByRole('button', { name: 'Reset all filters' }));
+        expect(shown()).toEqual(names);
+    });
+
+    it('lets the arrow keys follow what is shown', async () => {
+        const user = await openPanel();
+        await toggle(user, 'Sort by AI Score');
+        (document.activeElement as HTMLElement).blur();
+        press('ArrowRight'); // from a.jpg, the fifth of the sorted grid
+        expect(highlighted()).toBe('f.jpg');
+    });
+});
+
+describe('duplicates', () => {
+    const shot = (name: string) => ({ files: [photo(name)], sidecars: [] });
+    const found = app.DedupeResult.createFrom({
+        uniquePhotos: names.map(name => photo(name)),
+        duplicateGroups: [{ keep: shot('a.jpg'), duplicates: [shot('b.jpg'), shot('c.jpg')] }],
+        notCompared: 0,
+    });
+    const moved = (...files: string[]) => files.map(name =>
+        ({ originalPath: `/photos/${name}`, movedPath: `/photos/duplicates/${name}` }));
+
+    async function find() {
+        vi.mocked(backend.FindDuplicates).mockResolvedValue(found);
+        const user = await openFolder();
+        await user.click(screen.getByRole('button', { name: 'Find Duplicates' }));
+        const dialog = await screen.findByRole('dialog', { name: /move 2 duplicates/i });
+        return { user, dialog };
+    }
+
+    it('moves the confirmed photos, the shown one too, and offers to undo', async () => {
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
+            { moved: moved('b.jpg', 'c.jpg'), errors: [], cancelled: false }));
+        const { user, dialog } = await find();
+        fireEvent.click(cards()[1]); // b.jpg, which is about to move
+        await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
+
+        expect(backend.MoveDuplicates).toHaveBeenCalledWith('/photos', ['/photos/b.jpg', '/photos/c.jpg']);
+        expect(await screen.findByText(/Moved 2 of 2 files\. Use Undo Last Move/)).toBeTruthy();
+        expect(shown()).toEqual(['a.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
+        expect(highlighted()).toBe('a.jpg');
+        expect(screen.getByText('Hidden Duplicates (2)')).toBeTruthy();
+
+        vi.mocked(backend.UndoDuplicateMove).mockResolvedValue(app.UndoDuplicatesResult.createFrom(
+            { restored: 2, renamed: [], missing: [], errors: [], cancelled: false }));
+        vi.mocked(backend.ScanDirectory).mockClear();
+        await user.click(screen.getByRole('button', { name: 'Undo Last Move' }));
+
+        expect(await screen.findByText('Restored 2 files.')).toBeTruthy();
+        expect(backend.ScanDirectory).toHaveBeenCalledWith('/photos', expect.any(String));
+        await waitFor(() => expect(shown()).toEqual(names));
+    });
+
+    it('says which files could not be moved', async () => {
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
+            { moved: moved('b.jpg'), errors: ['c.jpg: permission denied'], cancelled: false }));
+        const { user, dialog } = await find();
+        await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
+
+        expect(await screen.findByText(/Moved 1 of 2 files\. 1 could not be moved: c\.jpg: permission denied/)).toBeTruthy();
+        expect(shown()).toEqual(['a.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
+    });
+
+    it('moves nothing when the dialog is cancelled', async () => {
+        const { user, dialog } = await find();
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(backend.MoveDuplicates).not.toHaveBeenCalled();
+        expect(shown()).toEqual(names);
+    });
+
+    it('can be cancelled while it runs, without a message', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        let fail: (reason: Error) => void = () => {};
+        vi.mocked(backend.FindDuplicates).mockReturnValue(new Promise((_, reject) => { fail = reject; }) as never);
+        const user = await openFolder();
+        await user.click(screen.getByRole('button', { name: 'Find Duplicates' }));
+        send('dedupe-progress', { current: 2, total: 6, message: 'Comparing photos' });
+        const overlay = screen.getByRole('dialog', { name: 'Finding duplicates' });
+        expect(overlay.textContent).toContain('Comparing photos');
+        expect(overlay.textContent).toContain('2 / 6');
+
+        await user.click(within(overlay).getByRole('button', { name: 'Cancel' }));
+        expect(backend.CancelDeduplicate).toHaveBeenCalled();
+        await act(async () => fail(new Error('context canceled')));
+
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.queryByRole('status')).toBeNull();
+    });
+
+    it('says so when nothing is found', async () => {
+        vi.mocked(backend.FindDuplicates).mockResolvedValue(app.DedupeResult.createFrom(
+            { uniquePhotos: [], duplicateGroups: [], notCompared: 1 }));
+        const user = await openFolder();
+        await user.click(screen.getByRole('button', { name: 'Find Duplicates' }));
+
+        expect(await screen.findByText('No duplicates found. No files were moved. 1 photo could not be compared.')).toBeTruthy();
+    });
+});
+
+describe('analysis', () => {
+    it('shows why it can\'t start and can be started again', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ enabled: true, plugins: [] } as never);
+        vi.mocked(backend.RunAIAnalysis).mockRejectedValue(new Error('models are missing'));
+        const user = await openFolder();
+        await user.click(screen.getByRole('button', { name: 'Analyze with AI' }));
+
+        expect(await screen.findByText(/models are missing/)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Analyze with AI' }));
+        expect(backend.RunAIAnalysis).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('menu', () => {
+    it('opens Settings and toggles the AI panel', async () => {
+        render(<App />);
+        const panel = () => document.querySelector('.ai-panel')!.classList;
+
+        send('menu:ai-panel');
+        expect(panel().contains('collapsed')).toBe(false);
+        send('menu:ai-panel');
+        expect(panel().contains('collapsed')).toBe(true);
+        send('menu:settings');
+        expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeTruthy();
+    });
+});
+
+describe('a folder load', () => {
+    it('adds the batches that arrive after the first one', async () => {
+        const user = userEvent.setup();
+        let finish: (photos: model.Photo[]) => void = () => {};
+        vi.mocked(backend.ScanDirectory).mockReturnValue(new Promise(resolve => { finish = resolve; }) as never);
+        render(<App />);
+        await user.click(screen.getByRole('button', { name: /open folder/i }));
+        const scanId = vi.mocked(backend.ScanDirectory).mock.calls[0][1];
+        await act(async () => finish([photo('a.jpg')]));
+
+        send('scan-batch', { scanId, photos: [{ Path: '/photos/b.jpg' }] });
+
+        await waitFor(() => expect(shown()).toEqual(['a.jpg', 'b.jpg']));
+    });
+
+    it('takes video lengths that arrive late, until they are complete', async () => {
+        vi.mocked(backend.ScanDirectory).mockResolvedValue([photo('a.mov', { IsVideo: true, Duration: 0 })]);
+        await openFolder();
+        send('video-duration-ready', { path: '/photos/a.mov', duration: 65 });
+        expect(grid().textContent).toContain('1:05');
+        send('video-duration-complete');
+        send('video-duration-ready', { path: '/photos/a.mov', duration: 5 });
+        expect(grid().textContent).toContain('1:05');
+    });
+
+    it('opens a folder whose saved ratings can\'t be read', async () => {
+        vi.mocked(backend.GetRatingsForDirectory).mockRejectedValue(new Error('database is busy'));
+        await openFolder();
+
+        expect(shown()).toEqual(names);
+        expect(screen.queryByText('Loading...')).toBeNull();
+    });
+});

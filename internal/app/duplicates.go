@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/dedupe"
 	"cullsnap/internal/filemove"
+	"cullsnap/internal/jobs"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/storage"
@@ -118,6 +119,18 @@ func (a *App) emitDedupeProgress(current, total int, message string) {
 	})
 }
 
+// startDedupeJob lists a scan, move or undo as a job. Stopping the job cancels the
+// returned context, and progress reports to the job as well as to the window. The
+// context lives until the run ends, which cancels its parent.
+func (a *App) startDedupeJob(parent context.Context, kind, dir string) (context.Context, func(current, total int, message string), *jobs.Handle) {
+	ctx, cancel := context.WithCancel(parent)
+	job := a.jobs.Start(kind, filepath.Clean(dir), unitPhotos, cancel)
+	return ctx, func(current, total int, message string) {
+		job.Progress(int64(current), int64(total), message)
+		a.emitDedupeProgress(current, total, message)
+	}, job
+}
+
 func (a *App) setDuplicatePlan(plan duplicatePlan) {
 	a.dedupeMutex.Lock()
 	defer a.dedupeMutex.Unlock()
@@ -137,7 +150,13 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesR
 		return nil, err
 	}
 	defer finish()
-	return a.moveDuplicates(ctx, dirPath, paths, a.emitDedupeProgress)
+	ctx, progress, job := a.startDedupeJob(ctx, jobDuplicateMove, dirPath)
+	defer job.Finish(ctx, &err)
+	res, err := a.moveDuplicates(ctx, dirPath, paths, progress)
+	if res != nil && len(res.Errors) > 0 {
+		reportFailures(ctx, job, len(res.Moved), "Some photos could not be moved. Details are in the log.")
+	}
+	return res, err
 }
 
 func (a *App) moveDuplicates(ctx context.Context, dirPath string, paths []string, progress func(current, total int, message string)) (*MoveDuplicatesResult, error) {
@@ -191,7 +210,13 @@ func (a *App) UndoDuplicateMove(dirPath string) (_ *UndoDuplicatesResult, err er
 		return nil, err
 	}
 	defer finish()
-	return a.undoDuplicateMove(ctx, dirPath, a.emitDedupeProgress)
+	ctx, progress, job := a.startDedupeJob(ctx, jobDuplicateUndo, dirPath)
+	defer job.Finish(ctx, &err)
+	res, err := a.undoDuplicateMove(ctx, dirPath, progress)
+	if res != nil && len(res.Errors) > 0 {
+		reportFailures(ctx, job, res.Restored, "Some photos could not be restored. Details are in the log.")
+	}
+	return res, err
 }
 
 func (a *App) undoDuplicateMove(ctx context.Context, dirPath string, progress func(current, total int, message string)) (*UndoDuplicatesResult, error) {
