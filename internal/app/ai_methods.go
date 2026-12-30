@@ -164,7 +164,9 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 
 	logger.Log.Info("app: starting AI analysis", "folder", folderPath)
 
+	a.analysesRunning.Add(1)
 	go func() {
+		defer a.analysesRunning.Add(-1)
 		defer cancel()
 		a.runAIAnalysisPipeline(ctx, folderPath)
 	}()
@@ -459,6 +461,15 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	clusterCount := a.runFaceClustering(folderPath)
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
 
+	// A model that was set up but no longer works must not look like a run
+	// without descriptions; never having chosen one is fine.
+	if issue := a.vlmSetupIssue(); issue != "" {
+		wailsRuntime.EventsEmit(a.ctx, "ai:step-failed", map[string]interface{}{
+			"step":  "describe",
+			"error": issue,
+		})
+	}
+
 	// VLM Stages — probe hardware once and reuse.
 	if a.vlmManager != nil && a.vlmManager.HasProvider() {
 		hwProfile := a.vlmHWProfile
@@ -712,11 +723,20 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			sharpness = aiScore.SharpnessScore
 		}
 
+		imagePath, err := a.vlmImagePath(photo.Path)
+		if err != nil {
+			logger.Log.Warn("app: no image to describe", "path", photo.Path, "error", err)
+			wailsRuntime.EventsEmit(a.ctx, "ai:step-progress", AIStepEvent{
+				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
+			})
+			continue
+		}
+
 		req := vlm.ScoreRequest{
-			PhotoPath:          photo.Path,
+			PhotoPath:          imagePath,
 			FaceCount:          faceCount,
 			Sharpness:          sharpness,
-			TokenBudget:        280,
+			TokenBudget:        vlmDescribeTokens,
 			CustomInstructions: customInstructions,
 		}
 
@@ -857,30 +877,37 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, plan vlm.Exec
 
 		// Collect unique photo paths from detections (a photo can have multiple faces).
 		seen := make(map[string]bool)
-		paths := make([]string, 0, 5)
+		imagePaths := make([]string, 0, 5)
+		photoByImage := make(map[string]string, 5)
 		photoScores := make([]vlm.PhotoContext, 0, 5)
 		for _, d := range detections {
-			if seen[d.PhotoPath] || len(paths) >= 5 {
+			if seen[d.PhotoPath] || len(imagePaths) >= 5 {
 				continue
 			}
 			seen[d.PhotoPath] = true
+			imagePath, err := a.vlmImagePath(d.PhotoPath)
+			if err != nil {
+				logger.Log.Warn("app: no image to rank", "path", d.PhotoPath, "error", err)
+				continue
+			}
 			vlmScore, _ := a.store.GetVLMScore(d.PhotoPath)
 			pc := vlm.PhotoContext{}
 			if vlmScore != nil {
 				pc.Aesthetic = vlmScore.Aesthetic
 				pc.Sharpness = vlmScore.TechnicalQual
 			}
-			paths = append(paths, d.PhotoPath)
+			imagePaths = append(imagePaths, imagePath)
+			photoByImage[imagePath] = d.PhotoPath
 			photoScores = append(photoScores, pc)
 		}
 
-		if len(paths) < 2 {
+		if len(imagePaths) < 2 {
 			continue
 		}
 
 		req := vlm.RankRequest{
-			PhotoPaths:         paths,
-			TokenBudget:        280,
+			PhotoPaths:         imagePaths,
+			TokenBudget:        vlmRankTokens,
 			PhotoScores:        photoScores,
 			CustomInstructions: customInstructions,
 		}
@@ -905,7 +932,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, plan vlm.Exec
 		rankings := make([]storage.VLMRankingRow, len(result.Ranked))
 		for j, r := range result.Ranked {
 			rankings[j] = storage.VLMRankingRow{
-				PhotoPath:     r.PhotoPath,
+				PhotoPath:     photoByImage[r.PhotoPath],
 				Rank:          r.Rank,
 				RelativeScore: r.Score,
 				Notes:         r.Notes,
@@ -958,7 +985,7 @@ func (a *App) GetVLMStatus() VLMStatus {
 	}
 	s := a.vlmManager.Status()
 	prof := a.vlmHWProfile
-	return vlmStatusFromManager(s, prof.Tier)
+	return a.vlmStatus(s, prof.Tier)
 }
 
 // StartVLMEngine starts the VLM inference engine.
@@ -985,162 +1012,6 @@ func (a *App) GetVLMScoresForPhoto(photoPath string) (*storage.VLMScoreRow, erro
 // GetVLMRankingsForFolder returns all VLM ranking groups for a folder.
 func (a *App) GetVLMRankingsForFolder(folderPath string) ([]storage.VLMRankingGroupRow, error) {
 	return a.store.GetVLMRankingsForFolder(folderPath)
-}
-
-// DownloadVLMModel provisions the VLM runtime and downloads a model.
-func (a *App) DownloadVLMModel(modelName string) error {
-	logger.Log.Info("app: downloading VLM model", "model", modelName)
-
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("get home dir: %w", err)
-	}
-	cullsnapDir := filepath.Join(home, ".cullsnap")
-
-	hwProfile := a.vlmHWProfile
-	backend := vlm.RecommendBackend(hwProfile)
-
-	entry, ok := vlm.LookupModel(modelName, backend)
-	// Fall back to the other backend when (a) no entry matches the recommended
-	// backend, or (b) the matching entry is marked unavailable (e.g. MLX until
-	// the download pipeline redesign lands).
-	if !ok || !entry.Available {
-		other := "mlx"
-		if backend == "mlx" {
-			other = "llamacpp"
-		}
-		logger.Log.Debug("app: VLM backend unavailable, trying fallback",
-			"requested", backend, "fallback", other, "found", ok, "available", entry.Available)
-		backend = other
-		entry, ok = vlm.LookupModel(modelName, backend)
-		if !ok {
-			return fmt.Errorf("model %q not found in registry", modelName)
-		}
-		if !entry.Available {
-			return fmt.Errorf("model %q has no available backend (both llamacpp and mlx entries are marked unavailable)", modelName)
-		}
-	}
-
-	if err := vlm.CheckDiskSpace(cullsnapDir, entry.SizeBytes); err != nil {
-		return err
-	}
-
-	destPath := vlm.ModelDownloadPath(cullsnapDir, entry.Filename)
-	wailsRuntime.EventsEmit(a.ctx, "vlm:download-progress", map[string]interface{}{
-		"stage": "model", "model": modelName, "total": entry.SizeBytes,
-	})
-
-	_, dlErr := vlm.DownloadFileResumable(a.ctx, entry.URL, destPath, entry.SHA256,
-		func(downloaded, total int64) {
-			wailsRuntime.EventsEmit(a.ctx, "vlm:download-progress", map[string]interface{}{
-				"stage": "model", "downloaded": downloaded, "total": total,
-			})
-		})
-	if dlErr != nil {
-		return fmt.Errorf("download model: %w", dlErr)
-	}
-
-	// Provision runtime (llama-server binary) if needed.
-	if backend == "llamacpp" {
-		if err := a.provisionLlamaServer(cullsnapDir); err != nil {
-			return fmt.Errorf("provision llama-server: %w", err)
-		}
-	}
-
-	// Configure the manager with the downloaded model.
-	cfg := a.vlmManager.Config()
-	cfg.ModelName = modelName
-	cfg.PreferredBackend = backend
-	a.vlmManager.UpdateConfig(cfg)
-
-	// Set up the provider backend.
-	var provider vlm.VLMProvider
-	if backend == "llamacpp" {
-		binaryPath := vlm.LlamaServerBinaryPath(cullsnapDir)
-		provider = vlm.NewLlamaCppBackend(binaryPath, destPath, entry)
-	} else {
-		venvPath := vlm.MLXVenvPath(cullsnapDir)
-		modelPath := vlm.MLXModelPath(cullsnapDir, entry.Filename)
-		provider = vlm.NewMLXBackend(venvPath, modelPath, entry)
-	}
-	a.vlmManager.SetProvider(provider)
-
-	// Persist setup state.
-	_ = a.store.SetConfig(vlm.ConfigKeyModelName, modelName)
-	_ = a.store.SetConfig(vlm.ConfigKeyModelVariant, entry.Variant)
-	_ = a.store.SetConfig(vlm.ConfigKeyBackend, backend)
-	_ = a.store.SetConfig(vlm.ConfigKeySetupComplete, "true")
-
-	logger.Log.Info("app: VLM model downloaded and configured",
-		"model", modelName, "backend", backend, "variant", entry.Variant)
-	return nil
-}
-
-// provisionLlamaServer downloads and extracts the llama-server runtime if the
-// on-disk state is not already usable.
-//
-// The llama.cpp release ships the binary plus its shared libraries inside a
-// zip under "build/bin/". We download that zip to a dedicated staging path
-// (never the binary path — a previous version of this function wrote the zip
-// to the binary path, and would-be exec of the zip failed silently at runtime),
-// verify its SHA256, extract the allow-listed runtime files, and delete the zip.
-// See vlm.ExtractLlamaServerZip for the allowlist.
-func (a *App) provisionLlamaServer(cullsnapDir string) error {
-	binaryPath := vlm.LlamaServerBinaryPath(cullsnapDir)
-	if vlm.LlamaServerRuntimeReady(cullsnapDir) {
-		logger.Log.Debug("app: llama-server runtime already present", "path", binaryPath)
-		return nil
-	}
-
-	wailsRuntime.EventsEmit(a.ctx, "vlm:download-progress", map[string]interface{}{
-		"stage": "runtime", "runtime": "llama-server",
-	})
-
-	url := vlm.LlamaServerDownloadURL()
-	if url == "" {
-		return fmt.Errorf("no llama-server download URL for %s/%s", stdruntime.GOOS, stdruntime.GOARCH)
-	}
-
-	// A missing SHA256 entry for a supported platform is a registry bug, not a
-	// reason to silently skip integrity verification. Refuse to provision.
-	expectedSHA := vlm.LlamaServerSHA256()
-	if expectedSHA == "" {
-		return fmt.Errorf("no llama-server SHA256 registered for %s/%s — refusing to download unverified binary", stdruntime.GOOS, stdruntime.GOARCH)
-	}
-
-	binDir := filepath.Dir(binaryPath)
-	if err := os.MkdirAll(binDir, 0o755); err != nil {
-		return fmt.Errorf("create llama-server bin dir: %w", err)
-	}
-
-	// Legacy installs wrote the zip straight to binaryPath. Remove that so the
-	// new flow can cleanly write the extracted binary to the same location
-	// without a hash-mismatch loop inside DownloadFileResumable.
-	if isZip, _ := vlm.IsLegacyZipAtBinaryPath(binaryPath); isZip {
-		logger.Log.Warn("app: removing legacy zip-as-binary before re-provisioning", "path", binaryPath)
-		if err := os.Remove(binaryPath); err != nil {
-			return fmt.Errorf("remove legacy zip-as-binary: %w", err)
-		}
-	}
-
-	zipPath := vlm.LlamaServerZipPath(cullsnapDir)
-	if _, err := vlm.DownloadFileResumable(a.ctx, url, zipPath, expectedSHA, nil); err != nil {
-		return fmt.Errorf("download llama-server zip: %w", err)
-	}
-
-	if _, err := vlm.ExtractLlamaServerZip(zipPath, binDir); err != nil {
-		return fmt.Errorf("extract llama-server zip: %w", err)
-	}
-
-	if err := os.Remove(zipPath); err != nil && !os.IsNotExist(err) {
-		logger.Log.Warn("app: could not remove llama-server zip after extract",
-			"path", zipPath, "err", err)
-	}
-
-	if _, err := os.Stat(binaryPath); err != nil {
-		return fmt.Errorf("llama-server binary missing after extract: %w", err)
-	}
-	return nil
 }
 
 // mustMarshalJSON marshals v to JSON, returning "[]" on error.
@@ -1291,7 +1162,7 @@ func (a *App) GetVLMDetailedStatus() VLMDetailedStatus {
 	s := a.vlmManager.Status()
 	prof := a.vlmHWProfile
 	return VLMDetailedStatus{
-		VLMStatus:    vlmStatusFromManager(s, prof.Tier),
+		VLMStatus:    a.vlmStatus(s, prof.Tier),
 		RestartCount: s.RestartCount,
 		InferCount:   s.InferCount,
 		RAMUsageMB:   s.RAMUsageMB,
@@ -1322,16 +1193,13 @@ func (a *App) GetAIStorageInfo() AIStorageInfo {
 		}
 	}
 
-	// Runtime size: llama-server binary or MLX venv.
+	// Runtime size: llama-server and its libraries, or the MLX venv.
 	if backend == "mlx" {
 		runtimeName = "MLX venv"
 		runtimeSize = dirSizeBytes(vlm.MLXVenvPath(cullsnapDir))
 	} else {
 		runtimeName = "llama-server"
-		binaryPath := vlm.LlamaServerBinaryPath(cullsnapDir)
-		if info, statErr := os.Stat(binaryPath); statErr == nil {
-			runtimeSize = info.Size()
-		}
+		runtimeSize = dirSizeBytes(vlm.LlamaServerDir(cullsnapDir))
 	}
 
 	// DB size.
@@ -1374,60 +1242,6 @@ func (a *App) ClearVLMData(folderPath string) error {
 func (a *App) ClearAllVLMData() error {
 	logger.Log.Info("app: clearing all VLM data")
 	return a.store.ClearAllVLMData()
-}
-
-// DeleteVLMModel stops the engine, removes model files and runtime, and resets config.
-func (a *App) DeleteVLMModel() error {
-	logger.Log.Info("app: deleting VLM model and runtime")
-
-	// Stop the engine first.
-	if a.vlmManager != nil {
-		_ = a.vlmManager.Stop(a.ctx)
-	}
-
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("get home dir: %w", err)
-	}
-	cullsnapDir := filepath.Join(home, ".cullsnap")
-	backend, _ := a.store.GetConfig(vlm.ConfigKeyBackend)
-
-	// Remove model files.
-	modelsDir := filepath.Join(cullsnapDir, "models")
-	if entries, dirErr := os.ReadDir(modelsDir); dirErr == nil {
-		for _, e := range entries {
-			// Only remove VLM models (GGUF/MLX), preserve ONNX models.
-			name := e.Name()
-			if filepath.Ext(name) == ".gguf" {
-				_ = os.Remove(filepath.Join(modelsDir, name))
-				logger.Log.Debug("app: removed model file", "name", name)
-			}
-		}
-	}
-
-	// Remove runtime.
-	if backend == "mlx" {
-		venvPath := vlm.MLXVenvPath(cullsnapDir)
-		_ = os.RemoveAll(venvPath)
-		logger.Log.Debug("app: removed MLX venv", "path", venvPath)
-	} else {
-		binaryPath := vlm.LlamaServerBinaryPath(cullsnapDir)
-		_ = os.Remove(binaryPath)
-		logger.Log.Debug("app: removed llama-server", "path", binaryPath)
-	}
-
-	// Remove MLX model directory if present.
-	mlxModelsDir := filepath.Join(cullsnapDir, "mlx-models")
-	_ = os.RemoveAll(mlxModelsDir)
-
-	// Clear config.
-	_ = a.store.SetConfig(vlm.ConfigKeyModelName, "")
-	_ = a.store.SetConfig(vlm.ConfigKeyModelVariant, "")
-	_ = a.store.SetConfig(vlm.ConfigKeyBackend, "")
-	_ = a.store.SetConfig(vlm.ConfigKeySetupComplete, "false")
-
-	logger.Log.Info("app: VLM model and runtime deleted")
-	return nil
 }
 
 // GetStaleVLMStatus checks if any folders have outdated VLM scores against

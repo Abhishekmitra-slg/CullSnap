@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // writeRawBytes streams raw bytes to an http.ResponseWriter via io.Copy from a bytes.Reader.
@@ -51,7 +52,7 @@ func TestModelDownloadPath(t *testing.T) {
 func TestLlamaServerBinaryPath(t *testing.T) {
 	dir := "/home/user/.cullsnap"
 	got := LlamaServerBinaryPath(dir)
-	want := filepath.Join(dir, "bin", "llama-server")
+	want := filepath.Join(dir, "bin", llamaServerRelease, "llama-server")
 	if got != want {
 		t.Errorf("LlamaServerBinaryPath = %q, want %q", got, want)
 	}
@@ -335,6 +336,29 @@ func TestLlamaServerDownloadURL(t *testing.T) {
 	if runtime.GOOS == "darwin" || runtime.GOOS == "linux" {
 		if got == "" {
 			t.Errorf("LlamaServerDownloadURL should return non-empty for %s/%s", runtime.GOOS, runtime.GOARCH)
+		}
+	}
+}
+
+// TestDownloadFileResumableDiscardsStalePartial covers leftovers from another
+// version of the file. Resuming them can never work, so without a restart every
+// retry would fail the same way.
+func TestDownloadFileResumableDiscardsStalePartial(t *testing.T) {
+	fresh := []byte("fresh payload from server")
+	for _, partial := range []string{"stale", strings.Repeat("longer than the new file", 5)} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.ServeContent(w, r, "f", time.Time{}, bytes.NewReader(fresh))
+		}))
+		dest := filepath.Join(t.TempDir(), "f.bin")
+		writeTestFile(t, dest+".partial", partial)
+
+		_, err := DownloadFileResumable(t.Context(), srv.URL, dest, testSHA(fresh), nil)
+		srv.Close()
+		if err != nil {
+			t.Fatalf("partial of %d bytes: %v", len(partial), err)
+		}
+		if got, err := os.ReadFile(dest); err != nil || !bytes.Equal(got, fresh) {
+			t.Errorf("partial of %d bytes: content = %q, %v", len(partial), got, err)
 		}
 	}
 }

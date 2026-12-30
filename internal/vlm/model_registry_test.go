@@ -214,3 +214,32 @@ func TestLlamaServerSHA256(t *testing.T) {
 			runtime.GOOS, runtime.GOARCH, got)
 	}
 }
+
+// TestAvailableModelsArePinned guards against two mistakes that broke every
+// download or description before: URLs that follow a branch, and image models
+// without the projector that lets them see.
+func TestAvailableModelsArePinned(t *testing.T) {
+	pinned := regexp.MustCompile(`^https://huggingface\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/[^/]+$`)
+	names := make(map[string]bool)
+	for _, m := range AllModels() {
+		if !m.Available {
+			continue
+		}
+		files := m.Files()
+		if len(files) != 2 {
+			t.Errorf("%s: %d files, want a model and an image projector", m.Name, len(files))
+		}
+		for _, f := range files {
+			if !pinned.MatchString(f.URL) {
+				t.Errorf("%s: %q is not pinned to a revision", m.Name, f.URL)
+			}
+			if len(f.SHA256) != 64 || f.SizeBytes <= 0 {
+				t.Errorf("%s: %s has no usable checksum or size", m.Name, f.Filename)
+			}
+			if names[f.Filename] {
+				t.Errorf("%s: local name %q is used twice", m.Name, f.Filename)
+			}
+			names[f.Filename] = true
+		}
+	}
+}

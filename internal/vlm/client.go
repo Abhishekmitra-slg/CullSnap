@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	clientTimeout    = 120 * time.Second
-	maxResponseBytes = 1 << 20 // 1 MB
+	clientTimeout    = 5 * time.Minute // ranking five photos without a GPU takes minutes on slow machines
+	maxResponseBytes = 1 << 20         // 1 MB
 	defaultTemp      = 0.1
 )
 
@@ -30,7 +30,7 @@ type Client struct {
 	httpClient *http.Client
 }
 
-// NewClient creates a Client with a 120-second timeout.
+// NewClient creates a Client that gives up on a request after clientTimeout.
 func NewClient(baseURL, authToken, modelName string) *Client {
 	return &Client{
 		baseURL:   baseURL,

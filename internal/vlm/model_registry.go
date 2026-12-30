@@ -12,6 +12,16 @@ import (
 // Tracked by the MLX download redesign follow-up issue.
 const UnreleasedMLXSentinel = "UNRELEASED_MLX_PENDING_DOWNLOAD_REDESIGN"
 
+// ModelFile is one downloadable artifact of a model. SizeBytes is exact: it is
+// what tells a complete file from an outdated one at startup, where hashing
+// several gigabytes would be too slow.
+type ModelFile struct {
+	URL       string
+	SHA256    string
+	SizeBytes int64
+	Filename  string // Local filename under ~/.cullsnap/models/
+}
+
 // ModelEntry describes a downloadable VLM model variant.
 //
 // Available indicates whether the entry is ready for end-user provisioning.
@@ -25,17 +35,28 @@ type ModelEntry struct {
 	Backend   string       // "llamacpp" or "mlx"
 	URL       string       // Download URL (HuggingFace)
 	SHA256    string       // Expected hex SHA256 of the downloaded artifact
-	SizeBytes int64        // Approximate download size in bytes
+	SizeBytes int64        // Size of the main file: exact for available entries
 	RAMUsage  int64        // Approximate runtime RAM usage in bytes
 	MinTier   HardwareTier // Minimum hardware tier required
 	Filename  string       // Local filename under ~/.cullsnap/models/
 	Available bool         // False when the backend's download path is not yet wired up
+	Projector ModelFile    // Image encoder; without it llama.cpp serves the model as text-only
+}
+
+// Files returns every artifact that must be on disk before the model can run.
+func (e ModelEntry) Files() []ModelFile {
+	files := []ModelFile{{URL: e.URL, SHA256: e.SHA256, SizeBytes: e.SizeBytes, Filename: e.Filename}}
+	if e.Projector.Filename != "" {
+		files = append(files, e.Projector)
+	}
+	return files
 }
 
 // builtinModels is the static registry of supported Gemma 4 VLM models.
 //
-// GGUF SHA256 values come from HuggingFace Git LFS OIDs (x-linked-etag header)
-// and match the sha256 computed from the downloaded artifact.
+// GGUF URLs name an exact repository revision, never a branch: the publisher
+// replaces files on "main", which breaks every download pinned to an old hash.
+// SHA256 values are the Git LFS object IDs of that revision.
 // MLX entries remain in the registry for backend coverage but are marked
 // Available=false until the MLX download pipeline redesign lands.
 var builtinModels = []ModelEntry{
@@ -44,13 +65,19 @@ var builtinModels = []ModelEntry{
 		Variant:   "Q4_K_M",
 		Format:    "gguf",
 		Backend:   "llamacpp",
-		URL:       "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
-		SHA256:    "dff0ffba4c90b4082d70214d53ce9504a28d4d8d998276dcb3b8881a656c742a",
-		SizeBytes: 4_977_169_088,
-		RAMUsage:  5_500_000_000,
+		URL:       "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/gemma-4-E4B-it-Q4_K_M.gguf",
+		SHA256:    "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87",
+		SizeBytes: 4_977_171_584,
+		RAMUsage:  7_600_000_000,
 		MinTier:   TierCapable,
 		Filename:  "gemma-4-e4b-it-Q4_K_M.gguf",
 		Available: true,
+		Projector: ModelFile{
+			URL:       "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/bfc15c382204943c3a8fff0c750b94ae2364d7a3/mmproj-F16.gguf",
+			SHA256:    "ddf46c21d7078e95338cfc22306b19b276a29a5ad089023449dd54d4b6170a51",
+			SizeBytes: 990_372_672,
+			Filename:  "gemma-4-e4b-it-mmproj-F16.gguf",
+		},
 	},
 	{
 		Name:      "gemma-4-e4b-it",
@@ -70,13 +97,19 @@ var builtinModels = []ModelEntry{
 		Variant:   "Q4_K_M",
 		Format:    "gguf",
 		Backend:   "llamacpp",
-		URL:       "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf",
-		SHA256:    "ac0069ebccd39925d836f24a88c0f0c858d20578c29b21ab7cedce66ee576845",
-		SizeBytes: 3_106_735_776,
-		RAMUsage:  3_500_000_000,
+		URL:       "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/gemma-4-E2B-it-Q4_K_M.gguf",
+		SHA256:    "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
+		SizeBytes: 3_106_738_272,
+		RAMUsage:  5_700_000_000,
 		MinTier:   TierBasic,
 		Filename:  "gemma-4-e2b-it-Q4_K_M.gguf",
 		Available: true,
+		Projector: ModelFile{
+			URL:       "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/0314792d7f1f7e229411f620751375812bb9faf2/mmproj-F16.gguf",
+			SHA256:    "140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa",
+			SizeBytes: 985_654_080,
+			Filename:  "gemma-4-e2b-it-mmproj-F16.gguf",
+		},
 	},
 	{
 		Name:      "gemma-4-e2b-it",
@@ -93,20 +126,28 @@ var builtinModels = []ModelEntry{
 	},
 }
 
-// llamaServerURLs maps "GOOS/GOARCH" to the llama.cpp release download URL (b5280).
+// llamaServerRelease is the pinned llama.cpp build. It names the archive's root
+// folder and our install folder, so changing it installs the new build beside the
+// old one instead of over it. It must support every model above (Gemma 4 needs
+// its own architecture and "mtmd" image support) and ship all platforms below:
+// later stable releases no longer include Intel Macs.
+const llamaServerRelease = "llama-b12977"
+
+const llamaServerBaseURL = "https://github.com/ggml-org/llama.cpp/releases/download/b12977/"
+
+// llamaServerURLs maps "GOOS/GOARCH" to the llama.cpp release download URL.
 var llamaServerURLs = map[string]string{
-	"darwin/arm64": "https://github.com/ggml-org/llama.cpp/releases/download/b5280/llama-b5280-bin-macos-arm64.zip",
-	"darwin/amd64": "https://github.com/ggml-org/llama.cpp/releases/download/b5280/llama-b5280-bin-macos-x64.zip",
-	"linux/amd64":  "https://github.com/ggml-org/llama.cpp/releases/download/b5280/llama-b5280-bin-ubuntu-x64.zip",
+	"darwin/arm64": llamaServerBaseURL + llamaServerRelease + "-bin-macos-arm64.tar.gz",
+	"darwin/amd64": llamaServerBaseURL + llamaServerRelease + "-bin-macos-x64.tar.gz",
+	"linux/amd64":  llamaServerBaseURL + llamaServerRelease + "-bin-ubuntu-x64.tar.gz",
 }
 
-// llamaServerSHA256s holds the SHA256 digest of each llama-server release zip,
-// keyed by "GOOS/GOARCH". Values are the lowercase hex digest of the downloaded
-// zip bytes (verified against the GitHub release asset at build b5280).
+// llamaServerSHA256s holds the lowercase hex SHA256 of each release archive,
+// keyed by "GOOS/GOARCH".
 var llamaServerSHA256s = map[string]string{
-	"darwin/arm64": "75a2b54875248fc7407f7a29da3ec00f428b08a57f5a7cf5e9abc7eab3f55096",
-	"darwin/amd64": "b6f7b5aa44ea7121d1171df2426823e063445f73692a650baff5a8f5deb80f6b",
-	"linux/amd64":  "349d1835950f077d67b3ffec1c4b81a9c6d2b5b074c0e15f2b7fc6b6d87e5feb",
+	"darwin/arm64": "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9",
+	"darwin/amd64": "3c8fd1a9910907f13bb47481499222bad2ad47d23772347cb1c16663ace83a0f",
+	"linux/amd64":  "59087e9af2e630a53bc41949c297b69a34d8c2b5aa6b60e1aa1fe11804d0a76b",
 }
 
 // LookupModel returns the ModelEntry matching name and backend.
@@ -197,8 +238,16 @@ func LlamaServerDownloadURL() string {
 	return url
 }
 
+// EngineSupported reports whether an inference engine can be installed on this
+// platform. The UI checks it before offering a multi-gigabyte model download
+// that could never run.
+func EngineSupported() bool {
+	_, ok := llamaServerURLs[runtime.GOOS+"/"+runtime.GOARCH]
+	return ok
+}
+
 // LlamaServerSHA256 returns the expected SHA256 digest of the llama-server
-// release zip for the current runtime OS and architecture. Returns an empty
+// release archive for the current runtime OS and architecture. Returns an empty
 // string and logs a warning when the platform is not in the registry — callers
 // must treat that as a fatal provisioning error, not a verification skip.
 func LlamaServerSHA256() string {

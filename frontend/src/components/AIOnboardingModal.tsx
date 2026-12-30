@@ -27,7 +27,7 @@ interface DownloadProgress {
 interface ModelOption {
     id: string;
     label: string;
-    sizeMB: string;
+    downloadSize: string;
     description: string;
     minTier: string;
 }
@@ -36,14 +36,14 @@ const MODEL_OPTIONS: ModelOption[] = [
     {
         id: 'gemma-4-e4b-it',
         label: 'Gemma 4 E4B',
-        sizeMB: '2.8 GB',
+        downloadSize: '5.6 GB',
         description: 'Best quality',
         minTier: 'capable',
     },
     {
         id: 'gemma-4-e2b-it',
         label: 'Gemma 4 E2B',
-        sizeMB: '1.5 GB',
+        downloadSize: '3.8 GB',
         description: 'Faster, lighter',
         minTier: 'basic',
     },
@@ -309,7 +309,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                                                 </div>
                                             </div>
                                             <div style={{ fontSize: '0.75rem', color: '#666', flexShrink: 0, marginLeft: 8 }}>
-                                                {model.sizeMB}
+                                                {model.downloadSize}
                                             </div>
                                         </button>
                                     );
