@@ -63,6 +63,15 @@ func ConvertToJPEG(heicPath, jpegPath string, useSips bool) error {
 	return nil
 }
 
+// PixelCount returns the resolution of a HEIC/HEIF photo without decoding it.
+func PixelCount(heicPath string) (int, error) {
+	p, err := readPhoto(heicPath)
+	if err != nil {
+		return 0, fmt.Errorf("heic: cannot read size of %s: %w", heicPath, err)
+	}
+	return p.width * p.height, nil
+}
+
 // ffmpegPath is replaced in tests.
 var ffmpegPath = video.FFmpegPath
 

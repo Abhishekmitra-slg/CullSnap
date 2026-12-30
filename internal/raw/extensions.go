@@ -24,10 +24,10 @@ func FormatName(ext string) string {
 	return strings.ToUpper(strings.TrimPrefix(strings.ToLower(ext), "."))
 }
 
-// ImageExtensions returns all image extensions (JPEG + PNG + RAW) for use in file filters.
+// ImageExtensions returns all image extensions (JPEG + PNG + HEIC + RAW) for use in file filters.
 func ImageExtensions() map[string]bool {
 	exts := map[string]bool{
-		".jpg": true, ".jpeg": true, ".png": true,
+		".jpg": true, ".jpeg": true, ".png": true, ".heic": true, ".heif": true,
 	}
 	for ext := range Extensions {
 		exts[ext] = true

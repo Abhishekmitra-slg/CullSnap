@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/md5"
+	"cullsnap/internal/heic"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
@@ -58,6 +59,10 @@ type AIScoreFunc func(photoPath string) (score float64, ok bool)
 
 // loadQualityImage loads an image for quality analysis, trying the thumbnail cache first.
 func loadQualityImage(imgPath string, thumbnailDir string) (image.Image, error) {
+	if raw.IsHEICExt(filepath.Ext(imgPath)) {
+		return cullImage.HEICThumbnail(imgPath, thumbnailDir)
+	}
+
 	var img image.Image
 
 	// Try cached thumbnail first (local SSD, fast)
@@ -115,6 +120,17 @@ func pixelCount(photo *PhotoInfo) int {
 			return math.MaxInt
 		}
 	}
+	if raw.IsHEICExt(filepath.Ext(photo.Path)) {
+		pixels, err := heic.PixelCount(photo.Path)
+		if err != nil {
+			// A HEIC normally comes straight from a camera, so only a RAW replaces it.
+			if logger.Log != nil {
+				logger.Log.Debug("quality: HEIC size unknown, treating it as an original", "path", photo.Path, "error", err)
+			}
+			return math.MaxInt / 2
+		}
+		return pixels
+	}
 	file, err := os.Open(photo.Path)
 	if err != nil {
 		return 0
@@ -131,8 +147,19 @@ func pixelCount(photo *PhotoInfo) int {
 	return cfg.Width * cfg.Height
 }
 
-// brightnessGrid reduces a thumbnail to the average brightness of small areas.
-func brightnessGrid(thumb image.Image) *image.NRGBA {
+// isConvertedCopy reports whether a is the same shot as the HEIC b, saved in another
+// format with the same resolution. Phones and cameras write the HEIC and convert it
+// for programs that cannot read it, which loses quality, colors and depth data.
+func isConvertedCopy(a, b *photoScores) bool {
+	return a.pixels == b.pixels && raw.IsHEICExt(filepath.Ext(b.photo.Path)) &&
+		!raw.IsHEICExt(filepath.Ext(a.photo.Path)) && looksIdentical(a, b)
+}
+
+// brightnessGrid reduces a photo to the average brightness of small areas. A photo that
+// is not a cached thumbnail is first scaled like one. Otherwise the areas of two files
+// would not line up, and edges in the picture would look like differences.
+func brightnessGrid(img image.Image) *image.NRGBA {
+	thumb := imaging.Resize(img, 300, 0, imaging.Box)
 	return imaging.Grayscale(imaging.Resize(thumb, brightnessGridWidth, 0, imaging.Box))
 }
 
@@ -145,8 +172,15 @@ func brightnessGrid(thumb image.Image) *image.NRGBA {
 func isRecompressedCopy(a, b *photoScores) bool {
 	if a.pixels != b.pixels || a.pixels == math.MaxInt ||
 		float64(a.fileSize) > maxRecompressedSizeShare*float64(b.fileSize) ||
-		!strings.EqualFold(filepath.Ext(a.photo.Path), filepath.Ext(b.photo.Path)) ||
-		a.grid.Bounds() != b.grid.Bounds() {
+		!strings.EqualFold(filepath.Ext(a.photo.Path), filepath.Ext(b.photo.Path)) {
+		return false
+	}
+	return looksIdentical(a, b)
+}
+
+// looksIdentical reports whether two files show the same shot, not just a similar one.
+func looksIdentical(a, b *photoScores) bool {
+	if a.grid.Bounds() != b.grid.Bounds() {
 		return false
 	}
 	for i := 0; i < len(a.grid.Pix); i += 4 {
@@ -348,7 +382,7 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 					meanLuminance: metrics.MeanLuminance,
 					metrics:       metrics,
 					pixels:        pixelCount(photo),
-					grid:          brightnessGrid(thumb),
+					grid:          brightnessGrid(img),
 				}
 				if info, statErr := os.Stat(photo.Path); statErr == nil {
 					ps.fileSize = info.Size()
@@ -425,6 +459,12 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 					if slices.ContainsFunc(scores, func(other photoScores) bool { return isRecompressedCopy(&scores[i], &other) }) {
 						if logger.Log != nil {
 							logger.Log.Debug("quality: not keeping a recompressed copy", "path", scores[i].photo.Path)
+						}
+						continue
+					}
+					if slices.ContainsFunc(scores, func(other photoScores) bool { return isConvertedCopy(&scores[i], &other) }) {
+						if logger.Log != nil {
+							logger.Log.Debug("quality: not keeping a converted copy of a HEIC", "path", scores[i].photo.Path)
 						}
 						continue
 					}

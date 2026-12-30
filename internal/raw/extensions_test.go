@@ -48,7 +48,7 @@ func TestFormatName(t *testing.T) {
 
 func TestImageExtensions(t *testing.T) {
 	exts := ImageExtensions()
-	if !exts[".jpg"] || !exts[".cr3"] || !exts[".raf"] {
+	if !exts[".jpg"] || !exts[".cr3"] || !exts[".raf"] || !exts[".heic"] || !exts[".heif"] {
 		t.Error("ImageExtensions missing expected extensions")
 	}
 	if exts[".mp4"] {
