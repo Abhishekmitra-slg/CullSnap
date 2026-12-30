@@ -816,7 +816,7 @@ func (a *App) OpenLog() {
 	case "darwin":
 		_ = exec.Command("open", logPath).Start()
 	case "windows":
-		_ = exec.Command("cmd", "/c", "start", logPath).Start()
+		_ = exec.Command("explorer", logPath).Start()
 	default:
 		_ = exec.Command("xdg-open", logPath).Start()
 	}
