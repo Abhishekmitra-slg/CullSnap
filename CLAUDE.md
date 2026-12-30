@@ -49,6 +49,7 @@ internal/
   media/             — Media server for the app's pages (127.0.0.1): secret per start, folder allowlist, HEIC singleflight
   heic/              — HEIC/HEIF: sips (macOS), else own container reader + FFmpeg (FFmpeg alone returns one tile of a phone photo)
   dedupe/            — dHash perceptual hashing, multi-factor quality scoring + AI score blending (60/40)
+  shots/             — Which files belong to one shot (RAW + JPEG, .xmp edit files, Live Photo video). Ask here before moving or copying a photo
   export/            — File copy with video trim
   storage/           — SQLite (modernc.org/sqlite, pure Go) — config KV, selections, ratings, cloud data, VLM tables (vlm_scores, vlm_rankings, vlm_ranking_groups, vlm_token_usage)
   video/             — FFmpeg provisioning, trim, thumbnails
