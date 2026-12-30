@@ -936,7 +936,7 @@ function App() {
                 />
             )}
 
-            {settingsOpen && <SettingsModal onClose={() => { setSettingsOpen(false); refreshAIStatus(); }} />}
+            {settingsOpen && <SettingsModal onClose={() => { setSettingsOpen(false); refreshAIStatus(); }} setShowAIOnboarding={setShowAIOnboarding} aiOnboardingOpen={showAIOnboarding} />}
             {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
             {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
             {cloudOpen && <CloudSourceModal onClose={() => setCloudOpen(false)} onLoadDir={loadDirectory} />}

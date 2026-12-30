@@ -538,6 +538,7 @@ export namespace app {
 	    uptime: string;
 	    available: boolean;
 	    hardwareTier: string;
+	    setupIssue: string;
 	    restartCount: number;
 	    inferCount: number;
 	    ramUsageMB: number;
@@ -554,6 +555,7 @@ export namespace app {
 	        this.uptime = source["uptime"];
 	        this.available = source["available"];
 	        this.hardwareTier = source["hardwareTier"];
+	        this.setupIssue = source["setupIssue"];
 	        this.restartCount = source["restartCount"];
 	        this.inferCount = source["inferCount"];
 	        this.ramUsageMB = source["ramUsageMB"];
@@ -582,6 +584,7 @@ export namespace app {
 	    uptime: string;
 	    available: boolean;
 	    hardwareTier: string;
+	    setupIssue: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new VLMStatus(source);
@@ -595,6 +598,7 @@ export namespace app {
 	        this.uptime = source["uptime"];
 	        this.available = source["available"];
 	        this.hardwareTier = source["hardwareTier"];
+	        this.setupIssue = source["setupIssue"];
 	    }
 	}
 

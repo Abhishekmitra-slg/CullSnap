@@ -336,3 +336,55 @@ func TestManager_ShuttingDownIsNotUnavailable(t *testing.T) {
 		t.Errorf("ScorePhoto() = %v, want an error other than ErrEngineUnavailable", err)
 	}
 }
+
+// TestManagerReplaceProvider verifies that switching or removing a model never
+// leaves the previous engine running unattended.
+func TestManagerReplaceProvider(t *testing.T) {
+	oldEngine, newEngine := &mockProvider{}, &mockProvider{}
+	m := NewManager(DefaultManagerConfig(), nil)
+	m.SetProvider(oldEngine)
+	if err := m.EnsureRunning(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := m.ReplaceProvider(t.Context(), newEngine); err != nil {
+		t.Fatal(err)
+	}
+	if !oldEngine.stopped {
+		t.Error("previous engine was left running")
+	}
+	if got := m.State(); got != StateOff {
+		t.Errorf("state = %v, want off", got)
+	}
+	if err := m.EnsureRunning(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !newEngine.started {
+		t.Error("new engine was not used")
+	}
+
+	if err := m.ReplaceProvider(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if m.HasProvider() || !newEngine.stopped {
+		t.Error("removing the model should stop its engine and clear it")
+	}
+	if err := m.EnsureRunning(t.Context()); !errors.Is(err, ErrEngineUnavailable) {
+		t.Errorf("EnsureRunning without a model = %v, want ErrEngineUnavailable", err)
+	}
+}
+
+func TestManagerReplaceProviderWhileBusy(t *testing.T) {
+	for _, state := range []ManagerState{StateStarting, StateShuttingDown} {
+		engine := &mockProvider{}
+		m := NewManager(DefaultManagerConfig(), nil)
+		m.SetProvider(engine)
+		m.state = state
+		if err := m.ReplaceProvider(t.Context(), nil); err == nil {
+			t.Errorf("%v: expected an error", state)
+		}
+		if !m.HasProvider() || engine.stopped || m.State() != state {
+			t.Errorf("%v: a refused switch must not change anything", state)
+		}
+	}
+}

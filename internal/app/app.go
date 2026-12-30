@@ -94,6 +94,9 @@ type App struct {
 	vlmManager              *vlm.Manager
 	vlmEvents               chan vlm.ManagerEvent
 	vlmHWProfile            vlm.HardwareProfile // cached at startup, hardware doesn't change
+	vlmSetupMu              sync.Mutex          // held while a model is installed or removed
+	vlmIssue                atomic.Value        // string: why the chosen model cannot be used
+	analysesRunning         atomic.Int32        // includes cancelled runs that are still winding down
 }
 
 // NewApp creates a new App application struct
@@ -213,6 +216,7 @@ func (a *App) Startup(ctx context.Context) {
 		if raw, _ := a.store.GetConfig(vlm.ConfigKeyCustomInstructions); raw != "" {
 			a.vlmManager.SetCustomInstructions(vlm.SanitizeCustomInstructions(raw))
 		}
+		a.restoreVLMModel(filepath.Join(home, ".cullsnap"))
 		logger.Log.Debug("app: VLM manager initialized", "tier", a.vlmHWProfile.Tier)
 	}
 
