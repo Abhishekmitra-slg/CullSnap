@@ -1,11 +1,19 @@
 package app
 
 import (
+	"context"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
+	"errors"
 	"fmt"
+	"image"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/disintegration/imaging"
 )
 
 // personVector returns the embedding of a face of one of several people.
@@ -106,5 +114,267 @@ func TestNameFaceGroups_FreshNumbers(t *testing.T) {
 	}
 	if want := "[Person 2 Person 1 Person 3]"; fmt.Sprint(labels) != want {
 		t.Errorf("labels = %v, want %s", labels, want)
+	}
+}
+
+// TestAnalyseAgainWithNewModels covers folders that were analysed before face
+// recognition was available.
+func TestAnalyseAgainWithNewModels(t *testing.T) {
+	a := newVLMTestApp(t)
+	registry := scoring.NewRegistry()
+	recognition := &fakeModel{name: "recognizer"}
+	registry.Register(recognition)
+	a.pipeline = scoring.NewPipeline(registry)
+
+	photo := filepath.Join(t.TempDir(), "photo.jpg")
+	if err := os.WriteFile(photo, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(photo, past, past); err != nil {
+		t.Fatal(err)
+	}
+	analyse := func() {
+		t.Helper()
+		if err := a.store.SaveAIScore(&storage.AIScore{PhotoPath: photo, Provider: a.pipeline.Provider()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if !a.needsAnalysis(photo) {
+		t.Error("a new photo is skipped")
+	}
+	analyse()
+	if a.needsAnalysis(photo) {
+		t.Error("a photo is analysed twice with the same models")
+	}
+	recognition.available = true
+	if !a.needsAnalysis(photo) {
+		t.Error("a photo analysed without face recognition is skipped")
+	}
+	analyse() // finds no face that can be recognised
+	if a.needsAnalysis(photo) {
+		t.Error("a photo without a recognised face is analysed on every run")
+	}
+	if err := os.Chtimes(photo, time.Now(), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if !a.needsAnalysis(photo) {
+		t.Error("a changed photo is skipped")
+	}
+}
+
+type fakeModel struct {
+	name      string
+	available bool
+}
+
+func (m *fakeModel) Name() string                     { return m.name }
+func (m *fakeModel) Category() scoring.PluginCategory { return scoring.CategoryRecognition }
+func (m *fakeModel) Models() []scoring.ModelSpec      { return []scoring.ModelSpec{{Name: m.name}} }
+func (m *fakeModel) Available() bool                  { return m.available }
+func (m *fakeModel) Init(string) error                { return nil }
+func (m *fakeModel) Close() error                     { return nil }
+func (m *fakeModel) Process(context.Context, image.Image) (scoring.PluginResult, error) {
+	return scoring.PluginResult{}, nil
+}
+
+// failingModel finds one face, or recognises it, until fail is set.
+type failingModel struct {
+	fakeModel
+	category scoring.PluginCategory
+	fail     func() error
+}
+
+func (m *failingModel) Category() scoring.PluginCategory { return m.category }
+
+func (m *failingModel) Process(context.Context, image.Image) (scoring.PluginResult, error) {
+	if m.fail != nil {
+		return scoring.PluginResult{}, m.fail()
+	}
+	return scoring.PluginResult{Faces: []scoring.FaceRegion{{BoundingBox: image.Rect(10, 10, 60, 70)}}}, nil
+}
+
+func (m *failingModel) ProcessRegions(context.Context, image.Image, []scoring.FaceRegion) (scoring.PluginResult, error) {
+	if m.fail != nil {
+		return scoring.PluginResult{}, m.fail()
+	}
+	return scoring.PluginResult{Embeddings: []scoring.FaceEmbedding{{Embedding: []float32{1, 0}}}}, nil
+}
+
+// TestFailedAnalysisKeepsPeople verifies that a photo stays as it was, and is tried
+// again, when finding or recognising faces fails or the user cancels.
+func TestFailedAnalysisKeepsPeople(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	broken := func() error { return errors.New("out of memory") }
+	cancelled := func() error { cancel(); return ctx.Err() }
+
+	for name, tt := range map[string]struct {
+		detect, recognise func() error
+	}{
+		"detection fails":             {detect: broken},
+		"recognition fails":           {recognise: broken},
+		"cancelled while recognising": {recognise: cancelled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newVLMTestApp(t)
+			detector := &failingModel{fakeModel: fakeModel{name: "old detector", available: true}, category: scoring.CategoryDetection}
+			recogniser := &failingModel{fakeModel: fakeModel{name: "recognizer", available: true}, category: scoring.CategoryRecognition}
+			registry := scoring.NewRegistry()
+			registry.Register(detector)
+			registry.Register(recogniser)
+			a.pipeline = scoring.NewPipeline(registry)
+
+			folder := t.TempDir()
+			photo := filepath.Join(folder, "photo.png")
+			if err := imaging.Save(image.NewGray(image.Rect(0, 0, 300, 200)), photo); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := a.analysePhoto(t.Context(), photo); err != nil {
+				t.Fatal(err)
+			}
+			a.runFaceClustering(folder)
+			people, err := a.store.GetFaceClusters(folder)
+			if err != nil || len(people) != 1 {
+				t.Fatalf("people = %v, error %v", people, err)
+			}
+			if err := a.RenameFaceCluster(int(people[0].ID), "Mia"); err != nil {
+				t.Fatal(err)
+			}
+
+			detector.name = "new detector"
+			detector.fail, recogniser.fail = tt.detect, tt.recognise
+			if _, err := a.analysePhoto(ctx, photo); err == nil {
+				t.Error("no error from a failed analysis")
+			}
+			if !a.needsAnalysis(photo) {
+				t.Error("a photo counts as analysed after a failure")
+			}
+			a.runFaceClustering(folder)
+			people, err = a.store.GetFaceClusters(folder)
+			if err != nil || len(people) != 1 || people[0].Label != "Mia" {
+				t.Errorf("people after a failure = %+v, error %v, want Mia", people, err)
+			}
+		})
+	}
+}
+
+// TestSaveFaces_KeepsPeople verifies that names, merges and hidden people survive
+// when all photos are analysed again and the boxes and embeddings are new.
+func TestSaveFaces_KeepsPeople(t *testing.T) {
+	a := newVLMTestApp(t)
+	const folder = "/photos"
+	left, right := image.Rect(20, 30, 80, 110), image.Rect(200, 40, 250, 110)
+	analyse := func(shift image.Point, dimension int) {
+		t.Helper()
+		embedding := func(person int) []float32 {
+			v := make([]float32, dimension)
+			v[person] = 1
+			return v
+		}
+		// Persons 0 and 1 on the left, 2 on the right.
+		for i, people := range [][]int{{0, 2}, {0}, {1, 2}, {1}} {
+			cs := &scoring.CompositeScore{Recognition: true}
+			for _, person := range people {
+				box := left
+				if person == 2 {
+					box = right
+				}
+				cs.Faces = append(cs.Faces, scoring.FaceRegion{BoundingBox: box.Add(shift)})
+				cs.Embeddings = append(cs.Embeddings, embedding(person))
+			}
+			path := fmt.Sprintf("%s/%d.jpg", folder, i)
+			if err := a.saveFaces(path, cs); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.store.SaveAIScore(&storage.AIScore{PhotoPath: path, FaceCount: len(people), SharpnessScore: 0.5}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		a.runFaceClustering(folder)
+	}
+	visible := func() string {
+		t.Helper()
+		results, err := a.GetAIResults(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var people []string
+		for _, c := range results.Clusters {
+			people = append(people, fmt.Sprintf("%s: %d", c.Label, c.PhotoCount))
+		}
+		slices.Sort(people)
+		return fmt.Sprint(people)
+	}
+	personIn := func(path string, box image.Rectangle) int {
+		t.Helper()
+		faces, err := a.store.GetFaceDetections(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, face := range faces {
+			if face.BboxX == box.Min.X && face.ClusterID != nil {
+				return int(*face.ClusterID)
+			}
+		}
+		t.Fatalf("no person in %s at %v", path, box)
+		return 0
+	}
+
+	analyse(image.Point{}, 8)
+	if got, want := visible(), "[Person 1: 2 Person 2: 2 Person 3: 2]"; got != want {
+		t.Fatalf("people = %s, want %s", got, want)
+	}
+	mia := personIn(folder+"/1.jpg", left)
+	if err := a.RenameFaceCluster(mia, "Mia"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.MergeFaceClusters(personIn(folder+"/3.jpg", left), mia); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.HideFaceCluster(personIn(folder+"/0.jpg", right), true); err != nil {
+		t.Fatal(err)
+	}
+
+	analyse(image.Pt(5, -4), 16)
+	if got, want := visible(), "[Mia: 4]"; got != want {
+		t.Errorf("people after a new analysis = %s, want %s", got, want)
+	}
+
+	// Without the recognition model, new faces could not be grouped.
+	for i := range 4 {
+		cs := &scoring.CompositeScore{Faces: []scoring.FaceRegion{{BoundingBox: right}}}
+		if err := a.saveFaces(fmt.Sprintf("%s/%d.jpg", folder, i), cs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.runFaceClustering(folder)
+	if got, want := visible(), "[Mia: 4]"; got != want {
+		t.Errorf("people after an analysis without face recognition = %s, want %s", got, want)
+	}
+}
+
+func TestEarlierPerson(t *testing.T) {
+	first, second := int64(1), int64(2)
+	previous := []storage.FaceDetection{
+		{ClusterID: &first, BboxX: 0, BboxY: 0, BboxW: 40, BboxH: 40},
+		{ClusterID: &second, BboxX: 30, BboxY: 0, BboxW: 40, BboxH: 40},
+		{BboxX: 200, BboxY: 0, BboxW: 40, BboxH: 40},
+	}
+	for name, tt := range map[string]struct {
+		box  image.Rectangle
+		want int64 // 0 for nobody
+	}{
+		"closest of two":            {image.Rect(27, 0, 67, 40), 2},
+		"slightly different size":   {image.Rect(0, 0, 34, 44), 1},
+		"touching only":             {image.Rect(0, 30, 40, 70), 0},
+		"face that was in no group": {image.Rect(200, 0, 240, 40), 0},
+		"empty box":                 {image.Rectangle{}, 0},
+	} {
+		got := earlierPerson(tt.box, previous)
+		if (got == nil) != (tt.want == 0) || (got != nil && *got != tt.want) {
+			t.Errorf("%s: got %v, want %d", name, got, tt.want)
+		}
 	}
 }
