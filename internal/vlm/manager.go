@@ -90,7 +90,8 @@ type Manager struct {
 	config             ManagerConfig
 	idleTimer          *time.Timer
 	idleTimerID        int // tells the current idle timer from one that was replaced as it fired
-	restartCount       int
+	restartCount       int // shown to the user
+	crashesInRow       int // since the last answer, limits restarts
 	lastCrash          time.Time
 	events             chan ManagerEvent
 	startedAt          time.Time
@@ -158,7 +159,7 @@ func (m *Manager) ReplaceProvider(ctx context.Context, p VLMProvider) error {
 	defer m.mu.Unlock()
 	m.provider = p
 	finish()
-	m.restartCount = 0
+	m.restartCount, m.crashesInRow = 0, 0
 	m.emitLocked("state_change", "model changed")
 	if logger.Log != nil {
 		logger.Log.Debug("vlm: manager: provider replaced", slog.Bool("configured", p != nil))
@@ -246,7 +247,7 @@ func (m *Manager) EnsureRunning(ctx context.Context) error {
 			return errors.New("vlm: manager: cannot start while shutting down")
 		case m.starting == nil:
 			// StateOff or StateError. This begins a new series of restarts.
-			m.restartCount = 0
+			m.restartCount, m.crashesInRow = 0, 0
 			attempt := m.beginStartLocked(ctx)
 			return m.finishStartLocked(attempt, m.startLocked(attempt))
 		}
@@ -560,7 +561,7 @@ func checkHealth(ctx context.Context, p VLMProvider) error {
 }
 
 // restart replaces an engine run that no longer works, after a wait that doubles
-// each time. Once MaxRestarts is exceeded it gives up with ErrEngineUnavailable.
+// each time. Once MaxRestarts is exceeded without an answer in between, it gives up with ErrEngineUnavailable.
 // If the run is over already, somebody else took care of it.
 func (m *Manager) restart(run int) error {
 	m.mu.Lock()
@@ -574,21 +575,22 @@ func (m *Manager) restart(run int) error {
 	m.state = StateCrashed
 	m.lastCrash = time.Now()
 	m.restartCount++
+	m.crashesInRow++
 	m.cancelIdleTimerLocked()
 	m.cancelHealthMonitorLocked()
-	m.emitLocked("crash", fmt.Sprintf("provider crashed (restart %d/%d)", m.restartCount, m.config.MaxRestarts))
+	m.emitLocked("crash", fmt.Sprintf("provider crashed (restart %d/%d)", m.crashesInRow, m.config.MaxRestarts))
 	return m.finishStartLocked(attempt, m.restartLocked(attempt))
 }
 
 // restartLocked is the part of restart that releases mu while it waits.
 func (m *Manager) restartLocked(attempt *startAttempt) error {
-	restartCount, maxRestarts, backoff := m.restartCount, m.config.MaxRestarts, m.config.RestartBackoff
+	crashes, maxRestarts, backoff := m.crashesInRow, m.config.MaxRestarts, m.config.RestartBackoff
 	p := m.provider
 	m.mu.Unlock()
 
 	if logger.Log != nil {
 		logger.Log.Warn("vlm: manager: engine stopped working",
-			slog.Int("restartCount", restartCount),
+			slog.Int("crashesInRow", crashes),
 			slog.Int("maxRestarts", maxRestarts),
 		)
 	}
@@ -596,9 +598,9 @@ func (m *Manager) restartLocked(attempt *startAttempt) error {
 	if err := stopProvider(attempt.ctx, p, nil); err != nil && logger.Log != nil {
 		logger.Log.Warn("vlm: manager: crashed engine did not stop cleanly", slog.Any("error", err))
 	}
-	if restartCount <= maxRestarts {
+	if crashes <= maxRestarts {
 		// Exponential backoff: 2s, 4s, 8s, …
-		for range restartCount - 1 {
+		for range crashes - 1 {
 			backoff *= 2
 		}
 		select {
@@ -611,10 +613,10 @@ func (m *Manager) restartLocked(attempt *startAttempt) error {
 	if m.state != StateCrashed {
 		return fmt.Errorf("vlm: manager: stopped while restarting: %w", context.Canceled)
 	}
-	if restartCount > maxRestarts {
+	if crashes > maxRestarts {
 		m.state = StateError
 		m.emitLocked("error", "max restarts exceeded")
-		return fmt.Errorf("%w: it stopped working %d times", ErrEngineUnavailable, restartCount)
+		return fmt.Errorf("%w: it stopped working %d times", ErrEngineUnavailable, crashes)
 	}
 	return m.startLocked(attempt)
 }
@@ -689,52 +691,66 @@ func (m *Manager) RankPhotos(ctx context.Context, req RankRequest) (*RankingResu
 	})
 }
 
-// infer runs one request on a running engine. If the engine died, it is
-// restarted before infer returns, so that the failure costs this request only.
-// The request is not repeated, because it may be what brings the engine down.
+// infer runs one request on a running engine. If the engine died, it is restarted and
+// the request repeated once: the engine may have ended for another reason, such as a
+// lack of memory. A second crash suggests that the request itself is the cause.
 func infer[T any](ctx context.Context, m *Manager, request func(p VLMProvider, instructions string) (*T, error)) (*T, error) {
+	result, restarted, err := inferOnce(ctx, m, request)
+	if err != nil && restarted {
+		if logger.Log != nil {
+			logger.Log.Info("vlm: manager: repeating the request on the new engine", slog.Any("error", err))
+		}
+		result, _, err = inferOnce(ctx, m, request)
+	}
+	return result, err
+}
+
+// inferOnce reports restarted if the engine died and a new one is running.
+func inferOnce[T any](ctx context.Context, m *Manager, request func(p VLMProvider, instructions string) (*T, error)) (result *T, restarted bool, err error) {
 	if err := m.EnsureRunning(ctx); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	m.mu.Lock()
 	if !m.isUpLocked() {
 		m.mu.Unlock()
-		return nil, errors.New("vlm: manager: the engine was stopped")
+		return nil, false, errors.New("vlm: manager: the engine was stopped")
 	}
 	p, run, instructions := m.provider, m.run, m.customInstructions
 	m.inFlight++
 	m.cancelIdleTimerLocked()
 	m.mu.Unlock()
 
-	result, err := request(p, instructions)
+	result, err = request(p, instructions)
 
 	m.mu.Lock()
 	m.inFlight--
 	m.lastInfer = time.Now()
 	if err == nil {
 		m.inferCount++
+		m.crashesInRow = 0
 	}
 	m.resetIdleTimerLocked()
 	m.mu.Unlock()
 
 	if err == nil || ctx.Err() != nil {
-		return result, err
+		return result, false, err
 	}
 	if healthErr := checkHealth(ctx, p); healthErr == nil || ctx.Err() != nil {
-		return result, err
+		return result, false, err
 	}
 	// Loading the model takes long, so a cancelled caller does not wait for it.
-	restarted := make(chan error, 1)
-	go func() { restarted <- m.restart(run) }()
+	done := make(chan error, 1)
+	go func() { done <- m.restart(run) }()
 	select {
-	case restartErr := <-restarted:
+	case restartErr := <-done:
 		if errors.Is(restartErr, ErrEngineUnavailable) {
-			return nil, fmt.Errorf("%w: %w", restartErr, err)
+			return nil, false, fmt.Errorf("%w: %w", restartErr, err)
 		}
+		return result, restartErr == nil, err
 	case <-ctx.Done():
 	}
-	return result, err
+	return result, false, err
 }
 
 // ProviderModelInfo returns the ModelInfo of the current provider, or an empty

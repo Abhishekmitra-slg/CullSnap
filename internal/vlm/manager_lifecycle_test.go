@@ -20,6 +20,7 @@ type engineProvider struct {
 	inferGate  chan struct{} // ScorePhoto blocks until closed, if not nil
 	dead       bool          // the process is gone, until the next start
 	dieOn      string        // the process ends while handling this photo
+	dieOnce    bool          // dieOn only happens the first time
 }
 
 func (p *engineProvider) Start(ctx context.Context) error {
@@ -63,6 +64,9 @@ func (p *engineProvider) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLM
 	gate := p.inferGate
 	if req.PhotoPath == p.dieOn {
 		p.dead = true
+		if p.dieOnce {
+			p.dieOn = ""
+		}
 	}
 	broken := p.dead || p.running == 0
 	p.mu.Unlock()
@@ -231,8 +235,34 @@ func TestManagerRecoversFromCrash(t *testing.T) {
 	if failed != 1 {
 		t.Errorf("%d photos failed, want 1", failed)
 	}
-	if _, maxRunning, starts := p.counts(); maxRunning != 1 || starts != 2 {
-		t.Errorf("up to %d engines at once and %d starts, want 1 and 2", maxRunning, starts)
+	if _, maxRunning, starts := p.counts(); maxRunning != 1 || starts != 3 {
+		t.Errorf("up to %d engines at once and %d starts, want 1 and 3", maxRunning, starts)
+	}
+}
+
+// An engine that was killed from outside costs no photo at all.
+func TestManagerRepeatsPhotoAfterCrash(t *testing.T) {
+	p := &engineProvider{dieOn: "a", dieOnce: true}
+	m := testManager(t, p, nil)
+	if _, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "a"}); err != nil {
+		t.Errorf("the photo was lost: %v", err)
+	}
+	if running, _, starts := p.counts(); running != 1 || starts != 2 {
+		t.Errorf("%d engines running after %d starts, want 1 after 2", running, starts)
+	}
+}
+
+// Crashes with answers in between are single bad photos, not a broken engine.
+func TestManagerKeepsGoingBetweenBadPhotos(t *testing.T) {
+	p := &engineProvider{dieOn: "bad"}
+	m := testManager(t, p, func(c *ManagerConfig) { c.MaxRestarts = 2 })
+	for range 4 {
+		if _, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "bad"}); err == nil || errors.Is(err, ErrEngineUnavailable) {
+			t.Fatalf("bad photo: error = %v, want a failure of this photo only", err)
+		}
+		if _, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "good"}); err != nil {
+			t.Fatalf("good photo: %v", err)
+		}
 	}
 }
 
@@ -241,7 +271,7 @@ func TestManagerGivesUpOnCrashingEngine(t *testing.T) {
 	p := &engineProvider{dieOn: "bad"}
 	m := testManager(t, p, func(c *ManagerConfig) { c.MaxRestarts = 2 })
 	var err error
-	for range 3 {
+	for range 2 {
 		_, err = m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "bad"})
 	}
 	if !errors.Is(err, ErrEngineUnavailable) {
