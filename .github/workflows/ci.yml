@@ -42,13 +42,15 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
 
       # Video export tests cut a real clip and measure it.
-      - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # Import tests run gphoto2 on a simulated camera.
+      - name: Install FFmpeg and gphoto2
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg gphoto2
 
       - name: Run tests with coverage
         env:
           # Check the pinned hashes against the real FFmpeg and ONNX Runtime files.
           CULLSNAP_TEST_DOWNLOADS: '1'
+          CULLSNAP_TEST_GPHOTO2: '1'
         run: go test -race -coverprofile=coverage.out -covermode=atomic ./internal/...
 
       - name: Check coverage threshold
@@ -87,10 +89,10 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
 
       # Video export tests cut a real clip and measure it.
-      - name: Install FFmpeg
+      - name: Install FFmpeg and gphoto2
         run: |
           if [ "$RUNNER_OS" = "macOS" ]; then
-            brew install ffmpeg
+            brew install ffmpeg gphoto2
           else
             choco install ffmpeg -y --no-progress
           fi
@@ -98,6 +100,7 @@ jobs:
       - name: Run tests
         env:
           CULLSNAP_TEST_DOWNLOADS: '1'
+          CULLSNAP_TEST_GPHOTO2: '1'
         run: go test -race -timeout 5m ./internal/...
 
       # Same build as release.yml, so a break in the packaged app shows up here
