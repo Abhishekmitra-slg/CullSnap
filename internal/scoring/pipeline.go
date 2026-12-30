@@ -301,8 +301,9 @@ func estimateEyeOpenness(face FaceRegion) float64 {
 		return 0.5
 	}
 
-	// Landmark layout (BlazeFace / SCRFD 5-point):
-	//   [0] left eye, [1] right eye, [2] nose tip, [3] left mouth, [4] right mouth
+	// Landmark layout (YuNet 5-point):
+	//   [0] left eye, [1] right eye, [2] nose tip, [3] left mouth, [4] right mouth,
+	//   as seen in the photo
 	// All values are normalised to [0, 1] relative to the face bounding box.
 	leftEyeY := float64(lm[0][1])
 	rightEyeY := float64(lm[1][1])
