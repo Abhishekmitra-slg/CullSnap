@@ -109,7 +109,11 @@ func TestServeHTTP_Links(t *testing.T) {
 	link(t, filepath.Join(root, "Private"), filepath.Join(photos, "folder"))
 	link(t, filepath.Join(root, "Private", "key"), filepath.Join(photos, "key.jpg"))
 	link(t, filepath.Join(root, "Private", "b.jpg"), filepath.Join(photos, "photo.jpg"))
+	link(t, "photo.jpg", filepath.Join(photos, "again.jpg"))
+	link(t, "key.jpg", filepath.Join(photos, "key-again.jpg"))
+	link(t, "loop.jpg", filepath.Join(photos, "loop.jpg"))
 	link(t, photos, filepath.Join(root, "Shortcut"))
+	writeFile(t, filepath.Join(photos, "trip", "c.jpg"))
 	server.AllowDirectory(filepath.Join(root, "Shortcut"))
 
 	tests := []struct {
@@ -119,6 +123,10 @@ func TestServeHTTP_Links(t *testing.T) {
 		{"open folder that is a link", "Shortcut/a.jpg", http.StatusOK},
 		{"photo that is a link, as listed by the scanner", "Photos/photo.jpg", http.StatusOK},
 		{"photo that leads to another kind of file", "Photos/key.jpg", http.StatusForbidden},
+		{"link to a link to a photo", "Photos/again.jpg", http.StatusOK},
+		{"link to a link to another kind of file", "Photos/key-again.jpg", http.StatusForbidden},
+		{"link to itself", "Photos/loop.jpg", http.StatusForbidden},
+		{"folder below an open folder that is a link", "Shortcut/trip/c.jpg", http.StatusOK},
 		{"linked folder, which the scanner does not enter", "Photos/folder/b.jpg", http.StatusForbidden},
 	}
 	for _, tt := range tests {
@@ -127,6 +135,29 @@ func TestServeHTTP_Links(t *testing.T) {
 				t.Errorf("got status %d, want %d", got, tt.want)
 			}
 		})
+	}
+}
+
+// Below a linked folder, the system understands ".." differently than the check by name.
+// Each kind of photo is opened in its own way.
+func TestServeHTTP_ParentOfLinkedFolder(t *testing.T) {
+	server, root := newTestServer(t)
+	photos := filepath.Join(root, "Photos")
+	for _, name := range []string{"b.jpg", "b.heic", "b.dng", "b.mp4"} {
+		writeFile(t, filepath.Join(root, "Private", name))
+	}
+	writeFile(t, filepath.Join(root, "Private", "sub", "c.jpg"))
+	link(t, filepath.Join(root, "Private", "sub"), filepath.Join(photos, "folder"))
+	sep := string(filepath.Separator)
+	for _, name := range []string{"b.jpg", "b.heic", "b.dng", "b.mp4"} {
+		if got := server.status(photos + sep + "folder" + sep + ".." + sep + name); got != http.StatusForbidden {
+			t.Errorf("%s: got status %d, want %d", name, got, http.StatusForbidden)
+		}
+	}
+	// The photo by this name in the open folder is still served.
+	writeFile(t, filepath.Join(photos, "b.jpg"))
+	if got := server.status(photos + sep + "folder" + sep + ".." + sep + "b.jpg"); got != http.StatusOK {
+		t.Errorf("got status %d, want %d", got, http.StatusOK)
 	}
 }
 
@@ -190,6 +221,9 @@ func TestStart_ServesOnlyThisComputer(t *testing.T) {
 		parsed, err := url.Parse(base)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if parsed.Hostname() != "127.0.0.1" {
+			t.Errorf("got host %q, which can lead to another program", parsed.Hostname())
 		}
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
 			base+"&path="+url.QueryEscape(filepath.Join(root, "Photos", "a.jpg")), nil)

@@ -89,7 +89,8 @@ func (h *Server) Start() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to read media server port: %w", err)
 	}
-	return "http://localhost:" + port + mediaPath + "?token=" + h.token, nil
+	// Not localhost, which can also lead to another program at the IPv6 address.
+	return "http://127.0.0.1:" + port + mediaPath + "?token=" + h.token, nil
 }
 
 // AllowDirectory adds a directory to the ones that the server may serve files from.
@@ -122,27 +123,67 @@ func (h *Server) isPathAllowed(filePath string) bool {
 	return false
 }
 
-// isMediaInside reports whether filePath is still a photo or video in dir after all links
-// are followed. The scanner lists a photo that is itself a link, wherever it leads, but
-// it does not enter linked folders.
+// isMediaInside reports whether filePath, which is below dir by name, is a photo or video
+// that the scanner lists: it lists a photo that is itself a link, wherever it leads, but
+// it does not enter linked folders. Only the folders below dir are checked, because the
+// user chose dir, also if there is a link in its own path.
 func isMediaInside(dir, filePath string) bool {
-	realDir, err := filepath.EvalSymlinks(dir)
+	rel, err := filepath.Rel(dir, filepath.Dir(filePath))
 	if err != nil {
-		logger.Log.Debug("media: cannot resolve folder", "path", dir, "error", err)
 		return false
 	}
-	realParent, err := filepath.EvalSymlinks(filepath.Dir(filePath))
+	folder := dir
+	if rel != "." {
+		for name := range strings.SplitSeq(rel, string(filepath.Separator)) {
+			folder = filepath.Join(folder, name)
+			info, err := os.Lstat(folder) //nolint:gosec // only looks at the kind of file
+			if err != nil || !info.IsDir() {
+				logger.Log.Debug("media: not a folder that the scanner enters", "path", folder, "error", err)
+				return false
+			}
+		}
+	}
+
+	target, err := followLinks(filePath)
 	if err != nil {
-		logger.Log.Debug("media: cannot resolve folder of file", "path", filePath, "error", err)
+		logger.Log.Debug("media: cannot follow link", "path", filePath, "error", err)
 		return false
 	}
-	realFile, err := filepath.EvalSymlinks(filePath)
+	info, err := os.Stat(filePath) //nolint:gosec // only looks at the kind of file
 	if err != nil {
-		logger.Log.Debug("media: cannot resolve file", "path", filePath, "error", err)
+		logger.Log.Debug("media: cannot read file", "path", filePath, "error", err)
 		return false
 	}
-	return isInside(realDir, realParent) && scanner.IsSupportedExt(filepath.Ext(filePath)) &&
-		scanner.IsSupportedExt(filepath.Ext(realFile))
+	// Not IsRegular, because Windows marks some files of cloud folders as irregular.
+	const special = os.ModeDir | os.ModeNamedPipe | os.ModeSocket | os.ModeDevice
+	return info.Mode()&special == 0 && scanner.IsSupportedExt(filepath.Ext(filePath)) &&
+		scanner.IsSupportedExt(filepath.Ext(target))
+}
+
+// followLinks returns the name of the file that a chain of links leads to. It leaves
+// links in the folders on the way alone, because filepath.EvalSymlinks fails for some
+// kinds that Windows has.
+func followLinks(path string) (string, error) {
+	const maxLinks = 40
+	for range maxLinks {
+		info, err := os.Lstat(path) //nolint:gosec // only looks at the kind of file
+		if err != nil {
+			return "", fmt.Errorf("failed to read file information: %w", err)
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			return path, nil
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return "", fmt.Errorf("failed to read link: %w", err)
+		}
+		if !filepath.IsAbs(target) {
+			// Not filepath.Join, which removes ".." although a link can come before it.
+			target = filepath.Dir(path) + string(filepath.Separator) + target
+		}
+		path = target
+	}
+	return "", errors.New("too many links")
 }
 
 // isInside reports whether path is dir or below it, without looking at the disk.
@@ -188,6 +229,8 @@ func (h *Server) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 		http.Error(res, "Missing path parameter", http.StatusBadRequest)
 		return
 	}
+	// The system goes back from the target of a link at "..", but the check below by name.
+	filePath = filepath.Clean(filePath)
 	if !h.isPathAllowed(filePath) {
 		logger.Log.Warn("media: blocked request for path outside allowed directories", "path", filePath)
 		http.Error(res, "Forbidden", http.StatusForbidden)
