@@ -79,12 +79,11 @@ func (b *LlamaCppBackend) Name() string {
 	return llamaCppBackendName
 }
 
-// ModelInfo returns metadata about the loaded model.
+// ModelInfo returns metadata about the loaded model. It must not take b.mu: Start
+// holds that for minutes, and the manager calls this while holding its own lock,
+// so the whole status display would freeze. modelEntry never changes.
 func (b *LlamaCppBackend) ModelInfo() ModelInfo {
-	b.mu.Lock()
 	entry := b.modelEntry
-	b.mu.Unlock()
-
 	return ModelInfo{
 		Name:         entry.Name,
 		Variant:      entry.Variant,

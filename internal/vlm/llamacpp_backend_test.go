@@ -470,3 +470,24 @@ func TestLlamaCppBackendServerArgs(t *testing.T) {
 		t.Errorf("text-only model got a projector: %q", args)
 	}
 }
+
+// TestManagerStatusDuringStart verifies that the status stays available while
+// the engine loads, which holds the backend's lock for minutes.
+func TestManagerStatusDuringStart(t *testing.T) {
+	b := NewLlamaCppBackend("server", "m.gguf", ModelEntry{Name: "m"})
+	m := NewManager(DefaultManagerConfig(), nil)
+	m.SetProvider(b)
+	b.mu.Lock() // as Start does
+	defer b.mu.Unlock()
+
+	done := make(chan string, 1)
+	go func() { done <- m.Status().ModelName }()
+	select {
+	case name := <-done:
+		if name != "m" {
+			t.Errorf("model = %q, want m", name)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Status blocked while the engine was starting")
+	}
+}
