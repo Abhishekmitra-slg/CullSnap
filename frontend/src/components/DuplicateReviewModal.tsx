@@ -29,27 +29,31 @@ function ReviewFile({ file, keep, selected, rating }: { file: model.Photo; keep:
 // An in-app dialog, because window.confirm() does nothing in the macOS webview.
 export function DuplicateReviewModal({ groups, selectedPaths, ratings, onConfirm, onCancel }: DuplicateReviewModalProps) {
     const shots = groups.flatMap(g => g.duplicates);
-    const files = shots.flatMap(shot => shot.files);
+    const fileCount = shots.reduce((total, shot) => total + shot.files.length + shot.sidecars.length, 0);
     const label = `${shots.length} duplicate${shots.length !== 1 ? 's' : ''}`;
-    const hasPairs = files.length > shots.length;
-    const markedCount = shots.filter(shot =>
+        const markedCount = shots.filter(shot =>
         shot.files.some(f => selectedPaths.has(f.Path) || (ratings[f.Path] || 0) > 0)
     ).length;
 
     // Both files of a pair are shown, so that a RAW with a different picture stands out.
     const reviewShot = (shot: app.DuplicateShot, keep: boolean) => (
         <div key={shot.files[0].Path} className={`duplicate-review-shot ${shot.files.length > 1 ? 'pair' : ''}`}>
-            {shot.files.length > 1 && <div className="duplicate-review-pair-label">RAW + JPEG, stay together</div>}
+            {shot.files.length > 1 && <div className="duplicate-review-shot-note">RAW + JPEG, stay together</div>}
             {shot.files.map(f => (
                 <ReviewFile key={f.Path} file={f} keep={keep} selected={selectedPaths.has(f.Path)} rating={ratings[f.Path] || 0} />
             ))}
+            {shot.sidecars.length > 0 && (
+                <div className="duplicate-review-shot-note">
+                    <strong>{keep ? 'Keep' : 'Move'}</strong> edits: {shot.sidecars.map(path => path.split(/[\\/]/).pop()).join(', ')}
+                </div>
+            )}
         </div>
     );
 
     return (
         <div className="modal-overlay">
             <div className="modal-content duplicate-review" role="dialog" aria-modal="true" aria-labelledby="duplicate-review-title">
-                <h2 id="duplicate-review-title" style={{ margin: 0 }}>Move {label}{hasPairs ? ` (${files.length} files)` : ''}?</h2>
+                <h2 id="duplicate-review-title" style={{ margin: 0 }}>Move {label}{fileCount > shots.length ? ` (${fileCount} files)` : ''}?</h2>
                 <p style={{ color: 'var(--text-secondary)', margin: '8px 0 0' }}>
                     Nothing has moved yet. The photos marked Move go to a "duplicates" folder next to the originals. You can undo this afterwards.
                 </p>

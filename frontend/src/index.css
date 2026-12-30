@@ -918,12 +918,13 @@ h2 {
 }
 
 .duplicate-review-shot {
-  display: flex;
+  display: grid;
+  grid-template-columns: 120px;
+  align-content: start;
   gap: 6px;
 }
 
 .duplicate-review-shot.pair {
-  display: grid;
   grid-template-columns: repeat(2, 120px);
   padding: 6px;
   border: 1px solid var(--border-color);
@@ -931,7 +932,8 @@ h2 {
   background: var(--bg-hover, rgba(127, 127, 127, 0.08));
 }
 
-.duplicate-review-pair-label {
+.duplicate-review-shot-note {
+  overflow-wrap: anywhere;
   grid-column: 1 / -1;
   font-size: 0.7rem;
   color: var(--text-secondary);

@@ -44,7 +44,7 @@ func moveOne(src string, journal MoveJournal) (string, error) {
 
 // moveTo moves a file to a chosen path.
 func moveTo(src, wanted string) (string, error) {
-	return onlyPath(moveTogether([]Move{{OriginalPath: src, MovedPath: wanted}}, nil))
+	return onlyPath(moveTogether([]Move{{OriginalPath: src, MovedPath: wanted}}, nil, false))
 }
 
 // restoreOne restores a photo that has a single file.
@@ -551,21 +551,24 @@ func TestMoveDuplicate_LeavesFileOfAnotherProgramAlone(t *testing.T) {
 func TestSweepTemporaryCopies(t *testing.T) {
 	dir := t.TempDir()
 	old := time.Now().Add(-2 * staleCopyAge)
-	for _, name := range []string{".cullsnap-1.tmp", ".cullsnap-photo.jpg", "photo.tmp", "photo.jpg"} {
+	leftover := fmt.Sprintf(".cullsnap-%d-1.tmp", old.Unix())
+	// A copy gets the modification time of its photo, so that says nothing about its age.
+	running := fmt.Sprintf(".cullsnap-%d-1.tmp", time.Now().Unix())
+	keep := []string{running, ".cullsnap-1.jpg", ".cullsnap-x-1.tmp", "photo.tmp", "photo.jpg"}
+	for _, name := range append([]string{leftover}, keep...) {
 		writeFile(t, filepath.Join(dir, name), name)
 		if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil {
 			t.Fatal(err)
 		}
 	}
-	writeFile(t, filepath.Join(dir, ".cullsnap-2.tmp"), "in progress")
 
 	if err := SweepTemporaryCopies(dir); err != nil {
 		t.Fatal(err)
 	}
-	if files := listFiles(t, dir); len(files) != 4 {
+	if files := listFiles(t, dir); len(files) != len(keep) {
 		t.Errorf("unexpected files: %v", files)
 	}
-	if _, err := os.Lstat(filepath.Join(dir, ".cullsnap-1.tmp")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(dir, leftover)); !os.IsNotExist(err) {
 		t.Errorf("expected the leftover to be gone, got %v", err)
 	}
 }

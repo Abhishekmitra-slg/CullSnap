@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	cullImage "cullsnap/internal/image"
 
@@ -140,6 +141,34 @@ func TestLockVLMSetup(t *testing.T) {
 		t.Errorf("delete during a download: %v, want errVLMSetupBusy", err)
 	}
 	a.vlmSetupMu.Unlock()
+}
+
+// TestActivateVLMModelWaitsForAnalysis verifies that a finished download neither
+// cuts off a running analysis nor loses the choice while it waits.
+func TestActivateVLMModelWaitsForAnalysis(t *testing.T) {
+	dir := t.TempDir()
+	entry := installTestVLMModel(t, dir)
+	a := newVLMTestApp(t)
+	a.analysesRunning.Add(1)
+
+	done := make(chan error, 1)
+	go func() { done <- a.activateVLMModel(dir, entry) }()
+	select {
+	case err := <-done:
+		t.Fatalf("switched during an analysis (error %v)", err)
+	case <-time.After(2 * vlmProgressInterval):
+	}
+	if name, _ := a.store.GetConfig(vlm.ConfigKeyModelName); name != entry.Name {
+		t.Errorf("saved model while waiting = %q, want %q", name, entry.Name)
+	}
+
+	a.analysesRunning.Add(-1)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !a.vlmManager.HasProvider() {
+		t.Error("model not in use after the analysis ended")
+	}
 }
 
 func TestInstallableVLMModel(t *testing.T) {
