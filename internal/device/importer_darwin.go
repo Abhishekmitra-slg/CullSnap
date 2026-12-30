@@ -4,6 +4,7 @@ package device
 
 import (
 	"context"
+	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
 	"fmt"
 	"os"
@@ -46,12 +47,12 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 		count, err = importDCIM(ctx, dev.MountPath, importDir)
 
 	case dev.Type == "android":
-		// Android: try gphoto2, fall back to Image Capture guidance
-		count, err = importFromGphoto2Darwin(ctx, importDir)
-		if err != nil {
-			logger.Log.Warn("device: gphoto2 import failed, suggesting PTP mode", "error", err)
+		// Android: needs gphoto2, else show Image Capture guidance
+		if _, lookupErr := resolveSecureBinary("gphoto2"); lookupErr != nil {
+			logger.Log.Warn("device: gphoto2 not available, suggesting PTP mode", "error", lookupErr)
 			return "", 0, fmt.Errorf("to import from Android: switch USB mode to 'Photo Transfer (PTP)' on your phone, or install gphoto2 (brew install gphoto2)")
 		}
+		count, err = importFromGphoto2(ctx, importDir, releaseCamera)
 
 	default:
 		// iPhone, camera, or unknown: use Image Capture
@@ -115,43 +116,14 @@ func importFromImageCapture(ctx context.Context, serial, importDir string) (int,
 	return count, nil
 }
 
-// importFromGphoto2Darwin uses gphoto2 to import photos from a PTP/MTP device on macOS.
-func importFromGphoto2Darwin(ctx context.Context, destDir string) (int, error) {
-	gphoto2Path, err := resolveSecureBinary("gphoto2")
-	if err != nil {
-		return 0, fmt.Errorf("gphoto2 not available: %w", err)
-	}
-
-	// Kill macOS PTPCamera daemon to release the device.
-	killCtx, killCancel := context.WithTimeout(ctx, 5*time.Second)
-	_ = exec.CommandContext(killCtx, "killall", "PTPCamera").Run()
-	killCancel()
-
-	logger.Log.Info("device: importing via gphoto2", "binary", gphoto2Path, "destDir", destDir)
-
-	importCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+// releaseCamera stops the macOS services that claim every camera as soon as it is
+// connected. macOS starts them again when needed, so this is repeated before each
+// use of the device.
+func releaseCamera(ctx context.Context) {
+	killCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-
-	cmd := exec.CommandContext(importCtx, gphoto2Path, // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
-		"-P",
-		"--folder", "/DCIM",
-		"--filename", "%f.%C",
-	)
-	cmd.Dir = destDir
-
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		logger.Log.Error("device: gphoto2 import failed",
-			"error", err,
-			"output", string(output),
-		)
-		count := countFilesRecursive(destDir)
-		if count > 0 {
-			return count, fmt.Errorf("device: gphoto2 partially completed (%d files): %w", count, err)
-		}
-		return 0, fmt.Errorf("device: gphoto2 import failed: %w", err)
+	for _, service := range []string{"PTPCamera", "ptpcamerad"} {
+		// An error means that the service is not running.
+		_ = hiddenexec.CommandContext(killCtx, "killall", service).Run()
 	}
-
-	count := countFilesRecursive(destDir)
-	return count, nil
 }
