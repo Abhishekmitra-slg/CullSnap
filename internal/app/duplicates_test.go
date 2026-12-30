@@ -54,7 +54,9 @@ func proposedPaths(res *DedupeResult) []string {
 	for g := range res.DuplicateGroups {
 		duplicates := res.DuplicateGroups[g].Duplicates
 		for i := range duplicates {
-			paths = append(paths, duplicates[i].Path)
+			for j := range duplicates[i].Files {
+				paths = append(paths, duplicates[i].Files[j].Path)
+			}
 		}
 	}
 	return paths
@@ -121,7 +123,7 @@ func TestMoveDuplicates_RejectsPathsOutsideTheScan(t *testing.T) {
 
 	res, err := a.findDuplicates(context.Background(), dir, 8, noProgress)
 	require.NoError(t, err)
-	_, err = a.moveDuplicates(context.Background(), dir, []string{res.DuplicateGroups[0].Keep.Path}, noProgress)
+	_, err = a.moveDuplicates(context.Background(), dir, []string{res.DuplicateGroups[0].Keep.Files[0].Path}, noProgress)
 	require.Error(t, err, "the kept photo was not proposed")
 	require.Equal(t, before, snapshot(t, dir))
 }

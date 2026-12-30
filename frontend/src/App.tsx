@@ -648,7 +648,7 @@ function App() {
 
     const handleConfirmMoveDuplicates = () => {
         if (!duplicatePlan) return;
-        const planned = duplicatePlan.flatMap(g => g.duplicates);
+        const planned = duplicatePlan.flatMap(g => g.duplicates).flatMap(shot => shot.files);
         setDuplicatePlan(null);
         return runDuplicateOperation('Moving duplicates failed', async () => {
             const result = await MoveDuplicates(currentDir, planned.map(p => p.Path));
@@ -669,7 +669,7 @@ function App() {
                 }
             }
 
-            const parts = [`Moved ${movedPhotos.length} of ${planned.length} duplicates.`];
+            const parts = [`Moved ${movedPhotos.length} of ${planned.length} files.`];
             if (result.cancelled) parts.push('You cancelled the rest.');
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be moved: ${result.errors[0]}`);
             if (movedPhotos.length > 0) parts.push('Use Undo Last Move in the sidebar to put them back.');
@@ -684,7 +684,7 @@ function App() {
             // Not awaited: the reload also builds thumbnails, which should not hold up the overlay.
             void loadDirectory(currentDir);
 
-            const parts = [`Restored ${result.restored} photo${result.restored !== 1 ? 's' : ''}.`];
+            const parts = [`Restored ${result.restored} file${result.restored !== 1 ? 's' : ''}.`];
             if (result.renamed.length > 0) parts.push(`${result.renamed.length} got a new name because the original name was taken.`);
             if (result.missing.length > 0) parts.push(`${result.missing.length} were no longer in the duplicates folder.`);
             if (result.cancelled) parts.push('You cancelled the rest.');

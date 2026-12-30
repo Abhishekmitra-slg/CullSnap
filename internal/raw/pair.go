@@ -11,27 +11,41 @@ var jpegExtensions = map[string]bool{
 	".jpg": true, ".jpeg": true,
 }
 
+// ShotKey identifies the files that a camera wrote for one shot.
+type ShotKey struct {
+	dir  string
+	base string // lowercase, no extension
+}
+
+// ShotKeyOf returns the key of a file: its folder and its name without the
+// extension, ignoring case because cameras and tools mix cases.
+func ShotKeyOf(path string) ShotKey {
+	name := filepath.Base(path)
+	return ShotKey{
+		dir:  filepath.Dir(path),
+		base: strings.ToLower(strings.TrimSuffix(name, filepath.Ext(name))),
+	}
+}
+
+// IsJPEGExt returns true if the given extension (with leading dot) is a JPEG extension.
+func IsJPEGExt(ext string) bool {
+	return jpegExtensions[strings.ToLower(ext)]
+}
+
 // PairRAWJPEG identifies RAW+JPEG companion pairs in a photo list.
 // Same base filename + same directory = pair. Case-insensitive.
 // RAW is primary, JPEG is marked as companion.
 func PairRAWJPEG(photos []model.Photo) []model.Photo {
-	type fileKey struct {
-		dir  string
-		base string // lowercase, no extension
-	}
-
-	rawFiles := make(map[fileKey]int)
-	jpegFiles := make(map[fileKey]int)
+	rawFiles := make(map[ShotKey]int)
+	jpegFiles := make(map[ShotKey]int)
 
 	for i := range photos {
 		ext := strings.ToLower(filepath.Ext(photos[i].Path))
-		dir := filepath.Dir(photos[i].Path)
-		base := strings.ToLower(strings.TrimSuffix(filepath.Base(photos[i].Path), filepath.Ext(photos[i].Path)))
-		key := fileKey{dir: dir, base: base}
+		key := ShotKeyOf(photos[i].Path)
 
 		if IsRAWExt(ext) {
 			rawFiles[key] = i
-		} else if jpegExtensions[ext] {
+		} else if IsJPEGExt(ext) {
 			jpegFiles[key] = i
 		}
 	}

@@ -923,8 +923,14 @@ type DedupeResult struct {
 
 // DuplicateGroup is the photo that stays in place and the ones proposed for moving.
 type DuplicateGroup struct {
-	Keep       model.Photo   `json:"keep"`
-	Duplicates []model.Photo `json:"duplicates"`
+	Keep       DuplicateShot   `json:"keep"`
+	Duplicates []DuplicateShot `json:"duplicates"`
+}
+
+// DuplicateShot is one photo with all its files: one file, or a JPEG followed by
+// the RAW that the camera wrote with it. The files stay or move together.
+type DuplicateShot struct {
+	Files []model.Photo `json:"files"`
 }
 
 // CancelDeduplicate allows the frontend to abort an ongoing deduplication process.
@@ -1163,53 +1169,69 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 		DuplicateGroups: make([]DuplicateGroup, 0),
 	}
 
-	plan := duplicatePlan{dir: filepath.Clean(path), paths: make(map[string]bool)}
+	// describe returns the frontend data for one file, or false if it is unreadable.
+	describe := func(filePath string) (model.Photo, bool) {
+		info, err := os.Stat(filePath)
+		if err != nil {
+			logger.Log.Warn("dedup: skipping unreadable file", "path", filePath, "error", err)
+			return model.Photo{}, false
+		}
+		date, hasCachedDate := dateCache[filePath]
+		if !hasCachedDate {
+			date = info.ModTime() // fallback
+		}
+		photo := model.Photo{Path: filePath, Size: info.Size(), TakenAt: date}
+
+		// Propagate RAW metadata from pre-scan pairing
+		if meta, ok := rawMeta[filePath]; ok {
+			photo.IsRAW = meta.IsRAW
+			photo.RAWFormat = meta.RAWFormat
+			photo.CompanionPath = meta.CompanionPath
+			photo.IsRAWCompanion = meta.IsRAWCompanion
+		}
+		return photo, true
+	}
+
+	plan := duplicatePlan{dir: filepath.Clean(path), shotOf: make(map[string]int)}
 	for _, g := range groups {
-		var duplicates []model.Photo
-		var keep *model.Photo
+		var group DuplicateGroup
 		for _, p := range g.Photos {
-			// Get basic file info
-			info, err := os.Stat(p.Path)
-			if err != nil {
-				continue // Skip gracefully
+			var shot DuplicateShot
+			complete := true
+			for _, filePath := range p.Files() {
+				photo, ok := describe(filePath)
+				if !ok {
+					complete = false
+					continue
+				}
+				shot.Files = append(shot.Files, photo)
 			}
-
-			date, hasCachedDate := dateCache[p.Path]
-			if !hasCachedDate {
-				date = info.ModTime() // fallback
-			}
-
-			photoModel := model.Photo{
-				Path:    p.Path,
-				Size:    info.Size(),
-				TakenAt: date,
-			}
-
-			// Propagate RAW metadata from pre-scan pairing
-			if meta, ok := rawMeta[p.Path]; ok {
-				photoModel.IsRAW = meta.IsRAW
-				photoModel.RAWFormat = meta.RAWFormat
-				photoModel.CompanionPath = meta.CompanionPath
-				photoModel.IsRAWCompanion = meta.IsRAWCompanion
-			}
-
-			if p.IsUnique {
-				res.UniquePhotos = append(res.UniquePhotos, photoModel)
-				keep = &photoModel
-			} else {
-				duplicates = append(duplicates, photoModel)
+			switch {
+			case p.IsUnique:
+				res.UniquePhotos = append(res.UniquePhotos, shot.Files...)
+				// A photo with an unreadable file is no reason to move the others.
+				if complete {
+					group.Keep = shot
+				}
+			case complete:
+				group.Duplicates = append(group.Duplicates, shot)
 			}
 		}
-		// Without a readable photo to keep, the others are not safe to move.
-		if len(duplicates) > 0 && keep != nil {
-			res.DuplicateGroups = append(res.DuplicateGroups, DuplicateGroup{Keep: *keep, Duplicates: duplicates})
-			for i := range duplicates {
-				plan.paths[duplicates[i].Path] = true
+		if len(group.Duplicates) == 0 || len(group.Keep.Files) == 0 {
+			continue
+		}
+		res.DuplicateGroups = append(res.DuplicateGroups, group)
+		for _, shot := range group.Duplicates {
+			files := make([]string, 0, len(shot.Files))
+			for i := range shot.Files {
+				files = append(files, shot.Files[i].Path)
+				plan.shotOf[shot.Files[i].Path] = len(plan.shots)
 			}
+			plan.shots = append(plan.shots, files)
 		}
 	}
 	a.setDuplicatePlan(plan)
-	logger.Log.Info("dedup: scan complete", "groups", len(res.DuplicateGroups), "proposedMoves", len(plan.paths))
+	logger.Log.Info("dedup: scan complete", "groups", len(res.DuplicateGroups), "proposedMoves", len(plan.shots))
 
 	return res, nil
 }

@@ -1,0 +1,198 @@
+package dedupe
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestGroupShots(t *testing.T) {
+	tests := []struct {
+		name  string
+		paths []string
+		want  [][]string
+	}{
+		{"pair", []string{"d/IMG_1.CR3", "d/IMG_1.JPG"}, [][]string{{"d/IMG_1.JPG", "d/IMG_1.CR3"}}},
+		{"names differ in case", []string{"d/IMG_1.nef", "d/img_1.jpeg"}, [][]string{{"d/img_1.jpeg", "d/IMG_1.nef"}}},
+		{"two RAW formats with a JPEG", []string{"d/a.cr2", "d/a.dng", "d/a.jpg"}, [][]string{{"d/a.jpg", "d/a.cr2", "d/a.dng"}}},
+		{"other folder", []string{"d/a.cr2", "e/a.jpg"}, [][]string{{"d/a.cr2"}, {"e/a.jpg"}}},
+		{"other name", []string{"d/a.cr2", "d/a_1.jpg"}, [][]string{{"d/a.cr2"}, {"d/a_1.jpg"}}},
+		{"RAW formats without a JPEG", []string{"d/a.cr2", "d/a.dng"}, [][]string{{"d/a.cr2"}, {"d/a.dng"}}},
+		{"JPEG names without a RAW", []string{"d/a.jpeg", "d/a.jpg"}, [][]string{{"d/a.jpeg"}, {"d/a.jpg"}}},
+		{"PNG is not part of a pair", []string{"d/a.cr2", "d/a.jpg", "d/a.png"}, [][]string{{"d/a.jpg", "d/a.cr2"}, {"d/a.png"}}},
+		{"no files", nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got [][]string
+			for _, p := range groupShots(tt.paths) {
+				got = append(got, p.Files())
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// writePair creates a throwaway JPEG and RAW and returns their paths.
+func writePair(t *testing.T, dir string) []string {
+	t.Helper()
+	files := []string{filepath.Join(dir, "IMG_1.jpg"), filepath.Join(dir, "IMG_1.cr3")}
+	for _, path := range files {
+		writeFile(t, path, "original "+filepath.Ext(path))
+	}
+	return files
+}
+
+func TestMoveDuplicate_PairGetsTheSameNumber(t *testing.T) {
+	// Only one of the two names is taken. Numbering just that file would split the pair.
+	for _, taken := range []string{"IMG_1.jpg", "IMG_1.cr3"} {
+		t.Run(taken, func(t *testing.T) {
+			dir := t.TempDir()
+			files := writePair(t, dir)
+			writeFile(t, filepath.Join(dir, "duplicates", taken), "old")
+
+			moves, err := MoveDuplicate(files, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, want := range []string{"IMG_1_1.jpg", "IMG_1_1.cr3"} {
+				if filepath.Base(moves[i].MovedPath) != want {
+					t.Errorf("moved to %s, want %s", moves[i].MovedPath, want)
+				}
+				assertContent(t, moves[i].MovedPath, "original "+filepath.Ext(want))
+			}
+			assertContent(t, filepath.Join(dir, "duplicates", taken), "old")
+			if got := listFiles(t, dir); len(got) != 3 {
+				t.Errorf("unexpected files: %v", got)
+			}
+		})
+	}
+}
+
+func TestRestoreDuplicate_PairGetsTheSameNumber(t *testing.T) {
+	dir := t.TempDir()
+	files := writePair(t, dir)
+	moves, err := MoveDuplicate(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, files[1], "newer")
+
+	restored, err := RestoreDuplicate(moves)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContent(t, files[1], "newer")
+	assertContent(t, filepath.Join(dir, "IMG_1_1.jpg"), "original .jpg")
+	assertContent(t, filepath.Join(dir, "IMG_1_1.cr3"), "original .cr3")
+	if len(restored) != 2 || len(listFiles(t, dir)) != 3 {
+		t.Errorf("restored=%v files=%v", restored, listFiles(t, dir))
+	}
+}
+
+// failRenameOf makes renaming (and the copy fallback) fail for one file name.
+func failRenameOf(t *testing.T, ext string, times int) {
+	t.Helper()
+	fails := func(path string) bool {
+		if times > 0 && strings.HasSuffix(path, ext) {
+			times--
+			return true
+		}
+		return false
+	}
+	renameFile = func(src, dst string) error {
+		if strings.HasSuffix(src, ext) && times > 0 {
+			return errors.New("rename failed")
+		}
+		return os.Rename(src, dst)
+	}
+	removeSource = func(path string) error {
+		if fails(path) {
+			return errors.New("permission denied")
+		}
+		return os.Remove(path)
+	}
+	t.Cleanup(func() { renameFile, removeSource = os.Rename, os.Remove })
+}
+
+func TestMoveDuplicate_PairMovesTogetherOrNotAtAll(t *testing.T) {
+	for _, failing := range []string{".jpg", ".cr3"} {
+		t.Run(failing, func(t *testing.T) {
+			failRenameOf(t, failing, 1)
+			dir := t.TempDir()
+			files := writePair(t, dir)
+			journal := &fakeJournal{records: map[int64]string{}}
+
+			moves, errs := MoveDuplicates(context.Background(), [][]string{files}, journal, nil)
+			if len(moves) != 0 || len(errs) != 1 {
+				t.Fatalf("moves=%v errs=%v", moves, errs)
+			}
+			assertContent(t, files[0], "original .jpg")
+			assertContent(t, files[1], "original .cr3")
+			if len(listFiles(t, dir)) != 2 || len(journal.records) != 0 {
+				t.Errorf("files=%v records=%v", listFiles(t, dir), journal.records)
+			}
+		})
+	}
+}
+
+func TestRestoreDuplicate_PairMovesTogetherOrNotAtAll(t *testing.T) {
+	dir := t.TempDir()
+	moves, err := MoveDuplicate(writePair(t, dir), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failRenameOf(t, ".cr3", 1)
+	restored, err := RestoreDuplicate(moves)
+	if err == nil || len(restored) != 0 {
+		t.Fatalf("restored=%v err=%v", restored, err)
+	}
+	for _, move := range moves {
+		assertContent(t, move.MovedPath, "original "+filepath.Ext(move.MovedPath))
+	}
+	if len(listFiles(t, dir)) != 2 {
+		t.Errorf("unexpected files: %v", listFiles(t, dir))
+	}
+}
+
+// If the second file fails and the first cannot go back either, the first file
+// must be reported and stay recorded, so that the user can still undo it.
+func TestMoveDuplicate_ReportsFileThatCannotGoBack(t *testing.T) {
+	dir := t.TempDir()
+	files := writePair(t, dir)
+	inDuplicates := func(path string) bool { return IsDuplicatesDir(filepath.Base(filepath.Dir(path))) }
+	blocked := func(path string) bool { return strings.HasSuffix(path, ".cr3") || inDuplicates(path) }
+	renameFile = func(src, dst string) error {
+		if blocked(src) {
+			return errors.New("rename failed")
+		}
+		return os.Rename(src, dst)
+	}
+	removeSource = func(path string) error {
+		if blocked(path) {
+			return errors.New("permission denied")
+		}
+		return os.Remove(path)
+	}
+	t.Cleanup(func() { renameFile, removeSource = os.Rename, os.Remove })
+	journal := &fakeJournal{records: map[int64]string{}}
+
+	moves, err := MoveDuplicate(files, journal)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if len(moves) != 1 || moves[0].OriginalPath != files[0] || len(journal.records) != 1 {
+		t.Fatalf("moves=%v records=%v", moves, journal.records)
+	}
+	assertContent(t, moves[0].MovedPath, "original .jpg")
+	assertContent(t, files[1], "original .cr3")
+	if len(listFiles(t, dir)) != 2 {
+		t.Errorf("unexpected files: %v", listFiles(t, dir))
+	}
+}

@@ -917,6 +917,26 @@ h2 {
   border-bottom: 1px solid var(--border-color);
 }
 
+.duplicate-review-shot {
+  display: flex;
+  gap: 6px;
+}
+
+.duplicate-review-shot.pair {
+  display: grid;
+  grid-template-columns: repeat(2, 120px);
+  padding: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-hover, rgba(127, 127, 127, 0.08));
+}
+
+.duplicate-review-pair-label {
+  grid-column: 1 / -1;
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
 .duplicate-review-photo {
   width: 120px;
   margin: 0;
