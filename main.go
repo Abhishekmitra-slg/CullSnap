@@ -78,6 +78,9 @@ func main() {
 	logger.Log.Info("Application starting", "dir", appDir)
 	logger.Log.Debug("Data folders", "config", layout.Config, "cache", layout.Cache,
 		"runtime", layout.Runtime, "pictures", layout.Pictures)
+	if dir := os.Getenv(paths.DataDirEnv); dir != "" {
+		logger.Log.Info("Data folders redirected", "variable", paths.DataDirEnv, "dir", dir)
+	}
 
 	// Init Video (FFmpeg)
 	if err := video.Init(layout.Runtime); err != nil {

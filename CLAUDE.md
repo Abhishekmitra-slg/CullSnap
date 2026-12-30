@@ -16,7 +16,7 @@ bash scripts/wails.sh generate module   # Regenerate frontend/wailsjs (CI fails 
 make build                   # Lint + build (VERSION=vX.Y.Z for release)
 make test                    # Go tests: go test ./internal/...
 make lint                    # go fmt + go vet
-CULLSNAP_DATA_DIR=/abs/dir   # Keep all app data below this folder, so tests and builds never touch real data
+CULLSNAP_DATA_DIR=/abs/dir   # Keep all app data below this folder, so tests and builds never touch real data. Not redirected: sign-in tokens (keychain) and the system's temp folder
 
 # Frontend
 cd frontend && npm ci        # Install deps
