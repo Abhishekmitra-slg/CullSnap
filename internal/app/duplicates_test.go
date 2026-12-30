@@ -1,0 +1,190 @@
+package app
+
+import (
+	"context"
+	"cullsnap/internal/storage"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func noProgress(_, _ int, _ string) {}
+
+// newDuplicatesFolder creates three identical throwaway photos.
+func newDuplicatesFolder(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
+	for y := range 64 {
+		for x := range 64 {
+			img.Set(x, y, color.RGBA{uint8(x * 4), uint8(y * 4), 90, 255})
+		}
+	}
+	for _, name := range []string{"a.jpg", "b.jpg", "c.jpg"} {
+		f, err := os.Create(filepath.Join(dir, name))
+		require.NoError(t, err)
+		require.NoError(t, jpeg.Encode(f, img, nil))
+		require.NoError(t, f.Close())
+	}
+	return dir
+}
+
+// snapshot maps every file below dir to its content.
+func snapshot(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := make(map[string]string)
+	require.NoError(t, filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		files[path] = string(data)
+		return err
+	}))
+	return files
+}
+
+func proposedPaths(res *DedupeResult) []string {
+	var paths []string
+	for g := range res.DuplicateGroups {
+		duplicates := res.DuplicateGroups[g].Duplicates
+		for i := range duplicates {
+			paths = append(paths, duplicates[i].Path)
+		}
+	}
+	return paths
+}
+
+func newDuplicatesApp(t *testing.T) (a *App, store *storage.SQLiteStore) {
+	t.Helper()
+	store, err := newTestStore(t)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	return NewApp(store), store
+}
+
+func TestDuplicates_ScanConfirmRerunUndo(t *testing.T) {
+	a, store := newDuplicatesApp(t)
+	dir := newDuplicatesFolder(t)
+	ctx := context.Background()
+	before := snapshot(t, dir)
+
+	// Scanning only proposes moves.
+	res, err := a.findDuplicates(ctx, dir, 8, noProgress)
+	require.NoError(t, err)
+	paths := proposedPaths(res)
+	require.Len(t, paths, 2)
+	require.Equal(t, before, snapshot(t, dir), "a scan must not touch files")
+
+	moved, err := a.moveDuplicates(ctx, dir, paths, noProgress)
+	require.NoError(t, err)
+	require.Len(t, moved.Moved, 2)
+	require.Empty(t, moved.Errors)
+	afterMove := snapshot(t, dir)
+	require.NotEqual(t, before, afterMove)
+
+	// A re-run proposes nothing.
+	res, err = a.findDuplicates(ctx, dir, 8, noProgress)
+	require.NoError(t, err)
+	require.Empty(t, res.DuplicateGroups)
+	require.Equal(t, afterMove, snapshot(t, dir))
+
+	// A new App stands in for a restart.
+	restarted := NewApp(store)
+	status, err := restarted.CheckDedupStatus(dir)
+	require.NoError(t, err)
+	require.Equal(t, 2, status.UndoCount)
+
+	undone, err := restarted.undoDuplicateMove(ctx, dir, noProgress)
+	require.NoError(t, err)
+	require.Equal(t, 2, undone.Restored)
+	require.Empty(t, undone.Errors)
+	require.Equal(t, before, snapshot(t, dir), "undo must restore the folder exactly")
+
+	status, err = restarted.CheckDedupStatus(dir)
+	require.NoError(t, err)
+	require.Zero(t, status.UndoCount)
+}
+
+func TestMoveDuplicates_RejectsPathsOutsideTheScan(t *testing.T) {
+	a, _ := newDuplicatesApp(t)
+	dir := newDuplicatesFolder(t)
+	before := snapshot(t, dir)
+
+	_, err := a.moveDuplicates(context.Background(), dir, []string{filepath.Join(dir, "a.jpg")}, noProgress)
+	require.Error(t, err, "no scan has run")
+
+	res, err := a.findDuplicates(context.Background(), dir, 8, noProgress)
+	require.NoError(t, err)
+	_, err = a.moveDuplicates(context.Background(), dir, []string{res.DuplicateGroups[0].Keep.Path}, noProgress)
+	require.Error(t, err, "the kept photo was not proposed")
+	require.Equal(t, before, snapshot(t, dir))
+}
+
+func TestUndoDuplicateMove_KeepsNewFileWithOriginalName(t *testing.T) {
+	a, _ := newDuplicatesApp(t)
+	dir := newDuplicatesFolder(t)
+	ctx := context.Background()
+	res, err := a.findDuplicates(ctx, dir, 8, noProgress)
+	require.NoError(t, err)
+	paths := proposedPaths(res)
+	_, err = a.moveDuplicates(ctx, dir, paths, noProgress)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(paths[0], []byte("newer"), 0o644))
+
+	undone, err := a.undoDuplicateMove(ctx, dir, noProgress)
+	require.NoError(t, err)
+	require.Equal(t, 2, undone.Restored)
+	require.Len(t, undone.Renamed, 1)
+	files := snapshot(t, dir)
+	require.Equal(t, "newer", files[paths[0]])
+	require.Len(t, files, 4)
+}
+
+func TestUndoDuplicateMove_MissingAndUnfinishedMoves(t *testing.T) {
+	a, store := newDuplicatesApp(t)
+	dir := t.TempDir()
+	dupes := filepath.Join(dir, "duplicates")
+	require.NoError(t, os.Mkdir(dupes, 0o755))
+	original := filepath.Join(dir, "a.jpg")
+	partial := filepath.Join(dupes, "a.jpg")
+	require.NoError(t, os.WriteFile(original, []byte("full"), 0o644))
+	require.NoError(t, os.WriteFile(partial, nil, 0o644))
+
+	_, err := store.RecordDuplicateMove(1, dir, original, partial, 4)
+	require.NoError(t, err)
+	_, err = store.RecordDuplicateMove(1, dir, filepath.Join(dir, "gone.jpg"), filepath.Join(dupes, "gone.jpg"), 4)
+	require.NoError(t, err)
+	unplugged := filepath.Join(dir, "unplugged", "b.jpg")
+	_, err = store.RecordDuplicateMove(1, dir, unplugged, filepath.Join(dir, "unplugged", "duplicates", "b.jpg"), 4)
+	require.NoError(t, err)
+
+	undone, err := a.undoDuplicateMove(context.Background(), dir, noProgress)
+	require.NoError(t, err)
+	require.Zero(t, undone.Restored)
+	require.Len(t, undone.Missing, 1)
+	require.Len(t, undone.Errors, 1)
+	require.Equal(t, "full", snapshot(t, dir)[original])
+
+	left, err := store.GetLastDuplicateMoves(dir)
+	require.NoError(t, err)
+	require.Len(t, left, 1, "an unreachable folder must stay undoable")
+	require.Equal(t, unplugged, left[0].OriginalPath)
+}
+
+func TestStartDedupeRun_IsExclusive(t *testing.T) {
+	a, _ := newDuplicatesApp(t)
+	_, finish, err := a.startDedupeRun(context.Background())
+	require.NoError(t, err)
+	_, _, err = a.startDedupeRun(context.Background())
+	require.Error(t, err)
+	finish()
+	_, finish, err = a.startDedupeRun(context.Background())
+	require.NoError(t, err)
+	finish()
+}

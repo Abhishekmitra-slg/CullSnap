@@ -2,83 +2,195 @@ package dedupe
 
 import (
 	"context"
+	"cullsnap/internal/logger"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
-// MoveDuplicate moves a duplicate photo into a "duplicates/" subfolder within
-// its original directory. It prefers renaming, but falls back to copying if across drives.
-func MoveDuplicate(originalPath string) (string, error) {
+// DuplicatesDirName is the subfolder that receives moved duplicates.
+const DuplicatesDirName = "duplicates"
+
+// maxNameAttempts bounds the search for a free file name.
+const maxNameAttempts = 100000
+
+// IsDuplicatesDir reports whether a folder name refers to the duplicates folder.
+// The comparison ignores case because macOS and Windows file systems usually do:
+// there, "Duplicates" and "duplicates" are the same folder.
+func IsDuplicatesDir(name string) bool {
+	return strings.EqualFold(name, DuplicatesDirName)
+}
+
+// MoveJournal persists moves so that they can be undone, even after a restart.
+type MoveJournal interface {
+	// RecordMove is called before the file moves, so that a crash can never
+	// leave a moved file without a record. An error stops the move.
+	RecordMove(originalPath, movedPath string, size int64) (int64, error)
+	// ForgetMove removes a record whose move did not happen.
+	ForgetMove(id int64) error
+}
+
+// Move describes one completed move.
+type Move struct {
+	OriginalPath string
+	MovedPath    string
+}
+
+// MoveDuplicate moves a photo into a "duplicates" subfolder of its own folder.
+// It never replaces a file: if the name is taken, the photo gets a numbered name.
+// A nil journal makes the move without recording it.
+func MoveDuplicate(originalPath string, journal MoveJournal) (string, error) {
 	dir := filepath.Dir(originalPath)
-	filename := filepath.Base(originalPath)
+	if IsDuplicatesDir(filepath.Base(dir)) {
+		return "", fmt.Errorf("failed to move %s: it is already in a duplicates folder", originalPath)
+	}
+	// Check the source first so a bad path does not leave an empty folder behind.
+	if _, err := os.Lstat(originalPath); err != nil {
+		return "", fmt.Errorf("failed to inspect duplicate: %w", err)
+	}
 
-	dupeDir := filepath.Join(dir, "duplicates")
-
-	// Ensure duplicates directory exists
-	err := os.MkdirAll(dupeDir, 0o755)
-	if err != nil {
+	dupeDir := filepath.Join(dir, DuplicatesDirName)
+	if err := os.MkdirAll(dupeDir, 0o755); err != nil {
 		return "", fmt.Errorf("failed to create duplicates dir: %w", err)
 	}
-
-	newPath := filepath.Join(dupeDir, filename)
-
-	// Attempt standard rename first (fast, atomic within same FS)
-	err = os.Rename(originalPath, newPath)
-	if err == nil {
-		return newPath, nil
-	}
-
-	// Fallback to Move (copy + delete) if cross-filesystem or locked rename failed
-	err = copyFile(originalPath, newPath)
-	if err != nil {
-		return "", fmt.Errorf("failed fallback copy: %w", err)
-	}
-
-	// Remove original after successful copy
-	err = os.Remove(originalPath)
-	if err != nil {
-		// If removal fails, we might have weird state. Attempt to clean up.
-		_ = os.Remove(newPath)
-		return "", fmt.Errorf("failed to remove original post-copy: %w", err)
-	}
-
-	return newPath, nil
+	return moveWithoutReplacing(originalPath, filepath.Join(dupeDir, filepath.Base(originalPath)), journal)
 }
 
-// RelocateGroupDuplicates physically moves non-unique photos of the groups.
-// Updates the Path of the PhotoInfo struct to the new location.
-func RelocateGroupDuplicates(ctx context.Context, groups []*DuplicateGroup, progressCallback func(current, total int, message string)) []error {
+// MoveDuplicates moves the given photos one by one. It returns every completed
+// move even when it is cancelled or some files fail, so callers can report and
+// undo exactly what happened. A cancellation is the last error in the slice.
+func MoveDuplicates(ctx context.Context, paths []string, journal MoveJournal, progressCallback func(current, total int, message string)) ([]Move, []error) {
+	var moves []Move
 	var errs []error
-	totalGroups := len(groups)
-
-	for i, g := range groups {
-		select {
-		case <-ctx.Done():
-			return []error{ctx.Err()}
-		default:
+	for i, path := range paths {
+		if err := ctx.Err(); err != nil {
+			return moves, append(errs, err)
 		}
-
+		movedPath, err := MoveDuplicate(path, journal)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("failed to move %s: %w", path, err))
+		} else {
+			moves = append(moves, Move{OriginalPath: path, MovedPath: movedPath})
+		}
 		if progressCallback != nil {
-			progressCallback(i+1, totalGroups, "Moving duplicate files...")
+			progressCallback(i+1, len(paths), "Moving duplicate files...")
 		}
+	}
+	return moves, errs
+}
 
-		for _, p := range g.Photos {
-			if !p.IsUnique {
-				newPath, err := MoveDuplicate(p.Path)
-				if err != nil {
-					errs = append(errs, fmt.Errorf("failed to move %s: %w", p.Path, err))
-				} else {
-					p.Path = newPath // Update local reference
-				}
+// RestoreDuplicate moves a photo back to its original path and returns where it
+// ended up. If another file now has the original name, the photo is restored
+// next to it under a numbered name instead of replacing it.
+func RestoreDuplicate(movedPath, originalPath string) (string, error) {
+	restoredPath, err := moveWithoutReplacing(movedPath, originalPath, nil)
+	if err != nil {
+		return "", err
+	}
+	// os.Remove only deletes empty folders, so remaining files are safe.
+	if dir := filepath.Dir(movedPath); IsDuplicatesDir(filepath.Base(dir)) {
+		if err := os.Remove(dir); err != nil && logger.Log != nil {
+			logger.Log.Debug("dedupe: duplicates folder kept", "path", dir, "reason", err)
+		}
+	}
+	return restoredPath, nil
+}
+
+// moveWithoutReplacing moves src to wanted, or to a numbered variant if wanted is taken.
+//
+// os.Rename silently replaces its target, and checking for the target first would
+// leave a race. Instead the name is reserved with an exclusive create, and only that
+// empty reservation is ever replaced. Hard links would also work, but the exFAT
+// format used by most memory cards does not support them.
+func moveWithoutReplacing(src, wanted string, journal MoveJournal) (movedPath string, err error) {
+	info, err := os.Lstat(src)
+	if err != nil {
+		return "", fmt.Errorf("failed to inspect source: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("failed to move %s: not a regular file", src)
+	}
+
+	dst, err := reserveName(wanted)
+	if err != nil {
+		return "", err
+	}
+	recorded := false
+	var recordID int64
+	defer func() {
+		if err == nil {
+			return
+		}
+		// Every failure path below leaves src in place, so dst is only our own
+		// reservation or an unfinished copy.
+		if removeErr := os.Remove(dst); removeErr != nil {
+			err = errors.Join(err, fmt.Errorf("failed to remove unfinished file: %w", removeErr))
+		}
+		if recorded {
+			if forgetErr := journal.ForgetMove(recordID); forgetErr != nil {
+				err = errors.Join(err, fmt.Errorf("failed to clear move record: %w", forgetErr))
 			}
 		}
+	}()
+
+	if journal != nil {
+		if recordID, err = journal.RecordMove(src, dst, info.Size()); err != nil {
+			return "", fmt.Errorf("failed to record move: %w", err)
+		}
+		recorded = true
 	}
-	return errs
+
+	renameErr := os.Rename(src, dst)
+	if renameErr == nil {
+		if logger.Log != nil {
+			logger.Log.Debug("dedupe: moved file", "from", src, "to", dst)
+		}
+		return dst, nil
+	}
+
+	// Rename cannot cross file systems, so fall back to copy and delete.
+	if logger.Log != nil {
+		logger.Log.Debug("dedupe: rename failed, copying instead", "from", src, "to", dst, "error", renameErr)
+	}
+	if err = copyFile(src, dst); err != nil {
+		return "", fmt.Errorf("failed to copy after rename failed (%w): %w", renameErr, err)
+	}
+	if err = os.Chtimes(dst, info.ModTime(), info.ModTime()); err != nil {
+		return "", fmt.Errorf("failed to preserve modification time: %w", err)
+	}
+	if err = os.Remove(src); err != nil {
+		return "", fmt.Errorf("failed to remove original post-copy: %w", err)
+	}
+	return dst, nil
 }
 
-// copyFile is a utility for cross-device fallback.
+// reserveName creates an empty file at wanted, or at the first free numbered
+// variant (photo_1.jpg, photo_2.jpg, ...), and returns its path.
+func reserveName(wanted string) (string, error) {
+	ext := filepath.Ext(wanted)
+	stem := strings.TrimSuffix(wanted, ext)
+	candidate := wanted
+	for i := 1; i <= maxNameAttempts; i++ {
+		f, err := os.OpenFile(candidate, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			if err := f.Close(); err != nil {
+				return "", errors.Join(fmt.Errorf("failed to reserve %s: %w", candidate, err), os.Remove(candidate))
+			}
+			return candidate, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return "", fmt.Errorf("failed to reserve %s: %w", candidate, err)
+		}
+		candidate = fmt.Sprintf("%s_%d%s", stem, i, ext)
+	}
+	return "", fmt.Errorf("failed to find a free name for %s", wanted)
+}
+
+// copyFile is a utility for cross-device fallback. dst is truncated, so callers
+// must own it.
 func copyFile(src, dst string) (err error) {
 	in, err := os.Open(src)
 	if err != nil {

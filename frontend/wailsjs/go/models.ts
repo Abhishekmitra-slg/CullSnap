@@ -253,6 +253,7 @@ export namespace app {
 	    hasDuplicates: boolean;
 	    duplicateCount: number;
 	    duplicates: model.Photo[];
+	    undoCount: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new DedupStatus(source);
@@ -262,6 +263,39 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.hasDuplicates = source["hasDuplicates"];
 	        this.duplicateCount = source["duplicateCount"];
+	        this.duplicates = this.convertValues(source["duplicates"], model.Photo);
+	        this.undoCount = source["undoCount"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class DuplicateGroup {
+	    keep: model.Photo;
+	    duplicates: model.Photo[];
+	
+	    static createFrom(source: any = {}) {
+	        return new DuplicateGroup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.keep = this.convertValues(source["keep"], model.Photo);
 	        this.duplicates = this.convertValues(source["duplicates"], model.Photo);
 	    }
 	
@@ -285,7 +319,7 @@ export namespace app {
 	}
 	export class DedupeResult {
 	    uniquePhotos: model.Photo[];
-	    duplicateGroups: model.Photo[][];
+	    duplicateGroups: DuplicateGroup[];
 	
 	    static createFrom(source: any = {}) {
 	        return new DedupeResult(source);
@@ -294,7 +328,7 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.uniquePhotos = this.convertValues(source["uniquePhotos"], model.Photo);
-	        this.duplicateGroups = this.convertValues(source["duplicateGroups"], model.Photo);
+	        this.duplicateGroups = this.convertValues(source["duplicateGroups"], DuplicateGroup);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -315,6 +349,7 @@ export namespace app {
 		    return a;
 		}
 	}
+	
 	export class ImportStats {
 	    totalBytes: number;
 	    deviceStats: Record<string, number>;
@@ -341,6 +376,55 @@ export namespace app {
 	        this.totalMB = source["totalMB"];
 	    }
 	}
+	export class MovedDuplicate {
+	    originalPath: string;
+	    movedPath: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MovedDuplicate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.originalPath = source["originalPath"];
+	        this.movedPath = source["movedPath"];
+	    }
+	}
+	export class MoveDuplicatesResult {
+	    moved: MovedDuplicate[];
+	    errors: string[];
+	    cancelled: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MoveDuplicatesResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.moved = this.convertValues(source["moved"], MovedDuplicate);
+	        this.errors = source["errors"];
+	        this.cancelled = source["cancelled"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class PhotoAIScore {
 	    score?: storage.AIScore;
 	    detections: storage.FaceDetection[];
@@ -396,6 +480,26 @@ export namespace app {
 	    }
 	}
 	
+	export class UndoDuplicatesResult {
+	    restored: number;
+	    renamed: string[];
+	    missing: string[];
+	    errors: string[];
+	    cancelled: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new UndoDuplicatesResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.restored = source["restored"];
+	        this.renamed = source["renamed"];
+	        this.missing = source["missing"];
+	        this.errors = source["errors"];
+	        this.cancelled = source["cancelled"];
+	    }
+	}
 	export class VLMDetailedStatus {
 	    state: string;
 	    modelName: string;

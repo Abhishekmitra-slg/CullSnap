@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { FolderOpen, Download, HelpCircle, FileText, Clock, Layers, Sun, Moon, Settings, Info, Cloud, Smartphone, Sparkles } from 'lucide-react';
+import { FolderOpen, Download, HelpCircle, FileText, Clock, Layers, Sun, Moon, Settings, Info, Cloud, Smartphone, Sparkles, Undo2 } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { GetRecentFolders, SelectExportDirectory, ExportPhotos, OpenLog } from '../../wailsjs/go/app/App';
 
@@ -10,6 +10,8 @@ interface SidebarProps {
     onOpenFolder: () => void;
     onLoadDir: (dir: string) => void;
     onDeduplicate: () => void;
+    duplicateUndoCount: number;
+    onUndoDuplicateMove: () => void;
     isDeduplicating: boolean;
     photos: model.Photo[];
     selectedPaths: Set<string>;
@@ -40,6 +42,8 @@ export function Sidebar({
     onOpenFolder,
     onLoadDir,
     onDeduplicate,
+    duplicateUndoCount,
+    onUndoDuplicateMove,
     isDeduplicating,
     photos,
     selectedPaths,
@@ -159,6 +163,18 @@ export function Sidebar({
                     <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', padding: '2px 4px', textAlign: 'center' }}>
                         ✓ {duplicateCount} duplicate{duplicateCount !== 1 ? 's' : ''} found
                     </div>
+                )}
+
+                {duplicateUndoCount > 0 && (
+                    <button
+                        className="btn w-full mt-2"
+                        onClick={onUndoDuplicateMove}
+                        disabled={isDeduplicating || !currentDir}
+                        title={`Put ${duplicateUndoCount} moved photo${duplicateUndoCount !== 1 ? 's' : ''} back in the original folder`}
+                    >
+                        <Undo2 size={16} />
+                        Undo Last Move
+                    </button>
                 )}
 
                 {aiEnabled && (

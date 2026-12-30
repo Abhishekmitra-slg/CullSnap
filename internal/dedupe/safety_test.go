@@ -1,0 +1,356 @@
+package dedupe
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"image/color"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/corona10/goimagehash"
+)
+
+// writeFile creates a throwaway file with known content.
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// assertContent fails unless path holds exactly want.
+func assertContent(t *testing.T, path, want string) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	if string(got) != want {
+		t.Errorf("%s = %q, want %q", path, got, want)
+	}
+}
+
+func TestMoveDuplicate_NeverOverwritesExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "photo.jpg")
+	existing := filepath.Join(dir, "duplicates", "photo.jpg")
+	writeFile(t, src, "new")
+	writeFile(t, existing, "old")
+
+	newPath, err := MoveDuplicate(src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContent(t, existing, "old")
+	assertContent(t, newPath, "new")
+}
+
+func TestFindDuplicates_RerunMovesNothing(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.jpg", "b.jpg", "c.jpg", filepath.Join("sub", "d.jpg")} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := createTestImage(path, 100, 100, color.RGBA{255, 0, 0, 255}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run := func() {
+		t.Helper()
+		groups, err := FindDuplicates(context.Background(), dir, 8, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		groups, err = SelectKeepers(context.Background(), groups, 8, "", nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, g := range groups {
+			for _, p := range g.Photos {
+				if !p.IsUnique {
+					paths = append(paths, p.Path)
+				}
+			}
+		}
+		if _, errs := MoveDuplicates(context.Background(), paths, nil, nil); len(errs) > 0 {
+			t.Fatal(errs)
+		}
+	}
+
+	run()
+	first := listFiles(t, dir)
+	run()
+	second := listFiles(t, dir)
+	if len(first) != 4 || len(second) != 4 {
+		t.Fatalf("lost files: first=%v second=%v", first, second)
+	}
+	for i := range first {
+		if first[i] != second[i] {
+			t.Errorf("re-run moved files:\nfirst  %v\nsecond %v", first, second)
+			break
+		}
+	}
+}
+
+// listFiles returns every regular file below dir, in lexical order.
+func listFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files = append(files, path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func TestFindDuplicates_SkipsDuplicatesFolderInAnyCase(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "Duplicates", "a.jpg")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := createTestImage(path, 100, 100, color.RGBA{255, 0, 0, 255}); err != nil {
+		t.Fatal(err)
+	}
+	groups, err := FindDuplicates(context.Background(), dir, 8, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(groups) != 0 {
+		t.Errorf("expected the folder to be skipped, got %d groups", len(groups))
+	}
+}
+
+// Photo b is close to both a and c, but a and c are far apart. FindDuplicates
+// alone keeps b and c, so a second run would move one of them.
+func TestSelectKeepers_NoTwoKeptPhotosAreSimilar(t *testing.T) {
+	dir := t.TempDir()
+	photo := func(name string, hash uint64, size int) *PhotoInfo {
+		path := filepath.Join(dir, name)
+		if err := createTestImage(path, size, size, color.RGBA{255, 0, 0, 255}); err != nil {
+			t.Fatal(err)
+		}
+		return &PhotoInfo{Path: path, Hash: goimagehash.NewImageHash(hash, goimagehash.DHash)}
+	}
+	a, b, c := photo("a.jpg", 0, 100), photo("b.jpg", 0x1F, 100), photo("c.jpg", 0x3FF, 100)
+	far := photo("far.jpg", 0xFFFFFFFF00000000, 100)
+	groups := []*DuplicateGroup{{Photos: []*PhotoInfo{a, b}}, {Photos: []*PhotoInfo{c}}, {Photos: []*PhotoInfo{far}}}
+	// The AI score makes b the kept photo of the first group.
+	aiScore := func(path string) (float64, bool) { return map[string]float64{b.Path: 1}[path], true }
+
+	groups, err := SelectKeepers(context.Background(), groups, 8, "", nil, aiScore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(groups) != 2 || len(groups[0].Photos) != 3 || len(groups[1].Photos) != 1 {
+		t.Fatalf("unexpected groups: %+v", groups)
+	}
+	if a.IsUnique || !b.IsUnique || c.IsUnique || !far.IsUnique {
+		t.Errorf("kept a=%v b=%v c=%v far=%v, want only b and far", a.IsUnique, b.IsUnique, c.IsUnique, far.IsUnique)
+	}
+}
+
+func TestMoveDuplicate_NumbersEveryCollision(t *testing.T) {
+	dir := t.TempDir()
+	for i, want := range []string{"photo.jpg", "photo_1.jpg", "photo_2.jpg"} {
+		src := filepath.Join(dir, "photo.jpg")
+		writeFile(t, src, fmt.Sprint(i))
+		got, err := MoveDuplicate(src, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if filepath.Base(got) != want {
+			t.Errorf("move %d went to %s, want %s", i, got, want)
+		}
+		assertContent(t, got, fmt.Sprint(i))
+	}
+}
+
+func TestMoveDuplicate_ConcurrentMovesKeepEveryFile(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "out", "photo.jpg")
+	writeFile(t, filepath.Join(dir, "out", "keep.txt"), "")
+	const count = 32
+	var wg sync.WaitGroup
+	for i := range count {
+		src := filepath.Join(dir, fmt.Sprint(i), "photo.jpg")
+		writeFile(t, src, fmt.Sprint(i))
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := moveWithoutReplacing(src, dst, nil); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	seen := make(map[string]bool)
+	for _, path := range listFiles(t, filepath.Join(dir, "out")) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[string(data)] = true
+	}
+	if len(seen) != count+1 { // the extra entry is keep.txt
+		t.Errorf("found %d distinct files, want %d", len(seen), count+1)
+	}
+}
+
+func TestMoveDuplicate_RefusesFileAlreadyInDuplicates(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "duplicates", "photo.jpg")
+	writeFile(t, src, "x")
+	if _, err := MoveDuplicate(src, nil); err == nil {
+		t.Error("expected an error")
+	}
+	assertContent(t, src, "x")
+}
+
+type fakeJournal struct {
+	recordErr error
+	records   map[int64]string
+}
+
+func (j *fakeJournal) RecordMove(_, movedPath string, _ int64) (int64, error) {
+	if j.recordErr != nil {
+		return 0, j.recordErr
+	}
+	id := int64(len(j.records) + 1)
+	j.records[id] = movedPath
+	return id, nil
+}
+
+func (j *fakeJournal) ForgetMove(id int64) error {
+	delete(j.records, id)
+	return nil
+}
+
+func TestMoveDuplicate_StaysPutWhenMoveCannotBeRecorded(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "photo.jpg")
+	writeFile(t, src, "x")
+	if _, err := MoveDuplicate(src, &fakeJournal{recordErr: errors.New("disk full")}); err == nil {
+		t.Fatal("expected an error")
+	}
+	if files := listFiles(t, dir); len(files) != 1 || files[0] != src {
+		t.Errorf("unexpected files: %v", files)
+	}
+}
+
+func TestMoveDuplicates_ReportsCompletedMovesWhenCancelled(t *testing.T) {
+	dir := t.TempDir()
+	paths := []string{filepath.Join(dir, "a.jpg"), filepath.Join(dir, "b.jpg")}
+	for _, path := range paths {
+		writeFile(t, path, path)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	journal := &fakeJournal{records: map[int64]string{}}
+	moves, errs := MoveDuplicates(ctx, paths, journal, func(_, _ int, _ string) { cancel() })
+	if len(moves) != 1 || moves[0].OriginalPath != paths[0] {
+		t.Errorf("unexpected moves: %v", moves)
+	}
+	if len(errs) != 1 || !errors.Is(errs[0], context.Canceled) {
+		t.Errorf("unexpected errors: %v", errs)
+	}
+	assertContent(t, paths[1], paths[1])
+	if len(journal.records) != 1 {
+		t.Errorf("expected 1 record, got %v", journal.records)
+	}
+}
+
+func TestMoveDuplicates_ContinuesAfterFailure(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.jpg")
+	writeFile(t, good, "x")
+	moves, errs := MoveDuplicates(context.Background(), []string{filepath.Join(dir, "missing.jpg"), good}, nil, nil)
+	if len(moves) != 1 || len(errs) != 1 {
+		t.Errorf("moves=%v errs=%v", moves, errs)
+	}
+}
+
+func TestRestoreDuplicate(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "photo.jpg")
+	writeFile(t, src, "moved")
+	moved, err := MoveDuplicate(src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := RestoreDuplicate(moved, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restored != src {
+		t.Errorf("restored to %s, want %s", restored, src)
+	}
+	assertContent(t, src, "moved")
+	if _, err := os.Stat(filepath.Dir(moved)); !os.IsNotExist(err) {
+		t.Errorf("expected the empty duplicates folder to be removed, got %v", err)
+	}
+}
+
+func TestRestoreDuplicate_NeverOverwritesNewFile(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "photo.jpg")
+	writeFile(t, src, "moved")
+	moved, err := MoveDuplicate(src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, src, "newer")
+	restored, err := RestoreDuplicate(moved, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContent(t, src, "newer")
+	assertContent(t, restored, "moved")
+}
+
+// Moving between file systems cannot use rename, so this covers the copy fallback.
+func TestMoveWithoutReplacing_AcrossFileSystems(t *testing.T) {
+	otherFS, err := os.MkdirTemp("/dev/shm", "cullsnap-test-")
+	if err != nil {
+		t.Skip("no second file system available")
+	}
+	defer func() { _ = os.RemoveAll(otherFS) }()
+	src := filepath.Join(otherFS, "photo.jpg")
+	wanted := filepath.Join(t.TempDir(), "photo.jpg")
+	writeFile(t, src, "new")
+	writeFile(t, wanted, "old")
+	before, err := os.Stat(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := moveWithoutReplacing(src, wanted, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContent(t, wanted, "old")
+	assertContent(t, got, "new")
+	after, err := os.Stat(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.ModTime().Equal(before.ModTime()) {
+		t.Errorf("modification time changed from %v to %v", before.ModTime(), after.ModTime())
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Errorf("expected the source to be gone, got %v", err)
+	}
+}
