@@ -40,6 +40,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
     const [showFaceOverlay, setShowFaceOverlay] = useState(false);
     const [hoveredFace, setHoveredFace] = useState<number | null>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
+    const [loadedVideo, setLoadedVideo] = useState({ path: '', duration: 0 });
     const imageRef = useRef<HTMLImageElement>(null);
     const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
 
@@ -125,10 +126,10 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
     const filename = photo.Path.split(/[/\\]/).pop();
     const mbSize = (photo.Size / 1024 / 1024).toFixed(1);
 
-    // Get the effective duration: prefer photo.Duration, fall back to the <video> element's duration.
+    // Get the effective duration: prefer photo.Duration, fall back to what the <video> element reported.
     const getEffectiveDuration = () => {
         if (photo.Duration > 0) return photo.Duration;
-        if (videoRef.current && videoRef.current.duration && isFinite(videoRef.current.duration)) return videoRef.current.duration;
+        if (loadedVideo.path === photo.Path && isFinite(loadedVideo.duration)) return loadedVideo.duration;
         return 0;
     };
 
@@ -222,6 +223,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                         src={`http://localhost:34342/wails-media?path=${encodeURIComponent(photo.Path)}`}
                         className="viewer-image" // reuse CSS
                         controls
+                        onDurationChange={e => setLoadedVideo({ path: photo.Path, duration: e.currentTarget.duration })}
                         style={{ maxHeight: 'calc(100vh - 120px)' }}
                     />
                 ) : (
@@ -382,6 +384,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                         type="range"
                                         min={0}
                                         max={dur || 1}
+                                        disabled={!dur}
                                         step={0.1}
                                         value={photo.TrimStart}
                                         onChange={(e) => handleSliderChange(e, true)}
@@ -394,6 +397,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                         type="range"
                                         min={0}
                                         max={dur || 1}
+                                        disabled={!dur}
                                         step={0.1}
                                         value={effectiveEnd}
                                         onChange={(e) => handleSliderChange(e, false)}
