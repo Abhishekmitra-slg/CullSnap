@@ -66,14 +66,22 @@ func Decode(r io.ReaderAt, size int64) (*Data, error) {
 	d := &Data{}
 	var exifIFD uint32
 	var original, modified string
+	// A crafted file can repeat a tag 65535 times, so each text is read once per directory.
+	var seen map[uint16]bool
+	text := func(to *string, e entry) {
+		if !seen[e.tag] {
+			seen[e.tag] = true
+			*to = t.text(e)
+		}
+	}
 	read := func(e entry) {
 		switch e.tag {
 		case tagMake:
-			d.Make = t.text(e)
+			text(&d.Make, e)
 		case tagModel:
-			d.Model = t.text(e)
+			text(&d.Model, e)
 		case tagLensModel:
-			d.LensModel = t.text(e)
+			text(&d.LensModel, e)
 		case tagISO:
 			if v, ok := t.integer(e); ok {
 				d.ISO = strconv.FormatUint(uint64(v), 10)
@@ -83,18 +91,20 @@ func Decode(r io.ReaderAt, size int64) (*Data, error) {
 		case tagExposureTime:
 			d.ExposureTime = t.rational(e)
 		case tagDateOriginal:
-			original = t.text(e)
+			text(&original, e)
 		case tagDateTime:
-			modified = t.text(e)
+			text(&modified, e)
 		case tagExifIFD:
 			exifIFD, _ = t.integer(e)
 		}
 	}
 
+	seen = map[uint16]bool{}
 	if _, err := t.directory(ifd0, read); err != nil {
 		return nil, err
 	}
 	if exifIFD != 0 {
+		seen = map[uint16]bool{}
 		// The main directory is still useful if this one is damaged.
 		_, _ = t.directory(exifIFD, read)
 	}

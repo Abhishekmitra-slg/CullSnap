@@ -167,7 +167,7 @@ func TestDecode_CraftedFilesUseLittleMemory(t *testing.T) {
 	repeated := make([]field, 20000)
 	for i := range repeated {
 		// Every entry claims the same large part of the file.
-		repeated[i] = field{tagMake, 1, 200000, []byte{8, 0, 0, 0}}
+		repeated[i] = field{tagMake, typeASCII, 200000, []byte{8, 0, 0, 0}}
 	}
 	loop := buildTIFF(order, false, nil, nil)
 	order.PutUint32(loop[len(loop)-4:], 8) // the second directory points back to the first
