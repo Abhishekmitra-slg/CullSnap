@@ -29,6 +29,7 @@ const (
 // Safety limits.
 const (
 	maxIFDs   = 20
+	maxValues = 1 << 16 // values read from one tag
 	jpegSOI   = 0xFFD8
 	tiffMagic = 42
 	bigTIFF   = 43
@@ -201,6 +202,8 @@ func parseIFD(f *os.File, bo binary.ByteOrder, offset uint32, fileSize int64, in
 	var subIFDOffsets []uint32
 	hasCompression := false
 
+	// The lists below are read once per IFD, or a small file that repeats a tag
+	// thousands of times could make us read gigabytes.
 	for i := 0; i < int(entryCount); i++ {
 		entry := entriesBuf[i*12 : i*12+12]
 		tag := bo.Uint16(entry[0:2])
@@ -213,15 +216,21 @@ func parseIFD(f *os.File, bo binary.ByteOrder, offset uint32, fileSize int64, in
 			compression = readTagValue(bo, typ, count, valueOrOffset)
 			hasCompression = true
 		case tagStripOffsets:
-			stripOffsets = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			if stripOffsets == nil {
+				stripOffsets = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			}
 		case tagStripByteCounts:
-			stripByteCounts = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			if stripByteCounts == nil {
+				stripByteCounts = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			}
 		case tagJPEGInterchangeFormat:
 			jpegOffset = readTagValue(bo, typ, count, valueOrOffset)
 		case tagJPEGInterchangeFormatLen:
 			jpegLength = readTagValue(bo, typ, count, valueOrOffset)
 		case tagSubIFDs:
-			subIFDOffsets = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			if subIFDOffsets == nil {
+				subIFDOffsets = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
+			}
 		case tagNewSubFileType:
 			// Read but we don't filter on it; we collect all JPEG previews and pick the largest.
 			_ = readTagValue(bo, typ, count, valueOrOffset)
@@ -279,7 +288,7 @@ func readTagValue(bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset [
 // the values are inline in the offset field; otherwise, the offset field points
 // to the data location in the file.
 func readTagValues(f *os.File, bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset []byte, fileSize int64) []uint32 {
-	if count == 0 {
+	if count == 0 || count > maxValues {
 		return nil
 	}
 
