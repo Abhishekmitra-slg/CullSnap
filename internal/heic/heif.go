@@ -53,6 +53,15 @@ type photo struct {
 
 // readPhoto reads the main photo of a HEIF file.
 func readPhoto(path string) (*photo, error) {
+	data, err := readFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return parsePhoto(data)
+}
+
+// readFile reads a whole HEIF file of a reasonable size.
+func readFile(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open: %w", err)
@@ -73,7 +82,43 @@ func readPhoto(path string) (*photo, error) {
 	if _, err := io.ReadFull(io.NewSectionReader(f, 0, info.Size()), data); err != nil {
 		return nil, fmt.Errorf("failed to read: %w", err)
 	}
-	return parsePhoto(data)
+	return data, nil
+}
+
+// Metadata returns the size of the main photo of a HEIF file as a viewer shows it, and
+// its Exif data as a TIFF structure, which is nil if it has none.
+func Metadata(path string) (width, height int, tiff []byte, err error) {
+	data, err := readFile(path)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	c, err := parseContainer(data)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	p, _, err := c.geometry()
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	return p.width, p.height, c.exif(), nil
+}
+
+// exif returns the TIFF structure of the Exif item, or nil.
+func (c *container) exif() []byte {
+	for item, kind := range c.types {
+		if kind != "Exif" {
+			continue
+		}
+		data, err := c.data(item)
+		if err != nil || len(data) < 4 {
+			continue
+		}
+		// The item starts with the number of bytes to skip before the TIFF structure.
+		if skip := uint64(binary.BigEndian.Uint32(data)); skip <= uint64(len(data)-4) {
+			return data[4+skip:]
+		}
+	}
+	return nil
 }
 
 func hasHEIFHeader(f io.ReaderAt) bool {
@@ -87,30 +132,11 @@ func parsePhoto(data []byte) (*photo, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &photo{columns: 1, rows: 1}
-	tiles := []uint32{c.primary}
-	itemType := c.types[c.primary]
-	switch itemType {
-	case "hvc1", "av01", "avc1", "jpeg":
-		p.width, p.height, err = c.size(c.primary)
-		p.tilePixels = decodedPixels(p.width, p.height)
-	case "grid":
-		tiles = c.tiles[c.primary]
-		err = c.readGrid(p, tiles)
-	default:
-		return nil, fmt.Errorf("unsupported photo type %q", itemType)
-	}
+	p, tiles, err := c.geometry()
 	if err != nil {
 		return nil, err
 	}
-	if p.width <= 0 || p.height <= 0 || p.width > maxPixels/p.height {
-		return nil, fmt.Errorf("unsupported photo size %dx%d", p.width, p.height)
-	}
-	// The last tiles can reach beyond the photo.
-	p.crop(0, 0, p.width, p.height)
-	if err := c.addTransforms(p); err != nil {
-		return nil, err
-	}
+	itemType := c.types[c.primary]
 	if p.tilePixels > maxTilePixels {
 		return nil, fmt.Errorf("unsupported tile size: %d pixels", p.tilePixels)
 	}
@@ -127,6 +153,36 @@ func parsePhoto(data []byte) (*photo, error) {
 		}
 	}
 	return p, nil
+}
+
+// geometry reads the size and turning of the main photo, and lists its tiles.
+func (c *container) geometry() (*photo, []uint32, error) {
+	var err error
+	p := &photo{columns: 1, rows: 1}
+	tiles := []uint32{c.primary}
+	itemType := c.types[c.primary]
+	switch itemType {
+	case "hvc1", "av01", "avc1", "jpeg":
+		p.width, p.height, err = c.size(c.primary)
+		p.tilePixels = decodedPixels(p.width, p.height)
+	case "grid":
+		tiles = c.tiles[c.primary]
+		err = c.readGrid(p, tiles)
+	default:
+		return nil, nil, fmt.Errorf("unsupported photo type %q", itemType)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if p.width <= 0 || p.height <= 0 || p.width > maxPixels/p.height {
+		return nil, nil, fmt.Errorf("unsupported photo size %dx%d", p.width, p.height)
+	}
+	// The last tiles can reach beyond the photo.
+	p.crop(0, 0, p.width, p.height)
+	if err := c.addTransforms(p); err != nil {
+		return nil, nil, err
+	}
+	return p, tiles, nil
 }
 
 func checkDecodedSize(pixels, halfBytes int) error {

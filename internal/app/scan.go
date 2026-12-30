@@ -41,6 +41,7 @@ func (a *App) ScanDirectory(path, scanID string) (firstBatch []model.Photo, err 
 	}
 	defer end(&err)
 	a.stopPreload() // the user has moved on to this folder
+	a.replaceInfoRead(nil)
 	a.enrichMu.Lock()
 	a.enrichPaths = nil
 	a.enrichMu.Unlock()

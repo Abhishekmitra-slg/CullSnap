@@ -178,6 +178,10 @@ export function GetPhotoEXIF(arg1) {
   return window['go']['app']['App']['GetPhotoEXIF'](arg1);
 }
 
+export function GetPhotoInfo(arg1) {
+  return window['go']['app']['App']['GetPhotoInfo'](arg1);
+}
+
 export function GetRatingsForDirectory(arg1) {
   return window['go']['app']['App']['GetRatingsForDirectory'](arg1);
 }
@@ -268,6 +272,10 @@ export function PreloadThumbnails(arg1) {
 
 export function PreloadThumbnailsForPhotos(arg1) {
   return window['go']['app']['App']['PreloadThumbnailsForPhotos'](arg1);
+}
+
+export function ReadPhotoInfo(arg1) {
+  return window['go']['app']['App']['ReadPhotoInfo'](arg1);
 }
 
 export function RenameFaceCluster(arg1, arg2) {

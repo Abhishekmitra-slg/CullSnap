@@ -24,6 +24,7 @@ const (
 	tagMake         = 0x010F
 	tagModel        = 0x0110
 	tagDateTime     = 0x0132
+	tagOrientation  = 0x0112
 	tagThumbOffset  = 0x0201
 	tagThumbLength  = 0x0202
 	tagExposureTime = 0x829A
@@ -31,6 +32,7 @@ const (
 	tagExifIFD      = 0x8769
 	tagISO          = 0x8827
 	tagDateOriginal = 0x9003
+	tagSubSecOrig   = 0x9291
 	tagLensModel    = 0xA434
 )
 
@@ -54,6 +56,12 @@ type Data struct {
 	Make, Model, LensModel, ISO string
 	FNumber, ExposureTime       Rational
 	DateTaken                   time.Time
+	// LocalTime is DateTaken as the camera wrote it, such as "2026-05-01T14:03:09", or
+	// with a fraction of a second, which tells the photos of a burst apart. Unlike
+	// DateTaken it names no time zone, so it cannot shift.
+	LocalTime string
+	// Orientation says how the picture is stored, from 1 to 8, or 0 if unknown.
+	Orientation int
 }
 
 // Decode reads the EXIF data of a JPEG or TIFF-based file of the given size.
@@ -65,7 +73,7 @@ func Decode(r io.ReaderAt, size int64) (*Data, error) {
 
 	d := &Data{}
 	var exifIFD uint32
-	var original, modified string
+	var original, modified, fraction string
 	// A crafted file can repeat a tag 65535 times, so each text is read once per directory.
 	var seen map[uint16]bool
 	text := func(to *string, e entry) {
@@ -94,6 +102,12 @@ func Decode(r io.ReaderAt, size int64) (*Data, error) {
 			text(&original, e)
 		case tagDateTime:
 			text(&modified, e)
+		case tagSubSecOrig:
+			text(&fraction, e)
+		case tagOrientation:
+			if v, ok := t.integer(e); ok && v >= 1 && v <= 8 && d.Orientation == 0 {
+				d.Orientation = int(v)
+			}
 		case tagExifIFD:
 			exifIFD, _ = t.integer(e)
 		}
@@ -110,12 +124,33 @@ func Decode(r io.ReaderAt, size int64) (*Data, error) {
 	}
 
 	if original == "" {
-		original = modified
+		// The fraction belongs to the original date only.
+		original, fraction = modified, ""
 	}
 	if date, err := time.ParseInLocation("2006:01:02 15:04:05", original, time.Local); err == nil {
 		d.DateTaken = date
 	}
+	d.LocalTime = localTime(original, fraction)
 	return d, nil
+}
+
+// localTime writes an EXIF date so that dates sort as text, or returns "" for a date
+// that does not exist.
+func localTime(date, fraction string) string {
+	// UTC has no hours that are skipped or repeated, so the text is kept as it is.
+	parsed, err := time.Parse("2006:01:02 15:04:05", date)
+	if err != nil || parsed.Year() < 1 {
+		return ""
+	}
+	text := parsed.Format("2006-01-02T15:04:05")
+	fraction = strings.TrimSpace(fraction)
+	if len(fraction) > 9 || strings.Trim(fraction, "0123456789") != "" {
+		return text
+	}
+	if fraction != "" {
+		text += "." + fraction
+	}
+	return text
 }
 
 // Thumbnail returns the JPEG thumbnail stored in the EXIF data.

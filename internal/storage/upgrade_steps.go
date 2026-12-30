@@ -17,6 +17,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "notice when a different photo has the same name", apply: addScoredFileState},
 	{name: "stop describing a photo that always fails", apply: addDescribeFailures},
 	{name: "add the moves of imported photos", apply: createImportMoves},
+	{name: "remember capture times and sizes", apply: createPhotoInfo},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -231,6 +232,20 @@ func createImportMoves(tx *sql.Tx) error {
 		state TEXT NOT NULL,
 		source_dir TEXT NOT NULL,
 		target_dir TEXT NOT NULL
+	)`)
+	return err
+}
+
+// createPhotoInfo creates the table of what was read from photo files.
+func createPhotoInfo(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS photo_info (
+		photo_path TEXT PRIMARY KEY,
+		file_size INTEGER NOT NULL,
+		file_modified INTEGER NOT NULL,
+		taken_at TEXT NOT NULL DEFAULT '',
+		width INTEGER NOT NULL DEFAULT 0,
+		height INTEGER NOT NULL DEFAULT 0,
+		orientation INTEGER NOT NULL DEFAULT 0
 	)`)
 	return err
 }
