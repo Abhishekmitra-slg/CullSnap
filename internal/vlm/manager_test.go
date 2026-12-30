@@ -2,6 +2,7 @@ package vlm
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -273,4 +274,62 @@ func TestManagerResetIdleTimer(t *testing.T) {
 	}
 	defer m2.Stop(context.Background())
 	m2.ResetIdleTimer()
+}
+
+// TestManager_EngineFailureIsDistinguishable guards the batch loops in
+// internal/app: they stop when the engine cannot start (each attempt may block
+// for minutes) but carry on after a failure on a single photo.
+func TestManager_EngineFailureIsDistinguishable(t *testing.T) {
+	startErr := errors.New("binary missing")
+	photoErr := errors.New("bad photo")
+
+	tests := []struct {
+		name            string
+		provider        *mockProvider // nil means no model configured
+		wantUnavailable bool
+		wantCause       error
+	}{
+		{"no provider", nil, true, nil},
+		{"start fails", &mockProvider{startErr: startErr}, true, startErr},
+		{"photo fails", &mockProvider{scoreErr: photoErr}, false, photoErr},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := NewManager(DefaultManagerConfig(), nil)
+			if tc.provider != nil {
+				m.SetProvider(tc.provider)
+			}
+			defer m.Stop(context.Background()) //nolint:errcheck // test cleanup
+
+			_, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "x.jpg"})
+			if err == nil {
+				t.Fatal("ScorePhoto() = nil error, want failure")
+			}
+			if got := errors.Is(err, ErrEngineUnavailable); got != tc.wantUnavailable {
+				t.Errorf("errors.Is(ErrEngineUnavailable) = %v, want %v (err: %v)", got, tc.wantUnavailable, err)
+			}
+			if tc.wantCause != nil && !errors.Is(err, tc.wantCause) {
+				t.Errorf("error %v does not wrap cause %v", err, tc.wantCause)
+			}
+
+			if tc.wantUnavailable {
+				if _, err := m.RankPhotos(context.Background(), RankRequest{}); !errors.Is(err, ErrEngineUnavailable) {
+					t.Errorf("RankPhotos() = %v, want ErrEngineUnavailable", err)
+				}
+			}
+		})
+	}
+}
+
+// TestManager_ShuttingDownIsNotUnavailable keeps a transient idle shutdown from
+// cancelling the rest of a batch.
+func TestManager_ShuttingDownIsNotUnavailable(t *testing.T) {
+	m := NewManager(DefaultManagerConfig(), nil)
+	m.SetProvider(&mockProvider{})
+	m.state = StateShuttingDown
+
+	_, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "x.jpg"})
+	if err == nil || errors.Is(err, ErrEngineUnavailable) {
+		t.Errorf("ScorePhoto() = %v, want an error other than ErrEngineUnavailable", err)
+	}
 }

@@ -23,6 +23,8 @@ interface CompleteSummary {
 
 interface Props {
     visible: boolean;
+    /** Why the backend refused to start; no events follow in that case. */
+    startError: string | null;
     onClose: () => void;
     onComplete: () => void;
 }
@@ -36,7 +38,7 @@ const INITIAL_STEPS: Step[] = [
     { key: 'rank', label: 'Ranking photos (AI)', status: 'pending' as const },
 ];
 
-export function AIProgressModal({ visible, onClose, onComplete }: Props) {
+export function AIProgressModal({ visible, startError, onClose, onComplete }: Props) {
     const [steps, setSteps] = useState<Step[]>(INITIAL_STEPS);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
     const [complete, setComplete] = useState(false);
@@ -75,6 +77,17 @@ export function AIProgressModal({ visible, onClose, onComplete }: Props) {
             }
         };
     }, [visible]);
+
+    // Declared after the reset effect so a refusal is never wiped by it.
+    useEffect(() => {
+        if (!visible || !startError) return;
+        setErrorMsg(startError);
+        setMinimized(false);
+        if (timerRef.current) {
+            clearInterval(timerRef.current);
+            timerRef.current = null;
+        }
+    }, [visible, startError]);
 
     const updateStep = useCallback((key: string, patch: Partial<Step>) => {
         setSteps(prev => prev.map(s => s.key === key ? { ...s, ...patch } : s));
@@ -136,6 +149,8 @@ export function AIProgressModal({ visible, onClose, onComplete }: Props) {
             const msg = data?.error || data?.message || 'Unknown error';
             console.error('[ai-modal] error:', msg);
             setErrorMsg(msg);
+            // The minimized pill cannot show errors.
+            setMinimized(false);
             setSteps(prev => prev.map(s =>
                 s.status === 'running' ? { ...s, status: 'error' } : s
             ));

@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -80,5 +81,35 @@ func TestBytesToFloat32Slice_Empty(t *testing.T) {
 	got := bytesToFloat32Slice([]byte{})
 	if len(got) != 0 {
 		t.Errorf("bytesToFloat32Slice(empty) len = %d, want 0", len(got))
+	}
+}
+
+// TestAnalysisPreflight covers issue #165: on Windows the analysis could never
+// start, and the user was told to download models that cannot run there.
+func TestAnalysisPreflight(t *testing.T) {
+	tests := []struct {
+		name                               string
+		enabled, platformSupported, plugin bool
+		wantSubstr                         string // empty means analysis may start
+	}{
+		{"ready", true, true, true, ""},
+		{"disabled", false, true, true, "disabled"},
+		{"models missing", true, true, false, "Download"},
+		{"unsupported platform", true, false, false, "not supported on Windows"},
+		{"disabled wins over unsupported", false, false, false, "disabled"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := analysisPreflight(tc.enabled, tc.platformSupported, tc.plugin)
+			if tc.wantSubstr == "" {
+				if err != nil {
+					t.Fatalf("analysisPreflight() = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantSubstr) {
+				t.Fatalf("analysisPreflight() = %v, want error containing %q", err, tc.wantSubstr)
+			}
+		})
 	}
 }

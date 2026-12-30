@@ -10,6 +10,7 @@ import (
 	"cullsnap/internal/vlm"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/jpeg"
@@ -129,13 +130,28 @@ func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 	return a.store.HideFaceCluster(int64(clusterID), hidden)
 }
 
+// analysisPreflight returns why AI analysis cannot start, or nil if it can. The
+// message is shown to the user as is, so platform support is checked before
+// plugin readiness: suggesting a model download on Windows would be a dead end.
+func analysisPreflight(enabled, platformSupported, pluginsReady bool) error {
+	switch {
+	case !enabled:
+		return errors.New("AI scoring is disabled. Enable it in Settings")
+	case !platformSupported:
+		return errors.New("AI analysis is not supported on Windows yet. The rest of CullSnap works without it")
+	case !pluginsReady:
+		return errors.New("AI models are not installed. Download them in Settings under AI Scoring")
+	default:
+		return nil
+	}
+}
+
 // RunAIAnalysis starts AI scoring and clustering for all photos in a folder.
 func (a *App) RunAIAnalysis(folderPath string) error {
-	if !a.aiEnabled {
-		return fmt.Errorf("AI scoring is disabled — enable it in Settings")
-	}
-	if a.registry == nil || !a.registry.Available() {
-		return fmt.Errorf("no AI scoring plugins available — download models in Settings")
+	pluginsReady := a.registry != nil && a.registry.Available()
+	if err := analysisPreflight(a.aiEnabled, scoring.LocalInferenceSupported, pluginsReady); err != nil {
+		logger.Log.Warn("app: AI analysis not started", "folder", folderPath, "error", err)
+		return err
 	}
 
 	a.analysisMu.Lock()
@@ -352,6 +368,12 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	var toScore []model.Photo
 	for i := range photos {
 		if ctx.Err() != nil {
+			// The progress window only closes out on an event, so never return silently.
+			logger.Log.Info("app: AI analysis cancelled during filtering")
+			wailsRuntime.EventsEmit(a.ctx, "ai:error", map[string]interface{}{
+				"step":  "filtering",
+				"error": "Analysis cancelled",
+			})
 			return
 		}
 		existing, _ := a.store.GetAIScore(photos[i].Path)
@@ -385,6 +407,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 
 	numWorkers := workerCount()
 	var scored int64
+	var processed int64
 	var totalFaces int64
 	var topPhoto string
 	var topScore float64
@@ -405,7 +428,15 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 				if ctx.Err() != nil {
 					return
 				}
-				a.scoreAndSavePhoto(ctx, toScore[idx].Path, &scored, &totalFaces, len(toScore), &topPhoto, &topScore, &topMu)
+				a.scoreAndSavePhoto(ctx, toScore[idx].Path, &scored, &totalFaces, &topPhoto, &topScore, &topMu)
+				// Count every attempt, not only successes: photos that cannot be
+				// decoded would otherwise leave the progress bar stuck.
+				wailsRuntime.EventsEmit(a.ctx, "ai:step-progress", AIStepEvent{
+					Step:      "scoring",
+					Current:   int(atomic.AddInt64(&processed, 1)),
+					Total:     len(toScore),
+					PhotoPath: toScore[idx].Path,
+				})
 			}
 		}()
 	}
@@ -469,7 +500,6 @@ func (a *App) scoreAndSavePhoto(
 	ctx context.Context,
 	photoPath string,
 	scored, totalFaces *int64,
-	total int,
 	topPhoto *string,
 	topScore *float64,
 	topMu *sync.Mutex,
@@ -546,7 +576,7 @@ func (a *App) scoreAndSavePhoto(
 		logger.Log.Debug("app: saved face detection", "path", photoPath, "detID", detID, "face", i)
 	}
 
-	count := atomic.AddInt64(scored, 1)
+	atomic.AddInt64(scored, 1)
 	atomic.AddInt64(totalFaces, int64(faceCount))
 
 	// Track top scoring photo.
@@ -562,12 +592,6 @@ func (a *App) scoreAndSavePhoto(
 		"path":      photoPath,
 		"score":     overall,
 		"faceCount": faceCount,
-	})
-	wailsRuntime.EventsEmit(a.ctx, "ai:step-progress", AIStepEvent{
-		Step:      "scoring",
-		Current:   int(count),
-		Total:     total,
-		PhotoPath: photoPath,
 	})
 }
 
@@ -685,7 +709,15 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 
 		score, err := a.vlmManager.ScorePhoto(ctx, req)
 		if err != nil {
+			if errors.Is(err, vlm.ErrEngineUnavailable) {
+				logger.Log.Warn("app: VLM engine unavailable, skipping remaining photos",
+					"remaining", len(vlmPhotos)-i, "error", err)
+				break
+			}
 			logger.Log.Warn("app: VLM score failed for photo", "path", photo.Path, "error", err)
+			wailsRuntime.EventsEmit(a.ctx, "ai:step-progress", AIStepEvent{
+				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
+			})
 			continue
 		}
 
@@ -734,7 +766,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 	)
 
 	// Persist calibration data for future time estimates.
-	if len(vlmPhotos) > 0 {
+	if scoredCount > 0 {
 		msPerPhoto := int(stage4Elapsed.Milliseconds()) / len(vlmPhotos)
 		key := vlm.CalibrationKey(plan.HardwareTier, modelInfo.Backend, modelInfo.Name)
 		_ = a.store.SetConfig(key, strconv.Itoa(msPerPhoto))
@@ -835,6 +867,11 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, plan vlm.Exec
 
 		result, err := a.vlmManager.RankPhotos(ctx, req)
 		if err != nil {
+			if errors.Is(err, vlm.ErrEngineUnavailable) {
+				logger.Log.Warn("app: VLM engine unavailable, skipping remaining groups",
+					"remaining", len(clusters)-i, "error", err)
+				break
+			}
 			logger.Log.Warn("app: VLM ranking failed", "cluster", cluster.Label, "error", err)
 			continue
 		}
