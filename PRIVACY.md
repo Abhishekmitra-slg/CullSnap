@@ -25,11 +25,18 @@ When you use the iCloud Photos integration, CullSnap communicates with the Photo
 
 ## Data Storage
 
-All data stays on your device:
-- **Thumbnails:** Cached in `~/.cache/CullSnap/thumbs/`
-- **Cloud mirrors:** Cached in `~/.cache/CullSnap/cloud/`
-- **Device imports:** Cached in `~/.cache/CullSnap/imports/`
-- **Selections and ratings:** Stored in a local SQLite database
+All data stays on your device. The folders are in a different place on each system:
+
+| System | Data folder | Cache folder |
+|---|---|---|
+| macOS | `~/Library/Application Support/CullSnap/` | `~/Library/Caches/CullSnap/thumbs/` |
+| Windows | `%AppData%\CullSnap\` | `%LocalAppData%\CullSnap\thumbs\` |
+| Linux | `~/.config/CullSnap/` | `~/.cache/CullSnap/thumbs/` |
+
+- **Thumbnails:** Cached in the cache folder
+- **Cloud mirrors:** Cached in its `cloud` subfolder
+- **Device imports:** Stored in its `imports` subfolder. Tools that clean up caches can delete them, so keep a copy of these photos elsewhere
+- **Selections and ratings:** Stored in a local SQLite database in the data folder
 - **OAuth tokens:** Stored in your OS keychain (never in plaintext)
 
 CullSnap does not operate any servers. No telemetry, analytics, or usage data is collected or transmitted.
@@ -59,8 +66,9 @@ CullSnap uses the Google Drive API under Google's Terms of Service. When you aut
 ## Data Deletion
 
 - Disconnect cloud sources in Settings to delete cached tokens and mirrored files
-- Clear thumbnail cache, cloud mirrors, and device imports individually in Settings
-- Uninstall CullSnap and delete `~/.cache/CullSnap/` to remove all local data
+- Clear cloud mirrors in Settings, one album at a time or all at once
+- Photos imported from a device are your originals, so CullSnap does not delete them; on macOS, open their folder from Settings to remove them yourself
+- Uninstall CullSnap and delete its data and cache folders (see Data Storage) and `~/.cullsnap/` to remove all local data. Deleting the cache folder also deletes photos imported from a device, so copy the ones you want to keep first
 
 ## Contact
 

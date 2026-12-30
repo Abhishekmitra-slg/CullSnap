@@ -33,8 +33,6 @@ export function ClearAllVLMData():Promise<void>;
 
 export function ClearCloudMirror(arg1:string,arg2:string):Promise<void>;
 
-export function ClearImportCache(arg1:string):Promise<void>;
-
 export function ClearVLMData(arg1:string):Promise<void>;
 
 export function DeleteCachedAlbum(arg1:string,arg2:string):Promise<void>;
