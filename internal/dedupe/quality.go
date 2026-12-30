@@ -120,7 +120,7 @@ func pixelCount(photo *PhotoInfo) int {
 			return math.MaxInt
 		}
 	}
-	if heic.IsHEIF(photo.Path) {
+	if isHEIC(photo.Path) {
 		pixels, err := heic.PixelCount(photo.Path)
 		if err != nil {
 			// A HEIC normally comes straight from a camera, so only a RAW replaces it.
@@ -149,9 +149,16 @@ func pixelCount(photo *PhotoInfo) int {
 
 // isConvertedCopy reports whether a is the same shot as the HEIC b, saved in another
 // format with the same resolution. Phones and cameras write the HEIC and convert it
-// for programs that cannot read it, which loses quality, colors and depth data.
+// for programs that cannot read it, which loses quality, colors and depth data. Shots
+// with a RAW are never converted copies.
 func isConvertedCopy(a, b *photoScores) bool {
-	return a.pixels == b.pixels && b.isHEIF && !a.isHEIF && looksIdentical(a, b)
+	return a.pixels == b.pixels && a.pixels != math.MaxInt && b.isHEIC && !a.isHEIC && looksIdentical(a, b)
+}
+
+// isHEIC reports whether a photo is a HEIC by name and content. A JPEG can be named
+// .heic, and the content of a CR3 starts like that of a HEIC.
+func isHEIC(path string) bool {
+	return raw.IsHEICExt(filepath.Ext(path)) && heic.IsHEIF(path)
 }
 
 // brightnessGrid reduces a photo to the average brightness of small areas. A photo that
@@ -169,7 +176,7 @@ func brightnessGrid(img image.Image) *image.NRGBA {
 // neither is the case, for example when only the eyes of a very small face differ, the
 // larger file is kept. RAW files are never copies of each other.
 func isRecompressedCopy(a, b *photoScores) bool {
-	if a.pixels != b.pixels || a.pixels == math.MaxInt || a.isHEIF != b.isHEIF ||
+	if a.pixels != b.pixels || a.pixels == math.MaxInt || a.isHEIC != b.isHEIC ||
 		float64(a.fileSize) > maxRecompressedSizeShare*float64(b.fileSize) ||
 		!strings.EqualFold(filepath.Ext(a.photo.Path), filepath.Ext(b.photo.Path)) {
 		return false
@@ -267,7 +274,7 @@ func colorToLuminance(c color.Color) float64 {
 type photoScores struct {
 	photo         *PhotoInfo
 	pixels        int
-	isHEIF        bool // by content, since a JPEG can be named .heic
+	isHEIC        bool
 	fileSize      int64
 	grid          *image.NRGBA
 	sharpness     float64
@@ -382,7 +389,7 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 					meanLuminance: metrics.MeanLuminance,
 					metrics:       metrics,
 					pixels:        pixelCount(photo),
-					isHEIF:        heic.IsHEIF(photo.Path),
+					isHEIC:        isHEIC(photo.Path),
 					grid:          brightnessGrid(img),
 				}
 				if info, statErr := os.Stat(photo.Path); statErr == nil {

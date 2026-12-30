@@ -2,8 +2,10 @@ package dedupe
 
 import (
 	"context"
+	"crypto/md5"
 	"cullsnap/internal/heic"
 	"cullsnap/internal/logger"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -66,6 +68,20 @@ func (f *heicFolder) addThumbnail(path string, picture image.Image) {
 		f.t.Fatal(err)
 	}
 	saveJPEG(f.t, filepath.Join(f.thumbs, heic.CacheKey(path, info.ModTime())+".jpg"), imaging.Resize(picture, 300, 0, imaging.Box), 80)
+}
+
+// addCR3 adds a RAW whose content starts like that of a HEIC. Its thumbnail is in the
+// cache too.
+func (f *heicFolder) addCR3(name string, picture image.Image) {
+	f.t.Helper()
+	path := filepath.Join(f.dir, name)
+	writeFile(f.t, path, "\x00\x00\x00\x18ftypcrx \x00\x00\x00\x01crx isom")
+	info, err := os.Stat(path)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	key := md5.Sum([]byte(fmt.Sprintf("%s_%d", path, info.ModTime().UnixNano())))
+	saveJPEG(f.t, filepath.Join(f.thumbs, fmt.Sprintf("%x.jpg", key)), imaging.Resize(picture, 300, 0, imaging.Box), 80)
 }
 
 // addHEIC adds a HEIC of 500x370 pixels that looks like the picture. Without a
@@ -175,6 +191,28 @@ func TestFindDuplicates_HEIC(t *testing.T) {
 			},
 			[]string{"b.heic"},
 			[]string{"a.heic"},
+		},
+		{
+			"JPEG and RAW against a RAW alone",
+			// The scores decide, and they prefer the sharper one.
+			func(f *heicFolder) {
+				f.addJPEG("IMG_1.JPG", picture)
+				f.addCR3("IMG_1.CR3", picture)
+				f.addCR3("IMG_2.CR3", imaging.Blur(picture, 1.5))
+			},
+			[]string{"IMG_1.CR3", "IMG_1.JPG"},
+			[]string{"IMG_2.CR3"},
+		},
+		{
+			"JPEG and RAW against HEIC and RAW",
+			func(f *heicFolder) {
+				f.addJPEG("IMG_1.JPG", picture)
+				f.addCR3("IMG_1.CR3", picture)
+				f.addHEIC("IMG_2.HEIC", imaging.Blur(picture, 1.5))
+				f.addCR3("IMG_2.CR3", picture)
+			},
+			[]string{"IMG_1.CR3", "IMG_1.JPG"},
+			[]string{"IMG_2.CR3", "IMG_2.HEIC"},
 		},
 		{
 			"different photos",

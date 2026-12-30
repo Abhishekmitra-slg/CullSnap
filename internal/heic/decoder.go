@@ -63,8 +63,9 @@ func ConvertToJPEG(heicPath, jpegPath string, useSips bool) error {
 	return nil
 }
 
-// IsHEIF reports whether the content of a file is HEIF, whatever its name says. Some
-// tools save a JPEG as .heic.
+// IsHEIF reports whether a file named .heic or .heif has content of that kind, since
+// some tools save a JPEG under such a name. It is not reliable for other names: MP4
+// and CR3 files start the same way.
 func IsHEIF(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
