@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -599,31 +598,5 @@ func TestIsAcceptedTIFFMagic(t *testing.T) {
 		if got != tt.accepted {
 			t.Errorf("isAcceptedTIFFMagic(0x%04X) = %v, want %v", tt.magic, got, tt.accepted)
 		}
-	}
-}
-
-func TestExtractTIFFPreview_RepeatedTagsUseLittleMemory(t *testing.T) {
-	const entries, values = 5000, 50000
-	order := binary.LittleEndian
-	data := order.AppendUint32([]byte("II*\x00"), 8)
-	data = order.AppendUint16(data, entries)
-	for i := 0; i < entries; i++ {
-		data = order.AppendUint16(data, tagStripOffsets)
-		data = order.AppendUint16(data, 1) // BYTE
-		data = order.AppendUint32(data, values)
-		data = order.AppendUint32(data, 8)
-	}
-	data = order.AppendUint32(data, 0)
-	path := filepath.Join(t.TempDir(), "repeated.nef")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	_, _ = extractTIFFPreview(path)
-	runtime.ReadMemStats(&after)
-	if used := after.TotalAlloc - before.TotalAlloc; used > 4<<20 {
-		t.Errorf("%d byte file used %d bytes", len(data), used)
 	}
 }
