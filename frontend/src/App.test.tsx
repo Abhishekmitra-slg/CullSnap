@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
-import { model } from '../wailsjs/go/models';
+import { app, model } from '../wailsjs/go/models';
 import * as runtime from '../wailsjs/runtime/runtime';
 import App from './App';
 
@@ -208,5 +208,38 @@ describe('analyzing from scratch', () => {
 
         await waitFor(() => expect(backend.RunAIAnalysis).toHaveBeenCalledWith('/photos'));
         expect(screen.queryByText('Mia')).toBeNull();
+    });
+});
+
+describe('move of earlier imports', () => {
+    // emit calls the handlers that the app has registered for an event.
+    const emit = (event: string, data?: unknown) => act(async () => {
+        const handlers = vi.mocked(runtime.EventsOn).mock.calls.filter(([name]) => name === event);
+        handlers.forEach(([, handler]) => handler(data));
+    });
+
+    it.each([
+        ['/photos', '/Pictures/CullSnap Imports/photos'],
+        ['/pho', undefined],
+    ])('reloads the open folder only if it moved (%s)', async (from, reloaded) => {
+        await openFolder();
+        vi.mocked(backend.ScanDirectory).mockClear();
+        vi.mocked(backend.GetRecentFolders).mockClear();
+        await emit('imports-moved', { moved: [{ from, to: '/Pictures/CullSnap Imports/photos' }] });
+
+        expect(backend.GetRecentFolders).toHaveBeenCalled();
+        if (reloaded) await waitFor(() => expect(backend.ScanDirectory).toHaveBeenCalledWith(reloaded, expect.any(String)));
+        else expect(backend.ScanDirectory).not.toHaveBeenCalled();
+    });
+
+    it('asks first and keeps shortcuts off meanwhile', async () => {
+        await openFolder();
+        vi.mocked(backend.GetImportsMove).mockResolvedValue(app.ImportsMoveStatus.createFrom({
+            moved: [], pendingPhotos: 2, pendingBytes: 10, targetDir: '/Pictures', problems: [], running: false,
+        }));
+        await emit('app-ready');
+        await screen.findByRole('dialog', { name: 'Imported Photos' });
+        press('3');
+        expect(backend.SetPhotoRating).not.toHaveBeenCalled();
     });
 });

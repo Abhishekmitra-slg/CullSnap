@@ -4,6 +4,7 @@ import { model } from '../../wailsjs/go/models';
 import { ExportFailuresModal } from './ExportFailuresModal';
 import { baseName } from '../paths';
 import { GetRecentFolders, SelectExportDirectory, ExportPhotos, OpenLog } from '../../wailsjs/go/app/App';
+import { EventsOn } from '../../wailsjs/runtime/runtime';
 
 interface SidebarProps {
     currentDir: string;
@@ -76,6 +77,12 @@ export function Sidebar({
     useEffect(() => {
         loadRecents();
     }, [currentDir]);
+
+    // Imports of earlier versions get a new place during startup or "Move now".
+    useEffect(() => {
+        const unsubscribes = ['app-ready', 'imports-moved'].map(name => EventsOn(name, () => { void loadRecents(); }));
+        return () => unsubscribes.forEach(unsubscribe => unsubscribe());
+    }, []);
 
     const loadRecents = async () => {
         try {
