@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"cullsnap/internal/filemove"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/raw"
@@ -87,8 +88,8 @@ func (w *walker) visit(path string, d os.DirEntry, err error) error {
 			logDebug("scanner: skipping hidden folder", "path", path)
 			return filepath.SkipDir
 		}
-		// macOS and Windows treat "Duplicates" as the same folder.
-		if path != w.root && strings.EqualFold(d.Name(), "duplicates") {
+		// Photos that were moved aside are not listed again.
+		if path != w.root && filemove.IsOwnFolder(d.Name()) {
 			return filepath.SkipDir
 		}
 		return nil

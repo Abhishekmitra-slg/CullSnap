@@ -30,6 +30,10 @@ export function CancelMirror(arg1, arg2) {
   return window['go']['app']['App']['CancelMirror'](arg1, arg2);
 }
 
+export function CancelRejects() {
+  return window['go']['app']['App']['CancelRejects']();
+}
+
 export function CheckDedupStatus(arg1) {
   return window['go']['app']['App']['CheckDedupStatus'](arg1);
 }
@@ -262,12 +266,20 @@ export function MoveImports() {
   return window['go']['app']['App']['MoveImports']();
 }
 
+export function MoveRejects(arg1, arg2) {
+  return window['go']['app']['App']['MoveRejects'](arg1, arg2);
+}
+
 export function OpenFolderInFinder(arg1) {
   return window['go']['app']['App']['OpenFolderInFinder'](arg1);
 }
 
 export function OpenLog() {
   return window['go']['app']['App']['OpenLog']();
+}
+
+export function PlanRejects(arg1, arg2) {
+  return window['go']['app']['App']['PlanRejects'](arg1, arg2);
 }
 
 export function PreloadThumbnails(arg1) {
@@ -364,6 +376,10 @@ export function ToggleSelection(arg1, arg2, arg3) {
 
 export function UndoDuplicateMove(arg1) {
   return window['go']['app']['App']['UndoDuplicateMove'](arg1);
+}
+
+export function UndoRejectMove(arg1) {
+  return window['go']['app']['App']['UndoRejectMove'](arg1);
 }
 
 export function UseDefaultImportsFolder() {

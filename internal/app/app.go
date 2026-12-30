@@ -74,6 +74,7 @@ type App struct {
 	dedupeMutex             sync.Mutex
 	dedupeCancel            context.CancelFunc
 	dedupePlan              duplicatePlan // last scan result, guarded by dedupeMutex
+	rejectsPlan             rejectsPlan   // last PlanRejects result, guarded by dedupeMutex
 	dedupeRunMu             sync.Mutex    // held while a scan, move or undo runs
 	thumbCache              *cullImage.ThumbCache
 	settings                settings

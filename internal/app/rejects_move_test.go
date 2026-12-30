@@ -1,0 +1,385 @@
+package app
+
+import (
+	"context"
+	"cullsnap/internal/shots/shotstest"
+	"cullsnap/internal/storage"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// rejectsFolder is a folder of photos with an app to move its rejects.
+type rejectsFolder struct {
+	t   *testing.T
+	a   *App
+	dir string
+}
+
+func newRejectsFolder(t *testing.T, files map[string][]byte) *rejectsFolder {
+	t.Helper()
+	store, err := newTestStore(t)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+	f := &rejectsFolder{t: t, a: NewApp(store), dir: t.TempDir()}
+	for name, content := range files {
+		if content == nil {
+			content = []byte("content of " + name)
+		}
+		f.write(name, content)
+	}
+	return f
+}
+
+func (f *rejectsFolder) path(name string) string {
+	return filepath.Join(f.dir, filepath.FromSlash(name))
+}
+
+func (f *rejectsFolder) paths(names ...string) []string {
+	paths := make([]string, 0, len(names))
+	for _, name := range names {
+		paths = append(paths, f.path(name))
+	}
+	return paths
+}
+
+func (f *rejectsFolder) write(name string, content []byte) {
+	f.t.Helper()
+	require.NoError(f.t, os.MkdirAll(filepath.Dir(f.path(name)), 0o755))
+	require.NoError(f.t, os.WriteFile(f.path(name), content, 0o644))
+}
+
+func (f *rejectsFolder) flag(flag string, names ...string) {
+	f.t.Helper()
+	require.NoError(f.t, f.a.SetPhotoFlags(f.paths(names...), f.dir, flag))
+}
+
+// snapshot returns every file below the folder with its content.
+func (f *rejectsFolder) snapshot() map[string]string {
+	f.t.Helper()
+	files := make(map[string]string)
+	require.NoError(f.t, filepath.WalkDir(f.dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		require.NoError(f.t, err)
+		name, err := filepath.Rel(f.dir, path)
+		require.NoError(f.t, err)
+		files[filepath.ToSlash(name)] = string(content)
+		return nil
+	}))
+	return files
+}
+
+func (f *rejectsFolder) plan(withPartners bool) *RejectPlan {
+	f.t.Helper()
+	plan, err := f.a.PlanRejects(f.dir, withPartners)
+	require.NoError(f.t, err)
+	return plan
+}
+
+func (f *rejectsFolder) move(plan *RejectPlan) *MoveRejectsResult {
+	f.t.Helper()
+	res, err := f.a.MoveRejects(f.dir, plan.ID)
+	require.NoError(f.t, err)
+	return res
+}
+
+func (f *rejectsFolder) undo() *UndoDuplicatesResult {
+	f.t.Helper()
+	res, err := f.a.UndoRejectMove(f.dir)
+	require.NoError(f.t, err)
+	require.Empty(f.t, res.Errors)
+	return res
+}
+
+// movedNames returns the files of a snapshot that are in a rejects folder, by the
+// name they had before.
+func movedNames(before, after map[string]string) []string {
+	var moved []string
+	for name := range before {
+		if _, ok := after[name]; !ok {
+			moved = append(moved, name)
+		}
+	}
+	return moved
+}
+
+// Every row of the table of the design: what moves, and that an undo brings back
+// every byte.
+func TestMoveRejects(t *testing.T) {
+	still := shotstest.LiveJPEG(t, shotstest.LiveID)
+	video := shotstest.LiveMOV(shotstest.LiveID, nil)
+	pair := map[string][]byte{"IMG_1.JPG": nil, "IMG_1.CR3": nil, "IMG_1.xmp": nil, "IMG_1.CR3.xmp": nil, "IMG_1.JPG.xmp": nil, "IMG_2.JPG": nil}
+	live := map[string][]byte{"IMG_1.JPG": still, "IMG_1.MOV": video, "IMG_1.MOV.xmp": nil, "IMG_1.xmp": nil}
+	tests := []struct {
+		name         string
+		files        map[string][]byte
+		picked       []string
+		rejected     []string
+		withPartners bool
+		moves        []string
+		partnersStay int
+	}{
+		{
+			name: "a photo with its edits", files: map[string][]byte{"a.jpg": nil, "a.xmp": nil, "b.jpg": nil, "b.xmp": nil},
+			rejected: []string{"a.jpg"}, moves: []string{"a.jpg", "a.xmp"},
+		},
+		{
+			name: "RAW and JPEG, both rejected", files: pair, rejected: []string{"IMG_1.JPG", "IMG_1.CR3"},
+			moves: []string{"IMG_1.JPG", "IMG_1.CR3", "IMG_1.xmp", "IMG_1.CR3.xmp", "IMG_1.JPG.xmp"},
+		},
+		{
+			name: "only the RAW", files: pair, rejected: []string{"IMG_1.CR3"},
+			moves: []string{"IMG_1.CR3", "IMG_1.xmp", "IMG_1.CR3.xmp"}, partnersStay: 1,
+		},
+		{
+			name: "only the JPEG", files: pair, rejected: []string{"IMG_1.JPG"},
+			moves: []string{"IMG_1.JPG", "IMG_1.JPG.xmp"}, partnersStay: 1,
+		},
+		{
+			name: "with partners", files: pair, rejected: []string{"IMG_1.JPG"}, withPartners: true,
+			moves: []string{"IMG_1.JPG", "IMG_1.CR3", "IMG_1.xmp", "IMG_1.CR3.xmp", "IMG_1.JPG.xmp"},
+		},
+		{
+			name: "a picked partner never moves", files: pair, picked: []string{"IMG_1.CR3"},
+			rejected: []string{"IMG_1.JPG"}, withPartners: true,
+			moves: []string{"IMG_1.JPG", "IMG_1.JPG.xmp"}, partnersStay: 1,
+		},
+		{
+			name: "a Live Photo", files: live, rejected: []string{"IMG_1.JPG"},
+			moves: []string{"IMG_1.JPG", "IMG_1.MOV", "IMG_1.MOV.xmp", "IMG_1.xmp"},
+		},
+		{
+			name: "a Live Photo with a picked video", files: live, picked: []string{"IMG_1.MOV"},
+			rejected: []string{"IMG_1.JPG"}, moves: []string{"IMG_1.JPG", "IMG_1.xmp"},
+		},
+		{
+			name: "only the video of a Live Photo", files: live, rejected: []string{"IMG_1.MOV"},
+			moves: []string{"IMG_1.MOV", "IMG_1.MOV.xmp"},
+		},
+		{
+			name: "a video", files: map[string][]byte{"clip.mp4": nil, "clip.mp4.xmp": nil, "clip.xmp": nil},
+			rejected: []string{"clip.mp4"}, moves: []string{"clip.mp4", "clip.mp4.xmp"},
+		},
+		{
+			name: "a subfolder", files: map[string][]byte{"day2/a.jpg": nil, "a.jpg": nil},
+			rejected: []string{"day2/a.jpg"}, moves: []string{"day2/a.jpg"},
+		},
+		{
+			name: "a folder of the user called rejected", files: map[string][]byte{"rejected/a.jpg": nil},
+			rejected: []string{"rejected/a.jpg"}, moves: []string{"rejected/a.jpg"},
+		},
+		{
+			name:     "hidden files and folders CullSnap moved photos into stay",
+			files:    map[string][]byte{"duplicates/a.jpg": nil, "CullSnap Rejects/b.jpg": nil, ".hidden/c.jpg": nil, "._d.jpg": nil},
+			rejected: []string{"duplicates/a.jpg", "CullSnap Rejects/b.jpg", ".hidden/c.jpg", "._d.jpg"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newRejectsFolder(t, tt.files)
+			f.flag("pick", tt.picked...)
+			f.flag("reject", tt.rejected...)
+			before := f.snapshot()
+
+			plan := f.plan(tt.withPartners)
+			assert.Equal(t, tt.partnersStay, plan.PartnersStay)
+			assert.Equal(t, len(tt.moves), plan.Files)
+			assert.Empty(t, plan.NotFound)
+			res := f.move(plan)
+			assert.Empty(t, res.Errors)
+			assert.Empty(t, res.Skipped)
+			after := f.snapshot()
+			assert.ElementsMatch(t, tt.moves, movedNames(before, after))
+			assert.Len(t, after, len(before), "nothing is lost or added")
+			for _, m := range res.Moved {
+				assert.Equal(t, filepath.Join(filepath.Dir(m.OriginalPath), "CullSnap Rejects", filepath.Base(m.OriginalPath)), m.MovedPath)
+			}
+
+			again := f.plan(tt.withPartners)
+			assert.Empty(t, again.Shots, "moved photos are not planned again")
+			assert.Empty(t, again.NotFound, "moved photos are not missing")
+			assert.Equal(t, len(tt.moves), again.UndoCount)
+
+			assert.Equal(t, len(tt.moves), f.undo().Restored)
+			assert.Equal(t, before, f.snapshot())
+			rejected, err := f.a.GetRejected(f.dir)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, f.paths(tt.rejected...), rejected, "an undo brings the flags back")
+		})
+	}
+}
+
+func TestMoveRejectsSkipsWhatChanged(t *testing.T) {
+	changes := map[string]func(f *rejectsFolder){
+		"picked":                   func(f *rejectsFolder) { f.flag("pick", "a.jpg") },
+		"no longer rejected":       func(f *rejectsFolder) { f.flag("none", "a.jpg") },
+		"one of a pair unrejected": func(f *rejectsFolder) { f.flag("none", "a.cr3") },
+		"one of a pair picked":     func(f *rejectsFolder) { f.flag("pick", "a.cr3") },
+		"the partner is gone":      func(f *rejectsFolder) { require.NoError(t, os.Remove(f.path("a.cr3"))) },
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil, "a.cr3": nil})
+			f.flag("reject", "a.jpg", "a.cr3")
+			plan := f.plan(false)
+			change(f)
+			before := f.snapshot()
+
+			res := f.move(plan)
+			assert.Equal(t, f.paths("a.jpg"), res.Skipped)
+			assert.Empty(t, res.Moved)
+			assert.Equal(t, before, f.snapshot())
+		})
+	}
+}
+
+// A key can be pressed while a long move runs.
+func TestMoveRejectsChecksFlagsRightBeforeEachShot(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil, "b.jpg": nil, "c.jpg": nil})
+	f.flag("reject", "a.jpg", "b.jpg", "c.jpg")
+	plan := f.plan(false)
+
+	res, err := f.a.moveRejects(context.Background(), f.dir, plan.ID, func(current, _ int, _ string) {
+		if current == 1 {
+			f.flag("pick", "b.jpg")
+		}
+	})
+	require.NoError(t, err)
+	assert.Equal(t, f.paths("b.jpg"), res.Skipped)
+	assert.Len(t, res.Moved, 2)
+	assert.FileExists(t, f.path("b.jpg"))
+}
+
+func TestMoveRejectsAcceptsOnlyItsPlanOnce(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil})
+	f.flag("reject", "a.jpg")
+	_, err := f.a.MoveRejects(f.dir, "")
+	require.Error(t, err, "no plan yet")
+	plan := f.plan(false)
+
+	_, err = f.a.MoveRejects(f.dir, plan.ID+"x")
+	require.Error(t, err)
+	_, err = f.a.MoveRejects(t.TempDir(), plan.ID)
+	require.Error(t, err, "another folder")
+	assert.FileExists(t, f.path("a.jpg"))
+
+	f.move(plan)
+	f.undo()
+	_, err = f.a.MoveRejects(f.dir, plan.ID)
+	require.Error(t, err, "used already")
+}
+
+// An edit file that appears after the plan was shown belongs to its photo.
+func TestMoveRejectsTakesNewEditFiles(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil})
+	f.flag("reject", "a.jpg")
+	plan := f.plan(false)
+	f.write("a.xmp", []byte("five stars"))
+
+	res := f.move(plan)
+	assert.Len(t, res.Moved, 2)
+	assert.FileExists(t, f.path("CullSnap Rejects/a.xmp"))
+}
+
+func TestPlanRejectsListsWhatIsGone(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil, "card/b.jpg": nil})
+	f.flag("reject", "a.jpg", "card/b.jpg")
+	require.NoError(t, os.Remove(f.path("a.jpg")))
+	require.NoError(t, os.RemoveAll(f.path("card")))
+
+	plan := f.plan(false)
+	assert.Empty(t, plan.Shots)
+	assert.ElementsMatch(t, f.paths("a.jpg", "card/b.jpg"), plan.NotFound)
+}
+
+func TestMoveRejectsCancel(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil, "b.jpg": nil})
+	f.flag("reject", "a.jpg", "b.jpg")
+	plan := f.plan(false)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	res, err := f.a.moveRejects(ctx, f.dir, plan.ID, func(int, int, string) { cancel() })
+	require.NoError(t, err)
+	assert.True(t, res.Cancelled)
+	assert.Len(t, res.Moved, 1)
+	assert.FileExists(t, f.path("b.jpg"))
+}
+
+// A name can be taken in the rejects folder, and again on the way back. Then the
+// photo keeps its flag and stars under its new name.
+func TestMoveRejectsNeverReplacesAFile(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": []byte("mine"), "CullSnap Rejects/a.jpg": []byte("older")})
+	f.flag("reject", "a.jpg")
+	require.NoError(t, f.a.SetPhotoRating(f.path("a.jpg"), 4))
+
+	f.move(f.plan(false))
+	assert.Equal(t, map[string]string{"CullSnap Rejects/a.jpg": "older", "CullSnap Rejects/a_1.jpg": "mine"}, f.snapshot())
+
+	f.write("a.jpg", []byte("newcomer"))
+	res := f.undo()
+	assert.Equal(t, f.paths("a_1.jpg"), res.Renamed)
+	assert.Equal(t, map[string]string{"CullSnap Rejects/a.jpg": "older", "a.jpg": "newcomer", "a_1.jpg": "mine"}, f.snapshot())
+	rejected, err := f.a.GetRejected(f.dir)
+	require.NoError(t, err)
+	assert.Equal(t, f.paths("a_1.jpg"), rejected)
+	ratings, err := f.a.GetRatingsForDirectory(f.dir)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{f.path("a_1.jpg"): 4}, ratings)
+}
+
+// Undoing duplicates must never bring rejects back, and the other way round.
+func TestUndoKeepsDuplicatesAndRejectsApart(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil, "b.jpg": nil})
+	f.flag("reject", "a.jpg")
+	f.move(f.plan(false))
+	f.a.setDuplicatePlan(duplicatePlan{dir: f.dir, shots: [][]string{f.paths("b.jpg")}, shotOf: map[string]int{f.path("b.jpg"): 0}})
+	_, err := f.a.MoveDuplicates(f.dir, f.paths("b.jpg"))
+	require.NoError(t, err)
+
+	// The reject was moved first, but its undo is still offered.
+	f.undo()
+	assert.FileExists(t, f.path("a.jpg"))
+	assert.FileExists(t, f.path("duplicates/b.jpg"))
+
+	f.move(f.plan(false))
+	_, err = f.a.UndoDuplicateMove(f.dir)
+	require.NoError(t, err)
+	assert.FileExists(t, f.path("b.jpg"))
+	assert.FileExists(t, f.path("CullSnap Rejects/a.jpg"))
+}
+
+// The database learns of each move before the file moves, so a new app can finish
+// the undo of a move that a crash interrupted after any step.
+func TestUndoRejectMoveAfterRestart(t *testing.T) {
+	files := []string{"a.jpg", "a.cr3"}
+	for moved := range len(files) + 1 {
+		t.Run(fmt.Sprintf("%d files moved", moved), func(t *testing.T) {
+			f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil, "a.cr3": nil})
+			f.flag("reject", files...)
+			before := f.snapshot()
+			require.NoError(t, os.MkdirAll(f.path("CullSnap Rejects"), 0o755))
+			// Both are recorded before the first one moves.
+			for _, name := range files {
+				_, err := f.a.store.RecordMove(storage.MoveReject, 1, f.dir, f.path(name), f.path("CullSnap Rejects/"+name), int64(len(before[name])))
+				require.NoError(t, err)
+			}
+			for _, name := range files[:moved] {
+				require.NoError(t, os.Rename(f.path(name), f.path("CullSnap Rejects/"+name)))
+			}
+
+			res, err := NewApp(f.a.store).UndoRejectMove(f.dir)
+			require.NoError(t, err)
+			assert.Empty(t, res.Errors)
+			assert.Equal(t, before, f.snapshot())
+		})
+	}
+}

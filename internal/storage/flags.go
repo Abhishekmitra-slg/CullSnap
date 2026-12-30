@@ -117,6 +117,32 @@ func (s *SQLiteStore) GetRejectedInDirectory(dirPath string) (paths []string, er
 	return paths, nil
 }
 
+// FlagsOf returns the flag of each path. A photo that an older version picked
+// after it was rejected counts as picked.
+func (s *SQLiteStore) FlagsOf(paths []string) (map[string]Flag, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	flags := make(map[string]Flag, len(paths))
+	for _, path := range paths {
+		var picked, rejected bool
+		err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM selections WHERE path = ?1),
+			EXISTS(SELECT 1 FROM rejected WHERE path = ?1)`, path).Scan(&picked, &rejected)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read the flag of %s: %w", path, err)
+		}
+		switch {
+		case picked:
+			flags[path] = FlagPick
+		case rejected:
+			flags[path] = FlagReject
+		default:
+			flags[path] = FlagNone
+		}
+	}
+	return flags, nil
+}
+
 // inTransaction runs change in one transaction under the write lock.
 func (s *SQLiteStore) inTransaction(change func(tx *sql.Tx) error) (err error) {
 	s.mu.Lock()

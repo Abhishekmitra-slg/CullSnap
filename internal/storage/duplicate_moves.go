@@ -1,8 +1,21 @@
 package storage
 
-import "fmt"
+import (
+	"database/sql"
+	"fmt"
+	"strings"
+)
 
-// DuplicateMove is one file moved by Find Duplicates that can still be undone.
+// MoveKind says why a file was moved. Each kind is undone on its own.
+type MoveKind string
+
+// The kinds of moves.
+const (
+	MoveDuplicate MoveKind = "duplicate"
+	MoveReject    MoveKind = "reject"
+)
+
+// DuplicateMove is one file that CullSnap moved aside and can still move back.
 type DuplicateMove struct {
 	ID           int64
 	OriginalPath string
@@ -16,12 +29,17 @@ type DuplicateMove struct {
 // RecordDuplicateMove stores a move so that it can be undone after a restart.
 // Moves that the user confirmed together share a batchID.
 func (s *SQLiteStore) RecordDuplicateMove(batchID int64, folderPath, originalPath, movedPath string, size int64) (int64, error) {
+	return s.RecordMove(MoveDuplicate, batchID, folderPath, originalPath, movedPath, size)
+}
+
+// RecordMove is RecordDuplicateMove for a move of any kind.
+func (s *SQLiteStore) RecordMove(kind MoveKind, batchID int64, folderPath, originalPath, movedPath string, size int64) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	res, err := s.db.Exec(
-		`INSERT INTO duplicate_moves (batch_id, folder_path, original_path, moved_path, size) VALUES (?, ?, ?, ?, ?)`,
-		batchID, folderPath, originalPath, movedPath, size,
+		`INSERT INTO duplicate_moves (kind, batch_id, folder_path, original_path, moved_path, size) VALUES (?, ?, ?, ?, ?, ?)`,
+		kind, batchID, folderPath, originalPath, movedPath, size,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("failed to record duplicate move: %w", err)
@@ -56,18 +74,23 @@ func (s *SQLiteStore) SetDuplicateRestorePath(id int64, restorePath string) erro
 	return nil
 }
 
-// GetLastDuplicateMoves returns the most recent batch of moves for a folder,
-// newest first, or an empty slice if there is nothing to undo.
-func (s *SQLiteStore) GetLastDuplicateMoves(folderPath string) (moves []DuplicateMove, err error) {
+// GetLastDuplicateMoves returns the most recent batch of moved duplicates for a
+// folder, newest first, or an empty slice if there is nothing to undo.
+func (s *SQLiteStore) GetLastDuplicateMoves(folderPath string) ([]DuplicateMove, error) {
+	return s.GetLastMoves(MoveDuplicate, folderPath)
+}
+
+// GetLastMoves is GetLastDuplicateMoves for moves of any kind.
+func (s *SQLiteStore) GetLastMoves(kind MoveKind, folderPath string) (moves []DuplicateMove, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	rows, err := s.db.Query(
 		`SELECT id, original_path, moved_path, size, restore_path FROM duplicate_moves
-		 WHERE folder_path = ? AND batch_id = (
-			SELECT batch_id FROM duplicate_moves WHERE folder_path = ? ORDER BY id DESC LIMIT 1
+		 WHERE kind = ?1 AND folder_path = ?2 AND batch_id = (
+			SELECT batch_id FROM duplicate_moves WHERE kind = ?1 AND folder_path = ?2 ORDER BY id DESC LIMIT 1
 		 ) ORDER BY id DESC`,
-		folderPath, folderPath,
+		kind, folderPath,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query duplicate moves: %w", err)
@@ -89,4 +112,70 @@ func (s *SQLiteStore) GetLastDuplicateMoves(folderPath string) (moves []Duplicat
 		return nil, fmt.Errorf("failed to read duplicate moves: %w", err)
 	}
 	return moves, nil
+}
+
+// MovedFrom returns the original paths below dirPath of files that are moved aside
+// by moves of one kind and can still be brought back.
+func (s *SQLiteStore) MovedFrom(kind MoveKind, dirPath string) (paths map[string]bool, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	prefix := strings.TrimSuffix(dirLikePattern(dirPath), "%")
+	rows, err := s.db.Query(`SELECT original_path FROM duplicate_moves
+		WHERE kind = ?1 AND substr(original_path, 1, length(?2)) = ?2`, kind, prefix)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query %s moves: %w", kind, err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("failed to close %s moves query: %w", kind, closeErr)
+		}
+	}()
+	paths = make(map[string]bool)
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, fmt.Errorf("failed to read %s move: %w", kind, err)
+		}
+		paths[path] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read %s moves: %w", kind, err)
+	}
+	return paths, nil
+}
+
+// photoPathColumns are the columns of movedPathColumns that name one photo, so
+// that what they hold has to follow the photo when it gets another name.
+var photoPathColumns = []struct{ table, column string }{
+	{"selections", "path"},
+	{"rejected", "path"},
+	{"exported", "path"},
+	{"ratings", "path"},
+	{"ai_scores", "photo_path"},
+	{"scoring_plugins", "photo_path"},
+	{"face_clusters", "representative_path"},
+	{"face_detections", "photo_path"},
+	{"vlm_scores", "photo_path"},
+	{"vlm_rankings", "photo_path"},
+}
+
+// MovePhotoData gives what is stored about the photo at oldPath to newPath, its
+// flag and stars among it. An undo needs this when another file took the old name.
+func (s *SQLiteStore) MovePhotoData(oldPath, newPath string) error {
+	err := s.inTransaction(func(tx *sql.Tx) error {
+		for _, c := range photoPathColumns {
+			// The table and column names come from the list above.
+			//nolint:gosec // G201: the names come from a fixed list
+			query := fmt.Sprintf(`UPDATE OR REPLACE %s SET %s = ?2 WHERE %[2]s = ?1`, c.table, c.column)
+			if _, err := tx.Exec(query, oldPath, newPath); err != nil {
+				return fmt.Errorf("failed to rewrite %s.%s: %w", c.table, c.column, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to move the data of %s: %w", oldPath, err)
+	}
+	return nil
 }

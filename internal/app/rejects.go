@@ -1,9 +1,21 @@
 package app
 
 import (
+	"context"
+	"cullsnap/internal/filemove"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/raw"
+	"cullsnap/internal/scanner"
+	"cullsnap/internal/shots"
 	"cullsnap/internal/storage"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
 )
 
 // SetPhotoFlags marks photos as picked ("pick"), rejected ("reject") or neither
@@ -34,4 +46,375 @@ func (a *App) GetRejected(dirPath string) (_ []string, err error) {
 		return nil, fmt.Errorf("failed to list rejected photos of %s: %w", dirPath, err)
 	}
 	return paths, nil
+}
+
+// RejectShot is what moves for one rejected photo.
+type RejectShot struct {
+	Photo string   `json:"photo"` // the photo file that stands for the shot
+	Files []string `json:"files"` // every file that moves, the photo among them
+}
+
+// RejectPlan is what MoveRejects would do, for the user to confirm.
+type RejectPlan struct {
+	ID           string       `json:"id"`
+	Shots        []RejectShot `json:"shots"`
+	Files        int          `json:"files"`
+	Bytes        int64        `json:"bytes"`
+	PartnersStay int          `json:"partnersStay"` // photos whose RAW or JPEG partner stays
+	NotFound     []string     `json:"notFound"`     // rejected, but not on disk
+	UndoCount    int          `json:"undoCount"`    // files that UndoRejectMove would restore
+}
+
+// MoveRejectsResult reports what a move did, including a partial one.
+type MoveRejectsResult struct {
+	Moved     []MovedDuplicate `json:"moved"`
+	Skipped   []string         `json:"skipped"` // no longer as planned, so nothing of them moved
+	Errors    []string         `json:"errors"`
+	Cancelled bool             `json:"cancelled"`
+}
+
+// rejectsPlan is the last plan. MoveRejects accepts only what it lists, because
+// Wails exposes it to the whole frontend.
+type rejectsPlan struct {
+	id           string
+	dir          string
+	withPartners bool
+	shots        []plannedShot
+}
+
+type plannedShot struct {
+	photos   []string // the photo files that move; they identify the shot
+	rejected []string // those of photos that the user rejected, which have to stay so
+	files    []string // every file that moves
+}
+
+// key tells whether two plans mean the same photos.
+func (s *plannedShot) key() string {
+	return strings.Join(s.photos, "\x00") + "\x01" + strings.Join(s.rejected, "\x00")
+}
+
+// rejectsFound is what the folder of a plan holds at one moment.
+type rejectsFound struct {
+	shots        []plannedShot
+	partnersStay int
+	notFound     []string
+}
+
+// PlanRejects lists what moving the rejected photos below dirPath would do. With
+// withPartners the RAW or JPEG partner of a rejected photo moves too, unless it
+// is picked.
+func (a *App) PlanRejects(dirPath string, withPartners bool) (_ *RejectPlan, err error) {
+	ctx, end, err := a.begin("planning the move of rejects")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	return a.planRejects(ctx, dirPath, withPartners)
+}
+
+func (a *App) planRejects(ctx context.Context, dirPath string, withPartners bool) (*RejectPlan, error) {
+	dir := filepath.Clean(dirPath)
+	found, err := a.findRejects(ctx, dir, withPartners)
+	if err != nil {
+		return nil, err
+	}
+	undoable, err := a.store.GetLastMoves(storage.MoveReject, dir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to check for undoable moves: %w", err)
+	}
+
+	plan := &RejectPlan{
+		ID:           strconv.FormatInt(time.Now().UnixNano(), 36),
+		Shots:        make([]RejectShot, 0, len(found.shots)),
+		PartnersStay: found.partnersStay,
+		NotFound:     append([]string{}, found.notFound...),
+		UndoCount:    len(undoable),
+	}
+	for _, shot := range found.shots {
+		plan.Shots = append(plan.Shots, RejectShot{Photo: shot.photos[0], Files: shot.files})
+		plan.Files += len(shot.files)
+		for _, file := range shot.files {
+			// A file that is gone by now only makes the size too small.
+			if info, err := os.Lstat(file); err == nil {
+				plan.Bytes += info.Size()
+			}
+		}
+	}
+
+	a.dedupeMutex.Lock()
+	defer a.dedupeMutex.Unlock()
+	a.rejectsPlan = rejectsPlan{id: plan.ID, dir: dir, withPartners: withPartners, shots: found.shots}
+	logger.Log.Debug("rejects: planned", "path", dir, "shots", len(plan.Shots), "files", plan.Files, "notFound", len(plan.NotFound))
+	return plan, nil
+}
+
+// findRejects matches the rejected photos below dir with what is on disk.
+func (a *App) findRejects(ctx context.Context, dir string, withPartners bool) (*rejectsFound, error) {
+	rejected, err := a.store.GetRejectedInDirectory(dir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list rejected photos: %w", err)
+	}
+	// A rejected photo that was moved already keeps its flag, so that an undo
+	// brings it back. It is not missing.
+	movedBefore, err := a.store.MovedFrom(storage.MoveReject, dir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list moved rejects: %w", err)
+	}
+
+	byFolder := make(map[string][]string)
+	var folders []string
+	for _, path := range rejected {
+		if !listedBelow(dir, path) {
+			continue
+		}
+		folder := filepath.Dir(path)
+		if byFolder[folder] == nil {
+			folders = append(folders, folder)
+		}
+		byFolder[folder] = append(byFolder[folder], path)
+	}
+
+	found := &rejectsFound{}
+	for _, folder := range folders {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("failed to plan the move of rejects: %w", err)
+		}
+		if err := a.findRejectsIn(ctx, folder, byFolder[folder], movedBefore, withPartners, found); err != nil {
+			return nil, err
+		}
+	}
+	return found, nil
+}
+
+// listedBelow reports whether the grid of dir shows the file at path, and whether
+// it is one that can be moved aside.
+func listedBelow(dir, path string) bool {
+	if !scanner.IsSupportedExt(filepath.Ext(path)) {
+		return false
+	}
+	relative, err := filepath.Rel(dir, path)
+	if err != nil {
+		return false
+	}
+	parts := strings.Split(relative, string(filepath.Separator))
+	for _, folder := range parts[:len(parts)-1] {
+		if strings.HasPrefix(folder, ".") || filemove.IsOwnFolder(folder) {
+			return false
+		}
+	}
+	// The opened folder can itself be the rejects folder, where nothing is left to do.
+	return !strings.HasPrefix(parts[len(parts)-1], ".") &&
+		!filemove.IsFolder(filepath.Base(filepath.Dir(path)), filemove.RejectsFolder)
+}
+
+// findRejectsIn adds the rejected photos of one folder to found.
+func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []string, movedBefore map[string]bool, withPartners bool, found *rejectsFound) error {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		// Most likely the drive is unplugged. Nothing of this folder moves.
+		logger.Log.Warn("rejects: folder cannot be read", "path", folder, "error", err)
+	}
+	var images, sidecars, others []string
+	present := make(map[string]bool, len(entries))
+	imageExts := raw.ImageExtensions()
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		path := filepath.Join(folder, entry.Name())
+		present[path] = true
+		switch {
+		case imageExts[strings.ToLower(filepath.Ext(path))]:
+			images = append(images, path)
+		case raw.IsSidecar(path):
+			sidecars = append(sidecars, path)
+		default:
+			others = append(others, path)
+		}
+	}
+	isRejected := make(map[string]bool, len(rejected))
+	for _, path := range rejected {
+		if present[path] {
+			isRejected[path] = true
+		} else if !movedBefore[path] {
+			found.notFound = append(found.notFound, path)
+		}
+	}
+	if len(isRejected) == 0 {
+		return nil
+	}
+
+	flags, err := a.store.FlagsOf(append(slices.Clone(images), others...))
+	if err != nil {
+		return fmt.Errorf("failed to read the flags of %s: %w", folder, err)
+	}
+	grouped, err := shots.Group(ctx, images, sidecars, others)
+	if err != nil {
+		return fmt.Errorf("failed to group the files of %s: %w", folder, err)
+	}
+
+	moving := make(map[string]bool)
+	for _, shot := range grouped {
+		var photos []string
+		partnerStays := false
+		all := shot.PhotoFiles()
+		anyRejected := slices.ContainsFunc(all, func(file string) bool { return isRejected[file] })
+		if !anyRejected {
+			continue
+		}
+		for _, file := range all {
+			if isRejected[file] || withPartners && flags[file] != storage.FlagPick {
+				photos = append(photos, file)
+			} else {
+				partnerStays = true
+			}
+		}
+		files := shot.Moving(photos)
+		// A picked video stays, with the edits named after it.
+		for _, video := range shot.LiveVideos {
+			if flags[video] != storage.FlagPick {
+				continue
+			}
+			stays := append(shots.EditsOf(video, sidecars, shot.LiveVideos), video)
+			files = slices.DeleteFunc(files, func(file string) bool { return slices.Contains(stays, file) })
+		}
+		for _, file := range files {
+			moving[file] = true
+		}
+		if partnerStays {
+			found.partnersStay++
+		}
+		chosen := slices.DeleteFunc(slices.Clone(photos), func(file string) bool { return !isRejected[file] })
+		found.shots = append(found.shots, plannedShot{photos: photos, rejected: chosen, files: files})
+	}
+
+	// Videos that were rejected themselves and do not move with a photo.
+	for _, video := range others {
+		if isRejected[video] && !moving[video] {
+			files := append([]string{video}, shots.EditsOf(video, sidecars, others)...)
+			found.shots = append(found.shots, plannedShot{photos: []string{video}, rejected: []string{video}, files: files})
+		}
+	}
+	return nil
+}
+
+func (a *App) emitRejectsProgress(current, total int, message string) {
+	a.emit("rejects-progress", map[string]interface{}{
+		"current": current,
+		"total":   total,
+		"message": message,
+	})
+}
+
+// MoveRejects moves the photos of a plan into the "CullSnap Rejects" subfolder of
+// their folder. Nothing is deleted, and UndoRejectMove brings them back.
+func (a *App) MoveRejects(dirPath, planID string) (_ *MoveRejectsResult, err error) {
+	appCtx, end, err := a.begin("move of rejects")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	ctx, finish, err := a.startDedupeRun(appCtx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
+	return a.moveRejects(ctx, dirPath, planID, a.emitRejectsProgress)
+}
+
+func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress func(current, total int, message string)) (*MoveRejectsResult, error) {
+	dir := filepath.Clean(dirPath)
+
+	a.dedupeMutex.Lock()
+	plan := a.rejectsPlan
+	accepted := plan.id == planID && plan.dir == dir && planID != ""
+	if accepted {
+		a.rejectsPlan = rejectsPlan{} // each plan can be confirmed once
+	}
+	a.dedupeMutex.Unlock()
+	if !accepted {
+		return nil, errors.New("the list of rejects is out of date, check it again")
+	}
+
+	// Files can have changed since the plan was shown. An edit file that is new
+	// since then moves along, but no other photo than the user confirmed.
+	current, err := a.findRejects(ctx, dir, plan.withPartners)
+	if err != nil {
+		return nil, err
+	}
+	now := make(map[string]plannedShot, len(current.shots))
+	for _, shot := range current.shots {
+		now[shot.key()] = shot
+	}
+
+	logger.Log.Info("rejects: moving", "path", dir, "shots", len(plan.shots))
+	var planned []string
+	for _, shot := range plan.shots {
+		planned = append(planned, shot.files...)
+	}
+	sweepTemporaryCopies(planned, filemove.RejectsFolder)
+
+	journal := &moveJournal{store: a.store, kind: storage.MoveReject, batchID: time.Now().UnixNano(), dir: dir}
+	res := &MoveRejectsResult{Moved: []MovedDuplicate{}, Skipped: []string{}, Errors: []string{}}
+	for i, shot := range plan.shots {
+		if ctx.Err() != nil {
+			res.Cancelled = true
+			break
+		}
+		a.moveRejectedShot(shot, now, journal, res)
+		progress(i+1, len(plan.shots), "Moving rejected photos...")
+	}
+	// The duplicate plan may name files that are no longer there.
+	a.setDuplicatePlan(duplicatePlan{})
+	return res, nil
+}
+
+// moveRejectedShot moves one shot of the plan, if it is still as planned.
+func (a *App) moveRejectedShot(planned plannedShot, now map[string]plannedShot, journal filemove.Journal, res *MoveRejectsResult) {
+	shot, ok := now[planned.key()]
+	if ok {
+		// Right before the move, so that a key pressed during a long run counts.
+		flags, err := a.store.FlagsOf(shot.files)
+		if err != nil {
+			res.Errors = append(res.Errors, fmt.Sprintf("failed to move %s: %v", planned.photos[0], err))
+			return
+		}
+		stillRejected := !slices.ContainsFunc(shot.rejected, func(file string) bool { return flags[file] != storage.FlagReject })
+		picked := slices.ContainsFunc(shot.files, func(file string) bool { return flags[file] == storage.FlagPick })
+		ok = stillRejected && !picked
+	}
+	if !ok {
+		logger.Log.Info("rejects: photo changed since the plan, left where it is", "path", planned.photos[0])
+		res.Skipped = append(res.Skipped, planned.photos[0])
+		return
+	}
+	moves, err := filemove.Together(shot.files, filemove.RejectsFolder, journal)
+	for _, m := range moves {
+		res.Moved = append(res.Moved, MovedDuplicate{OriginalPath: m.OriginalPath, MovedPath: m.MovedPath})
+	}
+	if err != nil {
+		logger.Log.Error("rejects: move failed", "path", planned.photos[0], "error", err)
+		res.Errors = append(res.Errors, fmt.Sprintf("failed to move %s: %v", strings.Join(shot.files, " and "), err))
+	}
+}
+
+// UndoRejectMove puts the most recently moved rejects of dirPath back where they
+// came from. It works after a restart.
+func (a *App) UndoRejectMove(dirPath string) (_ *UndoDuplicatesResult, err error) {
+	appCtx, end, err := a.begin("undo of a move of rejects")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	ctx, finish, err := a.startDedupeRun(appCtx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
+	return a.undoMoves(ctx, storage.MoveReject, dirPath, a.emitRejectsProgress)
+}
+
+// CancelRejects stops a move or an undo of rejects after the current photo.
+func (a *App) CancelRejects() {
+	a.CancelDeduplicate()
 }
