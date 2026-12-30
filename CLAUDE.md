@@ -45,7 +45,7 @@ internal/
   image/             — Thumbnail generation + disk cache, HEIC conversion branch
   raw/               — RAW decoder: TIFF IFD (CR2/NEF/ARW/DNG/ORF/RW2/PEF/NRW/SRW), BMFF (CR3), RAF
   paths/             — The only code that knows where data is kept (config, cache, runtime, Pictures)
-  imports/           — Rules for the folder imported photos go to (checks, writability, sync folders)
+  imports/           — Rules for the folder imported photos go to (checks, writability, sync folders), and the one-time move of earlier imports out of the cache (journal in import_moves; a source file is deleted only right after a byte comparison)
   media/             — Media server for the app's pages (127.0.0.1): secret per start, folder allowlist, HEIC singleflight
   heic/              — HEIC/HEIF: sips (macOS), else own container reader + FFmpeg (FFmpeg alone returns one tile of a phone photo)
   dedupe/            — dHash perceptual hashing, multi-factor quality scoring + AI score blending (60/40)
