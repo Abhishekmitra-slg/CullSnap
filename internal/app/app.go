@@ -224,6 +224,9 @@ func (a *App) Startup(ctx context.Context) {
 	aiEnabledStr, _ := a.store.GetConfig("ai_scoring_enabled")
 	a.aiEnabled = aiEnabledStr == "true"
 	logger.Log.Info("app: AI scoring state loaded", "enabled", a.aiEnabled, "registryAvailable", a.registry.Available())
+
+	// The window can load before this point and get errors for the config and AI status.
+	wailsRuntime.EventsEmit(ctx, "app-ready")
 }
 
 // Shutdown cleans up resources on app exit.

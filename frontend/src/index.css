@@ -1208,10 +1208,12 @@ h2 {
   background: transparent;
   margin: 0;
   padding: 0;
-  cursor: pointer;
+  /* The end slider lies on top of the start slider, so only the thumbs take clicks. */
+  pointer-events: none;
 }
 
 .trim-slider::-webkit-slider-thumb {
+  pointer-events: auto;
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -1229,6 +1231,7 @@ h2 {
 }
 
 .trim-slider::-moz-range-thumb {
+  pointer-events: auto;
   width: 14px;
   height: 14px;
   border-radius: 50%;

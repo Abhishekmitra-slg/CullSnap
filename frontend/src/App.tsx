@@ -145,13 +145,19 @@ function App() {
 
     // Load probe info (OS detection for conditional UI) + AI status
     useEffect(() => {
-        GetAppConfig().then(cfg => {
-            if (cfg?.probe) setProbe(cfg.probe);
-        }).catch(console.error);
+        const loadBackendState = () => {
+            GetAppConfig().then(cfg => {
+                if (cfg?.probe) setProbe(cfg.probe);
+            }).catch(console.error);
+            refreshAIStatus();
+        };
+        // The backend may still be starting, so load again once it reports ready.
+        const unsubscribe = EventsOn('app-ready', loadBackendState);
+        loadBackendState();
         ShouldShowWhatsNew().then(show => {
             if (show) setWhatsNewOpen(true);
         }).catch(console.error);
-        refreshAIStatus();
+        return unsubscribe;
     }, []);
 
     // Device auto-detect toast
