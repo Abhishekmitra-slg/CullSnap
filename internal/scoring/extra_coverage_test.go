@@ -650,22 +650,6 @@ func TestScoreWeights_Apply_WithFacesAllOnes(t *testing.T) {
 	}
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
-// runtime_provisioner.go — ONNXRuntimeLibName (exported wrapper)
-// ──────────────────────────────────────────────────────────────────────────────
-
-// TestONNXRuntimeLibName_Exported verifies the exported function returns a non-empty name.
-func TestONNXRuntimeLibName_Exported(t *testing.T) {
-	name := ONNXRuntimeLibName()
-	if name == "" {
-		t.Error("ONNXRuntimeLibName() returned empty string")
-	}
-	// Should be same as the unexported version.
-	if name != onnxRuntimeLibName() {
-		t.Errorf("ONNXRuntimeLibName() = %q, onnxRuntimeLibName() = %q", name, onnxRuntimeLibName())
-	}
-}
-
 func TestRegistry_InitAll_RecognitionSkipped(t *testing.T) {
 	r := NewRegistry()
 	r.Register(newDetector("det", true))

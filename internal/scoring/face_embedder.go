@@ -71,6 +71,10 @@ func (p *FaceEmbedderPlugin) Init(libPath string) error {
 	defer p.mu.Unlock()
 
 	if p.initialized {
+		// The model may have been downloaded since the last Init.
+		if p.session == nil && p.modelManager != nil && p.modelManager.IsDownloaded(arcfaceModelName) {
+			return p.loadSessionLocked()
+		}
 		logger.Log.Debug("scoring: face-embedder already initialized")
 		return nil
 	}

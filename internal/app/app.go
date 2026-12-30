@@ -117,11 +117,7 @@ func (a *App) Startup(ctx context.Context) {
 	ensureBundleSigned()
 
 	home, _ := os.UserHomeDir()
-	ffmpegPath := filepath.Join(home, ".cullsnap", "bin", "ffmpeg")
-	if stdruntime.GOOS == "windows" {
-		ffmpegPath += ".exe"
-	}
-	a.cfg = a.loadOrInitConfig(ffmpegPath)
+	a.cfg = a.loadOrInitConfig(video.FFmpegPath())
 
 	tc, err := cullImage.NewThumbCache(a.cfg.CacheDir, a.cfg.UseNativeSips)
 	if err != nil {
@@ -194,11 +190,10 @@ func (a *App) Startup(ctx context.Context) {
 		a.registry.Register(&scoring.SharpnessPlugin{})
 
 		// Try init with existing runtime.
-		libPath := filepath.Join(cullsnapDir, "lib", scoring.ONNXRuntimeLibName())
-		if _, err := os.Stat(libPath); err == nil {
-			if initErr := a.registry.InitAll(libPath); initErr != nil {
-				logger.Log.Info("app: plugin init deferred", "error", initErr)
-			}
+		if libPath, err := scoring.InstalledONNXRuntime(cullsnapDir); err != nil {
+			logger.Log.Info("app: ONNX Runtime not loaded", "reason", err)
+		} else if initErr := a.registry.InitAll(libPath); initErr != nil {
+			logger.Log.Info("app: plugin init deferred", "error", initErr)
 		}
 		a.loadAIWeights()
 	}
@@ -444,12 +439,7 @@ func parseContributors(raw string) []Contributor {
 
 // ResetAppConfig re-runs the system probe and resets config to derived defaults.
 func (a *App) ResetAppConfig() (*AppConfig, error) {
-	home, _ := os.UserHomeDir()
-	ffmpegPath := filepath.Join(home, ".cullsnap", "bin", "ffmpeg")
-	if stdruntime.GOOS == "windows" {
-		ffmpegPath += ".exe"
-	}
-	probe := RunSystemProbe(ffmpegPath)
+	probe := RunSystemProbe(video.FFmpegPath())
 	cfg := DeriveDefaults(probe)
 	a.cfg = &cfg
 	if err := a.store.DeleteAllConfig(); err != nil {
@@ -930,8 +920,15 @@ type DedupeResult struct {
 
 // DuplicateGroup is the photo that stays in place and the ones proposed for moving.
 type DuplicateGroup struct {
-	Keep       model.Photo   `json:"keep"`
-	Duplicates []model.Photo `json:"duplicates"`
+	Keep       DuplicateShot   `json:"keep"`
+	Duplicates []DuplicateShot `json:"duplicates"`
+}
+
+// DuplicateShot is one photo with all its files: one file, or a JPEG followed by
+// the RAW that the camera wrote with it, plus edit files. They stay or move together.
+type DuplicateShot struct {
+	Files    []model.Photo `json:"files"`
+	Sidecars []string      `json:"sidecars"` // edit files (.xmp) that move with the photo
 }
 
 // CancelDeduplicate allows the frontend to abort an ongoing deduplication process.
@@ -1170,53 +1167,72 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 		DuplicateGroups: make([]DuplicateGroup, 0),
 	}
 
-	plan := duplicatePlan{dir: filepath.Clean(path), paths: make(map[string]bool)}
+	// describe returns the frontend data for one file, or false if it is unreadable.
+	describe := func(filePath string) (model.Photo, bool) {
+		info, err := os.Stat(filePath)
+		if err != nil {
+			logger.Log.Warn("dedup: skipping unreadable file", "path", filePath, "error", err)
+			return model.Photo{}, false
+		}
+		date, hasCachedDate := dateCache[filePath]
+		if !hasCachedDate {
+			date = info.ModTime() // fallback
+		}
+		photo := model.Photo{Path: filePath, Size: info.Size(), TakenAt: date}
+
+		// Propagate RAW metadata from pre-scan pairing
+		if meta, ok := rawMeta[filePath]; ok {
+			photo.IsRAW = meta.IsRAW
+			photo.RAWFormat = meta.RAWFormat
+			photo.CompanionPath = meta.CompanionPath
+			photo.IsRAWCompanion = meta.IsRAWCompanion
+		}
+		return photo, true
+	}
+
+	plan := duplicatePlan{dir: filepath.Clean(path), shotOf: make(map[string]int)}
 	for _, g := range groups {
-		var duplicates []model.Photo
-		var keep *model.Photo
+		var group DuplicateGroup
 		for _, p := range g.Photos {
-			// Get basic file info
-			info, err := os.Stat(p.Path)
-			if err != nil {
-				continue // Skip gracefully
+			shot := DuplicateShot{Sidecars: append([]string{}, p.Sidecars...)}
+			complete := true
+			for _, filePath := range p.PhotoFiles() {
+				photo, ok := describe(filePath)
+				if !ok {
+					complete = false
+					continue
+				}
+				shot.Files = append(shot.Files, photo)
 			}
-
-			date, hasCachedDate := dateCache[p.Path]
-			if !hasCachedDate {
-				date = info.ModTime() // fallback
-			}
-
-			photoModel := model.Photo{
-				Path:    p.Path,
-				Size:    info.Size(),
-				TakenAt: date,
-			}
-
-			// Propagate RAW metadata from pre-scan pairing
-			if meta, ok := rawMeta[p.Path]; ok {
-				photoModel.IsRAW = meta.IsRAW
-				photoModel.RAWFormat = meta.RAWFormat
-				photoModel.CompanionPath = meta.CompanionPath
-				photoModel.IsRAWCompanion = meta.IsRAWCompanion
-			}
-
-			if p.IsUnique {
-				res.UniquePhotos = append(res.UniquePhotos, photoModel)
-				keep = &photoModel
-			} else {
-				duplicates = append(duplicates, photoModel)
+			switch {
+			case p.IsUnique:
+				res.UniquePhotos = append(res.UniquePhotos, shot.Files...)
+				// A photo with an unreadable file is no reason to move the others.
+				if complete {
+					group.Keep = shot
+				}
+			case complete:
+				group.Duplicates = append(group.Duplicates, shot)
 			}
 		}
-		// Without a readable photo to keep, the others are not safe to move.
-		if len(duplicates) > 0 && keep != nil {
-			res.DuplicateGroups = append(res.DuplicateGroups, DuplicateGroup{Keep: *keep, Duplicates: duplicates})
-			for i := range duplicates {
-				plan.paths[duplicates[i].Path] = true
+		if len(group.Duplicates) == 0 || len(group.Keep.Files) == 0 {
+			continue
+		}
+		res.DuplicateGroups = append(res.DuplicateGroups, group)
+		for _, shot := range group.Duplicates {
+			files := make([]string, 0, len(shot.Files)+len(shot.Sidecars))
+			for i := range shot.Files {
+				files = append(files, shot.Files[i].Path)
 			}
+			files = append(files, shot.Sidecars...)
+			for _, file := range files {
+				plan.shotOf[file] = len(plan.shots)
+			}
+			plan.shots = append(plan.shots, files)
 		}
 	}
 	a.setDuplicatePlan(plan)
-	logger.Log.Info("dedup: scan complete", "groups", len(res.DuplicateGroups), "proposedMoves", len(plan.paths))
+	logger.Log.Info("dedup: scan complete", "groups", len(res.DuplicateGroups), "proposedMoves", len(plan.shots))
 
 	return res, nil
 }

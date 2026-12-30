@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -360,5 +362,41 @@ func TestDownloadFileResumableDiscardsStalePartial(t *testing.T) {
 		if got, err := os.ReadFile(dest); err != nil || !bytes.Equal(got, fresh) {
 			t.Errorf("partial of %d bytes: content = %q, %v", len(partial), got, err)
 		}
+	}
+}
+
+// TestDownloadFileResumableStalls verifies that a silent connection ends with an
+// error, both before and during the response, and that a retry resumes.
+func TestDownloadFileResumableStalls(t *testing.T) {
+	old := downloadStallTimeout
+	downloadStallTimeout = 200 * time.Millisecond
+	defer func() { downloadStallTimeout = old }()
+
+	body := []byte("0123456789")
+	for _, sent := range []int{0, 4} {
+		var stalled atomic.Bool
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if stalled.Swap(true) {
+				http.ServeContent(w, r, "f", time.Time{}, bytes.NewReader(body))
+				return
+			}
+			if sent > 0 {
+				w.Header().Set("Content-Length", "10")
+				writeRawBytes(w, body[:sent])
+				w.(http.Flusher).Flush()
+			}
+			<-r.Context().Done()
+		}))
+		dest := filepath.Join(t.TempDir(), "f.bin")
+		if _, err := DownloadFileResumable(t.Context(), srv.URL, dest, testSHA(body), nil); !errors.Is(err, errDownloadStalled) {
+			t.Errorf("after %d bytes: %v, want errDownloadStalled", sent, err)
+		}
+		if info, err := os.Stat(dest + ".partial"); sent > 0 && (err != nil || info.Size() != int64(sent)) {
+			t.Errorf("partial after %d bytes: %v, %v", sent, info, err)
+		}
+		if _, err := DownloadFileResumable(t.Context(), srv.URL, dest, testSHA(body), nil); err != nil {
+			t.Errorf("retry after %d bytes: %v", sent, err)
+		}
+		srv.Close()
 	}
 }

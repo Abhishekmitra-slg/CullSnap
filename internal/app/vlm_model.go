@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/vlm"
 	"errors"
@@ -148,10 +149,40 @@ func (a *App) DownloadVLMModel(modelName string) error {
 		logger.Log.Error("app: VLM model install failed", "model", modelName, "error", err)
 		return fmt.Errorf("install model: %w", err)
 	}
-	if err := a.useVLMModel(cullsnapDir, entry.Name, entry.Backend); err != nil {
+	return a.activateVLMModel(cullsnapDir, entry)
+}
+
+// activateVLMModel makes an installed model the chosen one. The choice is saved
+// first, so that hours of downloading still count after the next start if the
+// engine is too busy to switch now.
+func (a *App) activateVLMModel(cullsnapDir string, entry vlm.ModelEntry) error {
+	if err := a.saveVLMModelChoice(entry.Name, entry.Variant, entry.Backend, "true"); err != nil {
 		return err
 	}
-	return a.saveVLMModelChoice(entry.Name, entry.Variant, entry.Backend, "true")
+	// An analysis may have started during the download. Switching stops the
+	// engine, which would cost it the remaining descriptions.
+	if err := a.waitForAnalyses(a.ctx); err != nil {
+		return fmt.Errorf("wait for AI analysis: %w", err)
+	}
+	return a.useVLMModel(cullsnapDir, entry.Name, entry.Backend)
+}
+
+// waitForAnalyses blocks until no AI analysis is running.
+func (a *App) waitForAnalyses(ctx context.Context) error {
+	if a.analysesRunning.Load() == 0 {
+		return nil
+	}
+	logger.Log.Info("app: waiting for the AI analysis before switching models")
+	ticker := time.NewTicker(vlmProgressInterval)
+	defer ticker.Stop()
+	for a.analysesRunning.Load() > 0 {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
+	return nil
 }
 
 // saveVLMModelChoice records which model to restore at the next start.
