@@ -18,6 +18,8 @@ type AIScoringStatus struct {
 type AIResults struct {
 	Scores   []storage.AIScore     `json:"scores"`
 	Clusters []storage.FaceCluster `json:"clusters"`
+	// HiddenClusters are the people that the user hid. They can be shown again.
+	HiddenClusters []storage.FaceCluster `json:"hiddenClusters"`
 }
 
 // PhotoAIScore contains the AI score and face details for a single photo.
