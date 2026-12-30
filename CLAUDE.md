@@ -102,6 +102,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Starting console programs**: Use `hiddenexec.CommandContext`, not `os/exec` — otherwise Windows opens a visible console window per launch. Enforced by `TestNoVisibleConsoleLaunches`
 - **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`)
 - **SanitizeID** must reject "." and ".." to prevent path traversal via public Wails endpoints
+- **Database schema changes**: Append a step to `upgradeSteps` in `internal/storage/upgrade_steps.go`. Never edit, reorder or remove one. A step may only add tables, columns or indexes, because released versions must still open the file. `NewSQLiteStore` backs the file up first and runs all missing steps in one transaction
 - **VLM JSON parsing**: Non-greedy regex `\{.*?\}` breaks on nested objects — use brace-depth counting (`extractFirstJSONObject`)
 - **SQLiteStore mutex**: Every write method MUST acquire `s.mu.Lock()` — missing mutex on `AssignFaceToCluster` was a review finding
 - **VLM pipeline slice passing**: Pass full `toScore` slice to VLM stages, not `toScore[:scored]` — `scored` is an atomic counter, not an index
