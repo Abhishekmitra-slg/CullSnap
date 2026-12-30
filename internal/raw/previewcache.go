@@ -12,13 +12,9 @@ import (
 
 var previewCacheDir string
 
-// InitPreviewCache creates the preview cache directory under ~/.cullsnap/previews.
-func InitPreviewCache() error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	previewCacheDir = filepath.Join(home, ".cullsnap", "previews")
+// InitPreviewCache creates dir and uses it as the preview cache directory.
+func InitPreviewCache(dir string) error {
+	previewCacheDir = dir
 	return os.MkdirAll(previewCacheDir, 0o755)
 }
 

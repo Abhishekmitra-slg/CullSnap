@@ -107,7 +107,7 @@ func TestDeriveDefaults_FDLimitCapping(t *testing.T) {
 		RAMMB:       32768,
 		FDSoftLimit: 60, // Very low FD limit: 60/4 = 15
 	}
-	cfg := DeriveDefaults(probe)
+	cfg := DeriveDefaults(probe, testLayout(t))
 	if cfg.MaxConnections > 15 {
 		t.Errorf("expected MaxConnections <= 15 (FD limit 60/4), got %d", cfg.MaxConnections)
 	}
@@ -118,7 +118,7 @@ func TestDeriveDefaults_FDLimitCapping(t *testing.T) {
 
 func TestDeriveDefaults_CacheDirFallback(t *testing.T) {
 	probe := SystemProbe{OS: "linux", CPUs: 4}
-	cfg := DeriveDefaults(probe)
+	cfg := DeriveDefaults(probe, testLayout(t))
 	if cfg.CacheDir == "" {
 		t.Error("CacheDir should have a value")
 	}
@@ -437,7 +437,7 @@ func TestAutoUpdateConfigDefault(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
-	cfg := DeriveDefaults(SystemProbe{OS: "darwin", Arch: "arm64", CPUs: 8})
+	cfg := DeriveDefaults(SystemProbe{OS: "darwin", Arch: "arm64", CPUs: 8}, testLayout(t))
 	if cfg.AutoUpdate != "notify" {
 		t.Errorf("expected default AutoUpdate 'notify', got %q", cfg.AutoUpdate)
 	}

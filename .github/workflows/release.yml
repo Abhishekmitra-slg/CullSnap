@@ -10,7 +10,6 @@ permissions: {}
 
 env:
   NODE_OPTIONS: "--max-old-space-size=4096"
-  WAILS_VERSION: "v2.17.7"
 
 jobs:
   generate-changelog:
@@ -76,9 +75,6 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
-
       - name: Install Linux Dependencies
         if: matrix.os == 'ubuntu-latest'
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev build-essential pkg-config
@@ -92,9 +88,9 @@ jobs:
         run: |
           LDFLAGS="-X main.version=$VERSION -X main.googleDriveClientID=$GD_CLIENT_ID -X main.googleDriveClientSecret=$GD_CLIENT_SECRET"
           if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
-            wails build -platform ${{ matrix.platform }} -clean -m -tags webkit2_41 -ldflags "$LDFLAGS"
+            bash scripts/wails.sh build -platform ${{ matrix.platform }} -clean -m -tags webkit2_41 -ldflags "$LDFLAGS"
           else
-            wails build -platform ${{ matrix.platform }} -clean -m -ldflags "$LDFLAGS"
+            bash scripts/wails.sh build -platform ${{ matrix.platform }} -clean -m -ldflags "$LDFLAGS"
           fi
 
       - name: Ad-hoc sign macOS app bundle

@@ -17,8 +17,8 @@ The CLA is managed via [CLA Assistant](https://cla-assistant.io/) and will autom
 ### Prerequisites
 
 - Go 1.26+
-- Node.js 22+
-- Wails CLI: `go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.7`
+- Node.js 22.22.2 or newer (the range is in `frontend/package.json`)
+- Wails CLI: not needed. `scripts/wails.sh` runs the version that `go.mod` requires
 - FFmpeg (optional, for video features)
 
 ### Setup
@@ -26,7 +26,7 @@ The CLA is managed via [CLA Assistant](https://cla-assistant.io/) and will autom
 ```bash
 git clone https://github.com/Abhishekmitra-slg/CullSnap.git
 cd CullSnap
-cd frontend && npm install && cd ..
+cd frontend && npm ci && cd ..
 make dev  # runs in watch mode
 ```
 
