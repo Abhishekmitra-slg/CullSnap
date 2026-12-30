@@ -53,12 +53,16 @@ var sanitizeRe = regexp.MustCompile(`[^a-zA-Z0-9._-]`)
 // SanitizeSerial strips unsafe characters from a device serial number,
 // returning a safe directory name component. Path traversal sequences
 // like "../" are neutralized by replacing special chars and calling
-// filepath.Base.
+// filepath.Base. "." and ".." contain no special chars, so they are rejected
+// separately: a device chooses its own serial and callers join it to a path.
 func SanitizeSerial(serial string) string {
 	if serial == "" {
 		return "_"
 	}
 	cleaned := sanitizeRe.ReplaceAllString(serial, "_")
+	if cleaned == "." || cleaned == ".." {
+		return "_"
+	}
 	return filepath.Base(cleaned)
 }
 
