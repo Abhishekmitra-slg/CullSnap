@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/jobs"
 	"cullsnap/internal/photoinfo"
 	"os"
 	"path/filepath"
@@ -97,6 +98,11 @@ func TestReadPhotoInfo_FailuresAndPanics(t *testing.T) {
 	})
 
 	require.NoError(t, a.ReadPhotoInfo(dir))
+	list := a.GetJobs()
+	require.Len(t, list, 1)
+	assert.Equal(t, jobs.Partial, list[0].State)
+	assert.Equal(t, int64(3), list[0].Done)
+	assert.Equal(t, "The date and size of 2 photos could not be read.", list[0].Message)
 	infos, err := a.GetPhotoInfo(dir)
 	require.NoError(t, err)
 	assert.Len(t, infos, 1)
@@ -124,6 +130,8 @@ func TestReadPhotoInfo_AnotherFolderEndsIt(t *testing.T) {
 	a.replaceInfoRead(nil) // as ScanDirectory does
 	close(release)
 	require.NoError(t, <-done)
+	require.Len(t, a.GetJobs(), 1)
+	assert.Equal(t, jobs.Cancelled, a.GetJobs()[0].State)
 	assert.Less(t, reads.Load(), int32(20))
 
 	// What was read is kept.

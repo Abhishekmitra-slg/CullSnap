@@ -23,6 +23,7 @@ const (
 	jobFFmpeg        = "ffmpeg-download"
 	jobAIModels      = "ai-models-download"
 	jobVLMModel      = "vlm-model-download"
+	jobDates         = "dates"
 )
 
 const (

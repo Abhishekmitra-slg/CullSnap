@@ -94,9 +94,11 @@ func (a *App) ReadPhotoInfo(dir string) (err error) {
 		return nil
 	}
 	logger.Log.Debug("app: reading photo information", "path", dir, "photos", len(pending))
+	job := a.jobs.Start(jobDates, dir, unitPhotos, nil)
+	defer job.Finish(ctx, &err)
 
 	work := make(chan *model.Photo)
-	results := make(chan storage.PhotoInfo)
+	results := make(chan *storage.PhotoInfo) // nil for a photo that failed
 	var readers sync.WaitGroup
 	for range photoInfoReaders {
 		readers.Go(func() {
@@ -110,9 +112,10 @@ func (a *App) ReadPhotoInfo(dir string) (err error) {
 				if err != nil {
 					// Not stored, so it is tried again: the drive may just have been busy.
 					logger.Log.Debug("app: photo information not read", "path", p.Path, "error", err)
+					results <- nil
 					continue
 				}
-				results <- storage.PhotoInfo{
+				results <- &storage.PhotoInfo{
 					Path: p.Path, FileSize: p.Size, FileModified: p.TakenAt.UnixNano(),
 					TakenAt: info.TakenAt, Width: info.Width, Height: info.Height, Orientation: info.Orientation,
 				}
@@ -142,13 +145,23 @@ func (a *App) ReadPhotoInfo(dir string) (err error) {
 	}
 	// The results are read to the end also after a failure, so that no reader is left
 	// waiting.
+	read, failed := 0, 0
 	for info := range results {
-		batch = append(batch, info)
+		read++
+		job.Progress(int64(read), int64(len(pending)), "")
+		if info == nil {
+			failed++
+			continue
+		}
+		batch = append(batch, *info)
 		if len(batch) == photoInfoBatch {
 			save()
 		}
 	}
 	save()
+	if failed > 0 {
+		reportFailures(ctx, job, read-failed, "The date and size of "+countedPhotos(failed)+" could not be read.")
+	}
 	if saveErr != nil {
 		return saveErr
 	}
