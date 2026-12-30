@@ -89,6 +89,8 @@ export function GetMediaURL():Promise<string>;
 
 export function GetMirrorStats():Promise<app.MirrorStats>;
 
+export function GetPersonPicture(arg1:number):Promise<string>;
+
 export function GetPhotoAIScore(arg1:string):Promise<app.PhotoAIScore>;
 
 export function GetPhotoEXIF(arg1:string):Promise<app.PhotoEXIF>;

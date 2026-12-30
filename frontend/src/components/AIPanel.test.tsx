@@ -12,6 +12,7 @@ beforeEach(() => {
     vi.mocked(App.RenameFaceCluster).mockResolvedValue();
     vi.mocked(App.MergeFaceClusters).mockResolvedValue();
     vi.mocked(App.HideFaceCluster).mockResolvedValue();
+    vi.mocked(App.GetPersonPicture).mockResolvedValue('');
     vi.mocked(App.GetStaleVLMStatus).mockResolvedValue({} as never);
 });
 

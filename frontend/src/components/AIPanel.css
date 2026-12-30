@@ -320,9 +320,11 @@
     white-space: nowrap;
 }
 
-.hidden-people img {
+.hidden-picture,
+.hidden-picture img {
     width: 24px;
     height: 24px;
+    flex-shrink: 0;
     border-radius: 50%;
     object-fit: cover;
 }

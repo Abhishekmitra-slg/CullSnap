@@ -38,7 +38,7 @@ const (
 
 	// Variant TIFF magic numbers used by camera manufacturers.
 	orfMagicOR = 0x4F52 // Olympus ORF: "OR" in big-endian (IIRO / MMOR)
-	orfMagicRS = 0x5253 // Olympus ORF: "RS" (IIRS)
+	orfMagicRS = 0x5352 // Olympus ORF: the bytes "IIRS" read little-endian
 	rw2Magic   = 0x0055 // Panasonic RW2
 )
 
@@ -137,13 +137,19 @@ func extractTIFFPreview(path string) ([]byte, error) {
 		return nil
 	}
 
-	if err := walkIFDChain(ifd0Offset); err != nil {
-		return nil, err
+	// A damaged IFD further down the chain must not hide a preview that is
+	// intact, whether it was already found or lives in a maker-specific tag.
+	walkErr := walkIFDChain(ifd0Offset)
+	if walkErr != nil {
+		logger.Log.Debug("tiff: IFD walk stopped early", "path", path, "error", walkErr)
 	}
 
 	previews = append(previews, vendorPreviews(f, bo, magic, ifd0Offset, fileSize)...)
 
 	if len(previews) == 0 {
+		if walkErr != nil {
+			return nil, walkErr
+		}
 		return nil, errors.New("tiff: no JPEG preview found")
 	}
 
