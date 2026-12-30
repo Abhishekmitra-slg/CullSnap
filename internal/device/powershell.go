@@ -5,10 +5,10 @@ package device
 import (
 	"bytes"
 	"context"
+	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
 	"fmt"
 	"os"
-	"os/exec"
 )
 
 // powershellExe is the canonical path to Windows PowerShell v1.0.
@@ -125,7 +125,7 @@ func execPowerShell(ctx context.Context, encodedScript string, stdinData []byte)
 
 	// #nosec G204 -- exe is the package-level constant powershellExe; args
 	// contain only static flags plus a base64-encoded script (no shell metacharacters).
-	cmd := exec.CommandContext(ctx, powershellExe, args...)
+	cmd := hiddenexec.CommandContext(ctx, powershellExe, args...)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
 	cmd.Stdout = &stdoutBuf

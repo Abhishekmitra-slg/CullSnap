@@ -3,6 +3,7 @@ package vlm
 import (
 	"context"
 	"crypto/rand"
+	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
 	"encoding/hex"
 	"fmt"
@@ -179,7 +180,7 @@ func (b *LlamaCppBackend) startOnceLocked(ctx context.Context) (error, bool) {
 
 	// Use background context for the subprocess — its lifetime is managed by Stop(),
 	// not by the transient caller's context. The caller's ctx is only used for waitForReady.
-	cmd := exec.CommandContext(context.Background(), b.binaryPath, args...) // #nosec G204 -- binaryPath provisioned by CullSnap // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	cmd := hiddenexec.CommandContext(context.Background(), b.binaryPath, args...) // #nosec G204 -- binaryPath provisioned by CullSnap // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	stderrPipe, pipeErr := cmd.StderrPipe()
 	if pipeErr != nil {
 		cancelStderr()

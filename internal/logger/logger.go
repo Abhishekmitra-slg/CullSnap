@@ -71,7 +71,7 @@ func OpenLogFile() error {
 	case "darwin":
 		cmd = exec.Command("open", LogPath)
 	case "windows":
-		cmd = exec.Command("cmd", "/c", "start", LogPath)
+		cmd = exec.Command("explorer", LogPath)
 	default: // linux
 		cmd = exec.Command("xdg-open", LogPath)
 	}

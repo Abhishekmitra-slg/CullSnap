@@ -42,6 +42,7 @@ internal/
   export/            — File copy with video trim
   storage/           — SQLite (modernc.org/sqlite, pure Go) — config KV, selections, ratings, cloud data, VLM tables (vlm_scores, vlm_rankings, vlm_ranking_groups, vlm_token_usage)
   video/             — FFmpeg provisioning, trim, thumbnails
+  hiddenexec/        — Starts console helpers without a visible window on Windows
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
   model/             — Shared types
@@ -86,6 +87,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Import ordering**: golangci-lint v2 wants `cullsnap/*` alphabetically mixed with stdlib; aliased imports in separate group
 - **Commit hook**: `commit-msg` hook blocks AI attribution (Co-Authored-By AI lines). Enforced
 - **Wails TS bindings** (`frontend/wailsjs/`) must be committed — CI needs them for `tsc`
+- **Starting console programs**: Use `hiddenexec.CommandContext`, not `os/exec` — otherwise Windows opens a visible console window per launch. Enforced by `TestNoVisibleConsoleLaunches`
 - **SanitizeID** must reject "." and ".." to prevent path traversal via public Wails endpoints
 - **VLM JSON parsing**: Non-greedy regex `\{.*?\}` breaks on nested objects — use brace-depth counting (`extractFirstJSONObject`)
 - **SQLiteStore mutex**: Every write method MUST acquire `s.mu.Lock()` — missing mutex on `AssignFaceToCluster` was a review finding

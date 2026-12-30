@@ -3,11 +3,11 @@ package raw
 import (
 	"bytes"
 	"context"
+	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -92,7 +92,7 @@ func ExtractPreviewDcraw(path string) ([]byte, error) {
 	// dcrawPath is set exclusively by Init() from os.UserHomeDir() + hardcoded
 	// relative path (e.g. ~/.cullsnap/bin/dcraw) — never from user input.
 	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
-	cmd := exec.CommandContext(ctx, filepath.Clean(dcrawPath), "-e", "-c", path)
+	cmd := hiddenexec.CommandContext(ctx, filepath.Clean(dcrawPath), "-e", "-c", path)
 
 	stdout := bufPool.Get().(*bytes.Buffer)
 	stdout.Reset()
