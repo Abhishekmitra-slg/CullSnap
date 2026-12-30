@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"image"
 	"math"
-	"sync"
 
 	"github.com/shota3506/onnxruntime-purego/onnxruntime"
 	"golang.org/x/image/draw"
@@ -47,11 +46,7 @@ var faceTemplate = [5][2]float64{
 // Process returns an error directing callers to use ProcessRegions instead.
 type FaceEmbedderPlugin struct {
 	modelManager *ModelManager
-	runtime      *onnxruntime.Runtime
-	env          *onnxruntime.Env
-	session      *onnxruntime.Session
-	mu           sync.Mutex
-	initialized  bool
+	model        onnxModel
 }
 
 // Name returns the plugin identifier.
@@ -73,101 +68,27 @@ func (p *FaceEmbedderPlugin) Models() []ModelSpec {
 	}
 }
 
-// Available reports whether the model is loaded. A model that was downloaded but
+// Available reports whether the model can be used. A model that was downloaded but
 // could not be loaded is not available, because every photo would fail.
-func (p *FaceEmbedderPlugin) Available() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.initialized && p.session != nil
-}
+func (p *FaceEmbedderPlugin) Available() bool { return p.model.available() }
 
-// Init loads the ONNX runtime from libPath and registers the AuraFace model.
-// If the model is already downloaded, the session is loaded immediately.
+// Init loads the ONNX runtime from libPath. If the AuraFace model is already downloaded,
+// it is loaded once to check that it works.
 func (p *FaceEmbedderPlugin) Init(libPath string) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if p.initialized {
-		// The model may have been downloaded since the last Init.
-		if p.session == nil && p.modelManager != nil && p.modelManager.IsDownloaded(aurafaceModelName) {
-			return p.loadSessionLocked()
-		}
-		logger.Log.Debug("scoring: face-embedder already initialized")
-		return nil
-	}
-
-	logger.Log.Info("scoring: face-embedder init", "libPath", libPath)
-
-	rt, err := onnxruntime.NewRuntime(libPath, 23)
-	if err != nil {
-		return fmt.Errorf("face-embedder: load ONNX runtime: %w", err)
-	}
-
-	env, err := rt.NewEnv("cullsnap-auraface", onnxruntime.LoggingLevelWarning)
-	if err != nil {
-		rt.Close() //nolint:errcheck,gosec // best effort
-		return fmt.Errorf("face-embedder: create ONNX environment: %w", err)
-	}
-
-	p.runtime = rt
-	p.env = env
-	p.initialized = true
-
-	logger.Log.Info("scoring: face-embedder ONNX runtime initialized")
-
-	// Load session immediately if the model is already on disk.
-	if p.modelManager != nil && p.modelManager.IsDownloaded(aurafaceModelName) {
-		return p.loadSessionLocked()
-	}
-
-	return nil
-}
-
-// loadSessionLocked creates an ONNX inference session. Must be called with p.mu held.
-func (p *FaceEmbedderPlugin) loadSessionLocked() error {
-	modelPath, err := p.modelManager.VerifiedPath(aurafaceModelName)
-	if err != nil {
+	if err := p.model.init(libPath, p.modelManager, aurafaceModelName); err != nil {
 		return fmt.Errorf("face-embedder: %w", err)
 	}
-	logger.Log.Info("scoring: face-embedder loading AuraFace model", "path", modelPath)
-
-	sess, err := p.runtime.NewSession(p.env, modelPath, &onnxruntime.SessionOptions{
-		IntraOpNumThreads: 2,
-	})
-	if err != nil {
-		return fmt.Errorf("face-embedder: create ONNX session: %w", err)
-	}
-
-	p.session = sess
-
-	logger.Log.Info("scoring: face-embedder AuraFace model loaded",
-		"inputs", sess.InputNames(),
-		"outputs", sess.OutputNames(),
-	)
-
 	return nil
 }
+
+// Unload frees the memory of the model until it is used again.
+func (p *FaceEmbedderPlugin) Unload() { p.model.unload() }
 
 // Close releases ONNX runtime resources.
 func (p *FaceEmbedderPlugin) Close() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if p.session != nil {
-		p.session.Close()
-		p.session = nil
+	if err := p.model.close(); err != nil {
+		return fmt.Errorf("face-embedder: %w", err)
 	}
-	if p.env != nil {
-		p.env.Close()
-		p.env = nil
-	}
-	if p.runtime != nil {
-		p.runtime.Close() //nolint:errcheck,gosec // best effort cleanup
-		p.runtime = nil
-	}
-	p.initialized = false
-
-	logger.Log.Debug("scoring: face-embedder ONNX runtime closed")
 	return nil
 }
 
@@ -183,14 +104,11 @@ func (p *FaceEmbedderPlugin) Process(_ context.Context, _ image.Image) (PluginRe
 // landmarks are left out. Any other face without an embedding is an error, because
 // the caller could not tell it from a face that cannot be recognised.
 func (p *FaceEmbedderPlugin) ProcessRegions(ctx context.Context, img image.Image, faces []FaceRegion) (PluginResult, error) {
-	p.mu.Lock()
-	if !p.initialized || p.session == nil {
-		p.mu.Unlock()
-		return PluginResult{}, fmt.Errorf("face-embedder: not initialized or model not loaded")
+	rt, session, err := p.model.acquire(p.modelManager, aurafaceModelName)
+	if err != nil {
+		return PluginResult{}, fmt.Errorf("face-embedder: %w", err)
 	}
-	session := p.session
-	rt := p.runtime
-	p.mu.Unlock()
+	defer p.model.release()
 
 	logger.Log.Debug("scoring: face-embedder processing regions",
 		"faceCount", len(faces),

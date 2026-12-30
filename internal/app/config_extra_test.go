@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/vlm"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestRunSystemProbe(t *testing.T) {
@@ -466,4 +469,26 @@ func TestGetPhotoEXIF_ValidJPEG(t *testing.T) {
 	if err == nil {
 		t.Log("GetPhotoEXIF succeeded for minimal JPEG (no EXIF) - this is acceptable")
 	}
+}
+
+// TestKeepAIEngineRunning verifies that the setting is saved, reaches the engine at once,
+// and is back to its default after a reset.
+func TestKeepAIEngineRunning(t *testing.T) {
+	store, err := newTestStore(t)
+	require.NoError(t, err)
+	defer func() { _ = store.Close() }()
+
+	a := NewApp(store)
+	a.ctx = context.Background()
+	a.settings.current.Store(&AppConfig{})
+	a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), nil)
+
+	require.NoError(t, a.SaveAppConfig(AppConfig{KeepAIEngineRunning: true}))
+	require.True(t, a.vlmManager.Config().KeepAlive)
+	require.True(t, a.loadOrInitConfig("").KeepAIEngineRunning, "the setting must survive a restart")
+
+	_, err = a.ResetAppConfig()
+	require.NoError(t, err)
+	require.False(t, a.vlmManager.Config().KeepAlive)
+	require.False(t, a.loadOrInitConfig("").KeepAIEngineRunning)
 }

@@ -31,6 +31,9 @@ func NewPipeline(registry *Registry) *Pipeline {
 	}
 }
 
+// Unload frees the memory of the models until the next photo is analyzed.
+func (p *Pipeline) Unload() { p.registry.Unload() }
+
 // SetWeights replaces the current blending weights.
 func (p *Pipeline) SetWeights(w ScoreWeights) {
 	p.mu.Lock()

@@ -84,6 +84,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **VLM Models**: Gemma 4 E4B (~5.6GB) / E2B (~3.8GB), each a GGUF plus an image projector (`mmproj`) — downloaded at runtime, managed by `internal/vlm/`. URLs name an exact Hugging Face revision, never `main`
 - **Runtime**: ONNX Runtime via `github.com/shota3506/onnxruntime-purego` — no CGO, downloads `.dylib`/`.so` at runtime
 - **Worker pool**: `NumCPU/2` goroutines, bounded 1-8, shared ONNX sessions with per-model mutex
+- **Model memory**: The ONNX models are only loaded while photos are scored (`onnxModel`), and `Pipeline.Unload` frees them before the VLM starts. Freed native memory must be handed back with `returnFreedMemory`, or it grows with every analysis
 - **Score weights**: User-configurable (aesthetic/composition/sharpness/face), persisted to config KV, auto-normalized. The overall score is computed when it is read, from the measured parts only, where a stored 0 means not measured
 - **VLM pipeline**: Stage 4 (individual scoring) + Stage 5 (pairwise ranking) run after ONNX stages. Adaptive threshold sends only top-N photos to VLM
 - **VLM runtime**: Manager state machine (8 states), dual backends (llama.cpp + MLX), idle timeout, crash recovery with exponential backoff

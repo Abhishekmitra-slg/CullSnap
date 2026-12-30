@@ -209,6 +209,7 @@ export namespace app {
 	    maxCloudCacheMB: number;
 	    aiScoringEnabled: boolean;
 	    aiProvider: string;
+	    keepAIEngineRunning: boolean;
 	    probe: SystemProbe;
 	
 	    static createFrom(source: any = {}) {
@@ -227,6 +228,7 @@ export namespace app {
 	        this.maxCloudCacheMB = source["maxCloudCacheMB"];
 	        this.aiScoringEnabled = source["aiScoringEnabled"];
 	        this.aiProvider = source["aiProvider"];
+	        this.keepAIEngineRunning = source["keepAIEngineRunning"];
 	        this.probe = this.convertValues(source["probe"], SystemProbe);
 	    }
 	

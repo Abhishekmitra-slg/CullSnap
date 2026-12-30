@@ -9,7 +9,6 @@ import (
 	"image"
 	"math"
 	"sort"
-	"sync"
 
 	"github.com/shota3506/onnxruntime-purego/onnxruntime"
 	"golang.org/x/image/draw"
@@ -46,11 +45,7 @@ var yunetStrides = [...]int{8, 16, 32}
 // YuNet model via ONNX.
 type FaceDetectorPlugin struct {
 	modelManager *ModelManager
-	runtime      *onnxruntime.Runtime
-	env          *onnxruntime.Env
-	session      *onnxruntime.Session
-	mu           sync.Mutex
-	initialized  bool
+	model        onnxModel
 }
 
 // Name returns the plugin identifier.
@@ -72,114 +67,37 @@ func (p *FaceDetectorPlugin) Models() []ModelSpec {
 	}
 }
 
-// Available reports whether the model is loaded. A model that was downloaded but
+// Available reports whether the model can be used. A model that was downloaded but
 // could not be loaded is not available, because every photo would fail.
-func (p *FaceDetectorPlugin) Available() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.initialized && p.session != nil
-}
+func (p *FaceDetectorPlugin) Available() bool { return p.model.available() }
 
-// Init loads the ONNX runtime from libPath and registers the YuNet model.
-// If the model is already downloaded, the session is loaded immediately.
+// Init loads the ONNX runtime from libPath. If the YuNet model is already downloaded,
+// it is loaded once to check that it works.
 func (p *FaceDetectorPlugin) Init(libPath string) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if p.initialized {
-		// The model may have been downloaded since the last Init.
-		if p.session == nil && p.modelManager != nil && p.modelManager.IsDownloaded(yunetModelName) {
-			return p.loadSessionLocked()
-		}
-		logger.Log.Debug("scoring: face-detector already initialized")
-		return nil
-	}
-
-	logger.Log.Info("scoring: face-detector init", "libPath", libPath)
-
-	rt, err := onnxruntime.NewRuntime(libPath, 23)
-	if err != nil {
-		return fmt.Errorf("face-detector: load ONNX runtime: %w", err)
-	}
-
-	env, err := rt.NewEnv("cullsnap-yunet", onnxruntime.LoggingLevelWarning)
-	if err != nil {
-		rt.Close() //nolint:errcheck,gosec // best effort
-		return fmt.Errorf("face-detector: create ONNX environment: %w", err)
-	}
-
-	p.runtime = rt
-	p.env = env
-	p.initialized = true
-
-	logger.Log.Info("scoring: face-detector ONNX runtime initialized")
-
-	// Load session immediately if the model is already on disk.
-	if p.modelManager != nil && p.modelManager.IsDownloaded(yunetModelName) {
-		return p.loadSessionLocked()
-	}
-
-	return nil
-}
-
-// loadSessionLocked creates an ONNX inference session. Must be called with p.mu held.
-func (p *FaceDetectorPlugin) loadSessionLocked() error {
-	modelPath, err := p.modelManager.VerifiedPath(yunetModelName)
-	if err != nil {
+	if err := p.model.init(libPath, p.modelManager, yunetModelName); err != nil {
 		return fmt.Errorf("face-detector: %w", err)
 	}
-	logger.Log.Info("scoring: face-detector loading YuNet model", "path", modelPath)
-
-	sess, err := p.runtime.NewSession(p.env, modelPath, &onnxruntime.SessionOptions{
-		IntraOpNumThreads: 2,
-	})
-	if err != nil {
-		return fmt.Errorf("face-detector: create ONNX session: %w", err)
-	}
-
-	p.session = sess
-
-	logger.Log.Info("scoring: face-detector YuNet model loaded",
-		"inputs", sess.InputNames(),
-		"outputs", sess.OutputNames(),
-	)
-
 	return nil
 }
+
+// Unload frees the memory of the model until it is used again.
+func (p *FaceDetectorPlugin) Unload() { p.model.unload() }
 
 // Close releases ONNX runtime resources.
 func (p *FaceDetectorPlugin) Close() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if p.session != nil {
-		p.session.Close()
-		p.session = nil
+	if err := p.model.close(); err != nil {
+		return fmt.Errorf("face-detector: %w", err)
 	}
-	if p.env != nil {
-		p.env.Close()
-		p.env = nil
-	}
-	if p.runtime != nil {
-		p.runtime.Close() //nolint:errcheck,gosec // best effort cleanup
-		p.runtime = nil
-	}
-	p.initialized = false
-
-	logger.Log.Debug("scoring: face-detector ONNX runtime closed")
 	return nil
 }
 
 // Process runs YuNet face detection on img and returns detected FaceRegions.
 func (p *FaceDetectorPlugin) Process(ctx context.Context, img image.Image) (PluginResult, error) {
-	p.mu.Lock()
-	if !p.initialized || p.session == nil {
-		p.mu.Unlock()
-		return PluginResult{}, fmt.Errorf("face-detector: not initialized or model not loaded")
+	rt, session, err := p.model.acquire(p.modelManager, yunetModelName)
+	if err != nil {
+		return PluginResult{}, fmt.Errorf("face-detector: %w", err)
 	}
-	session := p.session
-	rt := p.runtime
-	p.mu.Unlock()
+	defer p.model.release()
 
 	bounds := img.Bounds()
 	if bounds.Empty() {
