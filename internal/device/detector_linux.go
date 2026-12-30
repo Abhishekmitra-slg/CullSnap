@@ -93,8 +93,8 @@ func (d *LinuxDetector) ConnectedDevices() []Device {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	result := make([]Device, 0, len(d.devices))
-	for _, dev := range d.devices {
-		result = append(result, dev)
+	for serial := range d.devices {
+		result = append(result, d.devices[serial])
 	}
 	return result
 }
@@ -126,20 +126,21 @@ func (d *LinuxDetector) reconcile(found []Device) {
 	d.mu.Lock()
 
 	foundMap := make(map[string]Device, len(found))
-	for _, dev := range found {
-		foundMap[dev.Serial] = dev
+	for i := range found {
+		foundMap[found[i].Serial] = found[i]
 	}
 
 	var disconnected []Device
-	for serial, dev := range d.devices {
+	for serial := range d.devices {
 		if _, ok := foundMap[serial]; !ok {
-			disconnected = append(disconnected, dev)
+			disconnected = append(disconnected, d.devices[serial])
 			delete(d.devices, serial)
 		}
 	}
 
 	var connected []Device
-	for serial, dev := range foundMap {
+	for serial := range foundMap {
+		dev := foundMap[serial]
 		if _, ok := d.devices[serial]; !ok {
 			d.devices[serial] = dev
 			connected = append(connected, dev)
@@ -153,13 +154,15 @@ func (d *LinuxDetector) reconcile(found []Device) {
 
 	d.mu.Unlock()
 
-	for _, dev := range disconnected {
+	for i := range disconnected {
+		dev := disconnected[i]
 		logger.Log.Info("device: disconnected", "name", dev.Name, "serial", dev.Serial)
 		for _, fn := range onDisconnect {
 			fn(dev)
 		}
 	}
-	for _, dev := range connected {
+	for i := range connected {
+		dev := connected[i]
 		logger.Log.Info("device: connected", "name", dev.Name, "serial", dev.Serial, "type", dev.Type)
 		for _, fn := range onConnect {
 			fn(dev)
@@ -256,7 +259,8 @@ func scanMassStorage(mediaDir string) []Device {
 
 func deduplicateDevices(devices []Device) []Device {
 	seen := make(map[string]Device)
-	for _, dev := range devices {
+	for i := range devices {
+		dev := devices[i]
 		existing, ok := seen[dev.Serial]
 		if !ok {
 			seen[dev.Serial] = dev
@@ -268,8 +272,8 @@ func deduplicateDevices(devices []Device) []Device {
 	}
 
 	result := make([]Device, 0, len(seen))
-	for _, dev := range seen {
-		result = append(result, dev)
+	for serial := range seen {
+		result = append(result, seen[serial])
 	}
 	return result
 }
