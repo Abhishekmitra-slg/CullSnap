@@ -125,7 +125,10 @@ func (p *FaceEmbedderPlugin) Init(libPath string) error {
 
 // loadSessionLocked creates an ONNX inference session. Must be called with p.mu held.
 func (p *FaceEmbedderPlugin) loadSessionLocked() error {
-	modelPath := p.modelManager.ModelPath(aurafaceModelName)
+	modelPath, err := p.modelManager.VerifiedPath(aurafaceModelName)
+	if err != nil {
+		return fmt.Errorf("face-embedder: %w", err)
+	}
 	logger.Log.Info("scoring: face-embedder loading AuraFace model", "path", modelPath)
 
 	sess, err := p.runtime.NewSession(p.env, modelPath, &onnxruntime.SessionOptions{

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { Check, Eye, EyeOff } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { mediaURL } from '../mediaURL';
+import { baseName } from '../paths';
 import { useZoom } from '../useZoom';
 import { ZoomControls } from './ZoomControls';
 
@@ -107,7 +108,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         );
     }
 
-    const filename = photo.Path.split(/[/\\]/).pop();
+    const filename = baseName(photo.Path);
     const mbSize = (photo.Size / 1024 / 1024).toFixed(1);
 
     // Get the effective duration: prefer photo.Duration, fall back to what the <video> element reported.

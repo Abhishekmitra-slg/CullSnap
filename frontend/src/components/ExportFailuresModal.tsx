@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
+import { baseName } from '../paths';
 
 interface ExportFailuresModalProps {
     exportedCount: number;
@@ -9,7 +10,6 @@ interface ExportFailuresModalProps {
     onClose: () => void;
 }
 
-const baseName = (path: string) => path.split(/[\\/]/).pop() || path;
 
 /** Lists every file that failed to export. alert() cannot be used: it does nothing in the Wails webview. */
 export function ExportFailuresModal({ exportedCount, failures, fatalError, onClose }: ExportFailuresModalProps) {

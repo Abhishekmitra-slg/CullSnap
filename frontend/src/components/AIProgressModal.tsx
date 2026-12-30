@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { X, CheckCircle, Circle, Loader, AlertCircle } from 'lucide-react';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { CancelAIAnalysis } from '../../wailsjs/go/app/App';
+import { baseName } from '../paths';
 
 type StepStatus = 'pending' | 'running' | 'done' | 'error';
 
@@ -409,7 +410,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                                             padding: '6px 10px',
                                         }}>
                                             <div style={{ fontSize: '0.68rem', color: '#666', marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                {latestResult.photoPath.split('/').pop()}
+                                                {baseName(latestResult.photoPath)}
                                             </div>
                                             <div style={{ fontSize: '0.72rem', color: '#aaa', lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                                                 {latestResult.explanation}
