@@ -118,3 +118,42 @@ func TestExtractPreview_VendorLayoutsDamaged(t *testing.T) {
 		})
 	}
 }
+
+// The header bytes are written out literally: building them from the magic
+// constant would accept a constant with its bytes swapped.
+func TestExtractPreview_IIRSHeader(t *testing.T) {
+	jpegData := buildValidJPEG(t, 640, 480)
+	data := buildORF(olympusHeader, true, jpegData)
+	copy(data, "IIRS")
+	path := filepath.Join(t.TempDir(), "test.orf")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := ExtractPreview(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !bytes.Equal(got, jpegData) {
+		t.Fatalf("got %d bytes, want the %d-byte preview", len(got), len(jpegData))
+	}
+}
+
+func TestExtractPreview_DamagedChainKeepsMakerPreview(t *testing.T) {
+	jpegData := buildValidJPEG(t, 640, 480)
+	data := buildRW2(tagPanasonicJpgFromRaw, jpegData)
+	// IFD0 has one entry, so its next-IFD link follows at 8+2+12.
+	binary.LittleEndian.PutUint32(data[22:], 0x7FFFFFFF)
+	path := filepath.Join(t.TempDir(), "test.rw2")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := ExtractPreview(path)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !bytes.Equal(got, jpegData) {
+		t.Fatalf("got %d bytes, want the %d-byte preview", len(got), len(jpegData))
+	}
+}
