@@ -52,10 +52,12 @@ func (r *run) copyFolder(row Move, size int64) {
 	free, err := r.ops.freeSpace(filepath.Dir(row.TargetDir))
 	if err != nil {
 		r.res.problem("Cannot check the free space for %s: %v", row.SourceDir, err)
+		r.finish(row)
 		return
 	}
 	if need := uint64(size) + spareBytes; free < need { //nolint:gosec // a file size is not negative
 		r.res.problem("Not enough space to move %s: %d MB are needed and %d MB are free.", row.SourceDir, need>>20, free>>20)
+		r.finish(row)
 		return
 	}
 
@@ -69,8 +71,8 @@ func (r *run) copyFolder(row Move, size int64) {
 		if !errors.Is(err, context.Canceled) {
 			r.res.problem("Cannot copy %s: %v", row.SourceDir, err)
 		}
-		if r.stateOf(row.ID) == StatePlanned {
-			r.discardHidden(&row)
+		if r.stateOf(row.ID) == StatePlanned && r.discardHidden(&row) {
+			r.finish(row)
 		}
 		return
 	}

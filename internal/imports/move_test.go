@@ -176,6 +176,29 @@ func TestNothingToMoveCreatesNothing(t *testing.T) {
 	assert.NoDirExists(t, e.to)
 }
 
+// A folder that waits for the user must not be linked to a name in the imports
+// folder: a new import from the same device takes that name.
+func TestNewImportWhileFolderWaits(t *testing.T) {
+	e := newEnv(t)
+	source := e.addDevice("phone", map[string]string{"a.jpg": "old"})
+	require.NoError(t, e.store.SaveRating(join(source, "a.jpg"), 1))
+	m := e.copyOnly(e.mover())
+	res, err := m.MoveByRename(context.Background())
+	require.NoError(t, err)
+	require.Len(t, res.NeedCopy, 1)
+
+	imported := filepath.Join(e.to, "phone")
+	write(t, join(imported, "a.jpg"), "new")
+	require.NoError(t, e.store.SaveRating(join(imported, "a.jpg"), 5))
+	require.NoError(t, os.RemoveAll(source)) // the system empties the cache
+
+	res = runAll(t, m)
+	assert.Empty(t, res.Moved)
+	ratings, err := e.store.GetRatingsInDirectory(imported)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{join(imported, "a.jpg"): 5}, ratings)
+}
+
 func TestCopyRoute(t *testing.T) {
 	e := newEnv(t)
 	source := e.addDevice("phone", device)
@@ -469,9 +492,7 @@ func TestCopyFailures(t *testing.T) {
 			}
 			assert.Empty(t, res.Moved)
 			e.noHidden()
-			rows := e.rows()
-			require.Len(t, rows, 1)
-			assert.Equal(t, imports.StatePlanned, rows[0].State)
+			assert.Empty(t, e.rows())
 			assert.Equal(t, big, tree(t, source)["big.mov"])
 			ratings, err := e.store.GetRatingsInDirectory(source)
 			require.NoError(t, err)

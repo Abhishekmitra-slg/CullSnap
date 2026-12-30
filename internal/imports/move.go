@@ -547,6 +547,7 @@ func (r *run) renameOrCopy(row Move) {
 	if r.BeforeMove != nil {
 		if err := r.BeforeMove(row.SourceDir); err != nil {
 			r.res.problem("%s was not moved: %v", row.SourceDir, err)
+			r.finish(row)
 			return
 		}
 	}
@@ -560,6 +561,7 @@ func (r *run) renameOrCopy(row Move) {
 	files, bytes, err := measure(row.SourceDir)
 	if err != nil {
 		r.res.problem("Cannot read %s: %v", row.SourceDir, err)
+		r.finish(row)
 		return
 	}
 	if files == 0 {
@@ -569,6 +571,10 @@ func (r *run) renameOrCopy(row Move) {
 	}
 	if !r.byCopy {
 		r.res.NeedCopy = append(r.res.NeedCopy, WaitingFolder{Dir: row.SourceDir, Files: files, Bytes: bytes})
+		// The row must not wait for the user. A new import can take the target name
+		// meanwhile, and if the system then emptied the cache, the row would look
+		// like a finished rename and pull old ratings onto the new photos.
+		r.finish(row)
 		return
 	}
 	r.copyFolder(row, bytes)
@@ -655,7 +661,9 @@ func (r *run) commit(row Move, renamed bool) {
 		if renamed {
 			if backErr := r.ops.rename(row.TargetDir, row.SourceDir); backErr != nil {
 				r.res.problem("The photos of %s are now in %s. CullSnap will finish at the next start: %v", row.SourceDir, row.TargetDir, backErr)
+				return
 			}
+			r.finish(row)
 		}
 		return
 	}
