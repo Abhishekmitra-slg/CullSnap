@@ -230,7 +230,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
     if (!config) {
         return (
             <div className="settings-overlay">
-                <div className="settings-modal glass-panel">
+                <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="Settings">
                     <p style={{ color: 'var(--text-secondary)' }}>Loading...</p>
                 </div>
             </div>
@@ -239,7 +239,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
 
     return (
         <div className="settings-overlay" onClick={onClose}>
-            <div className="settings-modal glass-panel" onClick={e => e.stopPropagation()}>
+            <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="Settings" onClick={e => e.stopPropagation()}>
                 <div className="settings-header">
                     <h2>Settings</h2>
                     <button className="btn icon-btn" onClick={onClose}><X size={16} /></button>

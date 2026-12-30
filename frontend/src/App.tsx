@@ -18,6 +18,7 @@ import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
 import AIPanel from './components/AIPanel';
 import { BottomBar } from './components/BottomBar';
 import { mediaURL } from './mediaURL';
+import { isShortcutBlocked } from './shortcuts';
 
 interface SystemMetrics {
     cpu: number;
@@ -402,8 +403,11 @@ function App() {
                 setAiPanelVisible(prev => !prev);
                 return;
             }
+            if (isShortcutBlocked(e)) {
+                console.debug('[shortcuts] ignored: a text box or dialog has the keyboard');
+                return;
+            }
             if (e.key === 'a' || e.key === 'A') {
-                if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
                 setAiPanelVisible(prev => !prev);
             } else if (e.key === 's' || e.key === 'S') {
                 if (activePhotoPath) {
@@ -804,6 +808,7 @@ function App() {
             {/* FULL SCREEN DEDUPE MODAL OVERLAY */}
             {isDeduplicating && (
                 <div className="dedupe-progress-overlay glass-panel flex flex-col items-center justify-center p-4 rounded-none border-0"
+                     role="dialog" aria-modal="true" aria-label="Finding duplicates"
                      style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 9999 }}>
 
                     {/* Animated scanner */}
