@@ -24,6 +24,11 @@ const (
 	ortLibFilePerm     = 0o755
 )
 
+// LocalInferenceSupported reports whether ONNX models can run on this platform.
+// Callers use it to tell "models not downloaded yet" apart from "can never work
+// here", because only the first can be fixed by the user.
+const LocalInferenceSupported = true
+
 // ONNXRuntimeLibName returns the platform-specific library filename.
 // Exported for use by the app package when checking for an existing runtime.
 func ONNXRuntimeLibName() string {

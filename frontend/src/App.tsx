@@ -58,6 +58,9 @@ function App() {
     const [aiHasFaces, setAiHasFaces] = useState(false);
     const [aiFaceFilter, setAiFaceFilter] = useState<number[]>([]);
     const [showAIModal, setShowAIModal] = useState(false);
+    const [aiStartError, setAiStartError] = useState<string | null>(null);
+    // Remounts the modal per run, so a finished run never hides the next one.
+    const [aiRunId, setAiRunId] = useState(0);
     const [activePhotoDetections, setActivePhotoDetections] = useState<storage.FaceDetection[]>([]);
     const [vlmStatus, setVlmStatus] = useState<{ state: string; modelName: string; backend: string } | null>(null);
     const [vlmExplanations, setVlmExplanations] = useState<Record<string, { photoPath: string; aesthetic: number; composition: number; sceneType: string; explanation: string }>>({});
@@ -584,8 +587,17 @@ function App() {
         }
     };
 
+    // The backend rejects before emitting any event when analysis cannot start,
+    // so the modal has to be told or it would wait forever.
+    const handleAnalysisStartError = (err: unknown) => {
+        console.error('[ai] analysis failed to start:', err);
+        setAiStartError(err instanceof Error ? err.message : String(err));
+        setIsAnalyzing(false);
+    };
+
     const handleReanalyze = () => {
         if (!currentDir) return;
+        setAiStartError(null); setAiRunId(id => id + 1);
         setIsAnalyzing(true);
         setAiPanelVisible(true);
         setShowAIModal(true);
@@ -593,10 +605,7 @@ function App() {
         setAiClusters([]);
         ClearAIData(currentDir).then(() => {
             return RunAIAnalysis(currentDir);
-        }).catch((err: unknown) => {
-            console.error('[ai] re-analysis failed:', err);
-            setIsAnalyzing(false);
-        });
+        }).catch(handleAnalysisStartError);
     };
 
     // Runs one duplicate operation behind the progress overlay. Failures go to an
@@ -824,13 +833,11 @@ function App() {
                 isAnalyzing={isAnalyzing}
                 onAnalyze={() => {
                     if (!currentDir) return;
+                    setAiStartError(null); setAiRunId(id => id + 1);
                     setIsAnalyzing(true);
                     setAiPanelVisible(true);
                     setShowAIModal(true);
-                    RunAIAnalysis(currentDir).catch((err: unknown) => {
-                        console.error('[ai] analysis failed:', err);
-                        setIsAnalyzing(false);
-                    });
+                    RunAIAnalysis(currentDir).catch(handleAnalysisStartError);
                 }}
                 aiPanelVisible={aiPanelVisible}
                 onToggleAIPanel={() => setAiPanelVisible(prev => !prev)}
@@ -990,7 +997,9 @@ function App() {
             )}
 
             <AIProgressModal
+                key={aiRunId}
                 visible={showAIModal}
+                startError={aiStartError}
                 onClose={() => setShowAIModal(false)}
                 onComplete={() => { refreshAIStatus(); }}
             />
