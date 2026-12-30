@@ -188,3 +188,31 @@ func TestStartDedupeRun_IsExclusive(t *testing.T) {
 	require.NoError(t, err)
 	finish()
 }
+
+// A user can link the duplicates folder to another drive. Undo must not delete the
+// link after the first photo, because the others would then look missing.
+func TestUndoDuplicateMove_KeepsLinkedDuplicatesFolder(t *testing.T) {
+	a, _ := newDuplicatesApp(t)
+	dir := newDuplicatesFolder(t)
+	link := filepath.Join(dir, "duplicates")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Skipf("symlinks are not available: %v", err)
+	}
+	ctx := context.Background()
+	res, err := a.findDuplicates(ctx, dir, 8, noProgress)
+	require.NoError(t, err)
+	paths := proposedPaths(res)
+	_, err = a.moveDuplicates(ctx, dir, paths, noProgress)
+	require.NoError(t, err)
+
+	undone, err := a.undoDuplicateMove(ctx, dir, noProgress)
+	require.NoError(t, err)
+	require.Equal(t, 2, undone.Restored)
+	require.Empty(t, undone.Missing)
+	for _, path := range paths {
+		require.FileExists(t, path)
+	}
+	info, err := os.Lstat(link)
+	require.NoError(t, err)
+	require.NotZero(t, info.Mode()&os.ModeSymlink)
+}

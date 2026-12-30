@@ -288,3 +288,24 @@ func TestScanDirectoryStream_SkipsDuplicatesDirInAnyCase(t *testing.T) {
 		t.Errorf("expected the folder to be skipped, got %d photos", len(photos))
 	}
 }
+
+func TestScanDirectoryStream_OpensRootNamedDuplicates(t *testing.T) {
+	for _, name := range []string{"duplicates", "Duplicates"} {
+		root := filepath.Join(t.TempDir(), name)
+		if err := os.MkdirAll(filepath.Join(root, "duplicates"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range []string{"a.jpg", filepath.Join("duplicates", "b.jpg")} {
+			if err := os.WriteFile(filepath.Join(root, file), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		photos, err := ScanDirectory(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(photos) != 1 || filepath.Base(photos[0].Path) != "a.jpg" {
+			t.Errorf("%s: got %v, want only a.jpg", name, photos)
+		}
+	}
+}

@@ -46,7 +46,8 @@ func ScanDirectoryStream(root string, batchSize int, batchFn func(batch []model.
 		}
 		if d.IsDir() {
 			// macOS and Windows treat "Duplicates" as the same folder.
-			if strings.EqualFold(d.Name(), "duplicates") {
+			// The root is never skipped: the user chose to open it.
+			if path != root && strings.EqualFold(d.Name(), "duplicates") {
 				return filepath.SkipDir
 			}
 			return nil

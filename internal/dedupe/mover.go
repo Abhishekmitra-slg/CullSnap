@@ -96,13 +96,24 @@ func RestoreDuplicate(movedPath, originalPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// os.Remove only deletes empty folders, so remaining files are safe.
-	if dir := filepath.Dir(movedPath); IsDuplicatesDir(filepath.Base(dir)) {
-		if err := os.Remove(dir); err != nil && logger.Log != nil {
-			logger.Log.Debug("dedupe: duplicates folder kept", "path", dir, "reason", err)
-		}
-	}
+	removeEmptyDuplicatesDir(filepath.Dir(movedPath))
 	return restoredPath, nil
+}
+
+// removeEmptyDuplicatesDir tidies up after an undo. os.Remove only deletes empty
+// folders, so remaining files are safe. It would also delete a link to a folder
+// that still has photos in it, so a folder that the user linked is left alone.
+func removeEmptyDuplicatesDir(dir string) {
+	if !IsDuplicatesDir(filepath.Base(dir)) {
+		return
+	}
+	info, err := os.Lstat(dir)
+	if err == nil && info.IsDir() {
+		err = os.Remove(dir)
+	}
+	if err != nil && logger.Log != nil {
+		logger.Log.Debug("dedupe: duplicates folder kept", "path", dir, "reason", err)
+	}
 }
 
 // moveWithoutReplacing moves src to wanted, or to a numbered variant if wanted is taken.
