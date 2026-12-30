@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMain(m *testing.M) {
@@ -70,6 +71,59 @@ func TestExportSelections_BadFileDoesNotStopTheRest(t *testing.T) {
 	}
 	if got, want := destNames(t, dest), []string{"a.jpg", "z.jpg"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("destination holds %v, want %v", got, want)
+	}
+}
+
+func TestExportSelections_KeepsModTime(t *testing.T) {
+	// Whole, even seconds survive the coarsest filesystems (FAT stores 2s steps).
+	taken := time.Date(2019, 6, 15, 10, 30, 20, 0, time.UTC)
+
+	tests := []struct {
+		name  string
+		photo model.Photo
+	}{
+		{name: "photo", photo: model.Photo{}},
+		// A trim range that cannot be applied is exported as a plain copy.
+		{name: "video with unusable trim range", photo: model.Photo{IsVideo: true, TrimStart: 5}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src, dest := t.TempDir(), t.TempDir()
+			tt.photo.Path = filepath.Join(src, "a.jpg")
+			writeFile(t, tt.photo.Path, "data")
+			if err := os.Chtimes(tt.photo.Path, taken, taken); err != nil {
+				t.Fatal(err)
+			}
+			// An existing file of the same name makes the export pick another one.
+			writeFile(t, filepath.Join(dest, "a.jpg"), "already there")
+
+			result, err := ExportSelections([]model.Photo{tt.photo}, dest)
+			if err != nil || len(result.Failures) != 0 {
+				t.Fatalf("export failed: %v %+v", err, result.Failures)
+			}
+
+			info, err := os.Stat(filepath.Join(dest, "a_1.jpg"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !info.ModTime().Equal(taken) {
+				t.Errorf("ModTime = %v, want %v", info.ModTime(), taken)
+			}
+		})
+	}
+}
+
+func TestKeepModTime_Errors(t *testing.T) {
+	dir := t.TempDir()
+	present, missing := filepath.Join(dir, "present"), filepath.Join(dir, "missing")
+	writeFile(t, present, "data")
+
+	if err := keepModTime(missing, present); err == nil {
+		t.Error("expected an error for a missing source")
+	}
+	if err := keepModTime(present, missing); err == nil {
+		t.Error("expected an error for a missing destination")
 	}
 }
 
