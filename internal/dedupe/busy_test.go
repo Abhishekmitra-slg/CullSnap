@@ -104,3 +104,55 @@ func TestMoveDuplicate_BusyFile(t *testing.T) {
 		}
 	})
 }
+
+// While a delete waits for a busy file, another program can write a new one there.
+func TestMoveDuplicate_ChecksAgainBeforeEveryDelete(t *testing.T) {
+	errBusy := errors.New("access denied")
+	setup := func(t *testing.T) (src, dst string) {
+		t.Helper()
+		isBusy = func(err error) bool { return errors.Is(err, errBusy) }
+		renameFile = func(_, _ string) error { return errors.New("cross-device link") }
+		t.Cleanup(func() {
+			isBusy, renameFile, removeSource, removeCreated = isBusyError, os.Rename, os.Remove, os.Remove
+		})
+		dir := t.TempDir()
+		src = filepath.Join(dir, "photo.jpg")
+		writeFile(t, src, "photo")
+		return src, filepath.Join(dir, "duplicates", "photo.jpg")
+	}
+	t.Run("source", func(t *testing.T) {
+		src, dst := setup(t)
+		calls := 0
+		removeSource = func(path string) error {
+			if calls++; calls > 1 {
+				return os.Remove(path)
+			}
+			writeFile(t, path, "newer version")
+			return errBusy
+		}
+		if _, err := moveOne(src, nil); err == nil {
+			t.Fatal("expected an error")
+		}
+		assertContent(t, src, "newer version")
+		if _, err := os.Lstat(dst); !os.IsNotExist(err) {
+			t.Errorf("expected the outdated copy to be gone, got %v", err)
+		}
+	})
+	t.Run("unused copy", func(t *testing.T) {
+		src, dst := setup(t)
+		removeSource = func(string) error { return errors.New("permission denied") }
+		calls := 0
+		removeCreated = func(path string) error {
+			if calls++; calls > 1 {
+				return os.Remove(path)
+			}
+			writeFile(t, path, "other program")
+			return errBusy
+		}
+		if _, err := moveOne(src, nil); err == nil {
+			t.Fatal("expected an error")
+		}
+		assertContent(t, src, "photo")
+		assertContent(t, dst, "other program")
+	})
+}
