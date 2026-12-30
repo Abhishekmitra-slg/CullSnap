@@ -370,13 +370,23 @@ func replaceReservation(rename func(from, to string) error, from, dst, src strin
 	return rename(from, dst)
 }
 
+// CreateTemporary creates a hidden file in dir for content that is not complete
+// yet. SweepTemporaryCopies removes one that a crash leaves behind.
+func CreateTemporary(dir string) (*os.File, error) {
+	tmp, err := os.CreateTemp(dir, fmt.Sprintf("%s%d-*%s", tempFilePrefix, time.Now().Unix(), tempFileSuffix))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create temporary file: %w", err)
+	}
+	return tmp, nil
+}
+
 // copyInto copies src over the reservation dst. It copies to a temporary file next
 // to dst first, so that a crash never leaves half a photo under a photo's name. It
 // returns the identity of the new file.
 func copyInto(src, dst string, info os.FileInfo) (copied os.FileInfo, err error) {
-	tmp, err := os.CreateTemp(filepath.Dir(dst), fmt.Sprintf("%s%d-*%s", tempFilePrefix, time.Now().Unix(), tempFileSuffix))
+	tmp, err := CreateTemporary(filepath.Dir(dst))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create temporary file: %w", err)
+		return nil, err
 	}
 	tmpPath := tmp.Name()
 	defer func() {
@@ -570,6 +580,13 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 		names = append(names, name)
 	}
 	return names, nil
+}
+
+// Reserve takes a name that no file has, for a file that is written elsewhere and
+// renamed over it. IsReservation tells the holder of the name from a file with
+// content. The error is os.ErrExist if the name is taken.
+func Reserve(path, src string) error {
+	return reserve(path, src)
 }
 
 // reserve creates the reservation of path for src, or takes over one that a crash
