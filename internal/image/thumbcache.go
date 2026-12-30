@@ -137,7 +137,7 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", fmt.Errorf("failed to open converted HEIC: %w", err)
 		}
 		// The converter can leave the rotation to the viewer, as a note in the JPEG.
-		thumb, err := decodeSmaller(converted, true, shrinkToThumbnail)
+		thumb, err := decodeSmaller(context.Background(), converted, true, shrinkToThumbnail)
 		_ = converted.Close() // read-only
 		if err != nil {
 			return "", fmt.Errorf("failed to decode converted HEIC: %w", err)
