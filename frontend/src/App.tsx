@@ -50,6 +50,7 @@ function App() {
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [aiProgress, setAiProgress] = useState<{ scored: number; total: number; phase: string } | null>(null);
     const [aiClusters, setAiClusters] = useState<storage.FaceCluster[]>([]);
+    const [finishedAnalyses, setFinishedAnalyses] = useState(0);
     const [aiEnabled, setAiEnabled] = useState(false);
     const [aiProviderName, setAiProviderName] = useState('');
     const [aiProviderReady, setAiProviderReady] = useState(false);
@@ -172,7 +173,7 @@ function App() {
     }, []);
 
     // AI event listeners — AIProgressModal handles step/progress/complete events internally.
-    // App.tsx only needs to update the aiScores map per-photo and track clusters on complete.
+    // App.tsx only needs to update the aiScores map per-photo and reload the results on complete.
     useEffect(() => {
         const scoredHandler = (data: any) => {
             console.log('[ai] photo-scored:', data?.path);
@@ -184,10 +185,11 @@ function App() {
             }
         };
         const completeHandler = (data: any) => {
-            console.log('[ai] complete, clusters:', data?.clusters?.length);
+            console.log('[ai] complete, clusters:', data?.clusters);
             setIsAnalyzing(false);
             setAiProgress(null);
-            if (data?.clusters) setAiClusters(data.clusters);
+            // The event only has the number of clusters.
+            setFinishedAnalyses(n => n + 1);
         };
         const errorHandler = (data: any) => {
             console.error('[ai] error:', data?.error || data?.message);
@@ -214,11 +216,14 @@ function App() {
         };
     }, []);
 
-    // Analysis only sends events for newly scored photos, so earlier results have
-    // to be loaded, or badges, sorting and re-analyzing are missing after a restart.
     useEffect(() => {
         setAiScores({});
         setAiClusters([]);
+    }, [currentDir]);
+
+    // Analysis only sends events for newly scored photos, so earlier results have
+    // to be loaded, or badges, sorting and re-analyzing are missing after a restart.
+    useEffect(() => {
         if (!currentDir) return;
         let stale = false;
         GetAIResults(currentDir).then(results => {
@@ -227,10 +232,10 @@ function App() {
                 [s.photoPath, { score: s.overallScore, faceCount: s.faceCount }]));
             // Scores that arrived meanwhile are newer.
             setAiScores(prev => ({ ...saved, ...prev }));
-            setAiClusters(prev => prev.length > 0 ? prev : results?.clusters ?? []);
+            setAiClusters(results?.clusters ?? []);
         }).catch(err => console.error('[ai] failed to load saved results:', err));
         return () => { stale = true; };
-    }, [currentDir]);
+    }, [currentDir, finishedAnalyses]);
 
     // displayPhotos: apply AI sort/filter on top of the raw photos list
     const displayPhotos = useMemo(() => {
