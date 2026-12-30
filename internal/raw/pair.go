@@ -31,6 +31,9 @@ func ShotKeyOf(path string) ShotKey {
 // ratings and keywords for a photo they do not modify.
 const SidecarExt = ".xmp"
 
+// LiveVideoExt is the extension of the video of a Live Photo.
+const LiveVideoExt = ".mov"
+
 // IsSidecar reports whether path is an edit file that belongs to a photo.
 func IsSidecar(path string) bool {
 	return strings.EqualFold(filepath.Ext(path), SidecarExt)
@@ -38,12 +41,14 @@ func IsSidecar(path string) bool {
 
 // SplitShotPath splits a path into the part that all files of a shot share and the
 // rest. Adobe names the edits of IMG_1.CR3 "IMG_1.xmp", while darktable and digiKam
-// use "IMG_1.CR3.xmp". The shared part is IMG_1 for all of these.
+// use "IMG_1.CR3.xmp". The shared part is IMG_1 for all of these, and also for the
+// "IMG_1.MOV.xmp" of a Live Photo's video, which has to keep the name of its video.
 func SplitShotPath(path string) (stem, ext string) {
 	ext = filepath.Ext(path)
 	stem = strings.TrimSuffix(path, ext)
 	if IsSidecar(path) {
-		if inner := filepath.Ext(stem); ImageExtensions()[strings.ToLower(inner)] {
+		inner := filepath.Ext(stem)
+		if ImageExtensions()[strings.ToLower(inner)] || strings.EqualFold(inner, LiveVideoExt) {
 			stem = strings.TrimSuffix(stem, inner)
 			ext = inner + ext
 		}

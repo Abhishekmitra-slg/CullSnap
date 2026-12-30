@@ -927,10 +927,10 @@ type DuplicateGroup struct {
 }
 
 // DuplicateShot is one photo with all its files: one file, or a JPEG followed by
-// the RAW that the camera wrote with it, plus edit files. They stay or move together.
+// the RAW that the camera wrote with it, plus its sidecars. They stay or move together.
 type DuplicateShot struct {
 	Files    []model.Photo `json:"files"`
-	Sidecars []string      `json:"sidecars"` // edit files (.xmp) that move with the photo
+	Sidecars []string      `json:"sidecars"` // edit files and a Live Photo video that move with the photo
 }
 
 // CancelDeduplicate allows the frontend to abort an ongoing deduplication process.
