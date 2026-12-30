@@ -225,6 +225,7 @@ function App() {
     useEffect(() => {
         setAiScores({});
         setAiClusters([]);
+        setAiFaceFilter([]);
     }, [currentDir]);
 
     // Analysis only sends events for newly scored photos, so earlier results have
@@ -238,7 +239,11 @@ function App() {
                 [s.photoPath, { score: s.overallScore, faceCount: s.faceCount }]));
             // Scores that arrived meanwhile are newer.
             setAiScores(prev => ({ ...saved, ...prev }));
-            setAiClusters(results?.clusters ?? []);
+            const people = results?.clusters ?? [];
+            setAiClusters(people);
+            // Merged, hidden and regrouped people are gone. Filtering by them would
+            // leave an empty grid.
+            setAiFaceFilter(prev => prev.filter(id => people.some(c => c.id === id)));
         }).catch(err => console.error('[ai] failed to load saved results:', err));
         return () => { stale = true; };
     }, [currentDir, finishedAnalyses]);
@@ -266,20 +271,10 @@ function App() {
 
         // Filter by face cluster
         if (aiFaceFilter.length > 0) {
-            // Keep photos that belong to any of the selected clusters.
-            // Cluster membership is determined by the AI clusters list.
-            const clusterPhotoSets: Record<number, Set<string>> = {};
-            aiClusters.forEach(c => {
-                if (!clusterPhotoSets[c.id]) clusterPhotoSets[c.id] = new Set();
-                // The cluster doesn't directly list photo paths in this model,
-                // so we fall back to keeping all face-having photos when filtering by cluster.
-                // A more precise implementation would require GetAIResults per cluster.
-            });
-            // Fallback: keep photos with faces when cluster filter is active
-            result = result.filter(p => {
-                const s = aiScores[p.Path];
-                return s && s.faceCount > 0;
-            });
+            const shown = new Set(aiClusters
+                .filter(c => aiFaceFilter.includes(c.id))
+                .flatMap(c => c.photoPaths ?? []));
+            result = result.filter(p => shown.has(p.Path));
         }
 
         // Sort by AI score (descending)
@@ -925,7 +920,9 @@ function App() {
                         photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath)}`,
                 }))}
                 aiScores={aiScores}
+                faceFilter={aiFaceFilter}
                 onFilterByFace={setAiFaceFilter}
+                onPeopleChanged={() => setFinishedAnalyses(n => n + 1)}
                 onSortByScore={setAiSortByScore}
                 onMinQuality={setAiMinQuality}
                 onHasFacesFilter={setAiHasFaces}

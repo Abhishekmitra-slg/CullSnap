@@ -216,3 +216,50 @@ func newTestStore(t *testing.T) *SQLiteStore {
 	t.Cleanup(func() { store.Close() })
 	return store
 }
+
+// TestMergeFaceClusters_InvalidTarget verifies that a merge that cannot work
+// leaves the faces with the person they belong to.
+func TestMergeFaceClusters_InvalidTarget(t *testing.T) {
+	store := newTestStore(t)
+	add := func(folder string) int64 {
+		t.Helper()
+		id, err := store.SaveFaceCluster(&FaceCluster{FolderPath: folder, Label: "Person", PhotoCount: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	source, target, elsewhere := add("/photos"), add("/photos"), add("/other")
+	if _, err := store.SaveFaceDetection(&FaceDetection{PhotoPath: "/photos/a.jpg", ClusterID: &source}); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, invalid := range map[string]int64{
+		"deleted person": 9999, "same person": source, "other folder": elsewhere,
+	} {
+		if err := store.MergeFaceClusters(source, invalid); err == nil {
+			t.Errorf("%s: got no error", name)
+		}
+		faces, err := store.GetFaceDetectionsForCluster(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(faces) != 1 {
+			t.Fatalf("%s: the person has %d faces left, want 1", name, len(faces))
+		}
+	}
+	if err := store.MergeFaceClusters(9999, target); err == nil {
+		t.Error("deleted source: got no error")
+	}
+
+	if err := store.MergeFaceClusters(source, target); err != nil {
+		t.Fatalf("valid merge: %v", err)
+	}
+	photos, err := store.GetFaceClusterPhotos("/photos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(photos) != 1 || len(photos[target]) != 1 {
+		t.Errorf("photos after the merge = %v, want one for person %d", photos, target)
+	}
+}

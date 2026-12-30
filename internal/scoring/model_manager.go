@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	modelDownloadTimeout = 5 * time.Minute
+	modelDownloadTimeout = 30 * time.Minute
 	modelDirPerm         = 0o700
 	modelFilePerm        = 0o600
 )

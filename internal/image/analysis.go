@@ -1,0 +1,69 @@
+package image
+
+import (
+	"bytes"
+	"cullsnap/internal/heic"
+	"cullsnap/internal/logger"
+	"cullsnap/internal/raw"
+	"fmt"
+	"image"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/disintegration/imaging"
+)
+
+// analysisMaxSide is the longest side, in pixels, of a photo used for analysis.
+// Telling people apart needs faces about 40 pixels high, which the 300px
+// thumbnails rarely have. Larger than this only costs time.
+const analysisMaxSide = 1600
+
+// LoadForAnalysis reads the photo itself, turned the way the viewer shows it and
+// scaled down to analysisMaxSide. RAW files use their embedded preview.
+func (tc *ThumbCache) LoadForAnalysis(path string) (image.Image, error) {
+	ext := strings.ToLower(filepath.Ext(path))
+
+	var img image.Image
+	var err error
+	switch {
+	case raw.IsRAWExt(ext):
+		preview, cacheErr := raw.GetCachedPreview(path)
+		if cacheErr != nil {
+			if preview, err = raw.ExtractPreview(path); err != nil {
+				return nil, fmt.Errorf("extract RAW preview of %s: %w", filepath.Base(path), err)
+			}
+		}
+		img, err = imaging.Decode(bytes.NewReader(preview), imaging.AutoOrientation(true))
+	case ext == ".heic" || ext == ".heif":
+		img, err = tc.loadHEIC(path)
+	default:
+		img, err = imaging.Open(path, imaging.AutoOrientation(true))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("decode %s for analysis: %w", filepath.Base(path), err)
+	}
+
+	logger.Log.Debug("image: loaded photo for analysis", "path", path, "size", img.Bounds().Size())
+	return imaging.Fit(img, analysisMaxSide, analysisMaxSide, imaging.Box), nil
+}
+
+// loadHEIC converts to a temporary file of its own, because several photos are
+// analysed at once and thumbnails may be generated at the same time.
+func (tc *ThumbCache) loadHEIC(path string) (image.Image, error) {
+	dir, err := os.MkdirTemp(tc.cacheDir, "analysis-")
+	if err != nil {
+		return nil, fmt.Errorf("create temporary folder: %w", err)
+	}
+	defer func() {
+		if err := os.RemoveAll(dir); err != nil {
+			logger.Log.Warn("image: could not remove temporary folder", "path", dir, "error", err)
+		}
+	}()
+
+	converted := filepath.Join(dir, "photo.jpg")
+	if err := heic.ConvertToJPEG(path, converted, tc.useNativeSips); err != nil {
+		return nil, fmt.Errorf("convert HEIC: %w", err)
+	}
+	return imaging.Open(converted, imaging.AutoOrientation(true))
+}

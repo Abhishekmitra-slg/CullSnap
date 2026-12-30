@@ -198,3 +198,27 @@ func TestEstimateEyeOpenness_NoLandmarks(t *testing.T) {
 		t.Errorf("estimateEyeOpenness(noLandmarks) = %f, want 0.5", got)
 	}
 }
+
+func TestScaleFaces(t *testing.T) {
+	face := FaceRegion{BoundingBox: image.Rect(400, 200, 801, 600), Landmarks: [5][2]float32{{0.25, 0.5}}}
+	got := scaleFaces([]FaceRegion{face}, image.Rect(0, 0, 1600, 1200), image.Rect(0, 0, 300, 225))
+	if want := image.Rect(75, 37, 151, 113); got[0].BoundingBox != want {
+		t.Errorf("box = %v, want %v", got[0].BoundingBox, want)
+	}
+	if got[0].Landmarks != face.Landmarks {
+		t.Error("landmarks are relative to the box and must not change")
+	}
+}
+
+// TestMergeResults_EmbeddingsFollowTheirFace covers faces that are too small to
+// recognise: the embeddings of the others must not move to the wrong face.
+func TestMergeResults_EmbeddingsFollowTheirFace(t *testing.T) {
+	p := NewPipeline(NewRegistry())
+	faces := []FaceRegion{{BoundingBox: image.Rect(0, 0, 9, 9)}, {BoundingBox: image.Rect(10, 10, 40, 40)}}
+	cs := p.mergeResults(faces, []FaceEmbedding{
+		{DetectionID: 1, Embedding: []float32{1}}, {DetectionID: 5, Embedding: []float32{2}},
+	}, nil, makeTestImage(64, 64))
+	if len(cs.Embeddings) != 2 || cs.Embeddings[0] != nil || len(cs.Embeddings[1]) != 1 {
+		t.Errorf("embeddings = %v, want only the second face to have one", cs.Embeddings)
+	}
+}

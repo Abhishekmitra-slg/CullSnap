@@ -613,7 +613,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                         });
                                     }}
                                 >
-                                    {downloadingModels ? 'Downloading...' : downloadResult === 'Ready' ? 'Downloaded' : 'Download Models (~17MB)'}
+                                    {downloadingModels ? 'Downloading...' : downloadResult === 'Ready' ? 'Downloaded' : 'Download Models (~270 MB)'}
                                 </button>
                                 {downloadResult && downloadResult !== 'Ready' && (
                                     <div style={{ color: '#ef4444', fontSize: '0.65rem', marginTop: 4 }}>{downloadResult}</div>
