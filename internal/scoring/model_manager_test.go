@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -23,7 +24,8 @@ func TestModelManager_ModelsDir(t *testing.T) {
 	if !info.IsDir() {
 		t.Error("models dir is not a directory")
 	}
-	if info.Mode().Perm() != 0o700 {
+	// Windows does not report Unix permission bits.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
 		t.Errorf("models dir perm = %o, want 700", info.Mode().Perm())
 	}
 }
