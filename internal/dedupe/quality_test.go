@@ -1,9 +1,11 @@
 package dedupe
 
 import (
+	"bytes"
 	"context"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/jpeg"
 	"os"
 	"path/filepath"
@@ -161,5 +163,51 @@ func TestFindBestPhotos_KeepsOriginalOverHigherScoringCopy(t *testing.T) {
 				t.Errorf("kept %v, want the original", group.Keeper())
 			}
 		})
+	}
+}
+
+// Compression noise can make a recompressed copy score higher than the original.
+func TestFindBestPhotos_KeepsOriginalOverRecompressedCopy(t *testing.T) {
+	dir := t.TempDir()
+	const width, height = 600, 400
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	for y := range height {
+		for x := range width {
+			img.Set(x, y, color.Gray{Y: uint8(60 + x*100/width + (x/40+y/40)%2*40)})
+		}
+	}
+	save := func(name string, quality int) *PhotoInfo {
+		path := filepath.Join(dir, name)
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, path, buf.String())
+		hash, err := hashImage(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &PhotoInfo{Path: path, Hash: hash}
+	}
+	keeper := func(photos ...*PhotoInfo) *PhotoInfo {
+		// The first photo gets the best score.
+		aiScore := func(path string) (float64, bool) { return map[string]float64{photos[0].Path: 1}[path], true }
+		group := &DuplicateGroup{Photos: photos}
+		if err := FindBestPhotos(context.Background(), []*DuplicateGroup{group}, "", nil, aiScore); err != nil {
+			t.Fatal(err)
+		}
+		return group.Keeper()
+	}
+
+	recompressed, original := save("copy.jpg", 40), save("original.JPG", 95)
+	if got := keeper(recompressed, original); got != original {
+		t.Errorf("kept %s, want the original", got.Path)
+	}
+
+	// A different shot is not a copy, however small its file is.
+	draw.Draw(img, image.Rect(300, 150, 330, 180), image.Black, image.Point{}, draw.Src)
+	otherShot := save("other.jpg", 40)
+	if got := keeper(otherShot, original); got != otherShot {
+		t.Errorf("kept %s, want the better shot", got.Path)
 	}
 }
