@@ -187,7 +187,19 @@ func (a *App) activateVLMModel(cullsnapDir string, entry vlm.ModelEntry) error {
 	if err := a.waitForAnalyses(a.appContext()); err != nil {
 		return fmt.Errorf("wait for AI analysis: %w", err)
 	}
-	return a.useVLMModel(cullsnapDir, entry.Name, entry.Backend)
+	if err := a.useVLMModel(cullsnapDir, entry.Name, entry.Backend); err != nil {
+		return err
+	}
+	a.retryFailedDescriptions()
+	return nil
+}
+
+// retryFailedDescriptions lets the next analysis try photos again that it had given
+// up on, because another model or other instructions may work for them.
+func (a *App) retryFailedDescriptions() {
+	if err := a.store.ResetDescribeFailures(); err != nil {
+		logger.Log.Warn("app: photos without a description are not tried again", "error", err)
+	}
 }
 
 // waitForAnalyses blocks until no AI analysis is running.

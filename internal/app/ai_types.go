@@ -44,6 +44,13 @@ type AICompleteEvent struct {
 	ElapsedMs int64   `json:"elapsedMs"`
 	TopPhoto  string  `json:"topPhoto"`
 	TopScore  float64 `json:"topScore"`
+	Cancelled bool    `json:"cancelled"`
+	// Described is the number of photos that got a description in this run.
+	Described int `json:"described"`
+	// Undescribed photos have no description yet, and the next analysis tries them.
+	Undescribed int `json:"undescribed"`
+	// Undescribable photos failed too often to be tried again.
+	Undescribable int `json:"undescribable"`
 }
 
 // AIWeightsConfig exposes score weights to the frontend for the Settings UI.

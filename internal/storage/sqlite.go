@@ -410,6 +410,9 @@ type AIScore struct {
 	// analysed. Both are 0 for scores saved before they were recorded.
 	FileSize     int64 `json:"-"`
 	FileModified int64 `json:"-"`
+	// DescribeFailures is how often the description model failed on this photo
+	// since it was analysed.
+	DescribeFailures int `json:"-"`
 	// AestheticScore and CompositionScore come from the photo description model.
 	// They are 0 for photos that it has not described.
 	CompositionScore float64 `json:"compositionScore"`
@@ -522,12 +525,42 @@ func (s *SQLiteStore) SaveAIScore(score *AIScore) error {
 	return nil
 }
 
+// AddDescribeFailures counts a failed description for each photo. Saving a new score
+// for a photo starts its count over.
+func (s *SQLiteStore) AddDescribeFailures(photoPaths []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin describe failure tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
+	for _, path := range photoPaths {
+		if _, err := tx.Exec(
+			`UPDATE ai_scores SET describe_failures = describe_failures + 1 WHERE photo_path = ?`, path,
+		); err != nil {
+			return fmt.Errorf("failed to count describe failure: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+// ResetDescribeFailures starts the count of failed descriptions over for all photos.
+func (s *SQLiteStore) ResetDescribeFailures() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.db.Exec(`UPDATE ai_scores SET describe_failures = 0 WHERE describe_failures > 0`); err != nil {
+		return fmt.Errorf("failed to reset describe failures: %w", err)
+	}
+	return nil
+}
+
 // selectAIScore reads AI scores with what the photo description model says about
 // the same photo.
 const selectAIScore = `SELECT a.photo_path, a.overall_score, a.face_count, a.provider, a.scored_at,
 		        COALESCE(v.aesthetic, a.aesthetic_score, 0), COALESCE(a.sharpness_score, 0),
 		        COALESCE(a.best_face_sharpness, 0), COALESCE(v.composition, 0),
-		        a.file_size, a.file_modified
+		        a.file_size, a.file_modified, a.describe_failures
 		 FROM ai_scores a LEFT JOIN vlm_scores v ON v.photo_path = a.photo_path`
 
 // GetAIScore retrieves the AI score for a single photo, or nil if not scored.
@@ -540,7 +573,7 @@ func (s *SQLiteStore) GetAIScore(photoPath string) (*AIScore, error) {
 	err := row.Scan(
 		&score.PhotoPath, &score.OverallScore, &score.FaceCount, &score.Provider, &score.ScoredAt,
 		&score.AestheticScore, &score.SharpnessScore, &score.BestFaceSharpness, &score.CompositionScore,
-		&score.FileSize, &score.FileModified,
+		&score.FileSize, &score.FileModified, &score.DescribeFailures,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -569,7 +602,7 @@ func (s *SQLiteStore) GetAIScoresForFolder(folderPath string) ([]AIScore, error)
 		if err := rows.Scan(
 			&score.PhotoPath, &score.OverallScore, &score.FaceCount, &score.Provider, &score.ScoredAt,
 			&score.AestheticScore, &score.SharpnessScore, &score.BestFaceSharpness, &score.CompositionScore,
-			&score.FileSize, &score.FileModified,
+			&score.FileSize, &score.FileModified, &score.DescribeFailures,
 		); err != nil {
 			return nil, fmt.Errorf("failed to scan AI score: %w", err)
 		}
@@ -1095,6 +1128,11 @@ func deleteVLMDataForFolderTx(tx *sql.Tx, folderPath string) error {
 	if _, err := tx.Exec(`DELETE FROM vlm_ranking_groups WHERE folder_path = ?`, folderPath); err != nil {
 		return fmt.Errorf("failed to delete VLM ranking groups: %w", err)
 	}
+	if _, err := tx.Exec(
+		`UPDATE ai_scores SET describe_failures = 0 WHERE photo_path LIKE ?`, dirLikePattern(folderPath),
+	); err != nil {
+		return fmt.Errorf("failed to reset describe failures: %w", err)
+	}
 	return nil
 }
 
@@ -1113,6 +1151,9 @@ func (s *SQLiteStore) ClearAllVLMData() error {
 	}
 	if _, err := s.db.Exec(`DELETE FROM vlm_token_usage`); err != nil {
 		return fmt.Errorf("failed to clear vlm_token_usage: %w", err)
+	}
+	if _, err := s.db.Exec(`UPDATE ai_scores SET describe_failures = 0`); err != nil {
+		return fmt.Errorf("failed to reset describe failures: %w", err)
 	}
 	return nil
 }
