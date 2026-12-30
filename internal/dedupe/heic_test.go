@@ -50,6 +50,24 @@ func (f *heicFolder) addJPEG(name string, picture image.Image) {
 	saveJPEG(f.t, filepath.Join(f.dir, name), picture, 90)
 }
 
+// addJPEGNamedHEIC adds a JPEG with the name of a HEIC, as some tools do.
+func (f *heicFolder) addJPEGNamedHEIC(name string, picture image.Image) {
+	f.t.Helper()
+	path := filepath.Join(f.dir, name)
+	saveJPEG(f.t, path, picture, 90)
+	f.addThumbnail(path, picture)
+}
+
+// addThumbnail puts the thumbnail of a HEIC into the cache.
+func (f *heicFolder) addThumbnail(path string, picture image.Image) {
+	f.t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	saveJPEG(f.t, filepath.Join(f.thumbs, heic.CacheKey(path, info.ModTime())+".jpg"), imaging.Resize(picture, 300, 0, imaging.Box), 80)
+}
+
 // addHEIC adds a HEIC of 500x370 pixels that looks like the picture. Without a
 // picture, it cannot be decoded.
 func (f *heicFolder) addHEIC(name string, picture image.Image) {
@@ -64,11 +82,7 @@ func (f *heicFolder) addHEIC(name string, picture image.Image) {
 		f.t.Fatal(err)
 	}
 	writeFile(f.t, path, string(data))
-	info, err := os.Stat(path)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	saveJPEG(f.t, filepath.Join(f.thumbs, heic.CacheKey(path, info.ModTime())+".jpg"), imaging.Resize(picture, 300, 0, imaging.Box), 80)
+	f.addThumbnail(path, picture)
 }
 
 // scan returns the names of the kept and of the moved photos.
@@ -132,6 +146,34 @@ func TestFindDuplicates_HEIC(t *testing.T) {
 			"larger JPEG",
 			func(f *heicFolder) { f.addHEIC("a.heic", picture); f.addJPEG("b.jpg", testPicture(1000, 740, 17)) },
 			[]string{"b.jpg"},
+			[]string{"a.heic"},
+		},
+		{
+			"small JPEG named HEIC",
+			func(f *heicFolder) {
+				f.addJPEGNamedHEIC("small.heic", testPicture(250, 185, 17))
+				f.addJPEG("original.jpg", picture)
+			},
+			[]string{"original.jpg"},
+			[]string{"small.heic"},
+		},
+		{
+			"JPEG named HEIC with the same size",
+			// It is not the original of the other JPEG, so the sharper one is kept.
+			func(f *heicFolder) {
+				f.addJPEGNamedHEIC("a.heic", imaging.Blur(picture, 1.5))
+				f.addJPEG("b.jpg", picture)
+			},
+			[]string{"b.jpg"},
+			[]string{"a.heic"},
+		},
+		{
+			"HEIC and a JPEG named HEIC",
+			func(f *heicFolder) {
+				f.addJPEGNamedHEIC("a.heic", picture)
+				f.addHEIC("b.heic", picture)
+			},
+			[]string{"b.heic"},
 			[]string{"a.heic"},
 		},
 		{

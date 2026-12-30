@@ -120,7 +120,7 @@ func pixelCount(photo *PhotoInfo) int {
 			return math.MaxInt
 		}
 	}
-	if raw.IsHEICExt(filepath.Ext(photo.Path)) {
+	if heic.IsHEIF(photo.Path) {
 		pixels, err := heic.PixelCount(photo.Path)
 		if err != nil {
 			// A HEIC normally comes straight from a camera, so only a RAW replaces it.
@@ -151,8 +151,7 @@ func pixelCount(photo *PhotoInfo) int {
 // format with the same resolution. Phones and cameras write the HEIC and convert it
 // for programs that cannot read it, which loses quality, colors and depth data.
 func isConvertedCopy(a, b *photoScores) bool {
-	return a.pixels == b.pixels && raw.IsHEICExt(filepath.Ext(b.photo.Path)) &&
-		!raw.IsHEICExt(filepath.Ext(a.photo.Path)) && looksIdentical(a, b)
+	return a.pixels == b.pixels && b.isHEIF && !a.isHEIF && looksIdentical(a, b)
 }
 
 // brightnessGrid reduces a photo to the average brightness of small areas. A photo that
@@ -170,7 +169,7 @@ func brightnessGrid(img image.Image) *image.NRGBA {
 // neither is the case, for example when only the eyes of a very small face differ, the
 // larger file is kept. RAW files are never copies of each other.
 func isRecompressedCopy(a, b *photoScores) bool {
-	if a.pixels != b.pixels || a.pixels == math.MaxInt ||
+	if a.pixels != b.pixels || a.pixels == math.MaxInt || a.isHEIF != b.isHEIF ||
 		float64(a.fileSize) > maxRecompressedSizeShare*float64(b.fileSize) ||
 		!strings.EqualFold(filepath.Ext(a.photo.Path), filepath.Ext(b.photo.Path)) {
 		return false
@@ -268,6 +267,7 @@ func colorToLuminance(c color.Color) float64 {
 type photoScores struct {
 	photo         *PhotoInfo
 	pixels        int
+	isHEIF        bool // by content, since a JPEG can be named .heic
 	fileSize      int64
 	grid          *image.NRGBA
 	sharpness     float64
@@ -346,7 +346,7 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 			}
 
 			// Collect raw scores for each photo in the group.
-			var scores []photoScores
+			var scores []*photoScores
 
 			for _, photo := range group.Photos {
 				if photo.Hash == nil {
@@ -374,7 +374,7 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 				metrics := ComputeHistogramMetrics(thumb)
 				noise := EstimateNoise(thumb)
 
-				ps := photoScores{
+				ps := &photoScores{
 					photo:         photo,
 					sharpness:     sharpness,
 					noise:         noise,
@@ -382,6 +382,7 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 					meanLuminance: metrics.MeanLuminance,
 					metrics:       metrics,
 					pixels:        pixelCount(photo),
+					isHEIF:        heic.IsHEIF(photo.Path),
 					grid:          brightnessGrid(img),
 				}
 				if info, statErr := os.Stat(photo.Path); statErr == nil {
@@ -456,13 +457,13 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 						}
 						continue
 					}
-					if slices.ContainsFunc(scores, func(other photoScores) bool { return isRecompressedCopy(&scores[i], &other) }) {
+					if slices.ContainsFunc(scores, func(other *photoScores) bool { return isRecompressedCopy(scores[i], other) }) {
 						if logger.Log != nil {
 							logger.Log.Debug("quality: not keeping a recompressed copy", "path", scores[i].photo.Path)
 						}
 						continue
 					}
-					if slices.ContainsFunc(scores, func(other photoScores) bool { return isConvertedCopy(&scores[i], &other) }) {
+					if slices.ContainsFunc(scores, func(other *photoScores) bool { return isConvertedCopy(scores[i], other) }) {
 						if logger.Log != nil {
 							logger.Log.Debug("quality: not keeping a converted copy of a HEIC", "path", scores[i].photo.Path)
 						}

@@ -63,6 +63,17 @@ func ConvertToJPEG(heicPath, jpegPath string, useSips bool) error {
 	return nil
 }
 
+// IsHEIF reports whether the content of a file is HEIF, whatever its name says. Some
+// tools save a JPEG as .heic.
+func IsHEIF(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }() // read-only
+	return hasHEIFHeader(f)
+}
+
 // PixelCount returns the resolution of a HEIC/HEIF photo without decoding it.
 func PixelCount(heicPath string) (int, error) {
 	p, err := readPhoto(heicPath)
