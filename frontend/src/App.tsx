@@ -447,8 +447,17 @@ function App() {
         }
     };
 
-    const handleExportSuccess = (msg: string) => {
-        setExportSuccess(msg);
+    // Update state in place instead of reloading the folder: a reload drops the trim
+    // points of files that failed, so a retry would export the untrimmed video.
+    const handleExportComplete = (paths: string[]) => {
+        if (paths.length === 0) return;
+        setExportedPaths(prev => new Set([...prev, ...paths]));
+        setSelectedPaths(prev => {
+            const next = new Set(prev);
+            paths.forEach(p => next.delete(p));
+            return next;
+        });
+        setExportSuccess(`Exported ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`);
         setTimeout(() => setExportSuccess(null), 3000);
     };
 
@@ -743,7 +752,7 @@ function App() {
                 isDeduplicating={isDeduplicating}
                 photos={photos}
                 selectedPaths={selectedPaths}
-                onExportSuccess={handleExportSuccess}
+                onExportComplete={handleExportComplete}
                 theme={theme}
                 onThemeChange={handleThemeChange}
                 dedupCompleted={dedupCompleted}
