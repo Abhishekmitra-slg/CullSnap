@@ -570,6 +570,72 @@ h2 {
   object-fit: contain;
 }
 
+/* The photo and what is drawn on it. The zoom sets its position and size. */
+.viewer-photo {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-in;
+  touch-action: none;
+  user-select: none;
+}
+
+.viewer-photo.whole {
+  cursor: default;
+}
+
+.viewer-photo.zoomed {
+  cursor: grab;
+}
+
+.viewer-photo.zoomed:active {
+  cursor: grabbing;
+}
+
+.viewer-photo > img {
+  width: 100%;
+  height: 100%;
+}
+
+.viewer-zoom-controls {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 10;
+}
+
+.viewer-zoom-controls button {
+  padding: 5px 10px;
+  font-size: 0.75rem;
+  color: white;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.viewer-zoom-controls button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.viewer-zoom-controls button[aria-pressed="true"] {
+  background: var(--accent);
+}
+
+.viewer-zoom-note {
+  padding: 5px 10px;
+  font-size: 0.75rem;
+  color: white;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 6px;
+}
+
 /* EXIF Panel — Bottom-Right Frosted Glass Card */
 .exif-panel {
   background: rgba(12, 16, 40, 0.72);

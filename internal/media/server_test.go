@@ -22,13 +22,7 @@ func TestMain(m *testing.M) {
 	if err := logger.Init(filepath.Join(dir, "test.log")); err != nil {
 		panic(err)
 	}
-	// RAW previews are cached below the home folder, which tests must leave alone.
-	for _, name := range []string{"HOME", "USERPROFILE"} {
-		if err := os.Setenv(name, dir); err != nil {
-			panic(err)
-		}
-	}
-	if err := raw.InitPreviewCache(); err != nil {
+	if err := raw.InitPreviewCache(filepath.Join(dir, "previews")); err != nil {
 		panic(err)
 	}
 	code := m.Run()

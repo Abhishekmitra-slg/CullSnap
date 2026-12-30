@@ -51,6 +51,7 @@ function App() {
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [aiProgress, setAiProgress] = useState<{ scored: number; total: number; phase: string } | null>(null);
     const [aiClusters, setAiClusters] = useState<storage.FaceCluster[]>([]);
+    const [aiHiddenPeople, setAiHiddenPeople] = useState<storage.FaceCluster[]>([]);
     const [finishedAnalyses, setFinishedAnalyses] = useState(0);
     // Photos whose score arrived since the saved results were last requested.
     const liveScores = useRef(new Set<string>());
@@ -73,6 +74,7 @@ function App() {
     const [duplicateUndoCount, setDuplicateUndoCount] = useState(0);
     const [notComparedNote, setNotComparedNote] = useState('');
     const [dedupeNotice, setDedupeNotice] = useState<string | null>(null);
+    const [scanNotice, setScanNotice] = useState<string | null>(null);
     const [thumbProgress, setThumbProgress] = useState<{current: number, total: number, heicCount?: number, heicDecoder?: string} | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
@@ -88,6 +90,8 @@ function App() {
     const scanPhotosRef = useRef<appModel.Photo[]>([]);
     const scanRafRef = useRef<number>(0);
     const scanUnsubRef = useRef<(() => void)[]>([]);
+    // Counts folder loads. A load that is no longer the newest must not touch the state.
+    const loadSeqRef = useRef(0);
 
     const flushScanPhotos = useCallback(() => {
         setPhotos([...scanPhotosRef.current]);
@@ -224,6 +228,7 @@ function App() {
     useEffect(() => {
         setAiScores({});
         setAiClusters([]);
+        setAiHiddenPeople([]);
         setAiFaceFilter([]);
     }, [currentDir]);
 
@@ -246,6 +251,7 @@ function App() {
             }));
             const people = results?.clusters ?? [];
             setAiClusters(people);
+            setAiHiddenPeople(results?.hiddenClusters ?? []);
             // Merged, hidden and regrouped people are gone. Filtering by them would
             // leave an empty grid.
             setAiFaceFilter(prev => prev.filter(id => people.some(c => c.id === id)));
@@ -293,6 +299,13 @@ function App() {
 
         return result;
     }, [photos, aiScores, aiMinQuality, aiHasFaces, aiFaceFilter, aiSortByScore, aiClusters]);
+
+    const toPanelPerson = (c: storage.FaceCluster) => ({
+        id: c.id,
+        label: c.label,
+        count: c.photoCount,
+        thumbnail: mediaURL(photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath),
+    });
 
     // Cleanup debounce timer on unmount
     useEffect(() => {
@@ -523,23 +536,33 @@ function App() {
         setCurrentDir(dir);
         setDedupeNotice(null); // it is about the previous folder
         setThumbProgress(null);
+        setScanNotice(null);
         scanPhotosRef.current = [];
+
+        const seq = ++loadSeqRef.current;
+        const isStale = () => seq !== loadSeqRef.current;
+        // Also unlike the ids of the page before a reload, whose scan may still run.
+        const scanId = `${Date.now()}-${seq}`;
 
         try {
             // Subscribe to streaming events BEFORE calling ScanDirectory
             // (events fire during the RPC call as batches are found)
             const unsubBatch = EventsOn('scan-batch', (data: any) => {
-                // data is the batch array emitted from Go
-                const batch = Array.isArray(data) ? data : [];
-                appendScanBatch(batch);
+                if (data?.scanId !== scanId) return;
+                appendScanBatch(data.photos);
             });
             const unsubComplete = EventsOn('scan-complete', (data: any) => {
-                console.log(`[scan] complete: ${data?.total ?? 0} photos`);
+                if (data?.scanId !== scanId) return;
+                console.log(`[scan] complete: ${data.total} photos`);
+                if (data.unreadable > 0) {
+                    setScanNotice(`${data.unreadable} ${data.unreadable === 1 ? 'folder or file' : 'folders or files'} could not be read and ${data.unreadable === 1 ? 'is' : 'are'} not shown.`);
+                }
             });
             scanUnsubRef.current = [unsubBatch, unsubComplete];
 
             // Phase 1: Quick scan — first batch returns immediately
-            const firstBatch = await ScanDirectory(dir);
+            const firstBatch = await ScanDirectory(dir, scanId);
+            if (isStale()) return;
             const wrappedFirst = (firstBatch || []).map((p: any) => appModel.Photo.createFrom(p));
 
             // Merge first batch into accumulator
@@ -564,6 +587,7 @@ function App() {
             });
 
             const exportedStatus = await GetExportedStatus(dir);
+            if (isStale()) return;
             setExportedPaths(new Set(Object.keys(exportedStatus || {})));
 
             if (scanPhotosRef.current.length > 0) {
@@ -577,10 +601,12 @@ function App() {
             // Restore persisted selections from previous session
             try {
                 const savedSelections = await GetSelections(dir);
+                if (isStale()) return;
                 setSelectedPaths(new Set(Object.keys(savedSelections || {})));
             } catch {
-                setSelectedPaths(new Set());
+                if (!isStale()) setSelectedPaths(new Set());
             }
+            if (isStale()) return;
 
             setDuplicateGroups([]);
             setDedupCompleted(false);
@@ -590,14 +616,17 @@ function App() {
             // Load star ratings
             try {
                 const dirRatings = await GetRatingsForDirectory(dir);
+                if (isStale()) return;
                 setRatings(dirRatings || {});
             } catch {
-                setRatings({});
+                if (!isStale()) setRatings({});
             }
+            if (isStale()) return;
 
             // Auto-detect existing dedup results
             try {
                 const status = await CheckDedupStatus(dir);
+                if (isStale()) return;
                 setDuplicateUndoCount(status?.undoCount || 0);
                 if (status && status.hasDuplicates && status.duplicates) {
                     setDuplicateGroups([status.duplicates]);
@@ -607,17 +636,19 @@ function App() {
                 // No dedup results found, that's fine
             }
 
+            // A failed call above is caught on the spot, so check once more.
+            if (isStale()) return;
             setLoading(false);
 
             // Phase 2: Preload thumbnails using already-scanned photos (no re-scan!)
             const thumbHandler = (data: any) => {
-                setThumbProgress(data);
+                if (!isStale()) setThumbProgress(data);
             };
             EventsOn('thumb-progress', thumbHandler);
 
             try {
                 const thumbPhotos = await PreloadThumbnailsForPhotos(scanPhotosRef.current);
-                if (thumbPhotos && thumbPhotos.length > 0) {
+                if (!isStale() && thumbPhotos && thumbPhotos.length > 0) {
                     // Take only the thumbnails. The list may have changed meanwhile: video
                     // lengths, trims, the order, or another folder.
                     const thumbs = new Map(thumbPhotos.map(p => [p.Path, p.ThumbnailPath]));
@@ -630,10 +661,15 @@ function App() {
             } catch (e) {
                 console.error('Thumbnail preload failed:', e);
             } finally {
-                EventsOff('thumb-progress');
-                setThumbProgress(null);
+                // These belong to the newer load if there is one.
+                if (!isStale()) {
+                    EventsOff('thumb-progress');
+                    setThumbProgress(null);
+                }
             }
         } catch (e) {
+            // The backend rejects a scan that a newer one has replaced.
+            if (isStale()) return;
             console.error(e);
             setLoading(false);
         }
@@ -655,6 +691,7 @@ function App() {
         setShowAIModal(true);
         setAiScores({});
         setAiClusters([]);
+        setAiHiddenPeople([]);
         ClearAIData(currentDir).then(() => {
             return RunAIAnalysis(currentDir);
         }).catch(handleAnalysisStartError);
@@ -776,16 +813,27 @@ function App() {
         setActivePhoto(prev => (prev?.Path === path) ? appModel.Photo.createFrom({ ...prev, TrimStart: start, TrimEnd: end }) : prev);
     }, []);
 
-    // Load face detections when active photo changes
+    // Load face detections when the active photo or the people change
     useEffect(() => {
         if (!activePhotoPath) {
             setActivePhotoDetections([]);
             return;
         }
+        let stale = false;
         GetPhotoAIScore(activePhotoPath).then(result => {
-            setActivePhotoDetections(result?.detections || []);
-        }).catch(() => setActivePhotoDetections([]));
-    }, [activePhotoPath]);
+            if (!stale) setActivePhotoDetections(result?.detections || []);
+        }).catch(err => {
+            console.warn('[ai] failed to load faces:', err);
+            if (!stale) setActivePhotoDetections([]);
+        });
+        return () => { stale = true; };
+    }, [activePhotoPath, finishedAnalyses]);
+
+    // Filtering by a person who is hidden or gone would leave an empty grid.
+    const viewerFaces = useMemo(() => activePhotoDetections.map(face => ({
+        ...face,
+        clusterId: aiClusters.some(c => c.id === face.clusterId) ? face.clusterId : undefined,
+    })), [activePhotoDetections, aiClusters]);
 
     return (
         <div id="App" className="app-container" data-theme={theme}>
@@ -909,7 +957,7 @@ function App() {
                     photo={activePhoto}
                     onTrimChange={handleTrimChange}
                     isSelected={selectedPaths.has(activePhotoPath || '')}
-                    faceDetections={activePhotoDetections}
+                    faceDetections={viewerFaces}
                     aiPanelVisible={aiPanelVisible}
                     onFaceClick={(clusterId) => {
                         setAiFaceFilter([clusterId]);
@@ -924,13 +972,8 @@ function App() {
                 activePhotoPath={activePhotoPath}
                 analysisProgress={aiProgress}
                 isAnalyzing={isAnalyzing}
-                clusters={aiClusters.map(c => ({
-                    id: c.id,
-                    label: c.label,
-                    count: c.photoCount,
-                    thumbnail: mediaURL(
-                        photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath),
-                }))}
+                clusters={aiClusters.map(toPanelPerson)}
+                hiddenPeople={aiHiddenPeople.map(toPanelPerson)}
                 aiScores={aiScores}
                 faceFilter={aiFaceFilter}
                 onFilterByFace={setAiFaceFilter}
@@ -965,6 +1008,13 @@ function App() {
                 <div className="dedupe-notice" role="status">
                     <span>{dedupeNotice}</span>
                     <button className="btn" onClick={() => setDedupeNotice(null)}>Dismiss</button>
+                </div>
+            )}
+
+            {scanNotice && (
+                <div className="dedupe-notice" role="status">
+                    <span>{scanNotice}</span>
+                    <button className="btn" onClick={() => setScanNotice(null)}>Dismiss</button>
                 </div>
             )}
 

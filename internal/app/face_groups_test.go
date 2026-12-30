@@ -97,6 +97,20 @@ func TestRunFaceClustering(t *testing.T) {
 	if _, visible := people()["Mia"]; visible {
 		t.Error("a hidden person came back after another analysis")
 	}
+
+	results, err := a.GetAIResults(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results.HiddenClusters) != 1 || results.HiddenClusters[0].Label != "Mia" || results.HiddenClusters[0].PhotoCount != 4 {
+		t.Fatalf("hidden people = %+v, want Mia with 4 photos", results.HiddenClusters)
+	}
+	if err := a.HideFaceCluster(int(results.HiddenClusters[0].ID), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, visible := people()["Mia"]; !visible {
+		t.Error("a hidden person cannot be shown again")
+	}
 }
 
 func TestNameFaceGroups_FreshNumbers(t *testing.T) {

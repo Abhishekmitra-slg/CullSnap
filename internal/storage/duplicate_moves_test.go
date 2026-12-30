@@ -16,6 +16,9 @@ func TestDuplicateMoves_RestorePathSurvivesUpgradeAndRestart(t *testing.T) {
 	// This is how the table looked before restore_path existed.
 	_, err = store.db.Exec(`ALTER TABLE duplicate_moves DROP COLUMN restore_path`)
 	require.NoError(t, err)
+	// Databases that old have no version, so the upgrade runs on them.
+	_, err = store.db.Exec(`PRAGMA user_version = 0`)
+	require.NoError(t, err)
 	require.NoError(t, store.Close())
 
 	store, err = NewSQLiteStore(dbPath)

@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"context"
 	"cullsnap/internal/model"
 	"errors"
 	"io/fs"
@@ -27,7 +28,7 @@ func writeFiles(t *testing.T, root string, names ...string) {
 func scanNames(t *testing.T, root string) ([]string, Summary) {
 	t.Helper()
 	var names []string
-	summary, err := ScanDirectoryStreamSummary(root, 50, func(batch []model.Photo, _ bool) {
+	summary, err := ScanDirectoryStreamSummary(context.Background(), root, 50, func(batch []model.Photo, _ bool) {
 		for i := range batch {
 			names = append(names, filepath.Base(batch[i].Path))
 		}
@@ -86,7 +87,7 @@ func TestScanDirectoryOpensHiddenRoot(t *testing.T) {
 
 func TestScanDirectoryMissingRoot(t *testing.T) {
 	var done bool
-	summary, err := ScanDirectoryStreamSummary(filepath.Join(t.TempDir(), "gone"), 50,
+	summary, err := ScanDirectoryStreamSummary(context.Background(), filepath.Join(t.TempDir(), "gone"), 50,
 		func(_ []model.Photo, d bool) { done = d })
 
 	require.ErrorIs(t, err, fs.ErrNotExist)
@@ -103,7 +104,7 @@ func TestWalkerVisitErrors(t *testing.T) {
 	require.NotEmpty(t, entries)
 	denied := errors.New("permission denied")
 
-	w := &walker{root: root}
+	w := &walker{ctx: context.Background(), root: root}
 
 	require.ErrorIs(t, w.visit(root, entries[0], denied), denied, "an unreadable root ends the scan")
 	require.NoError(t, w.visit(filepath.Join(root, "locked"), entries[0], denied))
@@ -127,4 +128,20 @@ func TestScanDirectoryContinuesPastLockedFolder(t *testing.T) {
 
 	assert.ElementsMatch(t, []string{"a.jpg", "b.jpg"}, names)
 	assert.Equal(t, Summary{Unreadable: 1}, summary)
+}
+
+func TestScanDirectoryStopsWhenCancelled(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, "a.jpg", "b.jpg", "c.jpg")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var found int
+	_, err := ScanDirectoryStreamSummary(ctx, root, 1, func(batch []model.Photo, _ bool) {
+		found += len(batch)
+		cancel()
+	})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, 1, found)
 }

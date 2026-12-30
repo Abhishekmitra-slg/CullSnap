@@ -10,6 +10,7 @@ import (
 	"cullsnap/internal/export"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
+	"cullsnap/internal/paths"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/scoring"
@@ -36,8 +37,6 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/sync/errgroup"
 )
-
-const scanBatchSize = 50
 
 // Contributor represents a project contributor parsed from CONTRIBUTORS.yml.
 type Contributor struct {
@@ -72,15 +71,18 @@ type App struct {
 	cfg                     *AppConfig
 	enrichMu                sync.Mutex
 	enrichCancel            context.CancelFunc
-	MediaURL                string           // address of the media server with its secret, set from main
-	OnAllowDir              func(dir string) // called to register a directory with the media server allowlist
-	Version                 string           // set from main.version (build-time ldflags)
-	ContributorsRaw         string           // raw CONTRIBUTORS.yml content embedded at build time
-	ChangelogRaw            string           // raw CHANGELOG.md content embedded at build time
-	UpdatePublicKey         []byte           // ECDSA public key for update signature verification
-	GoogleDriveClientID     string           // OAuth client ID (injected via ldflags or env var)
-	GoogleDriveClientSecret string           // OAuth client secret (injected via ldflags or env var)
-	updater                 *updater.Updater // manages self-update checks
+	scanMu                  sync.Mutex
+	scanCancel              context.CancelFunc // stops the newest folder scan, guarded by scanMu
+	MediaURL                string             // address of the media server with its secret, set from main
+	OnAllowDir              func(dir string)   // called to register a directory with the media server allowlist
+	Version                 string             // set from main.version (build-time ldflags)
+	ContributorsRaw         string             // raw CONTRIBUTORS.yml content embedded at build time
+	ChangelogRaw            string             // raw CHANGELOG.md content embedded at build time
+	UpdatePublicKey         []byte             // ECDSA public key for update signature verification
+	GoogleDriveClientID     string             // OAuth client ID (injected via ldflags or env var)
+	GoogleDriveClientSecret string             // OAuth client secret (injected via ldflags or env var)
+	Paths                   paths.Layout       // data folders, set from main; read through layout()
+	updater                 *updater.Updater   // manages self-update checks
 	cloudRegistry           *cloudsource.Registry
 	mirrorManager           *cloudsource.MirrorManager
 	tokenStore              *cloudsource.TokenStore
@@ -105,6 +107,20 @@ func NewApp(store *storage.SQLiteStore) *App {
 	return &App{store: store}
 }
 
+// layout returns the data folders that main set. An App built without them, as in
+// tests, gets the default ones.
+func (a *App) layout() (paths.Layout, error) {
+	if a.Paths != (paths.Layout{}) {
+		return a.Paths, nil
+	}
+	l, err := paths.Resolve()
+	if err != nil {
+		logger.Log.Error("app: failed to resolve data folders", "error", err)
+		return paths.Layout{}, fmt.Errorf("resolve data folders: %w", err)
+	}
+	return l, nil
+}
+
 // Startup is called when the app starts. The context is saved
 // so we can call the runtime methods
 func (a *App) Startup(ctx context.Context) {
@@ -117,7 +133,7 @@ func (a *App) Startup(ctx context.Context) {
 	// without re-signing. Must run before any TCC-gated operations.
 	ensureBundleSigned()
 
-	home, _ := os.UserHomeDir()
+	layout, _ := a.layout() // logged there; main has already set it
 	a.cfg = a.loadOrInitConfig(video.FFmpegPath())
 
 	tc, err := cullImage.NewThumbCache(a.cfg.CacheDir, a.cfg.UseNativeSips)
@@ -174,7 +190,7 @@ func (a *App) Startup(ctx context.Context) {
 		a.registry = scoring.NewRegistry()
 		a.pipeline = scoring.NewPipeline(a.registry)
 
-		cullsnapDir := filepath.Join(home, ".cullsnap")
+		cullsnapDir := layout.Runtime
 
 		if detector, err := scoring.NewFaceDetectorPlugin(cullsnapDir); err == nil {
 			a.registry.Register(detector)
@@ -206,7 +222,7 @@ func (a *App) Startup(ctx context.Context) {
 		if raw, _ := a.store.GetConfig(vlm.ConfigKeyCustomInstructions); raw != "" {
 			a.vlmManager.SetCustomInstructions(vlm.SanitizeCustomInstructions(raw))
 		}
-		a.restoreVLMModel(filepath.Join(home, ".cullsnap"))
+		a.restoreVLMModel(layout.Runtime)
 		logger.Log.Debug("app: VLM manager initialized", "tier", a.vlmHWProfile.Tier)
 	}
 
@@ -235,7 +251,8 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	maxConn, _ := a.store.GetConfig("maxConnections")
 	if maxConn == "" {
 		probe := RunSystemProbe(ffmpegPath)
-		cfg := DeriveDefaults(probe)
+		layout, _ := a.layout() // logged there
+		cfg := DeriveDefaults(probe, layout)
 		a.persistConfig(&cfg)
 		return &cfg
 	}
@@ -301,8 +318,8 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 		cfg.ServerIdleTimeoutSec = 30
 	}
 	if cfg.CacheDir == "" {
-		cacheBase, _ := os.UserCacheDir()
-		cfg.CacheDir = filepath.Join(cacheBase, "CullSnap", "thumbs")
+		layout, _ := a.layout() // logged there
+		cfg.CacheDir = layout.Thumbs()
 	}
 	return cfg
 }
@@ -435,7 +452,11 @@ func parseContributors(raw string) []Contributor {
 // ResetAppConfig re-runs the system probe and resets config to derived defaults.
 func (a *App) ResetAppConfig() (*AppConfig, error) {
 	probe := RunSystemProbe(video.FFmpegPath())
-	cfg := DeriveDefaults(probe)
+	layout, err := a.layout()
+	if err != nil {
+		return nil, err
+	}
+	cfg := DeriveDefaults(probe, layout)
 	a.cfg = &cfg
 	if err := a.store.DeleteAllConfig(); err != nil {
 		return nil, err
@@ -553,62 +574,12 @@ func (a *App) enrichVideoDurations(ctx context.Context, videoPaths []string) {
 	}
 
 	wg.Wait()
+	// The interface stops listening on this event, so a cancelled run must stay
+	// quiet or it would cut off the run that replaced it.
+	if ctx.Err() != nil {
+		return
+	}
 	wailsRuntime.EventsEmit(a.ctx, "video-duration-complete")
-}
-
-// ScanDirectory returns the first batch of photos immediately and streams
-// remaining batches as "scan-batch" events. Emits "scan-complete" when done.
-// Video enrichment runs once after the full scan completes.
-func (a *App) ScanDirectory(path string) ([]model.Photo, error) {
-	logger.Log.Info("Scanning directory", "path", path)
-	_ = a.store.AddRecent(path)
-	if a.OnAllowDir != nil {
-		a.OnAllowDir(path)
-	}
-
-	var firstBatch []model.Photo
-	var firstBatchSet bool
-	var allVideoPaths []string
-	var totalCount int
-
-	err := scanner.ScanDirectoryStream(path, scanBatchSize, func(batch []model.Photo, done bool) {
-		// Collect video paths for enrichment
-		for i := range batch {
-			if batch[i].IsVideo {
-				allVideoPaths = append(allVideoPaths, batch[i].Path)
-			}
-		}
-		totalCount += len(batch)
-
-		if !firstBatchSet {
-			firstBatch = make([]model.Photo, len(batch))
-			copy(firstBatch, batch)
-			firstBatchSet = true
-			return
-		}
-
-		// Subsequent batches — emit as events
-		if len(batch) > 0 {
-			logger.Log.Debug("Emitting scan-batch", "count", len(batch), "total", totalCount)
-			wailsRuntime.EventsEmit(a.ctx, "scan-batch", batch)
-		}
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	// Emit scan-complete
-	logger.Log.Debug("Scan complete", "total", totalCount, "videos", len(allVideoPaths))
-	wailsRuntime.EventsEmit(a.ctx, "scan-complete", map[string]interface{}{
-		"total": totalCount,
-	})
-
-	// Enrich video durations ONCE (not in PreloadThumbnails)
-	if len(allVideoPaths) > 0 {
-		a.startEnrichment(allVideoPaths)
-	}
-
-	return firstBatch, nil
 }
 
 // GetSelections returns map of selections for a session
@@ -801,8 +772,11 @@ func (a *App) GetRecentFolders() ([]string, error) {
 
 // OpenLog opens the log file
 func (a *App) OpenLog() {
-	configDir, _ := os.UserConfigDir()
-	logPath := filepath.Join(configDir, "CullSnap", "cullsnap.log")
+	layout, err := a.layout()
+	if err != nil {
+		return
+	}
+	logPath := layout.Log()
 	// Fallback to exec.Command as BrowserOpenURL can struggle with file:// on mac
 	switch stdruntime.GOOS {
 	case "darwin":

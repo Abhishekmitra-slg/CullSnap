@@ -5,6 +5,7 @@ import (
 	"cullsnap/internal/app"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/media"
+	"cullsnap/internal/paths"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/video"
@@ -61,37 +62,36 @@ func main() {
 	_ = mime.AddExtensionType(".avi", "video/x-msvideo")
 
 	// Determine App Data Directory
-	configDir, err := os.UserConfigDir()
+	layout, err := paths.Resolve()
 	if err != nil {
 		log.Fatal(err)
 	}
-	appDir := filepath.Join(configDir, "CullSnap")
+	appDir := layout.Config
 	if err := os.MkdirAll(appDir, 0o755); err != nil {
 		log.Fatal(err)
 	}
 
-	logPath := filepath.Join(appDir, "cullsnap.log")
-	dbPath := filepath.Join(appDir, "cullsnap.db")
-
 	// Init Logger
-	if err := logger.Init(logPath); err != nil {
+	if err := logger.Init(layout.Log()); err != nil {
 		log.Fatal(err)
 	}
 	logger.Log.Info("Application starting", "dir", appDir)
+	logger.Log.Debug("Data folders", "config", layout.Config, "cache", layout.Cache,
+		"runtime", layout.Runtime, "pictures", layout.Pictures)
 
 	// Init Video (FFmpeg)
-	if err := video.Init(); err != nil {
+	if err := video.Init(layout.Runtime); err != nil {
 		logger.Log.Error("Failed to init video support (FFmpeg): ", "error", err)
 		// We don't fatal here, as the user can still use CullSnap for photos
 	}
 
 	// Init RAW preview cache
-	if err := raw.InitPreviewCache(); err != nil {
+	if err := raw.InitPreviewCache(filepath.Join(layout.Runtime, "previews")); err != nil {
 		logger.Log.Warn("Failed to initialize preview cache", "error", err)
 	}
 
 	// Init Storage
-	store, err := storage.NewSQLiteStore(dbPath)
+	store, err := storage.NewSQLiteStore(layout.Database())
 	if err != nil {
 		logger.Log.Error("CRITICAL: Failed to init storage", "error", err)
 		log.Fatal(err)
@@ -115,8 +115,7 @@ func main() {
 		cacheDir = val
 	}
 	if cacheDir == "" {
-		userCacheDir, _ := os.UserCacheDir()
-		cacheDir = filepath.Join(userCacheDir, "CullSnap", "thumbs")
+		cacheDir = layout.Thumbs()
 	}
 
 	// Read useNativeSips from persisted config; fall back to platform default (true on macOS).
@@ -133,6 +132,7 @@ func main() {
 
 	// Create an instance of the app structure
 	application := app.NewApp(store)
+	application.Paths = layout
 	application.OnAllowDir = mediaServer.AllowDirectory
 	application.MediaURL = mediaURL
 	application.Version = version
