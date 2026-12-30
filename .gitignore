@@ -64,3 +64,6 @@ yarn-debug.log*
 yarn-error.log*
 .eslintcache
 .stylelintcache
+
+# Engine archives for TestPinnedEngineFiles
+internal/vlm/testdata/engine/

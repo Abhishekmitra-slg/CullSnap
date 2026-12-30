@@ -2,9 +2,7 @@ package vlm
 
 import (
 	"context"
-	"crypto/sha256"
 	"cullsnap/internal/logger"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -187,7 +185,7 @@ func downloadFile(
 			}
 			return &DownloadResult{Path: destPath, SizeBytes: info.Size()}, nil
 		}
-		got, hashErr := fileSHA256(destPath)
+		got, hashErr := hashFile(ctx, destPath)
 		if hashErr != nil {
 			return nil, fmt.Errorf("vlm: re-verify sha256 on cached file: %w", hashErr)
 		}
@@ -329,7 +327,7 @@ func downloadFile(
 		if logger.Log != nil {
 			logger.Log.Debug("vlm: provisioner: verifying SHA256", "path", partialPath)
 		}
-		got, hashErr := fileSHA256(partialPath)
+		got, hashErr := hashFile(ctx, partialPath)
 		if hashErr != nil {
 			return nil, fmt.Errorf("vlm: sha256 hash failed: %w", hashErr)
 		}
@@ -369,19 +367,4 @@ func downloadFile(
 		SizeBytes: info.Size(),
 		Duration:  elapsed,
 	}, nil
-}
-
-// fileSHA256 returns the lowercase hex SHA256 digest of the file at path.
-func fileSHA256(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close() //nolint:errcheck // read-only file close
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
 }

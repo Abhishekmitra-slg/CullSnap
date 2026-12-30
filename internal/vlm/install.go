@@ -26,6 +26,7 @@ type InstallProgress struct {
 // engineRelease identifies the engine archive to install.
 type engineRelease struct {
 	url, sha256 string
+	files       string // engineDigest of the installed files
 }
 
 // Install downloads and verifies everything that entry needs. Files that are
@@ -34,7 +35,7 @@ func Install(ctx context.Context, cullsnapDir string, entry ModelEntry, progress
 	if !EngineSupported() {
 		return fmt.Errorf("vlm: photo descriptions are not supported on %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
-	return install(ctx, cullsnapDir, entry, engineRelease{url: LlamaServerDownloadURL(), sha256: LlamaServerSHA256()}, progress)
+	return install(ctx, cullsnapDir, entry, engineRelease{url: LlamaServerDownloadURL(), sha256: LlamaServerSHA256(), files: llamaServerFilesDigest()}, progress)
 }
 
 func install(ctx context.Context, cullsnapDir string, entry ModelEntry, engine engineRelease, progress func(InstallProgress)) error {
@@ -42,7 +43,7 @@ func install(ctx context.Context, cullsnapDir string, entry ModelEntry, engine e
 		logger.Log.Debug("vlm: installing model", "model", entry.Name, "variant", entry.Variant)
 	}
 	// An empty hash would make the downloader skip verification.
-	for _, sha := range append([]string{engine.sha256}, modelHashes(entry)...) {
+	for _, sha := range append([]string{engine.sha256, engine.files}, modelHashes(entry)...) {
 		if shouldSkipHashVerification(sha) {
 			return fmt.Errorf("vlm: refusing to install %q without a checksum for every file", entry.Name)
 		}
@@ -71,6 +72,7 @@ func install(ctx context.Context, cullsnapDir string, entry ModelEntry, engine e
 		if err != nil {
 			return fmt.Errorf("vlm: download %s: %w", file.Filename, err)
 		}
+		rememberVerified(cullsnapDir, file)
 		done += file.SizeBytes
 		progress(InstallProgress{Stage: "model", Downloaded: done, Total: total})
 	}
@@ -78,7 +80,11 @@ func install(ctx context.Context, cullsnapDir string, entry ModelEntry, engine e
 }
 
 func installEngine(ctx context.Context, cullsnapDir string, engine engineRelease, progress func(InstallProgress)) error {
-	if !LlamaServerRuntimeReady(cullsnapDir) {
+	engineDir := LlamaServerDir(cullsnapDir)
+	if err := verifyEngine(ctx, engineDir, engine.files); err != nil {
+		if logger.Log != nil {
+			logger.Log.Info("vlm: installing the engine", "reason", err)
+		}
 		archivePath := LlamaServerArchivePath(cullsnapDir)
 		_, err := DownloadFileResumable(ctx, engine.url, archivePath, engine.sha256, func(downloaded, total int64) {
 			progress(InstallProgress{Stage: "runtime", Downloaded: downloaded, Total: total})
@@ -86,7 +92,10 @@ func installEngine(ctx context.Context, cullsnapDir string, engine engineRelease
 		if err != nil {
 			return fmt.Errorf("vlm: download engine: %w", err)
 		}
-		if _, err := ExtractLlamaServer(archivePath, LlamaServerDir(cullsnapDir)); err != nil {
+		if _, err := ExtractLlamaServer(archivePath, engineDir); err != nil {
+			return err
+		}
+		if err := verifyEngine(ctx, engineDir, engine.files); err != nil {
 			return err
 		}
 	}
@@ -146,11 +155,17 @@ func OpenModel(cullsnapDir, name, backend string) (VLMProvider, ModelEntry, erro
 	}
 	server := NewLlamaCppBackend(LlamaServerBinaryPath(cullsnapDir), ModelDownloadPath(cullsnapDir, entry.Filename), entry)
 	server.recordDir = filepath.Join(cullsnapDir, engineRecordDir)
+	server.verify = func(ctx context.Context) error {
+		if err := verifyEngine(ctx, LlamaServerDir(cullsnapDir), llamaServerFilesDigest()); err != nil {
+			return err
+		}
+		return verifyModels(ctx, cullsnapDir, entry.Files())
+	}
 	return server, entry, nil
 }
 
-// checkModelFiles compares sizes only. The content was verified when it was
-// downloaded, and hashing it again would delay every launch.
+// checkModelFiles compares sizes only, because it runs when the app starts. The
+// content is checked before the engine loads it, see verifyModels.
 func checkModelFiles(cullsnapDir string, entry ModelEntry) error {
 	for _, file := range entry.Files() {
 		info, err := os.Stat(ModelDownloadPath(cullsnapDir, file.Filename))
@@ -164,8 +179,8 @@ func checkModelFiles(cullsnapDir string, entry ModelEntry) error {
 	return nil
 }
 
-// RemoveModels deletes all downloaded GGUF models and unfinished downloads of
-// them. Other files in the models folder belong to the face detection features.
+// RemoveModels deletes all downloaded GGUF models, unfinished downloads of them
+// and the record of their checks. Other files in the models folder belong to the face detection features.
 func RemoveModels(cullsnapDir string) error {
 	dir := filepath.Join(cullsnapDir, modelSubdir)
 	entries, err := os.ReadDir(dir)
@@ -177,7 +192,7 @@ func RemoveModels(cullsnapDir string) error {
 	}
 	var errs []error
 	for _, entry := range entries {
-		if filepath.Ext(strings.TrimSuffix(entry.Name(), ".partial")) != ".gguf" {
+		if entry.Name() != verifiedModelsFile && filepath.Ext(strings.TrimSuffix(entry.Name(), ".partial")) != ".gguf" {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {

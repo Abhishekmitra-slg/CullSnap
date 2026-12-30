@@ -24,7 +24,7 @@ const (
 	// webview with an event for every chunk.
 	vlmProgressInterval = 200 * time.Millisecond
 
-	vlmSetupIssueMessage = "The photo description model needs to be set up again in Settings, because its files are missing or from an older version."
+	vlmSetupIssueMessage = "The photo description model needs to be set up again in Settings, because its files are missing, damaged or from an older version."
 )
 
 var (
@@ -37,6 +37,16 @@ var (
 func (a *App) vlmSetupIssue() string {
 	issue, _ := a.vlmIssue.Load().(string)
 	return issue
+}
+
+// noteVLMSetupIssue remembers a failed start that only a new setup can fix, so that
+// Settings offers one. Setting up again replaces files that do not match.
+func (a *App) noteVLMSetupIssue(err error) {
+	if !errors.Is(err, vlm.ErrSetupIncomplete) {
+		return
+	}
+	logger.Log.Error("app: photo description files are not usable", "error", err)
+	a.vlmIssue.Store(vlmSetupIssueMessage)
 }
 
 // vlmStatus adds the setup state to the manager's status.

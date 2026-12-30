@@ -784,10 +784,11 @@ func (a *App) forwardVLMEvents() {
 // emitVLMStepFailed tells the progress window that a step stopped early because
 // the engine could not start, so it is not reported as done.
 func (a *App) emitVLMStepFailed(step string) {
-	wailsRuntime.EventsEmit(a.ctx, "ai:step-failed", map[string]interface{}{
-		"step":  step,
-		"error": "The photo description engine could not start, so descriptions and rankings may be missing.",
-	})
+	message := a.vlmSetupIssue()
+	if message == "" {
+		message = "The photo description engine could not start, so descriptions and rankings may be missing."
+	}
+	wailsRuntime.EventsEmit(a.ctx, "ai:step-failed", map[string]interface{}{"step": step, "error": message})
 }
 
 // runVLMStage4 scores individual photos via the VLM, selecting top-N by ONNX score.
@@ -881,6 +882,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 		score, err := a.vlmManager.ScorePhoto(ctx, req)
 		if err != nil {
 			if errors.Is(err, vlm.ErrEngineUnavailable) {
+				a.noteVLMSetupIssue(err)
 				logger.Log.Warn("app: VLM engine unavailable, skipping remaining photos",
 					"remaining", len(vlmPhotos)-i, "error", err)
 				engineOK = false
@@ -1060,6 +1062,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
 		result, err := a.vlmManager.RankPhotos(ctx, req)
 		if err != nil {
 			if errors.Is(err, vlm.ErrEngineUnavailable) {
+				a.noteVLMSetupIssue(err)
 				logger.Log.Warn("app: VLM engine unavailable, skipping remaining groups",
 					"remaining", len(clusters)-i, "error", err)
 				engineOK = false
