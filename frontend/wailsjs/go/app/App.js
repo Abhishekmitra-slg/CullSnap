@@ -90,6 +90,10 @@ export function ExportPhotos(arg1, arg2, arg3) {
   return window['go']['app']['App']['ExportPhotos'](arg1, arg2, arg3);
 }
 
+export function FindDuplicates(arg1, arg2) {
+  return window['go']['app']['App']['FindDuplicates'](arg1, arg2);
+}
+
 export function GetAIResults(arg1) {
   return window['go']['app']['App']['GetAIResults'](arg1);
 }
@@ -218,6 +222,10 @@ export function MirrorCloudAlbum(arg1, arg2, arg3) {
   return window['go']['app']['App']['MirrorCloudAlbum'](arg1, arg2, arg3);
 }
 
+export function MoveDuplicates(arg1, arg2) {
+  return window['go']['app']['App']['MoveDuplicates'](arg1, arg2);
+}
+
 export function OpenFolderInFinder(arg1) {
   return window['go']['app']['App']['OpenFolderInFinder'](arg1);
 }
@@ -252,10 +260,6 @@ export function RunAIAnalysis(arg1) {
 
 export function SaveAppConfig(arg1) {
   return window['go']['app']['App']['SaveAppConfig'](arg1);
-}
-
-export function ScanAndDeduplicate(arg1, arg2) {
-  return window['go']['app']['App']['ScanAndDeduplicate'](arg1, arg2);
 }
 
 export function ScanDirectory(arg1) {
@@ -308,4 +312,8 @@ export function StopVLMEngine() {
 
 export function ToggleSelection(arg1, arg2, arg3) {
   return window['go']['app']['App']['ToggleSelection'](arg1, arg2, arg3);
+}
+
+export function UndoDuplicateMove(arg1) {
+  return window['go']['app']['App']['UndoDuplicateMove'](arg1);
 }

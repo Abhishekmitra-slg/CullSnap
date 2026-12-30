@@ -51,6 +51,8 @@ export function DownloadVLMModel(arg1:string):Promise<void>;
 
 export function ExportPhotos(arg1:Array<model.Photo>,arg2:string,arg3:string):Promise<model.ExportResult>;
 
+export function FindDuplicates(arg1:string,arg2:number):Promise<app.DedupeResult>;
+
 export function GetAIResults(arg1:string):Promise<app.AIResults>;
 
 export function GetAIScoringStatus():Promise<app.AIScoringStatus>;
@@ -115,6 +117,8 @@ export function MergeFaceClusters(arg1:number,arg2:number):Promise<void>;
 
 export function MirrorCloudAlbum(arg1:string,arg2:string,arg3:string):Promise<string>;
 
+export function MoveDuplicates(arg1:string,arg2:Array<string>):Promise<app.MoveDuplicatesResult>;
+
 export function OpenFolderInFinder(arg1:string):Promise<void>;
 
 export function OpenLog():Promise<void>;
@@ -132,8 +136,6 @@ export function RestartForUpdate():Promise<void>;
 export function RunAIAnalysis(arg1:string):Promise<void>;
 
 export function SaveAppConfig(arg1:app.AppConfig):Promise<void>;
-
-export function ScanAndDeduplicate(arg1:string,arg2:number):Promise<app.DedupeResult>;
 
 export function ScanDirectory(arg1:string):Promise<Array<model.Photo>>;
 
@@ -160,3 +162,5 @@ export function Startup(arg1:context.Context):Promise<void>;
 export function StopVLMEngine():Promise<void>;
 
 export function ToggleSelection(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
+export function UndoDuplicateMove(arg1:string):Promise<app.UndoDuplicatesResult>;

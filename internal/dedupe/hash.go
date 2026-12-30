@@ -125,6 +125,14 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 		if err != nil {
 			return nil // skip errors in walk gracefully
 		}
+		// Photos moved by an earlier run are already dealt with. Including them would
+		// move them one folder deeper each time.
+		if d.IsDir() && IsDuplicatesDir(d.Name()) {
+			if logger.Log != nil {
+				logger.Log.Debug("dedupe: skipping duplicates folder", "path", path)
+			}
+			return filepath.SkipDir
+		}
 		if !d.IsDir() && extensions[strings.ToLower(filepath.Ext(path))] {
 			paths = append(paths, path)
 		}

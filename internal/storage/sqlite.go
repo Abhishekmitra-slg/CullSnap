@@ -195,6 +195,16 @@ func (s *SQLiteStore) initSchema() error {
 			photo_count INTEGER NOT NULL DEFAULT 0,
 			recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 		);`,
+		`CREATE TABLE IF NOT EXISTS duplicate_moves (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			batch_id INTEGER NOT NULL,
+			folder_path TEXT NOT NULL,
+			original_path TEXT NOT NULL,
+			moved_path TEXT NOT NULL,
+			size INTEGER NOT NULL,
+			moved_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_duplicate_moves_folder ON duplicate_moves(folder_path);`,
 		`CREATE INDEX IF NOT EXISTS idx_vlm_scores_folder ON vlm_scores(folder_path);`,
 		`CREATE INDEX IF NOT EXISTS idx_vlm_scores_prompt_ver ON vlm_scores(prompt_version);`,
 		`CREATE INDEX IF NOT EXISTS idx_vlm_rankings_folder ON vlm_rankings(folder_path);`,
