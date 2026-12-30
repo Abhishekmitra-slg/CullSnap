@@ -57,7 +57,7 @@ CullSnap uses the Google Drive API under Google's Terms of Service. When you aut
 - Disconnect cloud sources in Settings to delete cached tokens and mirrored files
 - Clear thumbnail cache and cloud mirrors individually in Settings
 - Photos imported from a device are your originals, so CullSnap does not delete them; on macOS, open their folder from Settings to remove them yourself
-- Uninstall CullSnap and delete `~/.cache/CullSnap/` to remove all local data
+- Uninstall CullSnap and delete `~/.cache/CullSnap/` to remove all local data. This also deletes photos imported from a device, so copy the ones you want to keep first
 
 ## Contact
 
