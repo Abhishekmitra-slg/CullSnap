@@ -14,11 +14,10 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/disintegration/imaging"
 )
 
 // extractVideoThumbnail is replaced in tests, which have no FFmpeg.
@@ -96,12 +95,10 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", fmt.Errorf("RAW preview extraction failed for %s: %w", filepath.Base(path), err)
 		}
 
-		img, err := Decode(bytes.NewReader(previewBytes))
+		thumb, err := decodeSmaller(bytes.NewReader(previewBytes), false, shrinkToThumbnail)
 		if err != nil {
 			return "", fmt.Errorf("failed to decode RAW preview JPEG: %w", err)
 		}
-
-		thumb := imaging.Resize(img, 300, 0, imaging.Box)
 
 		if err := storeThumbnail(thumb, thumbPath); err != nil {
 			return "", err
@@ -130,13 +127,11 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", fmt.Errorf("failed to open converted HEIC: %w", err)
 		}
 		// The converter can leave the rotation to the viewer, as a note in the JPEG.
-		img, err := decodeUpright(converted)
+		thumb, err := decodeSmaller(converted, true, shrinkToThumbnail)
 		_ = converted.Close() // read-only
 		if err != nil {
 			return "", fmt.Errorf("failed to decode converted HEIC: %w", err)
 		}
-
-		thumb := imaging.Resize(img, 300, 0, imaging.Box)
 
 		if err := storeThumbnail(thumb, thumbPath); err != nil {
 			return "", err
@@ -340,6 +335,10 @@ func (tc *ThumbCache) GenerateBatch(
 
 	// Wait for all workers to complete
 	wg.Wait()
+
+	// Go would keep the memory of the full photos until its next collection, which can be
+	// minutes away while the app is idle.
+	debug.FreeOSMemory()
 
 	logger.Log.Info("Batch thumbnail generation complete", "total", len(items), "cached", len(result), "failed", len(items)-len(result))
 	return result
