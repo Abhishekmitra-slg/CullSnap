@@ -2,6 +2,7 @@ package scoring
 
 import (
 	"context"
+	"errors"
 	"image"
 	"testing"
 )
@@ -150,7 +151,7 @@ func TestPipeline_Execute_UnavailablePlugin(t *testing.T) {
 func TestPipeline_SetWeights(t *testing.T) {
 	pl := NewPipeline(NewRegistry())
 
-	custom := ScoreWeights{Aesthetic: 0.5, Sharpness: 0.2, Face: 0.2, Eyes: 0.1}
+	custom := ScoreWeights{Aesthetic: 0.5, Sharpness: 0.2, Face: 0.2, Composition: 0.1}
 	pl.SetWeights(custom)
 
 	got := pl.Weights()
@@ -186,16 +187,32 @@ func TestPipeline_Execute_Cancellation(t *testing.T) {
 	}
 }
 
-// TestEstimateEyeOpenness_NoLandmarks verifies that a FaceRegion with all-zero
-// landmarks returns the neutral 0.5 score.
-func TestEstimateEyeOpenness_NoLandmarks(t *testing.T) {
-	face := FaceRegion{
-		BoundingBox: image.Rect(0, 0, 100, 100),
-		// Landmarks all zero — no landmark data.
-	}
-	got := estimateEyeOpenness(face)
-	if got != 0.5 {
-		t.Errorf("estimateEyeOpenness(noLandmarks) = %f, want 0.5", got)
+type failingPlugin struct{ mockPlugin }
+
+func (p *failingPlugin) Process(context.Context, image.Image) (PluginResult, error) {
+	return PluginResult{}, errors.New("model failed")
+}
+
+func (p *failingPlugin) ProcessRegions(context.Context, image.Image, []FaceRegion) (PluginResult, error) {
+	return PluginResult{}, errors.New("model failed")
+}
+
+// TestPipeline_Execute_Failures verifies that a result never looks like a photo
+// without people only because a model failed.
+func TestPipeline_Execute_Failures(t *testing.T) {
+	face := FaceRegion{BoundingBox: image.Rect(10, 10, 50, 50)}
+	for category, wantErr := range map[PluginCategory]bool{
+		CategoryDetection:   true,
+		CategoryRecognition: true,
+		CategoryQuality:     false,
+	} {
+		reg := NewRegistry()
+		reg.Register(newMockDetector("detector", true, []FaceRegion{face}))
+		reg.Register(&failingPlugin{mockPlugin{name: "failing", category: category, available: true}})
+		cs, err := NewPipeline(reg).Execute(t.Context(), makeTestImage(64, 64))
+		if (err != nil) != wantErr || (cs == nil) != wantErr {
+			t.Errorf("%s fails: result %v, error %v", category, cs, err)
+		}
 	}
 }
 
@@ -220,5 +237,41 @@ func TestMergeResults_EmbeddingsFollowTheirFace(t *testing.T) {
 	}, nil, makeTestImage(64, 64))
 	if len(cs.Embeddings) != 2 || cs.Embeddings[0] != nil || len(cs.Embeddings[1]) != 1 {
 		t.Errorf("embeddings = %v, want only the second face to have one", cs.Embeddings)
+	}
+}
+
+func TestPipeline_UpToDate(t *testing.T) {
+	reg := NewRegistry()
+	add := func(name, model string, category PluginCategory, available bool) {
+		reg.Register(&mockPlugin{name: name, category: category, available: available, models: []ModelSpec{{Name: model}}})
+	}
+	pl := NewPipeline(reg)
+	add("detector", "finder", CategoryDetection, true)
+	add("embedder", "recognizer", CategoryRecognition, false)
+	if got := pl.Provider(); got != "local-pipeline:finder" {
+		t.Fatalf("Provider() = %q without face recognition", got)
+	}
+	before := pl.Provider()
+	if !pl.UpToDate(before) {
+		t.Error("a score is out of date right after it was made")
+	}
+
+	add("embedder", "recognizer", CategoryRecognition, true)
+	after := pl.Provider()
+	if pl.UpToDate(before) || pl.UpToDate("local-pipeline") {
+		t.Error("a score made without face recognition counts as up to date")
+	}
+	if !pl.UpToDate(after) {
+		t.Error("a score made with all models is out of date")
+	}
+
+	add("embedder", "recognizer", CategoryRecognition, false)
+	if !pl.UpToDate(after) {
+		t.Error("a missing model makes better scores out of date")
+	}
+
+	add("detector", "finder2", CategoryDetection, true)
+	if pl.UpToDate(after) {
+		t.Error("a replaced model does not make scores out of date")
 	}
 }

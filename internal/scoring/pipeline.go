@@ -3,8 +3,11 @@ package scoring
 import (
 	"context"
 	"cullsnap/internal/logger"
+	"fmt"
 	"image"
 	"math"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,8 +40,35 @@ func (p *Pipeline) SetWeights(w ScoreWeights) {
 		"aesthetic", w.Aesthetic,
 		"sharpness", w.Sharpness,
 		"face", w.Face,
-		"eyes", w.Eyes,
 	)
+}
+
+// providerPrefix starts the name of every result of this pipeline.
+const providerPrefix = "local-pipeline"
+
+// Provider names the pipeline and the models that it can use now. It is stored
+// with every score, so that UpToDate can tell later whether there are new models.
+func (p *Pipeline) Provider() string {
+	models := p.registry.availableModels()
+	if len(models) == 0 {
+		return providerPrefix
+	}
+	return providerPrefix + ":" + strings.Join(models, "+")
+}
+
+// UpToDate reports whether a score from the given provider was made with all the
+// models that are available now. It says nothing about what the models found, so a
+// photo with a face that cannot be recognised is not analysed again and again.
+// A model that is missing now does not matter: analysing again would only lose data.
+func (p *Pipeline) UpToDate(provider string) bool {
+	_, list, _ := strings.Cut(provider, ":")
+	used := strings.Split(list, "+")
+	for _, model := range p.registry.availableModels() {
+		if !slices.Contains(used, model) {
+			return false
+		}
+	}
+	return true
 }
 
 // Weights returns a snapshot of the current blending weights.
@@ -51,11 +81,14 @@ func (p *Pipeline) Weights() ScoreWeights {
 // Execute runs the full three-stage scoring pipeline on img.
 //
 // Stage 1 (parallel): Detection and Quality plugins run concurrently via
-// errgroup. A plugin failure is non-fatal — it is logged and execution
+// errgroup. A Quality failure is non-fatal — it is logged and execution
 // continues. Context cancellation stops the pipeline immediately.
 //
 // Stage 2 (sequential): If at least one face was detected, Recognition plugins
 // (those implementing RecognitionPlugin) are called with ProcessRegions.
+//
+// A Detection or Recognition failure fails the whole photo. A result without the
+// faces would look like a photo without people, and saving it would lose them.
 //
 // Stage 3: Results are merged into a CompositeScore.
 func (p *Pipeline) Execute(ctx context.Context, img image.Image) (*CompositeScore, error) {
@@ -68,6 +101,9 @@ func (p *Pipeline) Execute(ctx context.Context, img image.Image) (*CompositeScor
 func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Image) (*CompositeScore, error) {
 	logger.Log.Debug("scoring: pipeline: execute start")
 
+	// Named now, because a model that becomes available on the way was not used.
+	provider := p.Provider()
+
 	detectors := p.registry.GetByCategory(CategoryDetection)
 	qualityPlugins := p.registry.GetByCategory(CategoryQuality)
 	recognitionPlugins := p.registry.GetByCategory(CategoryRecognition)
@@ -79,8 +115,8 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 	)
 
 	// ── Stage 1 ─────────────────────────────────────────────────────────────
-	// Run Detection and Quality plugins concurrently. Non-fatal failures are
-	// logged and the plugin's contribution is simply omitted.
+	// Run Detection and Quality plugins concurrently. A failed Quality plugin is
+	// logged and its contribution is simply omitted.
 
 	var (
 		facesMu        sync.Mutex
@@ -104,11 +140,7 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 				if egCtx.Err() != nil {
 					return egCtx.Err()
 				}
-				logger.Log.Warn("scoring: pipeline: detector failed, continuing",
-					"name", det.Name(),
-					"error", err,
-				)
-				return nil
+				return fmt.Errorf("scoring: detector %s: %w", det.Name(), err)
 			}
 			logger.Log.Debug("scoring: pipeline: detector result",
 				"name", det.Name(),
@@ -152,8 +184,7 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 	}
 
 	if err := eg.Wait(); err != nil {
-		// Only context cancellation propagates out.
-		logger.Log.Debug("scoring: pipeline: stage 1 cancelled", "error", err)
+		logger.Log.Debug("scoring: pipeline: stage 1 stopped", "error", err)
 		return nil, err
 	}
 
@@ -166,6 +197,7 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 	// If any faces were detected, run Recognition plugins sequentially.
 
 	var embeddings []FaceEmbedding
+	recognition := slices.ContainsFunc(recognitionPlugins, func(rp ScoringPlugin) bool { return rp.Available() })
 
 	if len(faces) > 0 {
 		for _, rp := range recognitionPlugins {
@@ -185,11 +217,7 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 
 			result, err := rec.ProcessRegions(ctx, detail, faces)
 			if err != nil {
-				logger.Log.Warn("scoring: pipeline: recognition plugin failed, continuing",
-					"name", rp.Name(),
-					"error", err,
-				)
-				continue
+				return nil, fmt.Errorf("scoring: recognition %s: %w", rp.Name(), err)
 			}
 			logger.Log.Debug("scoring: pipeline: recognition result",
 				"name", rp.Name(),
@@ -201,13 +229,14 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 
 	// ── Stage 3 ─────────────────────────────────────────────────────────────
 	cs := p.mergeResults(scaleFaces(faces, detail.Bounds(), img.Bounds()), embeddings, qualityResults, img)
+	cs.Provider = provider
+	cs.Recognition = recognition
 
 	logger.Log.Debug("scoring: pipeline: execute complete",
 		"face_count", cs.FaceCount,
 		"aesthetic", cs.AestheticScore,
 		"sharpness", cs.SharpnessScore,
 		"best_face_sharp", cs.BestFaceSharp,
-		"eye_openness", cs.EyeOpenness,
 	)
 
 	return cs, nil
@@ -245,7 +274,6 @@ func (p *Pipeline) mergeResults(
 		FaceCount: len(faces),
 		Faces:     faces,
 		ScoredAt:  time.Now(),
-		Provider:  "local-pipeline",
 	}
 
 	// Flatten embeddings from FaceEmbedding slice into [][]float32.
@@ -301,67 +329,11 @@ func (p *Pipeline) mergeResults(
 
 		cs.BestFaceSharp = bestSharp
 		cs.BestFaceIdx = bestIdx
-
-		// Eye openness for the best face.
-		cs.EyeOpenness = estimateEyeOpenness(faces[bestIdx])
 		logger.Log.Debug("scoring: pipeline: best face",
 			"index", bestIdx,
 			"sharp", bestSharp,
-			"eye_openness", cs.EyeOpenness,
 		)
 	}
 
 	return cs
-}
-
-// estimateEyeOpenness estimates how open the eyes are based on landmark
-// positions. The result is in [0, 1] where 1 means fully open.
-//
-// When no landmarks are available (all zero), 0.5 is returned as a neutral
-// default so the score is not penalised for missing data.
-func estimateEyeOpenness(face FaceRegion) float64 {
-	lm := face.Landmarks
-
-	// Check whether any landmark is non-zero.
-	hasLandmarks := false
-	for _, pt := range lm {
-		if pt[0] != 0 || pt[1] != 0 {
-			hasLandmarks = true
-			break
-		}
-	}
-	if !hasLandmarks {
-		return 0.5
-	}
-
-	// Landmark layout (YuNet 5-point):
-	//   [0] left eye, [1] right eye, [2] nose tip, [3] left mouth, [4] right mouth,
-	//   as seen in the photo
-	// All values are normalised to [0, 1] relative to the face bounding box.
-	leftEyeY := float64(lm[0][1])
-	rightEyeY := float64(lm[1][1])
-	noseY := float64(lm[2][1])
-
-	avgEyeY := (leftEyeY + rightEyeY) / 2.0
-
-	bb := face.BoundingBox
-	faceHeight := float64(bb.Dy())
-	if faceHeight == 0 {
-		// Fall back to landmark-based height estimation.
-		// Use nose-to-eye ratio within the [0,1] normalised space.
-		ratio := noseY - avgEyeY
-		// Normalise [0.15, 0.35] → [0, 1].
-		openness := (ratio - 0.15) / (0.35 - 0.15)
-		return clamp01(openness)
-	}
-
-	// When bounding box is available, compute ratio in pixel space using
-	// normalised Y coordinates scaled by face height.
-	eyeYPx := avgEyeY * faceHeight
-	noseYPx := noseY * faceHeight
-
-	ratio := (noseYPx - eyeYPx) / faceHeight
-	// Normalise [0.15, 0.35] → [0, 1].
-	openness := (ratio - 0.15) / (0.35 - 0.15)
-	return clamp01(openness)
 }

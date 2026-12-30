@@ -27,7 +27,7 @@ import (
 type PhotoInfo struct {
 	Path       string
 	Companions []string // other photo files of the same shot, such as the RAW next to a JPEG
-	Sidecars   []string // edit files (.xmp) that belong to the shot
+	Sidecars   []string // other files that move with the shot: edits (.xmp) and a Live Photo's video
 	Hash       *goimagehash.ImageHash
 	IsUnique   bool
 	GroupID    string    // used to bind duplicate photos together
@@ -199,6 +199,11 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 
 	// 2. Hash images concurrently
 	photos := groupShots(paths)
+	// Videos come first: once a video belongs to a photo, "IMG_1.xmp" can too.
+	sidecars, otherFiles, err = attachLiveVideos(ctx, photos, sidecars, otherFiles)
+	if err != nil {
+		return nil, err
+	}
 	attachSidecars(photos, sidecars, otherFiles)
 	g := new(errgroup.Group)
 	g.SetLimit(runtime.NumCPU()) // Limit concurrency to avoid memory exhaustion

@@ -155,6 +155,9 @@ jobs:
       - name: TypeScript check
         run: cd frontend && npx --package typescript tsc --noEmit
 
+      - name: Tests
+        run: cd frontend && npm test
+
       - name: Audit dependencies
         run: cd frontend && npm audit --audit-level=high
 

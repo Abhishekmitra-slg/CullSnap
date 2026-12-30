@@ -5,80 +5,13 @@ package scoring
 import (
 	"context"
 	"image"
-	"math"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
-// ──────────────────────────────────────────────────────────────────────────────
-// face_embedder.go — cropAndAlignFace edge cases
-// ──────────────────────────────────────────────────────────────────────────────
-
-// ──────────────────────────────────────────────────────────────────────────────
-// pipeline.go — estimateEyeOpenness with landmark data, mergeResults via pipeline
-// ──────────────────────────────────────────────────────────────────────────────
-
-// TestEstimateEyeOpenness_WithBoundingBox verifies computation when both
-// bounding box and landmarks are set.
-func TestEstimateEyeOpenness_WithBoundingBox(t *testing.T) {
-	face := FaceRegion{
-		BoundingBox: image.Rect(0, 0, 100, 100),
-		// Landmark layout: [leftEye, rightEye, nose, leftMouth, rightMouth]
-		// Use normalised values so nose is ~0.15–0.35 below eyes.
-		Landmarks: [5][2]float32{
-			{0.3, 0.3},  // left eye
-			{0.7, 0.3},  // right eye
-			{0.5, 0.55}, // nose — ratio = 0.55 - 0.30 = 0.25 → openness = (0.25-0.15)/(0.20) = 0.5
-			{0.3, 0.8},  // left mouth
-			{0.7, 0.8},  // right mouth
-		},
-	}
-	got := estimateEyeOpenness(face)
-	// ratio = 0.25, normalised (0.25-0.15)/0.20 = 0.5
-	if math.Abs(got-0.5) > 0.05 {
-		t.Errorf("estimateEyeOpenness = %f, want ~0.5", got)
-	}
-}
-
-// TestEstimateEyeOpenness_ZeroHeight verifies the no-bounding-box fallback path.
-func TestEstimateEyeOpenness_ZeroHeight(t *testing.T) {
-	face := FaceRegion{
-		BoundingBox: image.Rect(0, 0, 0, 0), // zero height
-		Landmarks: [5][2]float32{
-			{0.3, 0.25}, // left eye
-			{0.7, 0.25}, // right eye
-			{0.5, 0.50}, // nose — ratio = 0.25 → openness = (0.25-0.15)/0.20 = 0.5
-			{0.3, 0.80},
-			{0.7, 0.80},
-		},
-	}
-	got := estimateEyeOpenness(face)
-	if math.Abs(got-0.5) > 0.05 {
-		t.Errorf("estimateEyeOpenness(zeroHeight) = %f, want ~0.5", got)
-	}
-}
-
-// TestEstimateEyeOpenness_Clamped verifies extreme landmark positions are clamped to [0,1].
-func TestEstimateEyeOpenness_Clamped(t *testing.T) {
-	face := FaceRegion{
-		BoundingBox: image.Rect(0, 0, 100, 100),
-		Landmarks: [5][2]float32{
-			{0.5, 0.0}, // eyes at very top
-			{0.5, 0.0},
-			{0.5, 0.0}, // nose same as eyes → ratio 0 → clamped to 0
-			{0.5, 0.9},
-			{0.5, 0.9},
-		},
-	}
-	got := estimateEyeOpenness(face)
-	if got < 0 || got > 1 {
-		t.Errorf("estimateEyeOpenness out of [0,1]: %f", got)
-	}
-}
-
 // TestPipeline_Execute_MultipleFaces verifies BestFaceIdx is selected for the
-// sharpest face and EyeOpenness is computed.
+// sharpest face.
 func TestPipeline_Execute_MultipleFaces(t *testing.T) {
 	reg := NewRegistry()
 
@@ -280,44 +213,6 @@ func TestModelManager_DownloadAll_ProgressCallback(t *testing.T) {
 	// Neither model should trigger a download — progressFn should not be called.
 	if calls != 0 {
 		t.Errorf("progressFn called %d times, want 0 (both models skipped)", calls)
-	}
-}
-
-// ──────────────────────────────────────────────────────────────────────────────
-// weights.go — Apply edge case when Aesthetic+Sharpness are both zero
-// ──────────────────────────────────────────────────────────────────────────────
-
-// TestScoreWeights_Apply_NoFaces_BasePoolZero verifies the "split evenly" path
-// when Aesthetic, Sharpness, and Composition weights are all zero and there are no faces.
-// noFacePool = 0.5+0.5 = 1.0; split evenly across 3 base components → each eff = 1/3.
-// score = (1/3)*0.8 + (1/3)*0.6 + (1/3)*0.0 ≈ 0.4667
-func TestScoreWeights_Apply_NoFaces_BasePoolZero(t *testing.T) {
-	w := ScoreWeights{Aesthetic: 0, Sharpness: 0, Face: 0.5, Eyes: 0.5, Composition: 0}
-	cs := CompositeScore{
-		FaceCount:      0,
-		AestheticScore: 0.8,
-		SharpnessScore: 0.6,
-	}
-	got := w.Apply(cs)
-	want := (0.8 + 0.6 + 0.0) / 3.0
-	if math.Abs(got-want) > 1e-5 {
-		t.Errorf("Apply(basePoolZero) = %f, want %f", got, want)
-	}
-}
-
-// TestScoreWeights_Apply_WithFacesAllOnes verifies the with-faces path uses all four weights.
-func TestScoreWeights_Apply_WithFacesAllOnes(t *testing.T) {
-	w := ScoreWeights{Aesthetic: 0.35, Sharpness: 0.25, Face: 0.25, Eyes: 0.15}
-	cs := CompositeScore{
-		FaceCount:      1,
-		AestheticScore: 1.0,
-		SharpnessScore: 1.0,
-		BestFaceSharp:  1.0,
-		EyeOpenness:    1.0,
-	}
-	got := w.Apply(cs)
-	if math.Abs(got-1.0) > 1e-5 {
-		t.Errorf("Apply(all ones) = %f, want 1.0", got)
 	}
 }
 

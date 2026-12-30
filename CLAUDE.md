@@ -17,6 +17,7 @@ make lint                    # go fmt + go vet
 # Frontend
 cd frontend && npm ci        # Install deps
 cd frontend && npx tsc --noEmit  # Type check
+cd frontend && npm test          # Vitest + React Testing Library
 
 # Formatting — ALWAYS use golangci-lint, never standalone gofumpt
 golangci-lint fmt ./internal/...
@@ -75,10 +76,11 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **VLM Models**: Gemma 4 E4B (~5.6GB) / E2B (~3.8GB), each a GGUF plus an image projector (`mmproj`) — downloaded at runtime, managed by `internal/vlm/`. URLs name an exact Hugging Face revision, never `main`
 - **Runtime**: ONNX Runtime via `github.com/shota3506/onnxruntime-purego` — no CGO, downloads `.dylib`/`.so` at runtime
 - **Worker pool**: `NumCPU/2` goroutines, bounded 1-8, shared ONNX sessions with per-model mutex
-- **Score weights**: User-configurable (aesthetic/sharpness/face/eyes/composition), persisted to config KV, auto-normalized
+- **Score weights**: User-configurable (aesthetic/composition/sharpness/face), persisted to config KV, auto-normalized. The overall score is computed when it is read, from the measured parts only, where a stored 0 means not measured
 - **VLM pipeline**: Stage 4 (individual scoring) + Stage 5 (pairwise ranking) run after ONNX stages. Adaptive threshold sends only top-N photos to VLM
 - **VLM runtime**: Manager state machine (8 states), dual backends (llama.cpp + MLX), idle timeout, crash recovery with exponential backoff
 - **Face clustering**: Agglomerative by mean cosine similarity, threshold 0.35 (measured with AuraFace). Faces beyond 2000 join the closest group. Names, merges and hidden people carry over to the next analysis
+- **New models**: Every score stores the names of the models that made it (`Pipeline.Provider`), and photos are analyzed again once when a new name is available. Give a replaced model a new `ModelSpec.Name`
 - **Platform**: macOS + Linux (ONNX via purego). Windows stubbed (Available()=false)
 - **Models stored**: `~/.cullsnap/models/` (ONNX + GGUF), ONNX Runtime lib in `~/.cullsnap/lib/`, llama-server in `~/.cullsnap/bin/<llama.cpp build>/`
 
@@ -90,6 +92,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Commit hook**: `commit-msg` hook blocks AI attribution (Co-Authored-By AI lines). Enforced
 - **Wails TS bindings** (`frontend/wailsjs/`) must be committed — CI needs them for `tsc`
 - **Starting console programs**: Use `hiddenexec.CommandContext`, not `os/exec` — otherwise Windows opens a visible console window per launch. Enforced by `TestNoVisibleConsoleLaunches`
+- **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`)
 - **SanitizeID** must reject "." and ".." to prevent path traversal via public Wails endpoints
 - **VLM JSON parsing**: Non-greedy regex `\{.*?\}` breaks on nested objects — use brace-depth counting (`extractFirstJSONObject`)
 - **SQLiteStore mutex**: Every write method MUST acquire `s.mu.Lock()` — missing mutex on `AssignFaceToCluster` was a review finding

@@ -259,7 +259,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
 
     return (
         <div className="settings-overlay" onClick={onClose}>
-            <div className="settings-modal glass-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
+            <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="Cloud sources" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
                 <div className="settings-header">
                     <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Cloud size={20} />

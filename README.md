@@ -39,7 +39,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
 -   **RAW Image Support**: Native Pure Go support for 11 camera RAW formats — CR2, CR3, ARW, NEF, DNG, RAF, RW2, ORF, NRW, PEF, SRW. Zero external dependencies. Extracts embedded JPEG previews using format-specific parsers: TIFF IFD walker (Canon DSLR/Sony/Nikon/Leica), BMFF box walker (Canon mirrorless CR3), Fujifilm RAF header parser, and TIFF-variant handling (Olympus/Panasonic). Includes RAW+JPEG companion pairing and format badges in the UI.
 -   **HEIC/HEIF Support**: Full support for iPhone's default photo format. On macOS, uses the native `sips` decoder for fast hardware-accelerated conversion. Falls back to FFmpeg on Windows and Linux. Decoder preference is configurable in Settings with a clear performance warning.
 -   **Cloud Albums**: Browse and cull photos directly from Google Drive and iCloud Photos without manual downloads. Photos are mirrored locally for fast culling with progressive download, disk space management, and persistent selections across sessions. OAuth 2.0 with PKCE for secure authentication, tokens stored in the OS keychain. Per-album cache management with LRU auto-eviction, configurable cache limits, and individual album deletion from Settings.
--   **AI-Powered Photo Scoring**: On-device AI pipeline scores your photos for face quality, aesthetic appeal, and technical sharpness — all running locally with zero cloud dependency. Detects faces with YuNet, identifies people with AuraFace embeddings, clusters photos by person, and scores aesthetic quality with NIMA. User-configurable scoring weights let you tune what matters (portrait sharpness vs landscape composition). Results display as sub-score breakdown bars with sort/filter capabilities in the AI Panel. A progress modal shows every pipeline step during analysis.
+-   **AI-Powered Photo Scoring**: On-device AI pipeline scores your photos for face quality, aesthetic appeal, and technical sharpness — all running locally with zero cloud dependency. Detects faces with YuNet, identifies people with AuraFace embeddings, clusters photos by person, and measures sharpness. Aesthetic quality and composition are scored by the optional photo description model (Gemma 4). User-configurable scoring weights let you tune what matters (portrait sharpness vs landscape composition). Results display as sub-score breakdown bars with sort/filter capabilities in the AI Panel. A progress modal shows every pipeline step during analysis.
 -   **Import from Device**: Connect phones, cameras, or SD cards via USB and CullSnap detects them automatically.
     - **iPhone/iPad**: macOS (Image Capture), Windows (MTP), Linux (GVFS AFC / gphoto2)
     - **Android**: Windows (MTP native), Linux (GVFS MTP / gphoto2), macOS (gphoto2 or PTP mode)
@@ -123,62 +123,6 @@ CullSnap includes an on-device AI scoring pipeline that runs entirely locally �
 
 These models are downloaded automatically when you click **Download Models** in Settings → AI Scoring.
 
-### Optional: NIMA Aesthetic Model (Manual Export Required)
-
-The NIMA (Neural Image Assessment) model scores photos for aesthetic quality — composition, color harmony, subject interest. No pre-built ONNX export exists publicly, so you need to export it yourself.
-
-**Steps to export NIMA to ONNX:**
-
-1. **Clone the NIMA repository:**
-   ```bash
-   git clone https://github.com/titu1994/neural-image-assessment.git
-   cd neural-image-assessment
-   ```
-
-2. **Install Python dependencies:**
-   ```bash
-   pip install tensorflow==2.15 tf2onnx numpy Pillow
-   ```
-
-3. **Download pre-trained weights:**
-   Download the MobileNet NIMA weights from the repository's releases or train your own on the AVA dataset.
-
-4. **Export to ONNX:**
-   ```python
-   import tensorflow as tf
-   import tf2onnx
-
-   # Load the Keras model
-   model = tf.keras.models.load_model('weights/mobilenet_weights.h5')
-   
-   # Convert to ONNX
-   spec = (tf.TensorSpec((1, 224, 224, 3), tf.float32, name="input"),)
-   model_proto, _ = tf2onnx.convert.from_keras(model, input_signature=spec,
-       opset=13, output_path="nima_aesthetic.onnx")
-   ```
-
-   **Important:** If the exported model uses NHWC layout (TensorFlow default), you may need to transpose the input. CullSnap expects **NCHW** layout with shape `[1, 3, 224, 224]` and ImageNet normalization (mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]).
-
-5. **Compute SHA-256 hash:**
-   ```bash
-   shasum -a 256 nima_aesthetic.onnx
-   ```
-
-6. **Host the model** on a stable URL (GitHub Releases, HuggingFace, etc.)
-
-7. **Update the constants** in `internal/scoring/aesthetic.go`:
-   ```go
-   aestheticModelURL    = "https://your-host/nima_aesthetic.onnx"
-   aestheticModelSHA256 = "<sha256-hash-from-step-5>"
-   ```
-
-8. **Rebuild and test:**
-   ```bash
-   make build
-   ```
-
-**Without the NIMA model**, CullSnap still scores photos using the Laplacian sharpness heuristic and face detection/recognition. The aesthetic score will simply be absent from the sub-score breakdown.
-
 ### Quick Start
 
 1. Open **Settings** → **AI Scoring** → Enable the toggle
@@ -193,19 +137,21 @@ Tune how different factors contribute to the overall score:
 
 | Weight | Default | Best For |
 |--------|---------|----------|
-| Aesthetic Quality | 35% | Landscapes, architecture, food |
-| Sharpness | 25% | Technical quality, detail |
-| Face Quality | 25% | Portrait eye sharpness |
-| Eyes Open | 15% | Group photos, candids |
+| Aesthetic | 30% | Landscapes, architecture, food |
+| Composition | 30% | Framing and layout |
+| Sharpness | 20% | Technical quality, detail |
+| Face Quality | 20% | Portraits and group photos |
 
-Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changes recalculate scores instantly without re-running inference.
+The overall score is a weighted average of only what was measured for each photo: sharpness is always measured, and face quality counts only when a face was found. Aesthetic and composition come from the optional photo description model (Gemma 4, set up in Settings) and count only for photos it has described, so described and undescribed photos in one folder are not fully comparable. Find Duplicates only uses these two when every scored photo in a group was described.
+
+Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the weights updates existing scores at once, without analyzing again.
 
 ## 🎮 Usage Guide
 
 1.  **Open Folder**: Click **Open Folder** to load a directory from your machine or external drive. CullSnap automatically detects JPEG, PNG, HEIC, RAW, and video files.
 2.  **Cloud Albums**: Click **Cloud Albums** in the sidebar to connect Google Drive or iCloud Photos. Browse folders/albums and mirror them locally for culling.
 3.  **Import from Device**: Connect your device via USB. CullSnap detects phones, cameras, and SD cards automatically. Use the **Import from Device** sidebar button to start. On macOS, Android users should install `gphoto2` (`brew install gphoto2`) or switch USB mode to PTP. On Linux, install `libimobiledevice-utils usbmuxd gphoto2` for full device support.
-4.  **Deduplicate**: Click **Find Duplicates** to group burst shots and pick the sharpest photo of each. A RAW file and the JPEG with the same name count as one photo, and `.xmp` edit files move with it. Review the result, then confirm to move the others into a `duplicates` folder. **Undo Last Move** puts them back. Previously deduped folders are auto-detected.
+4.  **Deduplicate**: Click **Find Duplicates** to group burst shots and pick the sharpest photo of each. A RAW file and the JPEG with the same name count as one photo, and `.xmp` edit files move with it. The video of an iPhone Live Photo moves with its photo too, matched by the identifier Apple stores in both files, so another video with the same name stays where it is. Review the result, then confirm to move the others into a `duplicates` folder. **Undo Last Move** puts them back. Previously deduped folders are auto-detected.
 5.  **AI Scoring**: Enable AI in Settings, download models, then click **Analyze with AI** to score all photos. The AI Panel (Cmd+I) shows face clusters, quality breakdowns, and sort/filter controls.
 6.  **Navigate**: Use `← / →` or `↑ / ↓` arrow keys to traverse through photos. The virtualized grid auto-scrolls to keep the active photo visible.
 7.  **Rate**: Click the stars (1–5) on any thumbnail to rate photos.
@@ -253,7 +199,7 @@ CullSnap/
 │   ├── device/                     # USB device detection + import (macOS + Windows)
 │   ├── scanner/scanner.go          # Directory walker (jpg/jpeg/png/heic + RAW + video)
 │   ├── dedupe/                     # dHash perceptual hashing + Laplacian Variance
-│   ├── scoring/                    # AI scoring plugin architecture (YuNet, AuraFace, NIMA, pipeline)
+│   ├── scoring/                    # AI scoring plugin architecture (YuNet, AuraFace, pipeline)
 │   ├── export/copier.go            # File copy with flush-error checking + video trim
 │   ├── model/photo.go              # Unified Photo struct
 │   ├── storage/                    # SQLite (selections, ratings, exported, config, cloud mirrors)

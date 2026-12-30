@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -68,7 +69,6 @@ func TestSaveAndGetFaceDetection(t *testing.T) {
 		BboxW:        100,
 		BboxH:        120,
 		EyeSharpness: 0.92,
-		EyesOpen:     true,
 		Expression:   0.78,
 		Confidence:   0.95,
 		Embedding:    []byte{1, 2, 3, 4},
@@ -262,4 +262,88 @@ func TestMergeFaceClusters_InvalidTarget(t *testing.T) {
 	if len(photos) != 1 || len(photos[target]) != 1 {
 		t.Errorf("photos after the merge = %v, want one for person %d", photos, target)
 	}
+}
+
+// TestAIScoreIncludesDescription verifies that scores are read together with what
+// the photo description model said, whichever folder was analysed.
+func TestAIScoreIncludesDescription(t *testing.T) {
+	store := newTestStore(t)
+	for _, path := range []string{"/photos/sub/a.jpg", "/photos/sub/b.jpg"} {
+		if err := store.SaveAIScore(&AIScore{PhotoPath: path, OverallScore: 0.5, SharpnessScore: 0.9}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.SaveVLMScore(VLMScoreRow{
+		PhotoPath: "/photos/sub/a.jpg", FolderPath: "/photos", Aesthetic: 0.7, Composition: 0.6,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	scores, err := store.GetAIScoresForFolder("/photos/sub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scores) != 2 {
+		t.Fatalf("got %d scores, want 2", len(scores))
+	}
+	for _, fromFolder := range scores {
+		single, err := store.GetAIScore(fromFolder.PhotoPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var aesthetic, composition float64
+		if fromFolder.PhotoPath == "/photos/sub/a.jpg" {
+			aesthetic, composition = 0.7, 0.6
+		}
+		for _, got := range []AIScore{fromFolder, *single} {
+			if got.AestheticScore != aesthetic || got.CompositionScore != composition || got.SharpnessScore != 0.9 {
+				t.Errorf("%s: got aesthetic %v, composition %v, sharpness %v", got.PhotoPath,
+					got.AestheticScore, got.CompositionScore, got.SharpnessScore)
+			}
+		}
+	}
+}
+
+func TestReplaceFaceDetections(t *testing.T) {
+	store := newTestStore(t)
+	const photo = "/photos/a.jpg"
+	replace := func(widths ...int) error {
+		var faces []FaceDetection
+		for _, width := range widths {
+			faces = append(faces, FaceDetection{PhotoPath: photo, BboxW: width})
+		}
+		return store.ReplaceFaceDetections(photo, faces)
+	}
+	check := func(want ...int) {
+		t.Helper()
+		faces, err := store.GetFaceDetections(photo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int
+		for _, face := range faces {
+			got = append(got, face.BboxW)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("faces = %v, want %v", got, want)
+		}
+	}
+
+	if err := replace(1, 2); err != nil {
+		t.Fatal(err)
+	}
+	check(1, 2)
+	if err := replace(3); err != nil {
+		t.Fatal(err)
+	}
+	check(3)
+
+	if _, err := store.db.Exec(`CREATE TRIGGER fail BEFORE INSERT ON face_detections WHEN NEW.bbox_w = 5
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := replace(4, 5); err == nil {
+		t.Error("no error from a failed insert")
+	}
+	check(3)
 }
