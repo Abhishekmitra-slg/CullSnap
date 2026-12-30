@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/raw"
 	"cullsnap/internal/video"
 	"errors"
 	"fmt"
@@ -26,16 +27,10 @@ func CacheKey(heicPath string, modTime time.Time) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
 }
 
-// IsHEIC reports whether an extension, with its dot, is one of a HEIC/HEIF file.
-func IsHEIC(ext string) bool {
-	ext = strings.ToLower(ext)
-	return ext == ".heic" || ext == ".heif"
-}
-
 // ConvertToJPEG converts a HEIC/HEIF file to JPEG.
 // If useSips is true (macOS only), it tries sips first with FFmpeg fallback.
 func ConvertToJPEG(heicPath, jpegPath string, useSips bool) error {
-	if ext := filepath.Ext(heicPath); !IsHEIC(ext) {
+	if ext := filepath.Ext(heicPath); !raw.IsHEICExt(ext) {
 		return fmt.Errorf("heic: unsupported extension %q", ext)
 	}
 	if _, err := os.Stat(heicPath); err != nil {

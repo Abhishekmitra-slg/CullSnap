@@ -44,7 +44,7 @@ func (tc *ThumbCache) CacheDir() string {
 // cacheKey generates a unique filename for a given image path and modification time.
 // Uses MD5 of path+modTime to ensure cache invalidation when files change.
 func (tc *ThumbCache) cacheKey(path string, modTime time.Time) string {
-	if heic.IsHEIC(filepath.Ext(path)) {
+	if raw.IsHEICExt(filepath.Ext(path)) {
 		return heic.CacheKey(path, modTime) + ".jpg"
 	}
 	h := md5.Sum([]byte(fmt.Sprintf("%s_%d", path, modTime.UnixNano())))
@@ -123,7 +123,7 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 	}
 
 	// HEIC/HEIF: convert to JPEG via sips/ffmpeg, then resize
-	if heic.IsHEIC(ext) {
+	if raw.IsHEICExt(ext) {
 		logger.Log.Debug("thumbcache: generating HEIC thumbnail", "path", path)
 		tempJPEG := filepath.Join(tc.cacheDir, fmt.Sprintf("heic_temp_%x.jpg", md5.Sum([]byte(path))))
 		defer func() { _ = os.Remove(tempJPEG) }()

@@ -172,7 +172,7 @@ func (h *FileLoader) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 		}
 
 		// HEIC/HEIF: convert to JPEG, cache, and serve
-		if heic.IsHEIC(ext) {
+		if raw.IsHEICExt(ext) {
 			info, err := os.Stat(filePath)
 			if err != nil {
 				logger.Log.Warn("media: cannot read HEIC file", "path", filePath, "error", err)
