@@ -14,7 +14,7 @@ var previewCacheDir string
 
 // PreviewVersion changes when ExtractPreview starts to return something else for
 // the same file, so that previews and thumbnails cached earlier are made again.
-const PreviewVersion = "3"
+const PreviewVersion = "4"
 
 // InitPreviewCache creates dir and uses it as the preview cache directory.
 func InitPreviewCache(dir string) error {

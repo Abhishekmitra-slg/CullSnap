@@ -141,6 +141,8 @@ func extractTIFFPreview(path string) ([]byte, error) {
 		return nil, err
 	}
 
+	previews = append(previews, vendorPreviews(f, bo, magic, ifd0Offset, fileSize)...)
+
 	if len(previews) == 0 {
 		return nil, errors.New("tiff: no JPEG preview found")
 	}
