@@ -16,6 +16,12 @@ import (
 // manager that is merely shutting down does not count, since that is transient.
 var ErrEngineUnavailable = errors.New("vlm: engine unavailable")
 
+const (
+	// engineStopTimeout is how long an engine may take to exit before it is killed.
+	engineStopTimeout   = 10 * time.Second
+	engineHealthTimeout = 5 * time.Second
+)
+
 // ManagerState represents the lifecycle state of the VLM Manager.
 type ManagerState int
 
@@ -83,6 +89,7 @@ type Manager struct {
 	provider           VLMProvider
 	config             ManagerConfig
 	idleTimer          *time.Timer
+	idleTimerID        int // tells the current idle timer from one that was replaced as it fired
 	restartCount       int
 	lastCrash          time.Time
 	events             chan ManagerEvent
@@ -90,8 +97,20 @@ type Manager struct {
 	lastInfer          time.Time
 	inferCount         int
 	stopHealth         context.CancelFunc
-	healthCtx          context.Context // context for health loop + crash recovery
-	customInstructions string          // sanitized user prompt suffix, sourced from app config
+	customInstructions string        // sanitized user prompt suffix, sourced from app config
+	starting           *startAttempt // start or restart in progress, if any
+	stopped            chan struct{} // closed when the stop in progress is done, if any
+	run                int           // number of the current engine run, so that a late failure of an earlier one is ignored
+	inFlight           int           // photos being processed, during which the engine is not idle
+	closed             bool          // set by Close, after which the engine never starts again
+}
+
+// startAttempt lets other callers wait for a start or restart, and Stop end it.
+type startAttempt struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   chan struct{} // closed when the attempt is over
+	err    error         // result, valid once done is closed
 }
 
 // NewManager creates a Manager in StateOff. events may be nil; if non-nil,
@@ -127,24 +146,18 @@ func (m *Manager) ReplaceProvider(ctx context.Context, p VLMProvider) error {
 		m.mu.Unlock()
 		return fmt.Errorf("vlm: manager: engine is busy (%s), try again in a moment", state)
 	}
-	old := m.provider
-	m.state = StateShuttingDown // keeps EnsureRunning from restarting the old engine
-	m.cancelIdleTimerLocked()
-	m.cancelHealthMonitorLocked()
+	old, attempt := m.provider, m.starting
+	finish := m.beginStopLocked() // keeps EnsureRunning from restarting the old engine
 	m.mu.Unlock()
 
-	if old != nil {
-		stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		if err := old.Stop(stopCtx); err != nil && logger.Log != nil {
-			logger.Log.Warn("vlm: manager: previous engine did not stop cleanly", slog.Any("error", err))
-		}
+	if err := stopProvider(ctx, old, attempt); err != nil && logger.Log != nil {
+		logger.Log.Warn("vlm: manager: previous engine did not stop cleanly", slog.Any("error", err))
 	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.provider = p
-	m.state = StateOff
+	finish()
 	m.restartCount = 0
 	m.emitLocked("state_change", "model changed")
 	if logger.Log != nil {
@@ -214,54 +227,103 @@ func (m *Manager) CustomInstructions() string {
 }
 
 // EnsureRunning guarantees the provider is running. It is safe to call
-// concurrently and repeatedly.
+// concurrently and repeatedly: a start or restart in progress is waited for.
 func (m *Manager) EnsureRunning(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	switch m.state {
-	case StateReady, StateBusy, StateIdle:
-		// Already up — reset the idle timer and return.
-		m.resetIdleTimerLocked()
-		if logger.Log != nil {
-			logger.Log.Debug("vlm: manager: already running", slog.String("state", m.state.String()))
+	for {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("vlm: manager: %w", err)
 		}
-		return nil
-	case StateStarting:
-		// Another goroutine is already starting; caller should wait and retry.
-		if logger.Log != nil {
-			logger.Log.Debug("vlm: manager: already starting")
+		switch {
+		case m.closed:
+			return fmt.Errorf("%w: the app is closing", ErrEngineUnavailable)
+		case m.isUpLocked():
+			m.resetIdleTimerLocked()
+			return nil
+		case m.state == StateShuttingDown:
+			return errors.New("vlm: manager: cannot start while shutting down")
+		case m.starting == nil:
+			// StateOff or StateError. This begins a new series of restarts.
+			m.restartCount = 0
+			attempt := m.beginStartLocked(ctx)
+			return m.finishStartLocked(attempt, m.startLocked(attempt))
 		}
-		return nil
-	case StateShuttingDown:
-		return fmt.Errorf("vlm: manager: cannot start while shutting down")
-	}
 
-	// StateOff / StateCrashed / StateError — attempt to start.
-	return m.startLocked(ctx)
+		attempt := m.starting
+		if logger.Log != nil {
+			logger.Log.Debug("vlm: manager: waiting for the engine", slog.String("state", m.state.String()))
+		}
+		m.mu.Unlock()
+		select {
+		case <-attempt.done:
+		case <-ctx.Done():
+		}
+		m.mu.Lock()
+		// If the caller that started it gave up, this one still needs the engine.
+		if ctx.Err() == nil && attempt.err != nil && !errors.Is(attempt.err, context.Canceled) {
+			return attempt.err
+		}
+	}
+}
+
+// isUpLocked reports whether the engine accepts requests. mu MUST be held.
+func (m *Manager) isUpLocked() bool {
+	return m.state == StateReady || m.state == StateBusy || m.state == StateIdle
+}
+
+// beginStartLocked registers a start or restart, which must end with
+// finishStartLocked. mu MUST be held.
+func (m *Manager) beginStartLocked(ctx context.Context) *startAttempt {
+	attempt := &startAttempt{done: make(chan struct{})}
+	attempt.ctx, attempt.cancel = context.WithCancel(ctx)
+	m.starting = attempt
+	return attempt
+}
+
+// finishStartLocked releases everyone who waits for the attempt. mu MUST be held.
+func (m *Manager) finishStartLocked(attempt *startAttempt, err error) error {
+	attempt.err = err
+	attempt.cancel()
+	m.starting = nil
+	close(attempt.done)
+	return err
 }
 
 // startLocked starts the provider. mu MUST be held on entry; it is released
 // during the blocking provider.Start call and re-acquired on return.
-func (m *Manager) startLocked(ctx context.Context) error {
+func (m *Manager) startLocked(attempt *startAttempt) error {
 	if m.provider == nil {
 		return fmt.Errorf("%w: no provider set", ErrEngineUnavailable)
 	}
 
+	p := m.provider
 	m.state = StateStarting
 	m.emitLocked("state_change", "provider starting")
 
 	if logger.Log != nil {
 		logger.Log.Debug("vlm: manager: calling provider.Start",
-			slog.String("provider", m.provider.Name()),
+			slog.String("provider", p.Name()),
 		)
 	}
 
 	// Release lock during blocking Start.
 	m.mu.Unlock()
-	err := m.provider.Start(ctx)
+	err := p.Start(attempt.ctx)
 	m.mu.Lock()
 
+	if m.state != StateStarting {
+		// Stop or ReplaceProvider took over. It waits for this attempt and then
+		// stops the provider, also if the start succeeded just before that.
+		return fmt.Errorf("vlm: manager: stopped while starting: %w", context.Canceled)
+	}
+	if err != nil && attempt.ctx.Err() != nil {
+		// The caller gave up, which says nothing about the engine.
+		m.state = StateOff
+		m.emitLocked("state_change", "start cancelled")
+		return fmt.Errorf("vlm: manager: start: %w", attempt.ctx.Err())
+	}
 	if err != nil {
 		m.state = StateError
 		m.emitLocked("error", fmt.Sprintf("provider.Start failed: %v", err))
@@ -272,6 +334,7 @@ func (m *Manager) startLocked(ctx context.Context) error {
 	}
 
 	m.state = StateReady
+	m.run++
 	m.startedAt = time.Now()
 	m.resetIdleTimerLocked()
 	m.startHealthMonitorLocked()
@@ -279,48 +342,74 @@ func (m *Manager) startLocked(ctx context.Context) error {
 
 	if logger.Log != nil {
 		logger.Log.Debug("vlm: manager: provider started",
-			slog.String("provider", m.provider.Name()),
+			slog.String("provider", p.Name()),
 		)
 	}
 
 	return nil
 }
 
-// Stop shuts the provider down gracefully. It is idempotent.
+// Stop shuts the provider down gracefully. It is idempotent, ends a start in
+// progress, and returns only when the engine is gone or ctx is done.
 func (m *Manager) Stop(ctx context.Context) error {
 	m.mu.Lock()
+	return m.stopAndUnlock(ctx)
+}
 
+// Close stops the engine for good. Once it returns, no more events are sent, so
+// the caller may close the event channel.
+func (m *Manager) Close(ctx context.Context) error {
+	m.mu.Lock()
+	m.closed = true
+	err := m.stopAndUnlock(ctx)
+	m.mu.Lock()
+	m.events = nil
+	m.mu.Unlock()
+	return err
+}
+
+// stopIfIdle is Stop for the idle timer, which can fire just as a photo arrives.
+func (m *Manager) stopIfIdle(timerID int) {
+	m.mu.Lock()
+	if m.idleTimerID != timerID || m.inFlight > 0 || !m.isUpLocked() {
+		m.mu.Unlock()
+		return
+	}
+	if logger.Log != nil {
+		logger.Log.Debug("vlm: manager: idle timeout reached, stopping")
+	}
+	_ = m.stopAndUnlock(context.Background())
+}
+
+// stopAndUnlock implements Stop. mu MUST be held on entry and is released.
+func (m *Manager) stopAndUnlock(ctx context.Context) error {
 	if m.state == StateOff {
 		m.mu.Unlock()
 		return nil
 	}
 	if m.state == StateShuttingDown {
+		stopped := m.stopped
 		m.mu.Unlock()
-		return nil
+		if stopped == nil {
+			return nil
+		}
+		select {
+		case <-stopped:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 
-	m.state = StateShuttingDown
-	m.cancelIdleTimerLocked()
-	m.cancelHealthMonitorLocked()
+	finish := m.beginStopLocked()
 	m.emitLocked("state_change", "shutting down")
-
-	p := m.provider
+	p, attempt := m.provider, m.starting
 	m.mu.Unlock()
 
-	if logger.Log != nil {
-		logger.Log.Debug("vlm: manager: stopping provider")
-	}
-
-	stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-
-	var stopErr error
-	if p != nil {
-		stopErr = p.Stop(stopCtx)
-	}
+	stopErr := stopProvider(ctx, p, attempt)
 
 	m.mu.Lock()
-	m.state = StateOff
+	finish()
 	m.emitLocked("state_change", "provider stopped")
 	m.mu.Unlock()
 
@@ -329,6 +418,42 @@ func (m *Manager) Stop(ctx context.Context) error {
 	}
 
 	return stopErr
+}
+
+// beginStopLocked keeps the engine from being used or started until the returned
+// function is called. mu MUST be held for both.
+func (m *Manager) beginStopLocked() (finish func()) {
+	m.state = StateShuttingDown
+	stopped := make(chan struct{})
+	m.stopped = stopped
+	m.cancelIdleTimerLocked()
+	m.cancelHealthMonitorLocked()
+	if m.starting != nil {
+		m.starting.cancel()
+	}
+	return func() {
+		m.state = StateOff
+		m.stopped = nil
+		close(stopped)
+	}
+}
+
+// stopProvider ends the engine process. A cancelled start is waited for first,
+// because it could otherwise launch a process that nobody stops.
+func stopProvider(ctx context.Context, p VLMProvider, attempt *startAttempt) error {
+	stopCtx, cancel := context.WithTimeout(ctx, engineStopTimeout)
+	defer cancel()
+	if attempt != nil {
+		select {
+		case <-attempt.done:
+		case <-stopCtx.Done():
+			return fmt.Errorf("vlm: manager: engine start did not end: %w", stopCtx.Err())
+		}
+	}
+	if p == nil {
+		return nil
+	}
+	return p.Stop(stopCtx)
 }
 
 // ResetIdleTimer resets the idle timer from outside the manager (e.g. after
@@ -343,21 +468,18 @@ func (m *Manager) ResetIdleTimer() {
 func (m *Manager) resetIdleTimerLocked() {
 	m.cancelIdleTimerLocked()
 
-	if m.config.KeepAlive || m.config.IdleTimeout <= 0 {
+	// Describing a photo can take longer than the timeout on a slow machine.
+	if m.config.KeepAlive || m.config.IdleTimeout <= 0 || m.inFlight > 0 || !m.isUpLocked() {
 		return
 	}
 
-	timeout := m.config.IdleTimeout
-	m.idleTimer = time.AfterFunc(timeout, func() {
-		if logger.Log != nil {
-			logger.Log.Debug("vlm: manager: idle timeout reached, stopping")
-		}
-		_ = m.Stop(context.Background())
-	})
+	id := m.idleTimerID
+	m.idleTimer = time.AfterFunc(m.config.IdleTimeout, func() { m.stopIfIdle(id) })
 }
 
 // cancelIdleTimerLocked cancels the idle timer if set. mu MUST be held.
 func (m *Manager) cancelIdleTimerLocked() {
+	m.idleTimerID++
 	if m.idleTimer != nil {
 		m.idleTimer.Stop()
 		m.idleTimer = nil
@@ -371,9 +493,8 @@ func (m *Manager) startHealthMonitorLocked() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	m.stopHealth = cancel
-	m.healthCtx = ctx
 
-	go m.healthLoop(ctx)
+	go m.healthLoop(ctx, m.provider, m.run)
 
 	if logger.Log != nil {
 		logger.Log.Debug("vlm: manager: health monitor started")
@@ -388,9 +509,9 @@ func (m *Manager) cancelHealthMonitorLocked() {
 	}
 }
 
-// healthLoop runs periodic Health() checks every 10 seconds and calls
-// handleCrash after 2 consecutive failures.
-func (m *Manager) healthLoop(ctx context.Context) {
+// healthLoop checks an engine run every 10 seconds and restarts the engine after
+// 2 consecutive failures. It ends with the run it watches.
+func (m *Manager) healthLoop(ctx context.Context, p VLMProvider, run int) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 
@@ -404,123 +525,98 @@ func (m *Manager) healthLoop(ctx context.Context) {
 			}
 			return
 		case <-ticker.C:
-			m.mu.Lock()
-			p := m.provider
-			st := m.state
-			m.mu.Unlock()
+		}
 
-			if st != StateReady && st != StateBusy && st != StateIdle {
-				// No point checking health when not running.
-				continue
+		err := checkHealth(ctx, p)
+		if ctx.Err() != nil {
+			return
+		}
+		if err == nil {
+			failures = 0
+			continue
+		}
+		failures++
+		if logger.Log != nil {
+			logger.Log.Debug("vlm: manager: health check failed",
+				slog.Int("failures", failures),
+				slog.Any("error", err),
+			)
+		}
+		if failures >= 2 {
+			// The next run has its own loop.
+			if err := m.restart(run); err != nil && logger.Log != nil {
+				logger.Log.Warn("vlm: manager: engine could not be restarted", slog.Any("error", err))
 			}
-
-			if p == nil {
-				continue
-			}
-
-			if logger.Log != nil {
-				logger.Log.Debug("vlm: manager: health check")
-			}
-
-			healthCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			err := p.Health(healthCtx)
-			cancel()
-
-			if err != nil {
-				failures++
-				if logger.Log != nil {
-					logger.Log.Debug("vlm: manager: health check failed",
-						slog.Int("failures", failures),
-						slog.Any("error", err),
-					)
-				}
-				if failures >= 2 {
-					m.handleCrash()
-					return
-				}
-			} else {
-				failures = 0
-			}
+			return
 		}
 	}
 }
 
-// handleCrash is called when the health monitor detects a dead provider. It
-// increments restartCount, applies exponential backoff, and attempts to
-// restart. If MaxRestarts is exceeded it sets StateError permanently.
-func (m *Manager) handleCrash() {
+// checkHealth asks the engine whether it still works.
+func checkHealth(ctx context.Context, p VLMProvider) error {
+	healthCtx, cancel := context.WithTimeout(ctx, engineHealthTimeout)
+	defer cancel()
+	return p.Health(healthCtx)
+}
+
+// restart replaces an engine run that no longer works, after a wait that doubles
+// each time. Once MaxRestarts is exceeded it gives up with ErrEngineUnavailable.
+// If the run is over already, somebody else took care of it.
+func (m *Manager) restart(run int) error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.run != run || !m.isUpLocked() {
+		return nil
+	}
+
+	// Not the context of a caller: the engine is shared, and Stop cancels this.
+	attempt := m.beginStartLocked(context.Background())
 	m.state = StateCrashed
 	m.lastCrash = time.Now()
 	m.restartCount++
-	restartCount := m.restartCount
-	maxRestarts := m.config.MaxRestarts
-	backoffBase := m.config.RestartBackoff
-	m.emitLocked("crash", fmt.Sprintf("provider crashed (restart %d/%d)", restartCount, maxRestarts))
+	m.cancelIdleTimerLocked()
+	m.cancelHealthMonitorLocked()
+	m.emitLocked("crash", fmt.Sprintf("provider crashed (restart %d/%d)", m.restartCount, m.config.MaxRestarts))
+	return m.finishStartLocked(attempt, m.restartLocked(attempt))
+}
+
+// restartLocked is the part of restart that releases mu while it waits.
+func (m *Manager) restartLocked(attempt *startAttempt) error {
+	restartCount, maxRestarts, backoff := m.restartCount, m.config.MaxRestarts, m.config.RestartBackoff
+	p := m.provider
 	m.mu.Unlock()
 
 	if logger.Log != nil {
-		logger.Log.Debug("vlm: manager: provider crashed",
+		logger.Log.Warn("vlm: manager: engine stopped working",
 			slog.Int("restartCount", restartCount),
 			slog.Int("maxRestarts", maxRestarts),
 		)
 	}
+	// The process may still exist without answering, holding gigabytes of memory.
+	if err := stopProvider(attempt.ctx, p, nil); err != nil && logger.Log != nil {
+		logger.Log.Warn("vlm: manager: crashed engine did not stop cleanly", slog.Any("error", err))
+	}
+	if restartCount <= maxRestarts {
+		// Exponential backoff: 2s, 4s, 8s, …
+		for range restartCount - 1 {
+			backoff *= 2
+		}
+		select {
+		case <-attempt.ctx.Done():
+		case <-time.After(backoff):
+		}
+	}
 
+	m.mu.Lock()
+	if m.state != StateCrashed {
+		return fmt.Errorf("vlm: manager: stopped while restarting: %w", context.Canceled)
+	}
 	if restartCount > maxRestarts {
-		m.mu.Lock()
 		m.state = StateError
 		m.emitLocked("error", "max restarts exceeded")
-		m.mu.Unlock()
-
-		if logger.Log != nil {
-			logger.Log.Debug("vlm: manager: max restarts exceeded, giving up")
-		}
-		return
+		return fmt.Errorf("%w: it stopped working %d times", ErrEngineUnavailable, restartCount)
 	}
-
-	// Exponential backoff: 2s, 4s, 8s, …
-	backoff := backoffBase
-	for i := 1; i < restartCount; i++ {
-		backoff *= 2
-	}
-
-	if logger.Log != nil {
-		logger.Log.Debug("vlm: manager: waiting before restart", slog.Duration("backoff", backoff))
-	}
-
-	// Use context-aware sleep so shutdown cancels the backoff wait.
-	m.mu.Lock()
-	ctx := m.healthCtx
-	m.mu.Unlock()
-
-	if ctx == nil {
-		// Health monitor was cancelled — Stop() was called during crash handling.
-		return
-	}
-
-	select {
-	case <-ctx.Done():
-		// Manager is shutting down — don't restart.
-		if logger.Log != nil {
-			logger.Log.Debug("vlm: manager: crash recovery cancelled by shutdown")
-		}
-		return
-	case <-time.After(backoff):
-	}
-
-	m.mu.Lock()
-	// Re-check state after sleep — Stop() may have run.
-	if m.state == StateOff || m.state == StateShuttingDown {
-		m.mu.Unlock()
-		return
-	}
-	err := m.startLocked(context.Background())
-	if err != nil {
-		// startLocked already set StateError.
-		m.mu.Unlock()
-		return
-	}
-	m.mu.Unlock()
+	return m.startLocked(attempt)
 }
 
 // emitLocked sends a ManagerEvent to the events channel without blocking.
@@ -573,68 +669,48 @@ func (m *Manager) Status() ManagerStatus {
 // The cached custom-instruction suffix is stamped onto the request so backends
 // don't need access to app config.
 func (m *Manager) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScore, error) {
-	if err := m.EnsureRunning(ctx); err != nil {
-		return nil, err
-	}
-
-	if logger.Log != nil {
-		logger.Log.Debug("vlm: manager: ScorePhoto",
-			slog.String("path", req.PhotoPath),
-		)
-	}
-
-	m.mu.Lock()
-	p := m.provider
-	if req.CustomInstructions == "" {
-		req.CustomInstructions = m.customInstructions
-	}
-	m.mu.Unlock()
-
-	if p == nil {
-		return nil, fmt.Errorf("vlm: manager: no provider")
-	}
-
-	result, err := p.ScorePhoto(ctx, req)
-
-	m.mu.Lock()
-	m.lastInfer = time.Now()
-	if err == nil {
-		m.inferCount++
-	}
-	m.resetIdleTimerLocked()
-	m.mu.Unlock()
-
-	return result, err
+	return infer(ctx, m, func(p VLMProvider, instructions string) (*VLMScore, error) {
+		if req.CustomInstructions == "" {
+			req.CustomInstructions = instructions
+		}
+		return p.ScorePhoto(ctx, req)
+	})
 }
 
 // RankPhotos ensures the provider is running and delegates to provider.RankPhotos.
 // The cached custom-instruction suffix is stamped onto the request so backends
 // don't need access to app config.
 func (m *Manager) RankPhotos(ctx context.Context, req RankRequest) (*RankingResult, error) {
+	return infer(ctx, m, func(p VLMProvider, instructions string) (*RankingResult, error) {
+		if req.CustomInstructions == "" {
+			req.CustomInstructions = instructions
+		}
+		return p.RankPhotos(ctx, req)
+	})
+}
+
+// infer runs one request on a running engine. If the engine died, it is
+// restarted before infer returns, so that the failure costs this request only.
+// The request is not repeated, because it may be what brings the engine down.
+func infer[T any](ctx context.Context, m *Manager, request func(p VLMProvider, instructions string) (*T, error)) (*T, error) {
 	if err := m.EnsureRunning(ctx); err != nil {
 		return nil, err
 	}
 
-	if logger.Log != nil {
-		logger.Log.Debug("vlm: manager: RankPhotos",
-			slog.Int("photos", len(req.PhotoPaths)),
-		)
-	}
-
 	m.mu.Lock()
-	p := m.provider
-	if req.CustomInstructions == "" {
-		req.CustomInstructions = m.customInstructions
+	if !m.isUpLocked() {
+		m.mu.Unlock()
+		return nil, errors.New("vlm: manager: the engine was stopped")
 	}
+	p, run, instructions := m.provider, m.run, m.customInstructions
+	m.inFlight++
+	m.cancelIdleTimerLocked()
 	m.mu.Unlock()
 
-	if p == nil {
-		return nil, fmt.Errorf("vlm: manager: no provider")
-	}
-
-	result, err := p.RankPhotos(ctx, req)
+	result, err := request(p, instructions)
 
 	m.mu.Lock()
+	m.inFlight--
 	m.lastInfer = time.Now()
 	if err == nil {
 		m.inferCount++
@@ -642,6 +718,22 @@ func (m *Manager) RankPhotos(ctx context.Context, req RankRequest) (*RankingResu
 	m.resetIdleTimerLocked()
 	m.mu.Unlock()
 
+	if err == nil || ctx.Err() != nil {
+		return result, err
+	}
+	if healthErr := checkHealth(ctx, p); healthErr == nil || ctx.Err() != nil {
+		return result, err
+	}
+	// Loading the model takes long, so a cancelled caller does not wait for it.
+	restarted := make(chan error, 1)
+	go func() { restarted <- m.restart(run) }()
+	select {
+	case restartErr := <-restarted:
+		if errors.Is(restartErr, ErrEngineUnavailable) {
+			return nil, fmt.Errorf("%w: %w", restartErr, err)
+		}
+	case <-ctx.Done():
+	}
 	return result, err
 }
 

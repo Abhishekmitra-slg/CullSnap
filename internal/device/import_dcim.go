@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/scanner"
 	"errors"
 	"fmt"
 	"io"
@@ -30,8 +31,8 @@ var errNoDCIM = errors.New("device: no DCIM folder found — if it is a phone, u
 // uses it, which is only safe if nothing else imports at the same time.
 var importMu sync.Mutex
 
-// importDCIM copies everything below the DCIM folders of a mounted card or phone
-// into destDir and returns how many files are now imported, including those from
+// importDCIM copies everything that is not hidden below the DCIM folders of a
+// mounted card or phone into destDir and returns how many files are now imported, including those from
 // earlier imports.
 //
 // Photos are irreplaceable and may be deleted from the card afterwards, so it
@@ -58,6 +59,15 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 	importEntry := func(dcimPath, path string, entry fs.DirEntry, walkErr error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		// Such as the "._IMG_1.jpg" files macOS adds to a card, or a phone's trash.
+		// The app does not show them, so it does not import them.
+		if scanner.IsHidden(dcimPath, path) {
+			logger.Log.Debug("device: skipping hidden entry", "path", path)
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if walkErr == nil {
 			// A link on the card could point at any file on this computer.

@@ -1,8 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Check, Eye, EyeOff } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
+import { useZoom } from '../useZoom';
+import { ZoomControls } from './ZoomControls';
 
 interface PhotoEXIF {
     camera: string;
@@ -42,8 +44,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
     const [hoveredFace, setHoveredFace] = useState<number | null>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const [loadedVideo, setLoadedVideo] = useState({ path: '', duration: 0 });
-    const imageRef = useRef<HTMLImageElement>(null);
-    const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
 
     // Videos have no EXIF. Depending on the path alone avoids reloading on every trim change.
     const exifPath = photo && !photo.IsVideo ? photo.Path : '';
@@ -77,38 +77,19 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         return () => { cancelled = true; };
     }, [exifPath]);
 
-    // Track displayed image dimensions via ResizeObserver
-    useEffect(() => {
-        const el = imageRef.current;
-        if (!el) return;
-
-        const observer = new ResizeObserver(() => {
-            if (imageRef.current) {
-                setImageSize({
-                    width: imageRef.current.offsetWidth,
-                    height: imageRef.current.offsetHeight,
-                });
-            }
-        });
-        observer.observe(el);
-
-        // Set initial size
-        setImageSize({ width: el.offsetWidth, height: el.offsetHeight });
-
-        return () => observer.disconnect();
-    }, [photo?.Path]);
-
-    // Reset image size when photo changes
-    useEffect(() => {
-        setImageSize({ width: 0, height: 0 });
-    }, [photo?.Path]);
-
     // Compute media URL inline — no state needed, avoids extra render cycle.
     // The web view reuses an image it has already shown without asking the server, so
     // the size and time make the URL new when a scan finds a replaced file.
     const mediaUrl = photo && !photo.IsVideo
         ? `${mediaURL(photo.Path)}&v=${photo.Size}-${encodeURIComponent(String(photo.TakenAt))}`
         : '';
+
+    // Face boxes are in thumbnail pixels, and the thumbnail is THUMB_WIDTH wide.
+    const faceCenters = useMemo(() => (faceDetections ?? []).map(face => ({
+        x: (face.bboxX + face.bboxW / 2) / THUMB_WIDTH,
+        y: (face.bboxY + face.bboxH / 2) / THUMB_WIDTH,
+    })), [faceDetections]);
+    const zoom = useZoom(mediaUrl, faceCenters);
 
     if (!photo) {
         return (
@@ -185,24 +166,15 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         return '#ef4444'; // red
     };
 
-    // Scale face bounding box coords from 300px thumbnail space to displayed image size
-    const scaleFaceBox = (face: FaceDetection) => {
-        if (imageSize.width === 0 || imageSize.height === 0) return null;
-
-        // Bounding boxes are in 300px thumbnail coordinate space.
-        // The thumbnail is 300px wide; height is proportional.
-        // We only know the width (THUMB_WIDTH), so scale by width ratio and apply to both axes
-        // (thumbnails are generated with fixed width, proportional height).
-        const scaleX = imageSize.width / THUMB_WIDTH;
-        // Height of thumbnail is proportional: thumbH = THUMB_WIDTH * (naturalH / naturalW)
-        // For displayed image the same ratio applies, so we use scaleX for both axes.
-        const scaleY = scaleX;
-
+    // Scale face bounding box coords from 300px thumbnail space to the displayed photo.
+    // The thumbnail keeps the photo's proportions, so one factor serves both axes.
+    const scaleFaceBox = (face: FaceDetection, displayedWidth: number) => {
+        const scale = displayedWidth / THUMB_WIDTH;
         return {
-            left: face.bboxX * scaleX,
-            top: face.bboxY * scaleY,
-            width: face.bboxW * scaleX,
-            height: face.bboxH * scaleY,
+            left: face.bboxX * scale,
+            top: face.bboxY * scale,
+            width: face.bboxW * scale,
+            height: face.bboxH * scale,
         };
     };
 
@@ -215,7 +187,12 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 Selected
             </div>
             {/* Main media */}
-            <div className="viewer-image-container" style={{ position: 'relative' }}>
+            <div
+                ref={zoom.viewRef}
+                className="viewer-image-container"
+                style={{ position: 'relative' }}
+                onWheel={photo.IsVideo ? undefined : zoom.onWheel}
+            >
                 {photo.isRAW && photo.rawFormat && (
                     <div className="viewer-raw-badge">
                         {photo.rawFormat}{photo.companionPath ? ' + JPG' : ''}
@@ -232,36 +209,34 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                         style={{ maxHeight: 'calc(100vh - 120px)' }}
                     />
                 ) : (
-                    <div style={{ position: 'relative', display: 'inline-block' }}>
+                    // Until the first photo has loaded its size is unknown, so CSS fits it.
+                    <div
+                        className={`viewer-photo ${zoom.zoomed ? 'zoomed' : ''} ${zoom.canZoom ? '' : 'whole'}`}
+                        style={zoom.box ?? undefined}
+                        {...zoom.photoHandlers}
+                    >
                         <img
-                            ref={imageRef}
                             src={mediaUrl}
                             alt={filename}
                             className="viewer-image"
-                            onLoad={() => {
-                                if (imageRef.current) {
-                                    setImageSize({
-                                        width: imageRef.current.offsetWidth,
-                                        height: imageRef.current.offsetHeight,
-                                    });
-                                }
-                            }}
+                            draggable={false}
+                            onLoad={zoom.onLoad}
+                            onError={zoom.onError}
                         />
                         {/* Face bounding box overlay */}
-                        {hasFaces && showFaceOverlay && imageSize.width > 0 && (
+                        {hasFaces && showFaceOverlay && zoom.ready && zoom.box && (
                             <div
                                 style={{
                                     position: 'absolute',
                                     top: 0,
                                     left: 0,
-                                    width: imageSize.width,
-                                    height: imageSize.height,
+                                    width: zoom.box.width,
+                                    height: zoom.box.height,
                                     pointerEvents: 'none',
                                 }}
                             >
                                 {faceDetections!.map((face, idx) => {
-                                    const scaled = scaleFaceBox(face);
-                                    if (!scaled) return null;
+                                    const scaled = scaleFaceBox(face, zoom.box!.width);
                                     const color = faceBoxColor(face.eyeSharpness);
                                     const isHovered = hoveredFace === idx;
                                     return (
@@ -280,6 +255,9 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                                 pointerEvents: 'all',
                                                 transition: 'box-shadow 0.15s ease',
                                             }}
+                                            // A press on a face picks the person, not the zoom.
+                                            onPointerDown={e => e.stopPropagation()}
+                                            onPointerUp={e => e.stopPropagation()}
                                             onMouseEnter={() => setHoveredFace(idx)}
                                             onMouseLeave={() => setHoveredFace(null)}
                                             onClick={() => {
@@ -344,6 +322,18 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 >
                     {showFaceOverlay ? <Eye size={16} /> : <EyeOff size={16} />}
                 </button>
+            )}
+
+            {!photo.IsVideo && (
+                <ZoomControls
+                    actualSize={zoom.zoomed}
+                    canZoom={zoom.canZoom}
+                    previewSize={photo.isRAW && zoom.ready ? zoom.natural : null}
+                    hasFaces={faceCenters.length > 0}
+                    onFit={zoom.fit}
+                    onActualSize={() => zoom.zoomTo()}
+                    onNextFace={zoom.nextFace}
+                />
             )}
 
             {/* Video Trimmer UI - Docked at bottom when viewing video */}
@@ -428,8 +418,8 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>{mbSize} MB</div>
             </div>
 
-            {/* EXIF Panel — bottom-right frosted glass card */}
-            {exif && !photo.IsVideo && (
+            {/* EXIF Panel — bottom-right frosted glass card. It would hide part of a zoomed photo. */}
+            {exif && !photo.IsVideo && !zoom.zoomed && (
                 <div className="exif-panel">
                     <div className="exif-panel-title">EXIF metadata</div>
                     <div className="exif-grid">

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/netguard"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -18,6 +19,9 @@ const (
 	modelDirPerm         = 0o700
 	modelFilePerm        = 0o600
 )
+
+// modelStallTimeout is how long a download may go without receiving anything.
+var modelStallTimeout = time.Minute
 
 // ModelManager handles downloading and caching ONNX models in ~/.cullsnap/models/.
 type ModelManager struct {
@@ -99,7 +103,7 @@ func (m *ModelManager) Download(ctx context.Context, name string) error {
 		return fmt.Errorf("create request: %w", err)
 	}
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := netguard.Do(http.DefaultClient, req, modelStallTimeout)
 	if err != nil {
 		return fmt.Errorf("download model %s: %w", name, err)
 	}
@@ -174,8 +178,13 @@ func (m *ModelManager) AllDownloaded() bool {
 func (m *ModelManager) DownloadAll(ctx context.Context, progressFn func(name string, downloaded, total int64)) error {
 	for name, spec := range m.specs {
 		if m.IsDownloaded(name) {
-			logger.Log.Debug("scoring: model already present, skipping", "name", name)
-			continue
+			// A damaged file would otherwise stay, and downloading again would not help.
+			err := m.verifyHash(m.ModelPath(name), spec.SHA256)
+			if err == nil || spec.SHA256 == "" {
+				logger.Log.Debug("scoring: model already present, skipping", "name", name)
+				continue
+			}
+			logger.Log.Warn("scoring: replacing model that does not match its checksum", "name", name, "error", err)
 		}
 
 		if spec.URL == "" {

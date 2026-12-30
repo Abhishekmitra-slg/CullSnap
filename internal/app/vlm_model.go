@@ -124,11 +124,11 @@ func (a *App) DownloadVLMModel(modelName string) error {
 	if err != nil {
 		return err
 	}
-	home, err := os.UserHomeDir()
+	layout, err := a.layout()
 	if err != nil {
-		return fmt.Errorf("get home dir: %w", err)
+		return err
 	}
-	cullsnapDir := filepath.Join(home, ".cullsnap")
+	cullsnapDir := layout.Runtime
 
 	if err := a.lockVLMSetup(); err != nil {
 		return err
@@ -204,11 +204,11 @@ func (a *App) saveVLMModelChoice(name, variant, backend, setupComplete string) e
 
 // DeleteVLMModel stops the engine, removes model files and runtime, and resets config.
 func (a *App) DeleteVLMModel() error {
-	home, err := os.UserHomeDir()
+	layout, err := a.layout()
 	if err != nil {
-		return fmt.Errorf("get home dir: %w", err)
+		return err
 	}
-	return a.deleteVLMModel(filepath.Join(home, ".cullsnap"))
+	return a.deleteVLMModel(layout.Runtime)
 }
 
 func (a *App) deleteVLMModel(cullsnapDir string) error {

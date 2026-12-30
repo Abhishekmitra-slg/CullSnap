@@ -63,209 +63,29 @@ func NewSQLiteStore(dbPath string) (*SQLiteStore, error) {
 	db.SetMaxOpenConns(maxOpenConns)
 	db.SetMaxIdleConns(2)
 
-	store := &SQLiteStore{db: db}
-	if err := store.initSchema(); err != nil {
-		_ = db.Close()
-		return nil, err
+	if err := upgradeDatabase(db, dbPath, upgradeSteps); err != nil {
+		return nil, errors.Join(err, db.Close())
 	}
+
+	store := &SQLiteStore{db: db}
+	store.repair()
 
 	return store, nil
 }
 
-func (s *SQLiteStore) initSchema() error {
-	queries := []string{
-		`CREATE TABLE IF NOT EXISTS selections (
-			path TEXT PRIMARY KEY,
-			session_id TEXT,
-			selected_at DATETIME
-		);`,
-		`CREATE TABLE IF NOT EXISTS recents (
-			path TEXT PRIMARY KEY,
-			accessed_at DATETIME
-		);`,
-		`CREATE TABLE IF NOT EXISTS exported (
-			path TEXT PRIMARY KEY,
-			exported_at DATETIME
-		);`,
-		`CREATE TABLE IF NOT EXISTS ratings (
-			path TEXT PRIMARY KEY,
-			rating INTEGER DEFAULT 0,
-			updated_at DATETIME
-		);`,
-		`CREATE TABLE IF NOT EXISTS app_config (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);`,
-		`CREATE TABLE IF NOT EXISTS cloud_mirrors (
-    provider_id  TEXT NOT NULL,
-    album_id     TEXT NOT NULL,
-    album_title  TEXT NOT NULL,
-    local_path   TEXT NOT NULL,
-    synced_at    DATETIME,
-    PRIMARY KEY (provider_id, album_id)
-);`,
-		`CREATE TABLE IF NOT EXISTS cloud_media_meta (
-    local_path        TEXT PRIMARY KEY,
-    remote_id         TEXT NOT NULL,
-    provider_id       TEXT NOT NULL,
-    remote_updated_at DATETIME
-);`,
-		`CREATE TABLE IF NOT EXISTS ai_scores (
-    photo_path TEXT PRIMARY KEY,
-    overall_score REAL NOT NULL,
-    face_count INTEGER NOT NULL DEFAULT 0,
-    provider TEXT NOT NULL,
-    scored_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);`,
-		`CREATE TABLE IF NOT EXISTS face_clusters (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    folder_path TEXT NOT NULL,
-    label TEXT NOT NULL,
-    representative_path TEXT,
-    photo_count INTEGER NOT NULL DEFAULT 0,
-    hidden INTEGER NOT NULL DEFAULT 0
-);`,
-		`CREATE TABLE IF NOT EXISTS face_detections (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    photo_path TEXT NOT NULL,
-    cluster_id INTEGER,
-    bbox_x INTEGER NOT NULL,
-    bbox_y INTEGER NOT NULL,
-    bbox_w INTEGER NOT NULL,
-    bbox_h INTEGER NOT NULL,
-    eye_sharpness REAL NOT NULL DEFAULT 0,
-    eyes_open INTEGER NOT NULL DEFAULT 0,
-    expression REAL NOT NULL DEFAULT 0,
-    confidence REAL NOT NULL DEFAULT 0,
-    embedding BLOB,
-    FOREIGN KEY (cluster_id) REFERENCES face_clusters(id) ON DELETE SET NULL
-);`,
-		`CREATE INDEX IF NOT EXISTS idx_face_detections_photo ON face_detections(photo_path);`,
-		`CREATE INDEX IF NOT EXISTS idx_face_detections_cluster ON face_detections(cluster_id);`,
-		`CREATE INDEX IF NOT EXISTS idx_face_clusters_folder ON face_clusters(folder_path);`,
-		`CREATE INDEX IF NOT EXISTS idx_ai_scores_score ON ai_scores(overall_score);`,
-		`CREATE TABLE IF NOT EXISTS vlm_scores (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			photo_path TEXT NOT NULL UNIQUE,
-			folder_path TEXT NOT NULL,
-			aesthetic REAL NOT NULL DEFAULT 0,
-			composition REAL NOT NULL DEFAULT 0,
-			expression REAL NOT NULL DEFAULT 0,
-			technical_quality REAL NOT NULL DEFAULT 0,
-			scene_type TEXT NOT NULL DEFAULT '',
-			issues TEXT NOT NULL DEFAULT '',
-			explanation TEXT NOT NULL DEFAULT '',
-			tokens_used INTEGER NOT NULL DEFAULT 0,
-			model_name TEXT NOT NULL DEFAULT '',
-			model_variant TEXT NOT NULL DEFAULT '',
-			backend TEXT NOT NULL DEFAULT '',
-			prompt_version INTEGER NOT NULL DEFAULT 0,
-			custom_instructions_hash TEXT NOT NULL DEFAULT '',
-			scored_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);`,
-		`CREATE TABLE IF NOT EXISTS vlm_rankings (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			folder_path TEXT NOT NULL,
-			group_label TEXT NOT NULL,
-			photo_path TEXT NOT NULL,
-			rank INTEGER NOT NULL,
-			relative_score REAL NOT NULL DEFAULT 0,
-			notes TEXT NOT NULL DEFAULT '',
-			tokens_used INTEGER NOT NULL DEFAULT 0,
-			model_name TEXT NOT NULL DEFAULT '',
-			prompt_version INTEGER NOT NULL DEFAULT 0,
-			custom_instructions_hash TEXT NOT NULL DEFAULT '',
-			ranked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			UNIQUE(folder_path, group_label, photo_path)
-		);`,
-		`CREATE TABLE IF NOT EXISTS vlm_ranking_groups (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			folder_path TEXT NOT NULL,
-			group_label TEXT NOT NULL,
-			photo_count INTEGER NOT NULL DEFAULT 0,
-			explanation TEXT NOT NULL DEFAULT '',
-			model_name TEXT NOT NULL DEFAULT '',
-			prompt_version INTEGER NOT NULL DEFAULT 0,
-			custom_instructions_hash TEXT NOT NULL DEFAULT '',
-			ranked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			UNIQUE(folder_path, group_label)
-		);`,
-		`CREATE TABLE IF NOT EXISTS vlm_token_usage (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			provider TEXT NOT NULL DEFAULT '',
-			folder_path TEXT NOT NULL DEFAULT '',
-			stage TEXT NOT NULL DEFAULT '',
-			tokens_input INTEGER NOT NULL DEFAULT 0,
-			tokens_output INTEGER NOT NULL DEFAULT 0,
-			photo_count INTEGER NOT NULL DEFAULT 0,
-			recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);`,
-		`CREATE TABLE IF NOT EXISTS duplicate_moves (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			batch_id INTEGER NOT NULL,
-			folder_path TEXT NOT NULL,
-			original_path TEXT NOT NULL,
-			moved_path TEXT NOT NULL,
-			size INTEGER NOT NULL,
-			moved_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-		);`,
-		`CREATE INDEX IF NOT EXISTS idx_duplicate_moves_folder ON duplicate_moves(folder_path);`,
-		`CREATE INDEX IF NOT EXISTS idx_vlm_scores_folder ON vlm_scores(folder_path);`,
-		`CREATE INDEX IF NOT EXISTS idx_vlm_scores_prompt_ver ON vlm_scores(prompt_version);`,
-		`CREATE INDEX IF NOT EXISTS idx_vlm_rankings_folder ON vlm_rankings(folder_path);`,
-		`CREATE INDEX IF NOT EXISTS idx_vlm_token_usage_provider ON vlm_token_usage(provider);`,
+// repair fixes data on every open, not once as an upgrade step: an older version
+// of the app may have written to the file since the last time. The app works
+// without these repairs, so a failure, such as a damaged table, must not keep the
+// user from their photos.
+func (s *SQLiteStore) repair() {
+	if err := s.clearDanglingFaceLinks(); err != nil && logger.Log != nil {
+		logger.Log.Warn("storage: repair failed", "error", err)
 	}
-
-	for _, query := range queries {
-		if _, err := s.db.Exec(query); err != nil {
-			return fmt.Errorf("failed to create schema: %w", err)
-		}
+	// NIMA was replaced by VLM, so its scores are stale.
+	_, err := s.db.Exec("DELETE FROM scoring_plugins WHERE plugin_name = 'NIMA'")
+	if err != nil && logger.Log != nil {
+		logger.Log.Warn("storage: failed to remove stale NIMA scores", "error", err)
 	}
-
-	// Add sub-score columns to ai_scores (ignore duplicate column errors for existing DBs).
-	alterStatements := []string{
-		"ALTER TABLE ai_scores ADD COLUMN aesthetic_score REAL NOT NULL DEFAULT 0",
-		"ALTER TABLE ai_scores ADD COLUMN sharpness_score REAL NOT NULL DEFAULT 0",
-		"ALTER TABLE ai_scores ADD COLUMN best_face_sharpness REAL NOT NULL DEFAULT 0",
-		"ALTER TABLE ai_scores ADD COLUMN eye_openness REAL NOT NULL DEFAULT 0",
-		"ALTER TABLE face_clusters ADD COLUMN centroid BLOB",
-		// custom_instructions_hash columns for VLM cache invalidation (#114).
-		// Default '' matches the sentinel returned by vlm.HashCustomInstructions("")
-		// so legacy rows remain valid when the user has no custom instructions set.
-		"ALTER TABLE vlm_scores ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
-		"ALTER TABLE vlm_rankings ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
-		"ALTER TABLE vlm_ranking_groups ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
-		// Lets an interrupted undo of Find Duplicates continue with the same names.
-		"ALTER TABLE duplicate_moves ADD COLUMN restore_path TEXT NOT NULL DEFAULT ''",
-	}
-	for _, stmt := range alterStatements {
-		if _, err := s.db.Exec(stmt); err != nil {
-			if !strings.Contains(err.Error(), "duplicate column") {
-				return fmt.Errorf("failed to migrate schema: %w", err)
-			}
-		}
-	}
-
-	// Create scoring_plugins table for per-plugin score provenance.
-	_, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS scoring_plugins (
-		photo_path TEXT NOT NULL,
-		plugin_name TEXT NOT NULL,
-		version TEXT,
-		scored_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-		PRIMARY KEY (photo_path, plugin_name)
-	)`)
-	if err != nil {
-		return fmt.Errorf("failed to create scoring_plugins table: %w", err)
-	}
-
-	if err := s.clearDanglingFaceLinks(); err != nil {
-		return err
-	}
-
-	// Clean up stale NIMA scores — NIMA replaced by VLM.
-	s.db.Exec("DELETE FROM scoring_plugins WHERE plugin_name = 'NIMA'") //nolint:errcheck
-
-	return nil
 }
 
 // clearDanglingFaceLinks unlinks faces from people who no longer exist. Earlier
@@ -586,6 +406,10 @@ type AIScore struct {
 	AestheticScore    float64   `json:"aestheticScore"`
 	SharpnessScore    float64   `json:"sharpnessScore"`
 	BestFaceSharpness float64   `json:"bestFaceSharpness"`
+	// FileSize and FileModified (Unix nanoseconds) identify the file that was
+	// analysed. Both are 0 for scores saved before they were recorded.
+	FileSize     int64 `json:"-"`
+	FileModified int64 `json:"-"`
 	// AestheticScore and CompositionScore come from the photo description model.
 	// They are 0 for photos that it has not described.
 	CompositionScore float64 `json:"compositionScore"`
@@ -686,10 +510,11 @@ func (s *SQLiteStore) SaveAIScore(score *AIScore) error {
 	_, err := s.db.Exec(
 		`INSERT OR REPLACE INTO ai_scores
 		 (photo_path, overall_score, face_count, provider, scored_at,
-		  aesthetic_score, sharpness_score, best_face_sharpness)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		  aesthetic_score, sharpness_score, best_face_sharpness, file_size, file_modified)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		score.PhotoPath, score.OverallScore, score.FaceCount, score.Provider, time.Now(),
 		score.AestheticScore, score.SharpnessScore, score.BestFaceSharpness,
+		score.FileSize, score.FileModified,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to save AI score: %w", err)
@@ -701,7 +526,8 @@ func (s *SQLiteStore) SaveAIScore(score *AIScore) error {
 // the same photo.
 const selectAIScore = `SELECT a.photo_path, a.overall_score, a.face_count, a.provider, a.scored_at,
 		        COALESCE(v.aesthetic, a.aesthetic_score, 0), COALESCE(a.sharpness_score, 0),
-		        COALESCE(a.best_face_sharpness, 0), COALESCE(v.composition, 0)
+		        COALESCE(a.best_face_sharpness, 0), COALESCE(v.composition, 0),
+		        a.file_size, a.file_modified
 		 FROM ai_scores a LEFT JOIN vlm_scores v ON v.photo_path = a.photo_path`
 
 // GetAIScore retrieves the AI score for a single photo, or nil if not scored.
@@ -714,6 +540,7 @@ func (s *SQLiteStore) GetAIScore(photoPath string) (*AIScore, error) {
 	err := row.Scan(
 		&score.PhotoPath, &score.OverallScore, &score.FaceCount, &score.Provider, &score.ScoredAt,
 		&score.AestheticScore, &score.SharpnessScore, &score.BestFaceSharpness, &score.CompositionScore,
+		&score.FileSize, &score.FileModified,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -742,6 +569,7 @@ func (s *SQLiteStore) GetAIScoresForFolder(folderPath string) ([]AIScore, error)
 		if err := rows.Scan(
 			&score.PhotoPath, &score.OverallScore, &score.FaceCount, &score.Provider, &score.ScoredAt,
 			&score.AestheticScore, &score.SharpnessScore, &score.BestFaceSharpness, &score.CompositionScore,
+			&score.FileSize, &score.FileModified,
 		); err != nil {
 			return nil, fmt.Errorf("failed to scan AI score: %w", err)
 		}
@@ -933,14 +761,54 @@ func scanFaceClusters(rows *sql.Rows) ([]FaceCluster, error) {
 }
 
 // RenameFaceCluster updates the label for a face cluster.
+//
+// The ranking of the person's photos follows, because rankings are stored by label.
 func (s *SQLiteStore) RenameFaceCluster(clusterID int64, label string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`UPDATE face_clusters SET label = ? WHERE id = ?`, label, clusterID)
+
+	tx, err := s.db.Begin()
 	if err != nil {
+		return fmt.Errorf("begin rename tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
+
+	var folderPath, oldLabel string
+	err = tx.QueryRow(`SELECT folder_path, label FROM face_clusters WHERE id = ?`, clusterID).Scan(&folderPath, &oldLabel)
+	if err != nil {
+		return fmt.Errorf("failed to look up face cluster %d: %w", clusterID, err)
+	}
+	if label == oldLabel {
+		return nil
+	}
+	if _, err := tx.Exec(`UPDATE face_clusters SET label = ? WHERE id = ?`, label, clusterID); err != nil {
 		return fmt.Errorf("failed to rename face cluster: %w", err)
 	}
-	return nil
+
+	// Labels need not be unique. A ranking that may be about another person with
+	// either label stays where it is, and the next analysis sorts it out.
+	var shared int
+	err = tx.QueryRow(
+		`SELECT COUNT(*) FROM face_clusters WHERE folder_path = ? AND id <> ? AND label IN (?, ?)`,
+		folderPath, clusterID, oldLabel, label,
+	).Scan(&shared)
+	if err != nil {
+		return fmt.Errorf("failed to look up people with the same name: %w", err)
+	}
+	if shared == 0 {
+		// A ranking left behind under the new label is about nobody any more.
+		if err := deleteVLMRankingTx(tx, folderPath, label); err != nil {
+			return err
+		}
+		for _, table := range []string{"vlm_ranking_groups", "vlm_rankings"} {
+			//nolint:gosec // the table names are the constants above
+			query := `UPDATE ` + table + ` SET group_label = ? WHERE folder_path = ? AND group_label = ?`
+			if _, err := tx.Exec(query, label, folderPath, oldLabel); err != nil {
+				return fmt.Errorf("failed to rename ranking in %s: %w", table, err)
+			}
+		}
+	}
+	return tx.Commit()
 }
 
 // MergeFaceClusters merges sourceID into targetID: reassigns detections, sums counts, deletes source.
@@ -1005,6 +873,28 @@ func (s *SQLiteStore) HideFaceCluster(clusterID int64, hidden bool) error {
 	return nil
 }
 
+// MarkAIDataOutdated empties the provider of every score in a folder, so that all
+// photos are analysed again, and removes the descriptions and rankings. Scores,
+// people and faces stay until the new analysis replaces them.
+func (s *SQLiteStore) MarkAIDataOutdated(folderPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin AI data outdate tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after Commit
+
+	if _, err := tx.Exec(`UPDATE ai_scores SET provider = '' WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
+		return fmt.Errorf("failed to mark AI scores as outdated: %w", err)
+	}
+	if err := deleteVLMDataForFolderTx(tx, folderPath); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // DeleteAIDataForFolder removes every trace of AI analysis for a folder —
 // ONNX outputs (face detections, face clusters, ai_scores) and VLM outputs
 // (vlm_scores, vlm_rankings, vlm_ranking_groups). The six DELETEs run inside
@@ -1038,44 +928,54 @@ func (s *SQLiteStore) DeleteAIDataForFolder(folderPath string) error {
 	return tx.Commit()
 }
 
-// DeleteFaceClustersForFolder removes face clusters for a folder and resets
-// cluster_id on associated face_detections. Unlike DeleteAIDataForFolder this
-// preserves AI scores and the face detections themselves.
-func (s *SQLiteStore) DeleteFaceClustersForFolder(folderPath string) error {
+// PersonFaces is a person along with the faces that belong to them.
+type PersonFaces struct {
+	FaceCluster
+	DetectionIDs []int64
+}
+
+// ReplaceFaceClusters stores the people of a folder in place of the earlier ones. It
+// happens in one transaction, because names, merges and hidden people exist only in
+// the earlier ones until the new ones are saved. Scores and faces stay.
+func (s *SQLiteStore) ReplaceFaceClusters(folderPath string, people []PersonFaces) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	tx, err := s.db.Begin()
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return fmt.Errorf("begin people replace tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
 
-	// Reset cluster_id on detections belonging to clusters in this folder.
-	_, err = tx.Exec(
+	if _, err := tx.Exec(
 		`UPDATE face_detections SET cluster_id = NULL
-		 WHERE cluster_id IN (SELECT id FROM face_clusters WHERE folder_path = ?)`,
-		folderPath,
-	)
-	if err != nil {
-		return fmt.Errorf("reset cluster_id on detections: %w", err)
+		 WHERE cluster_id IN (SELECT id FROM face_clusters WHERE folder_path = ?)`, folderPath,
+	); err != nil {
+		return fmt.Errorf("failed to detach faces: %w", err)
 	}
-
-	// Delete the clusters themselves.
-	_, err = tx.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath)
-	if err != nil {
-		return fmt.Errorf("delete face clusters: %w", err)
+	if _, err := tx.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath); err != nil {
+		return fmt.Errorf("failed to delete face clusters: %w", err)
 	}
-
+	for i := range people {
+		person := &people[i]
+		result, err := tx.Exec(
+			`INSERT INTO face_clusters (folder_path, label, representative_path, photo_count, hidden) VALUES (?, ?, ?, ?, ?)`,
+			folderPath, person.Label, person.RepresentativePath, person.PhotoCount, person.Hidden,
+		)
+		if err != nil {
+			return fmt.Errorf("failed to save face cluster: %w", err)
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			return fmt.Errorf("failed to get face cluster ID: %w", err)
+		}
+		for _, detectionID := range person.DetectionIDs {
+			if _, err := tx.Exec(`UPDATE face_detections SET cluster_id = ? WHERE id = ?`, id, detectionID); err != nil {
+				return fmt.Errorf("failed to assign face: %w", err)
+			}
+		}
+	}
 	return tx.Commit()
-}
-
-// AssignFaceToCluster sets the cluster_id for a face detection record.
-func (s *SQLiteStore) AssignFaceToCluster(detectionID, clusterID int64) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.db.Exec("UPDATE face_detections SET cluster_id = ? WHERE id = ?", clusterID, detectionID)
-	return err
 }
 
 // SaveVLMScore inserts or replaces a VLM score for a photo.
@@ -1258,6 +1158,11 @@ func (s *SQLiteStore) SaveVLMRanking(group VLMRankingGroupRow) error {
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
 
+	// Otherwise photos that are no longer in the group would stay in its ranking.
+	if err := deleteVLMRankingTx(tx, group.FolderPath, group.GroupLabel); err != nil {
+		return err
+	}
+
 	_, err = tx.Exec(
 		`INSERT OR REPLACE INTO vlm_ranking_groups
 		 (folder_path, group_label, photo_count, explanation, model_name, prompt_version, custom_instructions_hash)
@@ -1283,6 +1188,81 @@ func (s *SQLiteStore) SaveVLMRanking(group VLMRankingGroupRow) error {
 		}
 	}
 
+	return tx.Commit()
+}
+
+// DeleteVLMRanking removes the ranking of one group of photos.
+func (s *SQLiteStore) DeleteVLMRanking(folderPath, groupLabel string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin ranking delete tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
+	if err := deleteVLMRankingTx(tx, folderPath, groupLabel); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// deleteVLMRankingTx removes one ranking on an existing transaction.
+func deleteVLMRankingTx(tx *sql.Tx, folderPath, groupLabel string) error {
+	if _, err := tx.Exec(
+		`DELETE FROM vlm_rankings WHERE folder_path = ? AND group_label = ?`, folderPath, groupLabel,
+	); err != nil {
+		return fmt.Errorf("failed to delete ranking: %w", err)
+	}
+	if _, err := tx.Exec(
+		`DELETE FROM vlm_ranking_groups WHERE folder_path = ? AND group_label = ?`, folderPath, groupLabel,
+	); err != nil {
+		return fmt.Errorf("failed to delete ranking group: %w", err)
+	}
+	return nil
+}
+
+// DeleteVLMDataForPhoto removes the description of a photo and every ranking that
+// includes it. It is for a photo whose file was replaced or edited.
+func (s *SQLiteStore) DeleteVLMDataForPhoto(photoPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.deletePhotoData(photoPath, photoVLMDeletes)
+}
+
+// DeleteAIDataForPhoto removes everything that the AI found out about one photo.
+func (s *SQLiteStore) DeleteAIDataForPhoto(photoPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.deletePhotoData(photoPath, append([]string{
+		`DELETE FROM face_detections WHERE photo_path = ?`,
+		`DELETE FROM ai_scores WHERE photo_path = ?`,
+	}, photoVLMDeletes...))
+}
+
+// photoVLMDeletes remove a photo's description and rankings. The rankings come last,
+// because their groups are found through them.
+var photoVLMDeletes = []string{
+	`DELETE FROM vlm_scores WHERE photo_path = ?`,
+	`DELETE FROM vlm_ranking_groups WHERE (folder_path, group_label) IN
+	 (SELECT folder_path, group_label FROM vlm_rankings WHERE photo_path = ?)`,
+	`DELETE FROM vlm_rankings WHERE (folder_path, group_label) IN
+	 (SELECT folder_path, group_label FROM vlm_rankings WHERE photo_path = ?)`,
+}
+
+// deletePhotoData runs statements that take a photo path, in one transaction.
+// Callers must hold s.mu.
+func (s *SQLiteStore) deletePhotoData(photoPath string, statements []string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin photo delete tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
+	for _, statement := range statements {
+		if _, err := tx.Exec(statement, photoPath); err != nil {
+			return fmt.Errorf("failed to delete AI data of photo: %w", err)
+		}
+	}
 	return tx.Commit()
 }
 

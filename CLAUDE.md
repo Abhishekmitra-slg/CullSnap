@@ -6,13 +6,17 @@ Desktop photo/video culling tool. Wails v2 (Go backend) + React/Vite frontend.
 
 ```bash
 # Development
-wails dev                    # Run app with hot reload (frontend + backend)
+make dev                     # Run app with hot reload (frontend + backend)
 cd frontend && npm run dev   # Frontend only
+
+# Wails CLI: always through scripts/wails.sh, which takes its version from go.mod
+bash scripts/wails.sh generate module   # Regenerate frontend/wailsjs (CI fails if stale)
 
 # Build
 make build                   # Lint + build (VERSION=vX.Y.Z for release)
 make test                    # Go tests: go test ./internal/...
 make lint                    # go fmt + go vet
+CULLSNAP_DATA_DIR=/abs/dir   # Keep all app data below this folder, so tests and builds never touch real data
 
 # Frontend
 cd frontend && npm ci        # Install deps
@@ -39,6 +43,7 @@ internal/
   scanner/           — Directory walker (jpg/png/heic/raw/video)
   image/             — Thumbnail generation + disk cache, HEIC conversion branch
   raw/               — RAW decoder: TIFF IFD (CR2/NEF/ARW/DNG/ORF/RW2/PEF/NRW/SRW), BMFF (CR3), RAF
+  paths/             — The only code that knows where data is kept (config, cache, runtime, Pictures)
   media/             — Media server for the app's pages (127.0.0.1): secret per start, folder allowlist, HEIC singleflight
   heic/              — HEIC/HEIF: sips (macOS), else own container reader + FFmpeg (FFmpeg alone returns one tile of a phone photo)
   dedupe/            — dHash perceptual hashing, multi-factor quality scoring + AI score blending (60/40)
@@ -47,6 +52,8 @@ internal/
   video/             — FFmpeg provisioning, trim, thumbnails
   provision/         — Downloads and verifies runtime binaries (FFmpeg, ONNX Runtime) against pinned SHA-256 hashes
   hiddenexec/        — Starts console helpers without a visible window on Windows
+  netguard/          — Runs web requests that may take any time but must not stall
+  safely/            — Turns a panic in background work into an error, so that it can't end the app
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
   model/             — Shared types
@@ -81,6 +88,8 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **VLM pipeline**: Stage 4 (individual scoring) + Stage 5 (pairwise ranking) run after ONNX stages. Adaptive threshold sends only top-N photos to VLM
 - **VLM runtime**: Manager state machine (8 states), dual backends (llama.cpp + MLX), idle timeout, crash recovery with exponential backoff
 - **Face clustering**: Agglomerative by mean cosine similarity, threshold 0.35 (measured with AuraFace). Faces beyond 2000 join the closest group. Names, merges and hidden people carry over to the next analysis
+- **Rankings**: Stored by person label. `removeOutdatedRankings` drops those that no longer match a person's photos, so call it after grouping faces
+- **Changed photos**: A score stores the size and exact date of its file. Any difference analyzes the photo again and drops its description
 - **New models**: Every score stores the names of the models that made it (`Pipeline.Provider`), and photos are analyzed again once when a new name is available. Give a replaced model a new `ModelSpec.Name`
 - **Platform**: macOS + Linux (ONNX via purego). Windows stubbed (Available()=false)
 - **Models stored**: `~/.cullsnap/models/` (ONNX + GGUF), ONNX Runtime lib in `~/.cullsnap/lib/`, llama-server in `~/.cullsnap/bin/<llama.cpp build>/`
@@ -94,15 +103,17 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Wails TS bindings** (`frontend/wailsjs/`) must be committed — CI needs them for `tsc`
 - **Starting console programs**: Use `hiddenexec.CommandContext`, not `os/exec` — otherwise Windows opens a visible console window per launch. Enforced by `TestNoVisibleConsoleLaunches`
 - **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`)
+- **Interface errors** reach `cullsnap.log` through `reportError` (`frontend/src/errorLog.ts`); `console.error` alone is invisible to users
 - **SanitizeID** must reject "." and ".." to prevent path traversal via public Wails endpoints
+- **Database schema changes**: Append a step to `upgradeSteps` in `internal/storage/upgrade_steps.go`. Never edit, reorder or remove one. A step may only add tables, columns or indexes, because released versions must still open the file. `NewSQLiteStore` backs the file up first and runs all missing steps in one transaction
 - **VLM JSON parsing**: Non-greedy regex `\{.*?\}` breaks on nested objects — use brace-depth counting (`extractFirstJSONObject`)
-- **SQLiteStore mutex**: Every write method MUST acquire `s.mu.Lock()` — missing mutex on `AssignFaceToCluster` was a review finding
+- **SQLiteStore mutex**: Every write method MUST acquire `s.mu.Lock()` — a missing one was a review finding
 - **VLM pipeline slice passing**: Pass full `toScore` slice to VLM stages, not `toScore[:scored]` — `scored` is an atomic counter, not an index
 - **App.Shutdown()**: Must close `vlmEvents` channel in shutdown to prevent goroutine leak from `forwardVLMEvents`
 
 ## CI (GitHub Actions)
 
-- **ci.yml**: lint (golangci-lint v2.16.0 from source), test (race + coverage >= 53% on Linux, race on macOS + Windows), build, frontend-lint (tsc), security (govulncheck + gitleaks)
+- **ci.yml**: lint (golangci-lint v2.16.0 from source, main.go and internal/), test (race + coverage >= 53% on Linux, race on macOS + Windows), build (also checks frontend/wailsjs is current), frontend-lint (tsc), security (govulncheck + gitleaks)
 - **release.yml**: Wails build (mac/windows/linux), extract macOS binary, SHA256 checksums + ECDSA signature, GitHub Release, homebrew-tap update
 - **Go 1.26**, Node 22
 

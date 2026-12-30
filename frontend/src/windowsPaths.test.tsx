@@ -116,6 +116,7 @@ describe('Windows paths', () => {
                 analysisProgress={null}
                 isAnalyzing={false}
                 clusters={[]}
+                hiddenPeople={[]}
                 // The first score is from a subfolder, which is not the open folder.
                 aiScores={{ [sub]: { score: 0.5, faceCount: 0 } }}
                 faceFilter={[]}
