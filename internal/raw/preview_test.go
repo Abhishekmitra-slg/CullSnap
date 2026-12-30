@@ -78,11 +78,6 @@ func TestExtractPreview_EmptyExtension(t *testing.T) {
 }
 
 func TestExtractPreview_TIFF(t *testing.T) {
-	// Disable dcraw so the test only exercises the TIFF path.
-	origAvailable := dcrawAvailable
-	dcrawAvailable = false
-	defer func() { dcrawAvailable = origAvailable }()
-
 	jpegData := buildValidJPEG(t, 800, 600)
 	tiffData := buildTIFFWithJPEG(t, jpegData)
 
@@ -106,10 +101,6 @@ func TestExtractPreview_TIFF(t *testing.T) {
 
 func TestExtractPreview_TIFFVariantFormats(t *testing.T) {
 	// Test that ORF, RW2, PEF, NRW, SRW extensions route through the TIFF parser.
-	origAvailable := dcrawAvailable
-	dcrawAvailable = false
-	defer func() { dcrawAvailable = origAvailable }()
-
 	jpegData := buildValidJPEG(t, 800, 600)
 
 	// Standard TIFF formats (PEF, NRW, SRW use magic=42).
@@ -136,10 +127,6 @@ func TestExtractPreview_TIFFVariantFormats(t *testing.T) {
 
 func TestExtractPreview_ORF(t *testing.T) {
 	// ORF uses non-standard TIFF magic 0x4F52.
-	origAvailable := dcrawAvailable
-	dcrawAvailable = false
-	defer func() { dcrawAvailable = origAvailable }()
-
 	jpegData := buildValidJPEG(t, 800, 600)
 
 	// Build a TIFF with ORF magic.
@@ -184,10 +171,6 @@ func TestExtractPreview_ORF(t *testing.T) {
 }
 
 func TestExtractPreview_RAF(t *testing.T) {
-	origAvailable := dcrawAvailable
-	dcrawAvailable = false
-	defer func() { dcrawAvailable = origAvailable }()
-
 	jpegData := buildValidJPEG(t, 800, 600)
 	rafData := buildMinimalRAF(jpegData)
 
@@ -206,24 +189,50 @@ func TestExtractPreview_RAF(t *testing.T) {
 	}
 }
 
-func TestIsPreviewLargeEnough_Large(t *testing.T) {
-	data := buildValidJPEG(t, 800, 600)
-	if !isPreviewLargeEnough(data, 400) {
-		t.Fatal("800px wide image should be large enough")
+// Every supported format must be readable by a built-in reader, because there is
+// no external decoder to fall back on. Thumbnail-sized previews count too.
+func TestExtractPreview_EverySupportedFormat(t *testing.T) {
+	jpegData := buildValidJPEG(t, 160, 120)
+	containers := map[string][]byte{
+		".cr3": buildSyntheticCR3(jpegData),
+		".raf": buildMinimalRAF(jpegData),
+	}
+
+	for ext := range Extensions {
+		t.Run(ext, func(t *testing.T) {
+			fileData, ok := containers[ext]
+			if !ok {
+				fileData = buildTIFFWithJPEG(t, jpegData)
+			}
+			path := filepath.Join(t.TempDir(), "test"+ext)
+			if err := os.WriteFile(path, fileData, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			result, err := ExtractPreview(path)
+			if err != nil {
+				t.Fatalf("unexpected error for %s: %v", ext, err)
+			}
+			if !bytes.Equal(result, jpegData) {
+				t.Fatalf("preview for %s differs from the embedded JPEG: got %d bytes, want %d", ext, len(result), len(jpegData))
+			}
+		})
 	}
 }
 
-func TestIsPreviewLargeEnough_Small(t *testing.T) {
-	data := buildValidJPEG(t, 160, 120)
-	if isPreviewLargeEnough(data, 400) {
-		t.Fatal("160px wide image should not be large enough")
-	}
-}
+func TestExtractPreview_UnreadableFile(t *testing.T) {
+	for _, ext := range []string{".cr2", ".cr3", ".raf"} {
+		t.Run(ext, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "broken"+ext)
+			if err := os.WriteFile(path, []byte("not a photo"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 
-func TestIsPreviewLargeEnough_InvalidJPEG(t *testing.T) {
-	// Invalid data should return false (not panic).
-	if isPreviewLargeEnough([]byte{0xFF, 0xD8, 0x00}, 400) {
-		t.Fatal("invalid JPEG should return false")
+			data, err := ExtractPreview(path)
+			if err == nil {
+				t.Fatalf("expected an error, got %d bytes", len(data))
+			}
+		})
 	}
 }
 

@@ -72,11 +72,12 @@ func (p *FaceDetectorPlugin) Models() []ModelSpec {
 	}
 }
 
-// Available reports whether the plugin is initialized and the model is downloaded.
+// Available reports whether the model is loaded. A model that was downloaded but
+// could not be loaded is not available, because every photo would fail.
 func (p *FaceDetectorPlugin) Available() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.initialized && p.modelManager != nil && p.modelManager.IsDownloaded(yunetModelName)
+	return p.initialized && p.session != nil
 }
 
 // Init loads the ONNX runtime from libPath and registers the YuNet model.

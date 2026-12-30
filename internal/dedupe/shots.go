@@ -13,7 +13,8 @@ func (p *PhotoInfo) PhotoFiles() []string {
 	return append([]string{p.Path}, p.Companions...)
 }
 
-// Files returns every file that has to move with the photo, edit files included.
+// Files returns every file that has to move with the photo, edit files and a Live
+// Photo's video included.
 func (p *PhotoInfo) Files() []string {
 	return append(p.PhotoFiles(), p.Sidecars...)
 }
