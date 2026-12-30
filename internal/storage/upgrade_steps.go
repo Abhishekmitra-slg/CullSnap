@@ -14,6 +14,7 @@ import (
 // and must still be able to open the file.
 var upgradeSteps = []upgradeStep{
 	{name: "create the first numbered layout", apply: createBaseline},
+	{name: "notice when a different photo has the same name", apply: addScoredFileState},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -198,6 +199,17 @@ func createBaseline(tx *sql.Tx) error {
 		PRIMARY KEY (photo_path, plugin_name)
 	)`); err != nil {
 		return fmt.Errorf("failed to create scoring_plugins table: %w", err)
+	}
+	return nil
+}
+
+// addScoredFileState stores the size and date of the file that a score belongs to.
+// Earlier scores keep 0 until their photo is analysed again.
+func addScoredFileState(tx *sql.Tx) error {
+	for _, column := range []string{"file_size", "file_modified"} {
+		if err := addColumnIfMissing(tx, "ai_scores", column, "INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return err
+		}
 	}
 	return nil
 }

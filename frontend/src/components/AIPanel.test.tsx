@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as App from '../../wailsjs/go/app/App';
@@ -136,11 +136,26 @@ describe('people in the AIPanel', () => {
         expect(screen.queryByRole('status')).toBeNull();
     });
 
+    // The tests have no layout. The row has a fixed height in the stylesheet, so the
+    // people below it stay where they are as long as nothing is added above them.
+    it('adds nothing above the people when a merge starts', async () => {
+        const { user, container } = await openFaces();
+        const above = () => {
+            const section = container.querySelector('.face-notice')!.parentElement!;
+            return Array.from(section.children).map(child => child.className);
+        };
+        const before = above();
+        await user.click(menuButton('Mia'));
+        await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
+        expect(screen.getByRole('status')).toBeTruthy();
+        expect(above()).toEqual(before);
+    });
+
     it('can cancel a merge', async () => {
         const { user } = await openFaces();
         await user.click(menuButton('Person 2'));
         await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
-        await user.click(within(screen.getByRole('status')).getByRole('button', { name: 'Cancel' }));
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
         await user.click(screen.getByText('Mia'));
         expect(App.MergeFaceClusters).not.toHaveBeenCalled();
     });

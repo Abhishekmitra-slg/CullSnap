@@ -7,6 +7,7 @@ import { AboutModal } from './components/AboutModal';
 import { HelpModal } from './components/HelpModal';
 import { CloudSourceModal } from './components/CloudSourceModal';
 import { DeviceImportModal } from './components/DeviceImportModal';
+import { ReanalyzeModal } from './components/ReanalyzeModal';
 import { DuplicateReviewModal } from './components/DuplicateReviewModal';
 import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
@@ -51,6 +52,7 @@ function App() {
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [aiProgress, setAiProgress] = useState<{ scored: number; total: number; phase: string } | null>(null);
     const [aiClusters, setAiClusters] = useState<storage.FaceCluster[]>([]);
+    const [confirmReanalyze, setConfirmReanalyze] = useState(false);
     const [aiHiddenPeople, setAiHiddenPeople] = useState<storage.FaceCluster[]>([]);
     const [finishedAnalyses, setFinishedAnalyses] = useState(0);
     // Photos whose score arrived since the saved results were last requested.
@@ -683,16 +685,19 @@ function App() {
         setIsAnalyzing(false);
     };
 
-    const handleReanalyze = () => {
+    const handleReanalyze = (forgetPeople: boolean) => {
+        setConfirmReanalyze(false);
         if (!currentDir) return;
+        console.debug('[ai] analyzing from scratch', { forgetPeople });
         setAiStartError(null); setAiRunId(id => id + 1);
         setIsAnalyzing(true);
         setAiPanelVisible(true);
         setShowAIModal(true);
-        setAiScores({});
-        setAiClusters([]);
-        setAiHiddenPeople([]);
-        ClearAIData(currentDir).then(() => {
+        ClearAIData(currentDir, forgetPeople).then(() => {
+            // Only now, because everything is still there if clearing failed.
+            setAiScores({});
+            setAiClusters([]);
+            setAiHiddenPeople([]);
             return RunAIAnalysis(currentDir);
         }).catch(handleAnalysisStartError);
     };
@@ -929,7 +934,7 @@ function App() {
                 aiPanelVisible={aiPanelVisible}
                 onToggleAIPanel={() => setAiPanelVisible(prev => !prev)}
                 hasAIScores={Object.keys(aiScores).length > 0}
-                onReanalyze={handleReanalyze}
+                onReanalyze={() => { if (!isAnalyzing) setConfirmReanalyze(true); }}
             />
 
             <div
@@ -984,7 +989,7 @@ function App() {
                 providerName={aiProviderName}
                 providerReady={aiProviderReady}
                 onOpenSettings={() => setSettingsOpen(true)}
-                onReanalyze={handleReanalyze}
+                onReanalyze={() => { if (!isAnalyzing) setConfirmReanalyze(true); }}
             />
 
             <BottomBar
@@ -1009,6 +1014,14 @@ function App() {
                     <span>{dedupeNotice}</span>
                     <button className="btn" onClick={() => setDedupeNotice(null)}>Dismiss</button>
                 </div>
+            )}
+
+            {confirmReanalyze && (
+                <ReanalyzeModal
+                    photoCount={photos.filter(p => !p.IsVideo).length}
+                    onConfirm={handleReanalyze}
+                    onClose={() => setConfirmReanalyze(false)}
+                />
             )}
 
             {scanNotice && (

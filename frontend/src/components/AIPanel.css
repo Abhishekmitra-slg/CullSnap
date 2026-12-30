@@ -252,17 +252,29 @@
 }
 
 .face-notice {
+    position: sticky; /* stays in sight in a long list */
+    top: -8px; /* covers the padding of the panel, too */
+    z-index: 1;
+    background: #12122a;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
     align-items: center;
     gap: 8px;
-    padding: 4px 16px 8px;
+    height: 28px;
+    padding: 0 16px;
     font-size: 0.7rem;
     color: #aaa;
 }
 
+.face-notice span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .face-notice button {
+    margin-left: auto;
+    padding: 0;
+    flex-shrink: 0;
     background: none;
     border: none;
     color: #818cf8;
