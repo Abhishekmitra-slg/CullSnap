@@ -260,7 +260,7 @@ func read(path string) (File, error) {
 	if !imports.IsFile(path, info.Mode()) {
 		return File{}, fmt.Errorf("failed to read %s, which is not a file: %w", path, ErrRefused)
 	}
-	if filemove.IsReservation(path, path) {
+	if filemove.IsReservation(path, reservedFor(path)) {
 		return File{Path: path}, nil
 	}
 	in, err := os.Open(path)
@@ -314,26 +314,36 @@ func (f *Folder) Write(photo string, base, stars int) (File, error) {
 	if err != nil {
 		return old, fmt.Errorf("failed to prepare %s: %w", old.Path, err)
 	}
-	if err := replace(&old, data); err != nil {
+	saved, err := replace(&old, data)
+	if err != nil {
 		return old, err
 	}
 	f.addSidecar(filepath.Base(old.Path))
 	logDebug("sidecar: saved rating", "path", old.Path, "stars", stars, "new", !old.Exists)
-	return read(old.Path)
+	return saved, nil
 }
 
-// replace puts data at old.Path, if that still holds what old does.
-func replace(old *File, data []byte) (err error) {
+// reservedFor is what the reservation of a new sidecar is marked with: the name
+// alone, so that one a crash left is still known after the folder was renamed.
+func reservedFor(path string) string {
+	return filepath.Base(path)
+}
+
+// replace puts data at old.Path, if that still holds what old does. It returns
+// what it wrote, with the size and date the file had before it took the name.
+// Reading the name again could return what another program saved since, which
+// the caller would then take for its own rating.
+func replace(old *File, data []byte) (saved File, err error) {
 	var info fs.FileInfo
 	if old.Exists {
 		if info, err = writable(old.Path); err != nil {
-			return err
+			return File{}, err
 		}
 	}
 
 	tmp, err := filemove.CreateTemporary(filepath.Dir(old.Path))
 	if err != nil {
-		return fmt.Errorf("failed to save %s: %w", old.Path, err)
+		return File{}, fmt.Errorf("failed to save %s: %w", old.Path, err)
 	}
 	defer func() {
 		if removeErr := os.Remove(tmp.Name()); removeErr != nil && !errors.Is(removeErr, fs.ErrNotExist) {
@@ -345,27 +355,27 @@ func replace(old *File, data []byte) (err error) {
 		err = tmp.Sync()
 	}
 	if err = errors.Join(err, tmp.Close()); err != nil {
-		return fmt.Errorf("failed to write %s: %w", old.Path, err)
+		return File{}, fmt.Errorf("failed to write %s: %w", old.Path, err)
 	}
 
 	if old.Exists {
 		// Finder tags and the like belong to the file, not to its content.
 		copyAttributes(old.Path, tmp.Name())
 	} else {
-		if err := filemove.Reserve(old.Path, old.Path); errors.Is(err, fs.ErrExist) {
-			return fmt.Errorf("failed to create %s: %w", old.Path, ErrChanged)
+		if err := filemove.Reserve(old.Path, reservedFor(old.Path)); errors.Is(err, fs.ErrExist) {
+			return File{}, fmt.Errorf("failed to create %s: %w", old.Path, ErrChanged)
 		} else if err != nil {
-			return fmt.Errorf("failed to create %s: %w", old.Path, err)
+			return File{}, fmt.Errorf("failed to create %s: %w", old.Path, err)
 		}
 		defer func() {
 			// Only a failure leaves the reservation in place.
-			if err != nil && filemove.IsReservation(old.Path, old.Path) {
+			if err != nil && filemove.IsReservation(old.Path, reservedFor(old.Path)) {
 				err = errors.Join(err, os.Remove(old.Path))
 			}
 		}()
 		// The reservation was created like any new file, with the user's umask.
 		if info, err = os.Lstat(old.Path); err != nil {
-			return fmt.Errorf("failed to inspect %s: %w", old.Path, err)
+			return File{}, fmt.Errorf("failed to inspect %s: %w", old.Path, err)
 		}
 	}
 	// Some file systems have no permissions, which must not stop the rating.
@@ -373,6 +383,10 @@ func replace(old *File, data []byte) (err error) {
 		logDebug("sidecar: permissions not set", "path", old.Path, "error", err)
 	}
 
+	written, err := os.Stat(tmp.Name())
+	if err != nil {
+		return File{}, fmt.Errorf("failed to inspect the new %s: %w", old.Path, err)
+	}
 	err = filemove.RetryWhileBusy(func() error {
 		// Time passes between tries, so every one looks again.
 		if err := unchanged(old); err != nil {
@@ -381,9 +395,9 @@ func replace(old *File, data []byte) (err error) {
 		return os.Rename(tmp.Name(), old.Path)
 	})
 	if err != nil {
-		return fmt.Errorf("failed to save %s: %w", old.Path, err)
+		return File{}, fmt.Errorf("failed to save %s: %w", old.Path, err)
 	}
-	return nil
+	return File{Path: old.Path, Exists: true, Data: data, Size: written.Size(), ModTime: written.ModTime()}, nil
 }
 
 // writable returns the info of the file at path, if it may be replaced. A rename
@@ -393,7 +407,9 @@ func writable(path string) (fs.FileInfo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to inspect %s: %w", path, err)
 	}
-	if !imports.IsFile(path, info.Mode()) || info.Mode().Perm()&0o200 == 0 {
+	// The mode says whether the owner locked the file, and the system whether we
+	// may write it: it can belong to someone else in a folder that we share.
+	if !imports.IsFile(path, info.Mode()) || info.Mode().Perm()&0o200 == 0 || !mayWrite(path) {
 		return nil, fmt.Errorf("failed to replace %s, which is read-only or not a file: %w", path, ErrRefused)
 	}
 	return info, nil
@@ -403,7 +419,7 @@ func writable(path string) (fs.FileInfo, error) {
 // reserved.
 func unchanged(old *File) error {
 	if !old.Exists {
-		if !filemove.IsReservation(old.Path, old.Path) {
+		if !filemove.IsReservation(old.Path, reservedFor(old.Path)) {
 			return ErrChanged
 		}
 		return nil

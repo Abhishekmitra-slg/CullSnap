@@ -282,7 +282,7 @@ func TestFileThatAppearsBeforeTheRename(t *testing.T) {
 	put(t, side, theirs)
 
 	// What was read says that there was no file.
-	err := replace(&File{Path: side}, rated(t, 5))
+	_, err := replace(&File{Path: side}, rated(t, 5))
 
 	require.ErrorIs(t, err, ErrChanged)
 	assert.Equal(t, map[string]string{"IMG_1.xmp": string(theirs)}, contents(t, dir))
@@ -295,7 +295,7 @@ func TestFileThatChangesBeforeTheRename(t *testing.T) {
 	put(t, side, theirs)
 
 	// What was read is not what is there.
-	err := replace(&File{Path: side, Exists: true, Data: rated(t, 2)}, rated(t, 5))
+	_, err := replace(&File{Path: side, Exists: true, Data: rated(t, 2)}, rated(t, 5))
 
 	require.ErrorIs(t, err, ErrChanged)
 	assert.Equal(t, map[string]string{"IMG_1.xmp": string(theirs)}, contents(t, dir))
@@ -305,7 +305,7 @@ func TestLeftoverReservation(t *testing.T) {
 	dir := t.TempDir()
 	photo, side := filepath.Join(dir, "IMG_1.CR3"), filepath.Join(dir, "IMG_1.xmp")
 	put(t, photo, nil)
-	require.NoError(t, filemove.Reserve(side, side))
+	require.NoError(t, filemove.Reserve(side, "IMG_1.xmp"))
 	f := list(t, dir)
 
 	got, err := f.Read(photo)
@@ -316,6 +316,34 @@ func TestLeftoverReservation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 4, stars(t, side))
 	assert.Equal(t, []string{"IMG_1.CR3", "IMG_1.xmp"}, names(t, dir))
+}
+
+func TestReservationIsKnownInARenamedFolder(t *testing.T) {
+	before := filepath.Join(t.TempDir(), "shoot")
+	require.NoError(t, os.Mkdir(before, 0o755))
+	put(t, filepath.Join(before, "IMG_1.CR3"), nil)
+	// The reservation is left by a crash before the rename.
+	side := filepath.Join(before, "IMG_1.xmp")
+	require.NoError(t, filemove.Reserve(side, reservedFor(side)))
+	after := before + " 2027"
+	require.NoError(t, os.Rename(before, after))
+
+	_, err := list(t, after).Write(filepath.Join(after, "IMG_1.CR3"), 0, 4)
+
+	require.NoError(t, err)
+	assert.Equal(t, 4, stars(t, filepath.Join(after, "IMG_1.xmp")))
+}
+
+func TestWriteReturnsWhatIsOnDisk(t *testing.T) {
+	dir, f := folder(t, "IMG_1.CR3")
+	got, err := f.Write(filepath.Join(dir, "IMG_1.CR3"), 0, 3)
+	require.NoError(t, err)
+
+	now, err := f.Read(filepath.Join(dir, "IMG_1.CR3"))
+	require.NoError(t, err)
+	assert.Equal(t, now.Data, got.Data)
+	assert.Equal(t, now.Size, got.Size)
+	assert.True(t, now.ModTime.Equal(got.ModTime))
 }
 
 func TestPermissionsStay(t *testing.T) {
