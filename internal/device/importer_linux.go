@@ -11,7 +11,7 @@ import (
 )
 
 // ImportFromDevice imports photos from a connected device on Linux.
-func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int, error) {
+func ImportFromDevice(ctx context.Context, serial, baseDir, stagingDir string) (string, int, error) {
 	cleanSerial := SanitizeSerial(serial)
 	importDir := filepath.Join(baseDir, cleanSerial)
 
@@ -19,11 +19,15 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 		return "", 0, fmt.Errorf("device: security check failed: %w", err)
 	}
 
+	dev, found := findDevice(serial)
+	if err := checkNotOnDevice(dev, baseDir); err != nil {
+		return "", 0, err
+	}
+
 	if err := os.MkdirAll(importDir, 0o700); err != nil {
 		return "", 0, fmt.Errorf("device: failed to create import dir: %w", err)
 	}
 
-	dev, found := lookupDeviceBySerial(serial)
 	if !found {
 		logger.Log.Error("device: device not found in detector state", "serial", serial)
 		return "", 0, fmt.Errorf("device not found — it may have been disconnected")
@@ -51,7 +55,7 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 		count, err = importDCIM(ctx, dev.MountPath, importDir)
 
 	default:
-		count, err = importFromGphoto2(ctx, importDir, nil)
+		count, err = importFromGphoto2(ctx, importDir, stagingDir, nil)
 	}
 
 	if err != nil {
@@ -61,14 +65,11 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 			"error", err,
 			"partialCount", count,
 		)
-		verifyNoPathTraversal(importDir)
+		reportLinksLeavingFolder(importDir)
 		return importDir, count, err
 	}
 
-	removed := verifyNoPathTraversal(importDir)
-	if removed > 0 {
-		logger.Log.Warn("device: removed files that escaped import directory", "removed", removed)
-	}
+	reportLinksLeavingFolder(importDir)
 
 	finalCount := countFilesRecursive(importDir)
 	logger.Log.Info("device: import finished",

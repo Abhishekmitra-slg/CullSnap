@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Smartphone, RefreshCw, Loader, FolderOpen, AlertTriangle, Camera, HardDrive, Copy, Terminal } from 'lucide-react';
-import { GetConnectedDevices, ImportFromDevice, CheckDeviceDependencies } from '../../wailsjs/go/app/App';
+import { GetConnectedDevices, ImportFromDevice, CheckDeviceDependencies, GetImportsStatus } from '../../wailsjs/go/app/App';
 import { EventsOn, EventsOff, ClipboardSetText } from '../../wailsjs/runtime/runtime';
 
 interface DeviceImportModalProps {
@@ -55,6 +55,7 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
     const [depStatus, setDepStatus] = useState<DependencyStatusInfo | null>(null);
     const [depChecking, setDepChecking] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [imports, setImports] = useState<{ dir: string; syncProvider: string; problem: string } | null>(null);
     const mountedRef = useRef(true);
 
     useEffect(() => {
@@ -128,6 +129,9 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
     }, []);
 
     const loadDevices = async () => {
+        GetImportsStatus()
+            .then(status => { if (mountedRef.current) setImports(status); })
+            .catch(e => console.error('[device] failed to load the imports folder:', e));
         setLoading(true);
         setError(null);
         try {
@@ -212,6 +216,18 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
                             <div>{error}</div>
                         </div>
+                    </div>
+                )}
+
+                {!importing && !importResult && imports && (
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: 12 }}>
+                        <div style={{ wordBreak: 'break-all' }}>Photos are saved to {imports.dir}</div>
+                        {imports.syncProvider && (
+                            <div style={{ color: '#d4a017', marginTop: 4 }}>This folder syncs to {imports.syncProvider}</div>
+                        )}
+                        {imports.problem && (
+                            <div role="alert" style={{ color: '#f87171', marginTop: 4 }}>{imports.problem}</div>
+                        )}
                     </div>
                 )}
 

@@ -9,9 +9,14 @@ import (
 
 // DataDirEnv names an environment variable that moves every root folder below the
 // absolute path it holds. It exists so that tests and builds never touch real data.
+// Sign-in tokens in the system keychain and files in the system's temp folder are
+// not redirected.
 const DataDirEnv = "CULLSNAP_DATA_DIR"
 
 const appName = "CullSnap"
+
+// ImportsDirName is the folder that CullSnap creates for imported photos.
+const ImportsDirName = appName + " Imports"
 
 // Layout holds the root folders. Methods return the full path of each item.
 type Layout struct{ Config, Cache, Runtime, Pictures string }
@@ -60,17 +65,11 @@ func (l Layout) Database() string { return filepath.Join(l.Config, "cullsnap.db"
 // Log is the log file.
 func (l Layout) Log() string { return filepath.Join(l.Config, "cullsnap.log") }
 
-// Tokens is the folder for sign-in tokens.
-func (l Layout) Tokens() string { return filepath.Join(l.Config, "tokens") }
-
 // Thumbs is the thumbnail cache, the default of the cacheDir setting.
 func (l Layout) Thumbs() string { return filepath.Join(l.Cache, "thumbs") }
-
-// Previews is the folder for cached previews.
-func (l Layout) Previews() string { return filepath.Join(l.Cache, "previews") }
 
 // ImportStaging is the folder for files that are still being imported.
 func (l Layout) ImportStaging() string { return filepath.Join(l.Cache, "import-staging") }
 
 // DefaultImports is the folder that imported photos go to by default.
-func (l Layout) DefaultImports() string { return filepath.Join(l.Pictures, appName+" Imports") }
+func (l Layout) DefaultImports() string { return filepath.Join(l.Pictures, ImportsDirName) }

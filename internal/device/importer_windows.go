@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -196,8 +197,14 @@ function Save-Photo($item, $relative) {
         $number++
         $target = [System.IO.Path]::Combine($targetDir, "$base ($number)$($file.Extension)")
     }
-    [System.IO.File]::Move($file.FullName, $target) # fails rather than overwrites
-    if ($modified) { [System.IO.File]::SetLastWriteTime($target, $modified) }
+    # The staging folder may be on another drive, where a move is a copy that
+    # closing the app would cut short. So the photo moves in under a temporary name first:
+    # a rename within the folder gives it its name.
+    $part = [System.IO.Path]::Combine($targetDir, [string]$params.partName)
+    if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
+    [System.IO.File]::Move($file.FullName, $part)
+    if ($modified) { [System.IO.File]::SetLastWriteTime($part, $modified) }
+    [System.IO.File]::Move($part, $target) # fails rather than overwrites
     return $outcome
 }
 
@@ -231,6 +238,7 @@ type importParams struct {
 	DeviceName string `json:"deviceName"`
 	DeviceKey  string `json:"deviceKey"`
 	MaxFiles   int    `json:"maxFiles"`
+	PartName   string `json:"partName"` // see removePartFiles
 
 	// ConvertsPhotos allows for copies whose size differs from the reported one.
 	ConvertsPhotos bool `json:"convertsPhotos"`
@@ -247,8 +255,8 @@ type importParams struct {
 //   - serial is sanitized via SanitizeSerial before use in path construction
 //   - importDir is validated to be strictly under baseDir via validateDestDir
 //   - PowerShell script is a compile-time constant, parameters passed via stdin JSON
-//   - Post-copy path traversal verification removes any files that escape the root
-func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int, error) {
+//   - The imports folder belongs to the user: nothing in it is deleted or replaced
+func ImportFromDevice(ctx context.Context, serial, baseDir, _ string) (string, int, error) {
 	cleanSerial := SanitizeSerial(serial)
 	importDir := filepath.Join(baseDir, cleanSerial)
 
@@ -256,12 +264,15 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 		return "", 0, fmt.Errorf("device: security check failed: %w", err)
 	}
 
+	dev, found := findDevice(serial)
+	if err := checkNotOnDevice(dev, baseDir); err != nil {
+		return "", 0, err
+	}
+
 	if err := os.MkdirAll(importDir, 0o700); err != nil {
 		return "", 0, fmt.Errorf("device: failed to create import dir: %w", err)
 	}
 
-	// Look up device in detector state for type and mount path.
-	dev, found := lookupDeviceBySerial(serial)
 	if !found || dev.Name == "" {
 		return "", 0, fmt.Errorf("device: device with serial %q not found in detector state — reconnect and try again", serial)
 	}
@@ -277,13 +288,10 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 	if dev.Type == "storage" && dev.MountPath != "" {
 		count, err := importDCIM(ctx, dev.MountPath+`\`, importDir) // "E:" alone is a relative path
 		if err != nil {
-			verifyNoPathTraversal(importDir)
+			reportLinksLeavingFolder(importDir)
 			return importDir, count, err
 		}
-		removed := verifyNoPathTraversal(importDir)
-		if removed > 0 {
-			logger.Log.Warn("device: removed files that escaped import directory", "removed", removed)
-		}
+		reportLinksLeavingFolder(importDir)
 		return importDir, count, nil
 	}
 
@@ -308,12 +316,14 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 		}
 	}()
 
+	partName := fmt.Sprintf("cullsnap-%08x.part", rand.Uint32()) //nolint:gosec // G404: only has to be unused
 	paramsJSON, err := json.Marshal(importParams{
 		DestDir:    importDir,
 		StagingDir: stagingDir,
 		DeviceName: dev.Name,
 		DeviceKey:  shellDeviceKey(dev.instanceID),
 		MaxFiles:   maxFileCount,
+		PartName:   partName,
 
 		ConvertsPhotos: dev.Type == "iphone",
 	})
@@ -324,6 +334,8 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 	// Execute via runPowerShellWithStdin which uses the hardened execPowerShell
 	// helper (hardcoded powershellExe constant, no variable executable path).
 	stdout, stderr, runErr := runPowerShellWithStdin(ctx, script, paramsJSON)
+	// The script may have been stopped with a photo on its way in.
+	removePartFiles(importDir, partName)
 
 	// Parse NDJSON progress lines from the buffered stdout.
 	var (
@@ -434,7 +446,7 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 			logger.Log.Warn("device: partial import — returning files copied before error",
 				"importedCount", importedCount,
 			)
-			verifyNoPathTraversal(importDir)
+			reportLinksLeavingFolder(importDir)
 			return importDir, importedCount, fmt.Errorf("device: import partially completed (%d files) before error: %w", importedCount, runErr)
 		}
 		return "", 0, fmt.Errorf("device: PowerShell import failed: %w", runErr)
@@ -445,17 +457,12 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 			return "", 0, lastErr
 		}
 		// Copying had started: keep what was imported before the error.
-		verifyNoPathTraversal(importDir)
+		reportLinksLeavingFolder(importDir)
 		return importDir, countFilesRecursive(importDir), lastErr
 	}
 
-	// Post-copy security check: remove any files that escape the import directory.
-	removed := verifyNoPathTraversal(importDir)
-	if removed > 0 {
-		logger.Log.Warn("device: removed files that escaped import directory",
-			"removed", removed,
-		)
-	}
+	// Post-copy check: log anything that leads out of the import directory.
+	reportLinksLeavingFolder(importDir)
 
 	finalCount := countFilesRecursive(importDir)
 	switch {
