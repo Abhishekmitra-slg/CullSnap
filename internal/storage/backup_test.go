@@ -2,14 +2,18 @@ package storage
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 func TestFailedBackupLeavesDatabaseUnchanged(t *testing.T) {
@@ -26,6 +30,23 @@ func TestFailedBackupLeavesDatabaseUnchanged(t *testing.T) {
 	assert.NotErrorIs(t, err, errStep)
 	assertUntouched(t, db)
 	assert.Equal(t, []string{dbPath + backupTempSuffix}, backupFiles(t, dbPath))
+}
+
+// A copy limited to one page fails the way a full disk does.
+func TestCopyReportsFullDisk(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "cullsnap.db")
+	makeOldDatabase(t, dbPath)
+	db := openRaw(t, dbPath)
+
+	err := copyDatabase(context.Background(), db, dbPath+".copy?_pragma=max_page_count(1)")
+
+	var sqliteErr *sqlite.Error
+	require.ErrorAs(t, err, &sqliteErr)
+	assert.Equal(t, sqlite3.SQLITE_FULL, sqliteErr.Code())
+	assert.Equal(t, 1, strings.Count(err.Error(), "disk is full"), "said once: %v", err)
+	// The connections still work, so the app can be started again.
+	assertUntouched(t, db)
+	require.NoError(t, copyDatabase(context.Background(), db, dbPath+".copy2"))
 }
 
 func TestLeftoverTemporaryBackupIsReplaced(t *testing.T) {

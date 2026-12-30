@@ -43,7 +43,7 @@ func TestSidewaysAnalysisIsRedone(t *testing.T) {
 		}
 	}
 	faces := []scoring.FaceRegion{{BoundingBox: image.Rect(10, 10, 60, 70)}}
-	if err := a.saveFaces(photo, &scoring.CompositeScore{FaceCount: 1, Faces: faces}); err != nil {
+	if _, err := a.saveFaces(photo, &scoring.CompositeScore{FaceCount: 1, Faces: faces}, false, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -65,5 +65,59 @@ func TestSidewaysAnalysisIsRedone(t *testing.T) {
 		if hidden := len(result.Detections) == 0; hidden != tt.stale {
 			t.Errorf("%q: face boxes hidden = %v, want %v", tt.provider, hidden, tt.stale)
 		}
+	}
+}
+
+// A named person keeps their name although the upright boxes are elsewhere, and
+// faces that cannot be matched yet are left until recognition is back.
+func TestSidewaysReanalysisKeepsPeople(t *testing.T) {
+	a := newVLMTestApp(t)
+	folder := t.TempDir()
+	photo := filepath.Join(folder, "portrait.jpg")
+
+	found := func(box image.Rectangle, recognition bool) *scoring.CompositeScore {
+		cs := &scoring.CompositeScore{
+			FaceCount:   1,
+			Faces:       []scoring.FaceRegion{{BoundingBox: box}},
+			Recognition: recognition,
+		}
+		if recognition {
+			cs.Embeddings = [][]float32{{1, 0}}
+		}
+		return cs
+	}
+	sidewaysBox, uprightBox := image.Rect(10, 200, 80, 260), image.Rect(200, 20, 260, 90)
+
+	if _, err := a.saveFaces(photo, found(sidewaysBox, true), false, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.SaveAIScore(&storage.AIScore{PhotoPath: photo, FaceCount: 1}); err != nil {
+		t.Fatal(err)
+	}
+	a.runFaceClustering(folder)
+	people, err := a.store.GetFaceClusters(folder)
+	if err != nil || len(people) != 1 {
+		t.Fatalf("people = %v, error %v", people, err)
+	}
+	if err := a.RenameFaceCluster(int(people[0].ID), "Mia"); err != nil {
+		t.Fatal(err)
+	}
+
+	kept, err := a.saveFaces(photo, found(uprightBox, false), false, true)
+	if err != nil || !kept {
+		t.Fatalf("without recognition: kept = %v, error %v", kept, err)
+	}
+	if kept, err = a.saveFaces(photo, found(uprightBox, true), false, true); err != nil || kept {
+		t.Fatalf("with recognition: kept = %v, error %v", kept, err)
+	}
+	a.runFaceClustering(folder)
+
+	people, err = a.store.GetFaceClusters(folder)
+	if err != nil || len(people) != 1 || people[0].Label != "Mia" {
+		t.Errorf("people = %+v, error %v, want Mia", people, err)
+	}
+	faces, err := a.store.GetFaceDetections(photo)
+	if err != nil || len(faces) != 1 || faces[0].BboxX != uprightBox.Min.X {
+		t.Errorf("faces = %+v, error %v, want the upright box", faces, err)
 	}
 }
