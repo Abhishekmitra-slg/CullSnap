@@ -4,6 +4,10 @@ import './index.css'
 import App from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { loadMediaURL } from './mediaURL'
+import { watchForErrors } from './errorLog'
+
+// First, so that errors during startup reach the log too.
+watchForErrors()
 
 const container = document.getElementById('root')
 

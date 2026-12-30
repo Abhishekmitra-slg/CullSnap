@@ -94,6 +94,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Wails TS bindings** (`frontend/wailsjs/`) must be committed — CI needs them for `tsc`
 - **Starting console programs**: Use `hiddenexec.CommandContext`, not `os/exec` — otherwise Windows opens a visible console window per launch. Enforced by `TestNoVisibleConsoleLaunches`
 - **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`)
+- **Interface errors** reach `cullsnap.log` through `reportError` (`frontend/src/errorLog.ts`); `console.error` alone is invisible to users
 - **SanitizeID** must reject "." and ".." to prevent path traversal via public Wails endpoints
 - **VLM JSON parsing**: Non-greedy regex `\{.*?\}` breaks on nested objects — use brace-depth counting (`extractFirstJSONObject`)
 - **SQLiteStore mutex**: Every write method MUST acquire `s.mu.Lock()` — missing mutex on `AssignFaceToCluster` was a review finding

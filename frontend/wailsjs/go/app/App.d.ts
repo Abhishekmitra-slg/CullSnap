@@ -113,6 +113,8 @@ export function ListCachedAlbums():Promise<Array<cloudsource.CachedAlbum>>;
 
 export function ListCloudAlbums(arg1:string):Promise<Array<cloudsource.Album>>;
 
+export function LogFrontendError(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function MergeFaceClusters(arg1:number,arg2:number):Promise<void>;
 
 export function MirrorCloudAlbum(arg1:string,arg2:string,arg3:string):Promise<string>;
