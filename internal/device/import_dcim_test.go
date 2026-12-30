@@ -266,3 +266,39 @@ func TestImportDCIM_DoesNotFollowLinks(t *testing.T) {
 	}
 	wantImported(t, dest, map[string]string{"A/1.jpg": "x"})
 }
+
+// Photos that differ only in content must both be kept, also when the second one
+// appears after an earlier import.
+func TestImportDCIM_SameNameSizeAndTimeOnTwoStorages(t *testing.T) {
+	modified := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	phone := t.TempDir()
+	addStorage := func(storage, content string) {
+		dir := filepath.Join(phone, storage, "DCIM", "Camera")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "1.jpg")
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, modified, modified); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dest := t.TempDir()
+	importPhone := func(wantCount int, want map[string]string) {
+		t.Helper()
+		if count, err := importDCIM(context.Background(), phone, dest); err != nil || count != wantCount {
+			t.Fatalf("importDCIM = %d, %v; want %d, nil", count, err, wantCount)
+		}
+		wantImported(t, dest, want)
+	}
+
+	addStorage("Internal storage", "photo A")
+	importPhone(1, map[string]string{"Camera/1.jpg": "photo A"})
+
+	addStorage("SD card", "photo B")
+	both := map[string]string{"Camera/1.jpg": "photo A", "Camera/1 (2).jpg": "photo B"}
+	importPhone(2, both)
+	importPhone(2, both)
+}

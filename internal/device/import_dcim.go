@@ -52,6 +52,7 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 	}
 
 	imported, failed, failuresInARow := 0, 0, 0
+	taken := map[string]bool{}
 	importEntry := func(dcimPath, path string, entry fs.DirEntry, walkErr error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -65,7 +66,7 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 			if entry.IsDir() {
 				return nil
 			}
-			walkErr = importFile(dcimPath, path, destDir)
+			walkErr = importFile(dcimPath, path, destDir, taken)
 		}
 		if walkErr != nil {
 			logger.Log.Warn("device: failed to import", "path", path, "error", walkErr)
@@ -134,7 +135,7 @@ func notImportedError(count int) error {
 	return fmt.Errorf("device: %d files or folders on the device could not be imported — do not delete photos from it, and try again", count)
 }
 
-func importFile(dcimPath, path, destDir string) error {
+func importFile(dcimPath, path, destDir string, taken map[string]bool) error {
 	rel, err := filepath.Rel(dcimPath, path)
 	if err != nil {
 		return fmt.Errorf("failed to get relative path: %w", err)
@@ -143,13 +144,17 @@ func importFile(dcimPath, path, destDir string) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return fmt.Errorf("failed to create import folder: %w", err)
 	}
-	return savePhoto(path, target)
+	return savePhoto(path, target, taken)
 }
 
 // savePhoto copies src to target. Cameras reuse names such as IMG_0001, so if
 // target is a different photo, src is saved as "IMG_0001 (2).JPG" instead. If
 // src was imported before, nothing is copied.
-func savePhoto(src, target string) error {
+//
+// taken holds the files that already belong to another photo of this import. A
+// phone's two storages can hold photos alike in name, size and time, so for those
+// files only the content can tell whether src was imported.
+func savePhoto(src, target string, taken map[string]bool) error {
 	srcInfo, err := os.Stat(src)
 	if err != nil {
 		return fmt.Errorf("failed to read photo: %w", err)
@@ -171,7 +176,8 @@ func savePhoto(src, target string) error {
 		if !existing.Mode().IsRegular() || existing.Size() != srcInfo.Size() {
 			continue
 		}
-		if timeKnown(srcInfo.ModTime()) && existing.ModTime().Sub(srcInfo.ModTime()).Abs() <= importTimeTolerance {
+		if !taken[takenKey(target)] && timeKnown(srcInfo.ModTime()) && existing.ModTime().Sub(srcInfo.ModTime()).Abs() <= importTimeTolerance {
+			taken[takenKey(target)] = true
 			return nil // same name, size and time: imported before
 		}
 		same, err := sameContent(src, target)
@@ -179,6 +185,7 @@ func savePhoto(src, target string) error {
 			return fmt.Errorf("failed to compare with an earlier import: %w", err)
 		}
 		if same {
+			taken[takenKey(target)] = true
 			keepTime(target, srcInfo.ModTime())
 			return nil
 		}
@@ -199,8 +206,15 @@ func savePhoto(src, target string) error {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("failed to finish copy: %w", err)
 	}
+	taken[takenKey(target)] = true
 	keepTime(target, srcInfo.ModTime())
 	return nil
+}
+
+// takenKey ignores case because macOS and Windows treat 1.jpg and 1.JPG as one
+// file. Where they are two files, this only causes an extra comparison.
+func takenKey(path string) string {
+	return strings.ToLower(path)
 }
 
 // timeKnown reports whether a modification time is real. Phones that do not
