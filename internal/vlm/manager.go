@@ -16,9 +16,9 @@ import (
 // manager that is merely shutting down does not count, since that is transient.
 var ErrEngineUnavailable = errors.New("vlm: engine unavailable")
 
-// errEngineStopped means that somebody stopped the engine on purpose. Work that was
-// using it must not start it again.
-var errEngineStopped = errors.New("vlm: manager: the engine was stopped")
+// ErrEngineStopped means that somebody stopped the engine on purpose. Work that was
+// using it must not start it again, so batch callers must stop on it too.
+var ErrEngineStopped = errors.New("vlm: manager: the engine was stopped")
 
 const (
 	// engineStopTimeout is how long an engine may take to exit before it is killed.
@@ -268,7 +268,7 @@ func (m *Manager) EnsureRunning(ctx context.Context) error {
 		m.mu.Lock()
 		// Any other error means that the caller that started it gave up or ran out
 		// of time. This one still needs the engine.
-		if ctx.Err() == nil && (errors.Is(attempt.err, ErrEngineUnavailable) || errors.Is(attempt.err, errEngineStopped)) {
+		if ctx.Err() == nil && (errors.Is(attempt.err, ErrEngineUnavailable) || errors.Is(attempt.err, ErrEngineStopped)) {
 			return attempt.err
 		}
 	}
@@ -330,7 +330,7 @@ func (m *Manager) startLocked(attempt *startAttempt) error {
 				logger.Log.Warn("vlm: manager: engine did not stop cleanly", slog.Any("error", stopErr))
 			}
 		}
-		return fmt.Errorf("%w while it started: %w", errEngineStopped, context.Canceled)
+		return fmt.Errorf("%w while it started: %w", ErrEngineStopped, context.Canceled)
 	}
 	if err != nil && attempt.ctx.Err() != nil {
 		// The caller gave up, which says nothing about the engine.
@@ -583,7 +583,7 @@ func (m *Manager) restart(run int) error {
 	defer m.mu.Unlock()
 	switch {
 	case m.state == StateOff || m.state == StateShuttingDown:
-		return errEngineStopped
+		return ErrEngineStopped
 	case m.state == StateError:
 		return fmt.Errorf("%w: it stopped working", ErrEngineUnavailable)
 	case m.run != run || !m.isUpLocked():
@@ -631,7 +631,7 @@ func (m *Manager) restartLocked(attempt *startAttempt) error {
 
 	m.mu.Lock()
 	if m.state != StateCrashed {
-		return fmt.Errorf("%w while it restarted: %w", errEngineStopped, context.Canceled)
+		return fmt.Errorf("%w while it restarted: %w", ErrEngineStopped, context.Canceled)
 	}
 	if crashes > maxRestarts {
 		m.state = StateError
@@ -734,7 +734,7 @@ func inferOnce[T any](ctx context.Context, m *Manager, request func(p VLMProvide
 	m.mu.Lock()
 	if !m.isUpLocked() {
 		m.mu.Unlock()
-		return nil, false, errEngineStopped
+		return nil, false, ErrEngineStopped
 	}
 	p, run, instructions := m.provider, m.run, m.customInstructions
 	m.inFlight++
@@ -764,7 +764,7 @@ func inferOnce[T any](ctx context.Context, m *Manager, request func(p VLMProvide
 	go func() { done <- m.restart(run) }()
 	select {
 	case restartErr := <-done:
-		if errors.Is(restartErr, ErrEngineUnavailable) {
+		if errors.Is(restartErr, ErrEngineUnavailable) || errors.Is(restartErr, ErrEngineStopped) {
 			return nil, false, fmt.Errorf("%w: %w", restartErr, err)
 		}
 		return result, restartErr == nil, err

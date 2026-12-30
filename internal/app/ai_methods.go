@@ -514,25 +514,101 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		return
 	}
 
-	if len(toScore) == 0 {
-		// All photos already scored — skip to clustering.
-		clusterCount := a.runFaceClustering(folderPath)
-		// People may have been merged since, and nothing else would rank them again.
-		if a.removeOutdatedRankings(folderPath) > 0 && a.canDescribe() {
-			if plan := vlm.BuildExecutionPlan(total, a.vlmHWProfile.Tier); plan.Stage5Count > 0 {
-				a.runVLMStage5(ctx, folderPath)
-			}
+	var scored, faces int
+	if len(toScore) > 0 {
+		var ok bool
+		if scored, faces, ok = a.scorePhotos(ctx, toScore, total-len(toScore)); !ok {
+			return
 		}
-		elapsed := time.Since(start).Milliseconds()
-		a.emit("ai:complete", AICompleteEvent{
-			Scored:    0,
-			Faces:     0,
-			Clusters:  clusterCount,
-			ElapsedMs: elapsed,
-		})
-		return
 	}
 
+	// Step 4: Cluster faces.
+	a.emit("ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
+	clusterCount := a.runFaceClustering(folderPath)
+	a.removeOutdatedRankings(folderPath)
+	if a.recognitionDamaged() {
+		logger.Log.Warn("app: people were not recognised, because the model could not be loaded")
+		a.emit("ai:step-failed", map[string]interface{}{
+			"step":  "clustering",
+			"error": "New faces could not be grouped by person, because the AI model could not be loaded. Download the models again in Settings under AI Scoring, which replaces damaged files",
+		})
+	} else {
+		a.emit("ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
+	}
+
+	// A model that was set up but no longer works must not look like a run
+	// without descriptions; never having chosen one is fine.
+	if issue := a.vlmSetupIssue(); issue != "" {
+		a.emit("ai:step-failed", map[string]interface{}{
+			"step":  "describe",
+			"error": issue,
+		})
+	}
+
+	worked := toScore
+	described := 0
+	var missing missingDescriptions
+	if a.canDescribe() {
+		// Not only the photos scored now: an earlier run may have been cancelled, or
+		// its engine may have failed, before every photo was described.
+		toDescribe := a.photosToDescribe(folderPath, photos, toScore)
+		if len(toScore) == 0 {
+			worked = toDescribe
+		}
+		plan := vlm.BuildExecutionPlan(len(toDescribe), a.vlmHWProfile.Tier)
+
+		// Step 5: VLM Stage 4 — Individual photo scoring.
+		engineOK := true
+		if plan.VLMEnabled && len(toDescribe) > 0 {
+			described, engineOK = a.runVLMStage4(ctx, folderPath, toDescribe, plan)
+		}
+
+		// Step 6: VLM Stage 5 — Pairwise ranking. People are ranked across the whole
+		// folder, so its size decides. Skipped after an engine failure, since another
+		// start would block again.
+		folderPlan := vlm.BuildExecutionPlan(total, a.vlmHWProfile.Tier)
+		if engineOK && ctx.Err() == nil && folderPlan.Stage5Count > 0 {
+			a.runVLMStage5(ctx, folderPath)
+		}
+		if plan.VLMEnabled {
+			missing = a.countMissingDescriptions(folderPath, photos)
+		}
+	}
+
+	// Only now, because descriptions change the scores.
+	topPhoto, topScore := a.bestPhoto(worked)
+
+	elapsed := time.Since(start).Milliseconds()
+	cancelled := ctx.Err() != nil
+	a.emit("ai:complete", AICompleteEvent{
+		Scored:        scored,
+		Faces:         faces,
+		Clusters:      clusterCount,
+		ElapsedMs:     elapsed,
+		TopPhoto:      topPhoto,
+		TopScore:      topScore,
+		Cancelled:     cancelled,
+		Described:     described,
+		Undescribed:   missing.retry,
+		Undescribable: missing.givenUp,
+	})
+	logger.Log.Info("app: AI analysis ended",
+		"folder", folderPath,
+		"cancelled", cancelled,
+		"scored", scored,
+		"faces", faces,
+		"clusters", clusterCount,
+		"described", described,
+		"undescribed", missing.retry,
+		"undescribable", missing.givenUp,
+		"elapsedMs", elapsed,
+	)
+}
+
+// scorePhotos runs the ONNX models on photos and returns how many worked and how
+// many faces they have. skipped is the number of photos in the folder that already
+// had a score. ok is false if the run ended here, which the frontend knows by then.
+func (a *App) scorePhotos(ctx context.Context, toScore []model.Photo, skipped int) (photoCount, faceCount int, ok bool) {
 	// Step 3: Score photos with worker pool.
 	a.emit("ai:step-started", AIStepEvent{Step: "scoring", Total: len(toScore)})
 
@@ -586,85 +662,100 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 			"step":  "scoring",
 			"error": "Analysis cancelled",
 		})
-		return
+		return 0, 0, false
 	}
 
-	message, stop := scoringFailure(int(failed), int(scored), total-len(toScore))
+	message, stop := scoringFailure(int(failed), int(scored), skipped)
 	if stop {
-		logger.Log.Error("app: no photo could be analysed", "photos", total)
+		logger.Log.Error("app: no photo could be analysed", "photos", len(toScore))
 		a.emit("ai:error", map[string]interface{}{"step": "scoring", "error": message})
-		return
+		return 0, 0, false
 	}
 	if message != "" {
-		logger.Log.Warn("app: some photos could not be analysed", "failed", failed, "total", total)
+		logger.Log.Warn("app: some photos could not be analysed", "failed", failed, "total", len(toScore))
 		a.emit("ai:step-failed", map[string]interface{}{"step": "scoring", "error": message})
 	} else {
 		a.emit("ai:step-completed", AIStepEvent{Step: "scoring", Total: int(scored)})
 	}
 	logger.Log.Info("app: AI scoring phase complete", "scored", scored, "faces", totalFaces, "total", len(toScore))
+	return int(scored), int(totalFaces), true
+}
 
-	// Step 4: Cluster faces.
-	a.emit("ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
-	clusterCount := a.runFaceClustering(folderPath)
-	a.removeOutdatedRankings(folderPath)
-	if a.recognitionDamaged() {
-		logger.Log.Warn("app: people were not recognised, because the model could not be loaded")
-		a.emit("ai:step-failed", map[string]interface{}{
-			"step":  "clustering",
-			"error": "New faces could not be grouped by person, because the AI model could not be loaded. Download the models again in Settings under AI Scoring, which replaces damaged files",
-		})
-	} else {
-		a.emit("ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
+// maxDescribeAttempts is how often a photo that the model cannot describe is tried.
+// Analysing the photo again starts over.
+const maxDescribeAttempts = 3
+
+// missingDescriptions counts the analysed photos of a folder without a description.
+type missingDescriptions struct {
+	retry   int // the next analysis tries them
+	givenUp int // failed maxDescribeAttempts times
+}
+
+// photosToDescribe returns the photos in toScore, whose descriptions can be out of
+// date, and every other photo that has no description yet.
+func (a *App) photosToDescribe(folderPath string, photos, toScore []model.Photo) []model.Photo {
+	scores, described, err := a.loadDescriptionState(folderPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to look up missing descriptions", "folder", folderPath, "error", err)
+		return toScore
 	}
-
-	// A model that was set up but no longer works must not look like a run
-	// without descriptions; never having chosen one is fine.
-	if issue := a.vlmSetupIssue(); issue != "" {
-		a.emit("ai:step-failed", map[string]interface{}{
-			"step":  "describe",
-			"error": issue,
-		})
+	scoredNow := make(map[string]bool, len(toScore))
+	for i := range toScore {
+		scoredNow[toScore[i].Path] = true
 	}
-
-	// VLM Stages — probe hardware once and reuse.
-	if a.canDescribe() {
-		hwProfile := a.vlmHWProfile
-		plan := vlm.BuildExecutionPlan(int(scored), hwProfile.Tier)
-
-		// Step 5: VLM Stage 4 — Individual photo scoring.
-		// Pass the full toScore slice — runVLMStage4 re-queries ONNX scores from DB
-		// to apply the adaptive threshold, so it handles partial scoring correctly.
-		engineOK := true
-		if plan.VLMEnabled {
-			engineOK = a.runVLMStage4(ctx, folderPath, toScore, plan)
-		}
-
-		// Step 6: VLM Stage 5 — Pairwise ranking.
-		// Skipped after an engine failure, since another start would block again.
-		if engineOK && plan.Stage5Count > 0 {
-			a.runVLMStage5(ctx, folderPath)
+	var result []model.Photo
+	for i := range photos {
+		path := photos[i].Path
+		score, ok := scores[path]
+		if ok && (scoredNow[path] || !described[path] && score.DescribeFailures < maxDescribeAttempts) {
+			result = append(result, photos[i])
 		}
 	}
+	logger.Log.Debug("app: photos to describe", "folder", folderPath, "count", len(result), "scoredNow", len(toScore))
+	return result
+}
 
-	// Only now, because descriptions change the scores.
-	topPhoto, topScore := a.bestPhoto(toScore)
+// countMissingDescriptions counts what photosToDescribe would find next time.
+func (a *App) countMissingDescriptions(folderPath string, photos []model.Photo) missingDescriptions {
+	var missing missingDescriptions
+	scores, described, err := a.loadDescriptionState(folderPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to count missing descriptions", "folder", folderPath, "error", err)
+		return missing
+	}
+	for i := range photos {
+		score, ok := scores[photos[i].Path]
+		switch {
+		case !ok || described[photos[i].Path]:
+		case score.DescribeFailures < maxDescribeAttempts:
+			missing.retry++
+		default:
+			missing.givenUp++
+		}
+	}
+	return missing
+}
 
-	elapsed := time.Since(start).Milliseconds()
-	a.emit("ai:complete", AICompleteEvent{
-		Scored:    int(scored),
-		Faces:     int(totalFaces),
-		Clusters:  clusterCount,
-		ElapsedMs: elapsed,
-		TopPhoto:  topPhoto,
-		TopScore:  topScore,
-	})
-	logger.Log.Info("app: AI analysis complete",
-		"folder", folderPath,
-		"scored", scored,
-		"faces", totalFaces,
-		"clusters", clusterCount,
-		"elapsedMs", elapsed,
-	)
+// loadDescriptionState returns the scores of a folder and which photos have a
+// description, both by path.
+func (a *App) loadDescriptionState(folderPath string) (scores map[string]storage.AIScore, described map[string]bool, err error) {
+	scoreRows, err := a.store.GetAIScoresForFolder(folderPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load scores: %w", err)
+	}
+	descriptions, err := a.store.GetVLMScoresForFolder(folderPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load descriptions: %w", err)
+	}
+	scores = make(map[string]storage.AIScore, len(scoreRows))
+	for i := range scoreRows {
+		scores[scoreRows[i].PhotoPath] = scoreRows[i]
+	}
+	described = make(map[string]bool, len(descriptions))
+	for i := range descriptions {
+		described[descriptions[i].PhotoPath] = true
+	}
+	return scores, described, nil
 }
 
 // needsAnalysis reports whether a photo has no score yet, was changed since, or was
@@ -881,18 +972,39 @@ func (a *App) forwardVLMEvents(events <-chan vlm.ManagerEvent) {
 }
 
 // emitVLMStepFailed tells the progress window that a step stopped early because
-// the engine could not start, so it is not reported as done.
-func (a *App) emitVLMStepFailed(step string) {
+// there is no engine. err says why.
+func (a *App) emitVLMStepFailed(step string, err error) {
 	message := a.vlmSetupIssue()
-	if message == "" {
+	switch {
+	case errors.Is(err, vlm.ErrEngineStopped):
+		message = "The photo description engine was stopped, so descriptions and rankings may be missing."
+	case message == "":
 		message = "The photo description engine could not start, so descriptions and rankings may be missing."
 	}
 	a.emit("ai:step-failed", map[string]interface{}{"step": step, "error": message})
 }
 
+// inferForAnalysis runs one request of an analysis. used says whether the analysis
+// used the engine before. If it is off by then, the user stopped it in between, and
+// the request must not start it again. The idle time-out is much longer than the
+// work between two requests.
+func inferForAnalysis[T any](m *vlm.Manager, used *bool, request func() (*T, error)) (*T, error) {
+	if *used && m.State() == vlm.StateOff {
+		return nil, vlm.ErrEngineStopped
+	}
+	result, err := request()
+	*used = *used || err == nil
+	return result, err
+}
+
+// engineGone reports whether trying the next photo is pointless.
+func engineGone(err error) bool {
+	return errors.Is(err, vlm.ErrEngineUnavailable) || errors.Is(err, vlm.ErrEngineStopped)
+}
+
 // runVLMStage4 scores individual photos via the VLM, selecting top-N by ONNX score.
 // It returns false when the engine could not start, so later stages can be skipped.
-func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []model.Photo, plan vlm.ExecutionPlan) bool {
+func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []model.Photo, plan vlm.ExecutionPlan) (described int, engineOK bool) {
 	// Adaptive threshold: only send top N photos to VLM based on ONNX scores.
 	vlmPhotos := photos
 	if plan.Stage4Count > 0 && plan.Stage4Count < len(photos) {
@@ -931,12 +1043,26 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 	var totalTokens int
 	var scoredCount int
 	var cacheHits int
-	engineOK := true
+	engineOK = true
+	var engineErr error
+	engineUsed := false
+
+	// Counted only if the engine worked, because an engine that keeps failing says
+	// nothing about the photos.
+	var failedPhotos []string
+	defer func() {
+		if !engineOK || len(failedPhotos) == 0 {
+			return
+		}
+		if err := a.store.AddDescribeFailures(failedPhotos); err != nil {
+			logger.Log.Warn("app: failed to record photos without a description", "error", err)
+		}
+	}()
 
 	for i := range vlmPhotos {
 		photo := &vlmPhotos[i]
 		if ctx.Err() != nil {
-			return engineOK
+			return scoredCount, engineOK
 		}
 
 		// Cache hit: previous score with matching prompt version AND custom
@@ -964,6 +1090,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 		imagePath, err := a.vlmImagePath(photo.Path)
 		if err != nil {
 			logger.Log.Warn("app: no image to describe", "path", photo.Path, "error", err)
+			failedPhotos = append(failedPhotos, photo.Path)
 			a.emit("ai:step-progress", AIStepEvent{
 				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
 			})
@@ -978,15 +1105,22 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			CustomInstructions: customInstructions,
 		}
 
-		score, err := a.vlmManager.ScorePhoto(ctx, req)
+		score, err := inferForAnalysis(a.vlmManager, &engineUsed, func() (*vlm.VLMScore, error) {
+			return a.vlmManager.ScorePhoto(ctx, req)
+		})
 		if err != nil {
-			if errors.Is(err, vlm.ErrEngineUnavailable) {
+			if ctx.Err() != nil {
+				return scoredCount, engineOK // The cancel stopped it, not the photo.
+			}
+			if engineGone(err) {
 				a.noteVLMSetupIssue(err)
-				logger.Log.Warn("app: VLM engine unavailable, skipping remaining photos",
+				logger.Log.Warn("app: VLM engine unavailable or stopped, skipping remaining photos",
 					"remaining", len(vlmPhotos)-i, "error", err)
 				engineOK = false
+				engineErr = err
 				break
 			}
+			failedPhotos = append(failedPhotos, photo.Path)
 			logger.Log.Warn("app: VLM score failed for photo", "path", photo.Path, "error", err)
 			a.emit("ai:step-progress", AIStepEvent{
 				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
@@ -995,10 +1129,9 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 		}
 
 		totalTokens += score.TokensUsed
-		scoredCount++
 
 		// Save to DB.
-		a.store.SaveVLMScore(storage.VLMScoreRow{ //nolint:errcheck // best-effort persistence
+		if err := a.store.SaveVLMScore(storage.VLMScoreRow{
 			PhotoPath:              photo.Path,
 			FolderPath:             folderPath,
 			Aesthetic:              score.Aesthetic,
@@ -1014,7 +1147,11 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			Backend:                modelInfo.Backend,
 			PromptVersion:          vlm.PromptVersion,
 			CustomInstructionsHash: customHash,
-		})
+		}); err != nil {
+			logger.Log.Warn("app: failed to save photo description", "path", photo.Path, "error", err)
+			continue
+		}
+		scoredCount++
 
 		// Emit per-photo result.
 		a.emitPhotoScored(photo.Path)
@@ -1033,7 +1170,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 	if engineOK {
 		a.emit("ai:step-completed", AIStepEvent{Step: "describe", Total: len(vlmPhotos)})
 	} else {
-		a.emitVLMStepFailed("describe")
+		a.emitVLMStepFailed("describe", engineErr)
 	}
 	stage4Elapsed := time.Since(stage4Start)
 	logger.Log.Info("app: VLM Stage 4 complete",
@@ -1060,7 +1197,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			PhotoCount:   scoredCount,
 		})
 	}
-	return engineOK
+	return scoredCount, engineOK
 }
 
 // runVLMStage5 ranks photos within face clusters using the VLM.
@@ -1094,6 +1231,8 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
 
 	var stage5Tokens, stage5Groups, stage5CacheHits int
 	engineOK := true
+	var engineErr error
+	engineUsed := false
 
 	for i, cluster := range clusters {
 		if ctx.Err() != nil {
@@ -1158,17 +1297,24 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
 			CustomInstructions: customInstructions,
 		}
 
-		result, err := a.vlmManager.RankPhotos(ctx, req)
+		result, err := inferForAnalysis(a.vlmManager, &engineUsed, func() (*vlm.RankingResult, error) {
+			return a.vlmManager.RankPhotos(ctx, req)
+		})
 		if err != nil {
-			if errors.Is(err, vlm.ErrEngineUnavailable) {
+			if ctx.Err() != nil {
+				return // The cancel stopped it, not the photos.
+			}
+			if engineGone(err) {
 				a.noteVLMSetupIssue(err)
-				logger.Log.Warn("app: VLM engine unavailable, skipping remaining groups",
+				logger.Log.Warn("app: VLM engine unavailable or stopped, skipping remaining groups",
 					"remaining", len(clusters)-i, "error", err)
 				engineOK = false
+				engineErr = err
 				break
 			}
 			logger.Log.Warn("app: VLM ranking failed", "cluster", cluster.Label, "error", err)
-			continue
+			// Saved without photos, or every analysis would try this person again.
+			result = &vlm.RankingResult{}
 		}
 
 		stage5Tokens += result.TokensUsed
@@ -1204,7 +1350,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
 	if engineOK {
 		a.emit("ai:step-completed", AIStepEvent{Step: "rank", Total: len(clusters)})
 	} else {
-		a.emitVLMStepFailed("rank")
+		a.emitVLMStepFailed("rank", engineErr)
 	}
 	logger.Log.Info("app: VLM Stage 5 complete",
 		"groups", stage5Groups,
@@ -1287,6 +1433,9 @@ func (a *App) GetVLMRankingsForFolder(folderPath string) ([]storage.VLMRankingGr
 		return nil, fmt.Errorf("load people for rankings: %w", err)
 	}
 	return slices.DeleteFunc(rankings, func(ranking storage.VLMRankingGroupRow) bool {
+		if len(ranking.Rankings) == 0 {
+			return true // The model could not rank them.
+		}
 		return !slices.ContainsFunc(people, func(person storage.FaceCluster) bool {
 			return person.Label == ranking.GroupLabel
 		})
