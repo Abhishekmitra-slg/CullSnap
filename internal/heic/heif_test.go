@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -217,6 +218,81 @@ func TestAddTransforms(t *testing.T) {
 	}
 }
 
+func box(kind string, content ...byte) []byte {
+	return append(append(binary.BigEndian.AppendUint32(nil, uint32(8+len(content))), kind...), content...)
+}
+
+// Entries that take no or little space must not let a small file use much memory.
+func TestParsePhoto_SmallFileUsesLittleMemory(t *testing.T) {
+	extents := []byte{0, 0, 0, 0, 0, 0} // version, flags, and no bytes for offsets and lengths
+	extents = binary.BigEndian.AppendUint16(extents, 300)
+	for range 300 {
+		extents = append(extents, 0, 1, 0, 0, 0xff, 0xff) // item, file, 65535 extents
+	}
+	associations := binary.BigEndian.AppendUint32([]byte{0, 0, 0, 0}, 300)
+	for range 300 {
+		associations = append(associations, 0, 1, 255)
+		associations = append(associations, bytes.Repeat([]byte{1}, 255)...)
+	}
+	for name, content := range map[string][]byte{
+		"extents":      box("iloc", extents...),
+		"associations": box("iprp", box("ipma", associations...)...),
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := append(box("ftyp"), box("meta", append(make([]byte, 4), content...)...)...)
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, err := parseContainer(data)
+			runtime.ReadMemStats(&after)
+			if err == nil {
+				t.Error("expected an error")
+			}
+			if used := after.TotalAlloc - before.TotalAlloc; used > 20<<20 {
+				t.Errorf("%d bytes allocated for a file of %d bytes", used, len(data))
+			}
+		})
+	}
+}
+
+// The tiles repeat data that is in the file only once.
+func TestAppendHEVC_LimitsStream(t *testing.T) {
+	unit := append([]byte{0, 0x40, 0, 0}, make([]byte, 4<<20)...) // 4 MB
+	c := &container{
+		file:       unit,
+		extents:    map[uint32][]extent{1: {{length: uint64(len(unit))}}},
+		properties: []property{{kind: "hvcC", body: append(make([]byte, 21), 3, 0)}},
+		assigned:   map[uint32][]int{1: {0}},
+	}
+	var stream []byte
+	var err error
+	for range 3 {
+		if stream, err = c.appendHEVC(stream, 1); err != nil {
+			return
+		}
+	}
+	t.Errorf("expected an error, got a stream of %d bytes", len(stream))
+}
+
+// The picture data can claim another size than the file structure.
+func TestConvertToJPEG_RejectsPictureAboveClaimedSize(t *testing.T) {
+	useRealFFmpeg(t)
+	data, err := os.ReadFile(filepath.Join("testdata", "orientation-3.heic"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := bytes.Index(data, []byte("ispe"))
+	binary.BigEndian.PutUint32(data[at+8:], 64)
+	binary.BigEndian.PutUint32(data[at+12:], 64)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "photo.heic")
+	if err := os.WriteFile(src, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ConvertToJPEG(src, filepath.Join(dir, "out.jpg"), false); err == nil {
+		t.Error("expected an error")
+	}
+}
+
 // Photos come from anywhere, so no content may crash the app or exhaust its memory.
 func FuzzParsePhoto(f *testing.F) {
 	names, err := filepath.Glob(filepath.Join("testdata", "*.heic"))
@@ -235,7 +311,7 @@ func FuzzParsePhoto(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if p.width < 1 || p.height < 1 || p.columns*p.rows > maxTiles || len(p.stream) > 3*len(data)+1<<21 {
+		if p.width < 1 || p.height < 1 || p.columns*p.rows > maxTiles || len(p.stream) > len(data)+maxOverhead+100 {
 			t.Errorf("unexpected photo: %dx%d, %dx%d tiles, %d bytes", p.width, p.height, p.columns, p.rows, len(p.stream))
 		}
 	})

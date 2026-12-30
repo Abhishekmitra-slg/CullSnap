@@ -19,9 +19,14 @@ import (
 
 // Limits for untrusted files. Real photos stay far below all of them.
 const (
-	maxFileSize = 512 << 20
-	maxPixels   = 400_000_000
-	maxTiles    = 4096
+	maxFileSize   = 256 << 20
+	maxPixels     = 400_000_000
+	maxTiles      = 4096
+	maxExtents    = 1 << 16 // in the whole file
+	maxProperties = 255     // of one item
+	// maxOverhead is what a stream may have beyond the content of the file: the
+	// decoder settings, which each tile repeats, and the markers between the parts.
+	maxOverhead = 4 << 20
 )
 
 // errNotHEIF means that the file has another format, whatever its name says. Some
@@ -36,6 +41,7 @@ type photo struct {
 	columns, rows int
 	width, height int      // as a viewer shows it, after all filters
 	filters       []string // FFmpeg filters that crop and turn the joined tiles
+	tilePixels    int      // the most that the decoder may allocate for one tile
 	stream        []byte   // all tiles as one HEVC byte stream, row by row; nil for other codecs
 }
 
@@ -76,6 +82,7 @@ func parsePhoto(data []byte) (*photo, error) {
 	switch itemType {
 	case "hvc1", "av01", "avc1", "jpeg":
 		p.width, p.height, err = c.size(c.primary)
+		p.tilePixels = decodedPixels(p.width, p.height)
 	case "grid":
 		tiles = c.tiles[c.primary]
 		err = c.readGrid(p, tiles)
@@ -101,12 +108,14 @@ func parsePhoto(data []byte) (*photo, error) {
 		if p.stream, err = c.appendHEVC(p.stream, tile); err != nil {
 			return nil, fmt.Errorf("failed to read tile %d: %w", tile, err)
 		}
-		// Tiles can only share data in files made to exhaust memory.
-		if len(p.stream) > 2*len(data)+1<<20 {
-			return nil, errors.New("tiles are larger than the file")
-		}
 	}
 	return p, nil
+}
+
+// decodedPixels returns the most pixels that a picture of this size has while it is
+// decoded. Decoders pad both sides to a multiple of at most 128.
+func decodedPixels(width, height int) int {
+	return (width + 127) / 128 * 128 * ((height + 127) / 128 * 128)
 }
 
 func (p *photo) crop(left, top, width, height int) {
@@ -131,6 +140,7 @@ type extent struct {
 type container struct {
 	file       []byte
 	inside     []byte // the idat box
+	extentSum  int
 	primary    uint32
 	types      map[uint32]string
 	extents    map[uint32][]extent
@@ -230,6 +240,11 @@ func (c *container) parseLocations(r *reader) {
 				r.failed = true
 				return
 			}
+			// An extent can take no space in the file, so its size does not limit them.
+			if c.extentSum++; c.extentSum > maxExtents {
+				r.failed = true
+				return
+			}
 			c.extents[id] = append(c.extents[id], extent{offset: base + offset, length: length, inside: method == 1})
 		}
 	}
@@ -273,6 +288,9 @@ func (c *container) parseProperties(r *reader) {
 					index := assoc.uint(1) & 0x7f
 					if flags&1 != 0 {
 						index = index<<8 | assoc.uint(1)
+					}
+					if len(c.assigned[id]) >= maxProperties {
+						return errTruncated
 					}
 					if index > 0 { // 0 means "none"
 						c.assigned[id] = append(c.assigned[id], int(index)-1) //nolint:gosec // at most 15 bits
@@ -398,6 +416,7 @@ func (c *container) readGrid(p *photo, tiles []uint32) error {
 		return fmt.Errorf("unsupported grid: %dx%d tiles of %dx%d for a photo of %dx%d",
 			p.columns, p.rows, tileWidth, tileHeight, p.width, p.height)
 	}
+	p.tilePixels = decodedPixels(tileWidth, tileHeight)
 	return nil
 }
 
@@ -453,8 +472,9 @@ func (c *container) appendHEVC(stream []byte, item uint32) ([]byte, error) {
 	for arrays := config.uint(1); arrays > 0 && !config.failed; arrays-- {
 		config.uint(1) // kind of setting
 		for n := config.uint(2); n > 0 && !config.failed; n-- {
-			unit := config.take(config.uint(2))
-			stream = append(append(stream, startCode...), unit...)
+			if stream, err = c.appendUnit(stream, config.take(config.uint(2))); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if config.failed {
@@ -470,9 +490,19 @@ func (c *container) appendHEVC(stream []byte, item uint32) ([]byte, error) {
 		if r.failed {
 			return nil, errTruncated
 		}
-		stream = append(append(stream, startCode...), unit...)
+		if stream, err = c.appendUnit(stream, unit); err != nil {
+			return nil, err
+		}
 	}
 	return append(stream, endOfSequence...), nil
+}
+
+func (c *container) appendUnit(stream, unit []byte) ([]byte, error) {
+	// Tiles only share data in files made to exhaust memory.
+	if len(stream)+len(unit) > len(c.file)+maxOverhead {
+		return nil, errors.New("tiles are larger than the file")
+	}
+	return append(append(stream, startCode...), unit...), nil
 }
 
 // findBox returns the content of the first box of the given kind.

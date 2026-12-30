@@ -13,6 +13,7 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -75,7 +76,7 @@ func convertFFmpeg(heicPath, jpegPath string) error {
 	p, err := readPhoto(heicPath)
 	if errors.Is(err, errNotHEIF) {
 		logger.Log.Debug("heic: file has another format, ffmpeg detects it", "input", heicPath)
-		return convertDirectly(ffmpegBin, heicPath, jpegPath)
+		return convertDirectly(ffmpegBin, heicPath, jpegPath, maxPixels)
 	}
 	if err != nil {
 		// FFmpeg may still return something, but it could be a single tile. No photo is
@@ -86,7 +87,7 @@ func convertFFmpeg(heicPath, jpegPath string) error {
 	logger.Log.Debug("heic: decoding photo", "input", heicPath, "columns", p.columns, "rows", p.rows,
 		"width", p.width, "height", p.height, "filters", p.filters)
 	if p.stream == nil {
-		err = convertDirectly(ffmpegBin, heicPath, jpegPath)
+		err = convertDirectly(ffmpegBin, heicPath, jpegPath, p.tilePixels)
 	} else {
 		err = joinTiles(ffmpegBin, p, jpegPath)
 	}
@@ -100,7 +101,7 @@ func joinTiles(ffmpegBin string, p *photo, jpegPath string) error {
 	filters := append([]string{fmt.Sprintf("tile=%dx%d", p.columns, p.rows)}, p.filters...)
 	// FFmpeg moves the following tiles up if it cannot decode one, and reports success.
 	// The second output has a line for each decoded tile, so that they can be counted.
-	out, err := execFFmpeg(ffmpegBin, p.stream, "-f", "hevc", "-i", "pipe:0",
+	out, err := execFFmpeg(ffmpegBin, p.stream, p.tilePixels, "-f", "hevc", "-i", "pipe:0",
 		"-filter_complex", "[0:v]split[tiles][count];[tiles]"+strings.Join(filters, ",")+"[photo]",
 		"-map", "[photo]", "-frames:v", "1", "-q:v", "2", "-update", "1", "-y", jpegPath,
 		"-map", "[count]", "-f", "framecrc", "pipe:1")
@@ -137,17 +138,20 @@ func checkSize(jpegPath string, p *photo) error {
 }
 
 // convertDirectly leaves the reading of the file to FFmpeg.
-func convertDirectly(ffmpegBin, inputPath, jpegPath string) error {
-	_, err := execFFmpeg(ffmpegBin, nil, "-i", inputPath, "-frames:v", "1", "-q:v", "2", "-update", "1", "-y", jpegPath)
+func convertDirectly(ffmpegBin, inputPath, jpegPath string, pixels int) error {
+	_, err := execFFmpeg(ffmpegBin, nil, pixels, "-i", inputPath, "-frames:v", "1", "-q:v", "2", "-update", "1", "-y", jpegPath)
 	return err
 }
 
-// execFFmpeg returns what FFmpeg writes to its standard output.
-func execFFmpeg(ffmpegBin string, input []byte, args ...string) ([]byte, error) {
+// execFFmpeg returns what FFmpeg writes to its standard output. Pictures in the input
+// with more than the given number of pixels are not decoded.
+func execFFmpeg(ffmpegBin string, input []byte, pixels int, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	args = append([]string{"-v", "error", "-xerror"}, args...)
+	// The size in the picture data can be far above the one in the file structure, and
+	// every thread needs memory for a whole picture.
+	args = append([]string{"-v", "error", "-xerror", "-max_pixels", strconv.Itoa(pixels), "-threads", "2"}, args...)
 	cmd := hiddenexec.CommandContext(ctx, ffmpegBin, args...) // #nosec G204 -- ffmpegBin is resolved internally, not user input
 	var stdout, stderr bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(input), &stdout, &stderr
