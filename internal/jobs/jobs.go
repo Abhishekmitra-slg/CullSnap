@@ -1,0 +1,259 @@
+// Package jobs lists the work that runs in the background.
+//
+// The window could collect this from the events of the single tasks, but it would
+// lose it when the page reloads, and each task would need its own listener. So the
+// backend keeps one list and sends it as a whole.
+package jobs
+
+import (
+	"cmp"
+	"context"
+	"cullsnap/internal/logger"
+	"errors"
+	"slices"
+	"sync"
+	"time"
+)
+
+// State says how far a job is.
+type State string
+
+// The states of a job. The first two are running ones.
+const (
+	Running   State = "running"
+	Stopping  State = "stopping"
+	Done      State = "done"
+	Failed    State = "failed"
+	Cancelled State = "cancelled"
+)
+
+const (
+	// keepFinished is how many finished jobs stay in the list.
+	keepFinished = 20
+	// sendInterval keeps the list from being sent more than four times a second.
+	sendInterval = 250 * time.Millisecond
+	// generalFailure stands for an error that was not written for the user.
+	generalFailure = "Something went wrong. Details are in the log."
+)
+
+var errPanicked = errors.New("the work stopped because of an unexpected error")
+
+// userMessage is implemented by errors that are written to be shown as they are.
+type userMessage interface{ UserMessage() string }
+
+// Job describes one piece of work. It holds no photos and no results.
+type Job struct {
+	ID      int64  `json:"id"`
+	Kind    string `json:"kind"`
+	Dir     string `json:"dir"` // the folder it belongs to, or ""
+	Done    int64  `json:"done"`
+	Total   int64  `json:"total"` // 0: unknown
+	Unit    string `json:"unit"`  // what Done and Total count: "photos", "bytes", ...
+	Step    string `json:"step"`
+	State   State  `json:"state"`
+	Message string `json:"message"` // why it failed
+	CanStop bool   `json:"canStop"`
+	Started int64  `json:"started"` // Unix milliseconds
+	Ended   int64  `json:"ended"`   // Unix milliseconds, 0 while running
+}
+
+// List holds the running jobs and the last finished ones. The zero value is ready
+// to use and sends nothing.
+type List struct {
+	// Notify receives the whole list after it changed. Set it before the first
+	// Start. Calls never overlap.
+	Notify func([]Job)
+
+	mu       sync.Mutex
+	running  []*Handle
+	finished []Job // oldest first
+	lastID   int64
+	pending  bool // a send is scheduled or running
+	changed  bool // since the running send took its copy
+	lastSent time.Time
+	interval time.Duration // sendInterval if 0, so that tests can shorten it
+}
+
+// Handle is how a piece of work reports about itself. All methods may be called on
+// a nil Handle, which does nothing, so that code can run outside of a job.
+type Handle struct {
+	list    *List
+	job     Job // guarded by list.mu
+	stop    context.CancelFunc
+	problem string // guarded by list.mu
+	ended   bool   // guarded by list.mu
+}
+
+// Start adds a running job. stop may be nil for work that can't be stopped. The
+// caller must end the job on every path, best with a deferred Finish.
+func (l *List) Start(kind, dir, unit string, stop context.CancelFunc) *Handle {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lastID++
+	h := &Handle{list: l, stop: stop, job: Job{
+		ID:      l.lastID,
+		Kind:    kind,
+		Dir:     dir,
+		Unit:    unit,
+		State:   Running,
+		CanStop: stop != nil,
+		Started: time.Now().UnixMilli(),
+	}}
+	l.running = append(l.running, h)
+	logger.Log.Debug("jobs: started", "id", h.job.ID, "kind", kind, "dir", dir)
+	l.scheduleLocked()
+	return h
+}
+
+// Jobs returns the finished and the running jobs, oldest first.
+func (l *List) Jobs() []Job {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.snapshotLocked()
+}
+
+// Stop asks a running job to stop. It is no error if it has ended or can't be
+// stopped, because the window may act on an older list.
+func (l *List) Stop(id int64) {
+	l.mu.Lock()
+	var stop context.CancelFunc
+	for _, h := range l.running {
+		if h.job.ID == id && h.stop != nil && h.job.State == Running {
+			h.job.State = Stopping
+			stop = h.stop
+			l.scheduleLocked()
+		}
+	}
+	l.mu.Unlock()
+	if stop != nil {
+		logger.Log.Info("jobs: stop requested", "id", id)
+		stop() // without the lock, because it may report back
+	}
+}
+
+// Progress records how far the work is. total is 0 if unknown.
+func (h *Handle) Progress(done, total int64, step string) {
+	if h == nil {
+		return
+	}
+	h.list.mu.Lock()
+	defer h.list.mu.Unlock()
+	if h.ended || (h.job.Done == done && h.job.Total == total && h.job.Step == step) {
+		return
+	}
+	h.job.Done, h.job.Total, h.job.Step = done, total, step
+	h.list.scheduleLocked()
+}
+
+// Problem records that a part of the work failed while the rest goes on. The job
+// then ends as failed with this message, which is shown as it is.
+func (h *Handle) Problem(message string) {
+	if h == nil {
+		return
+	}
+	h.list.mu.Lock()
+	defer h.list.mu.Unlock()
+	h.problem = message
+}
+
+// Finish ends the job with the result of the function that does the work, which
+// may also end by a panic. Defer it directly. A cancelled context counts as a
+// cancel, because work that is cut short often returns no error.
+func (h *Handle) Finish(ctx context.Context, err *error) {
+	if recovered := recover(); recovered != nil {
+		h.End(errPanicked)
+		panic(recovered) // the caller's own handler reports it
+	}
+	var result error
+	if err != nil {
+		result = *err
+	}
+	if result == nil && ctx.Err() != nil {
+		result = context.Canceled
+	}
+	h.End(result)
+}
+
+// End ends the job. Only the first call counts.
+func (h *Handle) End(err error) {
+	if h == nil {
+		return
+	}
+	l := h.list
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if h.ended {
+		return
+	}
+	h.ended = true
+
+	var shown userMessage
+	switch {
+	case errors.Is(err, context.Canceled), err != nil && h.job.State == Stopping:
+		h.job.State = Cancelled
+	case errors.As(err, &shown):
+		h.job.State, h.job.Message = Failed, shown.UserMessage()
+	case err != nil:
+		h.job.State, h.job.Message = Failed, generalFailure
+		logger.Log.Error("jobs: failed", "id", h.job.ID, "kind", h.job.Kind, "error", err)
+	case h.problem != "":
+		h.job.State, h.job.Message = Failed, h.problem
+	default:
+		h.job.State = Done
+	}
+	h.job.CanStop = false
+	h.job.Ended = time.Now().UnixMilli()
+	logger.Log.Debug("jobs: ended", "id", h.job.ID, "kind", h.job.Kind, "state", h.job.State)
+
+	l.running = slices.DeleteFunc(l.running, func(other *Handle) bool { return other == h })
+	l.finished = append(l.finished, h.job)
+	if extra := len(l.finished) - keepFinished; extra > 0 {
+		l.finished = slices.Delete(l.finished, 0, extra)
+	}
+	l.scheduleLocked()
+}
+
+func (l *List) snapshotLocked() []Job {
+	all := make([]Job, 0, len(l.finished)+len(l.running))
+	all = append(all, l.finished...)
+	for _, h := range l.running {
+		all = append(all, h.job)
+	}
+	slices.SortFunc(all, func(a, b Job) int { return cmp.Compare(a.ID, b.ID) })
+	return all
+}
+
+// scheduleLocked sends the list soon. A timer exists only while there is a change
+// to send, so an idle app sends nothing and keeps nothing running.
+func (l *List) scheduleLocked() {
+	if l.Notify == nil {
+		return
+	}
+	if l.pending {
+		l.changed = true
+		return
+	}
+	l.pending = true
+	interval := l.interval
+	if interval == 0 {
+		interval = sendInterval
+	}
+	time.AfterFunc(max(0, interval-time.Since(l.lastSent)), l.send)
+}
+
+func (l *List) send() {
+	l.mu.Lock()
+	jobs := l.snapshotLocked()
+	l.changed = false
+	l.mu.Unlock()
+
+	l.Notify(jobs)
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.pending = false
+	l.lastSent = time.Now()
+	if l.changed {
+		l.scheduleLocked()
+	}
+}

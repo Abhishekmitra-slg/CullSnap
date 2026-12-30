@@ -125,6 +125,9 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (_ string
 
 	// Create cancellable context
 	ctx, cancel := context.WithCancel(appCtx)
+	defer cancel()
+	job := a.jobs.Start(jobCloudDownload, "", unitPhotos, cancel)
+	defer job.Finish(ctx, &err)
 	key := providerID + ":" + albumID
 	a.mirrorMu.Lock()
 	a.mirrorCancels[key] = cancel
@@ -134,13 +137,13 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (_ string
 		a.mirrorMu.Lock()
 		delete(a.mirrorCancels, key)
 		a.mirrorMu.Unlock()
-		cancel()
 	}()
 
 	// Start mirror with progress events
 	result, err := a.mirrorManager.MirrorAlbum(ctx, source, album, func(downloaded, total int, currentFile string) {
 		logger.Log.Debug("cloud: mirror progress", "providerID", providerID, "albumID", albumID,
 			"downloaded", downloaded, "total", total, "file", currentFile)
+		job.Progress(int64(downloaded), int64(total), "")
 		a.emit("cloud-download-progress", map[string]interface{}{
 			"provider":    providerID,
 			"albumID":     albumID,
@@ -168,6 +171,10 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (_ string
 			a.OnAllowDir(result.Dir)
 		}
 		return result.Dir, err
+	}
+
+	if result.Failed > 0 {
+		job.Problem(countedPhotos(result.Failed) + " could not be downloaded.")
 	}
 
 	// Register mirror dir with media server
