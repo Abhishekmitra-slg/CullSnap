@@ -35,7 +35,6 @@ func TestConfigKVKeys(t *testing.T) {
 		ConfigKeyModelVariant,
 		ConfigKeyBackend,
 		ConfigKeyKeepAlive,
-		ConfigKeyIdleTimeout,
 		ConfigKeyCustomInstructions,
 		ConfigKeySetupComplete,
 	}

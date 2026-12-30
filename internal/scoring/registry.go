@@ -134,6 +134,9 @@ func (r *Registry) Available() bool {
 // It returns the errors of Detection and Quality plugins. Those of Recognition
 // plugins are only logged, because photos can be scored without them.
 func (r *Registry) InitAll(libPath string) error {
+	// Checking that the models load takes memory that is not needed until an analysis.
+	defer returnFreedMemory()
+
 	r.mu.RLock()
 	plugins := make([]ScoringPlugin, 0, len(r.plugins))
 	for _, p := range r.plugins {
@@ -159,6 +162,20 @@ func (r *Registry) InitAll(libPath string) error {
 		logger.Log.Debug("scoring: registry: plugin initialised", "name", p.Name())
 	}
 	return errors.Join(errs...)
+}
+
+// Unload frees the memory of all models until they are used again. Call it when all
+// photos are scored. Plugins that are still in use free theirs afterwards.
+func (r *Registry) Unload() {
+	r.mu.RLock()
+	for _, p := range r.plugins {
+		if u, ok := p.(interface{ Unload() }); ok {
+			u.Unload()
+		}
+	}
+	r.mu.RUnlock()
+	returnFreedMemory()
+	logger.Log.Debug("scoring: registry: models unloaded")
 }
 
 // CloseAll calls Close on every registered plugin and logs any errors.

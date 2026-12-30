@@ -194,11 +194,15 @@ func (m *Manager) Config() ManagerConfig {
 	return m.config
 }
 
-// UpdateConfig replaces the current config atomically.
-func (m *Manager) UpdateConfig(cfg ManagerConfig) {
+// UpdateConfig changes the current config with change, which must not call the manager.
+// Taking a function keeps two callers that change different values from undoing each
+// other. A running engine follows the new idle settings at once.
+func (m *Manager) UpdateConfig(change func(cfg *ManagerConfig)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.config = cfg
+	change(&m.config)
+	cfg := m.config
+	m.resetIdleTimerLocked()
 	if logger.Log != nil {
 		logger.Log.Debug("vlm: manager: config updated",
 			slog.Bool("keepAlive", cfg.KeepAlive),
