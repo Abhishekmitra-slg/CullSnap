@@ -586,7 +586,9 @@ type AIScore struct {
 	AestheticScore    float64   `json:"aestheticScore"`
 	SharpnessScore    float64   `json:"sharpnessScore"`
 	BestFaceSharpness float64   `json:"bestFaceSharpness"`
-	EyeOpenness       float64   `json:"eyeOpenness"`
+	// AestheticScore and CompositionScore come from the photo description model.
+	// They are 0 for photos that it has not described.
+	CompositionScore float64 `json:"compositionScore"`
 }
 
 // FaceDetection stores a single detected face within a photo.
@@ -599,7 +601,6 @@ type FaceDetection struct {
 	BboxW        int     `json:"bboxW"`
 	BboxH        int     `json:"bboxH"`
 	EyeSharpness float64 `json:"eyeSharpness"`
-	EyesOpen     bool    `json:"eyesOpen"`
 	Expression   float64 `json:"expression"`
 	Confidence   float64 `json:"confidence"`
 	Embedding    []byte  `json:"embedding,omitempty"`
@@ -685,10 +686,10 @@ func (s *SQLiteStore) SaveAIScore(score *AIScore) error {
 	_, err := s.db.Exec(
 		`INSERT OR REPLACE INTO ai_scores
 		 (photo_path, overall_score, face_count, provider, scored_at,
-		  aesthetic_score, sharpness_score, best_face_sharpness, eye_openness)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		  aesthetic_score, sharpness_score, best_face_sharpness)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		score.PhotoPath, score.OverallScore, score.FaceCount, score.Provider, time.Now(),
-		score.AestheticScore, score.SharpnessScore, score.BestFaceSharpness, score.EyeOpenness,
+		score.AestheticScore, score.SharpnessScore, score.BestFaceSharpness,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to save AI score: %w", err)
@@ -696,19 +697,23 @@ func (s *SQLiteStore) SaveAIScore(score *AIScore) error {
 	return nil
 }
 
+// selectAIScore reads AI scores with what the photo description model says about
+// the same photo.
+const selectAIScore = `SELECT a.photo_path, a.overall_score, a.face_count, a.provider, a.scored_at,
+		        COALESCE(v.aesthetic, a.aesthetic_score, 0), COALESCE(a.sharpness_score, 0),
+		        COALESCE(a.best_face_sharpness, 0), COALESCE(v.composition, 0)
+		 FROM ai_scores a LEFT JOIN vlm_scores v ON v.photo_path = a.photo_path`
+
 // GetAIScore retrieves the AI score for a single photo, or nil if not scored.
 func (s *SQLiteStore) GetAIScore(photoPath string) (*AIScore, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	row := s.db.QueryRow(
-		`SELECT photo_path, overall_score, face_count, provider, scored_at,
-		        COALESCE(aesthetic_score, 0), COALESCE(sharpness_score, 0),
-		        COALESCE(best_face_sharpness, 0), COALESCE(eye_openness, 0)
-		 FROM ai_scores WHERE photo_path = ?`, photoPath)
+		selectAIScore+` WHERE a.photo_path = ?`, photoPath)
 	var score AIScore
 	err := row.Scan(
 		&score.PhotoPath, &score.OverallScore, &score.FaceCount, &score.Provider, &score.ScoredAt,
-		&score.AestheticScore, &score.SharpnessScore, &score.BestFaceSharpness, &score.EyeOpenness,
+		&score.AestheticScore, &score.SharpnessScore, &score.BestFaceSharpness, &score.CompositionScore,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -724,10 +729,7 @@ func (s *SQLiteStore) GetAIScoresForFolder(folderPath string) ([]AIScore, error)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(
-		`SELECT photo_path, overall_score, face_count, provider, scored_at,
-		        COALESCE(aesthetic_score, 0), COALESCE(sharpness_score, 0),
-		        COALESCE(best_face_sharpness, 0), COALESCE(eye_openness, 0)
-		 FROM ai_scores WHERE photo_path LIKE ?`,
+		selectAIScore+` WHERE a.photo_path LIKE ?`,
 		dirLikePattern(folderPath),
 	)
 	if err != nil {
@@ -739,7 +741,7 @@ func (s *SQLiteStore) GetAIScoresForFolder(folderPath string) ([]AIScore, error)
 		var score AIScore
 		if err := rows.Scan(
 			&score.PhotoPath, &score.OverallScore, &score.FaceCount, &score.Provider, &score.ScoredAt,
-			&score.AestheticScore, &score.SharpnessScore, &score.BestFaceSharpness, &score.EyeOpenness,
+			&score.AestheticScore, &score.SharpnessScore, &score.BestFaceSharpness, &score.CompositionScore,
 		); err != nil {
 			return nil, fmt.Errorf("failed to scan AI score: %w", err)
 		}
@@ -792,15 +794,11 @@ func (s *SQLiteStore) GetFaceClusterPhotos(folderPath string) (map[int64][]strin
 func (s *SQLiteStore) SaveFaceDetection(det *FaceDetection) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	eyesOpenInt := 0
-	if det.EyesOpen {
-		eyesOpenInt = 1
-	}
 	result, err := s.db.Exec(
-		`INSERT INTO face_detections (photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, eyes_open, expression, confidence, embedding)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO face_detections (photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		det.PhotoPath, det.ClusterID, det.BboxX, det.BboxY, det.BboxW, det.BboxH,
-		det.EyeSharpness, eyesOpenInt, det.Expression, det.Confidence, det.Embedding,
+		det.EyeSharpness, det.Expression, det.Confidence, det.Embedding,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("failed to save face detection: %w", err)
@@ -813,7 +811,7 @@ func (s *SQLiteStore) GetFaceDetections(photoPath string) ([]FaceDetection, erro
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(
-		`SELECT id, photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, eyes_open, expression, confidence, embedding
+		`SELECT id, photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding
 		 FROM face_detections WHERE photo_path = ?`, photoPath,
 	)
 	if err != nil {
@@ -823,12 +821,10 @@ func (s *SQLiteStore) GetFaceDetections(photoPath string) ([]FaceDetection, erro
 	var dets []FaceDetection
 	for rows.Next() {
 		var det FaceDetection
-		var eyesOpenInt int
 		if err := rows.Scan(&det.ID, &det.PhotoPath, &det.ClusterID, &det.BboxX, &det.BboxY, &det.BboxW, &det.BboxH,
-			&det.EyeSharpness, &eyesOpenInt, &det.Expression, &det.Confidence, &det.Embedding); err != nil {
+			&det.EyeSharpness, &det.Expression, &det.Confidence, &det.Embedding); err != nil {
 			return nil, fmt.Errorf("failed to scan face detection: %w", err)
 		}
-		det.EyesOpen = eyesOpenInt != 0
 		dets = append(dets, det)
 	}
 	return dets, nil
@@ -839,7 +835,7 @@ func (s *SQLiteStore) GetFaceDetectionsForCluster(clusterID int64) ([]FaceDetect
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(
-		`SELECT id, photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, eyes_open, expression, confidence, embedding
+		`SELECT id, photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding
 		 FROM face_detections WHERE cluster_id = ?`, clusterID,
 	)
 	if err != nil {
@@ -849,12 +845,10 @@ func (s *SQLiteStore) GetFaceDetectionsForCluster(clusterID int64) ([]FaceDetect
 	var dets []FaceDetection
 	for rows.Next() {
 		var det FaceDetection
-		var eyesOpenInt int
 		if err := rows.Scan(&det.ID, &det.PhotoPath, &det.ClusterID, &det.BboxX, &det.BboxY, &det.BboxW, &det.BboxH,
-			&det.EyeSharpness, &eyesOpenInt, &det.Expression, &det.Confidence, &det.Embedding); err != nil {
+			&det.EyeSharpness, &det.Expression, &det.Confidence, &det.Embedding); err != nil {
 			return nil, fmt.Errorf("failed to scan face detection: %w", err)
 		}
-		det.EyesOpen = eyesOpenInt != 0
 		dets = append(dets, det)
 	}
 	return dets, nil

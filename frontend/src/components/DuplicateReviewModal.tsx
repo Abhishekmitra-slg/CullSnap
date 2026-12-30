@@ -34,13 +34,26 @@ function shotFormats(shot: app.DuplicateShot) {
     return ['RAW', 'JPEG', 'HEIC'].filter(format => formats.includes(format)).join(' + ');
 }
 
+// The video of a Live Photo comes with the edit files, but is not one of them.
+const isVideo = (path: string) => /\.mov$/i.test(path);
+
+// Lists the files that go wherever their photo goes and have no picture to show.
+function sidecarNote(label: string, paths: string[], keep: boolean) {
+    return paths.length > 0 && (
+        <div className="duplicate-review-shot-note">
+            <strong>{keep ? 'Keep' : 'Move'}</strong> {label}: {paths.map(path => path.split(/[\\/]/).pop()).join(', ')}
+        </div>
+    );
+}
+
 // An in-app dialog, because window.confirm() does nothing in the macOS webview.
 export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onConfirm, onCancel }: DuplicateReviewModalProps) {
     const shots = groups.flatMap(g => g.duplicates);
     const fileCount = shots.reduce((total, shot) => total + shot.files.length + shot.sidecars.length, 0);
     const label = `${shots.length} duplicate${shots.length !== 1 ? 's' : ''}`;
+    // A Live Photo's video can be marked on its own, so every file that moves counts.
     const markedCount = shots.filter(shot =>
-        shot.files.some(f => selectedPaths.has(f.Path) || (ratings[f.Path] || 0) > 0)
+        [...shot.files.map(f => f.Path), ...shot.sidecars].some(path => selectedPaths.has(path) || (ratings[path] || 0) > 0)
     ).length;
 
     // All files of a shot are shown, so that a RAW with a different picture stands out.
@@ -50,11 +63,8 @@ export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onC
             {shot.files.map(f => (
                 <ReviewFile key={f.Path} file={f} keep={keep} selected={selectedPaths.has(f.Path)} rating={ratings[f.Path] || 0} />
             ))}
-            {shot.sidecars.length > 0 && (
-                <div className="duplicate-review-shot-note">
-                    <strong>{keep ? 'Keep' : 'Move'}</strong> edits: {shot.sidecars.map(path => path.split(/[\\/]/).pop()).join(', ')}
-                </div>
-            )}
+            {sidecarNote('edits', shot.sidecars.filter(path => !isVideo(path)), keep)}
+            {sidecarNote('Live Photo video', shot.sidecars.filter(isVideo), keep)}
         </div>
     );
 

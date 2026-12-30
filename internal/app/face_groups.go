@@ -72,7 +72,7 @@ func (a *App) openThumbnailOrPhoto(photoPath string) (*os.File, error) {
 // runFaceClustering groups the stored faces of a folder by person and saves the
 // result. It returns the number of people.
 func (a *App) runFaceClustering(folderPath string) int {
-	scores, err := a.store.GetAIScoresForFolder(folderPath)
+	scores, err := a.aiScoresForFolder(folderPath)
 	if err != nil {
 		logger.Log.Warn("app: clustering: failed to load scores", "error", err)
 		return 0
