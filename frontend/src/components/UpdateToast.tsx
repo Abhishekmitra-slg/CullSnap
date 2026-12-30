@@ -129,8 +129,10 @@ export function UpdateToast() {
                         padding: '5px 8px',
                         color: 'var(--text-primary)',
                         marginBottom: 10,
+                        userSelect: 'text',
+                        WebkitUserSelect: 'text',
                     }}>
-                        brew upgrade cullsnap
+                        brew update &amp;&amp; brew upgrade --cask cullsnap
                     </code>
                     <button
                         className="btn outline"

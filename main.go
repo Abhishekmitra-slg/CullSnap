@@ -10,7 +10,7 @@ import (
 	"cullsnap/internal/storage"
 	"cullsnap/internal/video"
 	"embed"
-	"log"
+	"fmt"
 	"mime"
 	"os"
 	"path/filepath"
@@ -64,16 +64,16 @@ func main() {
 	// Determine App Data Directory
 	layout, err := paths.Resolve()
 	if err != nil {
-		log.Fatal(err)
+		exitWithReason(fmt.Errorf("CullSnap could not find the folder for its data: %w", err))
 	}
 	appDir := layout.Config
 	if err := os.MkdirAll(appDir, 0o755); err != nil {
-		log.Fatal(err)
+		exitWithReason(fmt.Errorf("CullSnap could not create the folder for its data: %w", err))
 	}
 
 	// Init Logger
 	if err := logger.Init(layout.Log()); err != nil {
-		log.Fatal(err)
+		exitWithReason(fmt.Errorf("CullSnap could not create its log file: %w", err))
 	}
 	logger.Log.Info("Application starting", "dir", appDir)
 	logger.Log.Debug("Data folders", "config", layout.Config, "cache", layout.Cache,
@@ -82,10 +82,9 @@ func main() {
 		logger.Log.Info("Data folders redirected", "variable", paths.DataDirEnv, "dir", dir)
 	}
 
-	// Init Video (FFmpeg)
+	// Startup downloads missing tools once the window is open.
 	if err := video.Init(layout.Runtime); err != nil {
-		logger.Log.Error("Failed to init video support (FFmpeg): ", "error", err)
-		// We don't fatal here, as the user can still use CullSnap for photos
+		logger.Log.Info("FFmpeg is not installed yet", "reason", err)
 	}
 
 	// Init RAW preview cache
@@ -97,7 +96,7 @@ func main() {
 	store, err := storage.NewSQLiteStore(layout.Database())
 	if err != nil {
 		logger.Log.Error("CRITICAL: Failed to init storage", "error", err)
-		log.Fatal(err)
+		exitWithReason(fmt.Errorf("CullSnap could not open its database: %w", err))
 	}
 	defer store.Close() //nolint:errcheck // best-effort cleanup on exit
 

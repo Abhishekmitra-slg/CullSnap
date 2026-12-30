@@ -81,6 +81,7 @@ type App struct {
 	preloadCancel           context.CancelFunc // stops the thumbnails of the previous folder
 	enrichMu                sync.Mutex
 	enrichCancel            context.CancelFunc
+	enrichPaths             []string // videos of the open folder, guarded by enrichMu
 	scanMu                  sync.Mutex
 	scanCancel              context.CancelFunc // stops the newest folder scan, guarded by scanMu
 	MediaURL                string             // address of the media server with its secret, set from main
@@ -180,6 +181,11 @@ func (a *App) startup() {
 
 	// Start background goroutine to push system metrics every second
 	a.runInBackground("system metrics", a.emitSystemMetrics, nil)
+
+	// The download can take minutes, and photos work without it.
+	if !video.Ready() {
+		a.runInBackground("FFmpeg download", func(ctx context.Context) { a.installFFmpeg(ctx, layout.Runtime) }, nil)
+	}
 
 	// Start auto-update checker
 	a.updater = updater.NewUpdater(a.ctx, a.Version, a.UpdatePublicKey, cfg.AutoUpdate)
@@ -589,6 +595,35 @@ func (a *App) SelectExportDirectory() (string, error) {
 	return dir, err
 }
 
+// installFFmpeg downloads the video tools. Then it reads the lengths of the videos in the
+// open folder and tells the window, which asks for the missing thumbnails again.
+func (a *App) installFFmpeg(ctx context.Context, cullsnapDir string) {
+	start := time.Now()
+	if err := video.Install(ctx, cullsnapDir); err != nil {
+		logger.Log.Error("app: FFmpeg is not available, so videos have no thumbnail or length", "error", err)
+	}
+	if video.FFmpegPath() == "" {
+		a.emit("ffmpeg-failed")
+		return
+	}
+	logger.Log.Info("app: FFmpeg installed", "duration", time.Since(start))
+
+	a.settings.mu.Lock()
+	cfg := *a.config()
+	cfg.Probe.FFmpegReady = true
+	a.settings.current.Store(&cfg)
+	a.settings.mu.Unlock()
+
+	a.emit("ffmpeg-ready") // first, because the window then starts to listen for the lengths
+
+	a.enrichMu.Lock()
+	videoPaths := a.enrichPaths
+	a.enrichMu.Unlock()
+	if len(videoPaths) > 0 {
+		a.startEnrichment(videoPaths)
+	}
+}
+
 // startEnrichment cancels any running enrichment, then starts a new one.
 // Safe to call multiple times (e.g. when user switches folders).
 func (a *App) startEnrichment(videoPaths []string) {
@@ -598,6 +633,7 @@ func (a *App) startEnrichment(videoPaths []string) {
 	}
 	ctx, cancel := context.WithCancel(a.appContext())
 	a.enrichCancel = cancel
+	a.enrichPaths = videoPaths
 	a.enrichMu.Unlock()
 
 	a.runInBackground("video durations", func(context.Context) {

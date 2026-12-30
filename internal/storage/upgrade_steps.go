@@ -15,6 +15,7 @@ import (
 var upgradeSteps = []upgradeStep{
 	{name: "create the first numbered layout", apply: createBaseline},
 	{name: "notice when a different photo has the same name", apply: addScoredFileState},
+	{name: "stop describing a photo that always fails", apply: addDescribeFailures},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -212,6 +213,12 @@ func addScoredFileState(tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// addDescribeFailures counts how often a photo could not be described, so that one
+// that always fails is not tried forever.
+func addDescribeFailures(tx *sql.Tx) error {
+	return addColumnIfMissing(tx, "ai_scores", "describe_failures", "INTEGER NOT NULL DEFAULT 0")
 }
 
 // addColumnIfMissing adds a column unless the table already has it. SQLite has
