@@ -63,7 +63,7 @@ func upgradeDatabase(db *sql.DB, dbPath string, steps []upgradeStep) (err error)
 	if err != nil {
 		return errors.Join(
 			fmt.Errorf("could not back up the database before upgrading it, the database was not changed; "+
-				"check that %s can be written to and its disk has free space: %w", filepath.Dir(dbPath), err),
+				"this can happen if the disk is full or failing, or %s cannot be written to: %w", filepath.Dir(dbPath), err),
 			tx.Rollback())
 	}
 

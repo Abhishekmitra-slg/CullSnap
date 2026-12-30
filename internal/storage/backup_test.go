@@ -1,6 +1,8 @@
 package storage
 
 import (
+	"bytes"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,13 +41,82 @@ func TestLeftoverTemporaryBackupIsReplaced(t *testing.T) {
 	assertUntouched(t, openRaw(t, backups[0]))
 }
 
+// damageTable overwrites the first page of a table with bytes that are not a page.
+func damageTable(t *testing.T, path, table string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	require.NoError(t, err)
+	var page, size int64
+	require.NoError(t, db.QueryRow("SELECT rootpage FROM sqlite_master WHERE name = ?", table).Scan(&page))
+	require.NoError(t, db.QueryRow("PRAGMA page_size").Scan(&size))
+	require.NoError(t, db.Close())
+
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	require.NoError(t, err)
+	_, err = file.WriteAt(bytes.Repeat([]byte{0xA5}, int(size)), (page-1)*size)
+	require.NoError(t, err)
+	require.NoError(t, file.Close())
+}
+
+// Older versions open a database with a damaged page and work with the rest of
+// it, so an upgrade must not lock the user out.
+func TestDamagedDatabaseStillOpens(t *testing.T) {
+	// The last two are also touched by the repairs on every open.
+	for _, table := range []string{"cloud_mirrors", "face_detections", "scoring_plugins"} {
+		t.Run(table, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "cullsnap.db")
+			writeReleaseDatabase(t, "v2.16.4", dbPath)
+			damageTable(t, dbPath, table)
+			damaged, err := os.ReadFile(dbPath)
+			require.NoError(t, err)
+
+			for range 2 {
+				store := newStoreAt(t, dbPath)
+				assertLatestVersion(t, store)
+				ratings, err := store.GetRatingsInDirectory(releaseFolder)
+				require.NoError(t, err)
+				assert.Len(t, ratings, 3)
+				require.NoError(t, store.SaveRating(releasePhoto, 5))
+				require.NoError(t, store.Close())
+			}
+
+			backups := backupFiles(t, dbPath)
+			require.Len(t, backups, 1)
+			assert.Regexp(t, `\.backup-damaged-v0-\d{8}T\d{6}Z$`, backups[0])
+			kept, err := os.ReadFile(backups[0])
+			require.NoError(t, err)
+			require.Len(t, kept, len(damaged))
+			// SQLite updates counters in the first page, the rest is the same.
+			assert.True(t, bytes.Equal(damaged[4096:], kept[4096:]), "the copy must hold the file as it was")
+		})
+	}
+}
+
+// The newest changes may be in the write-ahead log only.
+func TestBackupIncludesWriteAheadLog(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "cullsnap.db")
+	makeOldDatabase(t, dbPath)
+	db := openRaw(t, dbPath)
+	_, err := db.Exec("INSERT INTO app_config (key, value) VALUES ('recent', 'yes')")
+	require.NoError(t, err)
+	info, err := os.Stat(dbPath + "-wal")
+	require.NoError(t, err)
+	require.NotZero(t, info.Size())
+
+	require.NoError(t, upgradeDatabase(db, dbPath, upgradeSteps))
+
+	backups := backupFiles(t, dbPath)
+	require.Len(t, backups, 1)
+	assert.Equal(t, "yes", queryString(t, openRaw(t, backups[0]), "SELECT value FROM app_config WHERE key = 'recent'"))
+}
+
 func TestFreeBackupPathNeverReturnsATakenName(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "cullsnap.db")
 	at := time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)
 	taken := dbPath + ".backup-v1-20261231T235959Z"
 	require.NoError(t, os.WriteFile(taken, nil, 0o600))
 
-	got, err := freeBackupPath(dbPath, 1, at)
+	got, err := freeBackupPath(dbPath+".backup-", 1, at)
 
 	require.NoError(t, err)
 	assert.Equal(t, dbPath+".backup-v1-20270101T000000Z", got)
@@ -63,6 +134,7 @@ func TestPruneBackups(t *testing.T) {
 		"c.db.backup-v1-20209999T000000Z",
 		"cXdb.backup-v1-20200101T000000Z",
 		"old-c.db.backup-v1-20200101T000000Z",
+		"c.db.backup-damaged-v1-20200101T000000Z",
 	}
 	tests := []struct {
 		name          string

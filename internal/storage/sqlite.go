@@ -68,24 +68,24 @@ func NewSQLiteStore(dbPath string) (*SQLiteStore, error) {
 	}
 
 	store := &SQLiteStore{db: db}
-	if err := store.repair(); err != nil {
-		return nil, errors.Join(err, db.Close())
-	}
+	store.repair()
 
 	return store, nil
 }
 
 // repair fixes data on every open, not once as an upgrade step: an older version
-// of the app may have written to the file since the last time.
-func (s *SQLiteStore) repair() error {
-	if err := s.clearDanglingFaceLinks(); err != nil {
-		return err
+// of the app may have written to the file since the last time. The app works
+// without these repairs, so a failure, such as a damaged table, must not keep the
+// user from their photos.
+func (s *SQLiteStore) repair() {
+	if err := s.clearDanglingFaceLinks(); err != nil && logger.Log != nil {
+		logger.Log.Warn("storage: repair failed", "error", err)
 	}
 	// NIMA was replaced by VLM, so its scores are stale.
-	if _, err := s.db.Exec("DELETE FROM scoring_plugins WHERE plugin_name = 'NIMA'"); err != nil {
-		return fmt.Errorf("failed to remove stale NIMA scores: %w", err)
+	_, err := s.db.Exec("DELETE FROM scoring_plugins WHERE plugin_name = 'NIMA'")
+	if err != nil && logger.Log != nil {
+		logger.Log.Warn("storage: failed to remove stale NIMA scores", "error", err)
 	}
-	return nil
 }
 
 // clearDanglingFaceLinks unlinks faces from people who no longer exist. Earlier
