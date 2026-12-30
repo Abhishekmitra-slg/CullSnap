@@ -1070,7 +1070,7 @@ function App() {
 
             {/* Device auto-detect toast */}
             {deviceToast && (
-                <div style={{
+                <div data-theme="dark" style={{
                     position: 'fixed',
                     bottom: 40,
                     right: 20,

@@ -15,6 +15,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@fontsource-variable/inter": "6.0.2",
     "@tanstack/react-virtual": "^3.13.21",
     "lucide-react": "^1.7.0",
     "react": "^19.2.4",

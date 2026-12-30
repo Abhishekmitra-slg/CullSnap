@@ -1,4 +1,4 @@
-package dedupe
+package shots
 
 import (
 	"bytes"
@@ -50,7 +50,7 @@ const stillChunk = 64 << 10
 //
 // A video that several photos could own stays where it is, because moving it could
 // take it away from a photo that is kept.
-func attachLiveVideos(ctx context.Context, photos []*PhotoInfo, sidecars, otherFiles []string) (restSidecars, restOther []string, err error) {
+func attachLiveVideos(ctx context.Context, photos []*Shot, sidecars, otherFiles []string) (restSidecars, restOther []string, err error) {
 	videos := make(map[raw.ShotKey][]string)
 	for _, path := range otherFiles {
 		if strings.EqualFold(filepath.Ext(path), raw.LiveVideoExt) {
@@ -60,9 +60,9 @@ func attachLiveVideos(ctx context.Context, photos []*PhotoInfo, sidecars, otherF
 	if len(videos) == 0 {
 		return sidecars, otherFiles, nil
 	}
-	candidates := make(map[raw.ShotKey][]*PhotoInfo)
+	candidates := make(map[raw.ShotKey][]*Shot)
 	for _, p := range photos {
-		if key := raw.ShotKeyOf(p.Path); len(videos[key]) > 0 {
+		if key := raw.ShotKeyOf(p.Photo); len(videos[key]) > 0 {
 			candidates[key] = append(candidates[key], p)
 		}
 	}
@@ -88,10 +88,10 @@ func attachLiveVideos(ctx context.Context, photos []*PhotoInfo, sidecars, otherF
 		return nil, nil, err
 	}
 
-	owners := make(map[string]*PhotoInfo) // by video
+	owners := make(map[string]*Shot) // by video
 	for _, found := range matches {
 		for _, m := range found {
-			m.owner.Sidecars = append(m.owner.Sidecars, m.video)
+			m.owner.LiveVideos = append(m.owner.LiveVideos, m.video)
 			owners[m.video] = m.owner
 		}
 	}
@@ -100,7 +100,7 @@ func attachLiveVideos(ctx context.Context, photos []*PhotoInfo, sidecars, otherF
 		claimed[video] = true
 	}
 	if logger.Log != nil {
-		logger.Log.Debug("dedupe: paired Live Photo videos", "sameName", len(candidates), "claimedFiles", len(claimed))
+		logger.Log.Debug("shots: paired Live Photo videos", "sameName", len(candidates), "claimedFiles", len(claimed))
 	}
 	isClaimed := func(path string) bool { return claimed[path] }
 	return slices.DeleteFunc(slices.Clone(sidecars), isClaimed), slices.DeleteFunc(slices.Clone(otherFiles), isClaimed), nil
@@ -108,7 +108,7 @@ func attachLiveVideos(ctx context.Context, photos []*PhotoInfo, sidecars, otherF
 
 // attachVideoEdits adds the edit files that some editors keep for a video, such as
 // "IMG_1.MOV.xmp", to the photo that owns the video. It returns the added files.
-func attachVideoEdits(owners map[string]*PhotoInfo, videos map[raw.ShotKey][]string, sidecars []string) map[string]bool {
+func attachVideoEdits(owners map[string]*Shot, videos map[raw.ShotKey][]string, sidecars []string) map[string]bool {
 	// Tools mix cases, but on some disks IMG_1.MOV and img_1.mov are two videos.
 	byLowerPath := make(map[string][]string)
 	for _, sameName := range videos {
@@ -135,12 +135,12 @@ func attachVideoEdits(owners map[string]*PhotoInfo, videos map[raw.ShotKey][]str
 
 // liveMatch is a video and the only photo that it belongs to.
 type liveMatch struct {
-	owner *PhotoInfo
+	owner *Shot
 	video string
 }
 
 // matchLiveVideos pairs the videos of one name with the photos of that name.
-func matchLiveVideos(photos []*PhotoInfo, videos []string) []liveMatch {
+func matchLiveVideos(photos []*Shot, videos []string) []liveMatch {
 	ids := make([][]string, len(photos))
 	for i, p := range photos {
 		for _, file := range p.PhotoFiles() {
@@ -150,7 +150,7 @@ func matchLiveVideos(photos []*PhotoInfo, videos []string) []liveMatch {
 			}
 			id, err := stillIdentifier(file)
 			if err != nil {
-				logUnpaired("dedupe: still has no readable identifier", file, err)
+				logUnpaired("shots: still has no readable identifier", file, err)
 				// An unreadable still could own the video as well as another photo.
 				if !errors.Is(err, errNoIdentifier) && len(photos) > 1 {
 					return nil
@@ -165,17 +165,17 @@ func matchLiveVideos(photos []*PhotoInfo, videos []string) []liveMatch {
 	for _, video := range videos {
 		id, err := videoIdentifier(video)
 		if err != nil {
-			logUnpaired("dedupe: video is not part of a Live Photo", video, err)
+			logUnpaired("shots: video is not part of a Live Photo", video, err)
 			continue
 		}
-		var owners []*PhotoInfo
+		var owners []*Shot
 		for i, p := range photos {
 			if slices.ContainsFunc(ids[i], func(still string) bool { return strings.EqualFold(still, id) }) {
 				owners = append(owners, p)
 			}
 		}
 		if len(owners) != 1 {
-			logUnpaired("dedupe: video has no clear owner, leaving it", video, fmt.Errorf("%d photos match", len(owners)))
+			logUnpaired("shots: video has no clear owner, leaving it", video, fmt.Errorf("%d photos match", len(owners)))
 			continue
 		}
 		matches = append(matches, liveMatch{owner: owners[0], video: video})

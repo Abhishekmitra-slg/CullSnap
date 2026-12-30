@@ -1,22 +1,52 @@
-package dedupe
+// Package shots tells which files of a folder belong to one shot: a photo, the RAW
+// or JPEG that the camera wrote next to it, its edit files and a Live Photo's
+// video. Everything that moves or copies a photo asks here, so that all of them
+// agree on what has to stay together.
+package shots
 
 import (
+	"context"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
 )
 
-// PhotoFiles returns the viewable files of the photo: Path first, then its companions.
-func (p *PhotoInfo) PhotoFiles() []string {
-	return append([]string{p.Path}, p.Companions...)
+// Shot is one photo and the files that belong to it.
+type Shot struct {
+	Photo      string   // the file that stands for the shot
+	Companions []string // other photo files of the shot, such as the RAW next to a JPEG
+	Sidecars   []string // edit files, such as .xmp
+	LiveVideos []string // the video of a Live Photo
 }
 
-// Files returns every file that has to move with the photo, edit files and a Live
-// Photo's video included.
-func (p *PhotoInfo) Files() []string {
-	return append(p.PhotoFiles(), p.Sidecars...)
+// PhotoFiles returns the viewable files of the shot: Photo first, then its companions.
+func (s *Shot) PhotoFiles() []string {
+	return append([]string{s.Photo}, s.Companions...)
+}
+
+// Files returns every file that has to move with the shot.
+func (s *Shot) Files() []string {
+	return slices.Concat(s.PhotoFiles(), s.LiveVideos, s.Sidecars)
+}
+
+// Group turns the files of one or more folders into shots, in the order of photos.
+// sidecars are the edit files found beside them and others are all remaining
+// files: a Live Photo's video is one of those, and a file of an unknown type can
+// share a name with an edit file, which then has no clear owner.
+//
+// The only error is that ctx ended while files were read.
+func Group(ctx context.Context, photos, sidecars, others []string) ([]*Shot, error) {
+	found := groupShots(photos)
+	// Videos come first: once a video belongs to a photo, "IMG_1.xmp" can too.
+	sidecars, others, err := attachLiveVideos(ctx, found, sidecars, others)
+	if err != nil {
+		return nil, fmt.Errorf("failed to pair Live Photo videos: %w", err)
+	}
+	attachSidecars(found, sidecars, others)
+	return found, nil
 }
 
 // groupShots turns file paths into photos. A RAW file and the JPEG or HEIC with the
@@ -27,7 +57,7 @@ func (p *PhotoInfo) Files() []string {
 // The JPEG or else the HEIC represents the shot, since a RAW preview may not decode.
 // Files without a RAW stay separate photos: a JPEG next to a HEIC is a converted
 // copy, which is a duplicate.
-func groupShots(paths []string) []*PhotoInfo {
+func groupShots(paths []string) []*Shot {
 	type shot struct{ jpegs, heics, raws []string }
 	shots := make(map[raw.ShotKey]*shot)
 	for _, path := range paths {
@@ -47,7 +77,7 @@ func groupShots(paths []string) []*PhotoInfo {
 		}
 	}
 
-	photos := make([]*PhotoInfo, 0, len(paths))
+	photos := make([]*Shot, 0, len(paths))
 	shotsWithRAW := 0
 	for _, path := range paths {
 		s := shots[raw.ShotKeyOf(path)]
@@ -55,14 +85,14 @@ func groupShots(paths []string) []*PhotoInfo {
 		belongsToRAW := len(s.raws) > 0 && len(files) > len(s.raws) && slices.Contains(files, path)
 		switch {
 		case !belongsToRAW:
-			photos = append(photos, &PhotoInfo{Path: path})
+			photos = append(photos, &Shot{Photo: path})
 		case path == files[0]:
-			photos = append(photos, &PhotoInfo{Path: path, Companions: files[1:]})
+			photos = append(photos, &Shot{Photo: path, Companions: files[1:]})
 			shotsWithRAW++
 		}
 	}
 	if logger.Log != nil {
-		logger.Log.Debug("dedupe: grouped files into photos", "files", len(paths), "photos", len(photos), "joinedWithRAW", shotsWithRAW)
+		logger.Log.Debug("shots: grouped files into photos", "files", len(paths), "photos", len(photos), "joinedWithRAW", shotsWithRAW)
 	}
 	return photos
 }
@@ -77,13 +107,13 @@ func groupShots(paths []string) []*PhotoInfo {
 //
 // An edit file that could belong to several files stays where it is, because
 // moving it could take the edits away from a photo that is kept.
-func attachSidecars(photos []*PhotoInfo, sidecars, otherFiles []string) {
-	byPath := make(map[string]*PhotoInfo)
-	byLowerPath := make(map[string][]*PhotoInfo)
+func attachSidecars(photos []*Shot, sidecars, otherFiles []string) {
+	byPath := make(map[string]*Shot)
+	byLowerPath := make(map[string][]*Shot)
 	type owners struct {
-		withRAW []*PhotoInfo
+		withRAW []*Shot
 		all     int // photos and other files with this name
-		any     *PhotoInfo
+		any     *Shot
 	}
 	byShot := make(map[raw.ShotKey]*owners)
 	ownersOf := func(path string) *owners {
@@ -94,7 +124,7 @@ func attachSidecars(photos []*PhotoInfo, sidecars, otherFiles []string) {
 		return byShot[key]
 	}
 	for _, p := range photos {
-		o := ownersOf(p.Path)
+		o := ownersOf(p.Photo)
 		o.all++
 		o.any = p
 		hasRAW := false
@@ -112,7 +142,7 @@ func attachSidecars(photos []*PhotoInfo, sidecars, otherFiles []string) {
 	}
 
 	for _, sidecar := range sidecars {
-		var owner *PhotoInfo
+		var owner *Shot
 		if _, ext := raw.SplitShotPath(sidecar); !strings.EqualFold(ext, raw.SidecarExt) {
 			// Tools mix cases, but on some disks A.jpg and a.jpg are different photos.
 			file := strings.TrimSuffix(sidecar, filepath.Ext(sidecar))
@@ -130,7 +160,7 @@ func attachSidecars(photos []*PhotoInfo, sidecars, otherFiles []string) {
 		}
 		if owner == nil {
 			if logger.Log != nil {
-				logger.Log.Debug("dedupe: edit file has no clear owner, leaving it", "path", sidecar)
+				logger.Log.Debug("shots: edit file has no clear owner, leaving it", "path", sidecar)
 			}
 			continue
 		}

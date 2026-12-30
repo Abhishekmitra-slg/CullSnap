@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/scanner"
+	"cullsnap/internal/shots"
 	"errors"
 	"fmt"
 	"image"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -31,6 +33,36 @@ type PhotoInfo struct {
 	GroupID    string    // used to bind duplicate photos together
 	DateTaken  time.Time // cached EXIF date
 	HasDate    bool      // whether DateTaken is valid
+}
+
+// PhotoFiles returns the viewable files of the photo: Path first, then its companions.
+func (p *PhotoInfo) PhotoFiles() []string {
+	return append([]string{p.Path}, p.Companions...)
+}
+
+// Files returns every file that has to move with the photo, edit files and a Live
+// Photo's video included.
+func (p *PhotoInfo) Files() []string {
+	return append(p.PhotoFiles(), p.Sidecars...)
+}
+
+// groupPhotos turns the files found by a scan into the photos to compare. Whatever
+// belongs to one shot is one photo, because comparing its files with each other
+// would always report a duplicate and split them up.
+func groupPhotos(ctx context.Context, paths, sidecars, otherFiles []string) ([]*PhotoInfo, error) {
+	found, err := shots.Group(ctx, paths, sidecars, otherFiles)
+	if err != nil {
+		return nil, fmt.Errorf("failed to group files into photos: %w", err)
+	}
+	photos := make([]*PhotoInfo, 0, len(found))
+	for _, shot := range found {
+		photos = append(photos, &PhotoInfo{
+			Path:       shot.Photo,
+			Companions: shot.Companions,
+			Sidecars:   slices.Concat(shot.LiveVideos, shot.Sidecars),
+		})
+	}
+	return photos, nil
 }
 
 // Group similar images based on perceptual hash.
@@ -195,13 +227,10 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 	}
 
 	// 2. Hash images concurrently
-	photos := groupShots(paths)
-	// Videos come first: once a video belongs to a photo, "IMG_1.xmp" can too.
-	sidecars, otherFiles, err = attachLiveVideos(ctx, photos, sidecars, otherFiles)
+	photos, err := groupPhotos(ctx, paths, sidecars, otherFiles)
 	if err != nil {
 		return nil, err
 	}
-	attachSidecars(photos, sidecars, otherFiles)
 	g := new(errgroup.Group)
 	g.SetLimit(runtime.NumCPU()) // Limit concurrency to avoid memory exhaustion
 

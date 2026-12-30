@@ -34,6 +34,7 @@ export function UpdateToast() {
 
     return (
         <div
+            data-theme="dark"
             style={{
                 position: 'fixed',
                 bottom: 40,
