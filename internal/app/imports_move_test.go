@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"cullsnap/internal/dedupe"
+	"cullsnap/internal/imports"
 	"cullsnap/internal/paths"
 	"cullsnap/internal/storage"
 	"os"
@@ -303,4 +304,60 @@ func TestNoMoveDuringAnAnalysis(t *testing.T) {
 	a.analysesRunning.Add(1)
 	assert.ErrorContains(t, a.MoveImports(), "being analyzed")
 	assert.FileExists(t, photo)
+	a.analysesRunning.Add(-1)
+
+	a.importsMove.copying.Store(true)
+	assert.ErrorIs(t, a.countAnalysis(), errMovingImports)
+	assert.Zero(t, a.analysesRunning.Load())
+	a.importsMove.copying.Store(false)
+	assert.NoError(t, a.countAnalysis())
+	assert.Equal(t, int32(1), a.analysesRunning.Load())
+}
+
+// A copied real database can hold moves that did not finish.
+func TestRedirectedAppLeavesUnfinishedMovesAlone(t *testing.T) {
+	for _, state := range []imports.State{imports.StatePlanned, imports.StateCopied, imports.StateRecorded} {
+		for _, outside := range []string{"both", "source", "target"} {
+			t.Run(string(state)+"/"+outside, func(t *testing.T) {
+				a := newMoveApp(t)
+				t.Setenv(paths.DataDirEnv, filepath.Dir(a.Paths.Cache))
+				inside := filepath.Join(a.Paths.Thumbs(), "imports", "camera", "b.jpg")
+				writePhoto(t, inside, "a test photo")
+				realFolder := t.TempDir()
+				source := filepath.Join(a.Paths.Thumbs(), "imports", "phone")
+				target := filepath.Join(a.Paths.DefaultImports(), "phone")
+				if outside != "target" {
+					source = filepath.Join(realFolder, "imports", "phone")
+				}
+				if outside != "source" {
+					target = filepath.Join(realFolder, "Pictures", "phone")
+				}
+				writePhoto(t, filepath.Join(source, "a.jpg"), "photo a")
+				id, err := a.store.Plan(source, target)
+				require.NoError(t, err)
+				if state != imports.StatePlanned {
+					writePhoto(t, filepath.Join(target, "a.jpg"), "photo a")
+					require.NoError(t, a.store.MarkCopied(id))
+				}
+				if state == imports.StateRecorded {
+					require.NoError(t, a.store.Commit(id))
+				}
+				before, err := a.store.Pending()
+				require.NoError(t, err)
+
+				a.moveImportsAtStartup(t.Context())
+				a.clearImportSources(t.Context())
+				assert.Error(t, a.MoveImports())
+
+				assert.FileExists(t, filepath.Join(source, "a.jpg"))
+				assert.FileExists(t, inside)
+				if state == imports.StatePlanned {
+					assert.NoDirExists(t, target)
+				}
+				after, err := a.store.Pending()
+				require.NoError(t, err)
+				assert.Equal(t, before, after)
+			})
+		}
+	}
 }

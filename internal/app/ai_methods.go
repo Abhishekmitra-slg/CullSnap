@@ -218,6 +218,10 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 		return err
 	}
 
+	if err := a.countAnalysis(); err != nil {
+		return err
+	}
+
 	a.analysisMu.Lock()
 	if a.analysisCancel != nil {
 		a.analysisCancel()
@@ -228,7 +232,6 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 
 	logger.Log.Info("app: starting AI analysis", "folder", folderPath)
 
-	a.analysesRunning.Add(1)
 	started := a.runInBackground("AI analysis", func(context.Context) {
 		defer a.analysesRunning.Add(-1)
 		defer cancel()
@@ -244,6 +247,18 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 		a.analysesRunning.Add(-1)
 		cancel()
 		return errShuttingDown
+	}
+	return nil
+}
+
+// countAnalysis adds a running analysis, unless imported photos are being moved. It
+// counts before it checks, see MoveImports.
+func (a *App) countAnalysis() error {
+	a.analysesRunning.Add(1)
+	if a.importsMove.copying.Load() {
+		a.analysesRunning.Add(-1)
+		logger.Log.Info("app: AI analysis not started, imported photos are being moved")
+		return errMovingImports
 	}
 	return nil
 }

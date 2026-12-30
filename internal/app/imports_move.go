@@ -26,6 +26,8 @@ const (
 	progressInterval     = 100 * time.Millisecond
 )
 
+const errMovingImports = userError("Your imported photos are being moved. Try again when that has finished.")
+
 type importsMoveState struct {
 	copying atomic.Bool
 
@@ -132,7 +134,7 @@ func (a *App) importsMover() (*imports.Mover, error) {
 		return nil, err
 	}
 	// The settings can come from a copy of a real database, and then name real
-	// folders. A redirected app must not touch those.
+	// folders, and so can its unfinished moves. A redirected app must not touch those.
 	if dataDir := os.Getenv(paths.DataDirEnv); dataDir != "" {
 		target, _, err := a.importsDir()
 		if err != nil {
@@ -144,6 +146,14 @@ func (a *App) importsMover() (*imports.Mover, error) {
 		}
 		if sources = slices.DeleteFunc(sources, outside); len(sources) == 0 || outside(target) {
 			logger.Log.Info("imports: not moving folders outside the data folder", "dataDir", dataDir, "target", target)
+			return nil, nil
+		}
+		begun, err := a.store.Pending()
+		if err != nil {
+			return nil, fmt.Errorf("read the unfinished moves: %w", err)
+		}
+		if slices.ContainsFunc(begun, func(m imports.Move) bool { return outside(m.SourceDir) || outside(m.TargetDir) }) {
+			logger.Log.Warn("imports: an unfinished move is outside the data folder, not moving anything", "dataDir", dataDir)
 			return nil, nil
 		}
 	}
@@ -322,10 +332,6 @@ func (a *App) MoveImports() (err error) {
 		return userError("Find Duplicates is still running. Try again when it has finished.")
 	}
 	defer a.dedupeRunMu.Unlock()
-	// An analysis saves its results under the paths it started with.
-	if a.analysesRunning.Load() > 0 {
-		return userError("Photos are being analyzed. Try again when that has finished.")
-	}
 	mover, err := a.importsMover()
 	if err != nil {
 		return err
@@ -342,6 +348,11 @@ func (a *App) MoveImports() (err error) {
 	a.importsMove.mu.Unlock()
 	a.importsMove.copying.Store(true)
 	defer a.importsMove.copying.Store(false)
+	// An analysis saves its results under the paths it started with. countAnalysis
+	// counts it before it looks at copying, so one of the two always notices.
+	if a.analysesRunning.Load() > 0 {
+		return userError("Photos are being analyzed. Try again when that has finished.")
+	}
 
 	var last time.Time
 	res, err := mover.MoveByCopy(ctx, func(done, total int64) {
