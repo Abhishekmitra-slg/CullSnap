@@ -357,7 +357,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                                 <SummaryRow label="Photos analyzed" value={summary.scored} />
                                 <SummaryRow label="Faces detected" value={summary.faces} />
                                 <SummaryRow label="People clusters" value={summary.clusters} />
-                                <SummaryRow label="Top score" value={summary.topScore} />
+                                <SummaryRow label="Top score" value={summary.topScore.toFixed(2)} />
                             </div>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
