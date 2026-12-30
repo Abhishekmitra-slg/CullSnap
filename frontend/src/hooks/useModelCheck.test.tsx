@@ -1,11 +1,11 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import * as runtime from '../wailsjs/runtime/runtime';
-import { AIProgressModal } from './components/AIProgressModal';
+import * as runtime from '../../wailsjs/runtime/runtime';
+import { AIProgressModal } from '../components/AIProgressModal';
 
-vi.mock('../wailsjs/go/app/App');
-vi.mock('../wailsjs/runtime/runtime');
+vi.mock('../../wailsjs/go/app/App');
+vi.mock('../../wailsjs/runtime/runtime');
 
 const handlers: Record<string, (data: unknown) => void> = {};
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { FolderInput } from 'lucide-react';
 import { CancelImportsMove, DismissImportsMoveNotice, GetImportsMove, MoveImports } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
-import { EventsOn } from '../../wailsjs/runtime/runtime';
+import { useBackendEvent } from '../hooks/useBackendEvent';
 
 interface ImportsMoveModalProps {
     onShowFolder: (dir: string) => void;
@@ -33,17 +33,15 @@ export function ImportsMoveModal({ onShowFolder, onMoved }: ImportsMoveModalProp
         }
     }, []);
 
-    useEffect(() => {
-        void load();
-        return EventsOn('app-ready', () => { void load(); });
-    }, [load]);
+    useEffect(() => { void load(); }, [load]);
+    useBackendEvent('app-ready', () => { void load(); });
 
-    useEffect(() => EventsOn('imports-move-progress', (data: { done: number; total: number }) => setProgress(data)), []);
+    useBackendEvent('imports-move-progress', (data: { done: number; total: number }) => setProgress(data));
 
-    useEffect(() => EventsOn('imports-moved', (data: { moved: app.ImportsFolderMove[] }) => {
+    useBackendEvent('imports-moved', (data: { moved: app.ImportsFolderMove[] }) => {
         if (data?.moved?.length) onMoved(data.moved);
         void load(); // also ends the progress view of a window that was reloaded
-    }), [load, onMoved]);
+    });
 
     const move = async () => {
         setMoving(true);

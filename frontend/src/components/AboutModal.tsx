@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, ExternalLink, Loader } from 'lucide-react';
 import { GetAboutInfo, CheckForUpdate } from '../../wailsjs/go/app/App';
-import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
+import { useBackendEvent } from '../hooks/useBackendEvent';
 
 interface Contributor {
     name: string;
@@ -31,53 +31,41 @@ export function AboutModal({ onClose }: AboutModalProps) {
     const [checking, setChecking] = useState(false);
     const [checkResult, setCheckResult] = useState<string | null>(null);
     const checkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const awaitingUpdateRef = useRef(false);
 
     useEffect(() => {
         GetAboutInfo().then(setAbout).catch(console.error);
     }, []);
 
+    // Ends the wait for an answer to "Check for updates".
+    const finishCheck = (result: string | null) => {
+        awaitingUpdateRef.current = false;
+        setChecking(false);
+        setCheckResult(result);
+        if (checkTimerRef.current) clearTimeout(checkTimerRef.current);
+    };
+
+    useBackendEvent('update:available', () => {
+        if (awaitingUpdateRef.current) finishCheck(null); // The toast shows it
+    });
+    useBackendEvent('update:error', (data: { message: string }) => {
+        if (awaitingUpdateRef.current) finishCheck(data.message);
+    });
+
     const handleCheckForUpdate = () => {
+        awaitingUpdateRef.current = true;
         setChecking(true);
         setCheckResult(null);
 
-        EventsOn('update:available', () => {
-            setChecking(false);
-            setCheckResult(null); // Toast will handle it
-            EventsOff('update:available');
-            EventsOff('update:error');
-            if (checkTimerRef.current) clearTimeout(checkTimerRef.current);
-        });
-
-        EventsOn('update:error', (data: { message: string }) => {
-            setChecking(false);
-            setCheckResult(data.message);
-            EventsOff('update:available');
-            EventsOff('update:error');
-            if (checkTimerRef.current) clearTimeout(checkTimerRef.current);
-        });
-
         // Fallback: if no events fire within 8s, assume up to date
-        checkTimerRef.current = setTimeout(() => {
-            setChecking(false);
-            setCheckResult('You\'re up to date!');
-            EventsOff('update:available');
-            EventsOff('update:error');
-        }, 8000);
+        checkTimerRef.current = setTimeout(() => finishCheck('You\'re up to date!'), 8000);
 
-        CheckForUpdate().catch(err => {
-            setChecking(false);
-            setCheckResult(`Check failed: ${err}`);
-            EventsOff('update:available');
-            EventsOff('update:error');
-            if (checkTimerRef.current) clearTimeout(checkTimerRef.current);
-        });
+        CheckForUpdate().catch(err => finishCheck(`Check failed: ${err}`));
     };
 
     useEffect(() => {
         return () => {
             if (checkTimerRef.current) clearTimeout(checkTimerRef.current);
-            EventsOff('update:available');
-            EventsOff('update:error');
         };
     }, []);
 
