@@ -95,9 +95,10 @@ xattr -cr /Applications/CullSnap.app
 ```
 
 ### Building from Source
-Ensure you have [Go 1.25+](https://go.dev/) and Node.js 22+ installed. Then install the Wails CLI:
+Ensure you have [Go 1.25+](https://go.dev/) and Node.js 22.22.2 or newer installed. Then install the Wails CLI:
 ```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
+# Run inside the cloned repository: this installs the version go.mod requires.
+go install "github.com/wailsapp/wails/v2/cmd/wails@$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v2)"
 ```
 
 To build a Native Application Bundle (`.app` for Mac):

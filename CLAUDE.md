@@ -6,8 +6,11 @@ Desktop photo/video culling tool. Wails v2 (Go backend) + React/Vite frontend.
 
 ```bash
 # Development
-wails dev                    # Run app with hot reload (frontend + backend)
+make dev                     # Run app with hot reload (frontend + backend)
 cd frontend && npm run dev   # Frontend only
+
+# Wails CLI: always through scripts/wails.sh, which takes its version from go.mod
+bash scripts/wails.sh generate module   # Regenerate frontend/wailsjs (CI fails if stale)
 
 # Build
 make build                   # Lint + build (VERSION=vX.Y.Z for release)
@@ -102,7 +105,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 
 ## CI (GitHub Actions)
 
-- **ci.yml**: lint (golangci-lint v2.16.0 from source), test (race + coverage >= 53% on Linux, race on macOS + Windows), build, frontend-lint (tsc), security (govulncheck + gitleaks)
+- **ci.yml**: lint (golangci-lint v2.16.0 from source, main.go and internal/), test (race + coverage >= 53% on Linux, race on macOS + Windows), build (also checks frontend/wailsjs is current), frontend-lint (tsc), security (govulncheck + gitleaks)
 - **release.yml**: Wails build (mac/windows/linux), extract macOS binary, SHA256 checksums + ECDSA signature, GitHub Release, homebrew-tap update
 - **Go 1.26**, Node 22
 
