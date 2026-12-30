@@ -144,38 +144,3 @@ func TestSortGroupsByDate_EmptyPhotosInGroup(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
-
-// --- MoveDuplicate ---
-
-func TestMoveDuplicate_Success(t *testing.T) {
-	dir := t.TempDir()
-	src := filepath.Join(dir, "photo.jpg")
-	createMinimalJPEG(t, src)
-
-	newPath, err := moveOne(src, nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	expected := filepath.Join(dir, "duplicates", "photo.jpg")
-	if newPath != expected {
-		t.Errorf("expected new path %s, got %s", expected, newPath)
-	}
-
-	// Original should no longer exist
-	if _, err := os.Stat(src); !os.IsNotExist(err) {
-		t.Error("expected original file to be removed after move")
-	}
-
-	// Destination should exist
-	if _, err := os.Stat(newPath); err != nil {
-		t.Errorf("expected destination file to exist: %v", err)
-	}
-}
-
-func TestMoveDuplicate_NonExistentSource(t *testing.T) {
-	_, err := moveOne("/no/such/dir/file.jpg", nil)
-	if err == nil {
-		t.Error("expected error for non-existent source")
-	}
-}

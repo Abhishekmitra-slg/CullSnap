@@ -1,4 +1,4 @@
-package dedupe
+package filemove
 
 import (
 	"errors"
@@ -34,7 +34,7 @@ func TestMoveDuplicate_WaitsForProgramThatHasTheTargetOpen(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "photo.jpg")
 	writeFile(t, src, "photo")
 	journal := &holdingJournal{fakeJournal: fakeJournal{records: map[int64]string{}}, t: t}
-	moves, err := MoveDuplicate([]string{src}, journal)
+	moves, err := Together([]string{src}, testFolder, journal)
 	if err != nil {
 		t.Fatal(err)
 	}

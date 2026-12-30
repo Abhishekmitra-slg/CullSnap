@@ -2,6 +2,7 @@ package dedupe
 
 import (
 	"context"
+	"cullsnap/internal/filemove"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
@@ -22,6 +23,14 @@ import (
 	"github.com/corona10/goimagehash"
 	"golang.org/x/sync/errgroup"
 )
+
+// DuplicatesDirName is the subfolder that receives moved duplicates.
+const DuplicatesDirName = "duplicates"
+
+// IsDuplicatesDir reports whether a folder name refers to the duplicates folder.
+func IsDuplicatesDir(name string) bool {
+	return filemove.IsFolder(name, DuplicatesDirName)
+}
 
 // PhotoInfo holds deduplication info for a single photo.
 type PhotoInfo struct {

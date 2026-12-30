@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"cullsnap/internal/dedupe"
+	"cullsnap/internal/filemove"
 	"cullsnap/internal/imports"
 	"cullsnap/internal/paths"
 	"cullsnap/internal/storage"
@@ -132,30 +133,30 @@ func TestMoveKeepsDuplicateMoves(t *testing.T) {
 		run func(t *testing.T, a *App, dir, photo string)
 	}{
 		{name: "finished move", run: func(t *testing.T, a *App, dir, photo string) {
-			_, err := dedupe.MoveDuplicate([]string{photo}, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
+			_, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
 			require.NoError(t, err)
 		}},
 		{name: "interrupted move", run: func(t *testing.T, a *App, dir, photo string) {
 			journal := &duplicateJournal{store: a.store, batchID: 1, dir: dir}
 			assert.Panics(t, func() {
-				_, _ = dedupe.MoveDuplicate([]string{photo}, crashJournal{func(original, moved string) {
+				_, _ = filemove.Together([]string{photo}, dedupe.DuplicatesDirName, crashJournal{func(original, moved string) {
 					_, err := journal.RecordMove(original, moved, 7)
 					require.NoError(t, err)
 				}})
 			})
 		}},
 		{name: "undo interrupted before it saved its name", run: func(t *testing.T, a *App, dir, photo string) {
-			moves, err := dedupe.MoveDuplicate([]string{photo}, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
+			moves, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
 			require.NoError(t, err)
-			assert.Panics(t, func() { _, _ = dedupe.RestoreDuplicate(moves, crashJournal{}) })
+			assert.Panics(t, func() { _, _ = filemove.Restore(moves, dedupe.DuplicatesDirName, crashJournal{}) })
 		}},
 		{name: "undo interrupted after it saved its name", run: func(t *testing.T, a *App, dir, photo string) {
-			moves, err := dedupe.MoveDuplicate([]string{photo}, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
+			moves, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
 			require.NoError(t, err)
 			saved, err := a.store.GetLastDuplicateMoves(dir)
 			require.NoError(t, err)
 			assert.Panics(t, func() {
-				_, _ = dedupe.RestoreDuplicate(moves, crashJournal{func(_, restored string) {
+				_, _ = filemove.Restore(moves, dedupe.DuplicatesDirName, crashJournal{func(_, restored string) {
 					require.NoError(t, a.store.SetDuplicateRestorePath(saved[0].ID, restored))
 				}})
 			})
