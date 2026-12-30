@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/raw"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,15 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	if err := logger.Init(filepath.Join(dir, "test.log")); err != nil {
+		panic(err)
+	}
+	// RAW previews are cached below the home folder, which tests must leave alone.
+	for _, name := range []string{"HOME", "USERPROFILE"} {
+		if err := os.Setenv(name, dir); err != nil {
+			panic(err)
+		}
+	}
+	if err := raw.InitPreviewCache(); err != nil {
 		panic(err)
 	}
 	code := m.Run()
