@@ -12,6 +12,9 @@ import (
 var (
 	Log     *slog.Logger
 	LogPath string
+
+	// logFile is the open handle behind Log, kept so Init can release it.
+	logFile *os.File
 )
 
 // Init initializes the global logger to write to the specified file.
@@ -31,10 +34,20 @@ func Init(filename string) error {
 		return err
 	}
 
+	// Windows cannot delete or rename an open file, so do not leak the old one.
+	previous := logFile
+	logFile = file
+
 	handler := slog.NewJSONHandler(file, &slog.HandlerOptions{Level: logLevel()})
 	Log = slog.New(handler)
 
 	Log.Info("Logger initialized", "path", LogPath)
+
+	if previous != nil {
+		if err := previous.Close(); err != nil {
+			Log.Warn("Failed to close previous log file", "error", err)
+		}
+	}
 	return nil
 }
 

@@ -6,8 +6,20 @@ import (
 	"testing"
 )
 
+// releaseLogFile points the logger away from the test's temp directory before
+// it is removed, because Windows cannot delete an open file.
+func releaseLogFile(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		if err := Init(os.DevNull); err != nil {
+			t.Errorf("failed to release log file: %v", err)
+		}
+	})
+}
+
 func TestInit(t *testing.T) {
 	dir := t.TempDir()
+	releaseLogFile(t)
 	logFile := filepath.Join(dir, "test.log")
 
 	if err := Init(logFile); err != nil {

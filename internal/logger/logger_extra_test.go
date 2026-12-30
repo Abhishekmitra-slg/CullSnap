@@ -34,6 +34,7 @@ func TestInitInvalidPath(t *testing.T) {
 
 func TestInitWritesJSONFormat(t *testing.T) {
 	dir := t.TempDir()
+	releaseLogFile(t)
 	logFile := filepath.Join(dir, "json_test.log")
 
 	if err := Init(logFile); err != nil {
@@ -55,6 +56,7 @@ func TestInitWritesJSONFormat(t *testing.T) {
 
 func TestOpenLogFile(t *testing.T) {
 	dir := t.TempDir()
+	releaseLogFile(t)
 	logFile := filepath.Join(dir, "open_test.log")
 
 	if err := Init(logFile); err != nil {
@@ -68,6 +70,7 @@ func TestOpenLogFile(t *testing.T) {
 
 func TestMultipleInitCalls(t *testing.T) {
 	dir := t.TempDir()
+	releaseLogFile(t)
 
 	first := filepath.Join(dir, "first.log")
 	second := filepath.Join(dir, "second.log")
