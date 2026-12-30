@@ -301,7 +301,7 @@ func decodeYuNet(tensors map[string][]float32, bounds image.Rectangle, scale flo
 			for k := range face.Landmarks {
 				x := (col+float64(kps[i*10+k*2]))*toPhoto + float64(bounds.Min.X)
 				y := (row+float64(kps[i*10+k*2+1]))*toPhoto + float64(bounds.Min.Y)
-				// Normalised to the face box, as estimateEyeOpenness expects.
+				// Normalised to the face box.
 				face.Landmarks[k] = [2]float32{
 					float32((x - float64(rect.Min.X)) / float64(rect.Dx())),
 					float32((y - float64(rect.Min.Y)) / float64(rect.Dy())),
