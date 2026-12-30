@@ -157,9 +157,12 @@ func (a *App) DownloadVLMModel(modelName string) (err error) {
 		return err
 	}
 	defer a.vlmSetupMu.Unlock()
+	job := a.jobs.Start(jobVLMModel, "", unitBytes, nil)
+	defer job.Finish(ctx, &err)
 
 	var lastEvent time.Time
 	err = vlm.Install(ctx, cullsnapDir, entry, func(p vlm.InstallProgress) {
+		job.Progress(p.Downloaded, p.Total, p.Stage)
 		if p.Downloaded < p.Total && time.Since(lastEvent) < vlmProgressInterval {
 			return
 		}

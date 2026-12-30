@@ -45,9 +45,17 @@ func (a *App) ImportFromDevice(serial string) (_ string, err error) {
 		return "", err
 	}
 	defer end(&err)
+	job := a.jobs.Start(jobImport, "", unitPhotos, func() {
+		if cancelErr := a.CancelImport(serial); cancelErr != nil {
+			logger.Log.Warn("device: failed to cancel import", "serial", serial, "error", cancelErr)
+		}
+	})
+	defer job.Finish(ctx, &err)
 
 	importDir, count, err := a.importFromDevice(ctx, serial)
+	job.Progress(int64(count), 0, "")
 	if errors.Is(err, errImportCancelled) {
+		job.End(context.Canceled)
 		logger.Log.Info("device: import cancelled", "serial", serial, "files", count, "path", importDir, "error", err)
 		if importDir != "" && count > 0 && a.OnAllowDir != nil {
 			a.OnAllowDir(importDir)
