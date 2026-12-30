@@ -598,8 +598,14 @@ function App() {
             try {
                 const thumbPhotos = await PreloadThumbnailsForPhotos(scanPhotosRef.current);
                 if (thumbPhotos && thumbPhotos.length > 0) {
-                    scanPhotosRef.current = thumbPhotos;
-                    setPhotos(thumbPhotos);
+                    // Take only the thumbnails. The list may have changed meanwhile: video
+                    // lengths, trims, the order, or another folder.
+                    const thumbs = new Map(thumbPhotos.map(p => [p.Path, p.ThumbnailPath]));
+                    const addThumbs = (list: appModel.Photo[]) => list.map(p =>
+                        thumbs.get(p.Path) ? appModel.Photo.createFrom({ ...p, ThumbnailPath: thumbs.get(p.Path) }) : p
+                    );
+                    scanPhotosRef.current = addThumbs(scanPhotosRef.current);
+                    setPhotos(addThumbs);
                 }
             } catch (e) {
                 console.error('Thumbnail preload failed:', e);
