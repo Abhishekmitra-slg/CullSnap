@@ -209,6 +209,7 @@ export namespace app {
 	    maxCloudCacheMB: number;
 	    aiScoringEnabled: boolean;
 	    aiProvider: string;
+	    importsDir: string;
 	    keepAIEngineRunning: boolean;
 	    probe: SystemProbe;
 	
@@ -228,6 +229,7 @@ export namespace app {
 	        this.maxCloudCacheMB = source["maxCloudCacheMB"];
 	        this.aiScoringEnabled = source["aiScoringEnabled"];
 	        this.aiProvider = source["aiProvider"];
+	        this.importsDir = source["importsDir"];
 	        this.keepAIEngineRunning = source["keepAIEngineRunning"];
 	        this.probe = this.convertValues(source["probe"], SystemProbe);
 	    }
@@ -387,20 +389,32 @@ export namespace app {
 	}
 	
 	
-	export class ImportStats {
+	export class ImportsStatus {
+	    dir: string;
+	    isDefault: boolean;
+	    exists: boolean;
+	    syncProvider: string;
+	    problem: string;
 	    totalBytes: number;
 	    deviceStats: Record<string, number>;
 	    devicePaths: Record<string, string>;
+	    earlierDirs: string[];
 	
 	    static createFrom(source: any = {}) {
-	        return new ImportStats(source);
+	        return new ImportsStatus(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dir = source["dir"];
+	        this.isDefault = source["isDefault"];
+	        this.exists = source["exists"];
+	        this.syncProvider = source["syncProvider"];
+	        this.problem = source["problem"];
 	        this.totalBytes = source["totalBytes"];
 	        this.deviceStats = source["deviceStats"];
 	        this.devicePaths = source["devicePaths"];
+	        this.earlierDirs = source["earlierDirs"];
 	    }
 	}
 	export class MirrorStats {

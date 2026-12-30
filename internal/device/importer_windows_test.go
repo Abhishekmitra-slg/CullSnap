@@ -315,3 +315,20 @@ func TestImport_RequiresCompleteEvent(t *testing.T) {
 		t.Error("want an error when the script ends without a complete event")
 	}
 }
+
+func TestImport_RemovesUnfinishedMove(t *testing.T) {
+	if err := logger.Init(os.DevNull); err != nil {
+		t.Fatal(err)
+	}
+	// Stops where a move from a staging folder on another drive would be.
+	script := `$params = [Console]::In.ReadToEnd() | ConvertFrom-Json
+[System.IO.File]::WriteAllText((Join-Path $params.destDir $params.partName), 'half a photo')
+[System.IO.File]::WriteAllText((Join-Path $params.destDir 'done.jpg'), 'photo')
+exit 1
+`
+	dest := t.TempDir()
+	if _, _, err := importFromPortable(t.Context(), script, Device{Name: "P"}, dest); err == nil {
+		t.Error("want an error when the script stops early")
+	}
+	wantTree(t, dest, map[string]string{"done.jpg": "photo"})
+}

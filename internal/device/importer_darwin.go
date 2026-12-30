@@ -15,7 +15,7 @@ import (
 
 // ImportFromDevice imports photos from a connected device on macOS.
 // It determines the import strategy based on the device's type and mount path.
-func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int, error) {
+func ImportFromDevice(ctx context.Context, serial, baseDir, stagingDir string) (string, int, error) {
 	cleanSerial := SanitizeSerial(serial)
 	importDir := filepath.Join(baseDir, cleanSerial)
 
@@ -23,12 +23,14 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 		return "", 0, fmt.Errorf("device: security check failed: %w", err)
 	}
 
+	dev, found := findDevice(serial)
+	if err := checkNotOnDevice(dev, baseDir); err != nil {
+		return "", 0, err
+	}
+
 	if err := os.MkdirAll(importDir, 0o700); err != nil {
 		return "", 0, fmt.Errorf("device: failed to create import dir: %w", err)
 	}
-
-	// Look up the device in the detector's state.
-	dev, found := lookupDeviceBySerial(serial)
 
 	logger.Log.Info("device: starting macOS import",
 		"serial", serial,
@@ -52,7 +54,7 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 			logger.Log.Warn("device: gphoto2 not available, suggesting PTP mode", "error", lookupErr)
 			return "", 0, fmt.Errorf("to import from Android: switch USB mode to 'Photo Transfer (PTP)' on your phone, or install gphoto2 (brew install gphoto2)")
 		}
-		count, err = importFromGphoto2(ctx, importDir, releaseCamera)
+		count, err = importFromGphoto2(ctx, importDir, stagingDir, releaseCamera)
 
 	default:
 		// iPhone, camera, or unknown: use Image Capture
@@ -66,14 +68,11 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 			"error", err,
 			"partialCount", count,
 		)
-		verifyNoPathTraversal(importDir)
+		reportLinksLeavingFolder(importDir)
 		return importDir, count, err
 	}
 
-	removed := verifyNoPathTraversal(importDir)
-	if removed > 0 {
-		logger.Log.Warn("device: removed files that escaped import directory", "removed", removed)
-	}
+	reportLinksLeavingFolder(importDir)
 
 	finalCount := countFilesRecursive(importDir)
 	logger.Log.Info("device: import finished",
@@ -84,6 +83,21 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 	return importDir, finalCount, nil
 }
 
+// imageCaptureScript gets the folder as an argument: a quote in a folder name
+// that is part of the source would break the script, or change what it does.
+const imageCaptureScript = `on run argv
+	set importFolder to POSIX file (item 1 of argv) as alias
+	tell application "Image Capture"
+		activate
+		set targetFolder to importFolder
+	end tell
+end run`
+
+// imageCaptureArgs returns the osascript arguments for an import into importDir.
+func imageCaptureArgs(importDir string) []string {
+	return []string{"-e", imageCaptureScript, importDir}
+}
+
 // importFromImageCapture uses osascript to drive Image Capture for PTP devices.
 func importFromImageCapture(ctx context.Context, serial, importDir string) (int, error) {
 	logger.Log.Info("device: starting Image Capture import",
@@ -91,14 +105,7 @@ func importFromImageCapture(ctx context.Context, serial, importDir string) (int,
 		"importDir", importDir,
 	)
 
-	script := fmt.Sprintf(`
-		tell application "Image Capture"
-			activate
-			set targetFolder to POSIX file "%s" as alias
-		end tell
-	`, importDir)
-
-	cmd := exec.CommandContext(ctx, "osascript", "-e", script)
+	cmd := exec.CommandContext(ctx, "osascript", imageCaptureArgs(importDir)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		logger.Log.Error("device: Image Capture import failed",

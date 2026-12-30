@@ -319,9 +319,9 @@ func TestValidateDestDir_PrefixAttack(t *testing.T) {
 	}
 }
 
-// --- verifyNoPathTraversal tests ---
+// --- reportLinksLeavingFolder tests ---
 
-func TestVerifyNoPathTraversal_Clean(t *testing.T) {
+func TestReportLinksLeavingFolder_Clean(t *testing.T) {
 	dir := t.TempDir()
 	// Create normal files.
 	for _, name := range []string{"photo1.jpg", "photo2.png"} {
@@ -329,9 +329,9 @@ func TestVerifyNoPathTraversal_Clean(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	removed := verifyNoPathTraversal(dir)
-	if removed != 0 {
-		t.Errorf("expected 0 removals for clean dir, got %d", removed)
+	found := reportLinksLeavingFolder(dir)
+	if found != 0 {
+		t.Errorf("expected 0 findings for clean dir, got %d", found)
 	}
 	// Verify files still exist.
 	entries, _ := os.ReadDir(dir)
@@ -340,17 +340,17 @@ func TestVerifyNoPathTraversal_Clean(t *testing.T) {
 	}
 }
 
-func TestVerifyNoPathTraversal_EmptyDir(t *testing.T) {
+func TestReportLinksLeavingFolder_EmptyDir(t *testing.T) {
 	dir := t.TempDir()
-	removed := verifyNoPathTraversal(dir)
-	if removed != 0 {
-		t.Errorf("expected 0 removals for empty dir, got %d", removed)
+	found := reportLinksLeavingFolder(dir)
+	if found != 0 {
+		t.Errorf("expected 0 findings for empty dir, got %d", found)
 	}
 }
 
-func TestVerifyNoPathTraversal_NonexistentDir(t *testing.T) {
-	removed := verifyNoPathTraversal("/nonexistent/path/should/not/exist")
-	if removed != 0 {
-		t.Errorf("expected 0 removals for nonexistent dir, got %d", removed)
+func TestReportLinksLeavingFolder_NonexistentDir(t *testing.T) {
+	found := reportLinksLeavingFolder("/nonexistent/path/should/not/exist")
+	if found != 0 {
+		t.Errorf("expected 0 findings for nonexistent dir, got %d", found)
 	}
 }

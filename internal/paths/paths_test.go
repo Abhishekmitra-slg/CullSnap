@@ -30,9 +30,7 @@ func items(l Layout) map[string]string {
 	return map[string]string{
 		"Database":       l.Database(),
 		"Log":            l.Log(),
-		"Tokens":         l.Tokens(),
 		"Thumbs":         l.Thumbs(),
-		"Previews":       l.Previews(),
 		"ImportStaging":  l.ImportStaging(),
 		"DefaultImports": l.DefaultImports(),
 	}

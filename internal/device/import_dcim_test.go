@@ -331,3 +331,22 @@ func TestCountFilesRecursive_SkipsHiddenEntries(t *testing.T) {
 		t.Errorf("count = %d, want 1", got)
 	}
 }
+
+func TestRemovePartFiles(t *testing.T) {
+	if err := logger.Init(os.DevNull); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	const part = "cullsnap-0123abcd.part"
+	for _, name := range []string{part, "100APPLE/" + part, "100APPLE/1.jpg", "other.part"} {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removePartFiles(dir, part)
+	wantImported(t, dir, map[string]string{"100APPLE/1.jpg": "x", "other.part": "x"})
+}
