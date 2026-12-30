@@ -293,7 +293,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
     }
 
     return (
-        <div style={{
+        <div role="dialog" aria-modal="true" aria-label="AI analysis" style={{
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
             zIndex: 9998,
             background: 'rgba(0, 0, 0, 0.75)',

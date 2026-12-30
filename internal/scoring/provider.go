@@ -117,7 +117,7 @@ type PluginResult struct {
 
 // CompositeScore aggregates the results from all plugins for a single image.
 type CompositeScore struct {
-	// AestheticScore is the overall visual quality score (0.0–1.0).
+	// AestheticScore is the visual appeal (0.0–1.0), or 0 if it was not measured.
 	AestheticScore float64
 
 	// SharpnessScore is the global image sharpness score (0.0–1.0).
@@ -136,10 +136,8 @@ type CompositeScore struct {
 	// BestFaceSharp is the sharpness score of the best face crop (0.0–1.0).
 	BestFaceSharp float64
 
-	// EyeOpenness is the openness score for the best face's eyes (0.0–1.0).
-	EyeOpenness float64
-
-	// VLMComposition is the VLM-derived composition quality score (0.0–1.0).
+	// VLMComposition is the composition score of the photo description model
+	// (0.0–1.0), or 0 if it has not described the photo.
 	VLMComposition float64
 
 	// BestFaceIdx is the index into Faces of the highest-quality face.

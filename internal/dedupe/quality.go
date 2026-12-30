@@ -53,9 +53,10 @@ const (
 // camera JPEGs again: 61-65% at quality 70, 82-86% at quality 80.
 const maxRecompressedSizeShare = 0.7
 
-// AIScoreFunc returns the AI face-based quality score (0.0-1.0) for a photo path.
-// Returns 0 and false if no AI score is available for this photo.
-type AIScoreFunc func(photoPath string) (score float64, ok bool)
+// AIScoreFunc returns the AI quality scores (0.0-1.0) of the photos in one group,
+// by path. It gets the whole group so that all scores measure the same things.
+// Photos without a score are left out.
+type AIScoreFunc func(photoPaths []string) map[string]float64
 
 // loadQualityImage loads an image for quality analysis, trying the thumbnail cache first.
 func loadQualityImage(imgPath string, thumbnailDir string) (image.Image, error) {
@@ -283,7 +284,7 @@ type photoScores struct {
 	contrast      float64
 	meanLuminance float64
 	metrics       ImageMetrics
-	aiScore       float64 // AI face-based quality score (0-1), 0 if unavailable
+	aiScore       float64 // AI quality score (0-1), 0 if unavailable
 	hasAIScore    bool    // whether an AI score was found
 }
 
@@ -322,7 +323,7 @@ func normalizeMinMax(values []float64) []float64 {
 
 // FindBestPhotos selects the best photo in each duplicate group using
 // multi-factor quality scoring: sharpness, exposure, noise, and contrast.
-// If aiScoreFn is non-nil and returns a score for a photo, the AI face score
+// If aiScoreFn is non-nil and returns a score for a photo, that score
 // is blended at 40% weight (existing factors scale to 60%).
 func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir string, progressCallback func(current, total int, message string), aiScoreFn AIScoreFunc) error {
 	totalGroups := len(groups)
@@ -396,15 +397,18 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 					ps.fileSize = info.Size()
 				}
 
-				// Look up AI face score if available.
-				if aiScoreFn != nil {
-					if aiScore, ok := aiScoreFn(photo.Path); ok {
-						ps.aiScore = aiScore
-						ps.hasAIScore = true
-					}
-				}
-
 				scores = append(scores, ps)
+			}
+
+			if aiScoreFn != nil {
+				paths := make([]string, len(scores))
+				for i, s := range scores {
+					paths[i] = s.photo.Path
+				}
+				aiScores := aiScoreFn(paths)
+				for _, s := range scores {
+					s.aiScore, s.hasAIScore = aiScores[s.photo.Path]
+				}
 			}
 
 			// Compute group median luminance for exposure scoring.
@@ -485,7 +489,7 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 
 					var weighted float64
 					if groupHasAI && scores[i].hasAIScore {
-						// Blend: 60% existing quality + 40% AI face score.
+						// Blend: 60% existing quality + 40% AI score.
 						weighted = baseWeighted*(1.0-aiFaceWeight) + scores[i].aiScore*aiFaceWeight
 					} else {
 						weighted = baseWeighted

@@ -132,6 +132,8 @@ export default function AIPanel({
     }, [isAnalyzing]);
 
     // Load photo AI score when active photo changes or an analysis ends
+    // The overall score also changes when the photo is described or the weights are edited.
+    const activeScore = activePhotoPath ? aiScores[activePhotoPath]?.score : undefined;
     useEffect(() => {
         if (!activePhotoPath) {
             setPhotoScore(null);
@@ -143,7 +145,7 @@ export default function AIPanel({
                 console.warn('Failed to get photo AI score:', err);
                 setPhotoScore(null);
             });
-    }, [activePhotoPath, isAnalyzing]);
+    }, [activePhotoPath, isAnalyzing, activeScore]);
 
     // Load VLM score when active photo changes or an analysis ends
     useEffect(() => {
@@ -162,7 +164,7 @@ export default function AIPanel({
             console.warn('[AIPanel] Failed to get VLM score:', err);
             setVlmScore(null);
         });
-    }, [activePhotoPath, isAnalyzing]);
+    }, [activePhotoPath, isAnalyzing, activeScore]);
 
     // Load rankings and stale VLM status when panel becomes visible and we have scored photos
     useEffect(() => {
@@ -428,29 +430,31 @@ export default function AIPanel({
                                             </div>
 
                                             {/* Sub-score breakdown bars */}
-                                            <SubScoreBar
-                                                label="Aesthetic"
-                                                value={photoData.aestheticScore ?? 0}
-                                                color="#a78bfa"
-                                            />
+                                            {photoData.aestheticScore > 0 && (
+                                                <SubScoreBar
+                                                    label="Aesthetic"
+                                                    value={photoData.aestheticScore}
+                                                    color="#a78bfa"
+                                                />
+                                            )}
+                                            {photoData.compositionScore > 0 && (
+                                                <SubScoreBar
+                                                    label="Composition"
+                                                    value={photoData.compositionScore}
+                                                    color="#818cf8"
+                                                />
+                                            )}
                                             <SubScoreBar
                                                 label="Sharpness"
                                                 value={photoData.sharpnessScore ?? 0}
                                                 color="#4ade80"
                                             />
                                             {photoData.faceCount > 0 && (
-                                                <>
-                                                    <SubScoreBar
-                                                        label="Face Quality"
-                                                        value={photoData.bestFaceSharpness ?? 0}
-                                                        color="#fbbf24"
-                                                    />
-                                                    <SubScoreBar
-                                                        label="Eyes Open"
-                                                        value={photoData.eyeOpenness ?? 0}
-                                                        color="#60a5fa"
-                                                    />
-                                                </>
+                                                <SubScoreBar
+                                                    label="Face Quality"
+                                                    value={photoData.bestFaceSharpness ?? 0}
+                                                    color="#fbbf24"
+                                                />
                                             )}
 
                                             {photoDetections.length > 0 && (
@@ -464,12 +468,6 @@ export default function AIPanel({
                                                         const expr = Math.round((best.expression || 0) * 100);
                                                         return (
                                                             <>
-                                                                <div className="ai-score-bar-container">
-                                                                    <span className="ai-score-label">Eyes Open</span>
-                                                                    <span className={`ai-score-value ${best.eyesOpen ? 'score-green' : 'score-red'}`}>
-                                                                        {best.eyesOpen ? 'Yes' : 'No'}
-                                                                    </span>
-                                                                </div>
                                                                 {expr > 0 && (
                                                                     <div className="ai-score-bar-container">
                                                                         <span className="ai-score-label">Expression</span>
@@ -509,16 +507,6 @@ export default function AIPanel({
                                                             </span>
                                                         )}
                                                     </div>
-                                                    <SubScoreBar
-                                                        label="Composition"
-                                                        value={vlmScore.composition ?? 0}
-                                                        color="#818cf8"
-                                                    />
-                                                    <SubScoreBar
-                                                        label="Aesthetic"
-                                                        value={vlmScore.aesthetic ?? 0}
-                                                        color="#a78bfa"
-                                                    />
                                                     {vlmScore.explanation && (
                                                         <p style={{ color: '#888', fontSize: '0.65rem', margin: '6px 0 0', lineHeight: 1.4 }}>
                                                             {vlmScore.explanation}

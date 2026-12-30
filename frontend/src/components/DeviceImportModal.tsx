@@ -189,7 +189,7 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
 
     return (
         <div className="settings-overlay" onClick={onClose}>
-            <div className="settings-modal glass-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="Import from device" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
                 <div className="settings-header">
                     <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Smartphone size={20} />
