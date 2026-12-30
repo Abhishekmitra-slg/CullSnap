@@ -15,6 +15,7 @@ bash scripts/wails.sh generate module   # Regenerate frontend/wailsjs (CI fails 
 # Build
 make build                   # Lint + build (VERSION=vX.Y.Z for release)
 make test                    # Go tests: go test ./internal/...
+CULLSNAP_TEST_MODELS=1 go test -v -run TestRealModels ./internal/app  # Whole analyses with the real AI models (270 MB download)
 make lint                    # go fmt + go vet
 CULLSNAP_DATA_DIR=/abs/dir   # Keep all app data below this folder, so tests and builds never touch real data
 

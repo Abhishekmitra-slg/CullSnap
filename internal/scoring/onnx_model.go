@@ -4,8 +4,10 @@ package scoring
 
 import (
 	"cullsnap/internal/logger"
+	"cullsnap/internal/provision"
 	"errors"
 	"fmt"
+	"io/fs"
 	"sync"
 	"time"
 
@@ -24,6 +26,9 @@ type onnxModel struct {
 	// downloaded but cannot be loaded would fail on every photo.
 	usable bool
 	users  int // calls that use session right now
+	// loadErr is why the model could not be loaded again. It lasts until unload, so
+	// that the other photos fail at once instead of each trying the file again.
+	loadErr error
 	// unloadWhenIdle asks the last user to unload the model, because freeing it
 	// under a running call would crash the app.
 	unloadWhenIdle bool
@@ -76,8 +81,12 @@ func (m *onnxModel) acquire(models *ModelManager, name string) (*onnxruntime.Run
 	if !m.usable {
 		return nil, nil, errors.New("not initialized or model not loaded")
 	}
+	if m.loadErr != nil {
+		return nil, nil, m.loadErr
+	}
 	if m.session == nil {
 		if err := m.loadLocked(models, name); err != nil {
+			m.loadErr = err
 			return nil, nil, err
 		}
 	}
@@ -153,6 +162,14 @@ func (m *onnxModel) unloadLocked() {
 		return
 	}
 	m.unloadWhenIdle = false
+	if errors.Is(m.loadErr, provision.ErrChecksumMismatch) || errors.Is(m.loadErr, fs.ErrNotExist) {
+		// Only a new download helps, and the app asks for one when a model is not
+		// available. Not done in acquire, because photos would then be analyzed
+		// without this model instead of keeping their earlier result.
+		m.usable = false
+		logger.Log.Warn("scoring: model is no longer usable", "error", m.loadErr)
+	}
+	m.loadErr = nil
 	if m.session == nil {
 		return
 	}

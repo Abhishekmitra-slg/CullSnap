@@ -4,6 +4,8 @@ package scoring
 
 import (
 	"cullsnap/internal/provision"
+	"errors"
+	"io/fs"
 	"os"
 	"runtime"
 	"strings"
@@ -70,16 +72,45 @@ func TestTrimNativeHeap(t *testing.T) {
 	require.NoError(t, trimNativeHeap())
 }
 
-// TestOnnxModel_ChangedFileIsNotLoaded verifies that the file is checked at every load,
-// because it can change on disk while the model is not in memory.
-func TestOnnxModel_ChangedFileIsNotLoaded(t *testing.T) {
-	models, err := NewModelManager(t.TempDir())
-	require.NoError(t, err)
-	models.Register(ModelSpec{Name: "test", Filename: "test.onnx", SHA256: strings.Repeat("a", 64)})
-	require.NoError(t, os.WriteFile(models.ModelPath("test"), []byte("changed"), 0o600))
+// TestOnnxModel_DamagedFile verifies that the file is checked at every load, because it
+// can change while the model is not in memory. All photos of the analysis must fail, and
+// only then is the model unavailable, which makes the app ask for a new download.
+func TestOnnxModel_DamagedFile(t *testing.T) {
+	for name, tt := range map[string]struct {
+		write bool
+		want  error
+	}{
+		"changed": {write: true, want: provision.ErrChecksumMismatch},
+		"deleted": {want: fs.ErrNotExist},
+	} {
+		t.Run(name, func(t *testing.T) {
+			models, err := NewModelManager(t.TempDir())
+			require.NoError(t, err)
+			models.Register(ModelSpec{Name: "test", Filename: "test.onnx", SHA256: strings.Repeat("a", 64)})
+			if tt.write {
+				require.NoError(t, os.WriteFile(models.ModelPath("test"), []byte("changed"), 0o600))
+			}
 
-	m := loadedModel()
+			m := loadedModel()
+			m.unload()
+			for range 2 {
+				_, _, err = m.acquire(models, "test")
+				require.ErrorIs(t, err, tt.want)
+				require.True(t, m.available())
+			}
+			m.unload()
+			require.False(t, m.available())
+		})
+	}
+}
+
+// TestOnnxModel_PassingFailure verifies that a model whose file is fine is tried again in
+// the next analysis, for example after memory ran out.
+func TestOnnxModel_PassingFailure(t *testing.T) {
+	m := &onnxModel{usable: true, loadErr: errors.New("out of memory")}
+	_, _, err := m.acquire(nil, "test")
+	require.Error(t, err)
 	m.unload()
-	_, _, err = m.acquire(models, "test")
-	require.ErrorIs(t, err, provision.ErrChecksumMismatch)
+	require.True(t, m.available())
+	require.NoError(t, m.loadErr)
 }

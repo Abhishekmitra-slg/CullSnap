@@ -90,8 +90,9 @@ func (p *Pipeline) Weights() ScoreWeights {
 // Stage 2 (sequential): If at least one face was detected, Recognition plugins
 // (those implementing RecognitionPlugin) are called with ProcessRegions.
 //
-// A Detection or Recognition failure fails the whole photo. A result without the
-// faces would look like a photo without people, and saving it would lose them.
+// A Detection or Recognition failure, or a detector that is not available, fails the
+// whole photo. A result without the faces would look like a photo without people, and
+// saving it would lose them.
 //
 // Stage 3: Results are merged into a CompositeScore.
 func (p *Pipeline) Execute(ctx context.Context, img image.Image) (*CompositeScore, error) {
@@ -133,8 +134,8 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 	// Detection plugins.
 	for _, det := range detectors {
 		if !det.Available() {
-			logger.Log.Debug("scoring: pipeline: skipping unavailable detector", "name", det.Name())
-			continue
+			// Its model can become damaged while photos are scored.
+			return nil, fmt.Errorf("scoring: detector %s is not available", det.Name())
 		}
 		det := det // capture
 		eg.Go(func() error {
