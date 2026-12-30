@@ -25,9 +25,9 @@ export function CheckDeviceDependencies():Promise<device.DependencyStatus>;
 
 export function CheckForUpdate():Promise<void>;
 
-export function ClearAIData(arg1:string,arg2:boolean):Promise<void>;
-
 export function ChooseImportsFolder():Promise<app.ImportsStatus>;
+
+export function ClearAIData(arg1:string,arg2:boolean):Promise<void>;
 
 export function ClearAllCache():Promise<void>;
 

@@ -38,12 +38,12 @@ export function CheckForUpdate() {
   return window['go']['app']['App']['CheckForUpdate']();
 }
 
-export function ClearAIData(arg1, arg2) {
-  return window['go']['app']['App']['ClearAIData'](arg1, arg2);
-}
-
 export function ChooseImportsFolder() {
   return window['go']['app']['App']['ChooseImportsFolder']();
+}
+
+export function ClearAIData(arg1, arg2) {
+  return window['go']['app']['App']['ClearAIData'](arg1, arg2);
 }
 
 export function ClearAllCache() {
