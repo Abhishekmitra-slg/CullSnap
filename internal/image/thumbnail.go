@@ -42,14 +42,17 @@ func GetThumbnail(path string) (image.Image, error) {
 		return nil, err
 	}
 
-	img, err := Decode(f)
-	if err != nil {
-		return nil, err
-	}
+	return decodeSmaller(f, false, shrinkToThumbnail)
+}
 
-	// Resize to a reasonable thumbnail size (e.g., 300px width)
-	// Lanczos is high quality, but slower. Box is fastest.
-	// For "snappy" fallback, maybe Linear or Box. Let's use Box for speed given the constraint.
-	thumb := imaging.Resize(img, 300, 0, imaging.Box)
-	return thumb, nil
+// DecodeRAWThumbnail turns the preview of a RAW file into an upright thumbnail,
+// within the memory set aside for decoding photos.
+func DecodeRAWThumbnail(preview []byte) (image.Image, error) {
+	return decodeSmaller(bytes.NewReader(preview), true, shrinkToThumbnail)
+}
+
+// shrinkToThumbnail uses Box, the fastest filter, because a folder can hold thousands
+// of photos.
+func shrinkToThumbnail(img image.Image) image.Image {
+	return imaging.Resize(img, 300, 0, imaging.Box)
 }

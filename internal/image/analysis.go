@@ -36,7 +36,7 @@ func (tc *ThumbCache) LoadForAnalysis(path string) (image.Image, error) {
 				return nil, fmt.Errorf("extract RAW preview of %s: %w", filepath.Base(path), err)
 			}
 		}
-		img, err = DecodeUpright(bytes.NewReader(preview))
+		img, err = decodeSmaller(bytes.NewReader(preview), true, shrinkForAnalysis)
 	case ext == ".heic" || ext == ".heif":
 		img, err = tc.loadHEIC(path)
 	default:
@@ -47,7 +47,7 @@ func (tc *ThumbCache) LoadForAnalysis(path string) (image.Image, error) {
 	}
 
 	logger.Log.Debug("image: loaded photo for analysis", "path", path, "size", img.Bounds().Size())
-	return imaging.Fit(img, analysisMaxSide, analysisMaxSide, imaging.Box), nil
+	return img, nil
 }
 
 // loadHEIC converts to a temporary file of its own, because several photos are
@@ -76,5 +76,9 @@ func openUpright(path string) (image.Image, error) {
 		return nil, err
 	}
 	defer f.Close() //nolint:errcheck // read-only
-	return DecodeUpright(f)
+	return decodeSmaller(f, true, shrinkForAnalysis)
+}
+
+func shrinkForAnalysis(img image.Image) image.Image {
+	return imaging.Fit(img, analysisMaxSide, analysisMaxSide, imaging.Box)
 }

@@ -41,38 +41,38 @@ func maxPixelsPerByte(format string, model color.Model) int64 {
 // Decode decodes a JPEG or PNG after checking the size in its header, so that a
 // small damaged or crafted file cannot use up memory.
 func Decode(r io.ReadSeeker) (image.Image, error) {
-	if err := checkSize(r); err != nil {
+	if _, err := checkSize(r); err != nil {
 		return nil, err
 	}
 	img, _, err := image.Decode(r)
 	return img, err
 }
 
-// DecodeUpright is Decode for pictures that must be turned the way the camera was held.
-func DecodeUpright(r io.ReadSeeker) (image.Image, error) {
-	if err := checkSize(r); err != nil {
+// decodeUpright is Decode for pictures that must be turned the way the camera was held.
+func decodeUpright(r io.ReadSeeker) (image.Image, error) {
+	if _, err := checkSize(r); err != nil {
 		return nil, err
 	}
 	return imaging.Decode(r, imaging.AutoOrientation(true))
 }
 
-// checkSize returns an error if the picture claims an unreasonable size. Otherwise
-// it leaves r at the start.
-func checkSize(r io.ReadSeeker) error {
+// checkSize returns the number of pixels, or an error if the picture claims an
+// unreasonable size. Unless it fails, it leaves r at the start.
+func checkSize(r io.ReadSeeker) (pixels int64, err error) {
 	cfg, format, err := image.DecodeConfig(r)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	size, err := r.Seek(0, io.SeekEnd)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	width, height := int64(cfg.Width), int64(cfg.Height)
 	if width*height > maxPixels ||
 		width > height*maxAspectRatio || height > width*maxAspectRatio ||
 		width*height > size*maxPixelsPerByte(format, cfg.ColorModel) {
-		return fmt.Errorf("%w: %d x %d in %d bytes", ErrTooLarge, cfg.Width, cfg.Height, size)
+		return 0, fmt.Errorf("%w: %d x %d in %d bytes", ErrTooLarge, cfg.Width, cfg.Height, size)
 	}
 	_, err = r.Seek(0, io.SeekStart)
-	return err
+	return width * height, err
 }

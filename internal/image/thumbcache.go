@@ -1,7 +1,6 @@
 package image
 
 import (
-	"bytes"
 	"context"
 	"crypto/md5"
 	"cullsnap/internal/heic"
@@ -14,11 +13,10 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/disintegration/imaging"
 )
 
 // extractVideoThumbnail is replaced in tests, which have no FFmpeg.
@@ -55,6 +53,12 @@ func (tc *ThumbCache) cacheKey(path string, modTime time.Time) string {
 	if raw.IsHEICExt(filepath.Ext(path)) {
 		return heic.CacheKey(path, modTime) + ".jpg"
 	}
+	return ThumbName(path, modTime)
+}
+
+// ThumbName returns the name under which the thumbnail of a photo or video other
+// than HEIC is cached, for those that read the cache folder themselves.
+func ThumbName(path string, modTime time.Time) string {
 	key := fmt.Sprintf("%s_%d", path, modTime.UnixNano())
 	if raw.IsRAWExt(filepath.Ext(path)) {
 		key += raw.PreviewVersion // the preview a thumbnail is made from can change
@@ -100,12 +104,10 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", fmt.Errorf("RAW preview extraction failed for %s: %w", filepath.Base(path), err)
 		}
 
-		img, err := DecodeUpright(bytes.NewReader(previewBytes))
+		thumb, err := DecodeRAWThumbnail(previewBytes)
 		if err != nil {
 			return "", fmt.Errorf("failed to decode RAW preview JPEG: %w", err)
 		}
-
-		thumb := imaging.Resize(img, 300, 0, imaging.Box)
 
 		if err := storeThumbnail(thumb, thumbPath); err != nil {
 			return "", err
@@ -134,13 +136,11 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", fmt.Errorf("failed to open converted HEIC: %w", err)
 		}
 		// The converter can leave the rotation to the viewer, as a note in the JPEG.
-		img, err := DecodeUpright(converted)
+		thumb, err := decodeSmaller(converted, true, shrinkToThumbnail)
 		_ = converted.Close() // read-only
 		if err != nil {
 			return "", fmt.Errorf("failed to decode converted HEIC: %w", err)
 		}
-
-		thumb := imaging.Resize(img, 300, 0, imaging.Box)
 
 		if err := storeThumbnail(thumb, thumbPath); err != nil {
 			return "", err
@@ -344,6 +344,10 @@ func (tc *ThumbCache) GenerateBatch(
 
 	// Wait for all workers to complete
 	wg.Wait()
+
+	// Go would keep the memory of the full photos until its next collection, which can be
+	// minutes away while the app is idle.
+	debug.FreeOSMemory()
 
 	logger.Log.Info("Batch thumbnail generation complete", "total", len(items), "cached", len(result), "failed", len(items)-len(result))
 	return result
