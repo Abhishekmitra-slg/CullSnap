@@ -269,7 +269,7 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 
 	// Mass storage: direct file copy (no Shell.Application needed).
 	if dev.Type == "storage" && dev.MountPath != "" {
-		count, err := importFromDrive(ctx, dev.MountPath, importDir)
+		count, err := importDCIM(ctx, dev.MountPath+`\`, importDir) // "E:" alone is a relative path
 		if err != nil {
 			verifyNoPathTraversal(importDir)
 			return importDir, count, err
@@ -457,7 +457,7 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 		// The script exits with an error if it stops early, so this is a safeguard.
 		return importDir, finalCount, errors.New("device: import ended early — do not delete photos from the device, and try again")
 	case failed > 0:
-		return importDir, finalCount, fmt.Errorf("device: %d files or folders on the device could not be imported — do not delete photos from it, and try again", failed)
+		return importDir, finalCount, notImportedError(failed)
 	case unverified > 0:
 		return importDir, finalCount, fmt.Errorf("device: %d photos were imported but may be incomplete, because their size differs from what the device reported — import again to verify them, and do not delete the originals before that", unverified)
 	}
@@ -492,65 +492,4 @@ func userFriendlyError(evt ProgressEvent) string {
 	default:
 		return evt.Message
 	}
-}
-
-// importFromDrive copies files from a mounted removable drive's DCIM folder.
-func importFromDrive(ctx context.Context, drivePath, destDir string) (int, error) {
-	dcimPath := filepath.Join(drivePath, string(filepath.Separator), "DCIM")
-	if _, err := os.Stat(dcimPath); os.IsNotExist(err) {
-		logger.Log.Info("device: no DCIM folder on drive", "path", drivePath)
-		return 0, nil
-	}
-
-	total := countFilesRecursive(dcimPath)
-	logger.Log.Info("device: drive DCIM enumeration complete", "total", total)
-	if total > maxFileCount {
-		return 0, fmt.Errorf("device: too many files (%d, limit is %d)", total, maxFileCount)
-	}
-
-	copied := 0
-	err := filepath.Walk(dcimPath, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		default:
-		}
-		if info.IsDir() {
-			return nil
-		}
-
-		relPath, relErr := filepath.Rel(dcimPath, path)
-		if relErr != nil {
-			return nil
-		}
-
-		destPath := filepath.Join(destDir, relPath)
-
-		if existingInfo, statErr := os.Stat(destPath); statErr == nil {
-			if existingInfo.Size() == info.Size() {
-				copied++
-				return nil
-			}
-		}
-
-		if mkdirErr := os.MkdirAll(filepath.Dir(destPath), 0o700); mkdirErr != nil {
-			return nil
-		}
-
-		if cpErr := copyFile(path, destPath); cpErr != nil {
-			logger.Log.Warn("device: failed to copy file", "name", info.Name(), "error", cpErr)
-			return nil
-		}
-
-		copied++
-		if copied%100 == 0 {
-			logger.Log.Debug("device: drive copy progress", "copied", copied, "total", total)
-		}
-		return nil
-	})
-
-	return copied, err
 }
