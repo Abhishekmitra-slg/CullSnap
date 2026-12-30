@@ -105,8 +105,8 @@ func Stage5Prompt(input Stage5Input) string {
 		if len(p.Issues) > 0 {
 			issueStr = strings.Join(p.Issues, ", ")
 		}
-		sb.WriteString(fmt.Sprintf("%d     | %.2f      | %.2f      | %d     | %s\n",
-			i+1, p.Aesthetic, p.Sharpness, p.FaceCount, issueStr))
+		fmt.Fprintf(&sb, "%d     | %.2f      | %.2f      | %d     | %s\n",
+			i+1, p.Aesthetic, p.Sharpness, p.FaceCount, issueStr)
 	}
 
 	sb.WriteString(`
