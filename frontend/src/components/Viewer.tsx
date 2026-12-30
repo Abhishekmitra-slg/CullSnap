@@ -98,9 +98,11 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         setImageSize({ width: 0, height: 0 });
     }, [photo?.Path]);
 
-    // Compute media URL inline — no state needed, avoids extra render cycle
+    // Compute media URL inline — no state needed, avoids extra render cycle.
+    // The web view reuses an image it has already shown without asking the server, so
+    // the size and time make the URL new when a scan finds a replaced file.
     const mediaUrl = photo && !photo.IsVideo
-        ? `http://localhost:34342/wails-media?path=${encodeURIComponent(photo.Path)}`
+        ? `http://localhost:34342/wails-media?path=${encodeURIComponent(photo.Path)}&v=${photo.Size}-${encodeURIComponent(String(photo.TakenAt))}`
         : '';
 
     if (!photo) {

@@ -80,7 +80,8 @@ type FaceRegion struct {
 	// BoundingBox is the face location within the image.
 	BoundingBox image.Rectangle
 
-	// Landmarks holds up to 5 facial landmark points (x, y) normalised to [0,1].
+	// Landmarks holds up to 5 facial landmark points (x, y), where 0 and 1 are
+	// the edges of BoundingBox.
 	Landmarks [5][2]float32
 
 	// Confidence is the detection confidence for this face (0.0–1.0).

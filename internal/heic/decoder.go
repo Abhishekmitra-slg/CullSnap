@@ -18,13 +18,13 @@ import (
 	"time"
 )
 
-// cacheVersion has to change whenever photos are converted differently, so that images
+// ConversionVersion has to change whenever photos are converted differently, so that images
 // from an older version of the app are not used again. Version 2 joins all tiles.
-const cacheVersion = 2
+const ConversionVersion = 2
 
-// CacheKey names the cached images of a HEIC/HEIF file.
+// CacheKey names the cached thumbnail of a HEIC/HEIF file.
 func CacheKey(heicPath string, modTime time.Time) string {
-	key := fmt.Sprintf("v%d_%s_%d", cacheVersion, heicPath, modTime.UnixNano())
+	key := fmt.Sprintf("v%d_%s_%d", ConversionVersion, heicPath, modTime.UnixNano())
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
 }
 
