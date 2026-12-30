@@ -4,6 +4,7 @@ import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -17,15 +18,16 @@ func (p *PhotoInfo) Files() []string {
 	return append(p.PhotoFiles(), p.Sidecars...)
 }
 
-// groupShots turns file paths into photos. A RAW file and the JPEG with the same
-// name in the same folder are one photo, because the camera wrote both for one
+// groupShots turns file paths into photos. A RAW file and the JPEG or HEIC with the
+// same name in the same folder are one photo, because the camera wrote them for one
 // shot. Comparing them with each other would always report a duplicate and split
-// the pair.
+// them up.
 //
-// The JPEG represents the pair: it always decodes, while a RAW preview may not.
-// Files without such a partner stay separate photos.
+// The JPEG or else the HEIC represents the shot, since a RAW preview may not decode.
+// Files without a RAW stay separate photos: a JPEG next to a HEIC is a converted
+// copy, which is a duplicate.
 func groupShots(paths []string) []*PhotoInfo {
-	type shot struct{ jpegs, raws []string }
+	type shot struct{ jpegs, heics, raws []string }
 	shots := make(map[raw.ShotKey]*shot)
 	for _, path := range paths {
 		key := raw.ShotKeyOf(path)
@@ -37,28 +39,29 @@ func groupShots(paths []string) []*PhotoInfo {
 		switch ext := filepath.Ext(path); {
 		case raw.IsJPEGExt(ext):
 			s.jpegs = append(s.jpegs, path)
+		case raw.IsHEICExt(ext):
+			s.heics = append(s.heics, path)
 		case raw.IsRAWExt(ext):
 			s.raws = append(s.raws, path)
 		}
 	}
 
 	photos := make([]*PhotoInfo, 0, len(paths))
-	pairs := 0
+	shotsWithRAW := 0
 	for _, path := range paths {
 		s := shots[raw.ShotKeyOf(path)]
-		ext := filepath.Ext(path)
-		isPair := len(s.jpegs) > 0 && len(s.raws) > 0 && (raw.IsJPEGExt(ext) || raw.IsRAWExt(ext))
+		files := slices.Concat(s.jpegs, s.heics, s.raws)
+		belongsToRAW := len(s.raws) > 0 && len(files) > len(s.raws) && slices.Contains(files, path)
 		switch {
-		case !isPair:
+		case !belongsToRAW:
 			photos = append(photos, &PhotoInfo{Path: path})
-		case path == s.jpegs[0]:
-			companions := append([]string(nil), s.jpegs[1:]...)
-			photos = append(photos, &PhotoInfo{Path: path, Companions: append(companions, s.raws...)})
-			pairs++
+		case path == files[0]:
+			photos = append(photos, &PhotoInfo{Path: path, Companions: files[1:]})
+			shotsWithRAW++
 		}
 	}
 	if logger.Log != nil {
-		logger.Log.Debug("dedupe: grouped files into photos", "files", len(paths), "photos", len(photos), "rawJpegPairs", pairs)
+		logger.Log.Debug("dedupe: grouped files into photos", "files", len(paths), "photos", len(photos), "joinedWithRAW", shotsWithRAW)
 	}
 	return photos
 }

@@ -7,6 +7,7 @@ import (
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -43,7 +44,14 @@ func hashImage(path string) (result *goimagehash.ImageHash, err error) {
 	ext := strings.ToLower(filepath.Ext(path))
 	var img image.Image
 
-	if raw.IsRAWExt(ext) {
+	switch {
+	case raw.IsHEICExt(ext):
+		thumb, thumbErr := cullImage.HEICThumbnail(path, "")
+		if thumbErr != nil {
+			return nil, thumbErr
+		}
+		img = thumb
+	case raw.IsRAWExt(ext):
 		previewBytes, extractErr := raw.ExtractPreview(path)
 		if extractErr != nil {
 			return nil, fmt.Errorf("RAW preview extraction failed: %w", extractErr)
@@ -53,7 +61,7 @@ func hashImage(path string) (result *goimagehash.ImageHash, err error) {
 			return nil, fmt.Errorf("failed to decode RAW preview: %w", decErr)
 		}
 		img = decoded
-	} else {
+	default:
 		file, openErr := os.Open(path)
 		if openErr != nil {
 			return nil, fmt.Errorf("failed to open image %s: %w", path, openErr)
@@ -85,6 +93,13 @@ func hashImageFromThumbnail(originalPath string, thumbnailDir string) (*goimageh
 	if thumbnailDir == "" {
 		return hashImage(originalPath)
 	}
+	if raw.IsHEICExt(filepath.Ext(originalPath)) {
+		thumb, err := cullImage.HEICThumbnail(originalPath, thumbnailDir)
+		if err != nil {
+			return nil, err
+		}
+		return goimagehash.DifferenceHash(thumb)
+	}
 
 	info, err := os.Stat(originalPath)
 	if err != nil {
@@ -113,6 +128,26 @@ func hashImageFromThumbnail(originalPath string, thumbnailDir string) (*goimageh
 		return nil, fmt.Errorf("failed to compute dHash for %s: %w", originalPath, err)
 	}
 	return hash, nil
+}
+
+// hashPhoto computes the hash of a photo from the first of its files that can be
+// read, and makes that file represent the photo. A HEIC needs an external decoder,
+// so it can fail where the RAW next to it works.
+func hashPhoto(photo *PhotoInfo, thumbnailDir string) error {
+	var errs []error
+	for i, path := range photo.PhotoFiles() {
+		hash, err := hashImageFromThumbnail(path, thumbnailDir)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		photo.Hash = hash
+		if i > 0 {
+			photo.Path, photo.Companions[i-1] = path, photo.Path
+		}
+		return nil
+	}
+	return errors.Join(errs...)
 }
 
 // FindDuplicates scans a directory concurrently, hashes them, and groups by similarity.
@@ -170,8 +205,10 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 			default:
 			}
 
-			hash, err := hashImageFromThumbnail(photo.Path, thumbnailDir)
-			if err != nil {
+			if err := hashPhoto(photo, thumbnailDir); err != nil {
+				if logger.Log != nil {
+					logger.Log.Warn("dedupe: photo cannot be compared", "path", photo.Path, "error", err)
+				}
 				// Skipping corrupted files gracefully instead of failing entire batch
 				count := atomic.AddInt32(&processedCount, 1)
 				if progressCallback != nil {
@@ -179,7 +216,6 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 				}
 				return nil
 			}
-			photo.Hash = hash
 
 			count := atomic.AddInt32(&processedCount, 1)
 			if progressCallback != nil {

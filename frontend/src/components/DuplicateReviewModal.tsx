@@ -27,6 +27,12 @@ function ReviewFile({ file, keep, selected, rating }: { file: model.Photo; keep:
     );
 }
 
+// Names the formats of a shot, such as "RAW + JPEG".
+function shotFormats(shot: app.DuplicateShot) {
+    const formats: string[] = shot.files.map(f => f.isRAW ? 'RAW' : /\.hei[cf]$/i.test(f.Path) ? 'HEIC' : 'JPEG');
+    return ['RAW', 'JPEG', 'HEIC'].filter(format => formats.includes(format)).join(' + ');
+}
+
 // An in-app dialog, because window.confirm() does nothing in the macOS webview.
 export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onConfirm, onCancel }: DuplicateReviewModalProps) {
     const shots = groups.flatMap(g => g.duplicates);
@@ -36,10 +42,10 @@ export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onC
         shot.files.some(f => selectedPaths.has(f.Path) || (ratings[f.Path] || 0) > 0)
     ).length;
 
-    // Both files of a pair are shown, so that a RAW with a different picture stands out.
+    // All files of a shot are shown, so that a RAW with a different picture stands out.
     const reviewShot = (shot: app.DuplicateShot, keep: boolean) => (
         <div key={shot.files[0].Path} className={`duplicate-review-shot ${shot.files.length > 1 ? 'pair' : ''}`}>
-            {shot.files.length > 1 && <div className="duplicate-review-shot-note">RAW + JPEG, stay together</div>}
+            {shot.files.length > 1 && <div className="duplicate-review-shot-note">{shotFormats(shot)}, stay together</div>}
             {shot.files.map(f => (
                 <ReviewFile key={f.Path} file={f} keep={keep} selected={selectedPaths.has(f.Path)} rating={ratings[f.Path] || 0} />
             ))}
