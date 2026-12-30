@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isShortcutBlocked } from './shortcuts';
-import { displaySize, MIDDLE, panCenter, placePhoto, type Box, type Point, type Size } from './zoom';
+import { isShortcutBlocked } from '../shortcuts';
+import { displaySize, MIDDLE, panCenter, placePhoto, type Box, type Point, type Size } from '../zoom';
 
 // A press that moves farther than this is a drag and not a click.
 const CLICK_SLOP = 4;

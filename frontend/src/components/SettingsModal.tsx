@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, RotateCcw, Cloud, Trash2, Smartphone, FolderOpen } from 'lucide-react';
 import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportsStatus, ChooseImportsFolder, UseDefaultImportsFolder, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
-import { useModelCheck } from '../useModelCheck';
+import { useModelCheck } from '../hooks/useModelCheck';
 
 interface SettingsModalProps {
     onClose: () => void;

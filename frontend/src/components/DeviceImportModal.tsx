@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Smartphone, RefreshCw, Loader, FolderOpen, AlertTriangle, Camera, HardDrive, Copy, Terminal } from 'lucide-react';
 import { GetConnectedDevices, ImportFromDevice, CheckDeviceDependencies, GetImportsStatus, CancelImport } from '../../wailsjs/go/app/App';
-import { EventsOn, EventsOff, ClipboardSetText } from '../../wailsjs/runtime/runtime';
+import { ClipboardSetText } from '../../wailsjs/runtime/runtime';
+import { useBackendEvent } from '../hooks/useBackendEvent';
 
 interface DeviceImportModalProps {
     onClose: () => void;
@@ -78,68 +79,58 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
     }, [probe?.OS]);
 
     // Listen for device events
-    useEffect(() => {
-        const connectHandler = () => {
-            if (!mountedRef.current) return;
-            console.log('[device] device connected, refreshing list');
-            loadDevices();
-        };
+    const connectHandler = () => {
+        if (!mountedRef.current) return;
+        console.log('[device] device connected, refreshing list');
+        loadDevices();
+    };
 
-        const disconnectHandler = () => {
-            if (!mountedRef.current) return;
-            console.log('[device] device disconnected, refreshing list');
-            loadDevices();
-        };
+    const disconnectHandler = () => {
+        if (!mountedRef.current) return;
+        console.log('[device] device disconnected, refreshing list');
+        loadDevices();
+    };
 
-        const completeHandler = (data: any) => {
-            if (!mountedRef.current) return;
-            console.log('[device] import complete:', data);
-            setImporting(null);
-            setError(null); // a failed cancel no longer matters
+    const completeHandler = (data: any) => {
+        if (!mountedRef.current) return;
+        console.log('[device] import complete:', data);
+        setImporting(null);
+        setError(null); // a failed cancel no longer matters
+        setImportResult({
+            serial: data?.serial || '',
+            count: data?.count || 0,
+            path: data?.path || '',
+        });
+    };
+
+    const cancelledHandler = (data: any) => {
+        if (!mountedRef.current) return;
+        console.log('[device] import cancelled:', data);
+        setImporting(null);
+        setError(null);
+        setCancelled({ count: data?.count || 0, path: data?.path || '' });
+    };
+
+    const errorHandler = (data: any) => {
+        if (!mountedRef.current) return;
+        console.log('[device] import error:', data);
+        setImporting(null);
+        const errMsg = data?.error || 'Import failed';
+        setError(errMsg);
+        if (data?.count > 0 && data?.path) {
             setImportResult({
                 serial: data?.serial || '',
-                count: data?.count || 0,
-                path: data?.path || '',
+                count: data.count,
+                path: data.path,
             });
-        };
+        }
+    };
 
-        const cancelledHandler = (data: any) => {
-            if (!mountedRef.current) return;
-            console.log('[device] import cancelled:', data);
-            setImporting(null);
-            setError(null);
-            setCancelled({ count: data?.count || 0, path: data?.path || '' });
-        };
-
-        const errorHandler = (data: any) => {
-            if (!mountedRef.current) return;
-            console.log('[device] import error:', data);
-            setImporting(null);
-            const errMsg = data?.error || 'Import failed';
-            setError(errMsg);
-            if (data?.count > 0 && data?.path) {
-                setImportResult({
-                    serial: data?.serial || '',
-                    count: data.count,
-                    path: data.path,
-                });
-            }
-        };
-
-        EventsOn('device-connected', connectHandler);
-        EventsOn('device-disconnected', disconnectHandler);
-        EventsOn('device-import-complete', completeHandler);
-        EventsOn('device-import-error', errorHandler);
-        EventsOn('device-import-cancelled', cancelledHandler);
-
-        return () => {
-            EventsOff('device-connected');
-            EventsOff('device-disconnected');
-            EventsOff('device-import-complete');
-            EventsOff('device-import-error');
-            EventsOff('device-import-cancelled');
-        };
-    }, []);
+    useBackendEvent('device-connected', connectHandler);
+    useBackendEvent('device-disconnected', disconnectHandler);
+    useBackendEvent('device-import-complete', completeHandler);
+    useBackendEvent('device-import-error', errorHandler);
+    useBackendEvent('device-import-cancelled', cancelledHandler);
 
     const loadDevices = async () => {
         GetImportsStatus()

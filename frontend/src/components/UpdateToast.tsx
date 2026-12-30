@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { X, Download, RotateCcw, AlertTriangle, Loader } from 'lucide-react';
-import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
+import { useBackendEvent } from '../hooks/useBackendEvent';
 import { DownloadUpdate, RestartForUpdate } from '../../wailsjs/go/app/App';
 
 type ToastState =
@@ -14,34 +14,16 @@ export function UpdateToast() {
     const [toast, setToast] = useState<ToastState>(null);
     const [dismissed, setDismissed] = useState(false);
 
-    useEffect(() => {
-        EventsOn('update:available', (data: { version: string; releaseURL: string; homebrew: boolean }) => {
-            setToast({ kind: 'available', version: data.version, releaseURL: data.releaseURL, homebrew: data.homebrew });
-            setDismissed(false);
-        });
-
-        EventsOn('update:downloading', (data: { version: string }) => {
-            setToast({ kind: 'downloading', version: data.version });
-            setDismissed(false);
-        });
-
-        EventsOn('update:ready', () => {
-            setToast({ kind: 'ready' });
-            setDismissed(false);
-        });
-
-        EventsOn('update:error', (data: { message: string }) => {
-            setToast({ kind: 'error', message: data.message });
-            setDismissed(false);
-        });
-
-        return () => {
-            EventsOff('update:available');
-            EventsOff('update:downloading');
-            EventsOff('update:ready');
-            EventsOff('update:error');
-        };
-    }, []);
+    const show = (next: ToastState) => {
+        setToast(next);
+        setDismissed(false);
+    };
+    useBackendEvent('update:available', (data: { version: string; releaseURL: string; homebrew: boolean }) => {
+        show({ kind: 'available', version: data.version, releaseURL: data.releaseURL, homebrew: data.homebrew });
+    });
+    useBackendEvent('update:downloading', (data: { version: string }) => show({ kind: 'downloading', version: data.version }));
+    useBackendEvent('update:ready', () => show({ kind: 'ready' }));
+    useBackendEvent('update:error', (data: { message: string }) => show({ kind: 'error', message: data.message }));
 
     if (!toast || dismissed) return null;
 

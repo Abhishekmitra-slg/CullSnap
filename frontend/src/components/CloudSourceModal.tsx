@@ -8,7 +8,7 @@ import {
     MirrorCloudAlbum,
     CancelMirror,
 } from '../../wailsjs/go/app/App';
-import { EventsOn, EventsOff } from '../../wailsjs/runtime/runtime';
+import { useBackendEvent } from '../hooks/useBackendEvent';
 
 interface CloudSourceModalProps {
     onClose: () => void;
@@ -76,67 +76,55 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
     }, []);
 
     // Listen for cloud events
-    useEffect(() => {
-        const authHandler = (data: any) => {
-            if (!mountedRef.current) return;
-            console.log('[cloud] auth complete:', data);
-            setAuthenticating(null);
-            loadProviders();
-            if (data?.providerID) {
-                setSelectedProvider(data.providerID);
-                loadAlbums(data.providerID);
-            }
-        };
+    const authHandler = (data: any) => {
+        if (!mountedRef.current) return;
+        console.log('[cloud] auth complete:', data);
+        setAuthenticating(null);
+        loadProviders();
+        if (data?.providerID) {
+            setSelectedProvider(data.providerID);
+            loadAlbums(data.providerID);
+        }
+    };
 
-        const progressHandler = (data: any) => {
-            if (!mountedRef.current) return;
-            setMirrorProgress(prev => ({
-                downloaded: data.downloaded || 0,
-                total: data.total || 0,
-                albumID: data.albumID || '',
-                currentFile: data.currentFile || '',
-                phase: data.phase || '',
-                startTime: (data.downloaded > 0 && !prev?.startTime) ? Date.now() : (prev?.startTime || 0),
-            }));
-        };
+    const progressHandler = (data: any) => {
+        if (!mountedRef.current) return;
+        setMirrorProgress(prev => ({
+            downloaded: data.downloaded || 0,
+            total: data.total || 0,
+            albumID: data.albumID || '',
+            currentFile: data.currentFile || '',
+            phase: data.phase || '',
+            startTime: (data.downloaded > 0 && !prev?.startTime) ? Date.now() : (prev?.startTime || 0),
+        }));
+    };
 
-        const completeHandler = (data: any) => {
-            if (!mountedRef.current) return;
-            console.log('[cloud] download complete:', data);
-            setMirroring(null);
-            setMirrorProgress(null);
-            if (data?.path) {
-                onLoadDir(data.path);
-                onClose();
-            }
-        };
+    const completeHandler = (data: any) => {
+        if (!mountedRef.current) return;
+        console.log('[cloud] download complete:', data);
+        setMirroring(null);
+        setMirrorProgress(null);
+        if (data?.path) {
+            onLoadDir(data.path);
+            onClose();
+        }
+    };
 
-        const resultHandler = (data: MirrorResultData) => {
-            if (!mountedRef.current) return;
-            console.log('[cloud] download result:', data);
-            setMirroring(null);
-            setMirrorProgress(null);
-            setMirrorResult(data);
-            if (data.path) {
-                onLoadDir(data.path);
-            }
-        };
+    const resultHandler = (data: MirrorResultData) => {
+        if (!mountedRef.current) return;
+        console.log('[cloud] download result:', data);
+        setMirroring(null);
+        setMirrorProgress(null);
+        setMirrorResult(data);
+        if (data.path) {
+            onLoadDir(data.path);
+        }
+    };
 
-        EventsOn('cloud-auth-complete', authHandler);
-        EventsOn('cloud-download-progress', progressHandler);
-        EventsOn('cloud-download-complete', completeHandler);
-        EventsOn('cloud-download-result', resultHandler);
-
-        return () => {
-            EventsOff('cloud-auth-complete');
-            EventsOff('cloud-download-progress');
-            EventsOff('cloud-download-complete');
-            EventsOff('cloud-download-result');
-        };
-        // The two load functions are new on every render, so listing them would
-        // re-register the events constantly. They only call setters and the backend.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [onLoadDir, onClose]);
+    useBackendEvent('cloud-auth-complete', authHandler);
+    useBackendEvent('cloud-download-progress', progressHandler);
+    useBackendEvent('cloud-download-complete', completeHandler);
+    useBackendEvent('cloud-download-result', resultHandler);
 
     const isPermissionDeniedError = (e: unknown): boolean => {
         return String(e).includes('PERMISSION_DENIED:');
