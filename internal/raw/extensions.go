@@ -13,6 +13,12 @@ func IsRAWExt(ext string) bool {
 	return Extensions[strings.ToLower(ext)]
 }
 
+// IsHEICExt returns true if the given extension (with leading dot) is one of a HEIC/HEIF photo.
+func IsHEICExt(ext string) bool {
+	ext = strings.ToLower(ext)
+	return ext == ".heic" || ext == ".heif"
+}
+
 // FormatName returns the uppercase format name for display (e.g., ".cr3" -> "CR3").
 func FormatName(ext string) string {
 	return strings.ToUpper(strings.TrimPrefix(strings.ToLower(ext), "."))

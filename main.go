@@ -174,7 +174,7 @@ func (h *FileLoader) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 		}
 
 		// HEIC/HEIF: convert to JPEG, cache, and serve
-		if ext == ".heic" || ext == ".heif" {
+		if raw.IsHEICExt(ext) {
 			heicCacheDir := filepath.Join(h.cacheDir, "heic")
 			os.MkdirAll(heicCacheDir, 0o700) //nolint:errcheck,gosec // best-effort cache dir creation
 			cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(filePath+etag)))
@@ -223,6 +223,10 @@ func fileETag(filePath string) string {
 	info, err := os.Stat(filePath)
 	if err != nil {
 		return ""
+	}
+	if raw.IsHEICExt(filepath.Ext(filePath)) {
+		// The served JPEG also depends on how the app converts the photo.
+		return fmt.Sprintf(`"%x-%x-v%d"`, info.ModTime().UnixNano(), info.Size(), heic.ConversionVersion)
 	}
 	return fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size())
 }

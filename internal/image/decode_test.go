@@ -105,3 +105,22 @@ func TestDecode_AllowsLargePlainPictures(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodeUpright(t *testing.T) {
+	var plain bytes.Buffer
+	if err := jpeg.Encode(&plain, image.NewGray(image.Rect(0, 0, 40, 20)), nil); err != nil {
+		t.Fatal(err)
+	}
+	// An EXIF segment that only says "turn right by 90 degrees".
+	exif := "Exif\x00\x00MM\x00*\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00"
+	data := append([]byte{0xFF, 0xD8, 0xFF, 0xE1, 0, byte(len(exif) + 2)}, exif...)
+	data = append(data, plain.Bytes()[2:]...)
+
+	img, err := decodeUpright(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size := img.Bounds().Size(); size != image.Pt(20, 40) {
+		t.Errorf("size %v, want 20x40", size)
+	}
+}
