@@ -48,6 +48,12 @@ var decodeBudget = sync.OnceValue(func() *budget {
 // photos being decoded take up the memory set aside for them. shrink must return a copy,
 // so that the full photo can be freed. The waiting ends when ctx is done.
 func decodeSmaller(ctx context.Context, r io.ReadSeeker, upright bool, shrink func(image.Image) image.Image) (image.Image, error) {
+	return decodeWhen(ctx, r, upright, nil, shrink)
+}
+
+// decodeWhen is decodeSmaller for a caller that is asked, once there is memory, whether
+// to decode at all. From then on the decode runs to its end.
+func decodeWhen(ctx context.Context, r io.ReadSeeker, upright bool, start func() error, shrink func(image.Image) image.Image) (image.Image, error) {
 	pixels, err := checkSize(r)
 	if err != nil {
 		return nil, err
@@ -59,6 +65,11 @@ func decodeSmaller(ctx context.Context, r io.ReadSeeker, upright bool, shrink fu
 		return nil, err
 	}
 	defer limit.free.Release(need)
+	if start != nil {
+		if err := start(); err != nil {
+			return nil, err
+		}
+	}
 
 	decode := Decode
 	if upright {

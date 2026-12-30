@@ -292,7 +292,7 @@ func TestTrimFolder(t *testing.T) {
 	fileAged(t, fresh, time.Minute)
 
 	// 1000 bytes of copies are over the limit of 900, and 720 may stay.
-	require.NoError(t, trimFolder(dir, 900))
+	require.NoError(t, trimFolder(t.Context(), dir, 900))
 
 	for i := range 10 {
 		if i < 3 {
@@ -318,7 +318,7 @@ func TestTrimFolder_LeavesLinksAlone(t *testing.T) {
 	if err := os.Symlink(elsewhere, dir); err != nil {
 		t.Skipf("symlinks are not available: %v", err)
 	}
-	require.NoError(t, trimFolder(dir, 1))
+	require.NoError(t, trimFolder(t.Context(), dir, 1))
 	assert.FileExists(t, photo)
 
 	// A link with the name of a copy is not one.
@@ -326,14 +326,14 @@ func TestTrimFolder_LeavesLinksAlone(t *testing.T) {
 	require.NoError(t, os.MkdirAll(inside, 0o700))
 	link := filepath.Join(inside, fmt.Sprintf("cullsnap-%032x.jpg", 2))
 	require.NoError(t, os.Symlink(photo, link))
-	require.NoError(t, trimFolder(inside, 0))
+	require.NoError(t, trimFolder(t.Context(), inside, 0))
 	assert.FileExists(t, photo)
 	_, err := os.Lstat(link)
 	assert.NoError(t, err)
 }
 
 func TestTrimSizes_NoFolders(t *testing.T) {
-	assert.NoError(t, TrimSizes(t.TempDir()))
+	assert.NoError(t, TrimSizes(t.Context(), t.TempDir()))
 }
 
 func TestTouch(t *testing.T) {
@@ -344,4 +344,77 @@ func TestTouch(t *testing.T) {
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now(), info.ModTime(), time.Minute)
+}
+
+func TestSizesGet_EmptyCopyIsMadeAgain(t *testing.T) {
+	sizes := NewSizes(t.Context(), t.TempDir())
+	photo := jpegOf(t, colorPhoto(900, 600))
+	path, err := sizes.Get(t.Context(), SizeLarge, "photo", opener(photo))
+	require.NoError(t, err)
+	require.NoError(t, os.Truncate(path, 0))
+
+	path, err = sizes.Get(t.Context(), SizeLarge, "photo", opener(photo))
+	require.NoError(t, err)
+	config, _ := readCopy(t, path)
+	assert.Equal(t, 640, config.Width)
+}
+
+// pausedFile stops the decode, which is the second time the file is read from its
+// start, until it is released.
+type pausedFile struct {
+	*bytes.Reader
+	seeks     atomic.Int32
+	reached   chan struct{}
+	release   chan struct{}
+	pauseOnce sync.Once
+}
+
+func (*pausedFile) Close() error { return nil }
+
+func (p *pausedFile) Read(b []byte) (int, error) {
+	// The header and the profile are read first, each followed by a seek to the start.
+	if p.seeks.Load() >= 3 {
+		p.pauseOnce.Do(func() {
+			close(p.reached)
+			<-p.release
+		})
+	}
+	return p.Reader.Read(b)
+}
+
+func (p *pausedFile) Seek(offset int64, whence int) (int64, error) {
+	if offset == 0 && whence == io.SeekStart {
+		p.seeks.Add(1)
+	}
+	return p.Reader.Seek(offset, whence)
+}
+
+func TestSizesGet_PhotoOpenedAgainJoinsItsDecode(t *testing.T) {
+	sizes := NewSizes(t.Context(), t.TempDir())
+	file := &pausedFile{Reader: bytes.NewReader(jpegOf(t, colorPhoto(900, 600))), reached: make(chan struct{}), release: make(chan struct{})}
+	var opened atomic.Int32
+	open := func() (io.ReadSeekCloser, error) {
+		opened.Add(1)
+		return file, nil
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	left := make(chan error)
+	go func() {
+		_, err := sizes.Get(ctx, SizeLarge, "photo", open)
+		left <- err
+	}()
+	<-file.reached
+	cancel()
+	require.ErrorIs(t, <-left, context.Canceled)
+
+	again := make(chan error)
+	go func() {
+		_, err := sizes.Get(t.Context(), SizeLarge, "photo", open)
+		again <- err
+	}()
+	require.Eventually(t, func() bool { return waiting(sizes) == 1 }, 5*time.Second, time.Millisecond)
+	close(file.release)
+	require.NoError(t, <-again)
+	assert.Equal(t, int32(1), opened.Load())
 }

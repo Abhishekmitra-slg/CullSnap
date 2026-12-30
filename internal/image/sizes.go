@@ -62,6 +62,8 @@ const (
 	touchAfter = 24 * time.Hour
 	// staleTemp is the age at which a temporary file was left behind by a crash.
 	staleTemp = time.Hour
+	// releaseAfter is how long no copy was made before memory is returned.
+	releaseAfter = 2 * time.Second
 )
 
 // The limit on disk space removes files, so it only ever touches names that this code
@@ -89,14 +91,16 @@ type Sizes struct {
 
 	mu      sync.Mutex
 	flights map[string]*flight // by the file being made
+	release *time.Timer        // returns memory once no copies are made anymore
 }
 
 // flight is one copy being made, shared by all requests for it.
 type flight struct {
-	done    chan struct{}
-	cancel  context.CancelFunc
-	waiting int
-	err     error
+	done     chan struct{}
+	cancel   context.CancelFunc
+	waiting  int
+	decoding bool // a decode cannot be stopped, so the flight stays to be joined
+	err      error
 }
 
 // NewSizes keeps the copies in folders below cacheDir until ctx is done.
@@ -113,7 +117,8 @@ func NewSizes(ctx context.Context, cacheDir string) *Sizes {
 // the copy is made from, and is only called if it is needed.
 //
 // Requests for one copy share its making. If all of them give up before it started to
-// decode, it does not decode. A decode that started runs to its end and is stored.
+// decode, it does not decode. A decode that started runs to its end and is stored, and
+// later requests join it.
 func (s *Sizes) Get(ctx context.Context, size Size, key string, open func() (io.ReadSeekCloser, error)) (string, error) {
 	spec, ok := sizeSpecs[size]
 	if !ok {
@@ -131,6 +136,9 @@ func (s *Sizes) Get(ctx context.Context, size Size, key string, open func() (io.
 		making, cancel := context.WithCancel(s.ctx)
 		f = &flight{done: make(chan struct{}), cancel: cancel}
 		s.flights[target] = f
+		if s.release != nil {
+			s.release.Stop()
+		}
 		go s.run(making, f, size, spec.longEdge, target, open)
 	}
 	f.waiting++
@@ -145,7 +153,7 @@ func (s *Sizes) Get(ctx context.Context, size Size, key string, open func() (io.
 	case <-ctx.Done():
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		if f.waiting--; f.waiting == 0 {
+		if f.waiting--; f.waiting == 0 && !f.decoding {
 			f.cancel()
 			if s.flights[target] == f {
 				delete(s.flights, target)
@@ -169,29 +177,43 @@ func (s *Sizes) run(ctx context.Context, f *flight, size Size, longEdge int, tar
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		return makeCopy(ctx, longEdge, target, open)
+		return makeCopy(ctx, longEdge, target, open, func() error { return s.startDecode(ctx, f) })
 	})
 
 	s.mu.Lock()
 	if s.flights[target] == f {
 		delete(s.flights, target)
 	}
-	idle := len(s.flights) == 0
+	if len(s.flights) == 0 && f.err == nil {
+		// Go would keep the memory of the full photos until its next collection, which
+		// can be minutes away while the app is idle. It waits, because a collection after
+		// every photo would slow down someone who goes through them.
+		if s.release != nil {
+			s.release.Stop()
+		}
+		s.release = time.AfterFunc(releaseAfter, debug.FreeOSMemory)
+	}
 	s.mu.Unlock()
 	close(f.done)
-	if idle && f.err == nil {
-		// Go would keep the memory of the full photos until its next collection, which
-		// can be minutes away while the app is idle.
-		debug.FreeOSMemory()
+}
+
+// startDecode marks that a flight decodes from now on, unless everyone gave it up.
+func (s *Sizes) startDecode(ctx context.Context, f *flight) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
 	}
+	f.decoding = true
+	return nil
 }
 
 // makeCopy writes a smaller copy of the JPEG that open returns to target.
-func makeCopy(ctx context.Context, longEdge int, target string, open func() (io.ReadSeekCloser, error)) error {
+func makeCopy(ctx context.Context, longEdge int, target string, open func() (io.ReadSeekCloser, error), start func() error) error {
 	if touch(target) {
 		return nil // made by an earlier flight that everyone had given up
 	}
-	start := time.Now()
+	begun := time.Now()
 	source, err := open()
 	if err != nil {
 		return fmt.Errorf("failed to open the picture: %w", err)
@@ -215,7 +237,7 @@ func makeCopy(ctx context.Context, longEdge int, target string, open func() (io.
 		return fmt.Errorf("failed to read the picture: %w", err)
 	}
 
-	small, err := decodeSmaller(ctx, source, true, func(img image.Image) image.Image {
+	small, err := decodeWhen(ctx, source, true, start, func(img image.Image) image.Image {
 		return shrinkToLongEdge(img, longEdge)
 	})
 	if err != nil {
@@ -239,7 +261,7 @@ func makeCopy(ctx context.Context, longEdge int, target string, open func() (io.
 	if err := storeCopy(small, profile, target); err != nil {
 		return err
 	}
-	logger.Log.Debug("image: picture copy made", "file", filepath.Base(target), "longEdge", longEdge, "duration", time.Since(start))
+	logger.Log.Debug("image: picture copy made", "file", filepath.Base(target), "longEdge", longEdge, "duration", time.Since(begun))
 	return nil
 }
 
@@ -356,7 +378,7 @@ func storeCopy(img image.Image, profile []byte, target string) error {
 	}
 	if err := os.Rename(f.Name(), target); err != nil {
 		// Windows does not replace a file that is being read, which is then as good.
-		if _, statErr := os.Stat(target); statErr == nil {
+		if touch(target) {
 			return nil
 		}
 		return fmt.Errorf("failed to store the picture copy: %w", err)
@@ -364,10 +386,11 @@ func storeCopy(img image.Image, profile []byte, target string) error {
 	return nil
 }
 
-// touch reports whether the file is there, and notes that it was used.
+// touch reports whether the file is there, and notes that it was used. An empty file
+// counts as missing: a power cut can leave one, which would show as a blank photo.
 func touch(path string) bool {
 	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 		return false
 	}
 	if now := time.Now(); now.Sub(info.ModTime()) > touchAfter {
@@ -379,18 +402,19 @@ func touch(path string) bool {
 }
 
 // TrimSizes removes the picture copies below cacheDir that were unused the longest,
-// for each size that takes up more than its limit. It never removes other files.
-func TrimSizes(cacheDir string) error {
+// for each size that takes up more than its limit. It never removes other files. It
+// stops when ctx is done.
+func TrimSizes(ctx context.Context, cacheDir string) error {
 	var errs []error
 	for size, spec := range sizeSpecs {
-		if err := trimFolder(filepath.Join(cacheDir, string(size)), spec.limit); err != nil {
+		if err := trimFolder(ctx, filepath.Join(cacheDir, string(size)), spec.limit); err != nil {
 			errs = append(errs, fmt.Errorf("failed to limit the %s pictures: %w", size, err))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func trimFolder(dir string, limit int64) error {
+func trimFolder(ctx context.Context, dir string, limit int64) error {
 	// A link could lead anywhere, so it is left alone.
 	info, err := os.Lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -437,7 +461,7 @@ func trimFolder(dir string, limit int64) error {
 	target := int64(float64(limit) * trimTarget)
 	removed := 0
 	for _, file := range copies {
-		if total <= target {
+		if total <= target || ctx.Err() != nil {
 			break
 		}
 		if err := os.Remove(filepath.Join(dir, file.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {

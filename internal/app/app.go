@@ -831,8 +831,8 @@ func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error
 // take up more disk space than they may.
 func (a *App) limitPictureCopies() {
 	dir := a.thumbCache.CacheDir()
-	a.runInBackground("limiting picture copies", func(context.Context) {
-		if err := cullImage.TrimSizes(dir); err != nil {
+	a.runInBackground("limiting picture copies", func(ctx context.Context) {
+		if err := cullImage.TrimSizes(ctx, dir); err != nil {
 			logger.Log.Warn("app: failed to limit the disk space of pictures", "error", err)
 		}
 	}, nil)
