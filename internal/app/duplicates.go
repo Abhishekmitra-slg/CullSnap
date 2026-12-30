@@ -212,8 +212,8 @@ func (a *App) undoDuplicateMove(ctx context.Context, dirPath string, progress fu
 	return res, nil
 }
 
-// groupMovesByShot puts the files of one photo together, so that a RAW and its
-// JPEG are restored as a pair. Files are matched the same way as in the scan.
+// groupMovesByShot puts the files of one photo together, so that a RAW, its
+// JPEG and their edit files are restored together. Files are matched the same way as in the scan.
 func groupMovesByShot(moves []storage.DuplicateMove) [][]storage.DuplicateMove {
 	var shots [][]storage.DuplicateMove
 	index := make(map[raw.ShotKey]int)

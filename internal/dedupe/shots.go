@@ -4,11 +4,17 @@ import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
 	"path/filepath"
+	"strings"
 )
 
-// Files returns every file of the photo: Path first, then its companions.
-func (p *PhotoInfo) Files() []string {
+// PhotoFiles returns the viewable files of the photo: Path first, then its companions.
+func (p *PhotoInfo) PhotoFiles() []string {
 	return append([]string{p.Path}, p.Companions...)
+}
+
+// Files returns every file that has to move with the photo, edit files included.
+func (p *PhotoInfo) Files() []string {
+	return append(p.PhotoFiles(), p.Sidecars...)
 }
 
 // groupShots turns file paths into photos. A RAW file and the JPEG with the same
@@ -55,4 +61,68 @@ func groupShots(paths []string) []*PhotoInfo {
 		logger.Log.Debug("dedupe: grouped files into photos", "files", len(paths), "photos", len(photos), "rawJpegPairs", pairs)
 	}
 	return photos
+}
+
+// attachSidecars assigns edit files to the photos they belong to, so that moving a
+// photo does not separate it from its edits.
+//
+//   - IMG_1.CR3.xmp belongs to the file IMG_1.CR3.
+//   - IMG_1.xmp belongs to the RAW file IMG_1, since editors write edits into other
+//     formats directly. Without a RAW it belongs to the only photo or video with
+//     that name.
+//
+// An edit file that could belong to several files stays where it is, because
+// moving it could take the edits away from a photo that is kept.
+func attachSidecars(photos []*PhotoInfo, sidecars, otherMedia []string) {
+	byFile := make(map[string]*PhotoInfo) // lowercase path
+	type owners struct {
+		withRAW []*PhotoInfo
+		all     int // photos and other media with this name
+		any     *PhotoInfo
+	}
+	byShot := make(map[raw.ShotKey]*owners)
+	ownersOf := func(path string) *owners {
+		key := raw.ShotKeyOf(path)
+		if byShot[key] == nil {
+			byShot[key] = &owners{}
+		}
+		return byShot[key]
+	}
+	for _, p := range photos {
+		o := ownersOf(p.Path)
+		o.all++
+		o.any = p
+		hasRAW := false
+		for _, file := range p.PhotoFiles() {
+			byFile[strings.ToLower(file)] = p
+			hasRAW = hasRAW || raw.IsRAWExt(filepath.Ext(file))
+		}
+		if hasRAW {
+			o.withRAW = append(o.withRAW, p)
+		}
+	}
+	for _, path := range otherMedia {
+		ownersOf(path).all++
+	}
+
+	for _, sidecar := range sidecars {
+		var owner *PhotoInfo
+		if _, ext := raw.SplitShotPath(sidecar); !strings.EqualFold(ext, raw.SidecarExt) {
+			owner = byFile[strings.ToLower(strings.TrimSuffix(sidecar, filepath.Ext(sidecar)))]
+		} else {
+			switch o := ownersOf(sidecar); {
+			case len(o.withRAW) == 1:
+				owner = o.withRAW[0]
+			case len(o.withRAW) == 0 && o.all == 1:
+				owner = o.any // nil if the only file is a video
+			}
+		}
+		if owner == nil {
+			if logger.Log != nil {
+				logger.Log.Debug("dedupe: edit file has no clear owner, leaving it", "path", sidecar)
+			}
+			continue
+		}
+		owner.Sidecars = append(owner.Sidecars, sidecar)
+	}
 }

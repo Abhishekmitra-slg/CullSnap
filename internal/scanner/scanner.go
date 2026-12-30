@@ -29,6 +29,11 @@ var allowedExtensions = map[string]bool{
 	".avi":  true,
 }
 
+// IsMediaFile reports whether a file is a photo or video that the app lists.
+func IsMediaFile(path string) bool {
+	return allowedExtensions[strings.ToLower(filepath.Ext(path))]
+}
+
 // ScanDirectoryStream walks root and calls batchFn with batches of photos.
 // batchFn is called every batchSize files with done=false, and once more at the end
 // with done=true (which may carry a non-empty final partial batch, or an empty batch

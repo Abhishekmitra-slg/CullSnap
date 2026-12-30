@@ -197,6 +197,93 @@ func TestMoveDuplicate_ReportsFileThatCannotGoBack(t *testing.T) {
 	}
 }
 
+func TestAttachSidecars(t *testing.T) {
+	tests := []struct {
+		name       string
+		photos     []string
+		sidecars   []string
+		otherMedia []string
+		want       map[string][]string // photo path to its edit files
+	}{
+		{
+			name: "Adobe name with a pair", photos: []string{"d/a.cr3", "d/a.jpg"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{"d/a.jpg": {"d/a.xmp"}},
+		},
+		{
+			name: "darktable names for both files of a pair", photos: []string{"d/a.CR3", "d/a.jpg"},
+			sidecars: []string{"d/a.cr3.xmp", "d/a.jpg.xmp"}, want: map[string][]string{"d/a.jpg": {"d/a.cr3.xmp", "d/a.jpg.xmp"}},
+		},
+		{
+			name: "single JPEG, name differs in case", photos: []string{"d/A.JPG"},
+			sidecars: []string{"d/a.XMP"}, want: map[string][]string{"d/A.JPG": {"d/a.XMP"}},
+		},
+		{
+			name: "RAW wins over PNG and video", photos: []string{"d/a.cr3", "d/a.png"}, otherMedia: []string{"d/a.mov"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{"d/a.cr3": {"d/a.xmp"}},
+		},
+		{
+			name: "unclear: JPEG and video", photos: []string{"d/a.jpg"}, otherMedia: []string{"d/a.mov"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{},
+		},
+		{
+			name: "unclear: two separate RAWs", photos: []string{"d/a.cr2", "d/a.dng"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{},
+		},
+		{
+			name: "belongs to a video", otherMedia: []string{"d/a.mov"},
+			sidecars: []string{"d/a.xmp"}, want: map[string][]string{},
+		},
+		{
+			name: "photo of the edit file is gone", photos: []string{"d/a.jpg"},
+			sidecars: []string{"d/a.cr3.xmp"}, want: map[string][]string{},
+		},
+		{
+			name: "other folder", photos: []string{"d/a.jpg"},
+			sidecars: []string{"e/a.xmp", "e/a.jpg.xmp"}, want: map[string][]string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			photos := groupShots(tt.photos)
+			attachSidecars(photos, tt.sidecars, tt.otherMedia)
+			got := map[string][]string{}
+			for _, p := range photos {
+				if len(p.Sidecars) > 0 {
+					got[p.Path] = p.Sidecars
+				}
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// If any name is taken, edit files must keep matching their photo.
+func TestMoveDuplicate_NumbersSidecarsLikeTheirPhoto(t *testing.T) {
+	dir := t.TempDir()
+	var files []string
+	for _, ext := range []string{".jpg", ".CR3", ".xmp", ".CR3.xmp"} {
+		path := filepath.Join(dir, "IMG_1"+ext)
+		writeFile(t, path, ext)
+		files = append(files, path)
+	}
+	writeFile(t, filepath.Join(dir, "duplicates", "IMG_1.xmp"), "old")
+
+	moves, err := MoveDuplicate(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, ext := range []string{".jpg", ".CR3", ".xmp", ".CR3.xmp"} {
+		want := filepath.Join(dir, "duplicates", "IMG_1_1"+ext)
+		if moves[i].MovedPath != want {
+			t.Errorf("moved to %s, want %s", moves[i].MovedPath, want)
+		}
+		assertContent(t, want, ext)
+	}
+	assertContent(t, filepath.Join(dir, "duplicates", "IMG_1.xmp"), "old")
+}
+
 // After a crash, the name can still be reserved. The next attempt must take it over
 // instead of numbering the photo, but only if it was reserved for the same file.
 func TestReserve_TakesOverOnlyItsOwnLeftover(t *testing.T) {
@@ -302,4 +389,75 @@ func TestRestoreDuplicate_RecordsNamesBeforeMoving(t *testing.T) {
 			t.Errorf("%s was not recorded: %v", move.OriginalPath, journal.records)
 		}
 	}
+}
+
+// failRestoreOfRAW moves a pair, takes one of its names, and makes the undo fail at
+// the RAW. moveBack then runs when the JPEG has to return to the duplicates folder.
+func failRestoreOfRAW(t *testing.T, moveBack func(src, dst string) error) (moves []Move, journal *fakeJournal, dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	files := writePair(t, dir)
+	moves, err := MoveDuplicate(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, files[0], "newer")
+	renameFile = func(src, dst string) error {
+		switch {
+		case filepath.Ext(src) == ".cr3":
+			// Without the file, the copy that follows a failed rename fails too.
+			return errors.Join(os.Rename(src, src+".away"), errors.New("read error"))
+		case filepath.Base(filepath.Dir(dst)) == DuplicatesDirName:
+			return moveBack(src, dst)
+		default:
+			return os.Rename(src, dst)
+		}
+	}
+	t.Cleanup(func() { renameFile = os.Rename })
+	return moves, &fakeJournal{records: map[int64]string{}}, dir
+}
+
+// The JPEG may already have a numbered name when the RAW fails. Until the JPEG is back,
+// the names have to stay recorded, or the next undo gives the RAW another name.
+func TestRestoreDuplicate_KeepsNamesUntilRollbackIsDone(t *testing.T) {
+	t.Run("crash before the rollback", func(t *testing.T) {
+		moves, journal, _ := failRestoreOfRAW(t, func(_, _ string) error { panic("crash") })
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("expected a crash")
+				}
+			}()
+			_, _ = RestoreDuplicate(moves, journal)
+		}()
+		if len(journal.records) != 2 {
+			t.Errorf("expected both names to stay recorded, got %v", journal.records)
+		}
+	})
+	t.Run("JPEG cannot go back", func(t *testing.T) {
+		removeSource = func(string) error { return errors.New("permission denied") }
+		t.Cleanup(func() { removeSource = os.Remove })
+		moves, journal, dir := failRestoreOfRAW(t, func(_, _ string) error { return errors.New("read-only") })
+		restored, err := RestoreDuplicate(moves, journal)
+		if err == nil {
+			t.Fatal("expected an error")
+		}
+		if len(restored) != 1 || restored[0].OriginalPath != filepath.Join(dir, "IMG_1_1.jpg") {
+			t.Errorf("unexpected result: %v", restored)
+		}
+		if len(journal.records) != 2 {
+			t.Errorf("expected both names to stay recorded, got %v", journal.records)
+		}
+	})
+	t.Run("rollback works", func(t *testing.T) {
+		moves, journal, _ := failRestoreOfRAW(t, os.Rename)
+		restored, err := RestoreDuplicate(moves, journal)
+		if err == nil || len(restored) != 0 {
+			t.Fatalf("restored=%v err=%v", restored, err)
+		}
+		assertContent(t, moves[0].MovedPath, "original .jpg")
+		if len(journal.records) != 0 {
+			t.Errorf("expected no names to stay recorded, got %v", journal.records)
+		}
+	})
 }

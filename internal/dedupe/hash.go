@@ -6,6 +6,7 @@ import (
 	"crypto/md5"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
+	"cullsnap/internal/scanner"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -24,7 +25,8 @@ import (
 // PhotoInfo holds deduplication info for a single photo.
 type PhotoInfo struct {
 	Path       string
-	Companions []string // other files of the same shot, such as the RAW next to a JPEG
+	Companions []string // other photo files of the same shot, such as the RAW next to a JPEG
+	Sidecars   []string // edit files (.xmp) that belong to the shot
 	Hash       *goimagehash.ImageHash
 	IsUnique   bool
 	GroupID    string    // used to bind duplicate photos together
@@ -117,7 +119,7 @@ func hashImageFromThumbnail(originalPath string, thumbnailDir string) (*goimageh
 // FindDuplicates scans a directory concurrently, hashes them, and groups by similarity.
 // similarityThreshold controls the hamming distance allowed (e.g., 5-10 for dHash)
 func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int, thumbnailDir string, progressCallback func(current, total int, message string)) ([]*DuplicateGroup, error) {
-	var paths []string
+	var paths, sidecars, otherMedia []string
 
 	extensions := raw.ImageExtensions()
 
@@ -134,8 +136,14 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 			}
 			return filepath.SkipDir
 		}
-		if !d.IsDir() && extensions[strings.ToLower(filepath.Ext(path))] {
+		switch {
+		case d.IsDir():
+		case extensions[strings.ToLower(filepath.Ext(path))]:
 			paths = append(paths, path)
+		case raw.IsSidecar(path):
+			sidecars = append(sidecars, path)
+		case scanner.IsMediaFile(path):
+			otherMedia = append(otherMedia, path)
 		}
 		return nil
 	})
@@ -145,6 +153,7 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 
 	// 2. Hash images concurrently
 	photos := groupShots(paths)
+	attachSidecars(photos, sidecars, otherMedia)
 	g := new(errgroup.Group)
 	g.SetLimit(runtime.NumCPU()) // Limit concurrency to avoid memory exhaustion
 
