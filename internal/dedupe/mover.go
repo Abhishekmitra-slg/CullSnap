@@ -3,11 +3,13 @@ package dedupe
 import (
 	"context"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/raw"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -19,7 +21,8 @@ const DuplicatesDirName = "duplicates"
 const maxNameAttempts = 100000
 
 // Names of the temporary files that hold an unfinished copy, and the age at which one
-// must be a leftover from a crash.
+// must be a leftover from a crash. The name includes the start time, because the
+// modification time becomes that of the photo.
 const (
 	tempFilePrefix = ".cullsnap-"
 	tempFileSuffix = ".tmp"
@@ -28,8 +31,9 @@ const (
 
 // Tests replace these to simulate file systems that report misleading errors.
 var (
-	renameFile   = os.Rename
-	removeSource = os.Remove
+	renameFile    = os.Rename
+	removeSource  = os.Remove
+	removeCreated = os.Remove
 )
 
 // IsDuplicatesDir reports whether a folder name refers to the duplicates folder.
@@ -82,7 +86,7 @@ func MoveDuplicate(files []string, journal MoveJournal) ([]Move, error) {
 			return nil, fmt.Errorf("failed to create duplicates dir: %w", err)
 		}
 	}
-	return moveTogether(requests, journal)
+	return moveTogether(requests, journal, false)
 }
 
 // MoveDuplicates moves the given photos one by one, each as a list of its files.
@@ -121,7 +125,7 @@ func RestoreDuplicate(files []Move, journal MoveJournal) ([]Move, error) {
 	for _, file := range files {
 		requests = append(requests, Move{OriginalPath: file.MovedPath, MovedPath: file.OriginalPath})
 	}
-	moves, err := moveTogether(requests, journal)
+	moves, err := moveTogether(requests, journal, true)
 
 	restored := make([]Move, 0, len(moves))
 	for _, move := range moves {
@@ -154,6 +158,9 @@ type pendingMove struct {
 	copied   os.FileInfo // our copy at dst, once one was made
 	recordID int64
 	recorded bool
+	// unfinished means that something is still at dst after a rollback, so the record
+	// has to stay.
+	unfinished bool
 }
 
 // moveTogether moves every request, or none of them. MovedPath is the wanted name
@@ -164,7 +171,7 @@ type pendingMove struct {
 // leave a race. Instead names are reserved with an exclusive create, and only those
 // reservations are ever replaced. Hard links would also work, but the exFAT format
 // used by most memory cards does not support them.
-func moveTogether(requests []Move, journal MoveJournal) ([]Move, error) {
+func moveTogether(requests []Move, journal MoveJournal, restoring bool) ([]Move, error) {
 	pending := make([]*pendingMove, 0, len(requests))
 	for _, request := range requests {
 		info, err := identify(request.OriginalPath)
@@ -189,16 +196,15 @@ func moveTogether(requests []Move, journal MoveJournal) ([]Move, error) {
 	// knows about every file of the photo.
 	for _, p := range pending {
 		if err = p.record(journal); err != nil {
-			_, cancelErr := cancelMoves(pending, journal)
-			return nil, errors.Join(err, cancelErr)
+			left, rollBackErr := rollBack(pending, 0, journal, restoring)
+			return left, errors.Join(err, rollBackErr)
 		}
 	}
 
 	for i, p := range pending {
 		if moveErr := p.move(); moveErr != nil {
-			left, cancelErr := cancelMoves(pending[i:], journal)
-			back, backErr := moveBack(pending[:i], journal)
-			return append(back, left...), errors.Join(moveErr, cancelErr, backErr)
+			left, rollBackErr := rollBack(pending, i, journal, restoring)
+			return left, errors.Join(moveErr, rollBackErr)
 		}
 	}
 
@@ -209,31 +215,52 @@ func moveTogether(requests []Move, journal MoveJournal) ([]Move, error) {
 	return moves, nil
 }
 
-// moveBack undoes completed moves after another file of the same photo failed.
-// It returns the files that could not go back. Their records stay, so that the
-// user can still undo them.
-func moveBack(done []*pendingMove, journal MoveJournal) (left []Move, err error) {
+// rollBack undoes a photo's move after one of its files failed: the files before
+// failed have moved already. It returns the files that could not go back.
+//
+// Records are only dropped once every file is in place. A crash before that must not
+// leave a photo of which only some files have a record.
+func rollBack(pending []*pendingMove, failed int, journal MoveJournal, restoring bool) ([]Move, error) {
+	left, backErr := moveBack(pending[:failed])
+	kept, err := cancelMoves(pending[failed:])
+	left = append(left, kept...)
+	err = errors.Join(backErr, err)
+	if restoring && len(left) > 0 {
+		// The next undo needs the recorded names, so that the rest of the photo gets
+		// the same name as the file that is already back.
+		return left, err
+	}
+	for _, p := range pending {
+		if !p.unfinished {
+			err = errors.Join(err, p.forget(journal))
+		}
+	}
+	return left, err
+}
+
+// moveBack undoes completed moves. It returns the files that could not go back.
+func moveBack(done []*pendingMove) (left []Move, err error) {
 	for _, p := range done {
-		back, backErr := moveTogether([]Move{{OriginalPath: p.dst, MovedPath: p.src}}, nil)
+		back, backErr := moveTogether([]Move{{OriginalPath: p.dst, MovedPath: p.src}}, nil, false)
 		if backErr != nil {
 			err = errors.Join(err, fmt.Errorf("failed to move %s back: %w", p.dst, backErr))
 			left = append(left, Move{OriginalPath: p.src, MovedPath: p.dst})
+			p.unfinished = true
 			continue
 		}
 		if back[0].MovedPath != p.src {
 			err = errors.Join(err, fmt.Errorf("%s is now %s because its name was taken", p.src, back[0].MovedPath))
 		}
-		err = errors.Join(err, p.forget(journal))
 	}
 	return left, err
 }
 
 // cancelMoves cleans up after moves that failed or never started. It returns the
-// files whose only readable copy is at the new place. Their records stay.
+// files whose only readable copy is at the new place.
 //
 // It only deletes what this move wrote: the reservation, or a spare copy. Another
 // program can replace either of them at any time, and that file is not ours.
-func cancelMoves(pending []*pendingMove, journal MoveJournal) (left []Move, err error) {
+func cancelMoves(pending []*pendingMove) (left []Move, err error) {
 	for _, p := range pending {
 		reserved := IsReservation(p.dst, p.src)
 		if !reserved {
@@ -243,18 +270,18 @@ func cancelMoves(pending []*pendingMove, journal MoveJournal) (left []Move, err 
 				if _, dstErr := os.Lstat(p.dst); dstErr == nil {
 					left = append(left, Move{OriginalPath: p.src, MovedPath: p.dst})
 				}
+				p.unfinished = true
 				continue
 			}
 		}
 		if reserved || p.ownsCopy() {
-			if removeErr := os.Remove(p.dst); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			if removeErr := removeWhileOurs(p.dst, func() bool { return IsReservation(p.dst, p.src) || p.ownsCopy() }); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 				err = errors.Join(err, fmt.Errorf("failed to remove unused file: %w", removeErr))
-				continue
+				p.unfinished = true
 			}
 		} else if logger.Log != nil {
 			logger.Log.Warn("dedupe: target is not ours, left alone", "path", p.dst)
 		}
-		err = errors.Join(err, p.forget(journal))
 	}
 	return left, err
 }
@@ -295,15 +322,16 @@ func (p *pendingMove) ownsCopy() bool {
 // move puts src at the reserved name dst. It leaves the cleanup after an error to
 // cancelMoves. dst is always either the reservation or a complete file.
 func (p *pendingMove) move() error {
-	if !IsReservation(p.dst, p.src) {
-		return fmt.Errorf("failed to move %s: another program changed %s", p.src, p.dst)
-	}
-	renameErr := renameFile(p.src, p.dst)
+	renameErr := retryWhileBusy(func() error { return replaceReservation(renameFile, p.src, p.dst, p.src) })
 	if renameErr == nil || movedDespiteError(p.src, p.dst, p.info) {
 		if logger.Log != nil {
 			logger.Log.Debug("dedupe: moved file", "from", p.src, "to", p.dst)
 		}
 		return nil
+	}
+
+	if errors.Is(renameErr, errNotReserved) {
+		return fmt.Errorf("failed to move %s: %w", p.src, renameErr)
 	}
 
 	// Rename cannot cross file systems, so fall back to copy and delete.
@@ -319,24 +347,36 @@ func (p *pendingMove) move() error {
 	if copied.Size() != p.info.Size() {
 		return fmt.Errorf("failed to copy %s: it changed while it was copied", p.src)
 	}
-	if err := removeSource(p.src); err != nil && !movedDespiteError(p.src, p.dst, p.info) {
+	if err := removeCopied(p.src, p.info); err != nil && !movedDespiteError(p.src, p.dst, p.info) {
 		return fmt.Errorf("failed to remove original post-copy: %w", err)
 	}
 	return nil
+}
+
+// errNotReserved means that another program wrote to a name that we had reserved.
+var errNotReserved = errors.New("another program changed the target")
+
+// replaceReservation renames from to dst if dst is still reserved for src. Every
+// attempt checks this again, because time passes between retries.
+func replaceReservation(rename func(from, to string) error, from, dst, src string) error {
+	if !IsReservation(dst, src) {
+		return fmt.Errorf("failed to use %s: %w", dst, errNotReserved)
+	}
+	return rename(from, dst)
 }
 
 // copyInto copies src over the reservation dst. It copies to a temporary file next
 // to dst first, so that a crash never leaves half a photo under a photo's name. It
 // returns the identity of the new file.
 func copyInto(src, dst string, info os.FileInfo) (copied os.FileInfo, err error) {
-	tmp, err := os.CreateTemp(filepath.Dir(dst), tempFilePrefix+"*"+tempFileSuffix)
+	tmp, err := os.CreateTemp(filepath.Dir(dst), fmt.Sprintf("%s%d-*%s", tempFilePrefix, time.Now().Unix(), tempFileSuffix))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create temporary file: %w", err)
 	}
 	tmpPath := tmp.Name()
 	defer func() {
 		if err != nil {
-			if removeErr := os.Remove(tmpPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			if removeErr := retryWhileBusy(func() error { return os.Remove(tmpPath) }); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 				err = errors.Join(err, fmt.Errorf("failed to remove temporary file: %w", removeErr))
 			}
 		}
@@ -356,10 +396,8 @@ func copyInto(src, dst string, info os.FileInfo) (copied os.FileInfo, err error)
 		logger.Log.Debug("dedupe: permissions not preserved", "path", dst, "error", chmodErr)
 	}
 	// Copying can take long enough for another program to use the name.
-	if !IsReservation(dst, src) {
-		return nil, fmt.Errorf("another program changed %s", dst)
-	}
-	if err = os.Rename(tmpPath, dst); err != nil {
+	err = retryWhileBusy(func() error { return replaceReservation(os.Rename, tmpPath, dst, src) })
+	if err != nil {
 		return nil, fmt.Errorf("failed to finish copy: %w", err)
 	}
 	copied, err = identify(dst)
@@ -392,8 +430,9 @@ func SweepTemporaryCopies(dir string) error {
 		if !entry.Type().IsRegular() || !strings.HasPrefix(name, tempFilePrefix) || !strings.HasSuffix(name, tempFileSuffix) {
 			continue
 		}
-		info, infoErr := entry.Info()
-		if infoErr != nil || time.Since(info.ModTime()) < staleCopyAge {
+		started, _, _ := strings.Cut(strings.TrimPrefix(name, tempFilePrefix), "-")
+		seconds, parseErr := strconv.ParseInt(started, 10, 64)
+		if parseErr != nil || time.Since(time.Unix(seconds, 0)) < staleCopyAge {
 			continue
 		}
 		if removeErr := os.Remove(filepath.Join(dir, name)); removeErr != nil {
@@ -435,8 +474,39 @@ func IsReservation(path, src string) bool {
 	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(text)) {
 		return false
 	}
-	content, err := os.ReadFile(path)
+	var content []byte
+	err = retryWhileBusy(func() (readErr error) {
+		content, readErr = os.ReadFile(path)
+		return readErr
+	})
 	return err == nil && string(content) == text
+}
+
+// removeWhileOurs deletes a file that this package created and no longer needs. The
+// program that keeps the file busy could also replace it, so every attempt checks
+// again whether it is still ours. If not, there is nothing left to delete.
+func removeWhileOurs(path string, isOurs func() bool) error {
+	return retryWhileBusy(func() error {
+		if !isOurs() {
+			return nil
+		}
+		return removeCreated(path)
+	})
+}
+
+// removeCopied deletes the source after it was copied. Every attempt checks that the
+// file is still the one that was copied, so that a newer version is never lost.
+func removeCopied(src string, copied os.FileInfo) error {
+	return retryWhileBusy(func() error {
+		current, err := os.Lstat(src)
+		if err != nil {
+			return err
+		}
+		if current.Size() != copied.Size() || !current.ModTime().Equal(copied.ModTime()) {
+			return fmt.Errorf("%s changed while it was copied", src)
+		}
+		return removeSource(src)
+	})
 }
 
 // DiscardUnfinished removes the reservation that a crash left at movedPath before
@@ -445,7 +515,7 @@ func DiscardUnfinished(movedPath, originalPath string) (bool, error) {
 	if !IsReservation(movedPath, originalPath) {
 		return false, nil
 	}
-	if err := os.Remove(movedPath); err != nil {
+	if err := removeWhileOurs(movedPath, func() bool { return IsReservation(movedPath, originalPath) }); err != nil {
 		return true, fmt.Errorf("failed to remove unused file: %w", err)
 	}
 	removeEmptyDuplicatesDir(filepath.Dir(movedPath))
@@ -475,8 +545,8 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 	for _, request := range requests {
 		name := request.MovedPath
 		if number > 0 {
-			ext := filepath.Ext(name)
-			name = fmt.Sprintf("%s_%d%s", strings.TrimSuffix(name, ext), number, ext)
+			stem, ext := raw.SplitShotPath(name)
+			name = fmt.Sprintf("%s_%d%s", stem, number, ext)
 		}
 		if err := reserve(name, request.OriginalPath); err != nil {
 			err = fmt.Errorf("failed to reserve %s: %w", name, err)
@@ -484,7 +554,7 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 				if !IsReservation(reserved, requests[j].OriginalPath) {
 					continue
 				}
-				if removeErr := os.Remove(reserved); removeErr != nil {
+				if removeErr := removeWhileOurs(reserved, func() bool { return IsReservation(reserved, requests[j].OriginalPath) }); removeErr != nil {
 					// Do not wrap err: trying more names would leave more files behind.
 					return nil, fmt.Errorf("%v: failed to remove unused file: %w", err, removeErr) //nolint:errorlint // see above
 				}

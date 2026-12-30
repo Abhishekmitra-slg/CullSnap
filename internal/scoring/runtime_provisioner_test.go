@@ -7,10 +7,17 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"cullsnap/internal/provision"
+	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+
+	"github.com/shota3506/onnxruntime-purego/onnxruntime"
 )
 
 func TestOnnxRuntimeLibName(t *testing.T) {
@@ -26,89 +33,150 @@ func TestOnnxRuntimeLibName(t *testing.T) {
 	}
 }
 
-func TestOnnxRuntimeDownloadURL(t *testing.T) {
-	url, err := onnxRuntimeDownloadURL()
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if url == "" {
-		t.Fatal("URL should not be empty")
-	}
-	if len(url) < 50 {
-		t.Errorf("URL seems too short: %s", url)
+func TestORTBuilds_Pinned(t *testing.T) {
+	for platform, build := range ortBuilds {
+		b := build.binary()
+		if !strings.HasPrefix(b.URL, "https://") || !strings.HasSuffix(b.URL, ".tgz") {
+			t.Errorf("%s: unexpected URL %q", platform, b.URL)
+		}
+		if sum, err := hex.DecodeString(b.SHA256); err != nil || len(sum) != sha256.Size {
+			t.Errorf("%s: %q is not a SHA-256 digest", platform, b.SHA256)
+		}
 	}
 }
 
-func TestProvisionONNXRuntime_AlreadyExists(t *testing.T) {
-	tmp := t.TempDir()
-	libDir := filepath.Join(tmp, "lib")
-	if err := os.MkdirAll(libDir, 0o755); err != nil {
+// A library that is not the pinned one must be neither returned at startup nor
+// reused when provisioning.
+func TestONNXRuntime_RejectsUnknownLibrary(t *testing.T) {
+	cacheDir := t.TempDir()
+	libPath := onnxRuntimeLibPath(cacheDir)
+	if err := os.MkdirAll(filepath.Dir(libPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-
-	libName := onnxRuntimeLibName()
-	libPath := filepath.Join(libDir, libName)
 	if err := os.WriteFile(libPath, []byte("fake lib"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	path, err := ProvisionONNXRuntime(context.Background(), tmp)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if path, err := InstalledONNXRuntime(cacheDir); err == nil {
+		t.Errorf("InstalledONNXRuntime returned unverified library %s", path)
 	}
-	if path != libPath {
-		t.Errorf("expected %s, got %s", libPath, path)
+
+	// Cancelled, so that it cannot replace the file with a genuine download.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if path, err := ProvisionONNXRuntime(ctx, cacheDir); err == nil {
+		t.Errorf("ProvisionONNXRuntime returned unverified library %s", path)
 	}
 }
 
-func TestExtractLibFromTgz(t *testing.T) {
-	libName := onnxRuntimeLibName()
-	libContent := []byte("fake onnxruntime library content for testing")
-
-	// Create a .tgz with the expected structure.
-	var buf bytes.Buffer
-	gw := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gw)
-
-	header := &tar.Header{
-		Name: "onnxruntime-test-1.23.0/lib/" + libName,
-		Mode: 0o755,
-		Size: int64(len(libContent)),
-	}
-	if err := tw.WriteHeader(header); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tw.Write(libContent); err != nil {
-		t.Fatal(err)
-	}
-	tw.Close()
-	gw.Close()
-
-	destDir := t.TempDir()
-	if err := extractLibFromTgz(&buf, destDir, libName); err != nil {
-		t.Fatalf("extractLibFromTgz failed: %v", err)
-	}
-
-	extracted, err := os.ReadFile(filepath.Join(destDir, libName))
-	if err != nil {
-		t.Fatalf("extracted file not found: %v", err)
-	}
-	if !bytes.Equal(extracted, libContent) {
-		t.Error("extracted content doesn't match")
+func TestInstalledONNXRuntime_Missing(t *testing.T) {
+	if path, err := InstalledONNXRuntime(t.TempDir()); err == nil {
+		t.Errorf("InstalledONNXRuntime returned %s, want an error", path)
 	}
 }
 
-func TestExtractLibFromTgz_NotFound(t *testing.T) {
-	// Empty archive.
+// TestONNXRuntime_RealDownload checks every pin against the published files and
+// loads the library for this platform.
+func TestONNXRuntime_RealDownload(t *testing.T) {
+	if os.Getenv("CULLSNAP_TEST_DOWNLOADS") == "" {
+		t.Skip("set CULLSNAP_TEST_DOWNLOADS=1 to test real downloads")
+	}
+	for platform, build := range ortBuilds {
+		t.Run(platform, func(t *testing.T) {
+			t.Parallel()
+			if err := provision.Ensure(context.Background(), filepath.Join(t.TempDir(), "lib"), build.binary()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	t.Run("load", func(t *testing.T) {
+		t.Parallel()
+		// Not t.TempDir: a loaded library is not reliably removable.
+		cacheDir, err := os.MkdirTemp("", "cullsnap-ort-*")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(cacheDir) })
+
+		libPath, err := ProvisionONNXRuntime(context.Background(), cacheDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := InstalledONNXRuntime(cacheDir); err != nil || got != libPath {
+			t.Errorf("InstalledONNXRuntime = %q, %v, want %q", got, err, libPath)
+		}
+		rt, err := onnxruntime.NewRuntime(libPath, 23)
+		if err != nil {
+			t.Fatalf("verified library does not load: %v", err)
+		}
+		if err := rt.Close(); err != nil {
+			t.Errorf("failed to close runtime: %v", err)
+		}
+	})
+}
+
+func makeTgz(t *testing.T, headers []tar.Header, contents []string) *bytes.Buffer {
+	t.Helper()
 	var buf bytes.Buffer
 	gw := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gw)
-	tw.Close()
-	gw.Close()
+	for i := range headers {
+		headers[i].Size = int64(len(contents[i]))
+		headers[i].Mode = 0o755
+		if err := tw.WriteHeader(&headers[i]); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(contents[i])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return &buf
+}
 
-	destDir := t.TempDir()
-	err := extractLibFromTgz(&buf, destDir, "libonnxruntime.dylib")
-	if err == nil {
-		t.Error("should fail when library not found in archive")
+func TestFindInTgz(t *testing.T) {
+	const want = "ort/lib/libonnxruntime.so.1"
+	tests := []struct {
+		name   string
+		member tar.Header
+		found  bool
+	}{
+		{"exact path", tar.Header{Name: want, Typeflag: tar.TypeReg}, true},
+		{"dot prefix", tar.Header{Name: "./" + want, Typeflag: tar.TypeReg}, true},
+		{"other folder", tar.Header{Name: "evil/lib/libonnxruntime.so.1", Typeflag: tar.TypeReg}, false},
+		{"link", tar.Header{Name: want, Typeflag: tar.TypeSymlink, Linkname: "/bin/sh"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			content := "library"
+			if tt.member.Typeflag != tar.TypeReg {
+				content = ""
+			}
+			archive := makeTgz(t, []tar.Header{{Name: "ort/README", Typeflag: tar.TypeReg}, tt.member}, []string{"readme", content})
+
+			r, err := findInTgz(archive, want)
+			if !tt.found {
+				if err == nil {
+					t.Fatal("expected an error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := io.ReadAll(r)
+			if err != nil || string(got) != content {
+				t.Errorf("content = %q, %v, want %q", got, err, content)
+			}
+		})
+	}
+
+	if _, err := findInTgz(strings.NewReader("not an archive"), want); err == nil {
+		t.Error("expected an error for something that is not an archive")
 	}
 }

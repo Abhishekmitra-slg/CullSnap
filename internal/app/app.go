@@ -117,11 +117,7 @@ func (a *App) Startup(ctx context.Context) {
 	ensureBundleSigned()
 
 	home, _ := os.UserHomeDir()
-	ffmpegPath := filepath.Join(home, ".cullsnap", "bin", "ffmpeg")
-	if stdruntime.GOOS == "windows" {
-		ffmpegPath += ".exe"
-	}
-	a.cfg = a.loadOrInitConfig(ffmpegPath)
+	a.cfg = a.loadOrInitConfig(video.FFmpegPath())
 
 	tc, err := cullImage.NewThumbCache(a.cfg.CacheDir, a.cfg.UseNativeSips)
 	if err != nil {
@@ -194,11 +190,10 @@ func (a *App) Startup(ctx context.Context) {
 		a.registry.Register(&scoring.SharpnessPlugin{})
 
 		// Try init with existing runtime.
-		libPath := filepath.Join(cullsnapDir, "lib", scoring.ONNXRuntimeLibName())
-		if _, err := os.Stat(libPath); err == nil {
-			if initErr := a.registry.InitAll(libPath); initErr != nil {
-				logger.Log.Info("app: plugin init deferred", "error", initErr)
-			}
+		if libPath, err := scoring.InstalledONNXRuntime(cullsnapDir); err != nil {
+			logger.Log.Info("app: ONNX Runtime not loaded", "reason", err)
+		} else if initErr := a.registry.InitAll(libPath); initErr != nil {
+			logger.Log.Info("app: plugin init deferred", "error", initErr)
 		}
 		a.loadAIWeights()
 	}
@@ -441,12 +436,7 @@ func parseContributors(raw string) []Contributor {
 
 // ResetAppConfig re-runs the system probe and resets config to derived defaults.
 func (a *App) ResetAppConfig() (*AppConfig, error) {
-	home, _ := os.UserHomeDir()
-	ffmpegPath := filepath.Join(home, ".cullsnap", "bin", "ffmpeg")
-	if stdruntime.GOOS == "windows" {
-		ffmpegPath += ".exe"
-	}
-	probe := RunSystemProbe(ffmpegPath)
+	probe := RunSystemProbe(video.FFmpegPath())
 	cfg := DeriveDefaults(probe)
 	a.cfg = &cfg
 	if err := a.store.DeleteAllConfig(); err != nil {
@@ -932,9 +922,10 @@ type DuplicateGroup struct {
 }
 
 // DuplicateShot is one photo with all its files: one file, or a JPEG followed by
-// the RAW that the camera wrote with it. The files stay or move together.
+// the RAW that the camera wrote with it, plus edit files. They stay or move together.
 type DuplicateShot struct {
-	Files []model.Photo `json:"files"`
+	Files    []model.Photo `json:"files"`
+	Sidecars []string      `json:"sidecars"` // edit files (.xmp) that move with the photo
 }
 
 // CancelDeduplicate allows the frontend to abort an ongoing deduplication process.
@@ -1200,9 +1191,9 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 	for _, g := range groups {
 		var group DuplicateGroup
 		for _, p := range g.Photos {
-			var shot DuplicateShot
+			shot := DuplicateShot{Sidecars: append([]string{}, p.Sidecars...)}
 			complete := true
-			for _, filePath := range p.Files() {
+			for _, filePath := range p.PhotoFiles() {
 				photo, ok := describe(filePath)
 				if !ok {
 					complete = false
@@ -1226,10 +1217,13 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 		}
 		res.DuplicateGroups = append(res.DuplicateGroups, group)
 		for _, shot := range group.Duplicates {
-			files := make([]string, 0, len(shot.Files))
+			files := make([]string, 0, len(shot.Files)+len(shot.Sidecars))
 			for i := range shot.Files {
 				files = append(files, shot.Files[i].Path)
-				plan.shotOf[shot.Files[i].Path] = len(plan.shots)
+			}
+			files = append(files, shot.Sidecars...)
+			for _, file := range files {
+				plan.shotOf[file] = len(plan.shots)
 			}
 			plan.shots = append(plan.shots, files)
 		}
