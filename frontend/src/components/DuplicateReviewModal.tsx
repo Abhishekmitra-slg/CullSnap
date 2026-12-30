@@ -1,5 +1,6 @@
 import { app, model } from '../../wailsjs/go/models';
 import { mediaURL } from '../mediaURL';
+import { baseName } from '../paths';
 
 interface DuplicateReviewModalProps {
     groups: app.DuplicateGroup[];
@@ -12,7 +13,7 @@ interface DuplicateReviewModalProps {
 
 function ReviewFile({ file, keep, selected, rating }: { file: model.Photo; keep: boolean; selected: boolean; rating: number }) {
     const src = mediaURL(file.ThumbnailPath || file.Path);
-    const name = file.Path.split(/[\\/]/).pop();
+    const name = baseName(file.Path);
     return (
         <figure className={`duplicate-review-photo ${keep ? 'keep' : ''}`} title={file.Path}>
             <img src={src} alt={name} loading="lazy" decoding="async" />
@@ -41,7 +42,7 @@ const isVideo = (path: string) => /\.mov$/i.test(path);
 function sidecarNote(label: string, paths: string[], keep: boolean) {
     return paths.length > 0 && (
         <div className="duplicate-review-shot-note">
-            <strong>{keep ? 'Keep' : 'Move'}</strong> {label}: {paths.map(path => path.split(/[\\/]/).pop()).join(', ')}
+            <strong>{keep ? 'Keep' : 'Move'}</strong> {label}: {paths.map(baseName).join(', ')}
         </div>
     );
 }
