@@ -169,12 +169,6 @@ func (a *App) Startup(ctx context.Context) {
 	go a.deviceDetector.Start(a.ctx)
 	logger.Log.Info("Device detector started")
 
-	// Initialize RAW module (dcraw provisioning)
-	if err := raw.Init(); err != nil {
-		logger.Log.Error("Failed to initialize RAW module", "error", err)
-	}
-	logger.Log.Info("app: RAW module initialized")
-
 	// Initialize AI plugin registry (guard against double Startup from Wails WebView reload).
 	if a.registry == nil {
 		a.registry = scoring.NewRegistry()
