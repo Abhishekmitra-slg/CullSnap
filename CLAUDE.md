@@ -37,7 +37,7 @@ internal/
   scanner/           — Directory walker (jpg/png/heic/raw/video)
   image/             — Thumbnail generation + disk cache, HEIC conversion branch
   raw/               — RAW decoder: TIFF IFD (CR2/NEF/ARW/DNG/ORF/RW2/PEF/NRW/SRW), BMFF (CR3), RAF
-  heic/              — HEIC/HEIF: sips (macOS) + FFmpeg fallback, platform build tags
+  heic/              — HEIC/HEIF: sips (macOS), else own container reader + FFmpeg (FFmpeg alone returns one tile of a phone photo)
   dedupe/            — dHash perceptual hashing, multi-factor quality scoring + AI score blending (60/40)
   export/            — File copy with video trim
   storage/           — SQLite (modernc.org/sqlite, pure Go) — config KV, selections, ratings, cloud data, VLM tables (vlm_scores, vlm_rankings, vlm_ranking_groups, vlm_token_usage)
