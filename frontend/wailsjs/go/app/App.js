@@ -42,6 +42,10 @@ export function ClearAIData(arg1, arg2) {
   return window['go']['app']['App']['ClearAIData'](arg1, arg2);
 }
 
+export function ChooseImportsFolder() {
+  return window['go']['app']['App']['ChooseImportsFolder']();
+}
+
 export function ClearAllCache() {
   return window['go']['app']['App']['ClearAllCache']();
 }
@@ -138,8 +142,8 @@ export function GetExportedStatus(arg1) {
   return window['go']['app']['App']['GetExportedStatus'](arg1);
 }
 
-export function GetImportStats() {
-  return window['go']['app']['App']['GetImportStats']();
+export function GetImportsStatus() {
+  return window['go']['app']['App']['GetImportsStatus']();
 }
 
 export function GetMediaURL() {
@@ -320,4 +324,8 @@ export function ToggleSelection(arg1, arg2, arg3) {
 
 export function UndoDuplicateMove(arg1) {
   return window['go']['app']['App']['UndoDuplicateMove'](arg1);
+}
+
+export function UseDefaultImportsFolder() {
+  return window['go']['app']['App']['UseDefaultImportsFolder']();
 }

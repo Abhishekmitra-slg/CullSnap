@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, RotateCcw, Cloud, Trash2, Smartphone, FolderOpen } from 'lucide-react';
-import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportStats, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
+import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportsStatus, ChooseImportsFolder, UseDefaultImportsFolder, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 
 interface SettingsModalProps {
@@ -14,7 +14,9 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
     const [saving, setSaving] = useState(false);
     const [mirrorStats, setMirrorStats] = useState<any>(null);
     const [clearingMirrors, setClearingMirrors] = useState(false);
-    const [importStats, setImportStats] = useState<any>(null);
+    const [imports, setImports] = useState<app.ImportsStatus | null>(null);
+    const [importsError, setImportsError] = useState<string | null>(null);
+    const [changingImports, setChangingImports] = useState(false);
     const [cachedAlbums, setCachedAlbums] = useState<any[]>([]);
     const [deletingAlbum, setDeletingAlbum] = useState<string | null>(null);
     const [downloadingModels, setDownloadingModels] = useState(false);
@@ -46,7 +48,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
             }
         }).catch(() => {});
         loadMirrorStats();
-        loadImportStats();
+        loadImportsStatus();
         GetAIWeights().then(w => {
             if (w) {
                 setWeights({
@@ -156,12 +158,26 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
         return `${Math.floor(days / 30)}mo ago`;
     };
 
-    const loadImportStats = async () => {
+    const loadImportsStatus = async () => {
         try {
-            const stats = await GetImportStats();
-            setImportStats(stats);
+            setImports(await GetImportsStatus());
         } catch (e) {
-            console.error('[settings] failed to load import stats:', e);
+            console.error('[settings] failed to load the imports folder:', e);
+            setImportsError(String(e));
+        }
+    };
+
+    // The folder changes at once. SaveAppConfig ignores it, so Save plays no part.
+    const changeImportsFolder = async (change: () => Promise<app.ImportsStatus>) => {
+        setChangingImports(true);
+        setImportsError(null);
+        try {
+            setImports(await change());
+        } catch (e) {
+            console.error('[settings] failed to change the imports folder:', e);
+            setImportsError(String(e));
+        } finally {
+            setChangingImports(false);
         }
     };
 
@@ -488,51 +504,85 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                     </button>
                 </section>
 
-                {config.probe?.OS === 'darwin' && (
-                    <section className="settings-section">
-                        <h3 style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <Smartphone size={14} />
-                            Imported Photos
-                        </h3>
-                        <div className="settings-info-grid">
-                            <span>Total Disk Usage</span>
-                            <span>{importStats ? formatBytes(importStats.totalBytes || 0) : 'Loading...'}</span>
+                <section className="settings-section">
+                    <h3 style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Smartphone size={14} />
+                        Imported Photos
+                    </h3>
+                    {imports && (
+                        <div style={{ fontSize: '0.75rem', marginBottom: 8 }}>
+                            <div style={{ color: 'var(--text-primary)', wordBreak: 'break-all' }}>{imports.dir}</div>
+                            {imports.syncProvider && (
+                                <div style={{ color: '#d4a017', marginTop: 4 }}>This folder syncs to {imports.syncProvider}</div>
+                            )}
+                            <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
+                                New imports go here. Photos you already imported stay where they are.
+                            </div>
                         </div>
-                        {importStats && importStats.deviceStats && Object.keys(importStats.deviceStats).length > 0 && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-                                {Object.entries(importStats.deviceStats as Record<string, number>).map(([serial, bytes]) => (
-                                    <div key={serial} style={{
-                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                                        padding: '6px 10px', borderRadius: 6,
-                                        background: 'rgba(255,255,255,0.03)',
-                                    }}>
-                                        <div>
-                                            <div style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>
-                                                {serial.substring(0, 12)}...
-                                            </div>
-                                            <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
-                                                {formatBytes(bytes)}
-                                            </div>
+                    )}
+                    {imports?.problem && (
+                        <div role="alert" style={{ color: '#f87171', fontSize: '0.75rem', marginBottom: 8 }}>{imports.problem}</div>
+                    )}
+                    {importsError && (
+                        <div role="alert" style={{ color: '#f87171', fontSize: '0.75rem', marginBottom: 8 }}>{importsError}</div>
+                    )}
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                        {imports?.exists && (
+                            <button className="btn outline" style={{ fontSize: '0.8rem' }} title="Open the imports folder"
+                                onClick={() => OpenFolderInFinder(imports.dir)}>
+                                <FolderOpen size={12} />
+                                Show in folder
+                            </button>
+                        )}
+                        <button className="btn outline" style={{ fontSize: '0.8rem' }} disabled={changingImports}
+                            onClick={() => changeImportsFolder(ChooseImportsFolder)}>
+                            Change…
+                        </button>
+                        {imports && !imports.isDefault && (
+                            <button className="btn outline" style={{ fontSize: '0.8rem' }} disabled={changingImports}
+                                onClick={() => changeImportsFolder(UseDefaultImportsFolder)}>
+                                Use default
+                            </button>
+                        )}
+                    </div>
+                    <div className="settings-info-grid">
+                        <span>Total Disk Usage</span>
+                        <span>{imports ? formatBytes(imports.totalBytes || 0) : 'Loading...'}</span>
+                    </div>
+                    {imports && imports.deviceStats && Object.keys(imports.deviceStats).length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                            {Object.entries(imports.deviceStats as Record<string, number>).map(([serial, bytes]) => (
+                                <div key={serial} style={{
+                                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                    padding: '6px 10px', borderRadius: 6,
+                                    background: 'rgba(255,255,255,0.03)',
+                                }}>
+                                    <div>
+                                        <div style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>
+                                            {serial.length > 12 ? `${serial.substring(0, 12)}...` : serial}
                                         </div>
-                                        <button
-                                            className="btn"
-                                            style={{ fontSize: '0.72rem', padding: '3px 8px' }}
-                                            onClick={() => OpenFolderInFinder(importStats.devicePaths[serial])}
-                                        >
-                                            <FolderOpen size={10} />
-                                            Show in folder
-                                        </button>
+                                        <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                                            {formatBytes(bytes)}
+                                        </div>
                                     </div>
-                                ))}
-                            </div>
-                        )}
-                        {importStats && (importStats.totalBytes || 0) === 0 && (
-                            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 6 }}>
-                                No imported photos yet
-                            </div>
-                        )}
-                    </section>
-                )}
+                                    <button
+                                        className="btn"
+                                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                                        onClick={() => OpenFolderInFinder(imports.devicePaths[serial])}
+                                    >
+                                        <FolderOpen size={10} />
+                                        Show in folder
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                    {imports && (imports.totalBytes || 0) === 0 && (
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 6 }}>
+                            No imported photos yet
+                        </div>
+                    )}
+                </section>
 
                 {/* AI Scoring Section */}
                 <section className="settings-section">

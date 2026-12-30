@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -206,14 +207,22 @@ func savePhoto(src, target string, taken map[string]bool, trustTime bool) error 
 
 	// Copy under a temporary name, so an interrupted import cannot leave a
 	// half-written photo that looks complete.
-	tmp := target + ".part"
+	// The name is new, so that no file of the user's is written over or removed.
+	tmp := fmt.Sprintf("%s.%08x.part", target, rand.Uint32()) //nolint:gosec // G404: only has to be unused
 	if err := copyFile(src, tmp); err != nil {
-		_ = os.Remove(tmp)
+		if !errors.Is(err, fs.ErrExist) {
+			_ = os.Remove(tmp)
+		}
 		return fmt.Errorf("failed to copy photo: %w", err)
 	}
 	if info, err := os.Stat(tmp); err != nil || info.Size() != srcInfo.Size() {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("copy is incomplete, want %d bytes", srcInfo.Size())
+	}
+	// Renaming replaces a file, and one may have appeared during a long copy.
+	if _, err := os.Lstat(target); !errors.Is(err, fs.ErrNotExist) {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("a file named %q appeared during the import", filepath.Base(target))
 	}
 	if err := os.Rename(tmp, target); err != nil {
 		_ = os.Remove(tmp)
