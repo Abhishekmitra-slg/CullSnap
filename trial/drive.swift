@@ -48,7 +48,8 @@ let start = bounds()
 // A click in the page first, so that the window is active.
 click(CGPoint(x: start.midX, y: start.midY))
 shot("1-start")
-click(CGPoint(x: start.minX + 118, y: start.minY + 22))
+// Twice near the top and bottom edges of the button, so that the counter says 3.
+for dy in [26.0, 16.0, 36.0] { click(CGPoint(x: start.minX + 126, y: start.minY + dy)); sleep(1) }
 shot("2-after-button-click")
 drag(CGPoint(x: start.minX + 118, y: start.minY + 22), dx: 80, dy: 60)
 sleep(1); report("after dragging the button (should not move)")

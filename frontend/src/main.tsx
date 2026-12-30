@@ -20,7 +20,7 @@ function Trial() {
     return (
         <div style={{ color: '#fff', fontFamily: 'system-ui', height: '100vh', background: '#161616' }}>
             <div
-                style={{ ['--wails-draggable' as string]: 'drag', height: 44, background: '#333', display: 'flex', alignItems: 'center', gap: 12, paddingLeft: full ? 8 : 78, borderBottom: '1px solid red' }}
+                style={{ ['--wails-draggable' as string]: 'drag', height: 52, background: '#333', display: 'flex', alignItems: 'center', gap: 12, paddingLeft: full ? 8 : 86, borderBottom: '1px solid red' }}
                 onDoubleClick={e => { if (e.target === e.currentTarget) WindowToggleMaximise() }}
             >
                 <button style={{ ...noDrag, width: 80 }} onClick={() => setClicks(c => c + 1)}>Sidebar</button>
@@ -31,4 +31,5 @@ function Trial() {
     )
 }
 
+document.body.style.margin = '0'
 createRoot(document.getElementById('root')!).render(<Trial />)
