@@ -1,6 +1,7 @@
 package heic
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -22,8 +23,10 @@ const (
 	maxFileSize   = 256 << 20
 	maxPixels     = 250_000_000 // the largest phone photos have 200 million
 	maxTilePixels = 64_000_000  // the largest full-frame camera photos have 61 million
-	// maxDecodedBytes allows maxPixels in the usual format, which has 1.5 bytes per pixel.
-	maxDecodedBytes = maxPixels * 3 / 2
+	// maxDecodedBytes allows maxPixels in the usual format, with 1.5 bytes per pixel, and
+	// 102 million pixels of a medium-format camera with 4 bytes per pixel. The tiles
+	// together are larger than the photo.
+	maxDecodedBytes = 500_000_000
 	maxTiles        = 4096
 	maxEntries      = 1 << 18 // of all lists in the file together
 	maxProperties   = 255     // of one item
@@ -119,11 +122,18 @@ func parsePhoto(data []byte) (*photo, error) {
 		if p.stream, err = c.appendHEVC(p.stream, tile); err != nil {
 			return nil, fmt.Errorf("failed to read tile %d: %w", tile, err)
 		}
-		if size := p.tilePixels * len(tiles) * c.halfBytes / 2; size > maxDecodedBytes {
-			return nil, fmt.Errorf("photo is too large: %d bytes when decoded", size)
+		if err := checkDecodedSize(p.tilePixels*len(tiles), c.halfBytes); err != nil {
+			return nil, err
 		}
 	}
 	return p, nil
+}
+
+func checkDecodedSize(pixels, halfBytes int) error {
+	if size := pixels * halfBytes / 2; size > maxDecodedBytes {
+		return fmt.Errorf("photo is too large: %d bytes when decoded", size)
+	}
+	return nil
 }
 
 // decodedPixels returns the most pixels that a picture of this size has while it is
@@ -547,6 +557,11 @@ func (c *container) appendUnit(stream, unit []byte) ([]byte, error) {
 	// Tiles only share data in files made to exhaust memory.
 	if len(stream)+len(unit) > len(c.file)+maxOverhead {
 		return nil, errors.New("tiles are larger than the file")
+	}
+	// HEVC data never contains this. The decoder would see another unit here, which
+	// would get around the checks of the picture format.
+	if bytes.Contains(unit, []byte{0, 0, 1}) {
+		return nil, errors.New("invalid HEVC data")
 	}
 	return append(append(stream, startCode...), unit...), nil
 }

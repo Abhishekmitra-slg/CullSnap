@@ -283,6 +283,63 @@ func TestAppendHEVC_LimitsStream(t *testing.T) {
 	t.Errorf("expected an error, got a stream of %d bytes", len(stream))
 }
 
+// A unit can hide another one that the decoder finds but the checks do not.
+func TestAppendHEVC_RejectsHiddenUnits(t *testing.T) {
+	const sei = 39 << 1
+	config := func(unit []byte) []byte {
+		body := append(make([]byte, 21), 3, 1, 0, 0, 1) // lengths of 4 bytes, one unit
+		return append(append(body, 0, byte(len(unit))), unit...)
+	}
+	harmless := []byte{sei, 1, 0, 0, 3, 1, 0, 0}
+	hidden := []byte{sei, 1, 0, 0, 1, unitSPS << 1, 1}
+	tests := []struct {
+		name           string
+		settings, tile []byte
+		wantErr        bool
+	}{
+		{"none", harmless, harmless, false},
+		{"in the settings", hidden, harmless, true},
+		{"in the image", harmless, hidden, true},
+		{"at the end", harmless, hidden[:5], true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := append([]byte{0, 0, 0, byte(len(tt.tile))}, tt.tile...)
+			c := &container{
+				file:       data,
+				extents:    map[uint32][]extent{1: {{length: uint64(len(data))}}},
+				halfBytes:  3,
+				properties: []property{{kind: "hvcC", body: config(tt.settings)}},
+				assigned:   map[uint32][]int{1: {0}},
+			}
+			if _, err := c.appendHEVC(nil, 1); (err != nil) != tt.wantErr {
+				t.Errorf("got error %v, want one: %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestCheckDecodedSize(t *testing.T) {
+	tests := []struct {
+		name          string
+		width, height int
+		halfBytes     int
+		want          bool
+	}{
+		{"200 MP phone, 4:2:0 with 8 bits", 16320, 12240, 3, true},
+		{"102 MP medium format, 4:2:2 with 10 bits", 11648, 8736, 8, true},
+		{"102 MP, 4:4:4 with 12 bits", 11648, 8736, 12, false},
+		{"200 MP, 4:2:0 with 10 bits", 16320, 12240, 6, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := checkDecodedSize(tt.width*tt.height, tt.halfBytes); (err == nil) != tt.want {
+				t.Errorf("got error %v, allowed should be %v", err, tt.want)
+			}
+		})
+	}
+}
+
 // The picture data can claim another size than the file structure.
 func TestConvertToJPEG_RejectsPictureAboveClaimedSize(t *testing.T) {
 	useRealFFmpeg(t)
