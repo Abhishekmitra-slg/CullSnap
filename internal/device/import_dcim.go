@@ -28,8 +28,9 @@ const (
 // uses it, which is only safe if nothing else imports at the same time.
 var importMu sync.Mutex
 
-// importDCIM copies everything below root/DCIM into destDir and returns how many
-// files are now imported, including those from earlier imports.
+// importDCIM copies everything below the DCIM folders of a mounted card or phone
+// into destDir and returns how many files are now imported, including those from
+// earlier imports.
 //
 // Photos are irreplaceable and may be deleted from the card afterwards, so it
 // never overwrites a file and returns an error if any file could not be copied.
@@ -37,22 +38,21 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 	importMu.Lock()
 	defer importMu.Unlock()
 
-	dcimPath := filepath.Join(root, "DCIM")
-	if _, err := os.Stat(dcimPath); errors.Is(err, fs.ErrNotExist) {
-		logger.Log.Info("device: no DCIM folder found", "root", root)
-		return 0, nil
-	} else if err != nil {
-		return 0, fmt.Errorf("device: failed to open DCIM folder: %w", err)
+	dcimPaths, err := findDCIM(root)
+	if err != nil {
+		return 0, err
 	}
-
-	total := countFilesRecursive(dcimPath)
-	logger.Log.Info("device: DCIM enumeration complete", "total", total)
+	total := 0
+	for _, dcimPath := range dcimPaths {
+		total += countFilesRecursive(dcimPath)
+	}
+	logger.Log.Info("device: DCIM enumeration complete", "folders", len(dcimPaths), "total", total)
 	if total > maxFileCount {
 		return 0, fmt.Errorf("device: too many files (%d, limit is %d)", total, maxFileCount)
 	}
 
 	imported, failed, failuresInARow := 0, 0, 0
-	err := filepath.WalkDir(dcimPath, func(path string, entry fs.DirEntry, walkErr error) error {
+	importEntry := func(dcimPath, path string, entry fs.DirEntry, walkErr error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -82,14 +82,51 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 			logger.Log.Debug("device: import progress", "imported", imported, "total", total)
 		}
 		return nil
-	})
-	if err != nil {
-		return imported, err
+	}
+	for _, dcimPath := range dcimPaths {
+		err := filepath.WalkDir(dcimPath, func(path string, entry fs.DirEntry, walkErr error) error {
+			return importEntry(dcimPath, path, entry, walkErr)
+		})
+		if err != nil {
+			return imported, err
+		}
 	}
 	if failed > 0 {
 		return imported, notImportedError(failed)
 	}
 	return imported, nil
+}
+
+// findDCIM returns root/DCIM or, for phones on Linux whose mount holds one folder
+// per storage, the DCIM folder of each storage. Finding none is an error: the card
+// was removed or the phone is locked, and reporting "0 files imported" as a
+// success could pass for an empty device. A link does not count as a DCIM folder.
+func findDCIM(root string) ([]string, error) {
+	// An unreadable folder is kept: walking it fails, which is then reported.
+	isDCIM := func(path string) bool {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return !errors.Is(err, fs.ErrNotExist)
+		}
+		return info.IsDir()
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, fmt.Errorf("device: cannot read the device — it may have been removed: %w", err)
+	}
+	if dcimPath := filepath.Join(root, "DCIM"); isDCIM(dcimPath) {
+		return []string{dcimPath}, nil
+	}
+	var found []string
+	for _, entry := range entries {
+		if dcimPath := filepath.Join(root, entry.Name(), "DCIM"); entry.IsDir() && isDCIM(dcimPath) {
+			found = append(found, dcimPath)
+		}
+	}
+	if len(found) == 0 {
+		return nil, errors.New("device: no DCIM folder found — if it is a phone, unlock it, allow file access and try again")
+	}
+	return found, nil
 }
 
 // notImportedError tells the user that an import is incomplete.

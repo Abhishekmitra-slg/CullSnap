@@ -140,11 +140,71 @@ func TestImportDCIM_NeverOverwrites(t *testing.T) {
 	}
 }
 
-func TestImportDCIM_NoDCIM(t *testing.T) {
-	dest := t.TempDir()
-	if count, err := importDCIM(context.Background(), newCard(t, nil), dest); err != nil || count != 0 {
+func TestImportDCIM_NothingToImportIsAnError(t *testing.T) {
+	if err := logger.Init(os.DevNull); err != nil {
+		t.Fatal(err)
+	}
+	linked := t.TempDir()
+	if runtime.GOOS != "windows" { // creating links needs extra rights there
+		if err := os.Symlink(t.TempDir(), filepath.Join(linked, "DCIM")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, root := range map[string]string{
+		"card removed":   filepath.Join(t.TempDir(), "gone"),
+		"no DCIM":        t.TempDir(),
+		"DCIM is a link": linked,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if count, err := importDCIM(context.Background(), root, t.TempDir()); err == nil || count != 0 {
+				t.Errorf("importDCIM = %d, %v; want 0 and an error", count, err)
+			}
+		})
+	}
+}
+
+func TestImportDCIM_EmptyDCIM(t *testing.T) {
+	root := newCard(t, nil)
+	if err := os.Mkdir(filepath.Join(root, "DCIM"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := importDCIM(context.Background(), root, t.TempDir()); err != nil || count != 0 {
 		t.Errorf("importDCIM = %d, %v; want 0, nil", count, err)
 	}
+}
+
+func TestImportDCIM_PhoneStorages(t *testing.T) {
+	phone := t.TempDir()
+	for storage, content := range map[string]string{"Internal storage": "internal", "SD card": "card"} {
+		card := newCard(t, map[string]cardFile{"Camera/1.jpg": {content: content}})
+		if err := os.CopyFS(filepath.Join(phone, storage), os.DirFS(card)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dest := t.TempDir()
+	if count, err := importDCIM(context.Background(), phone, dest); err != nil || count != 2 {
+		t.Fatalf("importDCIM = %d, %v; want 2, nil", count, err)
+	}
+	wantImported(t, dest, map[string]string{"Camera/1.jpg": "internal", "Camera/1 (2).jpg": "card"})
+}
+
+func TestImportDCIM_ReportsUnreadableStorage(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a folder that this user cannot read")
+	}
+	phone := t.TempDir()
+	card := newCard(t, map[string]cardFile{"A/1.jpg": {content: "x"}})
+	if err := os.CopyFS(filepath.Join(phone, "Internal storage"), os.DirFS(card)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(phone, "SD card"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	if count, err := importDCIM(context.Background(), phone, dest); err == nil || count != 1 {
+		t.Errorf("importDCIM = %d, %v; want 1 and an error", count, err)
+	}
+	wantImported(t, dest, map[string]string{"A/1.jpg": "x"})
 }
 
 func TestImportDCIM_Cancelled(t *testing.T) {

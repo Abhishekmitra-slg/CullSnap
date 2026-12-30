@@ -159,6 +159,10 @@ func copyFile(src, dst string) error {
 	if _, err := io.Copy(out, in); err != nil {
 		return err
 	}
+	// The original may be deleted soon after, so do not leave the copy in memory.
+	if err := out.Sync(); err != nil {
+		return err
+	}
 
 	return out.Close()
 }
