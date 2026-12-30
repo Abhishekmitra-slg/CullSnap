@@ -214,6 +214,10 @@ export function ListCloudAlbums(arg1) {
   return window['go']['app']['App']['ListCloudAlbums'](arg1);
 }
 
+export function LogFrontendError(arg1, arg2, arg3) {
+  return window['go']['app']['App']['LogFrontendError'](arg1, arg2, arg3);
+}
+
 export function MergeFaceClusters(arg1, arg2) {
   return window['go']['app']['App']['MergeFaceClusters'](arg1, arg2);
 }
@@ -262,8 +266,8 @@ export function SaveAppConfig(arg1) {
   return window['go']['app']['App']['SaveAppConfig'](arg1);
 }
 
-export function ScanDirectory(arg1) {
-  return window['go']['app']['App']['ScanDirectory'](arg1);
+export function ScanDirectory(arg1, arg2) {
+  return window['go']['app']['App']['ScanDirectory'](arg1, arg2);
 }
 
 export function SelectDirectory() {

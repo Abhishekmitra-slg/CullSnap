@@ -40,8 +40,6 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-const scanBatchSize = 50
-
 // Contributor represents a project contributor parsed from CONTRIBUTORS.yml.
 type Contributor struct {
 	Name   string `json:"name"`
@@ -82,16 +80,18 @@ type App struct {
 	preloadCancel           context.CancelFunc // stops the thumbnails of the previous folder
 	enrichMu                sync.Mutex
 	enrichCancel            context.CancelFunc
-	MediaURL                string           // address of the media server with its secret, set from main
-	OnAllowDir              func(dir string) // called to register a directory with the media server allowlist
-	Version                 string           // set from main.version (build-time ldflags)
-	ContributorsRaw         string           // raw CONTRIBUTORS.yml content embedded at build time
-	ChangelogRaw            string           // raw CHANGELOG.md content embedded at build time
-	UpdatePublicKey         []byte           // ECDSA public key for update signature verification
-	GoogleDriveClientID     string           // OAuth client ID (injected via ldflags or env var)
-	GoogleDriveClientSecret string           // OAuth client secret (injected via ldflags or env var)
-	Paths                   paths.Layout     // data folders, set from main; read through layout()
-	updater                 *updater.Updater // manages self-update checks
+	scanMu                  sync.Mutex
+	scanCancel              context.CancelFunc // stops the newest folder scan, guarded by scanMu
+	MediaURL                string             // address of the media server with its secret, set from main
+	OnAllowDir              func(dir string)   // called to register a directory with the media server allowlist
+	Version                 string             // set from main.version (build-time ldflags)
+	ContributorsRaw         string             // raw CONTRIBUTORS.yml content embedded at build time
+	ChangelogRaw            string             // raw CHANGELOG.md content embedded at build time
+	UpdatePublicKey         []byte             // ECDSA public key for update signature verification
+	GoogleDriveClientID     string             // OAuth client ID (injected via ldflags or env var)
+	GoogleDriveClientSecret string             // OAuth client secret (injected via ldflags or env var)
+	Paths                   paths.Layout       // data folders, set from main; read through layout()
+	updater                 *updater.Updater   // manages self-update checks
 	cloudRegistry           *cloudsource.Registry
 	mirrorManager           *cloudsource.MirrorManager
 	tokenStore              *cloudsource.TokenStore
@@ -623,68 +623,12 @@ func (a *App) enrichVideoDurations(ctx context.Context, videoPaths []string) {
 	}
 
 	wg.Wait()
+	// The interface stops listening on this event, so a cancelled run must stay
+	// quiet or it would cut off the run that replaced it.
+	if ctx.Err() != nil {
+		return
+	}
 	a.emit("video-duration-complete")
-}
-
-// ScanDirectory returns the first batch of photos immediately and streams
-// remaining batches as "scan-batch" events. Emits "scan-complete" when done.
-// Video enrichment runs once after the full scan completes.
-func (a *App) ScanDirectory(path string) (firstBatch []model.Photo, err error) {
-	_, end, err := a.begin("folder scan")
-	if err != nil {
-		return nil, err
-	}
-	defer end(&err)
-	a.stopPreload() // the user has moved on to this folder
-
-	logger.Log.Info("Scanning directory", "path", path)
-	_ = a.store.AddRecent(path)
-	if a.OnAllowDir != nil {
-		a.OnAllowDir(path)
-	}
-
-	var firstBatchSet bool
-	var allVideoPaths []string
-	var totalCount int
-
-	err = scanner.ScanDirectoryStream(path, scanBatchSize, func(batch []model.Photo, done bool) {
-		// Collect video paths for enrichment
-		for i := range batch {
-			if batch[i].IsVideo {
-				allVideoPaths = append(allVideoPaths, batch[i].Path)
-			}
-		}
-		totalCount += len(batch)
-
-		if !firstBatchSet {
-			firstBatch = make([]model.Photo, len(batch))
-			copy(firstBatch, batch)
-			firstBatchSet = true
-			return
-		}
-
-		// Subsequent batches — emit as events
-		if len(batch) > 0 {
-			logger.Log.Debug("Emitting scan-batch", "count", len(batch), "total", totalCount)
-			a.emit("scan-batch", batch)
-		}
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	// Emit scan-complete
-	logger.Log.Debug("Scan complete", "total", totalCount, "videos", len(allVideoPaths))
-	a.emit("scan-complete", map[string]interface{}{
-		"total": totalCount,
-	})
-
-	// Enrich video durations ONCE (not in PreloadThumbnails)
-	if len(allVideoPaths) > 0 {
-		a.startEnrichment(allVideoPaths)
-	}
-
-	return firstBatch, nil
 }
 
 // GetSelections returns map of selections for a session

@@ -224,7 +224,7 @@ func TestNewFolderStopsPreviousThumbnails(t *testing.T) {
 	a, _ := newRunningApp(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	a.replacePreload(cancel)
-	if _, err := a.ScanDirectory(t.TempDir()); err != nil {
+	if _, err := a.ScanDirectory(t.TempDir(), "scan"); err != nil {
 		t.Fatal(err)
 	}
 	if ctx.Err() == nil {
