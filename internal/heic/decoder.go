@@ -1,22 +1,41 @@
 package heic
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/video"
+	"errors"
 	"fmt"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
+// cacheVersion has to change whenever photos are converted differently, so that images
+// from an older version of the app are not used again. Version 2 joins all tiles.
+const cacheVersion = 2
+
+// CacheKey names the cached images of a HEIC/HEIF file.
+func CacheKey(heicPath string, modTime time.Time) string {
+	key := fmt.Sprintf("v%d_%s_%d", cacheVersion, heicPath, modTime.UnixNano())
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
+}
+
+// IsHEIC reports whether an extension, with its dot, is one of a HEIC/HEIF file.
+func IsHEIC(ext string) bool {
+	ext = strings.ToLower(ext)
+	return ext == ".heic" || ext == ".heif"
+}
+
 // ConvertToJPEG converts a HEIC/HEIF file to JPEG.
 // If useSips is true (macOS only), it tries sips first with FFmpeg fallback.
 func ConvertToJPEG(heicPath, jpegPath string, useSips bool) error {
-	ext := strings.ToLower(filepath.Ext(heicPath))
-	if ext != ".heic" && ext != ".heif" {
+	if ext := filepath.Ext(heicPath); !IsHEIC(ext) {
 		return fmt.Errorf("heic: unsupported extension %q", ext)
 	}
 	if _, err := os.Stat(heicPath); err != nil {
@@ -27,28 +46,118 @@ func ConvertToJPEG(heicPath, jpegPath string, useSips bool) error {
 		return fmt.Errorf("heic: cannot create output dir: %w", err)
 	}
 	logger.Log.Debug("heic: converting", "input", heicPath, "output", jpegPath, "useSips", useSips)
-	return convertPlatform(heicPath, jpegPath, useSips)
+
+	// Callers cache the result, so a converter that stops halfway must not leave a
+	// damaged photo under the final name.
+	tmp, err := os.CreateTemp(outDir, "heic-*.jpg")
+	if err != nil {
+		return fmt.Errorf("heic: cannot create temporary file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer func() { _ = os.Remove(tmpPath) }() // gone already if all went well
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("heic: cannot close temporary file: %w", err)
+	}
+	if err := convertPlatform(heicPath, tmpPath, useSips); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, jpegPath); err != nil {
+		return fmt.Errorf("heic: cannot store converted photo: %w", err)
+	}
+	return nil
 }
+
+// ffmpegPath is replaced in tests.
+var ffmpegPath = video.FFmpegPath
 
 // convertFFmpeg is the shared FFmpeg conversion used by all platforms.
 func convertFFmpeg(heicPath, jpegPath string) error {
-	ffmpegBin := video.FFmpegPath()
+	ffmpegBin := ffmpegPath()
 	if ffmpegBin == "" {
 		return fmt.Errorf("heic: ffmpeg not available for HEIC conversion")
 	}
+
+	p, err := readPhoto(heicPath)
+	if errors.Is(err, errNotHEIF) {
+		logger.Log.Debug("heic: file has another format, ffmpeg detects it", "input", heicPath)
+		return convertDirectly(ffmpegBin, heicPath, jpegPath)
+	}
+	if err != nil {
+		// FFmpeg may still return something, but it could be a single tile. No photo is
+		// better than a wrong one, because photos are compared by these images.
+		return fmt.Errorf("heic: cannot read %s: %w", heicPath, err)
+	}
+
+	logger.Log.Debug("heic: decoding photo", "input", heicPath, "columns", p.columns, "rows", p.rows,
+		"width", p.width, "height", p.height, "filters", p.filters)
+	if p.stream == nil {
+		err = convertDirectly(ffmpegBin, heicPath, jpegPath)
+	} else {
+		err = joinTiles(ffmpegBin, p, jpegPath)
+	}
+	if err != nil {
+		return err
+	}
+	return checkSize(jpegPath, p)
+}
+
+func joinTiles(ffmpegBin string, p *photo, jpegPath string) error {
+	filters := append([]string{fmt.Sprintf("tile=%dx%d", p.columns, p.rows)}, p.filters...)
+	// FFmpeg moves the following tiles up if it cannot decode one, and reports success.
+	// The second output has a line for each decoded tile, so that they can be counted.
+	out, err := execFFmpeg(ffmpegBin, p.stream, "-f", "hevc", "-i", "pipe:0",
+		"-filter_complex", "[0:v]split[tiles][count];[tiles]"+strings.Join(filters, ",")+"[photo]",
+		"-map", "[photo]", "-frames:v", "1", "-q:v", "2", "-update", "1", "-y", jpegPath,
+		"-map", "[count]", "-f", "framecrc", "pipe:1")
+	if err != nil {
+		return err
+	}
+	decoded := 0
+	for line := range strings.Lines(string(out)) {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			decoded++
+		}
+	}
+	if want := p.columns * p.rows; decoded != want {
+		return fmt.Errorf("heic: only %d of %d tiles can be decoded", decoded, want)
+	}
+	return nil
+}
+
+// checkSize makes sure that the result is the whole photo.
+func checkSize(jpegPath string, p *photo) error {
+	f, err := os.Open(jpegPath)
+	if err != nil {
+		return fmt.Errorf("heic: cannot open converted photo: %w", err)
+	}
+	defer func() { _ = f.Close() }() // read-only
+	got, err := jpeg.DecodeConfig(f)
+	if err != nil {
+		return fmt.Errorf("heic: cannot read converted photo: %w", err)
+	}
+	if got.Width != p.width || got.Height != p.height {
+		return fmt.Errorf("heic: converted photo is %dx%d instead of %dx%d", got.Width, got.Height, p.width, p.height)
+	}
+	return nil
+}
+
+// convertDirectly leaves the reading of the file to FFmpeg.
+func convertDirectly(ffmpegBin, inputPath, jpegPath string) error {
+	_, err := execFFmpeg(ffmpegBin, nil, "-i", inputPath, "-frames:v", "1", "-q:v", "2", "-update", "1", "-y", jpegPath)
+	return err
+}
+
+// execFFmpeg returns what FFmpeg writes to its standard output.
+func execFFmpeg(ffmpegBin string, input []byte, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	cmd := hiddenexec.CommandContext(ctx, ffmpegBin, "-i", heicPath, "-frames:v", "1", "-y", jpegPath) // #nosec G204 -- ffmpegBin is resolved internally, not user input
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("ffmpeg failed: %w (output: %s)", err, string(out))
+	args = append([]string{"-v", "error", "-xerror"}, args...)
+	cmd := hiddenexec.CommandContext(ctx, ffmpegBin, args...) // #nosec G204 -- ffmpegBin is resolved internally, not user input
+	var stdout, stderr bytes.Buffer
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(input), &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("ffmpeg failed: %w (output: %s)", err, stderr.String())
 	}
-	info, err := os.Stat(jpegPath)
-	if err != nil || info.Size() == 0 {
-		_ = os.Remove(jpegPath)
-		return fmt.Errorf("ffmpeg produced empty output for %s", heicPath)
-	}
-	logger.Log.Debug("heic: ffmpeg conversion complete", "input", heicPath, "outputSize", info.Size())
-	return nil
+	return stdout.Bytes(), nil
 }

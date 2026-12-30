@@ -44,6 +44,9 @@ func (tc *ThumbCache) CacheDir() string {
 // cacheKey generates a unique filename for a given image path and modification time.
 // Uses MD5 of path+modTime to ensure cache invalidation when files change.
 func (tc *ThumbCache) cacheKey(path string, modTime time.Time) string {
+	if heic.IsHEIC(filepath.Ext(path)) {
+		return heic.CacheKey(path, modTime) + ".jpg"
+	}
 	h := md5.Sum([]byte(fmt.Sprintf("%s_%d", path, modTime.UnixNano())))
 	return fmt.Sprintf("%x.jpg", h)
 }
@@ -120,8 +123,7 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 	}
 
 	// HEIC/HEIF: convert to JPEG via sips/ffmpeg, then resize
-	isHEIC := ext == ".heic" || ext == ".heif"
-	if isHEIC {
+	if heic.IsHEIC(ext) {
 		logger.Log.Debug("thumbcache: generating HEIC thumbnail", "path", path)
 		tempJPEG := filepath.Join(tc.cacheDir, fmt.Sprintf("heic_temp_%x.jpg", md5.Sum([]byte(path))))
 		defer func() { _ = os.Remove(tempJPEG) }()
@@ -130,7 +132,8 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", fmt.Errorf("HEIC conversion failed for %s: %w", filepath.Base(path), err)
 		}
 
-		img, err := imaging.Open(tempJPEG)
+		// The converter can leave the rotation to the viewer, as a note in the JPEG.
+		img, err := imaging.Open(tempJPEG, imaging.AutoOrientation(true))
 		if err != nil {
 			return "", fmt.Errorf("failed to decode converted HEIC: %w", err)
 		}

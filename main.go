@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"cullsnap/internal/app"
 	"cullsnap/internal/heic"
 	"cullsnap/internal/logger"
@@ -11,7 +10,6 @@ import (
 	"cullsnap/internal/storage"
 	"cullsnap/internal/video"
 	"embed"
-	"fmt"
 	"io"
 	"log"
 	"mime"
@@ -174,10 +172,16 @@ func (h *FileLoader) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 		}
 
 		// HEIC/HEIF: convert to JPEG, cache, and serve
-		if ext == ".heic" || ext == ".heif" {
+		if heic.IsHEIC(ext) {
+			info, err := os.Stat(filePath)
+			if err != nil {
+				logger.Log.Warn("media: cannot read HEIC file", "path", filePath, "error", err)
+				http.Error(res, "Not found", http.StatusNotFound)
+				return
+			}
 			heicCacheDir := filepath.Join(h.cacheDir, "heic")
 			os.MkdirAll(heicCacheDir, 0o700) //nolint:errcheck,gosec // best-effort cache dir creation
-			cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(filePath)))
+			cacheKey := heic.CacheKey(filePath, info.ModTime())
 			cachedPath := filepath.Join(heicCacheDir, cacheKey+".jpg")
 
 			// Check cache first
@@ -191,7 +195,7 @@ func (h *FileLoader) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 
 			// Convert with singleflight to dedup concurrent requests for same file
 			logger.Log.Debug("media: converting HEIC to JPEG", "path", filePath, "useSips", h.useNativeSips)
-			_, err, _ := h.heicGroup.Do(cacheKey, func() (interface{}, error) {
+			_, err, _ = h.heicGroup.Do(cacheKey, func() (interface{}, error) {
 				return nil, heic.ConvertToJPEG(filePath, cachedPath, h.useNativeSips)
 			})
 			if err != nil {
@@ -407,7 +411,7 @@ func main() {
 	appMenu.Items[2].SubMenu.Items[2].Click = func(_ *menu.CallbackData) { wailsRuntime.EventsEmit(appCtx, "menu:ai-panel") }
 
 	err = wails.Run(&options.App{
-		Menu: appMenu,
+		Menu:             appMenu,
 		Title:            "CullSnap",
 		Width:            1200,
 		Height:           800,
@@ -458,15 +462,15 @@ func buildAppMenu() *menu.Menu {
 
 	// File menu
 	fileMenu := appMenu.AddSubmenu("File")
-	fileMenu.AddText("Open Folder...", keys.CmdOrCtrl("o"), nil)     // [0] — wired later
-	fileMenu.AddSeparator()                                           // [1]
+	fileMenu.AddText("Open Folder...", keys.CmdOrCtrl("o"), nil) // [0] — wired later
+	fileMenu.AddSeparator()                                      // [1]
 	fileMenu.AddText("Close Window", keys.CmdOrCtrl("w"), func(_ *menu.CallbackData) {})
 
 	// View menu
 	viewMenu := appMenu.AddSubmenu("View")
-	viewMenu.AddText("Settings", keys.CmdOrCtrl(","), nil)            // [0] — wired later
-	viewMenu.AddSeparator()                                           // [1]
-	viewMenu.AddText("Toggle AI Panel", keys.CmdOrCtrl("i"), nil)    // [2] — wired later
+	viewMenu.AddText("Settings", keys.CmdOrCtrl(","), nil)        // [0] — wired later
+	viewMenu.AddSeparator()                                       // [1]
+	viewMenu.AddText("Toggle AI Panel", keys.CmdOrCtrl("i"), nil) // [2] — wired later
 
 	// Edit menu
 	appMenu.Append(menu.EditMenu())
