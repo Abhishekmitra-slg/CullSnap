@@ -155,11 +155,18 @@
 .face-chip-avatar {
     width: 36px;
     height: 36px;
+    padding: 0;
+    cursor: pointer;
     border-radius: 50%;
     background: #1a1a2e;
     border: 2px solid transparent;
     overflow: hidden;
     transition: border-color 150ms ease-out;
+}
+
+.face-chip-avatar:focus-visible {
+    outline: 2px solid var(--accent, #6c63ff);
+    outline-offset: 2px;
 }
 
 .face-chip-avatar img {
@@ -246,6 +253,7 @@
 
 .face-notice {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 8px;

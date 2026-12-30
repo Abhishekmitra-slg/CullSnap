@@ -50,6 +50,9 @@ interface Props {
     onReanalyze?: () => void;
 }
 
+/** Reports whether the analysis chose the name, as opposed to the user. */
+const isAutoNamed = (label: string) => /^Person \d+$/.test(label);
+
 function scoreColor(score: number): string {
     if (score >= 80) return 'green';
     if (score >= 50) return 'yellow';
@@ -89,7 +92,10 @@ export default function AIPanel({
     // Face chip state
     const [editingLabel, setEditingLabel] = useState<number | null>(null);
     const [editValue, setEditValue] = useState('');
-    const [mergeMode, setMergeMode] = useState<number | null>(null);
+    // The person whose menu started a merge, and then the one chosen to merge with.
+    const [mergeSource, setMergeSource] = useState<number | null>(null);
+    const [mergeWith, setMergeWith] = useState<number | null>(null);
+    const facesRef = useRef<HTMLDivElement>(null);
     const [showHidden, setShowHidden] = useState(false);
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; clusterId: number } | null>(null);
 
@@ -209,35 +215,69 @@ export default function AIPanel({
 
     const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
+    // A new analysis can remove either person while the user is choosing.
+    const mergePerson = clusters.find(c => c.id === mergeSource);
+    const mergePartner = mergePerson && clusters.find(c => c.id === mergeWith);
+    const merging = mergePerson !== undefined;
+    const confirmingMerge = mergePartner !== undefined;
+
+    // Merging can't be undone, so a name that the user typed is only dropped when they say so.
+    const mergeChoices = (() => {
+        if (!mergePerson || !mergePartner) return [];
+        const named = [mergePerson, mergePartner].filter(p => !isAutoNamed(p.label));
+        if (named.length === 0) return [mergePartner];
+        return named.length === 2 && named[0].label === named[1].label ? [mergePartner] : named;
+    })();
+
+    const endMerge = useCallback((focusId: number | null) => {
+        setMergeSource(null);
+        setMergeWith(null);
+        // The button that had the focus goes away. Keyboard users continue at the person.
+        facesRef.current?.querySelector<HTMLElement>(`[data-person="${focusId}"]`)?.focus();
+    }, []);
+
+    // Each step of a merge replaces the control that was just used, so move the focus on.
+    useEffect(() => {
+        if (!merging) return;
+        const next = confirmingMerge ? '.face-notice button' : '.merge-target .face-chip-avatar';
+        (facesRef.current?.querySelector<HTMLElement>(next)
+            ?? facesRef.current?.querySelector<HTMLElement>('.face-notice button'))?.focus();
+    }, [merging, confirmingMerge]);
+
     // Close context menu and merge mode on Escape
     useEffect(() => {
         const handler = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 setContextMenu(null);
-                setMergeMode(null);
+                if (mergeSource !== null) endMerge(mergeSource);
                 setEditingLabel(null);
             }
         };
         window.addEventListener('keydown', handler);
         return () => window.removeEventListener('keydown', handler);
-    }, []);
+    }, [mergeSource, endMerge]);
+
+    const handleMerge = (keptId: number) => {
+        if (!mergePerson || !mergePartner) return;
+        const goneId = keptId === mergePerson.id ? mergePartner.id : mergePerson.id;
+        console.debug('[AIPanel] merging person', goneId, 'into', keptId);
+        MergeFaceClusters(goneId, keptId).catch((err: unknown) =>
+            console.warn('Merge failed:', err)
+        ).finally(onPeopleChanged);
+        endMerge(keptId);
+    };
 
     const handleChipClick = useCallback((clusterId: number) => {
-        if (mergeMode !== null) {
-            // In merge mode: merge clicked chip into merge source
-            if (clusterId !== mergeMode) {
-                MergeFaceClusters(mergeMode, clusterId).catch((err: unknown) =>
-                    console.warn('Merge failed:', err)
-                ).finally(onPeopleChanged);
-            }
-            setMergeMode(null);
+        if (merging) {
+            if (clusterId === mergeSource) endMerge(mergeSource);
+            else setMergeWith(clusterId);
             return;
         }
 
         onFilterByFace(faceFilter.includes(clusterId)
             ? faceFilter.filter(id => id !== clusterId)
             : [...faceFilter, clusterId]);
-    }, [mergeMode, faceFilter, onFilterByFace, onPeopleChanged]);
+    }, [merging, mergeSource, endMerge, faceFilter, onFilterByFace]);
 
     const handleRename = useCallback((clusterId: number, newLabel: string) => {
         if (newLabel.trim()) {
@@ -276,7 +316,6 @@ export default function AIPanel({
     };
 
     const menuPerson = clusters.find(c => c.id === contextMenu?.clusterId);
-    const mergePerson = clusters.find(c => c.id === mergeMode);
 
     const activeFilterCount = [sortByScore, minQuality > 0, hasFaces].filter(Boolean).length
         + faceFilter.length;
@@ -703,7 +742,7 @@ export default function AIPanel({
 
                 {/* Tab: Faces */}
                 {activeTab === 'faces' && (
-                    <div className="ai-section" style={{ borderTop: 'none' }}>
+                    <div className="ai-section" style={{ borderTop: 'none' }} ref={facesRef}>
                         <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '4px 8px 0' }}>
                             {faceFilter.length > 0 && (
                                 <button
@@ -716,8 +755,20 @@ export default function AIPanel({
                         </div>
                         {mergePerson && (
                             <div className="face-notice" role="status">
-                                <span>Click the person that {mergePerson.label} belongs to.</span>
-                                <button onClick={() => setMergeMode(null)}>Cancel</button>
+                                {mergePartner ? (
+                                    <span>
+                                        Merge {mergePerson.label} and {mergePartner.label}? This can't be undone.
+                                        {mergeChoices.length > 1 && ' Which name do you want to keep?'}
+                                    </span>
+                                ) : (
+                                    <span>Choose the person to merge with {mergePerson.label}.</span>
+                                )}
+                                {mergeChoices.map(kept => (
+                                    <button key={kept.id} onClick={() => handleMerge(kept.id)}>
+                                        Merge as {kept.label}
+                                    </button>
+                                ))}
+                                <button onClick={() => endMerge(mergePerson.id)}>Cancel</button>
                             </div>
                         )}
                         <div className="ai-section-body" style={{ maxHeight: 'none' }}>
@@ -737,18 +788,23 @@ export default function AIPanel({
                                         {clusters.map((cluster, index) => (
                                             <div
                                                 key={cluster.id}
-                                                className={`face-chip ${faceFilter.includes(cluster.id) ? 'active' : ''} ${mergeMode !== null && mergeMode !== cluster.id ? 'merge-target' : ''}`}
+                                                className={`face-chip ${faceFilter.includes(cluster.id) ? 'active' : ''} ${merging && mergeSource !== cluster.id ? 'merge-target' : ''}`}
                                                 onClick={() => handleChipClick(cluster.id)}
                                                 onContextMenu={e => handleContextMenu(e, cluster.id)}
                                                 style={{ animationDelay: `${index * 30}ms` }}
                                             >
-                                                <div className="face-chip-avatar">
-                                                    {cluster.thumbnail && (
-                                                        <img src={cluster.thumbnail} alt={cluster.label} />
-                                                    )}
-                                                </div>
+                                                {/* A real button for the keyboard. Its click reaches the chip. */}
+                                                <button
+                                                    className="face-chip-avatar"
+                                                    data-person={cluster.id}
+                                                    aria-label={merging && mergeSource !== cluster.id
+                                                        ? `Merge with ${cluster.label}` : `Filter by ${cluster.label}`}
+                                                    aria-pressed={merging ? undefined : faceFilter.includes(cluster.id)}
+                                                >
+                                                    {cluster.thumbnail && <img src={cluster.thumbnail} alt="" />}
+                                                </button>
                                                 <span className="face-chip-count">{cluster.count}</span>
-                                                {mergeMode === null && (
+                                                {!merging && (
                                                     <button
                                                         className="face-chip-menu"
                                                         title="Rename, merge or hide"
@@ -775,7 +831,7 @@ export default function AIPanel({
                                                     <span
                                                         className="face-chip-label"
                                                         onClick={e => {
-                                                            if (mergeMode !== null) return; // The chip merges.
+                                                            if (merging) return; // The chip merges.
                                                             e.stopPropagation();
                                                             setEditingLabel(cluster.id);
                                                             setEditValue(cluster.label);
@@ -828,7 +884,7 @@ export default function AIPanel({
                     y={contextMenu.y}
                     label={menuPerson.label}
                     onRename={() => { setEditingLabel(menuPerson.id); setEditValue(menuPerson.label); }}
-                    onMerge={() => setMergeMode(menuPerson.id)}
+                    onMerge={() => setMergeSource(menuPerson.id)}
                     onHide={() => handleHide(menuPerson.id, true)}
                     onClose={closeContextMenu}
                 />

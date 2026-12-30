@@ -801,16 +801,27 @@ function App() {
         setActivePhoto(prev => (prev?.Path === path) ? appModel.Photo.createFrom({ ...prev, TrimStart: start, TrimEnd: end }) : prev);
     }, []);
 
-    // Load face detections when active photo changes
+    // Load face detections when the active photo or the people change
     useEffect(() => {
         if (!activePhotoPath) {
             setActivePhotoDetections([]);
             return;
         }
+        let stale = false;
         GetPhotoAIScore(activePhotoPath).then(result => {
-            setActivePhotoDetections(result?.detections || []);
-        }).catch(() => setActivePhotoDetections([]));
-    }, [activePhotoPath]);
+            if (!stale) setActivePhotoDetections(result?.detections || []);
+        }).catch(err => {
+            console.warn('[ai] failed to load faces:', err);
+            if (!stale) setActivePhotoDetections([]);
+        });
+        return () => { stale = true; };
+    }, [activePhotoPath, finishedAnalyses]);
+
+    // Filtering by a person who is hidden or gone would leave an empty grid.
+    const viewerFaces = useMemo(() => activePhotoDetections.map(face => ({
+        ...face,
+        clusterId: aiClusters.some(c => c.id === face.clusterId) ? face.clusterId : undefined,
+    })), [activePhotoDetections, aiClusters]);
 
     return (
         <div id="App" className="app-container" data-theme={theme}>
@@ -934,7 +945,7 @@ function App() {
                     photo={activePhoto}
                     onTrimChange={handleTrimChange}
                     isSelected={selectedPaths.has(activePhotoPath || '')}
-                    faceDetections={activePhotoDetections}
+                    faceDetections={viewerFaces}
                     aiPanelVisible={aiPanelVisible}
                     onFaceClick={(clusterId) => {
                         setAiFaceFilter([clusterId]);

@@ -16,7 +16,7 @@ beforeEach(() => {
 
 const person = (id: number, label: string) => ({ id, label, count: 2, thumbnail: `/${id}.jpg` });
 
-async function openFaces() {
+async function openFaces(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) {
     const onPeopleChanged = vi.fn();
     const onFilterByFace = vi.fn();
     const { container } = render(
@@ -26,7 +26,7 @@ async function openFaces() {
             activePhotoPath=""
             analysisProgress={null}
             isAnalyzing={false}
-            clusters={[person(1, 'Mia'), person(2, 'Person 2')]}
+            clusters={clusters}
             hiddenPeople={[person(3, 'Stranger')]}
             aiScores={{}}
             faceFilter={[]}
@@ -64,15 +64,57 @@ describe('people in the AIPanel', () => {
         expect(screen.queryByRole('menu')).toBeNull();
     });
 
-    it('merges into the person clicked next, also on their name', async () => {
+    it.each([
+        ['Mia', 'Person 2'],
+        ['Person 2', 'Mia'],
+    ])('keeps the name that the user gave when merging %s with %s', async (first, second) => {
         const { user, onPeopleChanged } = await openFaces();
-        await user.click(menuButton('Person 2'));
+        await user.click(menuButton(first));
         await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
-        expect(screen.getByRole('status').textContent).toContain('Person 2');
-        await user.click(screen.getByText('Mia'));
+        expect(screen.getByRole('status').textContent).toContain(first);
+        await user.click(screen.getByText(second)); // The name works as well as the picture.
+        expect(App.MergeFaceClusters).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: 'Merge as Person 2' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Merge as Mia' }));
         expect(App.MergeFaceClusters).toHaveBeenCalledExactlyOnceWith(2, 1);
         await waitFor(() => expect(onPeopleChanged).toHaveBeenCalledOnce());
         expect(screen.queryByRole('status')).toBeNull();
+    });
+
+    it.each([
+        ['Mia', 2, 1],
+        ['Noah', 1, 2],
+    ])('asks which name to keep when the user gave both, and keeps %s', async (kept, gone, survivor) => {
+        const { user } = await openFaces([person(1, 'Mia'), person(2, 'Noah')]);
+        await user.click(menuButton('Mia'));
+        await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
+        await user.click(screen.getByText('Noah'));
+        expect(screen.getByRole('status').textContent).toContain('Which name');
+        await user.click(screen.getByRole('button', { name: `Merge as ${kept}` }));
+        expect(App.MergeFaceClusters).toHaveBeenCalledExactlyOnceWith(gone, survivor);
+    });
+
+    it('merges with the keyboard', async () => {
+        const { user } = await openFaces();
+        menuButton('Mia').focus();
+        await user.keyboard('{Enter}{ArrowDown}{Enter}');
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Merge with Person 2' }));
+        await user.keyboard('{Enter}');
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Merge as Mia' }));
+        await user.keyboard('{Enter}');
+        expect(App.MergeFaceClusters).toHaveBeenCalledExactlyOnceWith(2, 1);
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Filter by Mia' }));
+    });
+
+    it('drops the merge on Escape and returns to the person', async () => {
+        const { user } = await openFaces();
+        await user.click(menuButton('Mia'));
+        await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
+        await user.click(screen.getByText('Person 2'));
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('status')).toBeNull();
+        expect(App.MergeFaceClusters).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Filter by Mia' }));
     });
 
     it('can cancel a merge', async () => {
