@@ -390,3 +390,74 @@ func TestRestoreDuplicate_RecordsNamesBeforeMoving(t *testing.T) {
 		}
 	}
 }
+
+// failRestoreOfRAW moves a pair, takes one of its names, and makes the undo fail at
+// the RAW. moveBack then runs when the JPEG has to return to the duplicates folder.
+func failRestoreOfRAW(t *testing.T, moveBack func(src, dst string) error) (moves []Move, journal *fakeJournal, dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	files := writePair(t, dir)
+	moves, err := MoveDuplicate(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, files[0], "newer")
+	renameFile = func(src, dst string) error {
+		switch {
+		case filepath.Ext(src) == ".cr3":
+			// Without the file, the copy that follows a failed rename fails too.
+			return errors.Join(os.Rename(src, src+".away"), errors.New("read error"))
+		case filepath.Base(filepath.Dir(dst)) == DuplicatesDirName:
+			return moveBack(src, dst)
+		default:
+			return os.Rename(src, dst)
+		}
+	}
+	t.Cleanup(func() { renameFile = os.Rename })
+	return moves, &fakeJournal{records: map[int64]string{}}, dir
+}
+
+// The JPEG may already have a numbered name when the RAW fails. Until the JPEG is back,
+// the names have to stay recorded, or the next undo gives the RAW another name.
+func TestRestoreDuplicate_KeepsNamesUntilRollbackIsDone(t *testing.T) {
+	t.Run("crash before the rollback", func(t *testing.T) {
+		moves, journal, _ := failRestoreOfRAW(t, func(_, _ string) error { panic("crash") })
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("expected a crash")
+				}
+			}()
+			_, _ = RestoreDuplicate(moves, journal)
+		}()
+		if len(journal.records) != 2 {
+			t.Errorf("expected both names to stay recorded, got %v", journal.records)
+		}
+	})
+	t.Run("JPEG cannot go back", func(t *testing.T) {
+		removeSource = func(string) error { return errors.New("permission denied") }
+		t.Cleanup(func() { removeSource = os.Remove })
+		moves, journal, dir := failRestoreOfRAW(t, func(_, _ string) error { return errors.New("read-only") })
+		restored, err := RestoreDuplicate(moves, journal)
+		if err == nil {
+			t.Fatal("expected an error")
+		}
+		if len(restored) != 1 || restored[0].OriginalPath != filepath.Join(dir, "IMG_1_1.jpg") {
+			t.Errorf("unexpected result: %v", restored)
+		}
+		if len(journal.records) != 2 {
+			t.Errorf("expected both names to stay recorded, got %v", journal.records)
+		}
+	})
+	t.Run("rollback works", func(t *testing.T) {
+		moves, journal, _ := failRestoreOfRAW(t, os.Rename)
+		restored, err := RestoreDuplicate(moves, journal)
+		if err == nil || len(restored) != 0 {
+			t.Fatalf("restored=%v err=%v", restored, err)
+		}
+		assertContent(t, moves[0].MovedPath, "original .jpg")
+		if len(journal.records) != 0 {
+			t.Errorf("expected no names to stay recorded, got %v", journal.records)
+		}
+	})
+}
