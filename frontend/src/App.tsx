@@ -12,7 +12,7 @@ import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIProgressModal } from './components/AIProgressModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
-import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, ExportPhotos, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
+import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, ExportPhotos, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, GetAIResults, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
 import { model as appModel, app as appTypes, storage } from '../wailsjs/go/models';
 import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
 import AIPanel from './components/AIPanel';
@@ -50,6 +50,7 @@ function App() {
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [aiProgress, setAiProgress] = useState<{ scored: number; total: number; phase: string } | null>(null);
     const [aiClusters, setAiClusters] = useState<storage.FaceCluster[]>([]);
+    const [finishedAnalyses, setFinishedAnalyses] = useState(0);
     const [aiEnabled, setAiEnabled] = useState(false);
     const [aiProviderName, setAiProviderName] = useState('');
     const [aiProviderReady, setAiProviderReady] = useState(false);
@@ -172,7 +173,7 @@ function App() {
     }, []);
 
     // AI event listeners — AIProgressModal handles step/progress/complete events internally.
-    // App.tsx only needs to update the aiScores map per-photo and track clusters on complete.
+    // App.tsx only needs to update the aiScores map per-photo and reload the results on complete.
     useEffect(() => {
         const scoredHandler = (data: any) => {
             console.log('[ai] photo-scored:', data?.path);
@@ -184,10 +185,11 @@ function App() {
             }
         };
         const completeHandler = (data: any) => {
-            console.log('[ai] complete, clusters:', data?.clusters?.length);
+            console.log('[ai] complete, clusters:', data?.clusters);
             setIsAnalyzing(false);
             setAiProgress(null);
-            if (data?.clusters) setAiClusters(data.clusters);
+            // The event only has the number of clusters.
+            setFinishedAnalyses(n => n + 1);
         };
         const errorHandler = (data: any) => {
             console.error('[ai] error:', data?.error || data?.message);
@@ -213,6 +215,27 @@ function App() {
             EventsOff('ai:error');
         };
     }, []);
+
+    useEffect(() => {
+        setAiScores({});
+        setAiClusters([]);
+    }, [currentDir]);
+
+    // Analysis only sends events for newly scored photos, so earlier results have
+    // to be loaded, or badges, sorting and re-analyzing are missing after a restart.
+    useEffect(() => {
+        if (!currentDir) return;
+        let stale = false;
+        GetAIResults(currentDir).then(results => {
+            if (stale) return;
+            const saved = Object.fromEntries((results?.scores ?? []).map(s =>
+                [s.photoPath, { score: s.overallScore, faceCount: s.faceCount }]));
+            // Scores that arrived meanwhile are newer.
+            setAiScores(prev => ({ ...saved, ...prev }));
+            setAiClusters(results?.clusters ?? []);
+        }).catch(err => console.error('[ai] failed to load saved results:', err));
+        return () => { stale = true; };
+    }, [currentDir, finishedAnalyses]);
 
     // displayPhotos: apply AI sort/filter on top of the raw photos list
     const displayPhotos = useMemo(() => {
@@ -892,7 +915,8 @@ function App() {
                     id: c.id,
                     label: c.label,
                     count: c.photoCount,
-                    thumbnail: c.representativePath,
+                    thumbnail: `http://localhost:34342/wails-media?path=${encodeURIComponent(
+                        photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath)}`,
                 }))}
                 aiScores={aiScores}
                 onFilterByFace={setAiFaceFilter}
