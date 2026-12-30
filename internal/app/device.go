@@ -4,7 +4,9 @@ import (
 	"context"
 	"cullsnap/internal/device"
 	"cullsnap/internal/logger"
+	"errors"
 	"fmt"
+	"sync"
 )
 
 // GetConnectedDevices returns the list of currently connected Apple mobile devices.
@@ -21,9 +23,22 @@ func (a *App) GetConnectedDevices() []device.Device {
 // checkImportTarget is a variable so that tests can stand in for a device.
 var checkImportTarget = device.CheckTarget
 
+// importDevice is a variable so that tests can stand in for a device.
+var importDevice = device.ImportFromDevice
+
+var errImportCancelled = errors.New("import cancelled by the user")
+
+// deviceImportState belongs to the running device import, if there is one.
+type deviceImportState struct {
+	mu        sync.Mutex // guards the fields below
+	serial    string
+	cancel    context.CancelFunc // nil if nothing is being imported
+	cancelled bool               // by CancelImport, not because the app is closing
+}
+
 // ImportFromDevice imports photos from a connected device into the imports
 // folder. Returns the import directory path. On partial failure the directory
-// may still contain some imported files.
+// may still contain some imported files. A cancel by the user is not an error.
 func (a *App) ImportFromDevice(serial string) (_ string, err error) {
 	ctx, end, err := a.begin("device import")
 	if err != nil {
@@ -32,6 +47,18 @@ func (a *App) ImportFromDevice(serial string) (_ string, err error) {
 	defer end(&err)
 
 	importDir, count, err := a.importFromDevice(ctx, serial)
+	if errors.Is(err, errImportCancelled) {
+		logger.Log.Info("device: import cancelled", "serial", serial, "files", count, "path", importDir, "error", err)
+		if importDir != "" && count > 0 && a.OnAllowDir != nil {
+			a.OnAllowDir(importDir)
+		}
+		a.emit("device-import-cancelled", map[string]interface{}{
+			"serial": serial,
+			"count":  count,
+			"path":   importDir,
+		})
+		return importDir, nil
+	}
 	if err != nil {
 		logger.Log.Error("device: import failed", "serial", serial, "error", err, "partialCount", count)
 		a.emit("device-import-error", map[string]interface{}{
@@ -59,12 +86,28 @@ func (a *App) ImportFromDevice(serial string) (_ string, err error) {
 	return importDir, nil
 }
 
-// importFromDevice holds the imports folder in place while it imports.
-func (a *App) importFromDevice(ctx context.Context, serial string) (string, int, error) {
+// importFromDevice holds the imports folder in place while it imports. An error
+// after CancelImport wraps errImportCancelled.
+func (a *App) importFromDevice(ctx context.Context, serial string) (importDir string, count int, err error) {
 	if !a.importsMu.TryLock() {
 		return "", 0, errImportsBusy
 	}
 	defer a.importsMu.Unlock()
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	state := &a.deviceImport
+	state.mu.Lock()
+	state.serial, state.cancel, state.cancelled = serial, cancel, false
+	state.mu.Unlock()
+	defer func() {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		if state.cancelled && err != nil {
+			err = fmt.Errorf("%w: %w", errImportCancelled, err)
+		}
+		state.serial, state.cancel, state.cancelled = "", nil, false
+	}()
 
 	baseDir, err := a.prepareImportsDir(serial)
 	if err != nil {
@@ -74,14 +117,27 @@ func (a *App) importFromDevice(ctx context.Context, serial string) (string, int,
 	if err != nil {
 		return "", 0, err
 	}
+	if err := ctx.Err(); err != nil {
+		return "", 0, err
+	}
 	logger.Log.Info("device: starting import", "serial", serial, "baseDir", baseDir)
-	return device.ImportFromDevice(ctx, serial, baseDir, layout.ImportStaging())
+	return importDevice(ctx, serial, baseDir, layout.ImportStaging())
 }
 
-// CancelImport cancels an in-progress device import.
+// CancelImport stops the running import from serial. Photos that are already
+// imported stay. It is no error if there is none, as it may have just finished.
 func (a *App) CancelImport(serial string) error {
+	state := &a.deviceImport
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.cancel == nil || state.serial != serial {
+		logger.Log.Debug("device: no import to cancel", "serial", serial, "running", state.serial)
+		return nil
+	}
 	logger.Log.Info("device: cancel import requested", "serial", serial)
-	return fmt.Errorf("import cancellation not yet implemented")
+	state.cancelled = true
+	state.cancel()
+	return nil
 }
 
 // CheckDeviceDependencies checks for optional system packages needed for Linux

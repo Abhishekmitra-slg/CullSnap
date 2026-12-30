@@ -78,6 +78,7 @@ type App struct {
 	settings                settings
 	importsMu               sync.Mutex // held during an import or a change of imports folder
 	importsMove             importsMoveState
+	deviceImport            deviceImportState
 	preloadMu               sync.Mutex
 	preloadCancel           context.CancelFunc // stops the thumbnails of the previous folder
 	enrichMu                sync.Mutex

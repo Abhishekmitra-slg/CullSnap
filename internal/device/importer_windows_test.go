@@ -5,6 +5,7 @@ package device
 import (
 	"context"
 	"cullsnap/internal/logger"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -314,6 +315,91 @@ func TestImport_RequiresCompleteEvent(t *testing.T) {
 	if _, _, err := importFromPortable(context.Background(), script, Device{Name: "P"}, t.TempDir()); err == nil {
 		t.Error("want an error when the script ends without a complete event")
 	}
+}
+
+// cancelOnFile cancels once path exists.
+func cancelOnFile(t *testing.T, path string) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	t.Cleanup(cancel)
+	ctx, stop := context.WithCancel(ctx)
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(path); err == nil {
+				stop()
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	return ctx
+}
+
+// stuckCopy lets the shell copy 1.jpg and then hang inside the copy of 2.jpg,
+// after it has written part of it and the file marker.
+func stuckCopy(marker string) string {
+	return `
+$global:marker = '` + marker + `'
+$global:mockedNewObject = ${function:New-Object}
+function New-Object { param($ComObject)
+    $shell = & $global:mockedNewObject -ComObject $ComObject
+    $shell | Add-Member -Force -PassThru ScriptMethod Namespace { param($path)
+        if ($path -is [int]) { return $global:thisPC }
+        if ([string]$path -notlike '*cullsnap-import-*') { return realFolder $path }
+        $staging = [pscustomobject]@{ Dir = [string]$path }
+        $staging | Add-Member -PassThru ScriptMethod CopyHere { param($item, $flags)
+            $target = Join-Path $this.Dir ([System.IO.Path]::GetFileName($item.Path))
+            if ($target -like '*2.jpg') {
+                [System.IO.File]::WriteAllText($target, 'x')
+                [System.IO.File]::WriteAllText($global:marker, 'x')
+                Start-Sleep -Seconds 300
+            }
+            [System.IO.File]::Copy($item.Path, $target)
+        }
+    }
+}
+`
+}
+
+func TestImport_Cancelled(t *testing.T) {
+	if err := logger.Init(os.DevNull); err != nil {
+		t.Fatal(err)
+	}
+	phone := newPhone(t, map[string]string{"S/DCIM/A/1.jpg": "first", "S/DCIM/A/2.jpg": "second"})
+	marker := filepath.Join(t.TempDir(), "copying")
+	shell := mockShell(phoneItem("P", phonePath("serial1"), phone)) + stuckCopy(marker)
+	dest := t.TempDir()
+	dev := Device{Name: "P", instanceID: testInstanceID}
+
+	_, count, err := importFromPortable(cancelOnFile(t, marker), shell+importScript, dev, dest)
+	if count != 1 || !errors.Is(err, context.Canceled) {
+		t.Errorf("import = %d, %v; want 1, context.Canceled", count, err)
+	}
+	wantTree(t, dest, map[string]string{"A/1.jpg": "first"})
+
+	if count, err := runImport(t, mockShell(phoneItem("P", phonePath("serial1"), phone)), dev, dest); count != 2 || err != nil {
+		t.Errorf("second import = %d, %v; want 2, nil", count, err)
+	}
+	wantTree(t, dest, map[string]string{"A/1.jpg": "first", "A/2.jpg": "second"})
+}
+
+func TestImport_CancelRemovesUnfinishedMove(t *testing.T) {
+	if err := logger.Init(os.DevNull); err != nil {
+		t.Fatal(err)
+	}
+	// Stops where a move from a staging folder on another drive would be.
+	marker := filepath.Join(t.TempDir(), "moving")
+	script := `$params = [Console]::In.ReadToEnd() | ConvertFrom-Json
+[System.IO.File]::WriteAllText((Join-Path $params.destDir $params.partName), 'half a photo')
+[System.IO.File]::WriteAllText((Join-Path $params.destDir 'done.jpg'), 'photo')
+[System.IO.File]::WriteAllText('` + marker + `', 'x')
+Start-Sleep -Seconds 300
+`
+	dest := t.TempDir()
+	_, count, err := importFromPortable(cancelOnFile(t, marker), script, Device{Name: "P"}, dest)
+	if count != 1 || !errors.Is(err, context.Canceled) {
+		t.Errorf("import = %d, %v; want 1, context.Canceled", count, err)
+	}
+	wantTree(t, dest, map[string]string{"done.jpg": "photo"})
 }
 
 func TestImport_RemovesUnfinishedMove(t *testing.T) {

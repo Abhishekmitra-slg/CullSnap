@@ -80,7 +80,7 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 			if entry.IsDir() {
 				return nil
 			}
-			walkErr = importFile(dcimPath, path, destDir, taken)
+			walkErr = importFile(ctx, dcimPath, path, destDir, taken)
 		}
 		if walkErr != nil {
 			logger.Log.Warn("device: failed to import", "path", path, "error", walkErr)
@@ -107,7 +107,8 @@ func importDCIM(ctx context.Context, root, destDir string) (int, error) {
 		}
 	}
 	if failed > 0 {
-		return imported, notImportedError(failed)
+		// A cancel during the last file ends the walk without an error of its own.
+		return imported, errors.Join(notImportedError(failed), ctx.Err())
 	}
 	return imported, nil
 }
@@ -149,7 +150,7 @@ func notImportedError(count int) error {
 	return fmt.Errorf("device: %d files or folders on the device could not be imported — do not delete photos from it, and try again", count)
 }
 
-func importFile(dcimPath, path, destDir string, taken map[string]bool) error {
+func importFile(ctx context.Context, dcimPath, path, destDir string, taken map[string]bool) error {
 	rel, err := filepath.Rel(dcimPath, path)
 	if err != nil {
 		return fmt.Errorf("failed to get relative path: %w", err)
@@ -158,7 +159,7 @@ func importFile(dcimPath, path, destDir string, taken map[string]bool) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return fmt.Errorf("failed to create import folder: %w", err)
 	}
-	return savePhoto(path, target, taken, true)
+	return savePhoto(ctx, path, target, taken, true)
 }
 
 // savePhoto copies src to target. Cameras reuse names such as IMG_0001, so if
@@ -169,7 +170,7 @@ func importFile(dcimPath, path, destDir string, taken map[string]bool) error {
 // phone's two storages can hold photos alike in name, size and time, so for those
 // files only the content can tell whether src was imported. Without trustTime, that
 // goes for all files.
-func savePhoto(src, target string, taken map[string]bool, trustTime bool) error {
+func savePhoto(ctx context.Context, src, target string, taken map[string]bool, trustTime bool) error {
 	srcInfo, err := os.Stat(src)
 	if err != nil {
 		return fmt.Errorf("failed to read photo: %w", err)
@@ -195,7 +196,7 @@ func savePhoto(src, target string, taken map[string]bool, trustTime bool) error 
 			taken[takenKey(target)] = true
 			return nil // same name, size and time: imported before
 		}
-		same, err := sameContent(src, target)
+		same, err := sameContent(ctx, src, target)
 		if err != nil {
 			return fmt.Errorf("failed to compare with an earlier import: %w", err)
 		}
@@ -210,7 +211,7 @@ func savePhoto(src, target string, taken map[string]bool, trustTime bool) error 
 	// half-written photo that looks complete.
 	// The name is new, so that no file of the user's is written over or removed.
 	tmp := fmt.Sprintf("%s.%08x.part", target, rand.Uint32()) //nolint:gosec // G404: only has to be unused
-	if err := copyFile(src, tmp); err != nil {
+	if err := copyFile(ctx, src, tmp); err != nil {
 		if !errors.Is(err, fs.ErrExist) {
 			_ = os.Remove(tmp)
 		}
@@ -258,7 +259,7 @@ func keepTime(path string, modified time.Time) {
 }
 
 // sameContent reports whether two files of the same size are identical.
-func sameContent(pathA, pathB string) (bool, error) {
+func sameContent(ctx context.Context, pathA, pathB string) (bool, error) {
 	a, err := os.Open(pathA)
 	if err != nil {
 		return false, err
@@ -272,6 +273,9 @@ func sameContent(pathA, pathB string) (bool, error) {
 
 	bufA, bufB := make([]byte, 64*1024), make([]byte, 64*1024)
 	for {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
 		nA, errA := io.ReadFull(a, bufA)
 		nB, errB := io.ReadFull(b, bufB)
 		if !bytes.Equal(bufA[:nA], bufB[:nB]) {

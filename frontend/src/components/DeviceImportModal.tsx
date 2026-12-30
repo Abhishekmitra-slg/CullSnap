@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Smartphone, RefreshCw, Loader, FolderOpen, AlertTriangle, Camera, HardDrive, Copy, Terminal } from 'lucide-react';
-import { GetConnectedDevices, ImportFromDevice, CheckDeviceDependencies, GetImportsStatus } from '../../wailsjs/go/app/App';
+import { GetConnectedDevices, ImportFromDevice, CheckDeviceDependencies, GetImportsStatus, CancelImport } from '../../wailsjs/go/app/App';
 import { EventsOn, EventsOff, ClipboardSetText } from '../../wailsjs/runtime/runtime';
 
 interface DeviceImportModalProps {
@@ -51,6 +51,8 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
     const [loading, setLoading] = useState(true);
     const [importing, setImporting] = useState<string | null>(null);
     const [importResult, setImportResult] = useState<{ serial: string; count: number; path: string } | null>(null);
+    const [cancelling, setCancelling] = useState(false);
+    const [cancelled, setCancelled] = useState<{ count: number; path: string } | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [depStatus, setDepStatus] = useState<DependencyStatusInfo | null>(null);
     const [depChecking, setDepChecking] = useState(false);
@@ -93,11 +95,20 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
             if (!mountedRef.current) return;
             console.log('[device] import complete:', data);
             setImporting(null);
+            setError(null); // a failed cancel no longer matters
             setImportResult({
                 serial: data?.serial || '',
                 count: data?.count || 0,
                 path: data?.path || '',
             });
+        };
+
+        const cancelledHandler = (data: any) => {
+            if (!mountedRef.current) return;
+            console.log('[device] import cancelled:', data);
+            setImporting(null);
+            setError(null);
+            setCancelled({ count: data?.count || 0, path: data?.path || '' });
         };
 
         const errorHandler = (data: any) => {
@@ -119,12 +130,14 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
         EventsOn('device-disconnected', disconnectHandler);
         EventsOn('device-import-complete', completeHandler);
         EventsOn('device-import-error', errorHandler);
+        EventsOn('device-import-cancelled', cancelledHandler);
 
         return () => {
             EventsOff('device-connected');
             EventsOff('device-disconnected');
             EventsOff('device-import-complete');
             EventsOff('device-import-error');
+            EventsOff('device-import-cancelled');
         };
     }, []);
 
@@ -169,6 +182,8 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
 
     const handleImport = async (serial: string) => {
         setImporting(serial);
+        setCancelling(false);
+        setCancelled(null);
         setError(null);
         setImportResult(null);
         try {
@@ -182,9 +197,24 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
         }
     };
 
-    const handleOpenImported = () => {
-        if (importResult?.path) {
-            onLoadDir(importResult.path);
+    const handleCancel = async () => {
+        if (!importing) return;
+        setCancelling(true);
+        setError(null);
+        try {
+            await CancelImport(importing);
+        } catch (e) {
+            console.error('[device] failed to cancel the import:', e);
+            if (mountedRef.current) {
+                setCancelling(false);
+                setError(`Could not cancel the import: ${e}`);
+            }
+        }
+    };
+
+    const handleOpenImported = (path: string) => {
+        if (path) {
+            onLoadDir(path);
             onClose();
         }
     };
@@ -250,6 +280,9 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                                 : <>Copying photos from your device.<br />This may take a moment.</>
                             }
                         </div>
+                        <button className="btn" onClick={handleCancel} disabled={cancelling}>
+                            {cancelling ? 'Cancelling…' : 'Cancel'}
+                        </button>
                     </div>
                 )}
 
@@ -275,11 +308,41 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                         <button
                             className="btn btn-gradient"
                             style={{ padding: '8px 20px' }}
-                            onClick={handleOpenImported}
+                            onClick={() => handleOpenImported(importResult.path)}
                         >
                             <FolderOpen size={14} />
                             Open in CullSnap
                         </button>
+                    </div>
+                )}
+
+                {/* Import cancelled: the device list stays, to import again */}
+                {!importing && !importResult && cancelled && (
+                    <div style={{
+                        padding: '10px 12px',
+                        marginBottom: 12,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        background: 'rgba(255, 255, 255, 0.05)',
+                        borderRadius: 8,
+                        fontSize: '0.8rem',
+                        color: 'var(--text-primary)',
+                    }}>
+                        <div role="status">
+                            Import cancelled.{' '}
+                            {cancelled.count === 0
+                                ? 'No photos were saved.'
+                                : cancelled.count === 1 ? '1 photo from this device is saved.' : `${cancelled.count} photos from this device are saved.`}{' '}
+                            Do not delete photos from the device until an import has finished.
+                        </div>
+                        {cancelled.count > 0 && (
+                            <button className="btn" style={{ flexShrink: 0 }} onClick={() => handleOpenImported(cancelled.path)}>
+                                <FolderOpen size={14} />
+                                Open in CullSnap
+                            </button>
+                        )}
                     </div>
                 )}
 
