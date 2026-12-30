@@ -40,15 +40,16 @@ func TestCleanFrontendText(t *testing.T) {
 }
 
 func TestLogFrontendErrorWritesToTheLog(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "test.log")
-	require.NoError(t, logger.Init(logPath))
+	// Write to memory: the logger keeps a file open, so Windows could not delete one.
+	var written bytes.Buffer
+	previous := logger.Log
+	logger.Log = slog.New(slog.NewJSONHandler(&written, nil))
+	t.Cleanup(func() { logger.Log = previous })
 
 	(&App{}).LogFrontendError("render", "bad photo data?token=secret1", strings.Repeat("x", maxFrontendStack+100))
 
-	written, err := os.ReadFile(logPath)
-	require.NoError(t, err)
-	assert.Contains(t, string(written), `"source":"render"`)
-	assert.Contains(t, string(written), "bad photo data?token=[removed]")
-	assert.NotContains(t, string(written), "secret1")
-	assert.NotContains(t, string(written), strings.Repeat("x", maxFrontendStack+1))
+	assert.Contains(t, written.String(), `"source":"render"`)
+	assert.Contains(t, written.String(), "bad photo data?token=[removed]")
+	assert.NotContains(t, written.String(), "secret1")
+	assert.NotContains(t, written.String(), strings.Repeat("x", maxFrontendStack+1))
 }
