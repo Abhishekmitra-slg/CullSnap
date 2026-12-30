@@ -53,6 +53,14 @@ type walker struct {
 	summary   Summary
 }
 
+// IsHidden reports whether a walk of root leaves out the entry at path, because
+// its name starts with a dot. Every walk that lists or moves the photos of a
+// folder must apply this, or it acts on files that the user cannot see. The root
+// is never hidden: the user chose to open it.
+func IsHidden(root, path string) bool {
+	return path != root && strings.HasPrefix(filepath.Base(path), ".")
+}
+
 // visit is the filepath.WalkDirFunc of a scan. Only a root that cannot be read
 // ends the scan: one locked folder must not hide everything next to it.
 func (w *walker) visit(path string, d os.DirEntry, err error) error {
@@ -66,8 +74,7 @@ func (w *walker) visit(path string, d os.DirEntry, err error) error {
 		return nil
 	}
 
-	// The root is never skipped: the user chose to open it.
-	hidden := path != w.root && strings.HasPrefix(d.Name(), ".")
+	hidden := IsHidden(w.root, path)
 
 	if d.IsDir() {
 		if hidden {
