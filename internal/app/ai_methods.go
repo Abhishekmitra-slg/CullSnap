@@ -358,7 +358,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "scanning", Total: total})
 	logger.Log.Info("app: AI analysis scanning complete", "photos", total)
 
-	// Step 2: Filter already-scored photos (check mtime).
+	// Step 2: Filter already-scored photos.
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-started", AIStepEvent{Step: "filtering", Total: total})
 	var toScore []model.Photo
 	for i := range photos {
@@ -371,15 +371,9 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 			})
 			return
 		}
-		existing, _ := a.store.GetAIScore(photos[i].Path)
-		if existing != nil {
-			info, statErr := os.Stat(photos[i].Path)
-			if statErr == nil && !info.ModTime().After(existing.ScoredAt) {
-				// Already scored and file hasn't changed — skip.
-				continue
-			}
+		if a.needsAnalysis(photos[i].Path) {
+			toScore = append(toScore, photos[i])
 		}
-		toScore = append(toScore, photos[i])
 	}
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "filtering", Total: len(toScore)})
 	logger.Log.Info("app: AI analysis filtering complete", "toScore", len(toScore), "skipped", total-len(toScore))
@@ -501,6 +495,24 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	)
 }
 
+// needsAnalysis reports whether a photo has no score yet, was changed since, or was
+// analysed before a model was added or replaced.
+func (a *App) needsAnalysis(photoPath string) bool {
+	existing, err := a.store.GetAIScore(photoPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to load AI score", "path", photoPath, "error", err)
+	}
+	if existing == nil {
+		return true
+	}
+	if !a.pipeline.UpToDate(existing.Provider) {
+		logger.Log.Debug("app: analysing again with new models", "path", photoPath, "before", existing.Provider)
+		return true
+	}
+	info, err := os.Stat(photoPath)
+	return err != nil || info.ModTime().After(existing.ScoredAt)
+}
+
 // scoreAndSavePhoto scores a single photo, saves results to DB, and emits events.
 func (a *App) scoreAndSavePhoto(
 	ctx context.Context,
@@ -528,6 +540,9 @@ func (a *App) scoreAndSavePhoto(
 	weights := a.pipeline.Weights()
 	overall := cs.OverallScore(weights)
 
+	// The score comes last, because it marks the photo as analysed.
+	a.saveFaces(photoPath, cs)
+
 	// Save AIScore to DB.
 	aiScore := &storage.AIScore{
 		PhotoPath:         photoPath,
@@ -542,11 +557,22 @@ func (a *App) scoreAndSavePhoto(
 		logger.Log.Warn("app: failed to save AI score", "path", photoPath, "error", dbErr)
 	}
 
-	// Save face detections and embeddings.
+	atomic.AddInt64(scored, 1)
+	atomic.AddInt64(totalFaces, int64(len(cs.Faces)))
+
+	// Emit events.
+	a.emitPhotoScored(photoPath)
+}
+
+// saveFaces replaces the stored faces of a photo with those just found.
+func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore) {
+	previous, err := a.store.GetFaceDetections(photoPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to load earlier face detections", "path", photoPath, "error", err)
+	}
 	if err := a.store.DeleteFaceDetections(photoPath); err != nil {
 		logger.Log.Warn("app: failed to remove earlier face detections", "path", photoPath, "error", err)
 	}
-	faceCount := len(cs.Faces)
 	for i, face := range cs.Faces {
 		// Only assign sharpness to the best face; others get 0.
 		eyeSharp := 0.0
@@ -555,6 +581,7 @@ func (a *App) scoreAndSavePhoto(
 		}
 		det := &storage.FaceDetection{
 			PhotoPath:    photoPath,
+			ClusterID:    earlierPerson(face.BoundingBox, previous),
 			BboxX:        face.BoundingBox.Min.X,
 			BboxY:        face.BoundingBox.Min.Y,
 			BboxW:        face.BoundingBox.Dx(),
@@ -572,12 +599,6 @@ func (a *App) scoreAndSavePhoto(
 		}
 		logger.Log.Debug("app: saved face detection", "path", photoPath, "detID", detID, "face", i)
 	}
-
-	atomic.AddInt64(scored, 1)
-	atomic.AddInt64(totalFaces, int64(faceCount))
-
-	// Emit events.
-	a.emitPhotoScored(photoPath)
 }
 
 // emitPhotoScored sends the current overall score of a photo to the frontend.

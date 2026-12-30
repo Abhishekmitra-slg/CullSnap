@@ -69,6 +69,33 @@ func (a *App) openThumbnailOrPhoto(photoPath string) (*os.File, error) {
 	return f, nil
 }
 
+// minSameFaceOverlap is the share of their joint area that two boxes have in common
+// if they mark the same face. Detectors draw boxes a little differently.
+const minSameFaceOverlap = 0.4
+
+// earlierPerson returns the person that a face belonged to when the photo was last
+// analysed, or nil. This is how names, merges and hidden people carry over.
+func earlierPerson(box image.Rectangle, previous []storage.FaceDetection) *int64 {
+	area := func(r image.Rectangle) float64 { return float64(r.Dx()) * float64(r.Dy()) }
+	var person *int64
+	best := minSameFaceOverlap
+	for i := range previous {
+		face := &previous[i]
+		if face.ClusterID == nil {
+			continue
+		}
+		earlier := image.Rect(face.BboxX, face.BboxY, face.BboxX+face.BboxW, face.BboxY+face.BboxH)
+		common := area(box.Intersect(earlier))
+		if common == 0 {
+			continue
+		}
+		if overlap := common / (area(box) + area(earlier) - common); overlap >= best {
+			best, person = overlap, face.ClusterID
+		}
+	}
+	return person
+}
+
 // runFaceClustering groups the stored faces of a folder by person and saves the
 // result. It returns the number of people.
 func (a *App) runFaceClustering(folderPath string) int {

@@ -209,3 +209,39 @@ func TestMergeResults_EmbeddingsFollowTheirFace(t *testing.T) {
 		t.Errorf("embeddings = %v, want only the second face to have one", cs.Embeddings)
 	}
 }
+
+func TestPipeline_UpToDate(t *testing.T) {
+	reg := NewRegistry()
+	add := func(name, model string, category PluginCategory, available bool) {
+		reg.Register(&mockPlugin{name: name, category: category, available: available, models: []ModelSpec{{Name: model}}})
+	}
+	pl := NewPipeline(reg)
+	add("detector", "finder", CategoryDetection, true)
+	add("embedder", "recognizer", CategoryRecognition, false)
+	if got := pl.Provider(); got != "local-pipeline:finder" {
+		t.Fatalf("Provider() = %q without face recognition", got)
+	}
+	before := pl.Provider()
+	if !pl.UpToDate(before) {
+		t.Error("a score is out of date right after it was made")
+	}
+
+	add("embedder", "recognizer", CategoryRecognition, true)
+	after := pl.Provider()
+	if pl.UpToDate(before) || pl.UpToDate("local-pipeline") {
+		t.Error("a score made without face recognition counts as up to date")
+	}
+	if !pl.UpToDate(after) {
+		t.Error("a score made with all models is out of date")
+	}
+
+	add("embedder", "recognizer", CategoryRecognition, false)
+	if !pl.UpToDate(after) {
+		t.Error("a missing model makes better scores out of date")
+	}
+
+	add("detector", "finder2", CategoryDetection, true)
+	if pl.UpToDate(after) {
+		t.Error("a replaced model does not make scores out of date")
+	}
+}

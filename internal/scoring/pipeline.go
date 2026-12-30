@@ -5,6 +5,8 @@ import (
 	"cullsnap/internal/logger"
 	"image"
 	"math"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,6 +40,34 @@ func (p *Pipeline) SetWeights(w ScoreWeights) {
 		"sharpness", w.Sharpness,
 		"face", w.Face,
 	)
+}
+
+// providerPrefix starts the name of every result of this pipeline.
+const providerPrefix = "local-pipeline"
+
+// Provider names the pipeline and the models that it can use now. It is stored
+// with every score, so that UpToDate can tell later whether there are new models.
+func (p *Pipeline) Provider() string {
+	models := p.registry.availableModels()
+	if len(models) == 0 {
+		return providerPrefix
+	}
+	return providerPrefix + ":" + strings.Join(models, "+")
+}
+
+// UpToDate reports whether a score from the given provider was made with all the
+// models that are available now. It says nothing about what the models found, so a
+// photo with a face that cannot be recognised is not analysed again and again.
+// A model that is missing now does not matter: analysing again would only lose data.
+func (p *Pipeline) UpToDate(provider string) bool {
+	_, list, _ := strings.Cut(provider, ":")
+	used := strings.Split(list, "+")
+	for _, model := range p.registry.availableModels() {
+		if !slices.Contains(used, model) {
+			return false
+		}
+	}
+	return true
 }
 
 // Weights returns a snapshot of the current blending weights.
@@ -243,7 +273,7 @@ func (p *Pipeline) mergeResults(
 		FaceCount: len(faces),
 		Faces:     faces,
 		ScoredAt:  time.Now(),
-		Provider:  "local-pipeline",
+		Provider:  p.Provider(),
 	}
 
 	// Flatten embeddings from FaceEmbedding slice into [][]float32.
