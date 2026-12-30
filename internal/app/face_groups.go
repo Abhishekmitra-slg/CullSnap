@@ -1,6 +1,7 @@
 package app
 
 import (
+	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
@@ -32,7 +33,7 @@ func (a *App) loadPhotoForScoring(photoPath string) (img, detail image.Image, er
 		return nil, nil, err
 	}
 	defer f.Close() //nolint:errcheck // read-only
-	decoded, _, err := image.Decode(f)
+	decoded, err := cullImage.Decode(f)
 	if err != nil {
 		return nil, nil, fmt.Errorf("decode image: %w", err)
 	}

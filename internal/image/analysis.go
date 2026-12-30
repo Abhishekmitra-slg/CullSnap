@@ -34,11 +34,11 @@ func (tc *ThumbCache) LoadForAnalysis(path string) (image.Image, error) {
 				return nil, fmt.Errorf("extract RAW preview of %s: %w", filepath.Base(path), err)
 			}
 		}
-		img, err = imaging.Decode(bytes.NewReader(preview), imaging.AutoOrientation(true))
+		img, err = decodeUpright(bytes.NewReader(preview))
 	case ext == ".heic" || ext == ".heif":
 		img, err = tc.loadHEIC(path)
 	default:
-		img, err = imaging.Open(path, imaging.AutoOrientation(true))
+		img, err = openUpright(path)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("decode %s for analysis: %w", filepath.Base(path), err)
@@ -65,5 +65,14 @@ func (tc *ThumbCache) loadHEIC(path string) (image.Image, error) {
 	if err := heic.ConvertToJPEG(path, converted, tc.useNativeSips); err != nil {
 		return nil, fmt.Errorf("convert HEIC: %w", err)
 	}
-	return imaging.Open(converted, imaging.AutoOrientation(true))
+	return openUpright(converted)
+}
+
+func openUpright(path string) (image.Image, error) {
+	f, err := os.Open(path) //nolint:gosec // a photo in the folder the user opened
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close() //nolint:errcheck // read-only
+	return decodeUpright(f)
 }

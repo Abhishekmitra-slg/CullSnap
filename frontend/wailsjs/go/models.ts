@@ -352,6 +352,7 @@ export namespace app {
 	export class DedupeResult {
 	    uniquePhotos: model.Photo[];
 	    duplicateGroups: DuplicateGroup[];
+	    notCompared: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new DedupeResult(source);
@@ -361,6 +362,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.uniquePhotos = this.convertValues(source["uniquePhotos"], model.Photo);
 	        this.duplicateGroups = this.convertValues(source["duplicateGroups"], DuplicateGroup);
+	        this.notCompared = source["notCompared"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

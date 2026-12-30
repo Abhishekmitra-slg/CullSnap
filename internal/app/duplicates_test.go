@@ -219,3 +219,15 @@ func TestUndoDuplicateMove_KeepsLinkedDuplicatesFolder(t *testing.T) {
 	require.NoError(t, err)
 	require.NotZero(t, info.Mode()&os.ModeSymlink)
 }
+
+func TestFindDuplicates_CountsPhotosItCannotCompare(t *testing.T) {
+	a, _ := newDuplicatesApp(t)
+	dir := newDuplicatesFolder(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "damaged.jpg"), []byte("not a photo"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "clip.mp4"), []byte("video"), 0o600))
+
+	res, err := a.findDuplicates(context.Background(), dir, 8, noProgress)
+	require.NoError(t, err)
+	require.Len(t, res.DuplicateGroups, 1)
+	require.Equal(t, 1, res.NotCompared)
+}

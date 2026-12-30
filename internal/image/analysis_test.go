@@ -3,6 +3,7 @@ package image
 import (
 	"bytes"
 	"cullsnap/internal/logger"
+	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -93,5 +94,26 @@ func TestLoadForAnalysis_Unreadable(t *testing.T) {
 	}
 	if _, err := tc.LoadForAnalysis(path); err == nil {
 		t.Error("got no error for a broken photo")
+	}
+}
+
+func TestLoadForAnalysis_RejectsHugeClaimedSize(t *testing.T) {
+	if err := logger.Init(os.DevNull); err != nil {
+		t.Fatal(err)
+	}
+	tc, err := NewThumbCache(t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := writeJPEG(t, 16, 16, true)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, claimJPEGSize(t, data, 20000, 20000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tc.LoadForAnalysis(path); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("got %v, want ErrTooLarge", err)
 	}
 }
