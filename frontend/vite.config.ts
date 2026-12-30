@@ -12,7 +12,7 @@ export default defineConfig({
     // The interface runs in a webview, so tests need a DOM.
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
-    // Without this, mocks set up by one test leak into the next.
-    restoreMocks: true
+    // Without this, the calls and results set on a mock in one test leak into the next.
+    mockReset: true
   }
 })
