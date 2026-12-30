@@ -111,6 +111,8 @@ func TestSanitizeSerial_CrossPlatform(t *testing.T) {
 		{"slashes", "abc/def\\ghi", "abc_def_ghi"},
 		{"all special", "!@#$%^", "______"},
 		{"underscores preserved", "abc_123_def", "abc_123_def"},
+		{"dot", ".", "_"},
+		{"double dot", "..", "_"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
