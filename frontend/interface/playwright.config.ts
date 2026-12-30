@@ -10,7 +10,9 @@ export default defineConfig({
     workers: 1,
     forbidOnly: !!process.env.CI,
     reporter: [['list']],
-    expect: {toHaveScreenshot: {animations: 'disabled', caret: 'hide'}},
+    // The default threshold of 0.2 lets a changed grey pass, and greys are what the
+    // design is made of. 0 fails on differences that come and go between runs.
+    expect: {toHaveScreenshot: {animations: 'disabled', caret: 'hide', threshold: 0.02}},
     use: {baseURL: 'http://127.0.0.1:4173', viewport: {width: 1280, height: 800}, trace: 'off'},
     projects: [
         {name: 'chromium', use: {...devices['Desktop Chrome'], viewport: {width: 1280, height: 800}}},
