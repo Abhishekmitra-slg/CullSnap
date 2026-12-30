@@ -18,7 +18,6 @@ interface FaceDetection {
     bboxW: number;
     bboxH: number;
     eyeSharpness: number;
-    eyesOpen: boolean;
     expression: number;
     confidence: number;
     clusterId?: number;
@@ -174,10 +173,11 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         }
     };
 
-    // Compute face box color based on eyeSharpness quality score
+    // Face box color by sharpness, which is only known for the sharpest face
     const faceBoxColor = (eyeSharpness: number): string => {
-        if (eyeSharpness >= 80) return '#22c55e'; // green
-        if (eyeSharpness >= 50) return '#eab308'; // yellow
+        if (eyeSharpness <= 0) return '#9ca3af'; // gray, not measured
+        if (eyeSharpness >= 0.8) return '#22c55e'; // green
+        if (eyeSharpness >= 0.5) return '#eab308'; // yellow
         return '#ef4444'; // red
     };
 
@@ -285,7 +285,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                             }}
                                         >
                                             {/* Hover label */}
-                                            {isHovered && (
+                                            {isHovered && face.eyeSharpness > 0 && (
                                                 <div
                                                     style={{
                                                         position: 'absolute',
@@ -301,8 +301,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                                         pointerEvents: 'none',
                                                     }}
                                                 >
-                                                    {face.eyeSharpness}% sharpness
-                                                    {!face.eyesOpen && ' · eyes closed'}
+                                                    {Math.round(face.eyeSharpness * 100)}% sharpness
                                                 </div>
                                             )}
                                         </div>

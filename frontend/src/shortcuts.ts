@@ -1,0 +1,26 @@
+// Inputs that do not take typed text. A click leaves the focus on them, and the culling
+// keys should keep working there.
+const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit']);
+
+// Inputs that the arrow keys change.
+const ARROW_KEY_INPUTS = new Set(['radio', 'range']);
+
+// isShortcutBlocked reports whether a key press belongs to something other than the photo
+// shortcuts (S, A, 1 to 5 and the arrows).
+//
+// Open dialogs are found in the page instead of through React state, because some of
+// them are held by child components. Every dialog therefore has to set aria-modal="true".
+export function isShortcutBlocked(event: KeyboardEvent): boolean {
+    // Combinations such as Cmd+A or Ctrl+1 belong to the system or the webview.
+    if (event.metaKey || event.ctrlKey || event.altKey) return true;
+    if (document.querySelector('[aria-modal="true"]')) return true;
+
+    const target = event.target;
+    if (target instanceof HTMLInputElement) {
+        if (!NON_TEXT_INPUTS.has(target.type)) return true;
+        return ARROW_KEY_INPUTS.has(target.type) && event.key.startsWith('Arrow');
+    }
+    return target instanceof HTMLTextAreaElement
+        || target instanceof HTMLSelectElement
+        || (target instanceof HTMLElement && Boolean(target.isContentEditable));
+}

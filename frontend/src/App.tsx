@@ -18,6 +18,7 @@ import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
 import AIPanel from './components/AIPanel';
 import { BottomBar } from './components/BottomBar';
 import { mediaURL } from './mediaURL';
+import { isShortcutBlocked } from './shortcuts';
 
 interface SystemMetrics {
     cpu: number;
@@ -52,6 +53,8 @@ function App() {
     const [aiProgress, setAiProgress] = useState<{ scored: number; total: number; phase: string } | null>(null);
     const [aiClusters, setAiClusters] = useState<storage.FaceCluster[]>([]);
     const [finishedAnalyses, setFinishedAnalyses] = useState(0);
+    // Photos whose score arrived since the saved results were last requested.
+    const liveScores = useRef(new Set<string>());
     const [aiEnabled, setAiEnabled] = useState(false);
     const [aiProviderName, setAiProviderName] = useState('');
     const [aiProviderReady, setAiProviderReady] = useState(false);
@@ -186,6 +189,7 @@ function App() {
         const scoredHandler = (data: any) => {
             console.log('[ai] photo-scored:', data?.path);
             if (data?.path && data?.score != null) {
+                liveScores.current.add(data.path);
                 setAiScores(prev => ({
                     ...prev,
                     [data.path]: { score: data.score, faceCount: data.faceCount ?? 0 },
@@ -235,12 +239,18 @@ function App() {
     useEffect(() => {
         if (!currentDir) return;
         let stale = false;
+        liveScores.current.clear();
         GetAIResults(currentDir).then(results => {
             if (stale) return;
             const saved = Object.fromEntries((results?.scores ?? []).map(s =>
                 [s.photoPath, { score: s.overallScore, faceCount: s.faceCount }]));
-            // Scores that arrived meanwhile are newer.
-            setAiScores(prev => ({ ...saved, ...prev }));
+            // Saved scores follow the current weights, unlike those shown before.
+            // Only scores that arrived while loading are newer.
+            const live = new Set(liveScores.current);
+            setAiScores(prev => ({
+                ...saved,
+                ...Object.fromEntries(Object.entries(prev).filter(([path]) => live.has(path) || !(path in saved))),
+            }));
             const people = results?.clusters ?? [];
             setAiClusters(people);
             // Merged, hidden and regrouped people are gone. Filtering by them would
@@ -393,8 +403,11 @@ function App() {
                 setAiPanelVisible(prev => !prev);
                 return;
             }
+            if (isShortcutBlocked(e)) {
+                console.debug('[shortcuts] ignored: a text box or dialog has the keyboard');
+                return;
+            }
             if (e.key === 'a' || e.key === 'A') {
-                if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
                 setAiPanelVisible(prev => !prev);
             } else if (e.key === 's' || e.key === 'S') {
                 if (activePhotoPath) {
@@ -795,6 +808,7 @@ function App() {
             {/* FULL SCREEN DEDUPE MODAL OVERLAY */}
             {isDeduplicating && (
                 <div className="dedupe-progress-overlay glass-panel flex flex-col items-center justify-center p-4 rounded-none border-0"
+                     role="dialog" aria-modal="true" aria-label="Finding duplicates"
                      style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 9999 }}>
 
                     {/* Animated scanner */}
@@ -979,7 +993,7 @@ function App() {
                 />
             )}
 
-            {settingsOpen && <SettingsModal onClose={() => { setSettingsOpen(false); refreshAIStatus(); }} setShowAIOnboarding={setShowAIOnboarding} aiOnboardingOpen={showAIOnboarding} />}
+            {settingsOpen && <SettingsModal onClose={() => { setSettingsOpen(false); refreshAIStatus(); setFinishedAnalyses(n => n + 1); }} setShowAIOnboarding={setShowAIOnboarding} aiOnboardingOpen={showAIOnboarding} />}
             {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
             {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
             {cloudOpen && <CloudSourceModal onClose={() => setCloudOpen(false)} onLoadDir={loadDirectory} />}
