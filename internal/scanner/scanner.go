@@ -67,7 +67,7 @@ func ScanDirectoryStream(root string, batchSize int, batchFn func(batch []model.
 			Path:    path,
 			Size:    info.Size(),
 			TakenAt: info.ModTime(),
-			IsVideo: isVideoExt(ext),
+			IsVideo: IsVideoExt(ext),
 		}
 
 		if raw.IsRAWExt(ext) {
@@ -106,10 +106,16 @@ func ScanDirectory(root string) ([]model.Photo, error) {
 	return photos, err
 }
 
-func isVideoExt(ext string) bool {
+// IsVideoExt reports whether a lowercase file extension is a supported video format.
+func IsVideoExt(ext string) bool {
 	switch ext {
 	case ".mp4", ".mov", ".webm", ".mkv", ".avi":
 		return true
 	}
 	return false
+}
+
+// IsSupportedExt reports whether files with this extension are listed as photos or videos.
+func IsSupportedExt(ext string) bool {
+	return allowedExtensions[strings.ToLower(ext)]
 }

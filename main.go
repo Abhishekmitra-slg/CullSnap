@@ -1,29 +1,19 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
 	"cullsnap/internal/app"
-	"cullsnap/internal/heic"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/media"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/video"
 	"embed"
-	"fmt"
 	"log"
 	"mime"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
-	"sync"
-	"time"
-
-	"golang.org/x/sync/singleflight"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/menu"
@@ -58,240 +48,6 @@ var (
 	googleDriveClientID     = "" // injected via ldflags in CI
 	googleDriveClientSecret = "" // injected via ldflags in CI
 )
-
-type FileLoader struct {
-	sem           chan struct{}      // limits concurrent file-serving goroutines
-	serverCtx     context.Context    // cancelled on app shutdown
-	cacheDir      string             // for Cache-Control header detection
-	allowedMu     sync.RWMutex       // protects allowedDirs
-	allowedDirs   []string           // directories the user has explicitly opened
-	heicGroup     singleflight.Group // dedup concurrent HEIC conversions
-	useNativeSips bool               // controls sips vs FFmpeg for HEIC conversion
-}
-
-// AllowDirectory adds a directory to the allowlist of paths the media server may serve.
-func (h *FileLoader) AllowDirectory(dir string) {
-	cleaned := filepath.Clean(dir)
-	h.allowedMu.Lock()
-	defer h.allowedMu.Unlock()
-	for _, d := range h.allowedDirs {
-		if d == cleaned {
-			return
-		}
-	}
-	h.allowedDirs = append(h.allowedDirs, cleaned)
-}
-
-// isPathAllowed checks whether filePath falls inside any allowed directory or the cache dir.
-func (h *FileLoader) isPathAllowed(filePath string) bool {
-	cleaned := filepath.Clean(filePath)
-	// Always allow serving from the thumbnail cache
-	if strings.HasPrefix(cleaned, h.cacheDir) {
-		return true
-	}
-	h.allowedMu.RLock()
-	defer h.allowedMu.RUnlock()
-	for _, dir := range h.allowedDirs {
-		if strings.HasPrefix(cleaned, dir) {
-			return true
-		}
-	}
-	return false
-}
-
-func (h *FileLoader) ServeHTTP(res http.ResponseWriter, req *http.Request) {
-	// Allow any origin — the media server is bound to 127.0.0.1 and validates
-	// paths against an explicit allowlist, so CORS adds no meaningful protection.
-	// The Wails webview origin varies by platform and mode.
-	res.Header().Set("Access-Control-Allow-Origin", "*")
-	res.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
-	res.Header().Set("Access-Control-Allow-Headers", "Range")
-	res.Header().Set("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges")
-
-	if req.Method == "OPTIONS" {
-		res.WriteHeader(http.StatusOK)
-		return
-	}
-
-	// Acquire semaphore slot — blocks if maxConnections are already active.
-	// context.Done() escape ensures we don't leak goroutines on app shutdown.
-	select {
-	case h.sem <- struct{}{}:
-		defer func() { <-h.sem }()
-	case <-h.serverCtx.Done():
-		http.Error(res, "server shutting down", http.StatusServiceUnavailable)
-		return
-	}
-
-	requestedPath := req.URL.Path
-
-	if strings.HasPrefix(requestedPath, "/wails-media") {
-		filePath := req.URL.Query().Get("path")
-		if filePath == "" {
-			http.Error(res, "Missing path parameter", http.StatusBadRequest)
-			return
-		}
-
-		// Path traversal protection: only serve files within user-opened directories or cache
-		if !h.isPathAllowed(filePath) {
-			logger.Log.Warn("MediaServer blocked request for path outside allowed directories", "path", filePath)
-			http.Error(res, "Forbidden", http.StatusForbidden)
-			return
-		}
-
-		logger.Log.Debug("MediaServer serving media", "path", filePath)
-
-		etag := fileETag(filePath)
-		setCacheControl(res, filePath, h.cacheDir, etag)
-
-		// RAW files: extract and serve JPEG preview instead of raw binary
-		ext := strings.ToLower(filepath.Ext(filePath))
-		if raw.IsRAWExt(ext) {
-			logger.Log.Debug("media: serving RAW preview", "path", filePath)
-
-			// Try cache first
-			if cached, err := raw.GetCachedPreview(filePath); err == nil {
-				res.Header().Set("Content-Type", "image/jpeg")
-				http.ServeContent(res, req, "", time.Time{}, bytes.NewReader(cached))
-				return
-			}
-
-			// Extract and cache
-			start := time.Now()
-			previewBytes, err := raw.ExtractPreview(filePath)
-			if err != nil {
-				logger.Log.Error("media: RAW preview extraction failed", "path", filePath, "error", err)
-				http.Error(res, "failed to extract RAW preview", http.StatusInternalServerError)
-				return
-			}
-
-			_ = raw.CachePreview(filePath, previewBytes)
-			logger.Log.Debug("media: RAW preview served", "path", filePath, "bytes", len(previewBytes), "duration", time.Since(start))
-
-			res.Header().Set("Content-Type", "image/jpeg")
-			http.ServeContent(res, req, "", time.Time{}, bytes.NewReader(previewBytes))
-			return
-		}
-
-		// HEIC/HEIF: convert to JPEG, cache, and serve
-		if raw.IsHEICExt(ext) {
-			heicCacheDir := filepath.Join(h.cacheDir, "heic")
-			os.MkdirAll(heicCacheDir, 0o700) //nolint:errcheck,gosec // best-effort cache dir creation
-			cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(filePath+etag)))
-			cachedPath := filepath.Join(heicCacheDir, cacheKey+".jpg")
-
-			// Check cache first
-			if _, err := os.Stat(cachedPath); err == nil {
-				logger.Log.Debug("media: serving cached HEIC conversion", "path", filePath)
-				res.Header().Set("Content-Type", "image/jpeg")
-				http.ServeFile(res, req, cachedPath)
-				return
-			}
-
-			// Convert with singleflight to dedup concurrent requests for same file
-			logger.Log.Debug("media: converting HEIC to JPEG", "path", filePath, "useSips", h.useNativeSips)
-			_, err, _ := h.heicGroup.Do(cacheKey, func() (interface{}, error) {
-				return nil, heic.ConvertToJPEG(filePath, cachedPath, h.useNativeSips)
-			})
-			if err != nil {
-				logger.Log.Error("HEIC conversion failed", "path", filePath, "error", err)
-				http.Error(res, "HEIC conversion failed", http.StatusInternalServerError)
-				return
-			}
-
-			logger.Log.Debug("media: HEIC conversion complete", "path", filePath, "cached", cachedPath)
-			res.Header().Set("Content-Type", "image/jpeg")
-			http.ServeFile(res, req, cachedPath)
-			return
-		}
-
-		http.ServeFile(res, req, filePath)
-		return
-	}
-
-	// Reject fallback path — only /wails-media with validated paths is allowed
-	http.Error(res, "Not found", http.StatusNotFound)
-}
-
-var videoExtensions = map[string]bool{
-	".mp4": true, ".mov": true, ".mkv": true, ".webm": true, ".avi": true,
-}
-
-// fileETag identifies the current content of a file, or is empty if it cannot be
-// read. The size matters too, because a copied file can have an older time.
-func fileETag(filePath string) string {
-	info, err := os.Stat(filePath)
-	if err != nil {
-		return ""
-	}
-	if raw.IsHEICExt(filepath.Ext(filePath)) {
-		// The served JPEG also depends on how the app converts the photo.
-		return fmt.Sprintf(`"%x-%x-v%d"`, info.ModTime().UnixNano(), info.Size(), heic.ConversionVersion)
-	}
-	return fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size())
-}
-
-// setCacheControl sets the caching headers based on the served file type.
-func setCacheControl(w http.ResponseWriter, filePath, cacheDir, etag string) {
-	ext := strings.ToLower(filepath.Ext(filePath))
-	switch {
-	case strings.HasPrefix(filePath, cacheDir):
-		// Thumbnails: long-lived public cache
-		w.Header().Set("Cache-Control", "public, max-age=86400")
-	case videoExtensions[ext]:
-		// Videos: never cache — browser cache unsuitable for large range-request files
-		w.Header().Set("Cache-Control", "no-store")
-	default:
-		// Full-res photos: cached, but checked on every use, because another program
-		// can replace the file under the same name.
-		w.Header().Set("Cache-Control", "private, no-cache")
-		if etag != "" {
-			w.Header().Set("ETag", etag)
-		}
-	}
-}
-
-// trackingWriter wraps http.ResponseWriter and records whether WriteHeader has been called.
-// Used by panicRecoveryMiddleware to avoid a "superfluous WriteHeader" warning when
-// http.ServeFile has already started writing before the panic occurred.
-type trackingWriter struct {
-	http.ResponseWriter
-	headerWritten bool
-}
-
-func (tw *trackingWriter) WriteHeader(status int) {
-	tw.headerWritten = true
-	tw.ResponseWriter.WriteHeader(status)
-}
-
-func (tw *trackingWriter) Write(b []byte) (int, error) {
-	tw.headerWritten = true
-	return tw.ResponseWriter.Write(b)
-}
-
-// Unwrap returns the underlying ResponseWriter, enabling http.ResponseController
-// to traverse wrapper chains (e.g. for Flush or SetWriteDeadline).
-func (tw *trackingWriter) Unwrap() http.ResponseWriter {
-	return tw.ResponseWriter
-}
-
-// panicRecoveryMiddleware wraps any HTTP handler with a deferred recover.
-// If the handler panics (e.g. broken pipe when client disconnects mid-stream),
-// the panic is logged and a 500 is returned rather than crashing the process.
-func panicRecoveryMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		tw := &trackingWriter{ResponseWriter: w}
-		defer func() {
-			if rec := recover(); rec != nil {
-				log.Printf("MediaServer: recovered from panic: %v", rec)
-				if !tw.headerWritten {
-					tw.WriteHeader(http.StatusInternalServerError)
-				}
-			}
-		}()
-		next.ServeHTTP(tw, r)
-	})
-}
 
 func main() {
 	// Register video MIME types explicitly.
@@ -352,7 +108,6 @@ func main() {
 			maxConn = n
 		}
 	}
-	sem := make(chan struct{}, maxConn)
 
 	// Read cacheDir from persisted config; fall back to OS default.
 	cacheDir := ""
@@ -370,29 +125,16 @@ func main() {
 		useNativeSips = false
 	}
 
-	loader := &FileLoader{sem: sem, serverCtx: serverCtx, cacheDir: cacheDir, useNativeSips: useNativeSips}
-
-	go func() {
-		mediaServer := &http.Server{
-			Addr:         "127.0.0.1:34342",
-			Handler:      panicRecoveryMiddleware(loader),
-			ReadTimeout:  10 * time.Second,
-			WriteTimeout: 0, // MUST be 0 — streaming large video files has no fixed deadline
-			IdleTimeout:  30 * time.Second,
-			BaseContext:  func(_ net.Listener) context.Context { return serverCtx },
-		}
-		go func() {
-			<-serverCtx.Done()
-			mediaServer.Close() //nolint:errcheck,gosec // best-effort shutdown
-		}()
-		if err := mediaServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Printf("Failed to start media server: %v", err)
-		}
-	}()
+	mediaServer := media.NewServer(serverCtx, cacheDir, maxConn, useNativeSips)
+	mediaURL, err := mediaServer.Start()
+	if err != nil {
+		logger.Log.Error("Failed to start media server, photos cannot be shown", "error", err)
+	}
 
 	// Create an instance of the app structure
 	application := app.NewApp(store)
-	application.OnAllowDir = loader.AllowDirectory
+	application.OnAllowDir = mediaServer.AllowDirectory
+	application.MediaURL = mediaURL
 	application.Version = version
 	application.ContributorsRaw = contributorsYML
 	application.ChangelogRaw = changelogMD
@@ -430,8 +172,7 @@ func main() {
 		MinHeight:        700,
 		WindowStartState: options.Maximised,
 		AssetServer: &assetserver.Options{
-			Assets:  assets,
-			Handler: loader,
+			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 24, G: 24, B: 27, A: 1}, // Matches zinc-900 (modern dark theme)
 		OnStartup: func(ctx context.Context) {

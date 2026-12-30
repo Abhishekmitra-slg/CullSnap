@@ -2,6 +2,7 @@ import { Check, Star, Users } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { useRef, useCallback, useState, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { mediaURL } from '../mediaURL';
 
 interface GridProps {
     photos: model.Photo[];
@@ -129,7 +130,7 @@ export function Grid({
                                 const rating = ratings[photo.Path] || 0;
                                 const aiScore = aiScores?.[photo.Path];
                                 const rawSrc = photo.ThumbnailPath || photo.Path;
-                                const imgSrc = `http://localhost:34342/wails-media?path=${encodeURIComponent(rawSrc)}`;
+                                const imgSrc = mediaURL(rawSrc);
 
                                 return (
                                     <div
@@ -222,7 +223,7 @@ export function Grid({
                         {duplicateGroups.flat().map((photo) => {
                             const isActive = activePhotoPath === photo.Path;
                             const rawSrc = photo.ThumbnailPath || photo.Path;
-                            const imgSrc = `http://localhost:34342/wails-media?path=${encodeURIComponent(rawSrc)}`;
+                            const imgSrc = mediaURL(rawSrc);
                             return (
                                 <div
                                     id={`thumb-${photo.Path.replace(/[^a-zA-Z0-9]/g, '-')}`}

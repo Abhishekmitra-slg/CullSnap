@@ -48,7 +48,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
     - **SD Cards / USB Drives**: Direct file copy from mounted DCIM folder on all platforms
 -   **JPEG & PNG Processing**: High-performance embedded thumbnail extraction with EXIF-aware orientation and parallel goroutine generation.
 -   **EXIF Metadata**: Frosted-glass overlay card displaying Camera, Lens, ISO, Aperture, Shutter Speed, and Date Taken.
--   **Stable Media Architecture**: Dedicated high-speed server on port `34342` with panic recovery, connection semaphore, structured shutdown, and MIME-correct headers for all video formats.
+-   **Stable Media Architecture**: Dedicated high-speed server, reachable only from the app itself, with panic recovery, connection semaphore, structured shutdown, and MIME-correct headers for all video formats.
 -   **Custom Export Pathing**: Inline dialog for naming export folders on-the-fly. Post-export, selections auto-clear (blue ticks) and exported files show green ticks on reload.
 -   **Star Ratings**: 1–5 star rating system persisted to SQLite for each photo and video.
 -   **Auto-Tuned Performance**: System probe detects CPU cores, RAM, storage type (SSD/HDD), and file descriptor limits. Settings modal exposes MaxConnections, ThumbnailWorkers, and ScannerWorkers sliders.

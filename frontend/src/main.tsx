@@ -2,13 +2,16 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
+import { loadMediaURL } from './mediaURL'
 
 const container = document.getElementById('root')
 
 const root = createRoot(container!)
 
-root.render(
-    <React.StrictMode>
-        <App />
-    </React.StrictMode>
-)
+loadMediaURL()
+    .catch(err => console.error('Failed to get the media server address:', err))
+    .finally(() => root.render(
+        <React.StrictMode>
+            <App />
+        </React.StrictMode>
+    ))

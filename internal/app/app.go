@@ -72,6 +72,7 @@ type App struct {
 	cfg                     *AppConfig
 	enrichMu                sync.Mutex
 	enrichCancel            context.CancelFunc
+	MediaURL                string           // address of the media server with its secret, set from main
 	OnAllowDir              func(dir string) // called to register a directory with the media server allowlist
 	Version                 string           // set from main.version (build-time ldflags)
 	ContributorsRaw         string           // raw CONTRIBUTORS.yml content embedded at build time

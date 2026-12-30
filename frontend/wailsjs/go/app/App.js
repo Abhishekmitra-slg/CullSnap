@@ -146,6 +146,10 @@ export function GetImportStats() {
   return window['go']['app']['App']['GetImportStats']();
 }
 
+export function GetMediaURL() {
+  return window['go']['app']['App']['GetMediaURL']();
+}
+
 export function GetMirrorStats() {
   return window['go']['app']['App']['GetMirrorStats']();
 }

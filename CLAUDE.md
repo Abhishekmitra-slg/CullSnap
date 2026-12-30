@@ -28,7 +28,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 ## Architecture
 
 ```
-main.go              — Entry point, FileLoader (path allowlist), media server (127.0.0.1:34342), HEIC singleflight
+main.go              — Entry point, wires the parts together
 internal/
   app/               — Core Wails-bound methods (app.go, ai_methods.go, cloud.go, device.go)
   cloudsource/       — Cloud framework: OAuth2 PKCE, token store (keychain + AES-256-GCM), mirror manager
@@ -37,6 +37,7 @@ internal/
   scanner/           — Directory walker (jpg/png/heic/raw/video)
   image/             — Thumbnail generation + disk cache, HEIC conversion branch
   raw/               — RAW decoder: TIFF IFD (CR2/NEF/ARW/DNG/ORF/RW2/PEF/NRW/SRW), BMFF (CR3), RAF
+  media/             — Media server for the app's pages (127.0.0.1): secret per start, folder allowlist, HEIC singleflight
   heic/              — HEIC/HEIF: sips (macOS), else own container reader + FFmpeg (FFmpeg alone returns one tile of a phone photo)
   dedupe/            — dHash perceptual hashing, multi-factor quality scoring + AI score blending (60/40)
   export/            — File copy with video trim
@@ -58,7 +59,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 
 ## Key Patterns
 
-- **Media server** bound to 127.0.0.1 with directory allowlist (security hardened)
+- **Media server** bound to 127.0.0.1 with directory allowlist and a secret per start. Build its URLs with `mediaURL()` in the frontend, and never log them or add CORS headers
 - **Viewer** uses direct `<img src>` URLs, NOT fetch->blob (WKWebView cross-origin issue)
 - **Version embedding**: `-ldflags "-X main.version=vX.Y.Z"` in Makefile and release.yml
 - **HEIC conversion** uses `singleflight` to dedup concurrent requests
