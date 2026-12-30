@@ -46,12 +46,28 @@ func (a *App) GetAIScoringStatus() (*AIScoringStatus, error) {
 // hasModelFiles reports whether the files of all AI models are on disk, which does
 // not mean that they can be loaded.
 func (a *App) hasModelFiles() bool {
+	return a.onDisk(a.registry.DownloadableModels())
+}
+
+// recognitionDamaged reports whether the face recognition model was downloaded but
+// is not in use. Photos are still scored then, so nothing else would tell the user.
+func (a *App) recognitionDamaged() bool {
+	for _, plugin := range a.registry.GetByCategory(scoring.CategoryRecognition) {
+		if !plugin.Available() && a.onDisk(plugin.Models()) {
+			return true
+		}
+	}
+	return false
+}
+
+// onDisk reports whether the files of all given models exist.
+func (a *App) onDisk(models []scoring.ModelSpec) bool {
 	layout, err := a.layout()
 	if err != nil {
 		logger.Log.Warn("app: failed to find the model folder for model check", "error", err)
 		return false
 	}
-	for _, m := range a.registry.DownloadableModels() {
+	for _, m := range models {
 		if _, err := os.Stat(filepath.Join(layout.Runtime, "models", m.Filename)); err != nil {
 			return false
 		}
@@ -517,7 +533,15 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
 	clusterCount := a.runFaceClustering(folderPath)
 	a.removeOutdatedRankings(folderPath)
-	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
+	if a.recognitionDamaged() {
+		logger.Log.Warn("app: people were not recognised, because the model could not be loaded")
+		wailsRuntime.EventsEmit(a.ctx, "ai:step-failed", map[string]interface{}{
+			"step":  "clustering",
+			"error": "New faces could not be grouped by person, because the AI model could not be loaded. Download the models again in Settings under AI Scoring, which replaces damaged files",
+		})
+	} else {
+		wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
+	}
 
 	// A model that was set up but no longer works must not look like a run
 	// without descriptions; never having chosen one is fine.

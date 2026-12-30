@@ -3,12 +3,15 @@ package scoring
 import (
 	"context"
 	"crypto/sha256"
+	"cullsnap/internal/provision"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -98,28 +101,36 @@ func TestModelManager_ModelPath(t *testing.T) {
 	}
 }
 
-func TestModelManager_VerifyHash(t *testing.T) {
-	tmp := t.TempDir()
-	mm, err := NewModelManager(tmp)
+// TestModelManager_VerifiedPath verifies that only a file with the pinned content
+// can be loaded, also one that was on disk before this version.
+func TestModelManager_VerifiedPath(t *testing.T) {
+	const content = "test model content"
+	mm, err := NewModelManager(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	data := []byte("test model content")
-	hash := fmt.Sprintf("%x", sha256.Sum256(data))
-	path := filepath.Join(tmp, "test.onnx")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
+	for name, hash := range map[string]string{
+		"intact":   fmt.Sprintf("%x", sha256.Sum256([]byte(content))),
+		"changed":  fmt.Sprintf("%x", sha256.Sum256([]byte("other"))),
+		"unpinned": "",
+	} {
+		mm.Register(ModelSpec{Name: name, Filename: name + ".onnx", SHA256: hash})
+		if err := os.WriteFile(mm.ModelPath(name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	mm.Register(ModelSpec{Name: "missing", Filename: "missing.onnx", SHA256: strings.Repeat("a", 64)})
 
-	// Correct hash should pass.
-	if err := mm.verifyHash(path, hash); err != nil {
-		t.Errorf("correct hash failed: %v", err)
+	if path, err := mm.VerifiedPath("intact"); err != nil || path != mm.ModelPath("intact") {
+		t.Errorf("intact model = %q, %v", path, err)
 	}
-
-	// Wrong hash should fail.
-	if err := mm.verifyHash(path, "wrong-hash"); err == nil {
-		t.Error("wrong hash should fail")
+	if _, err := mm.VerifiedPath("changed"); !errors.Is(err, provision.ErrChecksumMismatch) {
+		t.Errorf("changed model: %v, want a checksum mismatch", err)
+	}
+	for _, name := range []string{"unpinned", "missing", "unknown"} {
+		if path, err := mm.VerifiedPath(name); err == nil || path != "" {
+			t.Errorf("%s model = %q, want an error", name, path)
+		}
 	}
 }
 
