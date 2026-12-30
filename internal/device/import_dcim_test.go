@@ -140,11 +140,71 @@ func TestImportDCIM_NeverOverwrites(t *testing.T) {
 	}
 }
 
-func TestImportDCIM_NoDCIM(t *testing.T) {
-	dest := t.TempDir()
-	if count, err := importDCIM(context.Background(), newCard(t, nil), dest); err != nil || count != 0 {
+func TestImportDCIM_NothingToImportIsAnError(t *testing.T) {
+	if err := logger.Init(os.DevNull); err != nil {
+		t.Fatal(err)
+	}
+	linked := t.TempDir()
+	if runtime.GOOS != "windows" { // creating links needs extra rights there
+		if err := os.Symlink(t.TempDir(), filepath.Join(linked, "DCIM")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, root := range map[string]string{
+		"card removed":   filepath.Join(t.TempDir(), "gone"),
+		"no DCIM":        t.TempDir(),
+		"DCIM is a link": linked,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if count, err := importDCIM(context.Background(), root, t.TempDir()); err == nil || count != 0 {
+				t.Errorf("importDCIM = %d, %v; want 0 and an error", count, err)
+			}
+		})
+	}
+}
+
+func TestImportDCIM_EmptyDCIM(t *testing.T) {
+	root := newCard(t, nil)
+	if err := os.Mkdir(filepath.Join(root, "DCIM"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := importDCIM(context.Background(), root, t.TempDir()); err != nil || count != 0 {
 		t.Errorf("importDCIM = %d, %v; want 0, nil", count, err)
 	}
+}
+
+func TestImportDCIM_PhoneStorages(t *testing.T) {
+	phone := t.TempDir()
+	for storage, content := range map[string]string{"Internal storage": "internal", "SD card": "card"} {
+		card := newCard(t, map[string]cardFile{"Camera/1.jpg": {content: content}})
+		if err := os.CopyFS(filepath.Join(phone, storage), os.DirFS(card)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dest := t.TempDir()
+	if count, err := importDCIM(context.Background(), phone, dest); err != nil || count != 2 {
+		t.Fatalf("importDCIM = %d, %v; want 2, nil", count, err)
+	}
+	wantImported(t, dest, map[string]string{"Camera/1.jpg": "internal", "Camera/1 (2).jpg": "card"})
+}
+
+func TestImportDCIM_ReportsUnreadableStorage(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a folder that this user cannot read")
+	}
+	phone := t.TempDir()
+	card := newCard(t, map[string]cardFile{"A/1.jpg": {content: "x"}})
+	if err := os.CopyFS(filepath.Join(phone, "Internal storage"), os.DirFS(card)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(phone, "SD card"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	if count, err := importDCIM(context.Background(), phone, dest); err == nil || count != 1 {
+		t.Errorf("importDCIM = %d, %v; want 1 and an error", count, err)
+	}
+	wantImported(t, dest, map[string]string{"A/1.jpg": "x"})
 }
 
 func TestImportDCIM_Cancelled(t *testing.T) {
@@ -205,4 +265,40 @@ func TestImportDCIM_DoesNotFollowLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantImported(t, dest, map[string]string{"A/1.jpg": "x"})
+}
+
+// Photos that differ only in content must both be kept, also when the second one
+// appears after an earlier import.
+func TestImportDCIM_SameNameSizeAndTimeOnTwoStorages(t *testing.T) {
+	modified := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	phone := t.TempDir()
+	addStorage := func(storage, content string) {
+		dir := filepath.Join(phone, storage, "DCIM", "Camera")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "1.jpg")
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, modified, modified); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dest := t.TempDir()
+	importPhone := func(wantCount int, want map[string]string) {
+		t.Helper()
+		if count, err := importDCIM(context.Background(), phone, dest); err != nil || count != wantCount {
+			t.Fatalf("importDCIM = %d, %v; want %d, nil", count, err, wantCount)
+		}
+		wantImported(t, dest, want)
+	}
+
+	addStorage("Internal storage", "photo A")
+	importPhone(1, map[string]string{"Camera/1.jpg": "photo A"})
+
+	addStorage("SD card", "photo B")
+	both := map[string]string{"Camera/1.jpg": "photo A", "Camera/1 (2).jpg": "photo B"}
+	importPhone(2, both)
+	importPhone(2, both)
 }
