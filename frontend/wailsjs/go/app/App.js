@@ -22,6 +22,10 @@ export function CancelImport(arg1) {
   return window['go']['app']['App']['CancelImport'](arg1);
 }
 
+export function CancelImportsMove() {
+  return window['go']['app']['App']['CancelImportsMove']();
+}
+
 export function CancelMirror(arg1, arg2) {
   return window['go']['app']['App']['CancelMirror'](arg1, arg2);
 }
@@ -72,6 +76,10 @@ export function DeleteVLMModel() {
 
 export function DisconnectCloudSource(arg1) {
   return window['go']['app']['App']['DisconnectCloudSource'](arg1);
+}
+
+export function DismissImportsMoveNotice() {
+  return window['go']['app']['App']['DismissImportsMoveNotice']();
 }
 
 export function DownloadAIModels() {
@@ -140,6 +148,10 @@ export function GetConnectedDevices() {
 
 export function GetExportedStatus(arg1) {
   return window['go']['app']['App']['GetExportedStatus'](arg1);
+}
+
+export function GetImportsMove() {
+  return window['go']['app']['App']['GetImportsMove']();
 }
 
 export function GetImportsStatus() {
@@ -236,6 +248,10 @@ export function MirrorCloudAlbum(arg1, arg2, arg3) {
 
 export function MoveDuplicates(arg1, arg2) {
   return window['go']['app']['App']['MoveDuplicates'](arg1, arg2);
+}
+
+export function MoveImports() {
+  return window['go']['app']['App']['MoveImports']();
 }
 
 export function OpenFolderInFinder(arg1) {

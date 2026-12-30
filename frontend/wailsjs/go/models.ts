@@ -389,6 +389,62 @@ export namespace app {
 	}
 	
 	
+	export class ImportsFolderMove {
+	    from: string;
+	    to: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportsFolderMove(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.from = source["from"];
+	        this.to = source["to"];
+	    }
+	}
+	export class ImportsMoveStatus {
+	    moved: ImportsFolderMove[];
+	    pendingPhotos: number;
+	    pendingBytes: number;
+	    targetDir: string;
+	    syncProvider: string;
+	    problems: string[];
+	    running: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportsMoveStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.moved = this.convertValues(source["moved"], ImportsFolderMove);
+	        this.pendingPhotos = source["pendingPhotos"];
+	        this.pendingBytes = source["pendingBytes"];
+	        this.targetDir = source["targetDir"];
+	        this.syncProvider = source["syncProvider"];
+	        this.problems = source["problems"];
+	        this.running = source["running"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ImportsStatus {
 	    dir: string;
 	    isDefault: boolean;

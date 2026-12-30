@@ -16,6 +16,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "create the first numbered layout", apply: createBaseline},
 	{name: "notice when a different photo has the same name", apply: addScoredFileState},
 	{name: "stop describing a photo that always fails", apply: addDescribeFailures},
+	{name: "add the moves of imported photos", apply: createImportMoves},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -219,6 +220,19 @@ func addScoredFileState(tx *sql.Tx) error {
 // that always fails is not tried forever.
 func addDescribeFailures(tx *sql.Tx) error {
 	return addColumnIfMissing(tx, "ai_scores", "describe_failures", "INTEGER NOT NULL DEFAULT 0")
+}
+
+// createImportMoves adds the table for the moves of device folders out of the
+// cache. AUTOINCREMENT keeps ids unique, and with them the names of unfinished
+// copies.
+func createImportMoves(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS import_moves (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		state TEXT NOT NULL,
+		source_dir TEXT NOT NULL,
+		target_dir TEXT NOT NULL
+	)`)
+	return err
 }
 
 // addColumnIfMissing adds a column unless the table already has it. SQLite has

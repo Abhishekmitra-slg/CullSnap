@@ -8,12 +8,13 @@ import { HelpModal } from './components/HelpModal';
 import { CloudSourceModal } from './components/CloudSourceModal';
 import { DeviceImportModal } from './components/DeviceImportModal';
 import { ReanalyzeModal } from './components/ReanalyzeModal';
+import { ImportsMoveModal } from './components/ImportsMoveModal';
 import { DuplicateReviewModal } from './components/DuplicateReviewModal';
 import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIProgressModal } from './components/AIProgressModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
-import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, GetAIResults, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
+import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, GetAIResults, RunAIAnalysis, ClearAIData, OpenFolderInFinder } from '../wailsjs/go/app/App';
 import { model as appModel, app as appTypes, storage } from '../wailsjs/go/models';
 import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
 import AIPanel from './components/AIPanel';
@@ -594,6 +595,13 @@ function App() {
         return () => { offReady(); offFailed(); };
     }, []);
 
+    // The open folder may be among the imports that got a new place.
+    const handleImportsMoved = (moves: appTypes.ImportsFolderMove[]) => {
+        const move = moves.find(m => currentDir === m.from
+            || currentDir.startsWith(`${m.from}/`) || currentDir.startsWith(`${m.from}\\`));
+        if (move) void loadDirectory(move.to + currentDir.slice(move.from.length));
+    };
+
     const loadDirectory = async (dir: string) => {
         // Clean up previous scan events
         cleanupScanEvents();
@@ -1081,6 +1089,7 @@ function App() {
             {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
             {cloudOpen && <CloudSourceModal onClose={() => setCloudOpen(false)} onLoadDir={loadDirectory} />}
             {deviceImportOpen && <DeviceImportModal onClose={() => setDeviceImportOpen(false)} onLoadDir={loadDirectory} probe={probe} />}
+            <ImportsMoveModal onShowFolder={dir => void OpenFolderInFinder(dir)} onMoved={handleImportsMoved} />
             {whatsNewOpen && <WhatsNewModal onClose={() => setWhatsNewOpen(false)} />}
 
             {/* Device auto-detect toast */}

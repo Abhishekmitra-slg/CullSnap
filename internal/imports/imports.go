@@ -101,6 +101,21 @@ func Contains(parent, child string) (bool, error) {
 	return within(resolveExisting(parent), resolveExisting(child)), nil
 }
 
+// IsFile reports whether path, which has the given mode, is a file with content of
+// its own and not a link or a special file. Go calls the files that OneDrive keeps
+// online irregular, but the photos in them are as real as any other, and one of
+// them can be the only copy.
+func IsFile(path string, mode fs.FileMode) bool {
+	if mode.IsRegular() {
+		return true
+	}
+	if mode.Type() != fs.ModeIrregular {
+		return false
+	}
+	_, err := os.Readlink(path) // a Windows junction is irregular too
+	return err != nil
+}
+
 // earlierStaging is where earlier versions kept unfinished gphoto2 downloads,
 // beside the imported photos.
 const earlierStaging = "gphoto2 staging"
@@ -110,6 +125,10 @@ const earlierStaging = "gphoto2 staging"
 func HoldsImports(dir string) bool {
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = resolved // WalkDir does not follow a link, not even the first one
+	}
+	// EvalSymlinks does not follow a Windows junction.
+	if target, err := os.Readlink(dir); err == nil && filepath.IsAbs(target) {
+		dir = target
 	}
 	found := false
 	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
@@ -121,7 +140,7 @@ func HoldsImports(dir string) bool {
 			found = true
 		case entry.IsDir() && path == filepath.Join(dir, earlierStaging):
 			return filepath.SkipDir
-		case entry.Type().IsRegular() && entry.Name() != ".DS_Store":
+		case IsFile(path, entry.Type()) && entry.Name() != ".DS_Store":
 			found = true
 		}
 		if found {
