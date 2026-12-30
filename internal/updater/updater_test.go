@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/creativeprojects/go-selfupdate"
 )
 
 func TestMain(m *testing.M) {
@@ -472,4 +474,30 @@ func TestCheckNow_SuccessfulTrigger(t *testing.T) {
 	}
 	// Give the goroutine a moment to run
 	time.Sleep(200 * time.Millisecond)
+}
+
+// Without a usable signing key go-selfupdate would install releases unchecked.
+func TestDownload_RefusedWithoutSigningKey(t *testing.T) {
+	for _, key := range [][]byte{nil, []byte("bad key")} {
+		u := NewUpdater(context.TODO(), "v1.0.0", key, "auto")
+		u.ctx = nil // skip Wails events
+		u.latestRelease = &selfupdate.Release{}
+
+		u.download()
+
+		if u.GetState() != StateError {
+			t.Errorf("key %q: state = %v, want StateError", key, u.GetState())
+		}
+	}
+}
+
+// The key shipped with the app must be usable, or no update could be installed.
+func TestNewUpdater_ShippedKey(t *testing.T) {
+	key, err := os.ReadFile(filepath.Join("..", "..", "keys", "update_signing.pub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := NewUpdater(context.TODO(), "v1.0.0", key, "auto"); u.config.Validator == nil {
+		t.Error("shipped signing key was not accepted")
+	}
 }
