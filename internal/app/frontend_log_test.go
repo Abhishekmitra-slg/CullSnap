@@ -1,15 +1,14 @@
 package app
 
 import (
+	"bytes"
 	"cullsnap/internal/logger"
-	"os"
-	"path/filepath"
+	"log/slog"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCleanFrontendText(t *testing.T) {
