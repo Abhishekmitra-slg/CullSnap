@@ -172,7 +172,7 @@ export function Sidebar({
                         className="btn w-full mt-2"
                         onClick={onUndoDuplicateMove}
                         disabled={isDeduplicating || !currentDir}
-                        title={`Put ${duplicateUndoCount} moved photo${duplicateUndoCount !== 1 ? 's' : ''} back in the original folder`}
+                        title={`Put ${duplicateUndoCount} moved file${duplicateUndoCount !== 1 ? 's' : ''} back in the original folder`}
                     >
                         <Undo2 size={16} />
                         Undo Last Move
