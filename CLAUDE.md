@@ -23,7 +23,11 @@ CULLSNAP_DATA_DIR=/abs/dir   # Keep all app data below this folder, so tests and
 cd frontend && npm ci        # Install deps
 cd frontend && npx tsc --noEmit  # Type check
 cd frontend && npm test          # Vitest + React Testing Library
-cd frontend && npm run lint      # ESLint, including the React hooks rules
+cd frontend && npm run lint      # ESLint, including the React hooks and accessibility rules
+
+# Interface tests (Docker): pictures, accessibility, idle, and the WebKit of macOS 12
+scripts/interface-tests.sh            # CI job "Interface"
+scripts/interface-tests.sh --update   # after a visible change: renew frontend/screenshots and look at them
 
 # Formatting — ALWAYS use golangci-lint, never standalone gofumpt
 golangci-lint fmt ./internal/...
@@ -66,11 +70,13 @@ internal/
   scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (AuraFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
 frontend/src/
-  App.tsx            — Main app shell
+  App.tsx            — Main screen: only composes hooks and components
   styles/            — tokens.css (the only file with colour values; contrast is tested) and base.css
+  gallery/           — The app with a stand-in backend, for interface tests only (frontend/interface/). A new backend call on a pictured screen needs an answer in fakeBackend.ts
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
-  components/        — Grid, Viewer, Sidebar, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIProgressModal, AIPanel, AIOnboardingModal, BottomBar, etc.
-  hooks/             — React hooks: useShoot (folder load: useFolder, useMarks, useActivePhoto), useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
+  components/        — Grid, Viewer, Sidebar, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIProgressModal, AIPanel, AIOnboardingModal, BottomBar, DuplicateProgress, DeviceToast, Notice, etc.
+  photoFilters.ts    — Which photos the grid shows, and in which order
+  hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   main.tsx           — React entry point
 frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI runs tsc before wails build)
 ```

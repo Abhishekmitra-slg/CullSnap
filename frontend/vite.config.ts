@@ -2,13 +2,15 @@
 import {defineConfig} from 'vite'
 import react from '@vitejs/plugin-react'
 
+// macOS 12, the oldest system CullSnap runs on, has a Safari 15 web view. With
+// Vite's default the component library leaves the page blank there.
+export const buildTarget = ['safari15', 'chrome111'];
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
   build: {
-    // macOS 12, the oldest system CullSnap runs on, has a Safari 15 web view.
-    // With Vite's default the component library leaves the page blank there.
-    target: ['safari15', 'chrome111']
+    target: buildTarget
   },
   server: {
     host: '127.0.0.1'

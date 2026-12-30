@@ -17,6 +17,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "notice when a different photo has the same name", apply: addScoredFileState},
 	{name: "stop describing a photo that always fails", apply: addDescribeFailures},
 	{name: "add the moves of imported photos", apply: createImportMoves},
+	{name: "add the reject flag", apply: createRejected},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -231,6 +232,17 @@ func createImportMoves(tx *sql.Tx) error {
 		state TEXT NOT NULL,
 		source_dir TEXT NOT NULL,
 		target_dir TEXT NOT NULL
+	)`)
+	return err
+}
+
+// createRejected adds the table of rejected photos. It is separate from
+// selections, so that older versions, which know nothing about rejects, keep
+// reading their picks unchanged.
+func createRejected(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS rejected (
+		path TEXT PRIMARY KEY,
+		rejected_at DATETIME
 	)`)
 	return err
 }
