@@ -12,7 +12,6 @@ import (
 	"cullsnap/internal/video"
 	"embed"
 	"fmt"
-	"io"
 	"log"
 	"mime"
 	"net"
@@ -142,6 +141,9 @@ func (h *FileLoader) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 
 		logger.Log.Debug("MediaServer serving media", "path", filePath)
 
+		etag := fileETag(filePath)
+		setCacheControl(res, filePath, h.cacheDir, etag)
+
 		// RAW files: extract and serve JPEG preview instead of raw binary
 		ext := strings.ToLower(filepath.Ext(filePath))
 		if raw.IsRAWExt(ext) {
@@ -150,8 +152,7 @@ func (h *FileLoader) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 			// Try cache first
 			if cached, err := raw.GetCachedPreview(filePath); err == nil {
 				res.Header().Set("Content-Type", "image/jpeg")
-				res.Header().Set("Cache-Control", "private, max-age=3600")
-				io.Copy(res, bytes.NewReader(cached)) //nolint:errcheck,gosec // best-effort binary JPEG write
+				http.ServeContent(res, req, "", time.Time{}, bytes.NewReader(cached))
 				return
 			}
 
@@ -168,8 +169,7 @@ func (h *FileLoader) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 			logger.Log.Debug("media: RAW preview served", "path", filePath, "bytes", len(previewBytes), "duration", time.Since(start))
 
 			res.Header().Set("Content-Type", "image/jpeg")
-			res.Header().Set("Cache-Control", "private, max-age=3600")
-			io.Copy(res, bytes.NewReader(previewBytes)) //nolint:errcheck,gosec // best-effort binary JPEG write
+			http.ServeContent(res, req, "", time.Time{}, bytes.NewReader(previewBytes))
 			return
 		}
 
@@ -177,14 +177,13 @@ func (h *FileLoader) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 		if ext == ".heic" || ext == ".heif" {
 			heicCacheDir := filepath.Join(h.cacheDir, "heic")
 			os.MkdirAll(heicCacheDir, 0o700) //nolint:errcheck,gosec // best-effort cache dir creation
-			cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(filePath)))
+			cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(filePath+etag)))
 			cachedPath := filepath.Join(heicCacheDir, cacheKey+".jpg")
 
 			// Check cache first
 			if _, err := os.Stat(cachedPath); err == nil {
 				logger.Log.Debug("media: serving cached HEIC conversion", "path", filePath)
 				res.Header().Set("Content-Type", "image/jpeg")
-				res.Header().Set("Cache-Control", "public, max-age=86400")
 				http.ServeFile(res, req, cachedPath)
 				return
 			}
@@ -202,12 +201,10 @@ func (h *FileLoader) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 
 			logger.Log.Debug("media: HEIC conversion complete", "path", filePath, "cached", cachedPath)
 			res.Header().Set("Content-Type", "image/jpeg")
-			res.Header().Set("Cache-Control", "public, max-age=86400")
 			http.ServeFile(res, req, cachedPath)
 			return
 		}
 
-		setCacheControl(res, filePath, h.cacheDir)
 		http.ServeFile(res, req, filePath)
 		return
 	}
@@ -220,8 +217,18 @@ var videoExtensions = map[string]bool{
 	".mp4": true, ".mov": true, ".mkv": true, ".webm": true, ".avi": true,
 }
 
-// setCacheControl sets the Cache-Control header based on the served file type.
-func setCacheControl(w http.ResponseWriter, filePath, cacheDir string) {
+// fileETag identifies the current content of a file, or is empty if it cannot be
+// read. The size matters too, because a copied file can have an older time.
+func fileETag(filePath string) string {
+	info, err := os.Stat(filePath)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size())
+}
+
+// setCacheControl sets the caching headers based on the served file type.
+func setCacheControl(w http.ResponseWriter, filePath, cacheDir, etag string) {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	switch {
 	case strings.HasPrefix(filePath, cacheDir):
@@ -231,8 +238,12 @@ func setCacheControl(w http.ResponseWriter, filePath, cacheDir string) {
 		// Videos: never cache — browser cache unsuitable for large range-request files
 		w.Header().Set("Cache-Control", "no-store")
 	default:
-		// Full-res photos: short private cache (1 hour) avoids re-fetching large originals
-		w.Header().Set("Cache-Control", "private, max-age=3600")
+		// Full-res photos: cached, but checked on every use, because another program
+		// can replace the file under the same name.
+		w.Header().Set("Cache-Control", "private, no-cache")
+		if etag != "" {
+			w.Header().Set("ETag", etag)
+		}
 	}
 }
 
@@ -407,7 +418,7 @@ func main() {
 	appMenu.Items[2].SubMenu.Items[2].Click = func(_ *menu.CallbackData) { wailsRuntime.EventsEmit(appCtx, "menu:ai-panel") }
 
 	err = wails.Run(&options.App{
-		Menu: appMenu,
+		Menu:             appMenu,
 		Title:            "CullSnap",
 		Width:            1200,
 		Height:           800,
@@ -458,15 +469,15 @@ func buildAppMenu() *menu.Menu {
 
 	// File menu
 	fileMenu := appMenu.AddSubmenu("File")
-	fileMenu.AddText("Open Folder...", keys.CmdOrCtrl("o"), nil)     // [0] — wired later
-	fileMenu.AddSeparator()                                           // [1]
+	fileMenu.AddText("Open Folder...", keys.CmdOrCtrl("o"), nil) // [0] — wired later
+	fileMenu.AddSeparator()                                      // [1]
 	fileMenu.AddText("Close Window", keys.CmdOrCtrl("w"), func(_ *menu.CallbackData) {})
 
 	// View menu
 	viewMenu := appMenu.AddSubmenu("View")
-	viewMenu.AddText("Settings", keys.CmdOrCtrl(","), nil)            // [0] — wired later
-	viewMenu.AddSeparator()                                           // [1]
-	viewMenu.AddText("Toggle AI Panel", keys.CmdOrCtrl("i"), nil)    // [2] — wired later
+	viewMenu.AddText("Settings", keys.CmdOrCtrl(","), nil)        // [0] — wired later
+	viewMenu.AddSeparator()                                       // [1]
+	viewMenu.AddText("Toggle AI Panel", keys.CmdOrCtrl("i"), nil) // [2] — wired later
 
 	// Edit menu
 	appMenu.Append(menu.EditMenu())

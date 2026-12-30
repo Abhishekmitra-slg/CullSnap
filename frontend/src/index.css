@@ -207,6 +207,15 @@ body {
   font-family: inherit;
 }
 
+.sidebar-icon-row {
+  display: flex;
+  gap: 6px;
+}
+
+.sidebar-icon-row .btn {
+  padding: 8px 0;
+}
+
 .btn:hover:not(:disabled) {
   background: var(--bg-panel-hover);
   border-color: var(--border-accent);
@@ -1280,12 +1289,14 @@ h2 {
   box-shadow: 0 0 4px rgba(167, 139, 250, 0.5);
 }
 
+/* Centered, so it does not cover the RAW badge or the file name in the corners */
 .viewer-selected-bar {
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  left: 50%;
+  transform: translateX(-50%);
   height: 28px;
+  border-radius: 0 0 8px 8px;
   background: rgba(79, 140, 255, 0.9);
   color: white;
   display: flex;
