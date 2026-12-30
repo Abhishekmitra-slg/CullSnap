@@ -8,6 +8,7 @@ import (
 	"cullsnap/internal/dedupe"
 	"cullsnap/internal/device"
 	"cullsnap/internal/export"
+	"cullsnap/internal/jobs"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/paths"
@@ -114,6 +115,7 @@ type App struct {
 	vlmSetupMu              sync.Mutex          // held while a model is installed or removed
 	vlmIssue                atomic.Value        // string: why the chosen model cannot be used
 	analysesRunning         atomic.Int32        // includes cancelled runs that are still winding down
+	jobs                    jobs.List           // background work, as the window shows it
 }
 
 // NewApp creates a new App application struct
@@ -149,6 +151,7 @@ func (a *App) Startup(ctx context.Context) {
 	a.emitEvent = func(name string, data ...any) { wailsRuntime.EventsEmit(ctx, name, data...) }
 	// Wails never cancels its context, so background work would not notice the end.
 	a.ctx, a.cancel = context.WithCancel(ctx)
+	watchJobs(a)
 
 	err := safely.Do("startup", func() error {
 		a.startup()
@@ -609,15 +612,20 @@ func (a *App) SelectExportDirectory() (string, error) {
 // installFFmpeg downloads the video tools. Then it reads the lengths of the videos in the
 // open folder and tells the window, which asks for the missing thumbnails again.
 func (a *App) installFFmpeg(ctx context.Context, cullsnapDir string) {
+	var installErr error
+	job := a.jobs.Start(jobFFmpeg, "", unitBytes, nil)
+	defer job.Finish(ctx, &installErr)
 	start := time.Now()
 	if err := video.Install(ctx, cullsnapDir); err != nil {
 		logger.Log.Error("app: FFmpeg is not available, so videos have no thumbnail or length", "error", err)
 	}
 	if video.FFmpegPath() == "" {
+		installErr = userError("FFmpeg could not be downloaded, so videos have no thumbnail or length.")
 		a.emit("ffmpeg-failed")
 		return
 	}
 	logger.Log.Info("app: FFmpeg installed", "duration", time.Since(start))
+	job.End(nil) // what follows is about the open folder, not the download
 
 	a.settings.mu.Lock()
 	cfg := *a.config()
@@ -750,6 +758,8 @@ func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	a.replacePreload(cancel)
+	job := a.jobs.Start(jobThumbnails, dirPath, unitPhotos, nil)
+	defer job.Finish(ctx, &err)
 
 	logger.Log.Info("PreloadThumbnails starting", "path", dirPath)
 	if a.thumbCache == nil {
@@ -805,6 +815,7 @@ func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error
 			payload["heicCount"] = heicCount
 			payload["heicDecoder"] = heicDecoder
 		}
+		job.Progress(int64(completed), int64(total), "")
 		a.emit("thumb-progress", payload)
 	})
 
@@ -852,6 +863,8 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) (_ []model.Photo,
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	a.replacePreload(cancel)
+	job := a.jobs.Start(jobThumbnails, photosDir(photos), unitPhotos, nil)
+	defer job.Finish(ctx, &err)
 
 	logger.Log.Info("PreloadThumbnailsForPhotos starting", "count", len(photos))
 	if a.thumbCache == nil {
@@ -892,6 +905,7 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) (_ []model.Photo,
 			payload["heicCount"] = heicCount
 			payload["heicDecoder"] = heicDecoder
 		}
+		job.Progress(int64(completed), int64(total), "")
 		a.emit("thumb-progress", payload)
 	})
 
@@ -917,7 +931,15 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	}
 	sessionDir := filepath.Join(destDir, folderName)
 
+	job := a.jobs.Start(jobExport, photosDir(photos), unitPhotos, nil)
+	defer job.Finish(ctx, &err)
+	job.Progress(0, int64(len(photos)), "")
+
 	result, exportErr := export.ExportSelections(ctx, photos, sessionDir)
+	job.Progress(int64(len(result.Exported)), int64(len(photos)), "")
+	if len(result.Failures) > 0 {
+		reportFailures(ctx, job, len(result.Exported), countedPhotos(len(result.Failures))+" could not be exported.")
+	}
 	if exportErr != nil {
 		logger.Log.Error("export: did not finish", "dest", sessionDir, "exported", len(result.Exported), "error", exportErr)
 	}
@@ -1207,7 +1229,9 @@ func (a *App) FindDuplicates(path string, similarityThreshold int) (_ *DedupeRes
 		return nil, err
 	}
 	defer finish()
-	return a.findDuplicates(ctx, path, similarityThreshold, a.emitDedupeProgress)
+	ctx, progress, job := a.startDedupeJob(ctx, jobDuplicates, path)
+	defer job.Finish(ctx, &err)
+	return a.findDuplicates(ctx, path, similarityThreshold, progress)
 }
 
 func (a *App) findDuplicates(appCtx context.Context, path string, similarityThreshold int, emitProgress func(current, total int, message string)) (*DedupeResult, error) {

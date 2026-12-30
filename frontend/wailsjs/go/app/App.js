@@ -158,6 +158,10 @@ export function GetImportsStatus() {
   return window['go']['app']['App']['GetImportsStatus']();
 }
 
+export function GetJobs() {
+  return window['go']['app']['App']['GetJobs']();
+}
+
 export function GetMediaURL() {
   return window['go']['app']['App']['GetMediaURL']();
 }
@@ -340,6 +344,10 @@ export function StartVLMEngine() {
 
 export function Startup(arg1) {
   return window['go']['app']['App']['Startup'](arg1);
+}
+
+export function StopJob(arg1) {
+  return window['go']['app']['App']['StopJob'](arg1);
 }
 
 export function StopVLMEngine() {

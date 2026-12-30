@@ -899,6 +899,45 @@ export namespace device {
 
 }
 
+export namespace jobs {
+	
+	export class Job {
+	    id: number;
+	    kind: string;
+	    dir: string;
+	    done: number;
+	    total: number;
+	    unit: string;
+	    step: string;
+	    state: string;
+	    message: string;
+	    canStop: boolean;
+	    started: number;
+	    ended: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Job(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.dir = source["dir"];
+	        this.done = source["done"];
+	        this.total = source["total"];
+	        this.unit = source["unit"];
+	        this.step = source["step"];
+	        this.state = source["state"];
+	        this.message = source["message"];
+	        this.canStop = source["canStop"];
+	        this.started = source["started"];
+	        this.ended = source["ended"];
+	    }
+	}
+
+}
+
 export namespace model {
 	
 	export class ExportFailure {
