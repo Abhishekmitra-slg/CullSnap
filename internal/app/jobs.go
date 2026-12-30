@@ -61,7 +61,14 @@ func analysisJob(ctx context.Context) *jobs.Handle {
 
 // emitAIStep tells the window and the job of the analysis how far it is.
 func (a *App) emitAIStep(ctx context.Context, name string, event AIStepEvent) {
-	analysisJob(ctx).Progress(int64(event.Current), int64(event.Total), event.Step)
+	done, total := event.Current, event.Total
+	switch {
+	case event.Step == "clustering" || event.Step == "rank":
+		done, total = 0, 0 // they count people and groups, the job counts photos
+	case name == "ai:step-completed":
+		done = total // the event leaves Current empty
+	}
+	analysisJob(ctx).Progress(int64(done), int64(total), event.Step)
 	a.emit(name, event)
 }
 
@@ -80,6 +87,16 @@ func (a *App) failAnalysis(ctx context.Context, step, message string) {
 func (a *App) failAIStep(ctx context.Context, step, message string) {
 	analysisJob(ctx).Problem(message)
 	a.emit("ai:step-failed", map[string]interface{}{"step": step, "error": message})
+}
+
+// reportFailures records that some or all of a job's items failed. With nothing
+// that worked the job has failed, otherwise it is partly done.
+func reportFailures(job *jobs.Handle, succeeded int, message string) {
+	if succeeded == 0 {
+		job.End(userError(message))
+		return
+	}
+	job.Problem(message)
 }
 
 // photosDir returns the folder that holds all of these photos, or "" if there is

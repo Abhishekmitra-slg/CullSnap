@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// State says how far a job is.
+// State says how far a job is, or how it ended.
 type State string
 
 // The states of a job. The first two are running ones.
@@ -23,7 +23,8 @@ const (
 	Running   State = "running"
 	Stopping  State = "stopping"
 	Done      State = "done"
-	Failed    State = "failed"
+	Partial   State = "partial" // reached its end, but a part of it failed
+	Failed    State = "failed"  // did not finish
 	Cancelled State = "cancelled"
 )
 
@@ -43,15 +44,17 @@ type userMessage interface{ UserMessage() string }
 
 // Job describes one piece of work. It holds no photos and no results.
 type Job struct {
-	ID      int64  `json:"id"`
-	Kind    string `json:"kind"`
-	Dir     string `json:"dir"` // the folder it belongs to, or ""
+	ID   int64  `json:"id"`
+	Kind string `json:"kind"`
+	// Dir is the folder that the work is about, or "". It can be a subfolder of the
+	// open folder, so don't compare the two for equality.
+	Dir     string `json:"dir"`
 	Done    int64  `json:"done"`
 	Total   int64  `json:"total"` // 0: unknown
 	Unit    string `json:"unit"`  // what Done and Total count: "photos", "bytes", ...
 	Step    string `json:"step"`
 	State   State  `json:"state"`
-	Message string `json:"message"` // why it failed
+	Message string `json:"message"` // what failed
 	CanStop bool   `json:"canStop"`
 	Started int64  `json:"started"` // Unix milliseconds
 	Ended   int64  `json:"ended"`   // Unix milliseconds, 0 while running
@@ -145,8 +148,9 @@ func (h *Handle) Progress(done, total int64, step string) {
 	h.list.scheduleLocked()
 }
 
-// Problem records that a part of the work failed while the rest goes on. The job
-// then ends as failed with this message, which is shown as it is.
+// Problem records that a part of the work failed while the rest goes on. If the work
+// reaches its end, the job is then partial with this message, which is shown as it
+// is. The last message counts.
 func (h *Handle) Problem(message string) {
 	if h == nil {
 		return
@@ -197,7 +201,7 @@ func (h *Handle) End(err error) {
 		h.job.State, h.job.Message = Failed, generalFailure
 		logger.Log.Error("jobs: failed", "id", h.job.ID, "kind", h.job.Kind, "error", err)
 	case h.problem != "":
-		h.job.State, h.job.Message = Failed, h.problem
+		h.job.State, h.job.Message = Partial, h.problem
 	default:
 		h.job.State = Done
 	}

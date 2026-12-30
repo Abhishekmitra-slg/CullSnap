@@ -153,7 +153,7 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesR
 	defer job.Finish(ctx, &err)
 	res, err := a.moveDuplicates(ctx, dirPath, paths, progress)
 	if res != nil && len(res.Errors) > 0 {
-		job.Problem("Some photos could not be moved. Details are in the log.")
+		reportFailures(job, len(res.Moved), "Some photos could not be moved. Details are in the log.")
 	}
 	return res, err
 }
@@ -211,7 +211,7 @@ func (a *App) UndoDuplicateMove(dirPath string) (_ *UndoDuplicatesResult, err er
 	defer job.Finish(ctx, &err)
 	res, err := a.undoDuplicateMove(ctx, dirPath, progress)
 	if res != nil && len(res.Errors) > 0 {
-		job.Problem("Some photos could not be restored. Details are in the log.")
+		reportFailures(job, res.Restored, "Some photos could not be restored. Details are in the log.")
 	}
 	return res, err
 }

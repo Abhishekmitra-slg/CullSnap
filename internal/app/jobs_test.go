@@ -68,8 +68,14 @@ func TestJobsOfAFolder(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.Failures, 1)
 	export = lastJob(t, a, jobExport)
-	assert.Equal(t, jobs.Failed, export.State)
+	assert.Equal(t, jobs.Partial, export.State)
 	assert.Equal(t, "1 photo could not be exported.", export.Message)
+
+	// With nothing exported, the job has failed.
+	result, err = a.ExportPhotos(photos[:1], t.TempDir(), "none")
+	require.NoError(t, err)
+	require.Len(t, result.Failures, 1)
+	assert.Equal(t, jobs.Failed, lastJob(t, a, jobExport).State)
 }
 
 func TestJobsOfSimilarShots(t *testing.T) {
@@ -108,7 +114,7 @@ func TestJobsOfAnAnalysis(t *testing.T) {
 			a.StopJob(list[len(list)-1].ID)
 			return context.Canceled
 		}},
-		{name: "engine stopped", state: jobs.Failed, onPhoto: func(*App) error { return vlm.ErrEngineStopped }},
+		{name: "engine stopped", state: jobs.Partial, onPhoto: func(*App) error { return vlm.ErrEngineStopped }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -129,6 +135,10 @@ func TestJobsOfAnAnalysis(t *testing.T) {
 			got := lastJob(t, a, jobAnalysis)
 			assert.Equal(t, tt.state, got.State, got.Message)
 			assert.Positive(t, describer.requests, "the engine was not asked")
+			if tt.state != jobs.Cancelled {
+				assert.Equal(t, int64(2), got.Total)
+				assert.Equal(t, got.Total, got.Done, "a finished analysis has done every photo")
+			}
 		})
 	}
 }

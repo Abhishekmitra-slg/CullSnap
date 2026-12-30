@@ -374,16 +374,8 @@ func (a *App) DownloadAIModels() (err error) {
 	}
 	allModels := a.registry.DownloadableModels()
 	mm.RegisterAll(allModels)
-	var total, done int64
-	for _, m := range allModels {
-		total += m.Size
-	}
-	job.Progress(0, total, "")
-	if dlErr := mm.DownloadAll(ctx, func(name string, downloaded, size int64) {
-		if downloaded == size {
-			done += size
-			job.Progress(done, total, name)
-		}
+	if dlErr := mm.DownloadAll(ctx, func(name string, downloaded, total int64) {
+		job.Progress(downloaded, total, name)
 	}); dlErr != nil {
 		return fmt.Errorf("download models: %w", dlErr)
 	}
@@ -594,6 +586,9 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 
 	elapsed := time.Since(start).Milliseconds()
 	cancelled := ctx.Err() != nil
+	if !cancelled {
+		analysisJob(ctx).Progress(int64(total), int64(total), "")
+	}
 	a.emit("ai:complete", AICompleteEvent{
 		Scored:        scored,
 		Faces:         faces,
