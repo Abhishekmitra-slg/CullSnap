@@ -2,12 +2,14 @@ package heic
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"os"
+	"slices"
 )
 
 // Phones store a HEIC photo as a grid of small HEVC images, usually 512 pixels wide.
@@ -103,12 +105,29 @@ func Metadata(path string) (width, height int, tiff []byte, err error) {
 	return p.width, p.height, c.exif(), nil
 }
 
-// exif returns the TIFF structure of the Exif item, or nil.
+// maxExifItems is how many Exif items are tried. A photo has one, and each try can copy
+// as much as the file holds, so a crafted file with thousands would use gigabytes.
+const maxExifItems = 4
+
+// exif returns the TIFF structure of an Exif item, or nil. The one that describes the
+// main photo comes first.
 func (c *container) exif() []byte {
+	var items []uint32
 	for item, kind := range c.types {
-		if kind != "Exif" {
-			continue
+		if kind == "Exif" {
+			items = append(items, item)
 		}
+	}
+	slices.SortFunc(items, func(a, b uint32) int {
+		if first, second := slices.Contains(c.describes[a], c.primary), slices.Contains(c.describes[b], c.primary); first != second {
+			if first {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a, b)
+	})
+	for _, item := range items[:min(len(items), maxExifItems)] {
 		data, err := c.data(item)
 		if err != nil || len(data) < 4 {
 			continue
@@ -226,17 +245,19 @@ type container struct {
 	types      map[uint32]string
 	extents    map[uint32][]extent
 	tiles      map[uint32][]uint32
+	describes  map[uint32][]uint32 // the items that an item says something about
 	properties []property
 	assigned   map[uint32][]int // indexes into properties, in the order to apply them
 }
 
 func parseContainer(data []byte) (*container, error) {
 	c := &container{
-		file:     data,
-		types:    make(map[uint32]string),
-		extents:  make(map[uint32][]extent),
-		tiles:    make(map[uint32][]uint32),
-		assigned: make(map[uint32][]int),
+		file:      data,
+		types:     make(map[uint32]string),
+		extents:   make(map[uint32][]extent),
+		tiles:     make(map[uint32][]uint32),
+		describes: make(map[uint32][]uint32),
+		assigned:  make(map[uint32][]int),
 	}
 	meta, err := findBox(data, "meta")
 	if err != nil {
@@ -342,7 +363,10 @@ func (c *container) parseReferences(r *reader) {
 	version, _ := r.versionAndFlags()
 	wide := version > 0
 	err := eachBox(r.rest(), func(kind string, body []byte) error {
-		if kind != "dimg" { // "derived from these images"
+		into := c.tiles     // "derived from these images"
+		if kind == "cdsc" { // "describes these items"
+			into = c.describes
+		} else if kind != "dimg" {
 			return nil
 		}
 		ref := &reader{data: body}
@@ -351,7 +375,7 @@ func (c *container) parseReferences(r *reader) {
 			if !c.addEntry() {
 				return errTruncated
 			}
-			c.tiles[from] = append(c.tiles[from], ref.id(wide))
+			into[from] = append(into[from], ref.id(wide))
 		}
 		if ref.failed {
 			return errTruncated

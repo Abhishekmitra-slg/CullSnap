@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"cullsnap/internal/logger"
 	"encoding/binary"
+	"errors"
 	"image"
 	"image/jpeg"
 	"image/png"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -162,4 +164,31 @@ func TestRead_Nothing(t *testing.T) {
 	}
 	_, err := Read(filepath.Join(t.TempDir(), "missing.jpg"))
 	assert.Error(t, err)
+}
+
+// failingFile cannot be read from failFrom on, like a photo on a drive that was pulled.
+type failingFile struct {
+	*os.File
+	failFrom int64
+}
+
+func (f failingFile) ReadAt(p []byte, off int64) (int, error) {
+	if off+int64(len(p)) > f.failFrom {
+		return 0, &fs.PathError{Op: "read", Path: f.Name(), Err: errors.New("input/output error")}
+	}
+	return f.File.ReadAt(p, off)
+}
+
+func TestRead_FailedReadIsNotAResult(t *testing.T) {
+	path := write(t, "a.jpg", jpegWith(t, 60, 40, tiffWith(1, "2026:05:01 14:03:09", "25")))
+	original := openFile
+	t.Cleanup(func() { openFile = original })
+	// The size in the header can still be read, the date cannot.
+	openFile = func(path string) (file, error) {
+		f, err := os.Open(path)
+		return failingFile{f, 12}, err
+	}
+	got, err := Read(path)
+	require.Error(t, err)
+	assert.Equal(t, Info{}, got)
 }

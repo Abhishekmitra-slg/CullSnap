@@ -14,6 +14,7 @@ import (
 	_ "image/jpeg" // headers are read with image.DecodeConfig
 	_ "image/png"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,6 +48,11 @@ func Read(path string) (info Info, err error) {
 		info, err = readHEIC(path)
 	default:
 		info, err = readPicture(path)
+	}
+	// What a failed read left out would be stored as missing for good.
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		return Info{}, err
 	}
 	if info == (Info{}) {
 		if err == nil {
@@ -82,19 +88,67 @@ func (i *Info) setSize(r io.Reader) error {
 	return nil
 }
 
-// readPicture reads a JPEG or PNG.
-func readPicture(path string) (Info, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return Info{}, fmt.Errorf("failed to open: %w", err)
+// file is what is read from an open photo.
+type file interface {
+	io.ReadCloser
+	io.ReaderAt
+	Stat() (fs.FileInfo, error)
+}
+
+// openFile is replaced in tests.
+var openFile = func(path string) (file, error) { return os.Open(path) }
+
+// watched remembers the first failed read, because the EXIF reader takes one for data
+// that is not there.
+type watched struct {
+	file
+	err error
+}
+
+func (w *watched) note(err error) {
+	if w.err == nil && err != nil && !errors.Is(err, io.EOF) {
+		w.err = err
 	}
-	defer func() { _ = f.Close() }() // read-only
+}
+
+func (w *watched) Read(p []byte) (int, error) {
+	n, err := w.file.Read(p)
+	w.note(err)
+	return n, err
+}
+
+func (w *watched) ReadAt(p []byte, off int64) (int, error) {
+	n, err := w.file.ReadAt(p, off)
+	w.note(err)
+	return n, err
+}
+
+// open opens a photo and returns its size.
+func open(path string) (*watched, int64, error) {
+	f, err := openFile(path)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to open: %w", err)
+	}
 	stat, err := f.Stat()
 	if err != nil {
-		return Info{}, fmt.Errorf("failed to inspect: %w", err)
+		_ = f.Close() // read-only
+		return nil, 0, fmt.Errorf("failed to inspect: %w", err)
 	}
-	info := fromExif(f, stat.Size())
+	return &watched{file: f}, stat.Size(), nil
+}
+
+// readPicture reads a JPEG or PNG.
+func readPicture(path string) (Info, error) {
+	f, size, err := open(path)
+	if err != nil {
+		return Info{}, err
+	}
+	defer func() { _ = f.Close() }() // read-only
+	info := fromExif(f, size)
 	err = info.setSize(f)
+	if f.err != nil {
+		return Info{}, fmt.Errorf("failed to read: %w", f.err)
+	}
 	return info, err
 }
 
@@ -104,20 +158,25 @@ func readRAW(path, ext string) (Info, error) {
 	var date string
 	switch ext {
 	case ".cr3":
-		if data, err := raw.CR3Exif(path); err == nil {
+		data, err := raw.CR3Exif(path)
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			return Info{}, err
+		}
+		if err == nil {
 			date = fromExif(bytes.NewReader(data), int64(len(data))).TakenAt
 		}
 	case ".raf": // its preview has the date
 	default:
-		f, err := os.Open(path)
+		f, size, err := open(path)
 		if err != nil {
-			return Info{}, fmt.Errorf("failed to open: %w", err)
+			return Info{}, err
 		}
-		stat, err := f.Stat()
-		if err == nil {
-			date = fromExif(f, stat.Size()).TakenAt
-		}
+		date = fromExif(f, size).TakenAt
 		_ = f.Close() // read-only
+		if f.err != nil {
+			return Info{}, fmt.Errorf("failed to read: %w", f.err)
+		}
 	}
 
 	// The preview is taken from the cache of the viewer if it is there. It is not put

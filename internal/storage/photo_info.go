@@ -3,6 +3,7 @@ package storage
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 )
 
 // PhotoInfo is what was read from a photo file. FileSize and FileModified name the
@@ -24,7 +25,11 @@ func (s *SQLiteStore) PhotoInfosBelow(dir string) (infos map[string]PhotoInfo, e
 	defer s.mu.RUnlock()
 
 	// Not LIKE, which treats _ as a wildcard and ignores case.
-	prefix := filepath.Clean(dir) + string(filepath.Separator)
+	// A drive or the root folder already ends in a separator.
+	prefix := filepath.Clean(dir)
+	if !strings.HasSuffix(prefix, string(filepath.Separator)) {
+		prefix += string(filepath.Separator)
+	}
 	rows, err := s.db.Query(`SELECT photo_path, file_size, file_modified, taken_at, width, height, orientation
 		FROM photo_info WHERE substr(photo_path, 1, length(?1)) = ?1`, prefix)
 	if err != nil {

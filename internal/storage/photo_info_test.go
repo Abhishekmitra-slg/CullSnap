@@ -33,4 +33,10 @@ func TestPhotoInfos(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, in, got[in.Path])
 	require.NoError(t, store.SavePhotoInfos(nil))
+
+	// The root folder already ends in a separator.
+	top := filepath.VolumeName(dir) + string(filepath.Separator)
+	got, err = store.PhotoInfosBelow(top)
+	require.NoError(t, err)
+	assert.Contains(t, got, in.Path)
 }

@@ -2,6 +2,7 @@ package heic
 
 import (
 	"bytes"
+	"runtime"
 	"testing"
 )
 
@@ -42,5 +43,40 @@ func TestMetadata(t *testing.T) {
 		if width <= 0 || height <= 0 {
 			t.Errorf("%s: no size", name)
 		}
+	}
+}
+
+func TestContainerExif_ManyItemsUseLittleMemory(t *testing.T) {
+	const size = 1 << 20
+	c := &container{file: make([]byte, size), primary: 1, types: map[uint32]string{}, extents: map[uint32][]extent{}}
+	for item := uint32(2); item < 10_000; item++ {
+		c.types[item] = "Exif"
+		// Two pieces, so that the item is copied, with nothing usable in it.
+		c.extents[item] = []extent{{length: 4, offset: size - 4}, {length: size - 4}}
+	}
+	for i := range c.file[size-4:] {
+		c.file[size-4+i] = 0xFF
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	if got := c.exif(); got != nil {
+		t.Errorf("exif() returned %d bytes", len(got))
+	}
+	runtime.ReadMemStats(&after)
+	if used := after.TotalAlloc - before.TotalAlloc; used > 20*size {
+		t.Errorf("used %d bytes", used)
+	}
+}
+
+func TestContainerExif_PrefersTheMainPhoto(t *testing.T) {
+	data := []byte("\x00\x00\x00\x00thumb\x00\x00\x00\x00main.")
+	c := &container{
+		file: data, primary: 1,
+		types:     map[uint32]string{2: "Exif", 3: "Exif"},
+		extents:   map[uint32][]extent{2: {{length: 9}}, 3: {{offset: 9, length: 9}}},
+		describes: map[uint32][]uint32{3: {1}},
+	}
+	if got := c.exif(); string(got) != "main." {
+		t.Errorf("exif() = %q", got)
 	}
 }
