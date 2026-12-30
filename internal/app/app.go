@@ -773,29 +773,33 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) ([]model.Photo, e
 	return photos, nil
 }
 
-// ExportPhotos copies specified photos/videos to a destination directory inside a specific subfolder
-func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName string) (int, error) {
+// ExportPhotos copies specified photos/videos to a destination directory inside a specific subfolder.
+// Files that fail are listed in the result and keep their selection so they can be retried.
+// An error is returned only when the export could not run at all.
+func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName string) (model.ExportResult, error) {
 	if folderName == "" {
 		timestamp := time.Now().Format("20060102_150405")
 		folderName = fmt.Sprintf("Session_%s", timestamp)
 	}
 	sessionDir := filepath.Join(destDir, folderName)
 
-	count, err := export.ExportSelections(photos, sessionDir)
-	if err == nil && count > 0 {
-		// Mark exported and clear selections in DB
-		srcDir := ""
-		if len(photos) > 0 {
-			srcDir = filepath.Dir(photos[0].Path)
+	result, err := export.ExportSelections(photos, sessionDir)
+	if err != nil {
+		logger.Log.Error("export: could not start", "dest", sessionDir, "error", err)
+		return result, err
+	}
+
+	// The files are already on disk, so a bookkeeping error is logged rather than
+	// reported as a failed export.
+	for _, path := range result.Exported {
+		if err := a.store.MarkExported(path); err != nil {
+			logger.Log.Warn("export: failed to mark file exported", "path", path, "error", err)
 		}
-		for i := range photos {
-			_ = a.store.MarkExported(photos[i].Path)
-			if srcDir != "" {
-				_ = a.store.SaveSelection(photos[i].Path, srcDir, false)
-			}
+		if err := a.store.SaveSelection(path, filepath.Dir(path), false); err != nil {
+			logger.Log.Warn("export: failed to clear selection", "path", path, "error", err)
 		}
 	}
-	return count, err
+	return result, nil
 }
 
 // GetRecentFolders returns previously accessed folders
