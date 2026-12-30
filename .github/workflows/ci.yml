@@ -252,6 +252,28 @@ jobs:
       - name: Audit dependencies
         run: cd frontend && npm audit --audit-level=high
 
+  # Kept separate from "Frontend Lint" so that the required check of that name is unchanged.
+  interface:
+    name: Interface
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+
+      # Builds and tests in pinned containers, the same way as on a developer's computer.
+      - name: Picture, accessibility, idle and old web engine tests
+        env:
+          CI: 'true'
+        run: scripts/interface-tests.sh
+
+      - name: Upload the pictures that differ
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: interface-test-results
+          path: frontend/test-results
+          if-no-files-found: ignore
+
   security:
     name: Security Scan
     runs-on: ubuntu-latest
