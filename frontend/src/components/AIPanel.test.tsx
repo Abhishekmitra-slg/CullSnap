@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as App from '../../wailsjs/go/app/App';
+import { isShortcutBlocked } from '../shortcuts';
 import AIPanel from './AIPanel';
 
 vi.mock('../../wailsjs/go/app/App');
@@ -19,9 +20,9 @@ const person = (id: number, label: string) => ({ id, label, count: 2, thumbnail:
 async function openFaces(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) {
     const onPeopleChanged = vi.fn();
     const onFilterByFace = vi.fn();
-    const { container } = render(
+    const panel = (visible: boolean) => (
         <AIPanel
-            visible
+            visible={visible}
             onClose={vi.fn()}
             activePhotoPath=""
             analysisProgress={null}
@@ -38,11 +39,12 @@ async function openFaces(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) {
             providerName="Local"
             providerReady
             onOpenSettings={vi.fn()}
-        />,
+        />
     );
+    const { container, rerender } = render(panel(true));
     const user = userEvent.setup();
     await user.click(screen.getByText(/^Faces/));
-    return { user, container, onPeopleChanged, onFilterByFace };
+    return { user, container, onPeopleChanged, onFilterByFace, showPanel: (visible: boolean) => rerender(panel(visible)) };
 }
 
 const menuButton = (label: string) => screen.getByRole('button', { name: `Rename, merge or hide ${label}` });
@@ -89,7 +91,7 @@ describe('people in the AIPanel', () => {
         await user.click(menuButton('Mia'));
         await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
         await user.click(screen.getByText('Noah'));
-        expect(screen.getByRole('status').textContent).toContain('Which name');
+        expect(screen.getByRole('alertdialog', { name: 'Merge Mia and Noah?' }).textContent).toContain('Choose the name');
         await user.click(screen.getByRole('button', { name: `Merge as ${kept}` }));
         expect(App.MergeFaceClusters).toHaveBeenCalledExactlyOnceWith(gone, survivor);
     });
@@ -100,7 +102,8 @@ describe('people in the AIPanel', () => {
         await user.keyboard('{Enter}{ArrowDown}{Enter}');
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Merge with Person 2' }));
         await user.keyboard('{Enter}');
-        expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Merge as Mia' }));
+        expect(document.activeElement?.textContent).toBe('Cancel');
+        await user.tab();
         await user.keyboard('{Enter}');
         expect(App.MergeFaceClusters).toHaveBeenCalledExactlyOnceWith(2, 1);
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Filter by Mia' }));
@@ -112,9 +115,25 @@ describe('people in the AIPanel', () => {
         await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
         await user.click(screen.getByText('Person 2'));
         await user.keyboard('{Escape}');
+        expect(screen.queryByRole('alertdialog')).toBeNull();
         expect(screen.queryByRole('status')).toBeNull();
         expect(App.MergeFaceClusters).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Filter by Mia' }));
+    });
+
+    it('blocks the photo shortcuts while it asks, and does not wait behind a closed panel', async () => {
+        const { user, showPanel } = await openFaces();
+        const key = new KeyboardEvent('keydown', { key: 's' });
+        await user.click(menuButton('Mia'));
+        await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
+        expect(isShortcutBlocked(key)).toBe(false);
+        await user.click(screen.getByText('Person 2'));
+        expect(isShortcutBlocked(key)).toBe(true);
+        showPanel(false);
+        expect(isShortcutBlocked(key)).toBe(false);
+        showPanel(true);
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(screen.queryByRole('status')).toBeNull();
     });
 
     it('can cancel a merge', async () => {

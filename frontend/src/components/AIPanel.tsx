@@ -9,6 +9,7 @@ import {
     HideFaceCluster,
     CancelAIAnalysis,
 } from '../../wailsjs/go/app/App';
+import { MergePeopleModal } from './MergePeopleModal';
 import { PersonMenu } from './PersonMenu';
 import './AIPanel.css';
 
@@ -219,7 +220,6 @@ export default function AIPanel({
     const mergePerson = clusters.find(c => c.id === mergeSource);
     const mergePartner = mergePerson && clusters.find(c => c.id === mergeWith);
     const merging = mergePerson !== undefined;
-    const confirmingMerge = mergePartner !== undefined;
 
     // Merging can't be undone, so a name that the user typed is only dropped when they say so.
     const mergeChoices = (() => {
@@ -236,13 +236,19 @@ export default function AIPanel({
         facesRef.current?.querySelector<HTMLElement>(`[data-person="${focusId}"]`)?.focus();
     }, []);
 
-    // Each step of a merge replaces the control that was just used, so move the focus on.
+    // The menu button is gone while merging, so move the focus on to the people.
     useEffect(() => {
         if (!merging) return;
-        const next = confirmingMerge ? '.face-notice button' : '.merge-target .face-chip-avatar';
-        (facesRef.current?.querySelector<HTMLElement>(next)
+        (facesRef.current?.querySelector<HTMLElement>('.merge-target .face-chip-avatar')
             ?? facesRef.current?.querySelector<HTMLElement>('.face-notice button'))?.focus();
-    }, [merging, confirmingMerge]);
+    }, [merging]);
+
+    // A merge must not wait, unseen, behind a closed panel.
+    useEffect(() => {
+        if (visible) return;
+        setMergeSource(null);
+        setMergeWith(null);
+    }, [visible]);
 
     // Close context menu and merge mode on Escape
     useEffect(() => {
@@ -755,19 +761,7 @@ export default function AIPanel({
                         </div>
                         {mergePerson && (
                             <div className="face-notice" role="status">
-                                {mergePartner ? (
-                                    <span>
-                                        Merge {mergePerson.label} and {mergePartner.label}? This can't be undone.
-                                        {mergeChoices.length > 1 && ' Which name do you want to keep?'}
-                                    </span>
-                                ) : (
-                                    <span>Choose the person to merge with {mergePerson.label}.</span>
-                                )}
-                                {mergeChoices.map(kept => (
-                                    <button key={kept.id} onClick={() => handleMerge(kept.id)}>
-                                        Merge as {kept.label}
-                                    </button>
-                                ))}
+                                <span>Choose the person to merge with {mergePerson.label}.</span>
                                 <button onClick={() => endMerge(mergePerson.id)}>Cancel</button>
                             </div>
                         )}
@@ -884,9 +878,19 @@ export default function AIPanel({
                     y={contextMenu.y}
                     label={menuPerson.label}
                     onRename={() => { setEditingLabel(menuPerson.id); setEditValue(menuPerson.label); }}
-                    onMerge={() => setMergeSource(menuPerson.id)}
+                    onMerge={() => { setMergeSource(menuPerson.id); setMergeWith(null); }}
                     onHide={() => handleHide(menuPerson.id, true)}
                     onClose={closeContextMenu}
+                />
+            )}
+
+            {visible && mergePerson && mergePartner && (
+                <MergePeopleModal
+                    first={mergePerson}
+                    second={mergePartner}
+                    choices={mergeChoices}
+                    onMerge={handleMerge}
+                    onCancel={() => endMerge(mergePerson.id)}
                 />
             )}
         </div>
