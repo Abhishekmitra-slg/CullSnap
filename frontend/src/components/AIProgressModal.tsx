@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { X, CheckCircle, Circle, Loader, AlertCircle } from 'lucide-react';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { CancelAIAnalysis } from '../../wailsjs/go/app/App';
-import { useModelCheck } from '../useModelCheck';
+import { useModelCheck } from '../hooks/useModelCheck';
 import { baseName } from '../paths';
 
 type StepStatus = 'pending' | 'running' | 'done' | 'error';
