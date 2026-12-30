@@ -47,7 +47,7 @@ internal/
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
   model/             — Shared types
-  scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (ArcFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
+  scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (AuraFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
 frontend/src/
   App.tsx            — Main app shell
@@ -70,14 +70,14 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 ## AI Scoring
 
 - **Plugin architecture**: `ScoringPlugin` interface, `Registry` for registration, `Pipeline` for orchestration
-- **ONNX Models**: YuNet (face detection, ~230KB, MIT), ArcFace-MobileFaceNet (face recognition, ~14MB)
+- **ONNX Models**: YuNet (face detection, ~230KB, MIT), AuraFace v1 (face recognition, ~260MB, Apache-2.0). InsightFace models are non-commercial, do not use them
 - **VLM Models**: Gemma 4 E4B (~5.6GB) / E2B (~3.8GB), each a GGUF plus an image projector (`mmproj`) — downloaded at runtime, managed by `internal/vlm/`. URLs name an exact Hugging Face revision, never `main`
 - **Runtime**: ONNX Runtime via `github.com/shota3506/onnxruntime-purego` — no CGO, downloads `.dylib`/`.so` at runtime
 - **Worker pool**: `NumCPU/2` goroutines, bounded 1-8, shared ONNX sessions with per-model mutex
 - **Score weights**: User-configurable (aesthetic/sharpness/face/eyes/composition), persisted to config KV, auto-normalized
 - **VLM pipeline**: Stage 4 (individual scoring) + Stage 5 (pairwise ranking) run after ONNX stages. Adaptive threshold sends only top-N photos to VLM
 - **VLM runtime**: Manager state machine (8 states), dual backends (llama.cpp + MLX), idle timeout, crash recovery with exponential backoff
-- **Face clustering**: Agglomerative with cosine similarity, threshold 0.45, capped at 2000 faces
+- **Face clustering**: Agglomerative by mean cosine similarity, threshold 0.35 (measured with AuraFace). Faces beyond 2000 join the closest group. Names, merges and hidden people carry over to the next analysis
 - **Platform**: macOS + Linux (ONNX via purego). Windows stubbed (Available()=false)
 - **Models stored**: `~/.cullsnap/models/` (ONNX + GGUF), ONNX Runtime lib in `~/.cullsnap/lib/`, llama-server in `~/.cullsnap/bin/<llama.cpp build>/`
 

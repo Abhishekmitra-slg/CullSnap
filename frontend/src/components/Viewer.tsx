@@ -269,14 +269,14 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                                 border: `2px solid ${color}`,
                                                 borderRadius: 3,
                                                 boxShadow: isHovered ? `0 0 0 1px ${color}` : undefined,
-                                                cursor: face.clusterId !== undefined ? 'pointer' : 'default',
+                                                cursor: face.clusterId != null ? 'pointer' : 'default',
                                                 pointerEvents: 'all',
                                                 transition: 'box-shadow 0.15s ease',
                                             }}
                                             onMouseEnter={() => setHoveredFace(idx)}
                                             onMouseLeave={() => setHoveredFace(null)}
                                             onClick={() => {
-                                                if (face.clusterId !== undefined && onFaceClick) {
+                                                if (face.clusterId != null && onFaceClick) {
                                                     onFaceClick(face.clusterId);
                                                 }
                                             }}

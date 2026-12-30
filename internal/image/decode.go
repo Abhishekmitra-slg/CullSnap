@@ -8,6 +8,8 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
+
+	"github.com/disintegration/imaging"
 )
 
 // maxPixels allows the largest camera photos (about 400 megapixels) and large
@@ -39,23 +41,38 @@ func maxPixelsPerByte(format string, model color.Model) int64 {
 // Decode decodes a JPEG or PNG after checking the size in its header, so that a
 // small damaged or crafted file cannot use up memory.
 func Decode(r io.ReadSeeker) (image.Image, error) {
+	if err := checkSize(r); err != nil {
+		return nil, err
+	}
+	img, _, err := image.Decode(r)
+	return img, err
+}
+
+// decodeUpright is Decode for pictures that must be turned the way the camera was held.
+func decodeUpright(r io.ReadSeeker) (image.Image, error) {
+	if err := checkSize(r); err != nil {
+		return nil, err
+	}
+	return imaging.Decode(r, imaging.AutoOrientation(true))
+}
+
+// checkSize returns an error if the picture claims an unreasonable size. Otherwise
+// it leaves r at the start.
+func checkSize(r io.ReadSeeker) error {
 	cfg, format, err := image.DecodeConfig(r)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	size, err := r.Seek(0, io.SeekEnd)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	width, height := int64(cfg.Width), int64(cfg.Height)
 	if width*height > maxPixels ||
 		width > height*maxAspectRatio || height > width*maxAspectRatio ||
 		width*height > size*maxPixelsPerByte(format, cfg.ColorModel) {
-		return nil, fmt.Errorf("%w: %d x %d in %d bytes", ErrTooLarge, cfg.Width, cfg.Height, size)
+		return fmt.Errorf("%w: %d x %d in %d bytes", ErrTooLarge, cfg.Width, cfg.Height, size)
 	}
-	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return nil, err
-	}
-	img, _, err := image.Decode(r)
-	return img, err
+	_, err = r.Seek(0, io.SeekStart)
+	return err
 }

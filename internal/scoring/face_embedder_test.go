@@ -7,6 +7,8 @@ import (
 	"image/color"
 	"math"
 	"testing"
+
+	"golang.org/x/image/draw"
 )
 
 // TestFaceEmbedderPlugin_Interface verifies FaceEmbedderPlugin implements RecognitionPlugin.
@@ -30,11 +32,11 @@ func TestFaceEmbedderPlugin_Metadata(t *testing.T) {
 	if len(models) != 1 {
 		t.Fatalf("Models() returned %d models, want 1", len(models))
 	}
-	if models[0].Name != arcfaceModelName {
-		t.Errorf("Models()[0].Name = %q, want %q", models[0].Name, arcfaceModelName)
+	if models[0].Name != aurafaceModelName {
+		t.Errorf("Models()[0].Name = %q, want %q", models[0].Name, aurafaceModelName)
 	}
-	if models[0].Filename != arcfaceModelFile {
-		t.Errorf("Models()[0].Filename = %q, want %q", models[0].Filename, arcfaceModelFile)
+	if models[0].Filename != aurafaceModelFile {
+		t.Errorf("Models()[0].Filename = %q, want %q", models[0].Filename, aurafaceModelFile)
 	}
 }
 
@@ -66,68 +68,69 @@ func TestL2Normalize_ZeroVector(t *testing.T) {
 	}
 }
 
-// TestPreprocessForArcFace_OutputShape verifies a 112×112 image yields a
-// 3*112*112 element tensor.
-func TestPreprocessForArcFace_OutputShape(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, arcfaceInputSize, arcfaceInputSize))
-	tensor := preprocessForArcFace(img, arcfaceInputSize)
+// TestAlignFace verifies that a tilted face ends up straight, with its points on
+// the template the recognition model was trained with.
+func TestAlignFace(t *testing.T) {
+	colors := [5]color.RGBA{
+		{R: 255, A: 255}, {G: 255, A: 255}, {B: 255, A: 255}, {R: 255, G: 255, A: 255}, {G: 255, B: 255, A: 255},
+	}
+	tests := []struct {
+		name  string
+		scale float64
+		angle float64
+	}{
+		{"straight", 1, 0},
+		{"large and tilted", 3, 0.4},
+		{"upside down", 2, math.Pi},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			img := image.NewRGBA(image.Rect(-50, -50, 750, 750))
+			face := FaceRegion{BoundingBox: image.Rect(100, 100, 600, 600)}
+			sin, cos := math.Sincos(tt.angle)
+			for i, p := range faceTemplate {
+				dx, dy := (p[0]-56)*tt.scale, (p[1]-56)*tt.scale
+				x, y := 350+dx*cos-dy*sin, 350+dx*sin+dy*cos
+				radius := int(4 * tt.scale)
+				spot := image.Rect(int(x)-radius, int(y)-radius, int(x)+radius, int(y)+radius)
+				draw.Draw(img, spot, image.NewUniform(colors[i]), image.Point{}, draw.Src)
+				face.Landmarks[i] = [2]float32{float32((x - 100) / 500), float32((y - 100) / 500)}
+			}
 
-	want := 3 * arcfaceInputSize * arcfaceInputSize
-	if len(tensor) != want {
-		t.Errorf("tensor length = %d, want %d", len(tensor), want)
+			crop, ok := alignFace(img, face)
+			if !ok {
+				t.Fatal("alignFace rejected valid landmarks")
+			}
+			if crop.Bounds() != image.Rect(0, 0, faceCropSize, faceCropSize) {
+				t.Fatalf("crop bounds = %v", crop.Bounds())
+			}
+			for i, p := range faceTemplate {
+				if got := crop.RGBAAt(int(p[0]), int(p[1])); got != colors[i] {
+					t.Errorf("point %d = %v, want %v", i, got, colors[i])
+				}
+			}
+		})
 	}
 }
 
-// TestPreprocessForArcFace_ValuesInRange verifies all output values are in [-1.01, 1.01].
-func TestPreprocessForArcFace_ValuesInRange(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
-	for y := range 64 {
-		for x := range 64 {
-			img.Set(x, y, color.RGBA{R: 255, G: 128, B: 0, A: 255})
-		}
-	}
-
-	tensor := preprocessForArcFace(img, arcfaceInputSize)
-	for i, v := range tensor {
-		if v < -1.01 || v > 1.01 {
-			t.Errorf("tensor[%d] = %f, out of [-1.01, 1.01] range", i, v)
-			break
-		}
-	}
-}
-
-// TestCropAndAlignFace_OutputSize verifies a 640×480 image with a 100×100 face
-// produces a 112×112 crop.
-func TestCropAndAlignFace_OutputSize(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 640, 480))
-	face := FaceRegion{
-		BoundingBox: image.Rect(200, 150, 300, 250),
-		Confidence:  0.95,
-	}
-
-	crop := cropAndAlignFace(img, face, arcfaceInputSize)
-	if crop.Bounds().Dx() != arcfaceInputSize || crop.Bounds().Dy() != arcfaceInputSize {
-		t.Errorf("crop size = %dx%d, want %dx%d",
-			crop.Bounds().Dx(), crop.Bounds().Dy(),
-			arcfaceInputSize, arcfaceInputSize)
-	}
-}
-
-// TestCropAndAlignFace_EdgeFace verifies that a face at the image boundary
-// does not panic and still produces the correct output size.
-func TestCropAndAlignFace_EdgeFace(t *testing.T) {
+func TestAlignFace_NoLandmarks(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 100, 100))
-	// Face bbox at the very top-left corner — padding will be clamped.
-	face := FaceRegion{
-		BoundingBox: image.Rect(0, 0, 20, 20),
-		Confidence:  0.9,
+	if _, ok := alignFace(img, FaceRegion{BoundingBox: image.Rect(10, 10, 50, 50)}); ok {
+		t.Error("alignFace accepted a face without landmarks")
 	}
+}
 
-	// Should not panic.
-	crop := cropAndAlignFace(img, face, arcfaceInputSize)
-	if crop.Bounds().Dx() != arcfaceInputSize || crop.Bounds().Dy() != arcfaceInputSize {
-		t.Errorf("edge crop size = %dx%d, want %dx%d",
-			crop.Bounds().Dx(), crop.Bounds().Dy(),
-			arcfaceInputSize, arcfaceInputSize)
+func TestFaceTensor(t *testing.T) {
+	crop := image.NewRGBA(image.Rect(0, 0, faceCropSize, faceCropSize))
+	draw.Draw(crop, crop.Bounds(), image.NewUniform(color.RGBA{R: 255, G: 0, B: 51, A: 255}), image.Point{}, draw.Src)
+	tensor := faceTensor(crop)
+	const plane = faceCropSize * faceCropSize
+	if len(tensor) != 3*plane {
+		t.Fatalf("tensor has %d values, want %d", len(tensor), 3*plane)
+	}
+	for channel, want := range []float64{1, -1, -0.6} { // RGB
+		if got := float64(tensor[channel*plane+plane-1]); math.Abs(got-want) > 1e-6 {
+			t.Errorf("channel %d = %v, want %v", channel, got, want)
+		}
 	}
 }
