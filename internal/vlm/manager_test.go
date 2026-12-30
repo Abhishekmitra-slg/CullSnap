@@ -187,7 +187,7 @@ func TestManagerEnsureRunningIdempotent(t *testing.T) {
 	_ = m.Stop(ctx)
 }
 
-// TestManagerConfigUpdate verifies Config returns current config and UpdateConfig replaces it.
+// TestManagerConfigUpdate verifies Config returns current config and UpdateConfig changes it.
 func TestManagerConfigUpdate(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	cfg.KeepAlive = false
@@ -199,8 +199,7 @@ func TestManagerConfigUpdate(t *testing.T) {
 		t.Errorf("Config() = %+v, want KeepAlive=false IdleTimeout=10s", got)
 	}
 
-	newCfg := ManagerConfig{KeepAlive: true, IdleTimeout: 5 * time.Minute}
-	m.UpdateConfig(newCfg)
+	m.UpdateConfig(func(c *ManagerConfig) { c.KeepAlive, c.IdleTimeout = true, 5*time.Minute })
 	if got := m.Config(); got.KeepAlive != true || got.IdleTimeout != 5*time.Minute {
 		t.Errorf("after UpdateConfig: Config() = %+v, want KeepAlive=true IdleTimeout=5m", got)
 	}

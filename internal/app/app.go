@@ -251,7 +251,9 @@ func (a *App) startup() {
 		}
 		a.vlmHWProfile = vlm.ProbeHardware()
 		a.vlmEvents = make(chan vlm.ManagerEvent, 32)
-		a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), a.vlmEvents)
+		managerConfig := vlm.DefaultManagerConfig()
+		managerConfig.KeepAlive = a.config().KeepAIEngineRunning
+		a.vlmManager = vlm.NewManager(managerConfig, a.vlmEvents)
 		go a.forwardVLMEvents(a.vlmEvents) // ends when Shutdown closes the channel
 		// Hydrate the manager's custom-instructions cache so the very first
 		// inference call after launch already carries the user's prompt suffix.
@@ -340,6 +342,8 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	aiEnabledVal, _ := a.store.GetConfig("ai_scoring_enabled")
 	cfg.AIScoringEnabled = aiEnabledVal == "true"
 	cfg.AIProvider, _ = a.store.GetConfig("ai_provider")
+	keepEngine, _ := a.store.GetConfig(vlm.ConfigKeyKeepAlive)
+	cfg.KeepAIEngineRunning = keepEngine == "true"
 
 	// Always re-run the probe on startup so hardware info stays current.
 	cfg.Probe = RunSystemProbe(ffmpegPath)
@@ -363,6 +367,7 @@ func (a *App) persistConfig(cfg *AppConfig) error {
 		{"maxCloudCacheMB", strconv.Itoa(cfg.MaxCloudCacheMB)},
 		{"ai_scoring_enabled", strconv.FormatBool(cfg.AIScoringEnabled)},
 		{"ai_provider", cfg.AIProvider},
+		{vlm.ConfigKeyKeepAlive, strconv.FormatBool(cfg.KeepAIEngineRunning)},
 	}
 	var errs []error
 	if probeJSON, err := json.Marshal(cfg.Probe); err != nil {
@@ -409,6 +414,7 @@ func (a *App) SaveAppConfig(cfg AppConfig) error {
 		return fmt.Errorf("failed to save settings: %w", err)
 	}
 	a.settings.current.Store(&cfg)
+	a.keepEngineRunning(cfg.KeepAIEngineRunning)
 
 	// Propagate cache limit change to the live CacheManager
 	if a.mirrorManager != nil && a.mirrorManager.Cache != nil {
@@ -416,6 +422,16 @@ func (a *App) SaveAppConfig(cfg AppConfig) error {
 	}
 	logger.Log.Info("app: config saved", "aiEnabled", cfg.AIScoringEnabled, "aiProvider", cfg.AIProvider)
 	return nil
+}
+
+// keepEngineRunning sets whether the engine that describes photos stays loaded when it
+// is idle, which starts the next analysis faster but holds gigabytes of memory.
+func (a *App) keepEngineRunning(keep bool) {
+	if a.vlmManager == nil {
+		return
+	}
+	a.vlmManager.UpdateConfig(func(cfg *vlm.ManagerConfig) { cfg.KeepAlive = keep })
+	logger.Log.Debug("app: engine idle setting applied", "keepRunning", keep)
 }
 
 // GetAboutInfo returns app metadata, tech stack versions, and contributors.
@@ -495,6 +511,7 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 		return nil, fmt.Errorf("failed to save the default settings: %w", err)
 	}
 	a.settings.current.Store(&cfg)
+	a.keepEngineRunning(cfg.KeepAIEngineRunning)
 	result := cfg
 	return &result, nil
 }

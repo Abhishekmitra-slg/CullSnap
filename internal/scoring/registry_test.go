@@ -242,3 +242,29 @@ func TestRegistryDownloadableModels(t *testing.T) {
 		}
 	}
 }
+
+// unloadablePlugin counts how often its memory is freed.
+type unloadablePlugin struct {
+	mockPlugin
+	unloads int
+}
+
+func (p *unloadablePlugin) Unload() { p.unloads++ }
+
+// TestRegistry_Unload verifies that models are freed and that plugins without models
+// are left alone.
+func TestRegistry_Unload(t *testing.T) {
+	r := NewRegistry()
+	withModel := &unloadablePlugin{mockPlugin: mockPlugin{name: "model", category: CategoryDetection, available: true}}
+	r.Register(withModel)
+	r.Register(newQuality("plain", true))
+
+	NewPipeline(r).Unload()
+
+	if withModel.unloads != 1 {
+		t.Errorf("unloaded %d times, want 1", withModel.unloads)
+	}
+	if !r.Available() {
+		t.Error("the registry must stay available after freeing memory")
+	}
+}

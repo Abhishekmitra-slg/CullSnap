@@ -33,6 +33,7 @@ type AppConfig struct {
 	MaxCloudCacheMB      int         `json:"maxCloudCacheMB"`
 	AIScoringEnabled     bool        `json:"aiScoringEnabled"`
 	AIProvider           string      `json:"aiProvider"` // "local" or "cloud"
+	KeepAIEngineRunning  bool        `json:"keepAIEngineRunning"`
 	Probe                SystemProbe `json:"probe"`
 }
 

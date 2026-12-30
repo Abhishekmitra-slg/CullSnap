@@ -579,6 +579,8 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		}()
 	}
 	wg.Wait()
+	// The engine that describes photos needs this memory next.
+	a.pipeline.Unload()
 
 	if ctx.Err() != nil {
 		logger.Log.Info("app: AI analysis cancelled during scoring")
