@@ -586,18 +586,7 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 // renamed over it. IsReservation tells the holder of the name from a file with
 // content. The error is os.ErrExist if the name is taken.
 func Reserve(path, src string) error {
-	if err := reserve(path, src); err != nil {
-		return err
-	}
-	// On the disk, so that a power cut can't leave an empty file under the name.
-	f, err := os.OpenFile(path, os.O_WRONLY, 0)
-	if err != nil {
-		return errors.Join(fmt.Errorf("failed to open the reservation: %w", err), os.Remove(path))
-	}
-	if err := errors.Join(f.Sync(), f.Close()); err != nil {
-		return errors.Join(fmt.Errorf("failed to save the reservation: %w", err), os.Remove(path))
-	}
-	return nil
+	return reserve(path, src)
 }
 
 // IsPartialReservation reports whether path holds no more than the start of the

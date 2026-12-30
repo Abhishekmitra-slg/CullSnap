@@ -463,12 +463,12 @@ func writable(path string) (fs.FileInfo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to inspect %s: %w", path, err)
 	}
-	// The mode says whether the owner locked the file, and the system whether we
-	// may write it: it can belong to someone else in a folder that we share.
 	if linked(info) {
 		// The other names would keep the old rating and no longer be this file.
 		return nil, fmt.Errorf("failed to replace %s, which has several names: %w", path, ErrRefused)
 	}
+	// The mode says whether the owner locked the file, and the system whether we
+	// may write it: it can belong to someone else in a folder that we share.
 	if !imports.IsFile(path, info.Mode()) || info.Mode().Perm()&0o200 == 0 || !mayWrite(path) {
 		return nil, fmt.Errorf("failed to replace %s, which is read-only or not a file: %w", path, ErrRefused)
 	}
