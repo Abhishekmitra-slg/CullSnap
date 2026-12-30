@@ -22,10 +22,11 @@ const (
 	// webview with an event for every chunk.
 	vlmProgressInterval = 200 * time.Millisecond
 
-	vlmSetupIssueMessage = "The photo description model needs to be set up again in Settings, because its files are missing or from an older version."
+	vlmSetupIssueMessage = "The photo description model needs to be set up again in Settings, because its files are missing, damaged or from an older version."
 )
 
 var (
+	errVLMSetupNeeded  = errors.New("the photo description model needs to be set up again, because its files are missing, damaged or from an older version")
 	errVLMSetupBusy    = errors.New("the photo description model is already being set up or removed")
 	errVLMAnalysisBusy = errors.New("an AI analysis is still running. Wait for it to finish or cancel it, then try again")
 )
@@ -35,6 +36,23 @@ var (
 func (a *App) vlmSetupIssue() string {
 	issue, _ := a.vlmIssue.Load().(string)
 	return issue
+}
+
+// canDescribe reports whether an analysis may use the photo description model. With
+// a known problem it may not, because each try would read gigabytes to find it again.
+// A new setup, or a start in Settings that works, clears the problem.
+func (a *App) canDescribe() bool {
+	return a.vlmManager != nil && a.vlmManager.HasProvider() && a.vlmSetupIssue() == ""
+}
+
+// noteVLMSetupIssue remembers a failed start that only a new setup can fix, so that
+// Settings offers one. Setting up again replaces files that do not match.
+func (a *App) noteVLMSetupIssue(err error) {
+	if !errors.Is(err, vlm.ErrSetupIncomplete) {
+		return
+	}
+	logger.Log.Error("app: photo description files are not usable", "error", err)
+	a.vlmIssue.Store(vlmSetupIssueMessage)
 }
 
 // vlmStatus adds the setup state to the manager's status.
@@ -71,7 +89,9 @@ func (a *App) restoreVLMModel(cullsnapDir string) {
 // useVLMModel switches the manager to an installed model. The engine itself
 // starts on first use, so this is cheap.
 func (a *App) useVLMModel(cullsnapDir, name, backend string) error {
-	provider, entry, err := vlm.OpenModel(cullsnapDir, name, backend)
+	provider, entry, err := vlm.OpenModel(cullsnapDir, name, backend, func(percent int) {
+		a.emit("vlm:model-check", percent)
+	})
 	if err != nil {
 		return fmt.Errorf("open VLM model: %w", err)
 	}

@@ -31,9 +31,9 @@ func LlamaServerArchivePath(cullsnapDir string) string {
 	return LlamaServerDir(cullsnapDir) + ".tar.gz"
 }
 
-// LlamaServerRuntimeReady reports whether the pinned llama-server build is
-// installed. Checking the binary is enough, because its folder only appears once
-// a verified archive has been extracted completely.
+// LlamaServerRuntimeReady reports whether the pinned llama-server build looks
+// installed. Looking for the binary is enough to tell the user that a setup is
+// missing. The content of the files is checked each time the engine starts.
 func LlamaServerRuntimeReady(cullsnapDir string) bool {
 	info, err := os.Lstat(LlamaServerBinaryPath(cullsnapDir))
 	return err == nil && info.Mode().IsRegular() && info.Size() > 0

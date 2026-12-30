@@ -40,7 +40,8 @@ type LlamaCppBackend struct {
 	modelPath     string
 	projectorPath string // empty for text-only models
 	modelEntry    ModelEntry
-	recordDir     string // where running engines are noted, or empty to not note them
+	recordDir     string                      // where running engines are noted, or empty to not note them
+	verify        func(context.Context) error // checks the content of the files before each start, set by OpenModel
 	cmd           *exec.Cmd
 	// server is nil unless the engine is ready. It is not guarded by mu, which
 	// Start holds for minutes: a request must not wait for that.
@@ -143,6 +144,16 @@ func (b *LlamaCppBackend) Start(ctx context.Context) error {
 	// Replacing b.cmd below would lose track of a process that still runs.
 	if err := b.stopLocked(ctx); err != nil {
 		return fmt.Errorf("vlm: llamacpp: stop previous server: %w", err)
+	}
+
+	// As late as possible, so that little time is left to change a file afterwards.
+	if b.verify != nil {
+		if err := b.verify(ctx); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+			return fmt.Errorf("%w: %w", ErrSetupIncomplete, err)
+		}
 	}
 
 	var lastErr error

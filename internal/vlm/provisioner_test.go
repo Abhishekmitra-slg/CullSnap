@@ -81,8 +81,8 @@ func TestMLXModelPath(t *testing.T) {
 	}
 }
 
-// TestFileSHA256 verifies fileSHA256 produces the expected hex digest.
-func TestFileSHA256(t *testing.T) {
+// TestHashFile verifies hashFile produces the expected hex digest.
+func TestHashFile(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "sha-*")
 	if err != nil {
 		t.Fatal(err)
@@ -93,22 +93,22 @@ func TestFileSHA256(t *testing.T) {
 	}
 	f.Close()
 
-	got, err := fileSHA256(f.Name())
+	got, err := hashFile(t.Context(), f.Name())
 	if err != nil {
-		t.Fatalf("fileSHA256: %v", err)
+		t.Fatalf("hashFile: %v", err)
 	}
 
 	h := sha256.Sum256(content)
 	want := hex.EncodeToString(h[:])
 	if got != want {
-		t.Errorf("fileSHA256 = %q, want %q", got, want)
+		t.Errorf("hashFile = %q, want %q", got, want)
 	}
 }
 
-// TestFileSHA256Missing verifies fileSHA256 errors when the file does not exist.
-func TestFileSHA256Missing(t *testing.T) {
-	if _, err := fileSHA256("/no/such/file/anywhere"); err == nil {
-		t.Fatal("fileSHA256 should error on missing file, got nil")
+// TestHashFileMissing verifies hashFile errors when the file does not exist.
+func TestHashFileMissing(t *testing.T) {
+	if _, err := hashFile(t.Context(), "/no/such/file/anywhere"); err == nil {
+		t.Fatal("hashFile should error on missing file, got nil")
 	}
 }
 

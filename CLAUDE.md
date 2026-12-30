@@ -76,7 +76,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Dedup hashes/quality scores** computed from 300px cached thumbnails (not originals) for USB drive perf
 - **Platform build tags** on device/ and heic/ packages for cross-platform compilation
 - **No CGO**: All inference (ONNX, future VLM) uses purego or external subprocesses. Keeps cross-compilation clean and CI simple
-- **External binary pattern**: FFmpeg and ONNX Runtime are provisioned at runtime to `~/.cullsnap/`. New runtimes (llama-server, MLX) follow this same pattern. Never run or load a downloaded file that has not matched a pinned hash, including one already on disk: use `provision.Ensure`, and `ModelManager.VerifiedPath` for ONNX models
+- **External binary pattern**: FFmpeg and ONNX Runtime are provisioned at runtime to `~/.cullsnap/`. New runtimes (llama-server, MLX) follow this same pattern. Never run or load a downloaded file that has not matched a pinned hash, including one already on disk: use `provision.Ensure`, `ModelManager.VerifiedPath` for ONNX models, and `internal/vlm/verify.go` for the photo description engine
 
 ## AI Scoring
 

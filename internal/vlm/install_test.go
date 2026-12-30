@@ -45,7 +45,24 @@ func testInstall(t *testing.T) (ModelEntry, engineRelease, *atomic.Int32) {
 		URL: main.URL, SHA256: main.SHA256, SizeBytes: main.SizeBytes, Filename: main.Filename,
 		Projector: file("/projector", "p.gguf"),
 	}
-	return entry, engineRelease{url: srv.URL + "/engine", sha256: testSHA(files["/engine"])}, hits
+	engine := engineRelease{url: srv.URL + "/engine", sha256: testSHA(files["/engine"]), files: installedDigest(t, files["/engine"])}
+	return entry, engine, hits
+}
+
+// installedDigest returns the engineDigest of an archive once it is installed.
+func installedDigest(t *testing.T, archive []byte) string {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "engine.tar.gz")
+	writeTestFile(t, path, string(archive))
+	if _, err := ExtractLlamaServer(path, filepath.Join(dir, "engine")); err != nil {
+		t.Fatal(err)
+	}
+	digest, err := engineDigest(t.Context(), filepath.Join(dir, "engine"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return digest
 }
 
 func TestInstall(t *testing.T) {
@@ -82,6 +99,23 @@ func TestInstall(t *testing.T) {
 	if n := hits.Load(); n != 0 {
 		t.Errorf("second install downloaded %d files again", n)
 	}
+
+	// Setting up again repairs files that changed, and only those.
+	writeTestFile(t, LlamaServerBinaryPath(home), "changed program")
+	writeTestFile(t, ModelDownloadPath(home, entry.Filename), "changed model")
+	last = InstallProgress{}
+	if err := install(t.Context(), home, entry, engine, progress); err != nil {
+		t.Fatalf("repair: %v", err)
+	}
+	if n := hits.Load(); n != 2 {
+		t.Errorf("repair downloaded %d files, want the engine and the model", n)
+	}
+	if err := verifyEngine(t.Context(), LlamaServerDir(home), engine.files); err != nil {
+		t.Errorf("engine after repair: %v", err)
+	}
+	if err := verifyModels(t.Context(), home, entry.Files(), nil); err != nil {
+		t.Errorf("model after repair: %v", err)
+	}
 }
 
 func TestInstallRejects(t *testing.T) {
@@ -91,6 +125,8 @@ func TestInstallRejects(t *testing.T) {
 	}{
 		{"wrong engine hash", func(_ *ModelEntry, e *engineRelease) { e.sha256 = testSHA([]byte("other")) }},
 		{"wrong projector hash", func(m *ModelEntry, _ *engineRelease) { m.Projector.SHA256 = testSHA([]byte("other")) }},
+		{"wrong engine files digest", func(_ *ModelEntry, e *engineRelease) { e.files = testSHA([]byte("other")) }},
+		{"no engine files digest", func(_ *ModelEntry, e *engineRelease) { e.files = "" }},
 		{"no engine hash", func(_ *ModelEntry, e *engineRelease) { e.sha256 = "" }},
 		{"no projector hash", func(m *ModelEntry, _ *engineRelease) { m.Projector.SHA256 = "" }},
 		{"placeholder model hash", func(m *ModelEntry, _ *engineRelease) { m.SHA256 = UnreleasedMLXSentinel }},
@@ -199,7 +235,7 @@ func TestOpenModel(t *testing.T) {
 			if tt.damage != nil {
 				tt.damage(t, home, entry)
 			}
-			provider, _, err := OpenModel(home, tt.name, tt.backend)
+			provider, _, err := OpenModel(home, tt.name, tt.backend, nil)
 			if tt.ok {
 				if err != nil {
 					t.Fatalf("OpenModel: %v", err)
@@ -218,7 +254,7 @@ func TestOpenModel(t *testing.T) {
 
 func TestRemoveModelsKeepsOtherModels(t *testing.T) {
 	home := t.TempDir()
-	for _, name := range []string{"a.gguf", "b.gguf.partial", "face.onnx", "face.onnx.partial"} {
+	for _, name := range []string{"a.gguf", "b.gguf.partial", "face.onnx", "face.onnx.partial", verifiedModelsFile} {
 		writeTestFile(t, ModelDownloadPath(home, name), "x")
 	}
 	if err := RemoveModels(home); err != nil {
