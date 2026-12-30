@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/corona10/goimagehash"
 )
@@ -36,6 +37,32 @@ func assertContent(t *testing.T, path, want string) {
 	}
 }
 
+// moveOne moves a photo that has a single file.
+func moveOne(src string, journal MoveJournal) (string, error) {
+	return onlyPath(MoveDuplicate([]string{src}, journal))
+}
+
+// moveTo moves a file to a chosen path.
+func moveTo(src, wanted string) (string, error) {
+	return onlyPath(moveTogether([]Move{{OriginalPath: src, MovedPath: wanted}}, nil))
+}
+
+// restoreOne restores a photo that has a single file.
+func restoreOne(moved, original string) (string, error) {
+	restored, err := RestoreDuplicate([]Move{{OriginalPath: original, MovedPath: moved}}, nil)
+	if err != nil {
+		return "", err
+	}
+	return restored[0].OriginalPath, nil
+}
+
+func onlyPath(moves []Move, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	return moves[0].MovedPath, nil
+}
+
 func TestMoveDuplicate_NeverOverwritesExistingFile(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "photo.jpg")
@@ -43,7 +70,7 @@ func TestMoveDuplicate_NeverOverwritesExistingFile(t *testing.T) {
 	writeFile(t, src, "new")
 	writeFile(t, existing, "old")
 
-	newPath, err := MoveDuplicate(src, nil)
+	newPath, err := moveOne(src, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,15 +100,15 @@ func TestFindDuplicates_RerunMovesNothing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var paths []string
+		var photos [][]string
 		for _, g := range groups {
 			for _, p := range g.Photos {
 				if !p.IsUnique {
-					paths = append(paths, p.Path)
+					photos = append(photos, p.Files())
 				}
 			}
 		}
-		if _, errs := MoveDuplicates(context.Background(), paths, nil, nil); len(errs) > 0 {
+		if _, errs := MoveDuplicates(context.Background(), photos, nil, nil); len(errs) > 0 {
 			t.Fatal(errs)
 		}
 	}
@@ -169,7 +196,7 @@ func TestMoveDuplicate_NumbersEveryCollision(t *testing.T) {
 	for i, want := range []string{"photo.jpg", "photo_1.jpg", "photo_2.jpg"} {
 		src := filepath.Join(dir, "photo.jpg")
 		writeFile(t, src, fmt.Sprint(i))
-		got, err := MoveDuplicate(src, nil)
+		got, err := moveOne(src, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -192,7 +219,7 @@ func TestMoveDuplicate_ConcurrentMovesKeepEveryFile(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := moveWithoutReplacing(src, dst, nil); err != nil {
+			if _, err := moveTo(src, dst); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -214,7 +241,7 @@ func TestMoveDuplicate_ConcurrentMovesKeepEveryFile(t *testing.T) {
 func TestMoveDuplicate_RefusesFileAlreadyInDuplicates(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "duplicates", "photo.jpg")
 	writeFile(t, src, "x")
-	if _, err := MoveDuplicate(src, nil); err == nil {
+	if _, err := moveOne(src, nil); err == nil {
 		t.Error("expected an error")
 	}
 	assertContent(t, src, "x")
@@ -243,7 +270,7 @@ func TestMoveDuplicate_StaysPutWhenMoveCannotBeRecorded(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "photo.jpg")
 	writeFile(t, src, "x")
-	if _, err := MoveDuplicate(src, &fakeJournal{recordErr: errors.New("disk full")}); err == nil {
+	if _, err := moveOne(src, &fakeJournal{recordErr: errors.New("disk full")}); err == nil {
 		t.Fatal("expected an error")
 	}
 	if files := listFiles(t, dir); len(files) != 1 || files[0] != src {
@@ -260,7 +287,7 @@ func TestMoveDuplicates_ReportsCompletedMovesWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	journal := &fakeJournal{records: map[int64]string{}}
-	moves, errs := MoveDuplicates(ctx, paths, journal, func(_, _ int, _ string) { cancel() })
+	moves, errs := MoveDuplicates(ctx, [][]string{{paths[0]}, {paths[1]}}, journal, func(_, _ int, _ string) { cancel() })
 	if len(moves) != 1 || moves[0].OriginalPath != paths[0] {
 		t.Errorf("unexpected moves: %v", moves)
 	}
@@ -277,7 +304,7 @@ func TestMoveDuplicates_ContinuesAfterFailure(t *testing.T) {
 	dir := t.TempDir()
 	good := filepath.Join(dir, "good.jpg")
 	writeFile(t, good, "x")
-	moves, errs := MoveDuplicates(context.Background(), []string{filepath.Join(dir, "missing.jpg"), good}, nil, nil)
+	moves, errs := MoveDuplicates(context.Background(), [][]string{{filepath.Join(dir, "missing.jpg")}, {good}}, nil, nil)
 	if len(moves) != 1 || len(errs) != 1 {
 		t.Errorf("moves=%v errs=%v", moves, errs)
 	}
@@ -287,11 +314,11 @@ func TestRestoreDuplicate(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "photo.jpg")
 	writeFile(t, src, "moved")
-	moved, err := MoveDuplicate(src, nil)
+	moved, err := moveOne(src, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	restored, err := RestoreDuplicate(moved, src)
+	restored, err := restoreOne(moved, src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,12 +335,12 @@ func TestRestoreDuplicate_NeverOverwritesNewFile(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "photo.jpg")
 	writeFile(t, src, "moved")
-	moved, err := MoveDuplicate(src, nil)
+	moved, err := moveOne(src, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, src, "newer")
-	restored, err := RestoreDuplicate(moved, src)
+	restored, err := restoreOne(moved, src)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +364,7 @@ func TestMoveWithoutReplacing_AcrossFileSystems(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := moveWithoutReplacing(src, wanted, nil)
+	got, err := moveTo(src, wanted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +417,7 @@ func TestMove_KeepsOnlyCopyWhenFileSystemReportsFalseError(t *testing.T) {
 			writeFile(t, src, "only copy")
 			journal := &fakeJournal{records: map[int64]string{}}
 
-			moved, err := MoveDuplicate(src, journal)
+			moved, err := moveOne(src, journal)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -399,7 +426,7 @@ func TestMove_KeepsOnlyCopyWhenFileSystemReportsFalseError(t *testing.T) {
 				t.Errorf("expected the move to stay undoable, got %v", journal.records)
 			}
 
-			restored, err := RestoreDuplicate(moved, src)
+			restored, err := restoreOne(moved, src)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -408,20 +435,138 @@ func TestMove_KeepsOnlyCopyWhenFileSystemReportsFalseError(t *testing.T) {
 	}
 }
 
-// If the source vanishes and the new file does not look complete, nothing is
-// deleted and the record stays, because it is unclear which file is good.
-func TestMove_DeletesNothingWhenSourceVanishes(t *testing.T) {
+// If the source vanishes before anything was copied, only our own reservation is
+// left. It holds no photo data and must not be reported as a moved photo.
+func TestMove_CleansUpReservationWhenSourceVanishes(t *testing.T) {
 	renameFile = func(src, _ string) error { return errors.Join(os.Remove(src), errors.New("rename failed")) }
 	t.Cleanup(func() { renameFile = os.Rename })
 	dir := t.TempDir()
 	src := filepath.Join(dir, "photo.jpg")
 	writeFile(t, src, "x")
 	journal := &fakeJournal{records: map[int64]string{}}
-	if _, err := MoveDuplicate(src, journal); err == nil {
+	moves, err := MoveDuplicate([]string{src}, journal)
+	if err == nil {
 		t.Fatal("expected an error")
 	}
-	if len(listFiles(t, dir)) != 1 || len(journal.records) != 1 {
-		t.Errorf("files=%v records=%v", listFiles(t, dir), journal.records)
+	if len(moves) != 0 || len(listFiles(t, dir)) != 0 || len(journal.records) != 0 {
+		t.Errorf("moves=%v files=%v records=%v", moves, listFiles(t, dir), journal.records)
+	}
+}
+
+// If the new file could be the last copy but does not look right, it is kept,
+// reported and stays undoable.
+func TestMove_KeepsAndReportsUnclearCopyWhenSourceVanishes(t *testing.T) {
+	renameFile = func(src, dst string) error {
+		return errors.Join(os.Remove(src), os.WriteFile(dst, []byte("unexpected size"), 0o644), errors.New("rename failed"))
+	}
+	t.Cleanup(func() { renameFile = os.Rename })
+	dir := t.TempDir()
+	src := filepath.Join(dir, "photo.jpg")
+	writeFile(t, src, "x")
+	journal := &fakeJournal{records: map[int64]string{}}
+	moves, err := MoveDuplicate([]string{src}, journal)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if len(moves) != 1 || moves[0].OriginalPath != src || len(journal.records) != 1 {
+		t.Fatalf("moves=%v records=%v", moves, journal.records)
+	}
+	assertContent(t, moves[0].MovedPath, "unexpected size")
+}
+
+// interferingJournal lets another program write to the target after it was reserved.
+type interferingJournal struct {
+	fakeJournal
+	t *testing.T
+}
+
+func (j *interferingJournal) RecordMove(originalPath, movedPath string, size int64) (int64, error) {
+	writeFile(j.t, movedPath, "other program")
+	return j.fakeJournal.RecordMove(originalPath, movedPath, size)
+}
+
+// A file that another program puts at a reserved name is not ours to replace or
+// delete, no matter when it appears.
+func TestMoveDuplicate_LeavesFileOfAnotherProgramAlone(t *testing.T) {
+	errCrossDevice := errors.New("cross-device link")
+	overwrite := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, path, "other program")
+	}
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, dst string)
+		early bool
+	}{
+		{name: "before the move", early: true},
+		{name: "while copying to another drive", setup: func(t *testing.T, dst string) {
+			renameFile = func(_, _ string) error {
+				overwrite(t, dst)
+				return errCrossDevice
+			}
+		}},
+		{name: "after copying to another drive", setup: func(t *testing.T, dst string) {
+			renameFile = func(_, _ string) error { return errCrossDevice }
+			removeSource = func(_ string) error {
+				overwrite(t, dst)
+				return errors.New("permission denied")
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Cleanup(func() { renameFile, removeSource = os.Rename, os.Remove })
+			dir := t.TempDir()
+			src := filepath.Join(dir, "photo.jpg")
+			dst := filepath.Join(dir, "duplicates", "photo.jpg")
+			writeFile(t, src, "photo")
+			if tt.setup != nil {
+				tt.setup(t, dst)
+			}
+			records := &fakeJournal{records: map[int64]string{}}
+			var journal MoveJournal = records
+			if tt.early {
+				journal = &interferingJournal{fakeJournal: *records, t: t}
+			}
+
+			moves, err := MoveDuplicate([]string{src}, journal)
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if len(moves) != 0 || len(records.records) != 0 {
+				t.Errorf("moves=%v records=%v", moves, records.records)
+			}
+			assertContent(t, src, "photo")
+			assertContent(t, dst, "other program")
+			if files := listFiles(t, dir); len(files) != 2 {
+				t.Errorf("unexpected files: %v", files)
+			}
+		})
+	}
+}
+
+func TestSweepTemporaryCopies(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-2 * staleCopyAge)
+	for _, name := range []string{".cullsnap-1.tmp", ".cullsnap-photo.jpg", "photo.tmp", "photo.jpg"} {
+		writeFile(t, filepath.Join(dir, name), name)
+		if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(dir, ".cullsnap-2.tmp"), "in progress")
+
+	if err := SweepTemporaryCopies(dir); err != nil {
+		t.Fatal(err)
+	}
+	if files := listFiles(t, dir); len(files) != 4 {
+		t.Errorf("unexpected files: %v", files)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, ".cullsnap-1.tmp")); !os.IsNotExist(err) {
+		t.Errorf("expected the leftover to be gone, got %v", err)
 	}
 }
 
@@ -433,7 +578,7 @@ func TestMove_CleansUpWhenDeleteReallyFails(t *testing.T) {
 	src := filepath.Join(dir, "photo.jpg")
 	writeFile(t, src, "x")
 	journal := &fakeJournal{records: map[int64]string{}}
-	if _, err := MoveDuplicate(src, journal); err == nil {
+	if _, err := moveOne(src, journal); err == nil {
 		t.Fatal("expected an error")
 	}
 	assertContent(t, src, "x")
