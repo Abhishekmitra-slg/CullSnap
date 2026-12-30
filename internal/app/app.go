@@ -806,6 +806,8 @@ func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error
 		a.emit("thumb-progress", payload)
 	})
 
+	a.limitPictureCopies()
+
 	// Populate ThumbnailPath on photos
 	for i := range photos {
 		if tp, ok := thumbnailMap[photos[i].Path]; ok {
@@ -823,6 +825,17 @@ func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error
 		a.startEnrichment(videoPaths)
 	}
 	return photos, nil
+}
+
+// limitPictureCopies removes old prepared pictures once a folder has loaded, if they
+// take up more disk space than they may.
+func (a *App) limitPictureCopies() {
+	dir := a.thumbCache.CacheDir()
+	a.runInBackground("limiting picture copies", func(ctx context.Context) {
+		if err := cullImage.TrimSizes(ctx, dir); err != nil {
+			logger.Log.Warn("app: failed to limit the disk space of pictures", "error", err)
+		}
+	}, nil)
 }
 
 // PreloadThumbnailsForPhotos generates thumbnails for pre-scanned photos.
@@ -881,6 +894,7 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) (_ []model.Photo,
 	})
 
 	applyThumbnailPaths(photos, thumbnailMap)
+	a.limitPictureCopies()
 
 	// NO startEnrichment here — already done by ScanDirectory
 	return photos, nil
