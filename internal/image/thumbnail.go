@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"cullsnap/internal/exif"
 	"image"
-	"image/jpeg"
-	_ "image/png"
 	"os"
 
 	"github.com/disintegration/imaging"
@@ -28,7 +26,7 @@ func GetThumbnail(path string) (image.Image, error) {
 	}
 	thumbData, err := exif.Thumbnail(f, info.Size())
 	if err == nil {
-		thumbImg, err := jpeg.Decode(bytes.NewReader(thumbData))
+		thumbImg, err := Decode(bytes.NewReader(thumbData))
 		if err == nil {
 			// Success! We extracted the embedded preview.
 			// We might want to rotate it based on EXIF orientation here,
@@ -40,12 +38,11 @@ func GetThumbnail(path string) (image.Image, error) {
 	}
 
 	// 2. Fallback: Full decode and resize
-	// Reset file pointer
 	if _, err := f.Seek(0, 0); err != nil {
 		return nil, err
 	}
 
-	img, _, err := image.Decode(f)
+	img, err := Decode(f)
 	if err != nil {
 		return nil, err
 	}
@@ -55,10 +52,4 @@ func GetThumbnail(path string) (image.Image, error) {
 	// For "snappy" fallback, maybe Linear or Box. Let's use Box for speed given the constraint.
 	thumb := imaging.Resize(img, 300, 0, imaging.Box)
 	return thumb, nil
-}
-
-// GetFullImage loads the full resolution image.
-// It uses imaging.Open which handles rotation based on EXIF automatically.
-func GetFullImage(path string) (image.Image, error) {
-	return imaging.Open(path)
 }
