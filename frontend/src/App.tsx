@@ -648,31 +648,34 @@ function App() {
 
     const handleConfirmMoveDuplicates = () => {
         if (!duplicatePlan) return;
-        const planned = duplicatePlan.flatMap(g => g.duplicates).flatMap(shot => shot.files);
+        const shots = duplicatePlan.flatMap(g => g.duplicates);
+        const planned = shots.flatMap(shot => shot.files);
+        // Everything the dialog listed, including the edit files that go with a photo.
+        const paths = shots.flatMap(shot => [...shot.files.map(f => f.Path), ...shot.sidecars]);
         setDuplicatePlan(null);
         return runDuplicateOperation('Moving duplicates failed', async () => {
-            const result = await MoveDuplicates(currentDir, planned.map(p => p.Path));
+            const result = await MoveDuplicates(currentDir, paths);
             const newPaths = new Map(result.moved.map(m => [m.originalPath, m.movedPath]));
             const movedPhotos = planned
                 .filter(p => newPaths.has(p.Path))
                 .map(p => appModel.Photo.createFrom({ ...p, Path: newPaths.get(p.Path) }));
 
+            if (result.moved.length > 0) setDuplicateUndoCount(result.moved.length);
             if (movedPhotos.length > 0) {
                 const remaining = photos.filter(p => !newPaths.has(p.Path));
                 setPhotos(remaining);
                 setDuplicateGroups(prev => [...prev, movedPhotos]);
                 setDedupCompleted(true);
-                setDuplicateUndoCount(movedPhotos.length);
-                if (newPaths.has(activePhotoPath)) {
+                                if (newPaths.has(activePhotoPath)) {
                     setActivePhoto(remaining[0] || null);
                     setActivePhotoPath(remaining[0]?.Path || '');
                 }
             }
 
-            const parts = [`Moved ${movedPhotos.length} of ${planned.length} files.`];
+            const parts = [`Moved ${result.moved.length} of ${paths.length} files.`];
             if (result.cancelled) parts.push('You cancelled the rest.');
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be moved: ${result.errors[0]}`);
-            if (movedPhotos.length > 0) parts.push('Use Undo Last Move in the sidebar to put them back.');
+            if (result.moved.length > 0) parts.push('Use Undo Last Move in the sidebar to put them back.');
             setDedupeNotice(parts.join(' '));
         });
     };

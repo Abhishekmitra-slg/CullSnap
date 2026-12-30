@@ -931,9 +931,10 @@ type DuplicateGroup struct {
 }
 
 // DuplicateShot is one photo with all its files: one file, or a JPEG followed by
-// the RAW that the camera wrote with it. The files stay or move together.
+// the RAW that the camera wrote with it, plus edit files. They stay or move together.
 type DuplicateShot struct {
-	Files []model.Photo `json:"files"`
+	Files    []model.Photo `json:"files"`
+	Sidecars []string      `json:"sidecars"` // edit files (.xmp) that move with the photo
 }
 
 // CancelDeduplicate allows the frontend to abort an ongoing deduplication process.
@@ -1199,9 +1200,9 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 	for _, g := range groups {
 		var group DuplicateGroup
 		for _, p := range g.Photos {
-			var shot DuplicateShot
+			shot := DuplicateShot{Sidecars: append([]string{}, p.Sidecars...)}
 			complete := true
-			for _, filePath := range p.Files() {
+			for _, filePath := range p.PhotoFiles() {
 				photo, ok := describe(filePath)
 				if !ok {
 					complete = false
@@ -1225,10 +1226,13 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 		}
 		res.DuplicateGroups = append(res.DuplicateGroups, group)
 		for _, shot := range group.Duplicates {
-			files := make([]string, 0, len(shot.Files))
+			files := make([]string, 0, len(shot.Files)+len(shot.Sidecars))
 			for i := range shot.Files {
 				files = append(files, shot.Files[i].Path)
-				plan.shotOf[shot.Files[i].Path] = len(plan.shots)
+			}
+			files = append(files, shot.Sidecars...)
+			for _, file := range files {
+				plan.shotOf[file] = len(plan.shots)
 			}
 			plan.shots = append(plan.shots, files)
 		}
