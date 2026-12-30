@@ -12,7 +12,7 @@ import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIProgressModal } from './components/AIProgressModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
-import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, ExportPhotos, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, GetAIResults, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
+import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, GetAIResults, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
 import { model as appModel, app as appTypes, storage } from '../wailsjs/go/models';
 import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
 import AIPanel from './components/AIPanel';
@@ -41,7 +41,6 @@ function App() {
     const [loading, setLoading] = useState(false);
     const [isDeduplicating, setIsDeduplicating] = useState(false);
     const [dedupeProgress, setDedupeProgress] = useState<{current: number, total: number, message: string} | null>(null);
-    const [dedupeStartTime, setDedupeStartTime] = useState<number | null>(null);
     const [elapsedTime, setElapsedTime] = useState('');
     const [theme, setTheme] = useState<string>('dark');
     const [sysMetrics, setSysMetrics] = useState<SystemMetrics | null>(null);
@@ -69,7 +68,6 @@ function App() {
     const [aiRunId, setAiRunId] = useState(0);
     const [activePhotoDetections, setActivePhotoDetections] = useState<storage.FaceDetection[]>([]);
     const [vlmStatus, setVlmStatus] = useState<{ state: string; modelName: string; backend: string } | null>(null);
-    const [vlmExplanations, setVlmExplanations] = useState<Record<string, { photoPath: string; aesthetic: number; composition: number; sceneType: string; explanation: string }>>({});
     const [showAIOnboarding, setShowAIOnboarding] = useState(false);
     const [dedupCompleted, setDedupCompleted] = useState(false);
     const [duplicatePlan, setDuplicatePlan] = useState<appTypes.DuplicateGroup[] | null>(null);
@@ -213,16 +211,11 @@ function App() {
             console.log('[vlm] state-change:', evt?.state, evt?.modelName);
             setVlmStatus({ state: evt.state, modelName: evt.modelName || '', backend: evt.backend || '' });
         });
-        const descUnsub = EventsOn("ai:photo-described", (data: any) => {
-            console.log('[vlm] photo-described:', data?.photoPath);
-            setVlmExplanations(prev => ({ ...prev, [data.photoPath]: data }));
-        });
         EventsOn('ai:photo-scored', scoredHandler);
         EventsOn('ai:complete', completeHandler);
         EventsOn('ai:error', errorHandler);
         return () => {
             vlmUnsub();
-            descUnsub();
             EventsOff('ai:photo-scored');
             EventsOff('ai:complete');
             EventsOff('ai:error');
@@ -361,27 +354,16 @@ function App() {
 
     // Track elapsed time while deduplicating
     useEffect(() => {
-        if (isDeduplicating) {
-            setDedupeStartTime(Date.now());
-            const interval = setInterval(() => {
-                setDedupeStartTime(prev => {
-                    if (!prev) return prev;
-                    const secs = Math.floor((Date.now() - prev) / 1000);
-                    if (secs < 60) {
-                        setElapsedTime(`${secs}s elapsed`);
-                    } else {
-                        const mins = Math.floor(secs / 60);
-                        const s = secs % 60;
-                        setElapsedTime(`${mins}m ${s}s elapsed`);
-                    }
-                    return prev;
-                });
-            }, 1000);
-            return () => clearInterval(interval);
-        } else {
-            setDedupeStartTime(null);
+        if (!isDeduplicating) {
             setElapsedTime('');
+            return;
         }
+        const startTime = Date.now();
+        const interval = setInterval(() => {
+            const secs = Math.floor((Date.now() - startTime) / 1000);
+            setElapsedTime(secs < 60 ? `${secs}s elapsed` : `${Math.floor(secs / 60)}m ${secs % 60}s elapsed`);
+        }, 1000);
+        return () => clearInterval(interval);
     }, [isDeduplicating]);
 
     const setActivePhotoDebounced = useCallback((photo: appModel.Photo) => {
@@ -397,6 +379,30 @@ function App() {
         const off2 = EventsOn('menu:ai-panel', () => setAiPanelVisible(prev => !prev));
         return () => { off1(); off2(); };
     }, []);
+
+    const handleToggleSelection = useCallback(async (path: string) => {
+        const newSelected = new Set(selectedPaths);
+        const isSelected = !newSelected.has(path);
+        if (isSelected) {
+            newSelected.add(path);
+        } else {
+            newSelected.delete(path);
+        }
+        setSelectedPaths(newSelected);
+        try {
+            await ToggleSelection(path, currentDir, isSelected);
+        } catch (e) {
+            console.error(e);
+            // Revert on error
+            const revertSelected = new Set(newSelected);
+            if (isSelected) {
+                revertSelected.delete(path);
+            } else {
+                revertSelected.add(path);
+            }
+            setSelectedPaths(revertSelected);
+        }
+    }, [selectedPaths, currentDir]);
 
     // Keyboard shortcut listener
     useEffect(() => {
@@ -487,7 +493,7 @@ function App() {
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [activePhotoPath, selectedPaths, displayPhotos, currentDir, ratings, setActivePhotoDebounced, gridColumns]);
+    }, [activePhotoPath, displayPhotos, ratings, setActivePhotoDebounced, gridColumns, handleToggleSelection]);
 
     const handleOpenFolder = async () => {
         try {
@@ -760,26 +766,6 @@ function App() {
         CancelDeduplicate();
         // We do not set isDeduplicating to false here immediately,
         // we let the running operation's promise resolve/reject to finish cleanup.
-    };
-
-    const handleToggleSelection = async (path: string) => {
-        const newSelected = new Set(selectedPaths);
-        const isSelected = !newSelected.has(path);
-        if (isSelected) {
-            newSelected.add(path);
-        } else {
-            newSelected.delete(path);
-        }
-        setSelectedPaths(newSelected);
-        try {
-            await ToggleSelection(path, currentDir, isSelected);
-        } catch (e) {
-            console.error(e);
-            // Revert on error
-            const revertSelected = new Set(newSelected);
-            isSelected ? revertSelected.delete(path) : revertSelected.add(path);
-            setSelectedPaths(revertSelected);
-        }
     };
 
     const handlePhotoClick = (photo: appModel.Photo) => {

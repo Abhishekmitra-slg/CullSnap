@@ -144,7 +144,9 @@ func OpenModel(cullsnapDir, name, backend string) (VLMProvider, ModelEntry, erro
 	if !LlamaServerRuntimeReady(cullsnapDir) {
 		return nil, ModelEntry{}, fmt.Errorf("%w: the current engine is not installed", ErrSetupIncomplete)
 	}
-	return NewLlamaCppBackend(LlamaServerBinaryPath(cullsnapDir), ModelDownloadPath(cullsnapDir, entry.Filename), entry), entry, nil
+	server := NewLlamaCppBackend(LlamaServerBinaryPath(cullsnapDir), ModelDownloadPath(cullsnapDir, entry.Filename), entry)
+	server.recordDir = filepath.Join(cullsnapDir, engineRecordDir)
+	return server, entry, nil
 }
 
 // checkModelFiles compares sizes only. The content was verified when it was

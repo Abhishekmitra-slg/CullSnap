@@ -10,6 +10,7 @@ import (
 	"cullsnap/internal/heic"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
+	"cullsnap/internal/safely"
 	"cullsnap/internal/scanner"
 	"errors"
 	"fmt"
@@ -41,7 +42,12 @@ type Server struct {
 	allowedMu     sync.RWMutex       // protects allowedDirs
 	allowedDirs   []string           // directories the user has explicitly opened
 	heicGroup     singleflight.Group // dedup concurrent HEIC conversions
+	rawGroup      singleflight.Group // dedup concurrent RAW extractions, which are read-only once shared
 	useNativeSips bool               // controls sips vs FFmpeg for HEIC conversion
+
+	// Replaced in tests.
+	extractPreview func(path string) ([]byte, error)
+	convertHEIC    func(heicPath, jpegPath string, useSips bool) error
 }
 
 // NewServer creates a server that handles up to maxConnections requests at a time until
@@ -53,6 +59,9 @@ func NewServer(ctx context.Context, cacheDir string, maxConnections int, useNati
 		ctx:           ctx,
 		cacheDir:      cacheDir,
 		useNativeSips: useNativeSips,
+
+		extractPreview: raw.ExtractPreview,
+		convertHEIC:    heic.ConvertToJPEG,
 	}
 }
 
@@ -222,12 +231,21 @@ func (h *Server) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 	}
 
 	// Acquire semaphore slot — blocks if maxConnections are already active.
-	// context.Done() escape ensures we don't leak goroutines on app shutdown.
+	// The web view abandons requests when the user scrolls on, and those must neither
+	// keep waiting nor do the work. Waiting also ends when the app shuts down.
 	select {
 	case h.sem <- struct{}{}:
 		defer func() { <-h.sem }()
 	case <-h.ctx.Done():
 		http.Error(res, "server shutting down", http.StatusServiceUnavailable)
+		return
+	case <-req.Context().Done():
+		abandoned(res, query.Get("path"))
+		return
+	}
+	// A free slot and a cancelled request can be ready at once, and select picks either.
+	if req.Context().Err() != nil {
+		abandoned(res, query.Get("path"))
 		return
 	}
 
@@ -244,6 +262,46 @@ func (h *Server) ServeHTTP(res http.ResponseWriter, req *http.Request) {
 		return
 	}
 	h.serveFile(res, req, filePath)
+}
+
+// abandoned answers a request that nobody waits for anymore.
+func abandoned(res http.ResponseWriter, filePath string) {
+	logger.Log.Debug("media: request was abandoned", "path", filePath)
+	http.Error(res, "request cancelled", http.StatusServiceUnavailable)
+}
+
+// rawPreview returns the JPEG preview of a RAW file. Concurrent requests for the same
+// content share one extraction and one copy of the result, which must not be changed.
+func (h *Server) rawPreview(filePath, etag string) ([]byte, error) {
+	v, err, shared := h.rawGroup.Do(filePath+etag, func() (any, error) {
+		var preview []byte
+		// singleflight hands a panic on to every waiting caller, so it becomes an error.
+		err := safely.Do("RAW preview extraction", func() error {
+			// Another request can have finished since the caller looked.
+			if cached, err := raw.GetCachedPreview(filePath); err == nil {
+				preview = cached
+				return nil
+			}
+			start := time.Now()
+			extracted, err := h.extractPreview(filePath)
+			if err != nil {
+				return fmt.Errorf("failed to extract RAW preview: %w", err)
+			}
+			if err := raw.CachePreview(filePath, extracted); err != nil {
+				logger.Log.Debug("media: RAW preview not cached", "path", filePath, "error", err)
+			}
+			logger.Log.Debug("media: RAW preview extracted", "path", filePath, "bytes", len(extracted), "duration", time.Since(start))
+			preview = extracted
+			return nil
+		})
+		return preview, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	logger.Log.Debug("media: RAW preview ready", "path", filePath, "shared", shared)
+	preview, _ := v.([]byte)
+	return preview, nil
 }
 
 func (h *Server) serveFile(res http.ResponseWriter, req *http.Request, filePath string) {
@@ -264,17 +322,16 @@ func (h *Server) serveFile(res http.ResponseWriter, req *http.Request, filePath 
 			return
 		}
 
-		// Extract and cache
-		start := time.Now()
-		previewBytes, err := raw.ExtractPreview(filePath)
+		if req.Context().Err() != nil {
+			abandoned(res, filePath)
+			return
+		}
+		previewBytes, err := h.rawPreview(filePath, etag)
 		if err != nil {
 			logger.Log.Error("media: RAW preview extraction failed", "path", filePath, "error", err)
 			http.Error(res, "failed to extract RAW preview", http.StatusInternalServerError)
 			return
 		}
-
-		_ = raw.CachePreview(filePath, previewBytes)
-		logger.Log.Debug("media: RAW preview served", "path", filePath, "bytes", len(previewBytes), "duration", time.Since(start))
 
 		res.Header().Set("Content-Type", "image/jpeg")
 		http.ServeContent(res, req, "", time.Time{}, bytes.NewReader(previewBytes))
@@ -299,7 +356,10 @@ func (h *Server) serveFile(res http.ResponseWriter, req *http.Request, filePath 
 		// Convert with singleflight to dedup concurrent requests for same file
 		logger.Log.Debug("media: converting HEIC to JPEG", "path", filePath, "useSips", h.useNativeSips)
 		_, err, _ := h.heicGroup.Do(cacheKey, func() (interface{}, error) {
-			return nil, heic.ConvertToJPEG(filePath, cachedPath, h.useNativeSips)
+			// singleflight hands a panic on to every waiting caller, so it becomes an error.
+			return nil, safely.Do("HEIC conversion", func() error {
+				return h.convertHEIC(filePath, cachedPath, h.useNativeSips)
+			})
 		})
 		if err != nil {
 			logger.Log.Error("HEIC conversion failed", "path", filePath, "error", err)
