@@ -139,7 +139,7 @@ jobs:
         run: |
           $info = (Get-Item build/bin/CullSnap.exe).VersionInfo
           "file $($info.FileVersionRaw), product $($info.ProductVersion)"
-          if ("$($info.FileVersionRaw)" -ne "9.8.7.0" -or $info.ProductVersion -ne "9.8.7") { exit 1 }
+          if ("$($info.FileVersionRaw)" -ne "9.8.7.0" -or $info.ProductVersion -ne "9.8.7" -or $info.FileVersion -ne "9.8.7") { exit 1 }
 
   build:
     name: Build

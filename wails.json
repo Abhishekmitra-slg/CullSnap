@@ -11,7 +11,8 @@
     "email": "Abhishekmitra-slg@users.noreply.github.com"
   },
   "info": {
-    "productVersion": "0.0.0"
+    "productVersion": "0.0.0",
+    "copyright": "Copyright © Abhishek Mitra"
   },
   "linux": {
     "app_id": "com.abhishekmitra.cullsnap",
