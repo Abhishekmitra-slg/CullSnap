@@ -55,16 +55,23 @@ export function useZoom(url: string, faces: Point[]) {
         return () => observer.disconnect();
     }, [viewElement]);
 
-    const size = loaded && view.width > 0 && view.height > 0
-        ? displaySize(loaded, view, actualSize, window.devicePixelRatio)
-        : null;
+    const measured = loaded !== null && view.width > 0 && view.height > 0;
+    const fitted = measured ? displaySize(loaded, view, false, window.devicePixelRatio) : null;
+    const full = measured ? displaySize(loaded, view, true, window.devicePixelRatio) : null;
+    // On a high-density screen, fit can draw a small photo larger than one pixel per
+    // screen pixel. It already shows every pixel, so there is nothing to zoom into,
+    // and going to 100% would only make it smaller.
+    const canZoom = !fitted || !full || full.width > fitted.width;
+    // The wish to zoom is kept while such a photo is shown, for the ones after it.
+    const zoomed = actualSize && canZoom;
+    const size = zoomed ? full : fitted;
     const box: Box | null = size ? placePhoto(size, view, center) : null;
 
     const pan = useCallback((dx: number, dy: number) => {
-        if (!actualSize || !loaded) return;
-        const full = displaySize(loaded, view, true, window.devicePixelRatio);
-        setCenter(c => panCenter(c, dx, dy, full, view));
-    }, [actualSize, loaded, view]);
+        if (!zoomed || !loaded) return;
+        const scaled = displaySize(loaded, view, true, window.devicePixelRatio);
+        setCenter(c => panCenter(c, dx, dy, scaled, view));
+    }, [zoomed, loaded, view]);
 
     const fit = useCallback(() => setActualSize(false), []);
 
@@ -90,14 +97,14 @@ export function useZoom(url: string, faces: Point[]) {
             if (isShortcutBlocked(e)) return;
             const arrow = ARROWS[e.key];
             if (arrow) {
-                if (!e.shiftKey || !actualSize) return;
+                if (!e.shiftKey || !zoomed) return;
                 pan(arrow.x * view.width * KEY_STEP, arrow.y * view.height * KEY_STEP);
-            } else if (e.key === 'z' || e.key === 'Z') {
+            } else if ((e.key === 'z' || e.key === 'Z') && canZoom) {
                 if (actualSize) fit();
                 else zoomTo();
             } else if (e.key === 'Escape' && actualSize) {
                 fit();
-            } else if ((e.key === 'f' || e.key === 'F') && faces.length > 0) {
+            } else if ((e.key === 'f' || e.key === 'F') && faces.length > 0 && canZoom) {
                 nextFace();
             } else {
                 return;
@@ -107,7 +114,7 @@ export function useZoom(url: string, faces: Point[]) {
         };
         window.addEventListener('keydown', onKeyDown, true);
         return () => window.removeEventListener('keydown', onKeyDown, true);
-    }, [url, actualSize, faces, view, pan, fit, zoomTo, nextFace]);
+    }, [url, actualSize, zoomed, canZoom, faces, view, pan, fit, zoomTo, nextFace]);
 
     const onLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
         const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
@@ -138,8 +145,8 @@ export function useZoom(url: string, faces: Point[]) {
             const d = drag.current;
             if (!d || d.pointerId !== e.pointerId) return;
             drag.current = null;
-            if (d.moved) return;
-            if (actualSize) {
+            if (d.moved || !canZoom) return;
+            if (zoomed) {
                 fit();
                 return;
             }
@@ -152,7 +159,8 @@ export function useZoom(url: string, faces: Point[]) {
     };
 
     return {
-        actualSize,
+        zoomed,
+        canZoom,
         box,
         // The size belongs to the photo being shown, not to the one before it.
         ready: loaded?.url === url && url !== '',

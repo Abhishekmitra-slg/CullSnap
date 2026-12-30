@@ -585,6 +585,10 @@ h2 {
   user-select: none;
 }
 
+.viewer-photo.whole {
+  cursor: default;
+}
+
 .viewer-photo.zoomed {
   cursor: grab;
 }
@@ -616,6 +620,11 @@ h2 {
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 6px;
   cursor: pointer;
+}
+
+.viewer-zoom-controls button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .viewer-zoom-controls button[aria-pressed="true"] {

@@ -210,7 +210,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 ) : (
                     // Until the first photo has loaded its size is unknown, so CSS fits it.
                     <div
-                        className={`viewer-photo ${zoom.actualSize ? 'zoomed' : ''}`}
+                        className={`viewer-photo ${zoom.zoomed ? 'zoomed' : ''} ${zoom.canZoom ? '' : 'whole'}`}
                         style={zoom.box ?? undefined}
                         {...zoom.photoHandlers}
                     >
@@ -325,7 +325,8 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
 
             {!photo.IsVideo && (
                 <ZoomControls
-                    actualSize={zoom.actualSize}
+                    actualSize={zoom.zoomed}
+                    canZoom={zoom.canZoom}
                     previewSize={photo.isRAW && zoom.ready ? zoom.natural : null}
                     hasFaces={faceCenters.length > 0}
                     onFit={zoom.fit}
@@ -417,7 +418,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
             </div>
 
             {/* EXIF Panel — bottom-right frosted glass card. It would hide part of a zoomed photo. */}
-            {exif && !photo.IsVideo && !zoom.actualSize && (
+            {exif && !photo.IsVideo && !zoom.zoomed && (
                 <div className="exif-panel">
                     <div className="exif-panel-title">EXIF metadata</div>
                     <div className="exif-grid">

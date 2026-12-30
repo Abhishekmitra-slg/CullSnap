@@ -79,6 +79,28 @@ describe('zoom', () => {
         expect(shown('a.jpg')).toMatchObject({ width: '2000px', height: '1000px' });
     });
 
+    it('does not shrink a photo that fit already shows in full', () => {
+        // At one pixel per screen pixel this photo is 800 by 450 on a 2x screen,
+        // which is smaller than the fit view's 889 by 500.
+        vi.stubGlobal('devicePixelRatio', 2);
+        const { rerender } = render(<Viewer photo={photo('/p/a.jpg')} />);
+        load('a.jpg');
+        press('z');
+
+        rerender(<Viewer photo={photo('/p/small.jpg')} />);
+        load('small.jpg', 1600, 900);
+        const fitted = shown('small.jpg');
+        expect(parseFloat(fitted.width)).toBeCloseTo(888.9, 0);
+        expect((screen.getByRole('button', { name: '100%' }) as HTMLButtonElement).disabled).toBe(true);
+        press('z');
+        expect(shown('small.jpg')).toEqual(fitted);
+
+        // The zoom is kept for the next photo that has more to show.
+        rerender(<Viewer photo={photo('/p/b.jpg')} />);
+        load('b.jpg');
+        expect(shown('b.jpg')).toMatchObject({ width: '2000px' });
+    });
+
     it('zooms into the clicked spot, and a second click goes back', () => {
         render(<Viewer photo={photo('/p/a.jpg')} />);
         load('a.jpg');
