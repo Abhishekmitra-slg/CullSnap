@@ -19,8 +19,8 @@ var prvwUUID = [16]byte{
 const maxBoxDepth = 32
 
 // extractCR3Preview extracts the embedded JPEG preview from a CR3 (Canon BMFF) file.
-// Returns the JPEG bytes of the ~1620x1080 preview image.
-// Pass 1: looks for PRVW UUID box (standard Canon CR3 preview).
+// Pass 0: takes the full-resolution JPEG track.
+// Pass 1: looks for PRVW UUID box (the ~1620x1080 preview).
 // Pass 2: looks for THMB box inside container boxes (Canon R-series fallback).
 func extractCR3Preview(path string) ([]byte, error) {
 	f, err := os.Open(path)
@@ -37,8 +37,14 @@ func extractCR3Preview(path string) ([]byte, error) {
 
 	logger.Log.Debug("cr3: parsing BMFF boxes", "path", path, "fileSize", fileSize)
 
+	data, err := findTrackJPEG(f, fileSize)
+	if err == nil {
+		return data, nil
+	}
+	logger.Log.Debug("cr3: no full-size JPEG, trying PRVW", "path", path, "error", err)
+
 	// Pass 1: Look for PRVW UUID box (standard Canon CR3 preview).
-	data, err := findPRVWInFile(f, fileSize)
+	data, err = findPRVWInFile(f, fileSize)
 	if err == nil {
 		return data, nil
 	}

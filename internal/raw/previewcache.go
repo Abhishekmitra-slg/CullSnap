@@ -12,6 +12,10 @@ import (
 
 var previewCacheDir string
 
+// previewCacheVersion changes when the readers start to find a different preview,
+// so that files cached earlier are read again.
+const previewCacheVersion = "2"
+
 // InitPreviewCache creates dir and uses it as the preview cache directory.
 func InitPreviewCache(dir string) error {
 	previewCacheDir = dir
@@ -50,6 +54,6 @@ func previewCachePath(path string) string {
 		modTime = info.ModTime().String()
 	}
 	// nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
-	hash := md5.Sum([]byte(path + modTime)) //nolint:gosec // MD5 used for cache key, not security
+	hash := md5.Sum([]byte(previewCacheVersion + path + modTime)) //nolint:gosec // MD5 used for cache key, not security
 	return filepath.Join(previewCacheDir, fmt.Sprintf("%x.jpg", hash))
 }
