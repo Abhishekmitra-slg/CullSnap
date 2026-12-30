@@ -8,13 +8,25 @@ import (
 	"strings"
 )
 
-// ExtractPreview extracts the embedded JPEG preview from the given RAW file
-// with the built-in readers: the TIFF parser for CR2/NEF/ARW/DNG/ORF/RW2/PEF/NRW/SRW,
+// ExtractPreview returns a screen-sized JPEG preview of the given RAW file, for
+// thumbnails, duplicate detection and analysis, which have no use for more pixels
+// and would pay for them in time and memory. See ExtractFullPreview.
+func ExtractPreview(path string) ([]byte, error) {
+	return extractPreview(path, false)
+}
+
+// ExtractFullPreview returns the largest JPEG the camera stored, for looking at a
+// photo up close. It differs from ExtractPreview only for CR3.
+func ExtractFullPreview(path string) ([]byte, error) {
+	return extractPreview(path, true)
+}
+
+// extractPreview extracts an embedded JPEG with the built-in readers: the TIFF parser for CR2/NEF/ARW/DNG/ORF/RW2/PEF/NRW/SRW,
 // the BMFF parser for CR3 and the RAF header parser for RAF. No external program
 // is involved, so opening an untrusted photo never starts another process.
 //
 // Returns the JPEG bytes or an error if no preview could be extracted.
-func ExtractPreview(path string) (data []byte, err error) {
+func extractPreview(path string, full bool) (data []byte, err error) {
 	// Files are untrusted and callers run in goroutines, where a panic ends the app.
 	defer func() {
 		if r := recover(); r != nil {
@@ -34,7 +46,7 @@ func ExtractPreview(path string) (data []byte, err error) {
 
 	switch ext {
 	case ".cr3":
-		data, err = extractCR3Preview(path)
+		data, err = extractCR3Preview(path, full)
 	case ".raf":
 		data, err = extractRAFPreview(path)
 	default:
@@ -50,5 +62,5 @@ func ExtractPreview(path string) (data []byte, err error) {
 	}
 
 	logger.Log.Debug("preview: extracted", "path", path, "size", len(data))
-	return data, nil
+	return orient(path, ext, data), nil
 }

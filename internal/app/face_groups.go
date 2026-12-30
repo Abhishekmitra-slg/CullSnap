@@ -108,6 +108,23 @@ func similarFaces(embedding []float32, previous []storage.FaceDetection) []stora
 	return similar
 }
 
+// mostSimilarPerson returns the person of the earlier face that looks most like
+// this one, or nil if none looks like the same person.
+func mostSimilarPerson(embedding []float32, previous []storage.FaceDetection) *int64 {
+	var person *int64
+	best := scoring.DefaultClusterThreshold
+	for i := range previous {
+		face := &previous[i]
+		if face.ClusterID == nil {
+			continue
+		}
+		if sim := scoring.CosineSim(embedding, bytesToFloat32Slice(face.Embedding)); sim >= best {
+			best, person = sim, face.ClusterID
+		}
+	}
+	return person
+}
+
 // runFaceClustering groups the stored faces of a folder by person and saves the
 // result. It returns the number of people.
 func (a *App) runFaceClustering(folderPath string) int {

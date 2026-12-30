@@ -1,9 +1,7 @@
 package dedupe
 
 import (
-	"bytes"
 	"context"
-	"crypto/md5"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
@@ -57,7 +55,7 @@ func hashImage(path string) (result *goimagehash.ImageHash, err error) {
 		if extractErr != nil {
 			return nil, fmt.Errorf("RAW preview extraction failed: %w", extractErr)
 		}
-		decoded, decErr := cullImage.Decode(bytes.NewReader(previewBytes))
+		decoded, decErr := cullImage.DecodeRAWThumbnail(previewBytes)
 		if decErr != nil {
 			return nil, fmt.Errorf("failed to decode RAW preview: %w", decErr)
 		}
@@ -108,8 +106,7 @@ func hashImageFromThumbnail(originalPath string, thumbnailDir string) (*goimageh
 	}
 
 	// Cache key matches ThumbCache.cacheKey: MD5 of "path_modTimeUnixNano"
-	h := md5.Sum([]byte(fmt.Sprintf("%s_%d", originalPath, info.ModTime().UnixNano()))) //nolint:gosec // MD5 used as cache key, not for security
-	thumbPath := filepath.Join(thumbnailDir, fmt.Sprintf("%x.jpg", h))
+	thumbPath := filepath.Join(thumbnailDir, cullImage.ThumbName(originalPath, info.ModTime()))
 
 	thumbFile, err := os.Open(thumbPath)
 	if err != nil {

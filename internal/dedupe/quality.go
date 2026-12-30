@@ -1,9 +1,7 @@
 package dedupe
 
 import (
-	"bytes"
 	"context"
-	"crypto/md5"
 	"cullsnap/internal/heic"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
@@ -69,8 +67,7 @@ func loadQualityImage(imgPath string, thumbnailDir string) (image.Image, error) 
 	// Try cached thumbnail first (local SSD, fast)
 	if thumbnailDir != "" {
 		if info, statErr := os.Stat(imgPath); statErr == nil {
-			h := md5.Sum([]byte(fmt.Sprintf("%s_%d", imgPath, info.ModTime().UnixNano()))) //nolint:gosec // MD5 used for cache key, not cryptography
-			thumbPath := filepath.Join(thumbnailDir, fmt.Sprintf("%x.jpg", h))
+			thumbPath := filepath.Join(thumbnailDir, cullImage.ThumbName(imgPath, info.ModTime()))
 			if thumbFile, openErr := os.Open(thumbPath); openErr == nil {
 				if decoded, decErr := jpeg.Decode(thumbFile); decErr == nil {
 					img = decoded
@@ -89,7 +86,7 @@ func loadQualityImage(imgPath string, thumbnailDir string) (image.Image, error) 
 			if extractErr != nil {
 				return nil, fmt.Errorf("RAW preview extraction failed: %w", extractErr)
 			}
-			decoded, decErr := cullImage.Decode(bytes.NewReader(previewBytes))
+			decoded, decErr := cullImage.DecodeRAWThumbnail(previewBytes)
 			if decErr != nil {
 				return nil, fmt.Errorf("failed to decode RAW preview: %w", decErr)
 			}
