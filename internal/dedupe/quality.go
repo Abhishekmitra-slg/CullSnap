@@ -34,6 +34,10 @@ const (
 // and the AI face score takes 40%.
 const aiFaceWeight = 0.40
 
+// Photos with fewer pixels than this share of the largest one in a group are
+// smaller copies. Scores come from thumbnails, which cannot show lost resolution.
+const minKeeperPixelShare = 0.9
+
 // AIScoreFunc returns the AI face-based quality score (0.0-1.0) for a photo path.
 // Returns 0 and false if no AI score is available for this photo.
 type AIScoreFunc func(photoPath string) (score float64, ok bool)
@@ -86,6 +90,31 @@ func loadQualityImage(imgPath string, thumbnailDir string) (image.Image, error) 
 	}
 
 	return img, nil
+}
+
+// pixelCount returns the resolution of a photo, read from the file header, or 0 if
+// it is unknown. A photo with a RAW file counts as larger than any other, because
+// the RAW is the original and no JPEG can replace it.
+func pixelCount(photo *PhotoInfo) int {
+	for _, path := range photo.Files() {
+		if raw.IsRAWExt(strings.ToLower(filepath.Ext(path))) {
+			return math.MaxInt
+		}
+	}
+	file, err := os.Open(photo.Path)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = file.Close() }()
+
+	cfg, _, err := image.DecodeConfig(file)
+	if err != nil {
+		if logger.Log != nil {
+			logger.Log.Debug("quality: image size unknown", "path", photo.Path, "error", err)
+		}
+		return 0
+	}
+	return cfg.Width * cfg.Height
 }
 
 // computeSharpness computes Laplacian variance on a pre-loaded, resized image.
@@ -164,6 +193,7 @@ func colorToLuminance(c color.Color) float64 {
 // photoScores holds raw quality metrics for a single photo in a group.
 type photoScores struct {
 	photo         *PhotoInfo
+	pixels        int
 	sharpness     float64
 	exposure      float64
 	noise         float64
@@ -275,6 +305,7 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 					contrast:      metrics.RMSContrast,
 					meanLuminance: metrics.MeanLuminance,
 					metrics:       metrics,
+					pixels:        pixelCount(photo),
 				}
 
 				// Look up AI face score if available.
@@ -331,9 +362,20 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 					}
 				}
 
+				maxPixels := 0
+				for i := range scores {
+					maxPixels = max(maxPixels, scores[i].pixels)
+				}
+
 				bestIdx := 0
 				bestScore := math.Inf(-1)
 				for i := range scores {
+					if px := scores[i].pixels; float64(px) < minKeeperPixelShare*float64(maxPixels) {
+						if logger.Log != nil {
+							logger.Log.Debug("quality: not keeping a smaller copy", "path", scores[i].photo.Path, "pixels", px, "largest", maxPixels)
+						}
+						continue
+					}
 					// Lower noise is better, so invert.
 					invertedNoise := 1.0 - normNoise[i]
 					baseWeighted := weightSharpness*normSharpness[i] +

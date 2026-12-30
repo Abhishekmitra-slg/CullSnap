@@ -118,3 +118,48 @@ func TestFindBestPhotos(t *testing.T) {
 		t.Errorf("Expected blurry photo to be marked as duplicate (!Unique)")
 	}
 }
+
+// A downscaled copy looks as sharp as the original once both are reduced to a
+// thumbnail, so thumbnail scores alone must not decide which photo is kept.
+func TestFindBestPhotos_KeepsOriginalOverHigherScoringCopy(t *testing.T) {
+	tests := []struct {
+		name          string
+		originalWidth int
+		companions    []string
+		copyWidth     int
+	}{
+		{name: "smaller copy", originalWidth: 1600, copyWidth: 800},
+		{name: "larger JPEG without the RAW", originalWidth: 400, companions: []string{"original.cr3"}, copyWidth: 1600},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			originalPath := filepath.Join(dir, "original.jpg")
+			copyPath := filepath.Join(dir, "copy.jpg")
+			// The copy scores higher: sharp edges against a flat image.
+			if err := createBlurryImage(originalPath, tt.originalWidth, tt.originalWidth*3/4); err != nil {
+				t.Fatal(err)
+			}
+			if err := createSharpImage(copyPath, tt.copyWidth, tt.copyWidth*3/4); err != nil {
+				t.Fatal(err)
+			}
+
+			original := &PhotoInfo{Path: originalPath, Companions: tt.companions}
+			group := &DuplicateGroup{Photos: []*PhotoInfo{{Path: copyPath}, original}}
+			for _, p := range group.Photos {
+				hash, err := hashImage(p.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.Hash = hash
+			}
+
+			if err := FindBestPhotos(context.Background(), []*DuplicateGroup{group}, "", nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if group.Keeper() != original {
+				t.Errorf("kept %v, want the original", group.Keeper())
+			}
+		})
+	}
+}
