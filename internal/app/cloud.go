@@ -174,7 +174,7 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (_ string
 	}
 
 	if result.Failed > 0 {
-		reportFailures(job, result.Succeeded+result.Skipped, countedPhotos(result.Failed)+" could not be downloaded.")
+		reportFailures(ctx, job, result.Succeeded+result.Skipped, countedPhotos(result.Failed)+" could not be downloaded.")
 	}
 
 	// Register mirror dir with media server

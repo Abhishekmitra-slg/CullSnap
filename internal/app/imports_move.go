@@ -377,7 +377,7 @@ func (a *App) MoveImports() (err error) {
 	a.setDuplicatePlan(duplicatePlan{}) // it may name old paths
 	a.setImportsMoveProblems(append(res.Problems, cleared.Problems...))
 	if len(res.Problems)+len(cleared.Problems) > 0 {
-		reportFailures(job, len(res.Moved), "Some imported photos could not be moved.")
+		reportFailures(ctx, job, len(res.Moved), "Some imported photos could not be moved.")
 	}
 
 	moved := []ImportsFolderMove{}

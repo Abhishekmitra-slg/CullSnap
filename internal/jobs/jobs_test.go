@@ -66,6 +66,7 @@ func TestEndStates(t *testing.T) {
 		{name: "error for the user", ctx: context.Background(), err: fmt.Errorf("wrapped: %w", shownError("The drive is full.")), state: Failed, message: "The drive is full."},
 		{name: "cancel", ctx: context.Background(), err: fmt.Errorf("copy: %w", context.Canceled), state: Cancelled},
 		{name: "cut short without an error", ctx: stopped, state: Cancelled},
+		{name: "error after the context was cancelled", ctx: stopped, err: errors.New("signal: killed"), state: Cancelled},
 		{name: "partial failure", ctx: context.Background(), problem: "2 photos failed.", state: Partial, message: "2 photos failed."},
 		{name: "partial failure then error", ctx: context.Background(), err: errors.New("disk gone"), problem: "2 photos failed.", state: Failed, message: generalFailure},
 		{name: "partial failure then cancel", ctx: stopped, problem: "2 photos failed.", state: Cancelled},

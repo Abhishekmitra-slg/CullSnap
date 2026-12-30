@@ -922,7 +922,7 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	result, exportErr := export.ExportSelections(ctx, photos, sessionDir)
 	job.Progress(int64(len(result.Exported)), int64(len(photos)), "")
 	if len(result.Failures) > 0 {
-		reportFailures(job, len(result.Exported), countedPhotos(len(result.Failures))+" could not be exported.")
+		reportFailures(ctx, job, len(result.Exported), countedPhotos(len(result.Failures))+" could not be exported.")
 	}
 	if exportErr != nil {
 		logger.Log.Error("export: did not finish", "dest", sessionDir, "exported", len(result.Exported), "error", exportErr)

@@ -90,9 +90,10 @@ func (a *App) failAIStep(ctx context.Context, step, message string) {
 }
 
 // reportFailures records that some or all of a job's items failed. With nothing
-// that worked the job has failed, otherwise it is partly done.
-func reportFailures(job *jobs.Handle, succeeded int, message string) {
-	if succeeded == 0 {
+// that worked the job has failed, otherwise it is partly done. After a cancel, the
+// deferred Finish decides, so that it isn't reported as a failure.
+func reportFailures(ctx context.Context, job *jobs.Handle, succeeded int, message string) {
+	if succeeded == 0 && ctx.Err() == nil {
 		job.End(userError(message))
 		return
 	}

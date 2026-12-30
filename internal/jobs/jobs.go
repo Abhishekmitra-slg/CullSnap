@@ -162,7 +162,8 @@ func (h *Handle) Problem(message string) {
 
 // Finish ends the job with the result of the function that does the work, which
 // may also end by a panic. Defer it directly. A cancelled context counts as a
-// cancel, because work that is cut short often returns no error.
+// cancel, whatever the result: work that is cut short may return no error, or one
+// that only follows from the cut, such as a helper that was killed.
 func (h *Handle) Finish(ctx context.Context, err *error) {
 	if recovered := recover(); recovered != nil {
 		h.End(errPanicked)
@@ -172,10 +173,21 @@ func (h *Handle) Finish(ctx context.Context, err *error) {
 	if err != nil {
 		result = *err
 	}
-	if result == nil && ctx.Err() != nil {
+	if ctx.Err() != nil {
+		if result != nil {
+			logger.Log.Debug("jobs: error after a cancel", "id", h.id(), "error", result)
+		}
 		result = context.Canceled
 	}
 	h.End(result)
+}
+
+// id returns the job's ID, which never changes.
+func (h *Handle) id() int64 {
+	if h == nil {
+		return 0
+	}
+	return h.job.ID
 }
 
 // End ends the job. Only the first call counts.
