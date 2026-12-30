@@ -41,6 +41,10 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
 
+      # Video export tests cut a real clip and measure it.
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Run tests with coverage
         run: go test -race -coverprofile=coverage.out -covermode=atomic ./internal/...
 
@@ -78,6 +82,15 @@ jobs:
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
           go-version: ${{ env.GO_VERSION }}
+
+      # Video export tests cut a real clip and measure it.
+      - name: Install FFmpeg
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            brew install ffmpeg
+          else
+            choco install ffmpeg -y --no-progress
+          fi
 
       - name: Run tests
         run: go test -race -timeout 5m ./internal/...

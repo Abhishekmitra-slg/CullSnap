@@ -1077,6 +1077,52 @@ h2 {
   gap: 8px;
 }
 
+.export-failures-box {
+  width: 520px;
+}
+
+.export-failures-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.export-failures-summary {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.export-failures-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 45vh;
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.export-failures-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.export-failures-list li + li {
+  border-top: 1px solid var(--border-color);
+}
+
+.export-failures-list span {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
 /* ═══════════════════════════════════════════════
    VIDEO TRIM SLIDERS
    ═══════════════════════════════════════════════ */
