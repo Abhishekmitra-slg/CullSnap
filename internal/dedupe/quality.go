@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -33,6 +34,18 @@ const (
 // When AI face scoring is available, existing weights scale to 60%
 // and the AI face score takes 40%.
 const aiFaceWeight = 0.40
+
+// Photos with fewer pixels than this share of the largest one in a group are
+// smaller copies. Scores come from thumbnails, which cannot show lost resolution.
+const minKeeperPixelShare = 0.9
+
+// Recompressing a photo changes the average brightness of a small area by less than
+// this (0-255). Two shots of a burst usually differ more where something moved.
+const maxRecompressionDiff = 6
+
+// A recompressed copy is at most this share of the original's file size. Saved four
+// camera JPEGs again: 61-65% at quality 70, 82-86% at quality 80.
+const maxRecompressedSizeShare = 0.7
 
 // AIScoreFunc returns the AI face-based quality score (0.0-1.0) for a photo path.
 // Returns 0 and false if no AI score is available for this photo.
@@ -86,6 +99,56 @@ func loadQualityImage(imgPath string, thumbnailDir string) (image.Image, error) 
 	}
 
 	return img, nil
+}
+
+// pixelCount returns the resolution of a photo, read from the file header, or 0 if
+// it is unknown. A photo with a RAW file counts as larger than any other, because
+// the RAW is the original and no JPEG can replace it.
+func pixelCount(photo *PhotoInfo) int {
+	for _, path := range photo.Files() {
+		if raw.IsRAWExt(strings.ToLower(filepath.Ext(path))) {
+			return math.MaxInt
+		}
+	}
+	file, err := os.Open(photo.Path)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = file.Close() }()
+
+	cfg, _, err := image.DecodeConfig(file)
+	if err != nil {
+		if logger.Log != nil {
+			logger.Log.Debug("quality: image size unknown", "path", photo.Path, "error", err)
+		}
+		return 0
+	}
+	return cfg.Width * cfg.Height
+}
+
+// brightnessGrid reduces a thumbnail to the average brightness of small areas.
+func brightnessGrid(thumb image.Image) *image.NRGBA {
+	return imaging.Grayscale(imaging.Resize(thumb, 40, 0, imaging.Box))
+}
+
+// isRecompressedCopy reports whether a shows the same shot as b, saved again in the
+// same format and resolution but with less data. Compression noise can even raise
+// the sharpness score of such a copy, so scores must not decide between the two.
+// Burst shots can look as similar, but their files are about the same size. RAW
+// files are never copies of each other.
+func isRecompressedCopy(a, b *photoScores) bool {
+	if a.pixels != b.pixels || a.pixels == math.MaxInt ||
+		float64(a.fileSize) > maxRecompressedSizeShare*float64(b.fileSize) ||
+		!strings.EqualFold(filepath.Ext(a.photo.Path), filepath.Ext(b.photo.Path)) ||
+		a.grid.Bounds() != b.grid.Bounds() {
+		return false
+	}
+	for i := 0; i < len(a.grid.Pix); i += 4 {
+		if math.Abs(float64(a.grid.Pix[i])-float64(b.grid.Pix[i])) > maxRecompressionDiff {
+			return false
+		}
+	}
+	return true
 }
 
 // computeSharpness computes Laplacian variance on a pre-loaded, resized image.
@@ -164,6 +227,9 @@ func colorToLuminance(c color.Color) float64 {
 // photoScores holds raw quality metrics for a single photo in a group.
 type photoScores struct {
 	photo         *PhotoInfo
+	pixels        int
+	fileSize      int64
+	grid          *image.NRGBA
 	sharpness     float64
 	exposure      float64
 	noise         float64
@@ -275,6 +341,11 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 					contrast:      metrics.RMSContrast,
 					meanLuminance: metrics.MeanLuminance,
 					metrics:       metrics,
+					pixels:        pixelCount(photo),
+					grid:          brightnessGrid(thumb),
+				}
+				if info, statErr := os.Stat(photo.Path); statErr == nil {
+					ps.fileSize = info.Size()
 				}
 
 				// Look up AI face score if available.
@@ -331,9 +402,26 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 					}
 				}
 
+				maxPixels := 0
+				for i := range scores {
+					maxPixels = max(maxPixels, scores[i].pixels)
+				}
+
 				bestIdx := 0
 				bestScore := math.Inf(-1)
 				for i := range scores {
+					if px := scores[i].pixels; float64(px) < minKeeperPixelShare*float64(maxPixels) {
+						if logger.Log != nil {
+							logger.Log.Debug("quality: not keeping a smaller copy", "path", scores[i].photo.Path, "pixels", px, "largest", maxPixels)
+						}
+						continue
+					}
+					if slices.ContainsFunc(scores, func(other photoScores) bool { return isRecompressedCopy(&scores[i], &other) }) {
+						if logger.Log != nil {
+							logger.Log.Debug("quality: not keeping a recompressed copy", "path", scores[i].photo.Path)
+						}
+						continue
+					}
 					// Lower noise is better, so invert.
 					invertedNoise := 1.0 - normNoise[i]
 					baseWeighted := weightSharpness*normSharpness[i] +

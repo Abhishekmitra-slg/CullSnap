@@ -2,13 +2,13 @@ package image
 
 import (
 	"bytes"
+	"cullsnap/internal/exif"
 	"image"
 	"image/jpeg"
 	_ "image/png"
 	"os"
 
 	"github.com/disintegration/imaging"
-	"github.com/rwcarlsen/goexif/exif"
 )
 
 // GetThumbnail generates a thumbnail for the image at the given path.
@@ -22,19 +22,20 @@ func GetThumbnail(path string) (image.Image, error) {
 	defer func() { _ = f.Close() }() // read-only
 
 	// 1. Try to extract embedded thumbnail from EXIF
-	x, err := exif.Decode(f)
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	thumbData, err := exif.Thumbnail(f, info.Size())
 	if err == nil {
-		thumbData, err := x.JpegThumbnail()
+		thumbImg, err := jpeg.Decode(bytes.NewReader(thumbData))
 		if err == nil {
-			thumbImg, err := jpeg.Decode(bytes.NewReader(thumbData))
-			if err == nil {
-				// Success! We extracted the embedded preview.
-				// We might want to rotate it based on EXIF orientation here,
-				// but for now let's just return it.
-				// Often embedded thumbnails are already oriented, or we need to handle orientation separately.
-				// For simplicity in this step, we return the raw extracted thumb.
-				return thumbImg, nil
-			}
+			// Success! We extracted the embedded preview.
+			// We might want to rotate it based on EXIF orientation here,
+			// but for now let's just return it.
+			// Often embedded thumbnails are already oriented, or we need to handle orientation separately.
+			// For simplicity in this step, we return the raw extracted thumb.
+			return thumbImg, nil
 		}
 	}
 

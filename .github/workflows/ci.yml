@@ -46,6 +46,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Run tests with coverage
+        env:
+          # Check the pinned hashes against the real FFmpeg and ONNX Runtime files.
+          CULLSNAP_TEST_DOWNLOADS: '1'
         run: go test -race -coverprofile=coverage.out -covermode=atomic ./internal/...
 
       - name: Check coverage threshold
@@ -93,6 +96,8 @@ jobs:
           fi
 
       - name: Run tests
+        env:
+          CULLSNAP_TEST_DOWNLOADS: '1'
         run: go test -race -timeout 5m ./internal/...
 
       # Same build as release.yml, so a break in the packaged app shows up here

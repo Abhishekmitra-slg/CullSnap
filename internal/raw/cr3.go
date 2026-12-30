@@ -14,6 +14,10 @@ var prvwUUID = [16]byte{
 	0xb9, 0xfb, 0xb7, 0xdc, 0x40, 0x6e, 0x4d, 0x16,
 }
 
+// maxBoxDepth is far deeper than real files nest their boxes. Without a limit, a
+// crafted file runs out of stack, which ends the process.
+const maxBoxDepth = 32
+
 // extractCR3Preview extracts the embedded JPEG preview from a CR3 (Canon BMFF) file.
 // Returns the JPEG bytes of the ~1620x1080 preview image.
 // Pass 1: looks for PRVW UUID box (standard Canon CR3 preview).
@@ -73,7 +77,7 @@ func findPRVWInFile(f *os.File, fileSize int64) ([]byte, error) {
 		}
 
 		// Sanity check
-		if boxSize < 8 || offset+boxSize > fileSize {
+		if boxSize < 8 || boxSize > fileSize-offset {
 			break
 		}
 
@@ -119,7 +123,7 @@ func findPRVWJPEG(f *os.File, start, end int64) ([]byte, error) {
 		boxSize := int64(binary.BigEndian.Uint32(header[0:4]))
 		boxType := string(header[4:8])
 
-		if boxSize < 8 || offset+boxSize > end {
+		if boxSize < 8 || boxSize > end-offset {
 			break
 		}
 
@@ -174,12 +178,12 @@ func findPRVWJPEG(f *os.File, start, end int64) ([]byte, error) {
 
 // findTHMBInFile searches the file recursively for THMB boxes and returns the largest JPEG found.
 func findTHMBInFile(f *os.File, fileSize int64) ([]byte, error) {
-	return findTHMBRecursive(f, 0, fileSize)
+	return findTHMBRecursive(f, 0, fileSize, 0)
 }
 
 // findTHMBRecursive walks BMFF boxes in the range [start, end), recursing into container boxes.
 // It returns the largest JPEG found across all THMB boxes.
-func findTHMBRecursive(f *os.File, start, end int64) ([]byte, error) {
+func findTHMBRecursive(f *os.File, start, end int64, depth int) ([]byte, error) {
 	offset := start
 	var bestJPEG []byte
 
@@ -200,7 +204,7 @@ func findTHMBRecursive(f *os.File, start, end int64) ([]byte, error) {
 			}
 			boxSize = int64(binary.BigEndian.Uint64(extSize[:]))
 		}
-		if boxSize < 8 || offset+boxSize > end {
+		if boxSize < 8 || boxSize > end-offset {
 			break
 		}
 
@@ -229,8 +233,8 @@ func findTHMBRecursive(f *os.File, start, end int64) ([]byte, error) {
 		}
 
 		// Recurse into container boxes
-		if isContainerBox(boxType) {
-			childData, err := findTHMBRecursive(f, offset+8, offset+boxSize)
+		if depth < maxBoxDepth && isContainerBox(boxType) {
+			childData, err := findTHMBRecursive(f, offset+8, offset+boxSize, depth+1)
 			if err == nil && len(childData) > len(bestJPEG) {
 				bestJPEG = childData
 			}

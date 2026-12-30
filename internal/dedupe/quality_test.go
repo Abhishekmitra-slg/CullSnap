@@ -1,10 +1,13 @@
 package dedupe
 
 import (
+	"bytes"
 	"context"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/jpeg"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -116,5 +119,125 @@ func TestFindBestPhotos(t *testing.T) {
 	}
 	if group.Photos[0].IsUnique {
 		t.Errorf("Expected blurry photo to be marked as duplicate (!Unique)")
+	}
+}
+
+// A downscaled copy looks as sharp as the original once both are reduced to a
+// thumbnail, so thumbnail scores alone must not decide which photo is kept.
+func TestFindBestPhotos_KeepsOriginalOverHigherScoringCopy(t *testing.T) {
+	tests := []struct {
+		name          string
+		originalWidth int
+		companions    []string
+		copyWidth     int
+	}{
+		{name: "smaller copy", originalWidth: 1600, copyWidth: 800},
+		{name: "larger JPEG without the RAW", originalWidth: 400, companions: []string{"original.cr3"}, copyWidth: 1600},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			originalPath := filepath.Join(dir, "original.jpg")
+			copyPath := filepath.Join(dir, "copy.jpg")
+			// The copy scores higher: sharp edges against a flat image.
+			if err := createBlurryImage(originalPath, tt.originalWidth, tt.originalWidth*3/4); err != nil {
+				t.Fatal(err)
+			}
+			if err := createSharpImage(copyPath, tt.copyWidth, tt.copyWidth*3/4); err != nil {
+				t.Fatal(err)
+			}
+
+			original := &PhotoInfo{Path: originalPath, Companions: tt.companions}
+			group := &DuplicateGroup{Photos: []*PhotoInfo{{Path: copyPath}, original}}
+			for _, p := range group.Photos {
+				hash, err := hashImage(p.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.Hash = hash
+			}
+
+			if err := FindBestPhotos(context.Background(), []*DuplicateGroup{group}, "", nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if group.Keeper() != original {
+				t.Errorf("kept %v, want the original", group.Keeper())
+			}
+		})
+	}
+}
+
+// Compression noise can make a recompressed copy score higher than the original.
+func TestFindBestPhotos_KeepsOriginalOverRecompressedCopy(t *testing.T) {
+	dir := t.TempDir()
+	const width, height = 600, 400
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	for y := range height {
+		for x := range width {
+			img.Set(x, y, color.Gray{Y: uint8(60 + x*100/width + (x/40+y/40)%2*40)})
+		}
+	}
+	save := func(name string, quality int) *PhotoInfo {
+		path := filepath.Join(dir, name)
+		var buf bytes.Buffer
+		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, path, buf.String())
+		hash, err := hashImage(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &PhotoInfo{Path: path, Hash: hash}
+	}
+	fileSize := func(photo *PhotoInfo) float64 {
+		info, err := os.Stat(photo.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return float64(info.Size())
+	}
+	keeper := func(photos ...*PhotoInfo) *PhotoInfo {
+		// The first photo gets the best score.
+		aiScore := func(path string) (float64, bool) { return map[string]float64{photos[0].Path: 1}[path], true }
+		group := &DuplicateGroup{Photos: photos}
+		if err := FindBestPhotos(context.Background(), []*DuplicateGroup{group}, "", nil, aiScore); err != nil {
+			t.Fatal(err)
+		}
+		return group.Keeper()
+	}
+
+	recompressed, original := save("copy.jpg", 40), save("original.JPG", 95)
+	if got := keeper(recompressed, original); got != original {
+		t.Errorf("kept %s, want the original", got.Path)
+	}
+
+	// A different shot is not a copy, however small its file is.
+	draw.Draw(img, image.Rect(300, 150, 330, 180), image.Black, image.Point{}, draw.Src)
+	otherShot := save("other.jpg", 40)
+	if got := keeper(otherShot, original); got != otherShot {
+		t.Errorf("kept %s, want the better shot", got.Path)
+	}
+
+	// Burst shots can differ in a detail that is too small to notice here, such as
+	// closed eyes. Their files are about the same size, so the score decides.
+	draw.Draw(img, image.Rect(300, 150, 330, 180), image.White, image.Point{}, draw.Src)
+	larger := save("eyes-closed.jpg", 95)
+	draw.Draw(img, image.Rect(310, 160, 313, 162), image.NewUniform(color.Gray{Y: 225}), image.Point{}, draw.Src)
+	better := save("eyes-open.jpg", 92)
+	if share := fileSize(better) / fileSize(larger); share >= 1 || share < 0.75 {
+		t.Fatalf("the better shot has %.2f of the other's size, want slightly less", share)
+	}
+	if got := keeper(better, larger); got != better {
+		t.Errorf("kept %s, want the better burst shot", got.Path)
+	}
+}
+
+func TestIsRecompressedCopy_IgnoresRAW(t *testing.T) {
+	grid := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+	small := &photoScores{photo: &PhotoInfo{Path: "a.cr2"}, pixels: math.MaxInt, fileSize: 1, grid: grid}
+	large := &photoScores{photo: &PhotoInfo{Path: "b.cr2"}, pixels: math.MaxInt, fileSize: 100, grid: grid}
+	if isRecompressedCopy(small, large) {
+		t.Error("a RAW file counts as a recompressed copy")
 	}
 }

@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestSQLiteStore(t *testing.T) {
@@ -90,6 +92,31 @@ func TestRecents(t *testing.T) {
 	// /foo/baz was added last, should be first
 	if recents[0] != "/foo/baz" {
 		t.Errorf("Expected most recent to be /foo/baz")
+	}
+}
+
+// The Windows clock can give two folders the same time.
+func TestRecents_SameTime(t *testing.T) {
+	store, err := NewSQLiteStore(filepath.Join(t.TempDir(), "recents.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	for _, path := range []string{"/a", "/b", "/c", "/a"} {
+		if err := store.AddRecent(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.db.Exec("UPDATE recents SET accessed_at = ?", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	recents, err := store.GetRecents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"/a", "/c", "/b"}; !slices.Equal(recents, want) {
+		t.Errorf("got %v, want %v", recents, want)
 	}
 }
 
