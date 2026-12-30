@@ -194,11 +194,10 @@ func (a *App) Startup(ctx context.Context) {
 		a.registry.Register(&scoring.SharpnessPlugin{})
 
 		// Try init with existing runtime.
-		libPath := filepath.Join(cullsnapDir, "lib", scoring.ONNXRuntimeLibName())
-		if _, err := os.Stat(libPath); err == nil {
-			if initErr := a.registry.InitAll(libPath); initErr != nil {
-				logger.Log.Info("app: plugin init deferred", "error", initErr)
-			}
+		if libPath, err := scoring.InstalledONNXRuntime(cullsnapDir); err != nil {
+			logger.Log.Info("app: ONNX Runtime not loaded", "reason", err)
+		} else if initErr := a.registry.InitAll(libPath); initErr != nil {
+			logger.Log.Info("app: plugin init deferred", "error", initErr)
 		}
 		a.loadAIWeights()
 	}
