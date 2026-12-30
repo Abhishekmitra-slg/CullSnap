@@ -382,6 +382,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                         type="range"
                                         min={0}
                                         max={dur || 1}
+                                        disabled={!dur}
                                         step={0.1}
                                         value={photo.TrimStart}
                                         onChange={(e) => handleSliderChange(e, true)}
@@ -394,6 +395,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                         type="range"
                                         min={0}
                                         max={dur || 1}
+                                        disabled={!dur}
                                         step={0.1}
                                         value={effectiveEnd}
                                         onChange={(e) => handleSliderChange(e, false)}

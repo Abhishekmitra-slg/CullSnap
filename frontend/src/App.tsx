@@ -501,6 +501,7 @@ function App() {
         EventsOff('video-duration-complete');
         setLoading(true);
         setCurrentDir(dir);
+        setDedupeNotice(null); // it is about the previous folder
         setThumbProgress(null);
         scanPhotosRef.current = [];
 
