@@ -12,6 +12,7 @@ permissions:
 env:
   GO_VERSION: '1.26.12'
   NODE_VERSION: 22
+  WAILS_VERSION: v2.17.7 # keep in step with release.yml
 
 jobs:
   lint:
@@ -62,7 +63,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        include:
+          - os: macos-latest
+            platform: darwin/universal
+          - os: windows-latest
+            platform: windows/amd64
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -77,13 +82,18 @@ jobs:
       - name: Run tests
         run: go test -race -timeout 5m ./internal/...
 
-      # main.go embeds frontend/dist, so a placeholder is enough to compile
-      # the native desktop code that the Linux jobs never build.
-      - name: Verify desktop build
+      # Same build as release.yml, so a break in the packaged app shows up here
+      # rather than on a release tag.
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        if: ${{ !cancelled() }}
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Verify release build
         if: ${{ !cancelled() }}
         run: |
-          mkdir -p frontend/dist && touch frontend/dist/index.html
-          go build -tags desktop,production -o "$RUNNER_TEMP/cullsnap" .
+          go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+          wails build -platform ${{ matrix.platform }} -clean -m
 
   build:
     name: Build
