@@ -16,9 +16,9 @@ import (
 // manager that is merely shutting down does not count, since that is transient.
 var ErrEngineUnavailable = errors.New("vlm: engine unavailable")
 
-// errEngineStopped means that somebody stopped the engine on purpose. Work that was
-// using it must not start it again.
-var errEngineStopped = errors.New("vlm: manager: the engine was stopped")
+// ErrEngineStopped means that somebody stopped the engine on purpose. Work that was
+// using it must not start it again, so batch callers must stop on it too.
+var ErrEngineStopped = errors.New("vlm: manager: the engine was stopped")
 
 const (
 	// engineStopTimeout is how long an engine may take to exit before it is killed.
@@ -194,11 +194,15 @@ func (m *Manager) Config() ManagerConfig {
 	return m.config
 }
 
-// UpdateConfig replaces the current config atomically.
-func (m *Manager) UpdateConfig(cfg ManagerConfig) {
+// UpdateConfig changes the current config with change, which must not call the manager.
+// Taking a function keeps two callers that change different values from undoing each
+// other. A running engine follows the new idle settings at once.
+func (m *Manager) UpdateConfig(change func(cfg *ManagerConfig)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.config = cfg
+	change(&m.config)
+	cfg := m.config
+	m.resetIdleTimerLocked()
 	if logger.Log != nil {
 		logger.Log.Debug("vlm: manager: config updated",
 			slog.Bool("keepAlive", cfg.KeepAlive),
@@ -268,7 +272,7 @@ func (m *Manager) EnsureRunning(ctx context.Context) error {
 		m.mu.Lock()
 		// Any other error means that the caller that started it gave up or ran out
 		// of time. This one still needs the engine.
-		if ctx.Err() == nil && (errors.Is(attempt.err, ErrEngineUnavailable) || errors.Is(attempt.err, errEngineStopped)) {
+		if ctx.Err() == nil && (errors.Is(attempt.err, ErrEngineUnavailable) || errors.Is(attempt.err, ErrEngineStopped)) {
 			return attempt.err
 		}
 	}
@@ -330,7 +334,7 @@ func (m *Manager) startLocked(attempt *startAttempt) error {
 				logger.Log.Warn("vlm: manager: engine did not stop cleanly", slog.Any("error", stopErr))
 			}
 		}
-		return fmt.Errorf("%w while it started: %w", errEngineStopped, context.Canceled)
+		return fmt.Errorf("%w while it started: %w", ErrEngineStopped, context.Canceled)
 	}
 	if err != nil && attempt.ctx.Err() != nil {
 		// The caller gave up, which says nothing about the engine.
@@ -583,7 +587,7 @@ func (m *Manager) restart(run int) error {
 	defer m.mu.Unlock()
 	switch {
 	case m.state == StateOff || m.state == StateShuttingDown:
-		return errEngineStopped
+		return ErrEngineStopped
 	case m.state == StateError:
 		return fmt.Errorf("%w: it stopped working", ErrEngineUnavailable)
 	case m.run != run || !m.isUpLocked():
@@ -631,7 +635,7 @@ func (m *Manager) restartLocked(attempt *startAttempt) error {
 
 	m.mu.Lock()
 	if m.state != StateCrashed {
-		return fmt.Errorf("%w while it restarted: %w", errEngineStopped, context.Canceled)
+		return fmt.Errorf("%w while it restarted: %w", ErrEngineStopped, context.Canceled)
 	}
 	if crashes > maxRestarts {
 		m.state = StateError
@@ -734,7 +738,7 @@ func inferOnce[T any](ctx context.Context, m *Manager, request func(p VLMProvide
 	m.mu.Lock()
 	if !m.isUpLocked() {
 		m.mu.Unlock()
-		return nil, false, errEngineStopped
+		return nil, false, ErrEngineStopped
 	}
 	p, run, instructions := m.provider, m.run, m.customInstructions
 	m.inFlight++

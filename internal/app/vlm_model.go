@@ -98,10 +98,10 @@ func (a *App) useVLMModel(cullsnapDir, name, backend string) error {
 	if err := a.vlmManager.ReplaceProvider(a.appContext(), provider); err != nil {
 		return fmt.Errorf("switch VLM model: %w", err)
 	}
-	cfg := a.vlmManager.Config()
-	cfg.ModelName = entry.Name
-	cfg.PreferredBackend = entry.Backend
-	a.vlmManager.UpdateConfig(cfg)
+	a.vlmManager.UpdateConfig(func(cfg *vlm.ManagerConfig) {
+		cfg.ModelName = entry.Name
+		cfg.PreferredBackend = entry.Backend
+	})
 	a.vlmIssue.Store("")
 	logger.Log.Info("app: VLM model configured", "model", entry.Name, "variant", entry.Variant, "backend", entry.Backend)
 	return nil

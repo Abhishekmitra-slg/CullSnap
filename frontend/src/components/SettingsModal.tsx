@@ -824,8 +824,8 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, cursor: 'pointer', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                                     <input
                                         type="checkbox"
-                                        checked={(config as any).vlmKeepRunning || false}
-                                        onChange={e => setConfig(app.AppConfig.createFrom({ ...config, vlmKeepRunning: e.target.checked } as any))}
+                                        checked={config.keepAIEngineRunning || false}
+                                        onChange={e => setConfig(app.AppConfig.createFrom({ ...config, keepAIEngineRunning: e.target.checked }))}
                                         style={{ accentColor: '#818cf8' }}
                                     />
                                     Keep AI Engine Running

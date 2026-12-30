@@ -122,14 +122,11 @@ func TestPipeline_Execute_NoFaces(t *testing.T) {
 	}
 }
 
-// TestPipeline_Execute_UnavailablePlugin verifies that an unavailable detector
-// is skipped silently and quality plugins still produce results.
+// TestPipeline_Execute_UnavailablePlugin verifies that a photo is still scored without a
+// quality plugin, but not without a detector: it would be saved as one without people.
 func TestPipeline_Execute_UnavailablePlugin(t *testing.T) {
 	reg := NewRegistry()
-	// Detector is marked unavailable — it must be skipped.
-	reg.Register(newMockDetector("unavailable-detector", false, []FaceRegion{
-		{BoundingBox: image.Rect(0, 0, 10, 10)},
-	}))
+	reg.Register(newMockQuality("unavailable-quality", false, "aesthetic", 0.9))
 	reg.Register(newMockQuality("mock-quality", true, "sharpness", 0.65))
 
 	pl := NewPipeline(reg)
@@ -137,13 +134,14 @@ func TestPipeline_Execute_UnavailablePlugin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-
-	// The unavailable detector's faces must NOT appear.
-	if cs.FaceCount != 0 {
-		t.Errorf("FaceCount = %d, want 0 (unavailable detector skipped)", cs.FaceCount)
+	if cs.AestheticScore != 0 || cs.SharpnessScore != 0.65 {
+		t.Errorf("scores = %f and %f, want 0 (unavailable plugin skipped) and 0.65", cs.AestheticScore, cs.SharpnessScore)
 	}
-	if cs.SharpnessScore != 0.65 {
-		t.Errorf("SharpnessScore = %f, want 0.65", cs.SharpnessScore)
+
+	// The model of a detector can become damaged while photos are scored.
+	reg.Register(newMockDetector("unavailable-detector", false, nil))
+	if _, err := pl.Execute(context.Background(), makeTestImage(64, 64)); err == nil {
+		t.Error("a photo was scored without its detector")
 	}
 }
 
