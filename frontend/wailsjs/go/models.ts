@@ -1028,6 +1028,7 @@ export namespace storage {
 	    representativePath: string;
 	    photoCount: number;
 	    hidden: boolean;
+	    photoPaths: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new FaceCluster(source);
@@ -1041,6 +1042,7 @@ export namespace storage {
 	        this.representativePath = source["representativePath"];
 	        this.photoCount = source["photoCount"];
 	        this.hidden = source["hidden"];
+	        this.photoPaths = source["photoPaths"];
 	    }
 	}
 	export class FaceDetection {

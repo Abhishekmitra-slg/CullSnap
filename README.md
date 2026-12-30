@@ -39,7 +39,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
 -   **RAW Image Support**: Native Pure Go support for 11 camera RAW formats — CR2, CR3, ARW, NEF, DNG, RAF, RW2, ORF, NRW, PEF, SRW. Zero external dependencies. Extracts embedded JPEG previews using format-specific parsers: TIFF IFD walker (Canon DSLR/Sony/Nikon/Leica), BMFF box walker (Canon mirrorless CR3), Fujifilm RAF header parser, and TIFF-variant handling (Olympus/Panasonic). Includes RAW+JPEG companion pairing and format badges in the UI.
 -   **HEIC/HEIF Support**: Full support for iPhone's default photo format. On macOS, uses the native `sips` decoder for fast hardware-accelerated conversion. Falls back to FFmpeg on Windows and Linux. Decoder preference is configurable in Settings with a clear performance warning.
 -   **Cloud Albums**: Browse and cull photos directly from Google Drive and iCloud Photos without manual downloads. Photos are mirrored locally for fast culling with progressive download, disk space management, and persistent selections across sessions. OAuth 2.0 with PKCE for secure authentication, tokens stored in the OS keychain. Per-album cache management with LRU auto-eviction, configurable cache limits, and individual album deletion from Settings.
--   **AI-Powered Photo Scoring**: On-device AI pipeline scores your photos for face quality, aesthetic appeal, and technical sharpness — all running locally with zero cloud dependency. Detects faces with YuNet, identifies people with ArcFace embeddings, clusters photos by person, and scores aesthetic quality with NIMA. User-configurable scoring weights let you tune what matters (portrait sharpness vs landscape composition). Results display as sub-score breakdown bars with sort/filter capabilities in the AI Panel. A progress modal shows every pipeline step during analysis.
+-   **AI-Powered Photo Scoring**: On-device AI pipeline scores your photos for face quality, aesthetic appeal, and technical sharpness — all running locally with zero cloud dependency. Detects faces with YuNet, identifies people with AuraFace embeddings, clusters photos by person, and scores aesthetic quality with NIMA. User-configurable scoring weights let you tune what matters (portrait sharpness vs landscape composition). Results display as sub-score breakdown bars with sort/filter capabilities in the AI Panel. A progress modal shows every pipeline step during analysis.
 -   **Import from Device**: Connect phones, cameras, or SD cards via USB and CullSnap detects them automatically.
     - **iPhone/iPad**: macOS (Image Capture), Windows (MTP), Linux (GVFS AFC / gphoto2)
     - **Android**: Windows (MTP native), Linux (GVFS MTP / gphoto2), macOS (gphoto2 or PTP mode)
@@ -119,7 +119,7 @@ CullSnap includes an on-device AI scoring pipeline that runs entirely locally �
 | Model | Purpose | Size | Source |
 |-------|---------|------|--------|
 | **YuNet** | Face detection with 5-point landmarks | ~230 KB | [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT) |
-| **ArcFace-MobileFaceNet** | Face identity embeddings (512D) for person clustering | ~14 MB | [InsightFace](https://github.com/deepinsight/insightface) |
+| **AuraFace v1** | Face identity embeddings (512D) for grouping photos by person | ~260 MB | [fal](https://huggingface.co/fal/AuraFace-v1) (Apache 2.0) |
 
 These models are downloaded automatically when you click **Download Models** in Settings → AI Scoring.
 
@@ -182,7 +182,7 @@ The NIMA (Neural Image Assessment) model scores photos for aesthetic quality —
 ### Quick Start
 
 1. Open **Settings** → **AI Scoring** → Enable the toggle
-2. Click **Download Models** (~17 MB download)
+2. Click **Download Models** (~270 MB download)
 3. Open a photo folder, click **Analyze with AI** in the sidebar
 4. Watch the progress modal as photos are analyzed
 5. Use the **AI Panel** (Cmd+I) to view scores, filter by quality, and browse by person
@@ -253,7 +253,7 @@ CullSnap/
 │   ├── device/                     # USB device detection + import (macOS + Windows)
 │   ├── scanner/scanner.go          # Directory walker (jpg/jpeg/png/heic + RAW + video)
 │   ├── dedupe/                     # dHash perceptual hashing + Laplacian Variance
-│   ├── scoring/                    # AI scoring plugin architecture (YuNet, ArcFace, NIMA, pipeline)
+│   ├── scoring/                    # AI scoring plugin architecture (YuNet, AuraFace, NIMA, pipeline)
 │   ├── export/copier.go            # File copy with flush-error checking + video trim
 │   ├── model/photo.go              # Unified Photo struct
 │   ├── storage/                    # SQLite (selections, ratings, exported, config, cloud mirrors)

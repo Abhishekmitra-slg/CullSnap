@@ -24,6 +24,8 @@ const (
 	maxFailuresInARow = 5
 )
 
+var errNoDCIM = errors.New("device: no DCIM folder found — if it is a phone, unlock it, allow file access and try again")
+
 // importMu serializes imports: savePhoto checks that a name is free and then
 // uses it, which is only safe if nothing else imports at the same time.
 var importMu sync.Mutex
@@ -125,7 +127,7 @@ func findDCIM(root string) ([]string, error) {
 		}
 	}
 	if len(found) == 0 {
-		return nil, errors.New("device: no DCIM folder found — if it is a phone, unlock it, allow file access and try again")
+		return nil, errNoDCIM
 	}
 	return found, nil
 }
@@ -144,7 +146,7 @@ func importFile(dcimPath, path, destDir string, taken map[string]bool) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return fmt.Errorf("failed to create import folder: %w", err)
 	}
-	return savePhoto(path, target, taken)
+	return savePhoto(path, target, taken, true)
 }
 
 // savePhoto copies src to target. Cameras reuse names such as IMG_0001, so if
@@ -153,8 +155,9 @@ func importFile(dcimPath, path, destDir string, taken map[string]bool) error {
 //
 // taken holds the files that already belong to another photo of this import. A
 // phone's two storages can hold photos alike in name, size and time, so for those
-// files only the content can tell whether src was imported.
-func savePhoto(src, target string, taken map[string]bool) error {
+// files only the content can tell whether src was imported. Without trustTime, that
+// goes for all files.
+func savePhoto(src, target string, taken map[string]bool, trustTime bool) error {
 	srcInfo, err := os.Stat(src)
 	if err != nil {
 		return fmt.Errorf("failed to read photo: %w", err)
@@ -176,7 +179,7 @@ func savePhoto(src, target string, taken map[string]bool) error {
 		if !existing.Mode().IsRegular() || existing.Size() != srcInfo.Size() {
 			continue
 		}
-		if !taken[takenKey(target)] && timeKnown(srcInfo.ModTime()) && existing.ModTime().Sub(srcInfo.ModTime()).Abs() <= importTimeTolerance {
+		if trustTime && !taken[takenKey(target)] && timeKnown(srcInfo.ModTime()) && existing.ModTime().Sub(srcInfo.ModTime()).Abs() <= importTimeTolerance {
 			taken[takenKey(target)] = true
 			return nil // same name, size and time: imported before
 		}

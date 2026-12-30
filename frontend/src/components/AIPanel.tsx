@@ -34,7 +34,11 @@ interface Props {
     isAnalyzing: boolean;
     clusters: AIClusterData[];
     aiScores: Record<string, { score: number; faceCount: number }>;
+    faceFilter: number[];
     onFilterByFace: (clusterIds: number[]) => void;
+    /** Called after renaming, merging or hiding a person. Also after a failure,
+     *  because the list shown is then likely out of date. */
+    onPeopleChanged: () => void;
     onSortByScore: (enabled: boolean) => void;
     onMinQuality: (threshold: number) => void;
     onHasFacesFilter: (enabled: boolean) => void;
@@ -70,7 +74,7 @@ function SubScoreBar({ label, value, color }: { label: string; value: number; co
 
 export default function AIPanel({
     visible, onClose, activePhotoPath, analysisProgress, isAnalyzing,
-    clusters, aiScores, onFilterByFace, onSortByScore, onMinQuality,
+    clusters, aiScores, faceFilter, onFilterByFace, onPeopleChanged, onSortByScore, onMinQuality,
     onHasFacesFilter, providerName, providerReady, onOpenSettings, onReanalyze,
 }: Props) {
     // Section collapse state
@@ -81,7 +85,6 @@ export default function AIPanel({
     const [activeTab, setActiveTab] = useState<TabId>('scores');
 
     // Face chip state
-    const [activeChips, setActiveChips] = useState<Set<number>>(new Set());
     const [editingLabel, setEditingLabel] = useState<number | null>(null);
     const [editValue, setEditValue] = useState('');
     const [mergeMode, setMergeMode] = useState<number | null>(null);
@@ -226,32 +229,25 @@ export default function AIPanel({
             if (clusterId !== mergeMode) {
                 MergeFaceClusters(mergeMode, clusterId).catch((err: unknown) =>
                     console.warn('Merge failed:', err)
-                );
+                ).finally(onPeopleChanged);
             }
             setMergeMode(null);
             return;
         }
 
-        setActiveChips(prev => {
-            const next = new Set(prev);
-            if (next.has(clusterId)) {
-                next.delete(clusterId);
-            } else {
-                next.add(clusterId);
-            }
-            onFilterByFace(Array.from(next));
-            return next;
-        });
-    }, [mergeMode, onFilterByFace]);
+        onFilterByFace(faceFilter.includes(clusterId)
+            ? faceFilter.filter(id => id !== clusterId)
+            : [...faceFilter, clusterId]);
+    }, [mergeMode, faceFilter, onFilterByFace, onPeopleChanged]);
 
     const handleRename = useCallback((clusterId: number, newLabel: string) => {
         if (newLabel.trim()) {
             RenameFaceCluster(clusterId, newLabel.trim()).catch((err: unknown) =>
                 console.warn('Rename failed:', err)
-            );
+            ).finally(onPeopleChanged);
         }
         setEditingLabel(null);
-    }, []);
+    }, [onPeopleChanged]);
 
     const handleContextMenu = useCallback((e: React.MouseEvent, clusterId: number) => {
         e.preventDefault();
@@ -269,7 +265,7 @@ export default function AIPanel({
     };
 
     const activeFilterCount = [sortByScore, minQuality > 0, hasFaces].filter(Boolean).length
-        + activeChips.size;
+        + faceFilter.length;
 
     const photoData = photoScore?.score;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -625,7 +621,7 @@ export default function AIPanel({
                                                     setSortByScore(false); onSortByScore(false);
                                                     setMinQuality(0); onMinQuality(0);
                                                     setHasFaces(false); onHasFacesFilter(false);
-                                                    setActiveChips(new Set()); onFilterByFace([]);
+                                                    onFilterByFace([]);
                                                 }}
                                                 style={{ background: 'none', border: 'none', color: '#6c63ff', fontSize: '0.7rem', cursor: 'pointer', marginTop: 6 }}
                                             >
@@ -709,9 +705,9 @@ export default function AIPanel({
                 {activeTab === 'faces' && (
                     <div className="ai-section" style={{ borderTop: 'none' }}>
                         <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '4px 8px 0' }}>
-                            {activeChips.size > 0 && (
+                            {faceFilter.length > 0 && (
                                 <button
-                                    onClick={() => { setActiveChips(new Set()); onFilterByFace([]); }}
+                                    onClick={() => { onFilterByFace([]); }}
                                     style={{ background: 'none', border: 'none', color: '#6c63ff', fontSize: '0.65rem', cursor: 'pointer' }}
                                 >
                                     Clear filter
@@ -733,7 +729,7 @@ export default function AIPanel({
                                         {clusters.map((cluster, index) => (
                                             <div
                                                 key={cluster.id}
-                                                className={`face-chip ${activeChips.has(cluster.id) ? 'active' : ''} ${mergeMode !== null && mergeMode !== cluster.id ? 'merge-target' : ''}`}
+                                                className={`face-chip ${faceFilter.includes(cluster.id) ? 'active' : ''} ${mergeMode !== null && mergeMode !== cluster.id ? 'merge-target' : ''}`}
                                                 onClick={() => handleChipClick(cluster.id)}
                                                 onContextMenu={e => handleContextMenu(e, cluster.id)}
                                                 style={{ animationDelay: `${index * 30}ms` }}
@@ -806,7 +802,7 @@ export default function AIPanel({
                         onClick={() => {
                             HideFaceCluster(contextMenu.clusterId, true).catch((err: unknown) =>
                                 console.warn('Hide failed:', err)
-                            );
+                            ).finally(onPeopleChanged);
                             setContextMenu(null);
                         }}
                     >

@@ -3,13 +3,20 @@ package scoring
 import (
 	"cullsnap/internal/logger"
 	"math"
+	"sort"
 )
 
-// DefaultClusterThreshold is the default cosine similarity threshold for agglomerative clustering.
-const DefaultClusterThreshold float32 = 0.45
+// DefaultClusterThreshold is how alike two groups of faces must be to count as
+// the same person: the mean cosine similarity between their faces. It was
+// measured with AuraFace on 488 photos of 160 people. At 0.35 no two people were
+// mixed up, while 85% to 97% of the photos of one person ended up together,
+// depending on the size of the face. Lower values start to mix people, which is
+// harder to repair for the user than merging two groups.
+const DefaultClusterThreshold float32 = 0.35
 
-// maxClusterFaces is the maximum number of faces to cluster. Beyond this the
-// O(n^2) distance matrix becomes prohibitively expensive.
+// maxClusterFaces is the number of faces that are compared with each other.
+// The similarity table grows with its square. Further faces are only compared
+// with the groups found so far.
 const maxClusterFaces = 2000
 
 // FaceClusterResult holds the faces and centroid embedding for a single cluster.
@@ -18,88 +25,105 @@ type FaceClusterResult struct {
 	Centroid []float32
 }
 
-// ClusterFacesAgglomerative groups face embeddings using agglomerative clustering.
-// Each face starts in its own cluster; pairs whose centroid cosine similarity exceeds
-// threshold are merged iteratively until no qualifying pair remains.
-// Returns only active (non-merged) clusters.
+// ClusterFacesAgglomerative groups face embeddings by person. Each face starts on
+// its own, and the two most similar groups are joined until none are at least
+// threshold alike. Groups are compared by the mean similarity of all their faces,
+// because comparing averaged faces makes large groups look alike and swallow
+// other people. The largest group comes first.
 func ClusterFacesAgglomerative(faces []FaceEmbedding, threshold float32) []FaceClusterResult {
+	return clusterFaces(faces, threshold, maxClusterFaces)
+}
+
+// clusterFaces compares the first limit faces with each other and adds the rest
+// to the groups found.
+func clusterFaces(faces []FaceEmbedding, threshold float32, limit int) []FaceClusterResult {
 	if len(faces) == 0 {
 		logger.Log.Debug("scoring: agglomerative clustering: no faces to cluster")
 		return nil
 	}
 
-	if len(faces) > maxClusterFaces {
-		logger.Log.Warn("scoring: agglomerative clustering: capping face count",
-			"actual", len(faces),
-			"max", maxClusterFaces,
-		)
-		faces = faces[:maxClusterFaces]
+	compared := faces[:min(len(faces), limit)]
+	members := make([][]int, len(compared))
+	similarity := make([][]float32, len(compared))
+	for i := range compared {
+		members[i] = []int{i}
+		similarity[i] = make([]float32, len(compared))
+	}
+	for i := range compared {
+		for j := i + 1; j < len(compared); j++ {
+			sim := CosineSim(compared[i].Embedding, compared[j].Embedding)
+			similarity[i][j], similarity[j][i] = sim, sim
+		}
 	}
 
-	// Initialise one cluster per face.
-	clusters := make([]FaceClusterResult, len(faces))
-	active := make([]bool, len(faces))
-	for i, f := range faces {
-		clusters[i] = FaceClusterResult{
-			Faces:    []FaceEmbedding{copyEmbeddingFace(f)},
-			Centroid: copyEmbedding(f.Embedding),
+	// closest[i] is the group most similar to i, or -1. Keeping it avoids
+	// searching the whole table for every merge.
+	closest := make([]int, len(compared))
+	findClosest := func(i int) {
+		closest[i] = -1
+		for j := range members {
+			if j != i && members[j] != nil && (closest[i] < 0 || similarity[i][j] > similarity[i][closest[i]]) {
+				closest[i] = j
+			}
 		}
-		active[i] = true
+	}
+	for i := range members {
+		findClosest(i)
 	}
 
 	for {
-		bestSim := float32(-2)
-		bestI, bestJ := -1, -1
-
-		// Find the closest active pair.
-		for i := 0; i < len(clusters); i++ {
-			if !active[i] {
-				continue
-			}
-			for j := i + 1; j < len(clusters); j++ {
-				if !active[j] {
-					continue
-				}
-				sim := CosineSim(clusters[i].Centroid, clusters[j].Centroid)
-				logger.Log.Debug("scoring: agglomerative: comparing clusters",
-					"clusterI", i,
-					"clusterJ", j,
-					"similarity", sim,
-				)
-				if sim > bestSim {
-					bestSim = sim
-					bestI, bestJ = i, j
-				}
+		best := -1
+		for i := range members {
+			if members[i] != nil && closest[i] >= 0 &&
+				(best < 0 || similarity[i][closest[i]] > similarity[best][closest[best]]) {
+				best = i
 			}
 		}
-
-		// Stop if no pair exceeds the threshold.
-		if bestI < 0 || bestSim < threshold {
-			logger.Log.Debug("scoring: agglomerative: no qualifying pair found, stopping",
-				"bestSim", bestSim,
-				"threshold", threshold,
-			)
+		if best < 0 || similarity[best][closest[best]] < threshold {
 			break
 		}
 
-		// Merge cluster bestJ into cluster bestI.
-		logger.Log.Debug("scoring: agglomerative: merging clusters",
-			"clusterI", bestI,
-			"clusterJ", bestJ,
-			"similarity", bestSim,
-		)
-		clusters[bestI].Faces = append(clusters[bestI].Faces, clusters[bestJ].Faces...)
-		clusters[bestI].Centroid = averageEmbeddings(clusters[bestI].Faces)
-		active[bestJ] = false
-	}
+		other := closest[best]
+		bestSize, otherSize := float32(len(members[best])), float32(len(members[other]))
+		for k := range members {
+			if k == best || k == other || members[k] == nil {
+				continue
+			}
+			mean := (similarity[best][k]*bestSize + similarity[other][k]*otherSize) / (bestSize + otherSize)
+			similarity[best][k], similarity[k][best] = mean, mean
+		}
+		members[best] = append(members[best], members[other]...)
+		members[other] = nil
 
-	// Collect active clusters.
-	var result []FaceClusterResult
-	for i := range clusters {
-		if active[i] {
-			result = append(result, clusters[i])
+		findClosest(best)
+		for k := range members {
+			// A mean never exceeds the larger of the two, so other groups keep
+			// their closest one unless it was part of this merge.
+			if members[k] != nil && (closest[k] == best || closest[k] == other) {
+				findClosest(k)
+			}
 		}
 	}
+
+	var result []FaceClusterResult
+	for _, indexes := range members {
+		if indexes == nil {
+			continue
+		}
+		cluster := FaceClusterResult{}
+		for _, i := range indexes {
+			cluster.Faces = append(cluster.Faces, copyEmbeddingFace(compared[i]))
+		}
+		cluster.Centroid = averageEmbeddings(cluster.Faces)
+		result = append(result, cluster)
+	}
+	for _, face := range faces[len(compared):] {
+		result = addToClosestCluster(result, face, threshold)
+	}
+
+	sort.SliceStable(result, func(i, j int) bool {
+		return len(result[i].Faces) > len(result[j].Faces)
+	})
 
 	logger.Log.Info("scoring: agglomerative clustering complete",
 		"inputFaces", len(faces),
@@ -108,6 +132,44 @@ func ClusterFacesAgglomerative(faces []FaceEmbedding, threshold float32) []FaceC
 	)
 
 	return result
+}
+
+// addToClosestCluster puts face into the group it resembles most, or into a new
+// one. Embeddings have length one, so the product with the average embedding of
+// a group is the mean similarity to its faces.
+func addToClosestCluster(clusters []FaceClusterResult, face FaceEmbedding, threshold float32) []FaceClusterResult {
+	best, bestSim := -1, threshold
+	for i := range clusters {
+		if sim := dot(clusters[i].Centroid, face.Embedding); sim >= bestSim {
+			best, bestSim = i, sim
+		}
+	}
+	if best < 0 {
+		return append(clusters, FaceClusterResult{
+			Faces:    []FaceEmbedding{copyEmbeddingFace(face)},
+			Centroid: copyEmbedding(face.Embedding),
+		})
+	}
+
+	cluster := &clusters[best]
+	size := float32(len(cluster.Faces))
+	for i, v := range face.Embedding {
+		cluster.Centroid[i] = (cluster.Centroid[i]*size + v) / (size + 1)
+	}
+	cluster.Faces = append(cluster.Faces, copyEmbeddingFace(face))
+	return clusters
+}
+
+// dot returns the dot product, or 0 if the lengths differ.
+func dot(a, b []float32) float32 {
+	if len(a) != len(b) {
+		return 0
+	}
+	var sum float32
+	for i := range a {
+		sum += a[i] * b[i]
+	}
+	return sum
 }
 
 // CosineSim computes the cosine similarity between two float32 vectors.

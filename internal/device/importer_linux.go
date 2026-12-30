@@ -7,9 +7,7 @@ import (
 	"cullsnap/internal/logger"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"time"
 )
 
 // ImportFromDevice imports photos from a connected device on Linux.
@@ -53,7 +51,7 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 		count, err = importDCIM(ctx, dev.MountPath, importDir)
 
 	default:
-		count, err = importFromGphoto2(ctx, importDir)
+		count, err = importFromGphoto2(ctx, importDir, nil)
 	}
 
 	if err != nil {
@@ -79,40 +77,4 @@ func ImportFromDevice(ctx context.Context, serial, baseDir string) (string, int,
 		"fileCount", finalCount,
 	)
 	return importDir, finalCount, nil
-}
-
-func importFromGphoto2(ctx context.Context, destDir string) (int, error) {
-	gphoto2Path, err := resolveSecureBinary("gphoto2")
-	if err != nil {
-		return 0, fmt.Errorf("gphoto2 not available: %w", err)
-	}
-
-	logger.Log.Info("device: importing via gphoto2", "binary", gphoto2Path, "destDir", destDir)
-
-	importCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-
-	cmd := exec.CommandContext(importCtx, gphoto2Path, // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
-		"-P",
-		"--folder", "/DCIM",
-		"--filename", "%f.%C",
-	)
-	cmd.Dir = destDir
-
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		logger.Log.Error("device: gphoto2 import failed",
-			"error", err,
-			"output", string(output),
-		)
-		count := countFilesRecursive(destDir)
-		if count > 0 {
-			return count, fmt.Errorf("device: gphoto2 partially completed (%d files): %w", count, err)
-		}
-		return 0, fmt.Errorf("device: gphoto2 import failed: %w", err)
-	}
-
-	count := countFilesRecursive(destDir)
-	logger.Log.Info("device: gphoto2 import complete", "files", count)
-	return count, nil
 }

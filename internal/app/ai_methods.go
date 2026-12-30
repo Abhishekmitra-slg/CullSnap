@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/scanner"
@@ -78,6 +77,15 @@ func (a *App) GetAIResults(folderPath string) (*AIResults, error) {
 	clusters, err := a.store.GetFaceClusters(folderPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get face clusters: %w", err)
+	}
+
+	photos, err := a.store.GetFaceClusterPhotos(folderPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get photos of face clusters: %w", err)
+	}
+	for i := range clusters {
+		clusters[i].PhotoPaths = photos[clusters[i].ID]
+		clusters[i].PhotoCount = len(clusters[i].PhotoPaths)
 	}
 
 	logger.Log.Debug("app: AI results loaded",
@@ -511,22 +519,14 @@ func (a *App) scoreAndSavePhoto(
 	topScore *float64,
 	topMu *sync.Mutex,
 ) {
-	// Read the photo data (prefer cached thumbnail).
-	f, err := a.readPhotoForScoring(photoPath)
+	img, detail, err := a.loadPhotoForScoring(photoPath)
 	if err != nil {
 		logger.Log.Warn("app: failed to read photo for scoring", "path", photoPath, "error", err)
 		return
 	}
-	defer f.Close() //nolint:errcheck // best-effort close
-
-	img, decErr := cullImage.Decode(f)
-	if decErr != nil {
-		logger.Log.Warn("app: failed to decode image for scoring", "path", photoPath, "error", decErr)
-		return
-	}
 
 	// Run the pipeline.
-	cs, pipeErr := a.pipeline.Execute(ctx, img)
+	cs, pipeErr := a.pipeline.ExecuteWithDetail(ctx, img, detail)
 	if pipeErr != nil {
 		logger.Log.Warn("app: pipeline failed", "path", photoPath, "error", pipeErr)
 		return
@@ -556,6 +556,9 @@ func (a *App) scoreAndSavePhoto(
 	}
 
 	// Save face detections and embeddings.
+	if err := a.store.DeleteFaceDetections(photoPath); err != nil {
+		logger.Log.Warn("app: failed to remove earlier face detections", "path", photoPath, "error", err)
+	}
 	faceCount := len(cs.Faces)
 	for i, face := range cs.Faces {
 		// Only assign sharpness to the best face; others get 0.
@@ -600,34 +603,6 @@ func (a *App) scoreAndSavePhoto(
 		"score":     overall,
 		"faceCount": faceCount,
 	})
-}
-
-// readPhotoForScoring opens a photo file for scoring, preferring the cached thumbnail.
-func (a *App) readPhotoForScoring(photoPath string) (*os.File, error) {
-	// Try the thumbnail cache first — it's a 300px JPEG that's fast to decode
-	// and already handles RAW/HEIC conversion.
-	if a.thumbCache != nil {
-		info, err := os.Stat(photoPath)
-		if err == nil {
-			thumbPath := a.thumbCache.GetCachedPath(photoPath, info.ModTime())
-			if thumbPath != "" {
-				f, readErr := os.Open(thumbPath) //nolint:gosec // trusted internal path
-				if readErr == nil {
-					logger.Log.Debug("app: scoring from cached thumbnail", "path", photoPath)
-					return f, nil
-				}
-			}
-		}
-	}
-
-	// Fallback: read the original file.
-	f, err := os.Open(photoPath) //nolint:gosec // trusted internal path
-	if err != nil {
-		return nil, err
-	}
-
-	logger.Log.Debug("app: scoring from original file", "path", photoPath)
-	return f, nil
 }
 
 // forwardVLMEvents relays VLM manager events to the frontend via Wails events.
@@ -1015,93 +990,6 @@ func mustMarshalJSON(v interface{}) string {
 		return "[]"
 	}
 	return string(b)
-}
-
-// runFaceClustering loads embeddings from DB, clusters them, and saves results.
-// Returns the number of clusters created.
-func (a *App) runFaceClustering(folderPath string) int {
-	// Delete existing clusters for this folder so they don't accumulate on re-run.
-	if err := a.store.DeleteFaceClustersForFolder(folderPath); err != nil {
-		logger.Log.Warn("app: clustering: failed to delete old clusters", "error", err)
-	}
-
-	// Load all face detections for this folder that have embeddings.
-	scores, err := a.store.GetAIScoresForFolder(folderPath)
-	if err != nil {
-		logger.Log.Warn("app: clustering: failed to load scores", "error", err)
-		return 0
-	}
-
-	var embeddings []scoring.FaceEmbedding
-	for _, score := range scores {
-		dets, detErr := a.store.GetFaceDetections(score.PhotoPath)
-		if detErr != nil {
-			continue
-		}
-		for _, det := range dets {
-			if len(det.Embedding) == 0 {
-				continue
-			}
-			emb := bytesToFloat32Slice(det.Embedding)
-			if len(emb) == 0 {
-				continue
-			}
-			embeddings = append(embeddings, scoring.FaceEmbedding{
-				PhotoPath:   det.PhotoPath,
-				DetectionID: det.ID,
-				Embedding:   emb,
-			})
-		}
-	}
-
-	if len(embeddings) == 0 {
-		logger.Log.Debug("app: clustering: no embeddings to cluster", "folder", folderPath)
-		return 0
-	}
-
-	logger.Log.Info("app: clustering faces", "embeddings", len(embeddings), "folder", folderPath)
-
-	clusters := scoring.ClusterFacesAgglomerative(embeddings, scoring.DefaultClusterThreshold)
-
-	// Save clusters to DB.
-	for i, cluster := range clusters {
-		if len(cluster.Faces) == 0 {
-			continue
-		}
-
-		// Find the representative photo (highest-scored face).
-		representative := cluster.Faces[0].PhotoPath
-		bestScore := -1.0
-		for _, face := range cluster.Faces {
-			score, _ := a.store.GetAIScore(face.PhotoPath)
-			if score != nil && score.OverallScore > bestScore {
-				bestScore = score.OverallScore
-				representative = face.PhotoPath
-			}
-		}
-
-		dbCluster := &storage.FaceCluster{
-			FolderPath:         folderPath,
-			Label:              fmt.Sprintf("Person %d", i+1),
-			RepresentativePath: representative,
-			PhotoCount:         len(cluster.Faces),
-		}
-		clusterID, saveErr := a.store.SaveFaceCluster(dbCluster)
-		if saveErr != nil {
-			logger.Log.Warn("app: clustering: failed to save cluster", "error", saveErr)
-			continue
-		}
-
-		// Assign detections to cluster.
-		for _, face := range cluster.Faces {
-			if assignErr := a.store.AssignFaceToCluster(face.DetectionID, clusterID); assignErr != nil {
-				logger.Log.Warn("app: clustering: failed to assign face", "error", assignErr)
-			}
-		}
-	}
-
-	logger.Log.Info("app: clustering complete", "clusters", len(clusters), "folder", folderPath)
-	return len(clusters)
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
