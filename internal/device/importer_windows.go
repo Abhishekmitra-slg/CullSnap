@@ -197,8 +197,8 @@ function Save-Photo($item, $relative) {
         $number++
         $target = [System.IO.Path]::Combine($targetDir, "$base ($number)$($file.Extension)")
     }
-    # The staging folder may be on another drive, where a move is a copy that
-    # closing the app would cut short. So the photo moves in under a temporary name first:
+    # The staging folder may be on another drive, where a move is a copy that a
+    # cancel would cut short. So the photo moves in under a temporary name first:
     # a rename within the folder gives it its name.
     $part = [System.IO.Path]::Combine($targetDir, [string]$params.partName)
     if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force }
@@ -431,6 +431,12 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 
 	if scanErr := scanner.Err(); scanErr != nil {
 		logger.Log.Error("device: scanner error reading stdout", "error", scanErr)
+	}
+
+	// A cancel kills the script. The photos it finished stay.
+	if runErr != nil && ctx.Err() != nil {
+		reportLinksLeavingFolder(importDir)
+		return importDir, countFilesRecursive(importDir), fmt.Errorf("device: import cancelled: %w", ctx.Err())
 	}
 
 	// Handle PowerShell execution error.

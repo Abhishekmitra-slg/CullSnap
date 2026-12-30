@@ -223,3 +223,49 @@ func TestGphoto2Port(t *testing.T) {
 		})
 	}
 }
+
+// A cancel while gphoto2 is downloading kills it. Nothing of the unfinished batch
+// reaches the import folder, and the staging folder is removed.
+func TestGphoto2_CancelDuringDownload(t *testing.T) {
+	started := filepath.Join(t.TempDir(), "started")
+	g := fakeGphoto2(t, []string{"a.jpg", "b.jpg"},
+		`if [ "$n" = 2 ]; then : > '`+started+`'; exec sleep 60; fi; echo "$n" > "$out"`)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(started); err == nil {
+				cancel()
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	begin := time.Now()
+	count, err := g.importAll(ctx)
+	if count != 0 || !errors.Is(err, context.Canceled) {
+		t.Errorf("importAll = %d, %v; want 0, context.Canceled", count, err)
+	}
+	if elapsed := time.Since(begin); elapsed > 30*time.Second {
+		t.Errorf("took %v", elapsed)
+	}
+	wantImported(t, g.destDir, map[string]string{})
+	if _, err := os.Stat(g.stagingDir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("staging folder still exists: %v", err)
+	}
+}
+
+func TestGphoto2_CancelBetweenPhotosAndContinue(t *testing.T) {
+	g := fakeGphoto2(t, []string{"a.jpg", "b.jpg", "c.jpg"}, `echo "$n" > "$out"`)
+	ctx := cancelWhen(func() bool {
+		_, err := os.Stat(filepath.Join(g.destDir, "a.jpg"))
+		return err == nil
+	})
+	// exec.CommandContext needs Done, which this context does not have, so only
+	// the steps between the downloads see the cancel.
+	count, err := g.importAll(ctx)
+	if count != 1 || !errors.Is(err, context.Canceled) {
+		t.Errorf("importAll = %d, %v; want 1, context.Canceled", count, err)
+	}
+	wantImported(t, g.destDir, map[string]string{"a.jpg": "1\n"})
+	wantGphoto2Import(t, g, 3, map[string]string{"a.jpg": "1\n", "b.jpg": "2\n", "c.jpg": "3\n"})
+}

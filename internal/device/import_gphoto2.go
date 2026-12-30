@@ -247,7 +247,10 @@ func (g *gphoto2Import) importRange(ctx context.Context, folder, destDir string,
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := g.save(filepath.Join(g.stagingDir, strconv.Itoa(i+1)), destDir, name); err != nil {
+		if err := g.save(ctx, filepath.Join(g.stagingDir, strconv.Itoa(i+1)), destDir, name); err != nil {
+			if ctx.Err() != nil {
+				return fmt.Errorf("device: import cancelled: %w", ctx.Err())
+			}
 			if err := g.fail(folder+"/"+name, err); err != nil {
 				return err
 			}
@@ -297,7 +300,7 @@ func (g *gphoto2Import) download(ctx context.Context, folder string, first, last
 	return names, nil
 }
 
-func (g *gphoto2Import) save(staged, destDir, name string) error {
+func (g *gphoto2Import) save(ctx context.Context, staged, destDir, name string) error {
 	// The device chooses the name, so it must not lead out of the folder.
 	if name != filepath.Base(name) || !filepath.IsLocal(name) || name == "." {
 		return errors.New("unsafe file name")
@@ -307,7 +310,7 @@ func (g *gphoto2Import) save(staged, destDir, name string) error {
 	}
 	// The photo is already on this computer, so comparing content costs little, and
 	// gphoto2 sets the current time on photos whose device reports none.
-	return savePhoto(staged, filepath.Join(destDir, name), g.taken, false)
+	return savePhoto(ctx, staged, filepath.Join(destDir, name), g.taken, false)
 }
 
 // fail records a photo that was not imported and returns an error once so many fail

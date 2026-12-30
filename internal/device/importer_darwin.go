@@ -107,6 +107,9 @@ func importFromImageCapture(ctx context.Context, serial, importDir string) (int,
 
 	cmd := exec.CommandContext(ctx, "osascript", imageCaptureArgs(importDir)...)
 	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return countFiles(importDir), fmt.Errorf("device: import cancelled: %w", ctx.Err())
+	}
 	if err != nil {
 		logger.Log.Error("device: Image Capture import failed",
 			"error", err,

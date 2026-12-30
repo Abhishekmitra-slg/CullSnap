@@ -9,6 +9,7 @@ import (
 	"cullsnap/internal/logger"
 	"fmt"
 	"os"
+	"time"
 )
 
 // powershellExe is the canonical path to Windows PowerShell v1.0.
@@ -126,6 +127,8 @@ func execPowerShell(ctx context.Context, encodedScript string, stdinData []byte)
 	// #nosec G204 -- exe is the package-level constant powershellExe; args
 	// contain only static flags plus a base64-encoded script (no shell metacharacters).
 	cmd := hiddenexec.CommandContext(ctx, powershellExe, args...)
+	// After a cancel, do not wait for a process that inherited the output.
+	cmd.WaitDelay = 5 * time.Second
 
 	var stdoutBuf, stderrBuf bytes.Buffer
 	cmd.Stdout = &stdoutBuf

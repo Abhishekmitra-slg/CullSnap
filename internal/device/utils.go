@@ -1,9 +1,11 @@
 package device
 
 import (
+	"context"
 	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/scanner"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -177,8 +179,12 @@ func countFilesRecursive(dir string) int {
 	return count
 }
 
-// copyFile copies a single file from src to dst.
-func copyFile(src, dst string) error {
+// copyChunk is how much copyFile copies before it looks for a cancel again.
+const copyChunk = 1 << 20
+
+// copyFile copies a single file from src to dst. After an error, also when ctx is
+// cancelled, dst may be left incomplete.
+func copyFile(ctx context.Context, src, dst string) error {
 	in, err := os.Open(src) //nolint:gosec // G304: src from DCIM walk
 	if err != nil {
 		return err
@@ -192,8 +198,16 @@ func copyFile(src, dst string) error {
 	}
 	defer func() { _ = out.Close() }()
 
-	if _, err := io.Copy(out, in); err != nil {
-		return err
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		// Unlike a reader of our own, CopyN lets the system copy the data itself.
+		if _, err := io.CopyN(out, in, copyChunk); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return err
+		}
 	}
 	// The original may be deleted soon after, so do not leave the copy in memory.
 	if err := out.Sync(); err != nil {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -332,6 +333,89 @@ func TestCountFilesRecursive_SkipsHiddenEntries(t *testing.T) {
 	}
 }
 
+func TestImportDCIM_CancelAndContinue(t *testing.T) {
+	big := strings.Repeat("x", 3*copyChunk+1)
+	files := map[string]cardFile{"a.jpg": {content: "one"}, "b.mov": {content: big}, "c.jpg": {content: "three"}}
+	all := map[string]string{"a.jpg": "one", "b.mov": big, "c.jpg": "three"}
+	// midCopy holds from the second look at the context during the copy of b.mov,
+	// when the first chunk is written.
+	midCopy := func() func(dest string) bool {
+		looks := 0
+		return func(dest string) bool {
+			if parts, _ := filepath.Glob(filepath.Join(dest, "b.mov.*.part")); len(parts) == 1 {
+				looks++
+			}
+			return looks > 1
+		}
+	}
+	exists := func(path string) bool {
+		_, err := os.Stat(path)
+		return err == nil
+	}
+	tests := []struct {
+		name      string
+		files     []string // of the card
+		condition func(dest string) bool
+		want      []string
+	}{
+		{
+			"inside a large file",
+			[]string{"a.jpg", "b.mov", "c.jpg"},
+			midCopy(),
+			[]string{"a.jpg"},
+		},
+		{
+			// No later file notices the cancel.
+			"inside the last file",
+			[]string{"a.jpg", "b.mov"},
+			midCopy(),
+			[]string{"a.jpg"},
+		},
+		{
+			"between files",
+			[]string{"a.jpg", "b.mov", "c.jpg"},
+			func(dest string) bool { return exists(filepath.Join(dest, "a.jpg")) },
+			[]string{"a.jpg"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			card := map[string]cardFile{}
+			for _, name := range tt.files {
+				card[name] = files[name]
+			}
+			root, dest := newCard(t, card), t.TempDir()
+
+			count, err := importDCIM(cancelWhen(func() bool { return tt.condition(dest) }), root, dest)
+			if count != len(tt.want) || !errors.Is(err, context.Canceled) {
+				t.Errorf("importDCIM = %d, %v; want %d, context.Canceled", count, err, len(tt.want))
+			}
+			want := map[string]string{}
+			for _, name := range tt.want {
+				want[name] = all[name]
+			}
+			wantImported(t, dest, want)
+
+			// The next import skips what is there and adds the rest.
+			before, err := os.Stat(filepath.Join(dest, "a.jpg"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			count, err = importDCIM(context.Background(), root, dest)
+			if count != len(tt.files) || err != nil {
+				t.Errorf("second importDCIM = %d, %v; want %d, nil", count, err, len(tt.files))
+			}
+			for _, name := range tt.files {
+				want[name] = all[name]
+			}
+			wantImported(t, dest, want)
+			if after, err := os.Stat(filepath.Join(dest, "a.jpg")); err != nil || !os.SameFile(before, after) {
+				t.Errorf("a.jpg was copied again: %v", err)
+			}
+		})
+	}
+}
+
 func TestRemovePartFiles(t *testing.T) {
 	if err := logger.Init(os.DevNull); err != nil {
 		t.Fatal(err)
@@ -349,4 +433,25 @@ func TestRemovePartFiles(t *testing.T) {
 	}
 	removePartFiles(dir, part)
 	wantImported(t, dir, map[string]string{"100APPLE/1.jpg": "x", "other.part": "x"})
+}
+
+// cancelWhen returns a context that is cancelled at the first moment the code
+// under test looks at it and condition holds, so a test can stop an import at an
+// exact point. It is only for code that polls ctx.Err.
+func cancelWhen(condition func() bool) context.Context {
+	return &conditionContext{Context: context.Background(), condition: condition}
+}
+
+type conditionContext struct {
+	context.Context
+	condition func() bool
+	cancelled bool
+}
+
+func (c *conditionContext) Err() error {
+	c.cancelled = c.cancelled || c.condition()
+	if c.cancelled {
+		return context.Canceled
+	}
+	return nil
 }
