@@ -2,10 +2,9 @@ package dedupe
 
 import (
 	"context"
-	"crypto/md5"
 	"cullsnap/internal/heic"
+	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
-	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -80,8 +79,7 @@ func (f *heicFolder) addCR3(name string, picture image.Image) {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	key := md5.Sum([]byte(fmt.Sprintf("%s_%d", path, info.ModTime().UnixNano())))
-	saveJPEG(f.t, filepath.Join(f.thumbs, fmt.Sprintf("%x.jpg", key)), imaging.Resize(picture, 300, 0, imaging.Box), 80)
+	saveJPEG(f.t, filepath.Join(f.thumbs, cullImage.ThumbName(path, info.ModTime())), imaging.Resize(picture, 300, 0, imaging.Box), 80)
 }
 
 // addHEIC adds a HEIC of 500x370 pixels that looks like the picture. Without a

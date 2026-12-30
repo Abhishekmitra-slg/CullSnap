@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
+	"cullsnap/internal/raw"
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
@@ -19,6 +20,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -136,7 +138,24 @@ func (a *App) GetPhotoAIScore(photoPath string) (*PhotoAIScore, error) {
 		return nil, fmt.Errorf("failed to get face detections: %w", err)
 	}
 
+	// Face boxes found before the photo was turned upright would sit in the wrong
+	// places. Analysing the folder again finds them anew.
+	if existing, err := a.store.GetAIScore(photoPath); err == nil && existing != nil && analyzedSideways(photoPath, existing.Provider) {
+		logger.Log.Debug("app: hiding face boxes from a sideways analysis", "path", photoPath)
+		detections = nil
+	}
+
 	return &PhotoAIScore{Score: score, Detections: detections}, nil
+}
+
+// uprightMark ends the provider of a score made from a turned RAW photo that was
+// read upright.
+const uprightMark = "+upright"
+
+// analyzedSideways reports whether a score was made before the photo's
+// orientation was applied.
+func analyzedSideways(photoPath, provider string) bool {
+	return !strings.HasSuffix(provider, uprightMark) && raw.IsTurned(photoPath)
 }
 
 // RenameFaceCluster updates the label for a face cluster.
@@ -607,6 +626,10 @@ func (a *App) needsAnalysis(photoPath string) bool {
 		logger.Log.Debug("app: analysing again with new models", "path", photoPath, "before", existing.Provider)
 		return true
 	}
+	if analyzedSideways(photoPath, existing.Provider) {
+		logger.Log.Debug("app: analysing a turned photo again", "path", photoPath)
+		return true
+	}
 	info, err := os.Stat(photoPath)
 	return err != nil || fileChanged(existing, info)
 }
@@ -684,16 +707,30 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 			return 0, err
 		}
 	}
+	sideways := earlier != nil && analyzedSideways(photoPath, earlier.Provider)
 
 	// The score comes last, because it marks the photo as analysed.
-	if err := a.saveFaces(photoPath, cs, replaced); err != nil {
+	kept, err := a.saveFaces(photoPath, cs, replaced, sideways)
+	if err != nil {
 		return 0, err
+	}
+	// Faces kept from a sideways reading stay unmarked, so that the photo is
+	// analyzed again once it can be done properly.
+	provider := cs.Provider
+	if raw.IsTurned(photoPath) && (!sideways || !kept) {
+		provider += uprightMark
+	}
+	if sideways && !kept {
+		logger.Log.Debug("app: dropping the description of a sideways reading", "path", photoPath)
+		if err := a.store.DeleteVLMDataForPhoto(photoPath); err != nil {
+			return 0, err
+		}
 	}
 	if err := a.store.SaveAIScore(&storage.AIScore{
 		PhotoPath:         photoPath,
 		OverallScore:      cs.OverallScore(a.pipeline.Weights()),
 		FaceCount:         cs.FaceCount,
-		Provider:          cs.Provider,
+		Provider:          provider,
 		AestheticScore:    cs.AestheticScore,
 		SharpnessScore:    cs.SharpnessScore,
 		BestFaceSharpness: cs.BestFaceSharp,
@@ -707,11 +744,13 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 
 // saveFaces replaces the stored faces of a photo with those just found. On an error,
 // the earlier faces are still there. replaced means that the file was changed since
-// they were found, so that someone else can be at the same place now.
-func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced bool) error {
+// they were found, so that someone else can be at the same place now. sideways means
+// that they were found before the photo was turned upright, so that their places say
+// nothing and only their looks can. kept reports that the earlier faces were left.
+func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced, sideways bool) (kept bool, err error) {
 	previous, err := a.store.GetFaceDetections(photoPath)
 	if err != nil {
-		return fmt.Errorf("load earlier faces: %w", err)
+		return false, fmt.Errorf("load earlier faces: %w", err)
 	}
 	if !cs.Recognition && !replaced && slices.ContainsFunc(previous, func(face storage.FaceDetection) bool {
 		return len(face.Embedding) > 0
@@ -719,7 +758,7 @@ func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced b
 		// The new faces cannot be grouped. The photo is analysed again once the
 		// recognition model is back, so until then the people stay as they are.
 		logger.Log.Debug("app: keeping earlier faces without face recognition", "path", photoPath)
-		return nil
+		return true, nil
 	}
 
 	faces := make([]storage.FaceDetection, 0, len(cs.Faces))
@@ -733,13 +772,18 @@ func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced b
 		if i < len(cs.Embeddings) {
 			embedding = cs.Embeddings[i]
 		}
-		candidates := previous
-		if replaced {
-			candidates = similarFaces(embedding, previous)
+		var person *int64
+		switch {
+		case sideways:
+			person = mostSimilarPerson(embedding, previous)
+		case replaced:
+			person = earlierPerson(face.BoundingBox, similarFaces(embedding, previous))
+		default:
+			person = earlierPerson(face.BoundingBox, previous)
 		}
 		det := storage.FaceDetection{
 			PhotoPath:    photoPath,
-			ClusterID:    earlierPerson(face.BoundingBox, candidates),
+			ClusterID:    person,
 			BboxX:        face.BoundingBox.Min.X,
 			BboxY:        face.BoundingBox.Min.Y,
 			BboxW:        face.BoundingBox.Dx(),
@@ -754,10 +798,10 @@ func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced b
 		faces = append(faces, det)
 	}
 	if err := a.store.ReplaceFaceDetections(photoPath, faces); err != nil {
-		return fmt.Errorf("replace faces: %w", err)
+		return false, fmt.Errorf("replace faces: %w", err)
 	}
 	logger.Log.Debug("app: saved faces", "path", photoPath, "count", len(faces))
-	return nil
+	return false, nil
 }
 
 // emitPhotoScored sends the current overall score of a photo to the frontend.
