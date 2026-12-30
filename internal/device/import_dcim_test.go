@@ -302,3 +302,32 @@ func TestImportDCIM_SameNameSizeAndTimeOnTwoStorages(t *testing.T) {
 	importPhone(2, both)
 	importPhone(2, both)
 }
+
+func TestImportDCIM_SkipsHiddenEntries(t *testing.T) {
+	card := newCard(t, map[string]cardFile{
+		"100CANON/IMG_0001.JPG":   {content: "one"},
+		"100CANON/._IMG_0001.JPG": {content: "macOS companion"},
+		".Trashes/501/gone.jpg":   {content: "deleted"},
+	})
+	dest := t.TempDir()
+
+	imported, err := importDCIM(context.Background(), card, dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imported != 1 {
+		t.Errorf("imported = %d, want 1", imported)
+	}
+	wantImported(t, dest, map[string]string{"100CANON/IMG_0001.JPG": "one"})
+}
+
+func TestCountFilesRecursive_SkipsHiddenEntries(t *testing.T) {
+	card := newCard(t, map[string]cardFile{
+		"a.jpg":             {content: "one"},
+		"._a.jpg":           {content: "companion"},
+		".thumbnails/t.jpg": {content: "thumbnail"},
+	})
+	if got := countFilesRecursive(filepath.Join(card, "DCIM")); got != 1 {
+		t.Errorf("count = %d, want 1", got)
+	}
+}

@@ -1,9 +1,9 @@
 package app
 
 import (
+	"cullsnap/internal/paths"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -35,7 +35,7 @@ type AppConfig struct {
 }
 
 // DeriveDefaults calculates optimal AppConfig values from a SystemProbe.
-func DeriveDefaults(probe SystemProbe) AppConfig {
+func DeriveDefaults(probe SystemProbe, layout paths.Layout) AppConfig {
 	cfg := AppConfig{Probe: probe}
 
 	// MaxConnections: CPUs×4, capped at 50 and fd_limit/4, floor 10
@@ -82,11 +82,7 @@ func DeriveDefaults(probe SystemProbe) AppConfig {
 	}
 
 	// CacheDir: OS-appropriate location
-	cacheBase, err := os.UserCacheDir()
-	if err != nil {
-		cacheBase, _ = os.UserHomeDir()
-	}
-	cfg.CacheDir = filepath.Join(cacheBase, "CullSnap", "thumbs")
+	cfg.CacheDir = layout.Thumbs()
 
 	cfg.AutoUpdate = "notify"
 

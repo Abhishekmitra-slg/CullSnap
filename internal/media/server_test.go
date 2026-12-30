@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/raw"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,9 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	if err := logger.Init(filepath.Join(dir, "test.log")); err != nil {
+		panic(err)
+	}
+	if err := raw.InitPreviewCache(filepath.Join(dir, "previews")); err != nil {
 		panic(err)
 	}
 	code := m.Run()

@@ -14,12 +14,13 @@ func TestInitPreviewCache(t *testing.T) {
 	origDir := previewCacheDir
 	defer func() { previewCacheDir = origDir }()
 
-	err := InitPreviewCache()
+	dir := filepath.Join(t.TempDir(), "previews")
+	err := InitPreviewCache(dir)
 	if err != nil {
 		t.Fatalf("InitPreviewCache failed: %v", err)
 	}
-	if previewCacheDir == "" {
-		t.Fatal("previewCacheDir should be set after InitPreviewCache")
+	if previewCacheDir != dir {
+		t.Fatalf("previewCacheDir = %q, want %q", previewCacheDir, dir)
 	}
 	info, err := os.Stat(previewCacheDir)
 	if err != nil {

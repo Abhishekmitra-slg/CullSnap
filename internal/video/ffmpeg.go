@@ -8,7 +8,6 @@ import (
 	"cullsnap/internal/provision"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -72,17 +71,14 @@ func gzTool(asset, sha256 string) provision.Binary {
 
 // Init makes FFmpeg available, downloading it if needed. Until it succeeds the
 // package has no binary to run, so a file that fails verification is never used.
-func Init() error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return fmt.Errorf("failed to find home directory: %w", err)
-	}
+// The tools are kept in the bin folder of cullsnapDir.
+func Init(cullsnapDir string) error {
 	platform := runtime.GOOS + "/" + runtime.GOARCH
 	tools, ok := ffmpegPlatforms[platform]
 	if !ok {
 		return fmt.Errorf("cannot provision FFmpeg: unsupported platform %s", platform)
 	}
-	return initTools(filepath.Join(home, ".cullsnap", "bin"), tools)
+	return initTools(filepath.Join(cullsnapDir, "bin"), tools)
 }
 
 // initTools installs or verifies both tools in binDir and enables those that pass.
