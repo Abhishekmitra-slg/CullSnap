@@ -104,6 +104,8 @@ export function GetRatingsForDirectory(arg1:string):Promise<Record<string, numbe
 
 export function GetRecentFolders():Promise<Array<string>>;
 
+export function GetRejected(arg1:string):Promise<Array<string>>;
+
 export function GetSelections(arg1:string):Promise<Record<string, boolean>>;
 
 export function GetStaleVLMStatus():Promise<app.VLMStaleStatus>;
@@ -168,7 +170,11 @@ export function SetAIScoringEnabled(arg1:boolean):Promise<void>;
 
 export function SetAIWeights(arg1:app.AIWeightsConfig):Promise<void>;
 
+export function SetPhotoFlags(arg1:Array<string>,arg2:string,arg3:string):Promise<void>;
+
 export function SetPhotoRating(arg1:string,arg2:number):Promise<void>;
+
+export function SetPhotoRatings(arg1:Array<string>,arg2:number):Promise<void>;
 
 export function SetVLMCustomInstructions(arg1:string):Promise<string>;
 

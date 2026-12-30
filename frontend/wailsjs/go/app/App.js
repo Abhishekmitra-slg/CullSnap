@@ -194,6 +194,10 @@ export function GetRecentFolders() {
   return window['go']['app']['App']['GetRecentFolders']();
 }
 
+export function GetRejected(arg1) {
+  return window['go']['app']['App']['GetRejected'](arg1);
+}
+
 export function GetSelections(arg1) {
   return window['go']['app']['App']['GetSelections'](arg1);
 }
@@ -322,8 +326,16 @@ export function SetAIWeights(arg1) {
   return window['go']['app']['App']['SetAIWeights'](arg1);
 }
 
+export function SetPhotoFlags(arg1, arg2, arg3) {
+  return window['go']['app']['App']['SetPhotoFlags'](arg1, arg2, arg3);
+}
+
 export function SetPhotoRating(arg1, arg2) {
   return window['go']['app']['App']['SetPhotoRating'](arg1, arg2);
+}
+
+export function SetPhotoRatings(arg1, arg2) {
+  return window['go']['app']['App']['SetPhotoRatings'](arg1, arg2);
 }
 
 export function SetVLMCustomInstructions(arg1) {

@@ -1152,6 +1152,23 @@ func (a *App) SetPhotoRating(path string, rating int) error {
 	return a.store.SaveRating(path, rating)
 }
 
+// SetPhotoRatings gives photos the same star rating (0-5), all of them or none.
+func (a *App) SetPhotoRatings(paths []string, rating int) (err error) {
+	_, end, err := a.begin("rating photos")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	if rating < 0 || rating > 5 {
+		return fmt.Errorf("rating must be between 0 and 5")
+	}
+	logger.Log.Debug("app: rating photos", "photos", len(paths), "rating", rating)
+	if err := a.store.SaveRatings(paths, rating); err != nil {
+		return fmt.Errorf("failed to rate %d photos: %w", len(paths), err)
+	}
+	return nil
+}
+
 // GetRatingsForDirectory retrieves all ratings for photos in a directory.
 func (a *App) GetRatingsForDirectory(dirPath string) (map[string]int, error) {
 	return a.store.GetRatingsInDirectory(dirPath)

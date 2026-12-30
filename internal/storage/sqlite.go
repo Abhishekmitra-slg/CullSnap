@@ -107,24 +107,14 @@ func (s *SQLiteStore) clearDanglingFaceLinks() error {
 	return nil
 }
 
+// SaveSelection picks a photo or takes the pick back. Either way the photo is no
+// longer rejected: a photo is never both.
 func (s *SQLiteStore) SaveSelection(path string, sessionID string, selected bool) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
+	flag := FlagNone
 	if selected {
-		query := `INSERT OR REPLACE INTO selections (path, session_id, selected_at) VALUES (?, ?, ?)`
-		_, err := s.db.Exec(query, path, sessionID, time.Now())
-		if err != nil {
-			return fmt.Errorf("failed to save selection: %w", err)
-		}
-	} else {
-		query := `DELETE FROM selections WHERE path = ?`
-		_, err := s.db.Exec(query, path)
-		if err != nil {
-			return fmt.Errorf("failed to remove selection: %w", err)
-		}
+		flag = FlagPick
 	}
-	return nil
+	return s.SetFlags([]string{path}, sessionID, flag)
 }
 
 func (s *SQLiteStore) GetSelections(sessionID string) (map[string]bool, error) {
