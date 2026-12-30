@@ -446,3 +446,27 @@ func TestLlamaCppBackendStopNoProcess(t *testing.T) {
 		t.Fatalf("Stop() with no process should be nil, got %v", err)
 	}
 }
+
+// TestLlamaCppBackendServerArgs pins the settings that descriptions depend on:
+// the projector, no thinking, and a server that only this machine can reach.
+func TestLlamaCppBackendServerArgs(t *testing.T) {
+	model := filepath.Join("models", "m.gguf")
+	b := NewLlamaCppBackend("server", model, ModelEntry{Projector: ModelFile{Filename: "p.gguf"}})
+	args := strings.Join(b.serverArgs(1234), " ")
+	for _, want := range []string{
+		"--model " + model, "--mmproj " + filepath.Join("models", "p.gguf"),
+		"--host 127.0.0.1", "--port 1234", "--reasoning off",
+	} {
+		if !strings.Contains(args, want) {
+			t.Errorf("args %q do not contain %q", args, want)
+		}
+	}
+	if strings.Contains(args, "api-key") {
+		t.Error("the API key must not be visible in the process list")
+	}
+
+	textOnly := NewLlamaCppBackend("server", model, ModelEntry{})
+	if args := strings.Join(textOnly.serverArgs(1), " "); strings.Contains(args, "--mmproj") {
+		t.Errorf("text-only model got a projector: %q", args)
+	}
+}

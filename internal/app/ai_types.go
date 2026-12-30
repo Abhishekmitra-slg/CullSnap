@@ -70,6 +70,7 @@ type VLMStatus struct {
 	Uptime       string `json:"uptime"`
 	Available    bool   `json:"available"`
 	HardwareTier string `json:"hardwareTier"`
+	SetupIssue   string `json:"setupIssue"` // why a chosen model cannot be used, or empty
 }
 
 // vlmStatusFromManager converts a vlm.ManagerStatus + hardware probe into a VLMStatus.
@@ -79,7 +80,7 @@ func vlmStatusFromManager(s vlm.ManagerStatus, tier vlm.HardwareTier) VLMStatus 
 		ModelName:    s.ModelName,
 		Backend:      s.Backend,
 		Uptime:       s.Uptime,
-		Available:    tier != vlm.TierLegacy,
+		Available:    tier != vlm.TierLegacy && vlm.EngineSupported(),
 		HardwareTier: tier.String(),
 	}
 }

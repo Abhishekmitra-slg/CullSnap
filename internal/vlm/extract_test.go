@@ -1,8 +1,9 @@
 package vlm
 
 import (
-	"archive/zip"
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,299 +11,228 @@ import (
 	"testing"
 )
 
-// zipBuilder assembles an in-memory zip and writes it to a temp file for each
-// test. Tests describe the zip declaratively (name + mode + bytes) so failure
-// messages point at the construction rather than byte-level reader setup.
-type zipEntrySpec struct {
+type tarMember struct {
 	name string
-	mode os.FileMode
-	body []byte
+	body string
+	link string // makes the member a symlink
+	kind byte   // overrides the type
 }
 
-func buildTestZip(t *testing.T, entries []zipEntrySpec) string {
+// engineMembers is a small but realistic release: a program, a library with its
+// version links, and files that must be left out.
+func engineMembers() []tarMember {
+	root := llamaServerRelease + "/"
+	members := []tarMember{
+		{name: root, kind: tar.TypeDir},
+		{name: root + "llama-server", body: "server"},
+		{name: root + "LICENSE", body: "license"},
+		{name: root + "llama-cli", body: "not needed"},
+		{name: root + "nested/llama-server", body: "not in the release folder"},
+		{name: "llama-server", body: "outside the release folder"},
+	}
+	if runtime.GOOS == "windows" {
+		// Links need a privilege there, and no Windows build is installed anyway.
+		return append(members, tarMember{name: root + "libllama.so.1", body: "library"})
+	}
+	return append(members,
+		// Listed before its target, as in the real Linux archive.
+		tarMember{name: root + "libllama.so.1", link: "libllama.so.1.1.1"},
+		tarMember{name: root + "libllama.so.1.1.1", body: "library"},
+	)
+}
+
+func buildTarGz(t *testing.T, members []tarMember) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	w := zip.NewWriter(&buf)
-	for _, e := range entries {
-		mode := e.mode
-		if mode == 0 {
-			mode = 0o644
+	gz := gzip.NewWriter(&buf)
+	w := tar.NewWriter(gz)
+	for _, m := range members {
+		h := &tar.Header{Name: m.name, Typeflag: tar.TypeReg, Mode: 0o777, Size: int64(len(m.body))}
+		if m.link != "" {
+			h.Typeflag, h.Linkname = tar.TypeSymlink, m.link
 		}
-		fh := &zip.FileHeader{Name: e.name, Method: zip.Deflate}
-		fh.SetMode(mode)
-		fw, err := w.CreateHeader(fh)
-		if err != nil {
-			t.Fatalf("build zip: create header %q: %v", e.name, err)
+		if m.kind != 0 {
+			h.Typeflag = m.kind
 		}
-		if _, err := fw.Write(e.body); err != nil {
-			t.Fatalf("build zip: write %q: %v", e.name, err)
+		if err := w.WriteHeader(h); err != nil {
+			t.Fatalf("write header %q: %v", m.name, err)
+		}
+		if _, err := w.Write([]byte(m.body)); err != nil {
+			t.Fatalf("write body %q: %v", m.name, err)
 		}
 	}
 	if err := w.Close(); err != nil {
-		t.Fatalf("build zip: close: %v", err)
+		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "test.zip")
-	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
-		t.Fatalf("build zip: write file: %v", err)
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
 	}
-	return path
+	return buf.Bytes()
 }
 
-// TestExtractLlamaServerZipHappyPath exercises a minimal realistic zip layout
-// and verifies that every allow-listed runtime file lands in destDir, that
-// the binary gets an executable bit regardless of what the archive recorded,
-// and that the "build/bin/" prefix is stripped so @loader_path / $ORIGIN
-// rpath resolution works.
-func TestExtractLlamaServerZipHappyPath(t *testing.T) {
-	zipPath := buildTestZip(t, []zipEntrySpec{
-		{name: "build/bin/llama-server", mode: 0o644, body: []byte("#!/bin/sh\necho fake\n")},
-		{name: "build/bin/libllama.dylib", mode: 0o644, body: []byte("lib-llama-bytes")},
-		{name: "build/bin/libggml-metal.dylib", mode: 0o644, body: []byte("metal-bytes")},
-		{name: "build/bin/ggml-metal.metal", mode: 0o644, body: []byte("metal-shader")},
-		{name: "build/bin/ggml-common.h", mode: 0o644, body: []byte("header")},
-		{name: "build/bin/LICENSE", mode: 0o644, body: []byte("license text")},
-		// These should NOT be extracted — wasted disk otherwise.
-		{name: "build/bin/llama-bench", mode: 0o755, body: []byte("other bin")},
-		{name: "build/bin/llama-cli", mode: 0o755, body: []byte("other bin")},
-		{name: "README.md", mode: 0o644, body: []byte("ignored")},
-	})
-
-	dest := t.TempDir()
-	written, err := ExtractLlamaServerZip(zipPath, dest)
-	if err != nil {
-		t.Fatalf("ExtractLlamaServerZip: %v", err)
+func writeTestFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	// 6 allow-listed: binary + 2 libs + .metal + .h + LICENSE
-	const wantWritten = 6
-	if written != wantWritten {
-		t.Errorf("extracted %d files, want %d", written, wantWritten)
-	}
-
-	expectedPresent := []string{"llama-server", "libllama.dylib", "libggml-metal.dylib", "ggml-metal.metal", "ggml-common.h", "LICENSE"}
-	for _, name := range expectedPresent {
-		if _, err := os.Stat(filepath.Join(dest, name)); err != nil {
-			t.Errorf("expected %s at dest, got stat err: %v", name, err)
-		}
-	}
-
-	expectedAbsent := []string{"llama-bench", "llama-cli", "README.md"}
-	for _, name := range expectedAbsent {
-		if _, err := os.Stat(filepath.Join(dest, name)); err == nil {
-			t.Errorf("%s was extracted but should have been filtered out", name)
-		}
-	}
-
-	// Windows has no execute bit. Elsewhere the binary must be executable even though the zip entry was 0o644.
-	binInfo, err := os.Stat(filepath.Join(dest, "llama-server"))
-	if err != nil {
-		t.Fatalf("stat extracted binary: %v", err)
-	}
-	if runtime.GOOS != "windows" && binInfo.Mode().Perm()&0o111 == 0 {
-		t.Errorf("llama-server mode %v is not executable", binInfo.Mode())
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// TestExtractLlamaServerZipLinuxSharedObjects confirms the filter accepts the
-// ".so" naming convention used by the ubuntu-x64 release zip.
-func TestExtractLlamaServerZipLinuxSharedObjects(t *testing.T) {
-	zipPath := buildTestZip(t, []zipEntrySpec{
-		{name: "build/bin/llama-server", body: []byte("bin")},
-		{name: "build/bin/libllama.so", body: []byte("so")},
-		{name: "build/bin/libggml.so.1", body: []byte("versioned so")},
-	})
-	dest := t.TempDir()
-	_, err := ExtractLlamaServerZip(zipPath, dest)
+func dirNames(t *testing.T, dir string) string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Fatalf("ExtractLlamaServerZip: %v", err)
+		t.Fatal(err)
 	}
-	for _, name := range []string{"llama-server", "libllama.so", "libggml.so.1"} {
-		if _, err := os.Stat(filepath.Join(dest, name)); err != nil {
-			t.Errorf("expected %s at dest, got stat err: %v", name, err)
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Name()
+	}
+	return strings.Join(names, " ")
+}
+
+func TestExtractLlamaServer(t *testing.T) {
+	home := t.TempDir()
+	archive := filepath.Join(home, "engine.tar.gz")
+	writeTestFile(t, archive, string(buildTarGz(t, engineMembers())))
+	dest := LlamaServerDir(home)
+	writeTestFile(t, filepath.Join(dest, "leftover"), "from a broken install")
+
+	if LlamaServerRuntimeReady(home) {
+		t.Fatal("engine reported ready before it was installed")
+	}
+	if _, err := ExtractLlamaServer(archive, dest); err != nil {
+		t.Fatalf("ExtractLlamaServer: %v", err)
+	}
+	if !LlamaServerRuntimeReady(home) {
+		t.Error("engine not reported ready after install")
+	}
+
+	want := "LICENSE libllama.so.1 libllama.so.1.1.1 llama-server"
+	if runtime.GOOS == "windows" {
+		want = "LICENSE libllama.so.1 llama-server"
+	}
+	if got := dirNames(t, dest); got != want {
+		t.Errorf("installed files = %q, want %q", got, want)
+	}
+	if got := dirNames(t, filepath.Dir(dest)); got != llamaServerRelease {
+		t.Errorf("bin folder = %q, want only %q", got, llamaServerRelease)
+	}
+	if body, err := os.ReadFile(filepath.Join(dest, "libllama.so.1")); err != nil || string(body) != "library" {
+		t.Errorf("library link = %q, %v", body, err)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(LlamaServerBinaryPath(home))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if perm := info.Mode().Perm(); perm&0o111 == 0 || perm&0o022 != 0 {
+			t.Errorf("llama-server mode = %v, want executable and not writable by others", perm)
 		}
 	}
 }
 
-// TestExtractLlamaServerZipRejectsZipSlip asserts we refuse to write outside
-// destDir when the entry name uses "..". These are the only zip-slip vectors
-// that survive the "build/bin/" prefix filter — absolute paths and names
-// missing the prefix are silently skipped before reaching path resolution.
-func TestExtractLlamaServerZipRejectsZipSlip(t *testing.T) {
-	cases := []string{
-		"build/bin/../../../llama-server",
-		"build/bin/../llama-server",
+// TestExtractLlamaServerRejects verifies that a bad archive leaves nothing
+// behind that could be mistaken for an installed engine.
+func TestExtractLlamaServerRejects(t *testing.T) {
+	root := llamaServerRelease + "/"
+	server := tarMember{name: root + "llama-server", body: "server"}
+	tests := []struct {
+		name    string
+		members []tarMember
+	}{
+		{"no server", []tarMember{{name: root + "libllama.so", body: "x"}}},
+		{"empty server", []tarMember{{name: root + "llama-server"}}},
+		{"server is a link", []tarMember{{name: root + "llama-server", link: "libllama.so"}, {name: root + "libllama.so", body: "x"}}},
+		{"absolute link", []tarMember{server, {name: root + "libevil.so", link: "/etc/passwd"}}},
+		{"link to parent", []tarMember{server, {name: root + "libevil.so", link: "../libevil.so"}}},
+		{"link to unneeded file", []tarMember{server, {name: root + "libevil.so", link: "llama-cli"}}},
+		{"broken link", []tarMember{server, {name: root + "libevil.so", link: "libmissing.so"}}},
+		{"hard link", []tarMember{server, {name: root + "libevil.so", kind: tar.TypeLink}}},
+		{"device", []tarMember{server, {name: root + "libevil.so", kind: tar.TypeChar}}},
+		{"duplicate file", []tarMember{server, server}},
 	}
-	for _, evil := range cases {
-		t.Run(evil, func(t *testing.T) {
-			zipPath := buildTestZip(t, []zipEntrySpec{
-				{name: "build/bin/llama-server", body: []byte("ok")},
-				{name: evil, body: []byte("evil")},
-			})
-			_, err := ExtractLlamaServerZip(zipPath, t.TempDir())
-			if err == nil || !strings.Contains(err.Error(), "zip-slip") {
-				t.Fatalf("expected zip-slip error, got %v", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			archive := filepath.Join(home, "engine.tar.gz")
+			writeTestFile(t, archive, string(buildTarGz(t, tt.members)))
+			if _, err := ExtractLlamaServer(archive, LlamaServerDir(home)); err == nil {
+				t.Fatal("expected an error")
+			}
+			if got := dirNames(t, filepath.Join(home, "bin")); got != "" {
+				t.Errorf("left behind: %q", got)
 			}
 		})
 	}
-}
 
-// TestExtractLlamaServerZipSilentlyDropsOutOfPrefix verifies that entry
-// names outside the "build/bin/" allowlist (absolute paths, top-level files,
-// nested siblings) are quietly filtered rather than raising an error. The
-// filter runs before path resolution, so a malicious archive that only
-// contains out-of-prefix entries produces no output files and no extraction.
-func TestExtractLlamaServerZipSilentlyDropsOutOfPrefix(t *testing.T) {
-	zipPath := buildTestZip(t, []zipEntrySpec{
-		{name: "build/bin/llama-server", body: []byte("ok")},
-		{name: "build/bin/libllama.dylib", body: []byte("ok")},
-		{name: "/tmp/llama-server", body: []byte("evil-abs-path")},
-		{name: "other/llama-server", body: []byte("evil-sibling")},
-	})
-	dest := t.TempDir()
-	n, err := ExtractLlamaServerZip(zipPath, dest)
-	if err != nil {
-		t.Fatalf("ExtractLlamaServerZip: %v", err)
-	}
-	if n != 2 {
-		t.Errorf("extracted %d, want 2", n)
-	}
-	if _, err := os.Stat("/tmp/llama-server.tmp"); err == nil {
-		t.Fatal("SECURITY: extractor wrote /tmp/llama-server — abs-path filter broken")
-	}
-}
-
-// TestExtractLlamaServerZipMissingBinaryChmodFails documents the invariant:
-// if the zip has no llama-server entry, the post-extract chmod fails because
-// there is nothing to chmod. The error is explicit so callers know the
-// archive was malformed rather than silently producing a broken runtime.
-func TestExtractLlamaServerZipMissingBinaryChmodFails(t *testing.T) {
-	zipPath := buildTestZip(t, []zipEntrySpec{
-		{name: "build/bin/libllama.dylib", body: []byte("lib")},
-	})
-	_, err := ExtractLlamaServerZip(zipPath, t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "chmod llama-server binary") {
-		t.Fatalf("expected chmod-missing error, got %v", err)
-	}
-}
-
-// TestIsLegacyZipAtBinaryPathDetectsZip and TestIsLegacyZipAtBinaryPathIgnoresBinary
-// together cover the upgrade-recovery predicate used by provisionLlamaServer.
-func TestIsLegacyZipAtBinaryPathDetectsZip(t *testing.T) {
-	zipPath := buildTestZip(t, []zipEntrySpec{{name: "foo", body: []byte("bar")}})
-	got, err := IsLegacyZipAtBinaryPath(zipPath)
-	if err != nil {
-		t.Fatalf("IsLegacyZipAtBinaryPath err = %v", err)
-	}
-	if !got {
-		t.Error("expected IsLegacyZipAtBinaryPath to detect zip magic")
-	}
-}
-
-func TestIsLegacyZipAtBinaryPathIgnoresBinary(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "fake-binary")
-	// Mach-O 64 magic so this does not accidentally start with "PK\x03\x04".
-	if err := os.WriteFile(path, []byte{0xCF, 0xFA, 0xED, 0xFE, 0x01, 0x02, 0x03, 0x04}, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	got, err := IsLegacyZipAtBinaryPath(path)
-	if err != nil {
-		t.Fatalf("IsLegacyZipAtBinaryPath err = %v", err)
-	}
-	if got {
-		t.Error("expected IsLegacyZipAtBinaryPath to return false for non-zip file")
-	}
-}
-
-func TestIsLegacyZipAtBinaryPathMissingFile(t *testing.T) {
-	got, err := IsLegacyZipAtBinaryPath(filepath.Join(t.TempDir(), "nope"))
-	if err != nil {
-		t.Fatalf("missing file should not error, got %v", err)
-	}
-	if got {
-		t.Error("missing file should report false")
-	}
-}
-
-// TestLlamaServerRuntimeReadyDetectsAllStates covers the three states that
-// the provisioner distinguishes: no install, legacy zip-at-binary, and a
-// proper extracted layout. The decision logic is load-bearing for whether
-// provisionLlamaServer decides to download + extract or short-circuit.
-func TestLlamaServerRuntimeReadyDetectsAllStates(t *testing.T) {
-	cullsnapDir := t.TempDir()
-	binDir := filepath.Join(cullsnapDir, "bin")
-	if err := os.MkdirAll(binDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	binaryPath := LlamaServerBinaryPath(cullsnapDir)
-
-	// State 1: no install.
-	if LlamaServerRuntimeReady(cullsnapDir) {
-		t.Fatal("no install should not be ready")
-	}
-
-	// State 2: legacy zip-as-binary.
-	zipBody := buildTestZip(t, []zipEntrySpec{{name: "anything", body: []byte("x")}})
-	src, err := os.ReadFile(zipBody)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(binaryPath, src, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if LlamaServerRuntimeReady(cullsnapDir) {
-		t.Error("legacy zip-as-binary state should not be ready")
-	}
-
-	// State 3: extracted binary + libllama side-by-side.
-	if err := os.WriteFile(binaryPath, []byte{0xCF, 0xFA, 0xED, 0xFE}, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(binDir, "libllama.dylib"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if !LlamaServerRuntimeReady(cullsnapDir) {
-		t.Error("binary + libllama should register as ready")
-	}
-}
-
-// TestLlamaZipMemberKept pins down the allowlist so future changes to the
-// filter are visible in the review diff rather than silently shrinking or
-// growing what lands on users' disks.
-func TestLlamaZipMemberKept(t *testing.T) {
-	keep := []string{
-		"llama-server", "llama-server.exe",
-		"libllama.dylib", "libggml.dylib", "libggml-metal.dylib",
-		"libllama.so", "libggml.so.1",
-		"libllama.dll",
-		"ggml-metal.metal", "ggml-common.h",
-		"LICENSE", "LICENSE-curl", "NOTICE",
-	}
-	skip := []string{
-		"llama-bench", "llama-cli", "llama-embedding",
-		"README.md",
-		"some-random-file",
-	}
-	for _, name := range keep {
-		if !llamaZipMemberKept(name) {
-			t.Errorf("expected %q to be kept", name)
+	t.Run("not an archive", func(t *testing.T) {
+		home := t.TempDir()
+		archive := filepath.Join(home, "engine.tar.gz")
+		writeTestFile(t, archive, "<html>error page</html>")
+		if _, err := ExtractLlamaServer(archive, LlamaServerDir(home)); err == nil {
+			t.Fatal("expected an error")
 		}
+	})
+}
+
+func TestLlamaMemberName(t *testing.T) {
+	root := llamaServerRelease + "/"
+	tests := []struct {
+		member, want string
+		ok           bool
+	}{
+		{root + "llama-server", "llama-server", true},
+		{root + "libllama.so.1", "libllama.so.1", true},
+		{root, "", false},
+		{root + "..", "", false},
+		{root + "../libevil.so", "", false},
+		{root + "a/libevil.so", "", false},
+		{root + `..\libevil.so`, "", false},
+		{root + "C:libevil.so", "", false},
+		{"/" + root + "llama-server", "", false},
+		{"other/llama-server", "", false},
 	}
-	for _, name := range skip {
-		if llamaZipMemberKept(name) {
-			t.Errorf("expected %q to be skipped", name)
+	for _, tt := range tests {
+		name, ok := llamaMemberName(tt.member)
+		if ok != tt.ok || (ok && name != tt.want) {
+			t.Errorf("llamaMemberName(%q) = %q, %v, want %q, %v", tt.member, name, ok, tt.want, tt.ok)
 		}
 	}
 }
 
-// TestLlamaServerZipPath anchors the staging location so it never collides
-// with LlamaServerBinaryPath — the precise bug this PR is fixing.
-func TestLlamaServerZipPath(t *testing.T) {
-	const root = "/home/user/.cullsnap"
-	zipPath := LlamaServerZipPath(root)
-	binPath := LlamaServerBinaryPath(root)
-	if zipPath == binPath {
-		t.Errorf("LlamaServerZipPath (%q) must differ from LlamaServerBinaryPath (%q)", zipPath, binPath)
+// TestRemoveLlamaServers guards the shared bin folder: old engines have to go,
+// but ffmpeg and dcraw live there too.
+func TestRemoveLlamaServers(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, "bin")
+	for _, name := range []string{
+		"ffmpeg", "ffprobe", "dcraw", "dcraw.exe", "libother.so",
+		"llama-server", "llama-server.zip", "llama-server.zip.partial",
+		"libllama.dylib", "libggml-cpu.so", "libmtmd_shared.so", "ggml-metal.metal", "ggml-common.h",
+		"llama-b1.tar.gz.partial", "llama-b1/llama-server", llamaExtractPrefix + "123/x",
+		llamaServerRelease + "/llama-server",
+	} {
+		writeTestFile(t, filepath.Join(bin, name), "x")
 	}
-	if filepath.Ext(zipPath) != ".zip" {
-		t.Errorf("expected .zip extension on zip path, got %q", zipPath)
+
+	if err := RemoveOldLlamaServers(home); err != nil {
+		t.Fatal(err)
+	}
+	const others = "dcraw dcraw.exe ffmpeg ffprobe libother.so"
+	if got, want := dirNames(t, bin), others+" "+llamaServerRelease; got != want {
+		t.Errorf("after removing old engines: %q, want %q", got, want)
+	}
+
+	if err := RemoveLlamaServer(home); err != nil {
+		t.Fatal(err)
+	}
+	if got := dirNames(t, bin); got != others {
+		t.Errorf("after removing all engines: %q, want %q", got, others)
+	}
+	if err := RemoveLlamaServer(filepath.Join(home, "missing")); err != nil {
+		t.Errorf("missing folder should not be an error: %v", err)
 	}
 }

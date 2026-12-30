@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"cullsnap/internal/logger"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,9 +34,16 @@ func ModelDownloadPath(cullsnapDir, filename string) string {
 	return filepath.Join(cullsnapDir, modelSubdir, filename)
 }
 
+// LlamaServerDir returns the folder of the pinned llama.cpp build. The build is
+// part of the name, so an install from an older CullSnap is never mistaken for
+// the current one.
+func LlamaServerDir(cullsnapDir string) string {
+	return filepath.Join(cullsnapDir, binSubdir, llamaServerRelease)
+}
+
 // LlamaServerBinaryPath returns the full path to the llama-server binary inside cullsnapDir.
 func LlamaServerBinaryPath(cullsnapDir string) string {
-	return filepath.Join(cullsnapDir, binSubdir, "llama-server")
+	return filepath.Join(LlamaServerDir(cullsnapDir), llamaServerBinary)
 }
 
 // MLXVenvPath returns the full path to the MLX virtual-environment directory.
@@ -117,8 +125,34 @@ func shouldSkipHashVerification(expectedSHA256 string) bool {
 //   - Empty / "PLACEHOLDER_*" / "UNRELEASED_*": verification is skipped. These are
 //     documented stubs — production callers must pass a real hash.
 //
+// A .partial that cannot be completed, because it belongs to another version of
+// the file, is discarded and the download restarts once from the beginning.
+//
 // progressFn is called with (downloaded, total) after each chunk; total may be -1 if unknown.
 func DownloadFileResumable(
+	ctx context.Context,
+	url, destPath, expectedSHA256 string,
+	progressFn func(downloaded, total int64),
+) (*DownloadResult, error) {
+	result, err := downloadFile(ctx, url, destPath, expectedSHA256, progressFn)
+	if !errors.Is(err, errStalePartial) {
+		return result, err
+	}
+	if logger.Log != nil {
+		logger.Log.Warn("vlm: provisioner: partial download unusable, restarting", "dest", destPath, "error", err)
+	}
+	if removeErr := os.Remove(destPath + ".partial"); removeErr != nil && !os.IsNotExist(removeErr) {
+		return nil, fmt.Errorf("vlm: remove unusable partial: %w", removeErr)
+	}
+	return downloadFile(ctx, url, destPath, expectedSHA256, progressFn)
+}
+
+// errStalePartial marks a failure caused by the bytes we resumed from, so a
+// clean download may still succeed.
+var errStalePartial = errors.New("vlm: partial file does not match the download")
+
+// downloadFile makes a single attempt; see DownloadFileResumable.
+func downloadFile(
 	ctx context.Context,
 	url, destPath, expectedSHA256 string,
 	progressFn func(downloaded, total int64),
@@ -211,6 +245,9 @@ func DownloadFileResumable(
 		}
 	}
 
+	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && resumeOffset > 0 {
+		return nil, errStalePartial
+	}
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
 		return nil, fmt.Errorf("vlm: unexpected HTTP status %d for %q", resp.StatusCode, url)
 	}
@@ -278,6 +315,9 @@ func DownloadFileResumable(
 		}
 		if !strings.EqualFold(got, expectedSHA256) {
 			_ = os.Remove(partialPath)
+			if resumeOffset > 0 {
+				return nil, fmt.Errorf("%w: got SHA256 %s, want %s", errStalePartial, got, expectedSHA256)
+			}
 			return nil, fmt.Errorf("vlm: SHA256 mismatch for %q: got %s, want %s", destPath, got, expectedSHA256)
 		}
 		if logger.Log != nil {

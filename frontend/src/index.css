@@ -1280,3 +1280,23 @@ h2 {
 .viewer-selected-bar.visible {
   opacity: 1;
 }
+
+/* Small secondary action inside a settings card */
+.settings-btn {
+  padding: 5px 12px;
+  font-size: 0.75rem;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.settings-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.settings-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
