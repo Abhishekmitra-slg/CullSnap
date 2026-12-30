@@ -3,15 +3,23 @@ package googledrive
 import (
 	"context"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/netguard"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 const driveAPIBase = "https://www.googleapis.com/drive/v3"
+
+// stallTimeout is how long a request may go without receiving anything.
+var stallTimeout = time.Minute
+
+// maxErrorBody bounds how much of an error answer is read into the message.
+const maxErrorBody = 64 * 1024
 
 // progressWriter wraps an io.Writer and reports progress via a callback.
 type progressWriter struct {
@@ -102,7 +110,7 @@ func (c *DriveClient) listFiles(ctx context.Context, params url.Values) (*FileLi
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := netguard.Do(c.httpClient, req, stallTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("drive: request failed: %w", err)
 	}
@@ -112,7 +120,7 @@ func (c *DriveClient) listFiles(ctx context.Context, params url.Values) (*FileLi
 		return nil, fmt.Errorf("drive: rate limited (HTTP 429)")
 	}
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 		return nil, fmt.Errorf("drive: API error %d: %s", resp.StatusCode, string(body))
 	}
 
@@ -131,14 +139,14 @@ func (c *DriveClient) DownloadFile(ctx context.Context, fileID string, dest io.W
 		return err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := netguard.Do(c.httpClient, req, stallTimeout)
 	if err != nil {
 		return fmt.Errorf("drive: download failed: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 		return fmt.Errorf("drive: download error %d: %s", resp.StatusCode, string(body))
 	}
 
