@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/image"
 	"cullsnap/internal/scoring"
+	"cullsnap/internal/storage"
 	"cullsnap/internal/vlm"
 	"errors"
 	"fmt"
@@ -15,11 +16,14 @@ import (
 	"github.com/disintegration/imaging"
 )
 
-// fakeDescriber describes photos until onPhoto returns an error. It never ranks.
+// fakeDescriber describes photos until onPhoto returns an error. It ranks photos in
+// the order that it gets them, unless rankErr is set.
 type fakeDescriber struct {
 	onPhoto  func() error
 	requests int
 	starts   int
+	ranks    int
+	rankErr  error
 	stopped  bool
 }
 
@@ -54,58 +58,74 @@ func (d *fakeDescriber) ScorePhoto(ctx context.Context, _ vlm.ScoreRequest) (*vl
 	return &vlm.VLMScore{Aesthetic: 0.8, Explanation: "A photo"}, nil
 }
 
-func (d *fakeDescriber) RankPhotos(context.Context, vlm.RankRequest) (*vlm.RankingResult, error) {
-	return nil, errors.New("not used")
+func (d *fakeDescriber) RankPhotos(_ context.Context, req vlm.RankRequest) (*vlm.RankingResult, error) {
+	d.ranks++
+	if d.rankErr != nil {
+		return nil, d.rankErr
+	}
+	result := &vlm.RankingResult{}
+	for i, path := range req.PhotoPaths {
+		result.Ranked = append(result.Ranked, vlm.RankedPhoto{PhotoPath: path, Rank: i + 1})
+	}
+	return result, nil
 }
 
-// TestAnalysisDescribesWhatIsMissing covers runs that ended before every photo had a
-// description. The photos have a score by then, so the next run has to find them.
-func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
-	a, _ := newRunningApp(t)
-	var end AICompleteEvent
-	var failure string
+// newDescribingApp returns an app with a folder of photos, and what its last
+// analysis reported.
+func newDescribingApp(t *testing.T, describer *fakeDescriber, photos int) (a *App, folder string, end *AICompleteEvent, failure *string) {
+	t.Helper()
+	a, _ = newRunningApp(t)
+	end, failure = new(AICompleteEvent), new(string)
 	a.emitEvent = func(name string, data ...any) {
-		if name == "ai:step-failed" {
-			failure, _ = data[0].(map[string]interface{})["error"].(string)
-		}
-		if name == "ai:complete" {
-			end = data[0].(AICompleteEvent)
+		switch name {
+		case "ai:step-failed":
+			*failure, _ = data[0].(map[string]interface{})["error"].(string)
+		case "ai:complete":
+			*end = data[0].(AICompleteEvent)
 		}
 	}
 	registry := scoring.NewRegistry()
 	registry.Register(&fakeModel{name: "recognizer", available: true})
 	a.registry = registry
 	a.pipeline = scoring.NewPipeline(registry)
-	describer := &fakeDescriber{}
 	a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), nil)
 	a.vlmManager.SetProvider(describer)
-	a.vlmHWProfile.Tier = vlm.TierBasic
 	cache, err := image.NewThumbCache(t.TempDir(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.thumbCache = cache
 
-	folder := t.TempDir()
-	for _, name := range []string{"1.png", "2.png", "3.png", "4.png"} {
-		if err := imaging.Save(stdimage.NewGray(stdimage.Rect(0, 0, 40, 30)), filepath.Join(folder, name)); err != nil {
+	folder = t.TempDir()
+	for i := range photos {
+		path := filepath.Join(folder, fmt.Sprintf("%d.png", i+1))
+		if err := imaging.Save(stdimage.NewGray(stdimage.Rect(0, 0, 40, 30)), path); err != nil {
 			t.Fatal(err)
 		}
 	}
+	return a, folder, end, failure
+}
+
+// TestAnalysisDescribesWhatIsMissing covers runs that ended before every photo had a
+// description. The photos have a score by then, so the next run has to find them.
+func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
+	describer := &fakeDescriber{}
+	a, folder, end, failure := newDescribingApp(t, describer, 4)
+	a.vlmHWProfile.Tier = vlm.TierBasic
 	run := func(onPhoto func(cancel context.CancelFunc) error) {
 		t.Helper()
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		describer.requests, describer.starts, failure = 0, 0, ""
+		describer.requests, describer.starts, *failure = 0, 0, ""
 		describer.onPhoto = func() error { return onPhoto(cancel) }
-		end = AICompleteEvent{Scored: -1}
+		*end = AICompleteEvent{Scored: -1}
 		a.runAIAnalysisPipeline(ctx, folder)
 	}
 	check := func(when string, scored, described, undescribed, undescribable int, cancelled bool) {
 		t.Helper()
 		if end.Scored != scored || end.Described != described || end.Undescribed != undescribed ||
 			end.Undescribable != undescribable || end.Cancelled != cancelled {
-			t.Errorf("%s: %+v", when, end)
+			t.Errorf("%s: %+v", when, *end)
 		}
 	}
 
@@ -142,6 +162,11 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 	if describer.requests != 0 {
 		t.Error("a photo that keeps failing is tried forever")
 	}
+	if _, err := a.SetVLMCustomInstructions("Look at the light"); err != nil {
+		t.Fatal(err)
+	}
+	run(broken)
+	check("failed with new instructions", 0, 0, 1, 0, false)
 
 	if err := a.store.ClearAllVLMData(); err != nil {
 		t.Fatal(err)
@@ -166,8 +191,8 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 		if describer.starts > 1 || !describer.stopped {
 			t.Errorf("%s: the engine was started again", when)
 		}
-		if !strings.Contains(failure, "was stopped") {
-			t.Errorf("%s: message = %q", when, failure)
+		if !strings.Contains(*failure, "was stopped") {
+			t.Errorf("%s: message = %q", when, *failure)
 		}
 	}
 
@@ -185,8 +210,80 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 		run(func(context.CancelFunc) error {
 			return fmt.Errorf("%w: %w", vlm.ErrEngineUnavailable, vlm.ErrSetupIncomplete)
 		})
-		if describer.requests != want || failure != vlmSetupIssueMessage {
-			t.Errorf("damaged model: %d requests, want %d, message %q", describer.requests, want, failure)
+		if describer.requests != want || *failure != vlmSetupIssueMessage {
+			t.Errorf("damaged model: %d requests, want %d, message %q", describer.requests, want, *failure)
 		}
+	}
+}
+
+// TestAnalysisRanksPeople covers the ranking step on a computer that is fast enough.
+func TestAnalysisRanksPeople(t *testing.T) {
+	describer := &fakeDescriber{onPhoto: func() error { return nil }}
+	a, folder, _, failure := newDescribingApp(t, describer, 5)
+	a.vlmHWProfile.Tier = vlm.TierPower
+	run := func(when string, wantRequests, wantPhotos int) {
+		t.Helper()
+		describer.requests, describer.ranks, describer.starts, *failure = 0, 0, 0, ""
+		a.runAIAnalysisPipeline(t.Context(), folder)
+		if describer.ranks != wantRequests {
+			t.Errorf("%s: %d ranking requests, want %d", when, describer.ranks, wantRequests)
+		}
+		photos := 0
+		rankings, err := a.GetVLMRankingsForFolder(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range rankings {
+			photos += len(rankings[i].Rankings)
+		}
+		if photos != wantPhotos {
+			t.Errorf("%s: %d ranked photos, want %d", when, photos, wantPhotos)
+		}
+	}
+
+	run("without people", 0, 0)
+	for _, name := range []string{"1.png", "2.png"} {
+		if _, err := a.store.SaveFaceDetection(&storage.FaceDetection{
+			PhotoPath: filepath.Join(folder, name), Embedding: float32SliceToBytes(personVector(0)),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	describer.rankErr = errors.New("unreadable answer")
+	run("failed the first time", 1, 0)
+	run("failed before", 0, 0)
+	describer.rankErr = nil
+	instruct := func(text string) {
+		t.Helper()
+		if _, err := a.SetVLMCustomInstructions(text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	instruct("Look at the light")
+	run("new instructions", 1, 2)
+	run("already ranked", 0, 2)
+
+	instruct("Look at the eyes")
+	describer.rankErr = errors.New("unreadable answer")
+	run("failed after a ranking that worked", 1, 2)
+	describer.rankErr = nil
+	run("tried again", 1, 2)
+	run("ranked again", 0, 2)
+
+	// The user stops the engine while the last photo is described. Ranking is
+	// another step, but may not start the engine again either.
+	if err := a.store.ClearAllVLMData(); err != nil {
+		t.Fatal(err)
+	}
+	describer.onPhoto = func() error {
+		if describer.requests == 5 {
+			return a.vlmManager.Stop(t.Context())
+		}
+		return nil
+	}
+	run("engine stopped after the last description", 0, 0)
+	if describer.starts > 1 || !strings.Contains(*failure, "was stopped") {
+		t.Errorf("engine starts = %d, message = %q", describer.starts, *failure)
 	}
 }

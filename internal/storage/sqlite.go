@@ -545,6 +545,16 @@ func (s *SQLiteStore) AddDescribeFailures(photoPaths []string) error {
 	return tx.Commit()
 }
 
+// ResetDescribeFailures starts the count of failed descriptions over for all photos.
+func (s *SQLiteStore) ResetDescribeFailures() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.db.Exec(`UPDATE ai_scores SET describe_failures = 0 WHERE describe_failures > 0`); err != nil {
+		return fmt.Errorf("failed to reset describe failures: %w", err)
+	}
+	return nil
+}
+
 // selectAIScore reads AI scores with what the photo description model says about
 // the same photo.
 const selectAIScore = `SELECT a.photo_path, a.overall_score, a.face_count, a.provider, a.scored_at,

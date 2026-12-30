@@ -559,8 +559,9 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 
 		// Step 5: VLM Stage 4 — Individual photo scoring.
 		engineOK := true
+		engineUsed := false // by either step, see inferForAnalysis
 		if plan.VLMEnabled && len(toDescribe) > 0 {
-			described, engineOK = a.runVLMStage4(ctx, folderPath, toDescribe, plan)
+			described, engineOK = a.runVLMStage4(ctx, folderPath, toDescribe, plan, &engineUsed)
 		}
 
 		// Step 6: VLM Stage 5 — Pairwise ranking. People are ranked across the whole
@@ -568,7 +569,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		// start would block again.
 		folderPlan := vlm.BuildExecutionPlan(total, a.vlmHWProfile.Tier)
 		if engineOK && ctx.Err() == nil && folderPlan.Stage5Count > 0 {
-			a.runVLMStage5(ctx, folderPath)
+			a.runVLMStage5(ctx, folderPath, &engineUsed)
 		}
 		if plan.VLMEnabled {
 			missing = a.countMissingDescriptions(folderPath, photos)
@@ -1004,7 +1005,7 @@ func engineGone(err error) bool {
 
 // runVLMStage4 scores individual photos via the VLM, selecting top-N by ONNX score.
 // It returns false when the engine could not start, so later stages can be skipped.
-func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []model.Photo, plan vlm.ExecutionPlan) (described int, engineOK bool) {
+func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []model.Photo, plan vlm.ExecutionPlan, engineUsed *bool) (described int, engineOK bool) {
 	// Adaptive threshold: only send top N photos to VLM based on ONNX scores.
 	vlmPhotos := photos
 	if plan.Stage4Count > 0 && plan.Stage4Count < len(photos) {
@@ -1045,7 +1046,6 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 	var cacheHits int
 	engineOK = true
 	var engineErr error
-	engineUsed := false
 
 	// Counted only if the engine worked, because an engine that keeps failing says
 	// nothing about the photos.
@@ -1105,7 +1105,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			CustomInstructions: customInstructions,
 		}
 
-		score, err := inferForAnalysis(a.vlmManager, &engineUsed, func() (*vlm.VLMScore, error) {
+		score, err := inferForAnalysis(a.vlmManager, engineUsed, func() (*vlm.VLMScore, error) {
 			return a.vlmManager.ScorePhoto(ctx, req)
 		})
 		if err != nil {
@@ -1149,6 +1149,9 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			CustomInstructionsHash: customHash,
 		}); err != nil {
 			logger.Log.Warn("app: failed to save photo description", "path", photo.Path, "error", err)
+			a.emit("ai:step-progress", AIStepEvent{
+				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
+			})
 			continue
 		}
 		scoredCount++
@@ -1201,7 +1204,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 }
 
 // runVLMStage5 ranks photos within face clusters using the VLM.
-func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
+func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *bool) {
 	clusters, err := a.store.GetFaceClusters(folderPath)
 	if err != nil || len(clusters) == 0 {
 		logger.Log.Debug("app: VLM Stage 5 skipped — no clusters")
@@ -1232,7 +1235,6 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
 	var stage5Tokens, stage5Groups, stage5CacheHits int
 	engineOK := true
 	var engineErr error
-	engineUsed := false
 
 	for i, cluster := range clusters {
 		if ctx.Err() != nil {
@@ -1244,10 +1246,14 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
 
 		// Cache hit: the same photos were already ranked under the current prompt
 		// version and custom-instructions hash — skip the LLM call.
-		if cached, ok := cachedRankings[cluster.Label]; ok &&
-			rankingMatches(&cached, &cluster, photosOf[cluster.ID]) &&
+		// A ranking without photos is a failed try, which another model may do better.
+		cached, ok := cachedRankings[cluster.Label]
+		matches := ok && rankingMatches(&cached, &cluster, photosOf[cluster.ID])
+		usable := matches && len(cached.Rankings) > 0
+		if matches &&
 			cached.PromptVersion == vlm.PromptVersion &&
-			cached.CustomInstructionsHash == customHash {
+			cached.CustomInstructionsHash == customHash &&
+			(usable || cached.ModelName == a.vlmManager.ProviderModelInfo().Name) {
 			stage5CacheHits++
 			a.emit("ai:step-progress", AIStepEvent{
 				Step: "rank", Current: i + 1, Total: len(clusters),
@@ -1297,7 +1303,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
 			CustomInstructions: customInstructions,
 		}
 
-		result, err := inferForAnalysis(a.vlmManager, &engineUsed, func() (*vlm.RankingResult, error) {
+		result, err := inferForAnalysis(a.vlmManager, engineUsed, func() (*vlm.RankingResult, error) {
 			return a.vlmManager.RankPhotos(ctx, req)
 		})
 		if err != nil {
@@ -1313,9 +1319,19 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string) {
 				break
 			}
 			logger.Log.Warn("app: VLM ranking failed", "cluster", cluster.Label, "error", err)
-			// Saved without photos, or every analysis would try this person again.
 			result = &vlm.RankingResult{}
 		}
+		if len(result.Ranked) == 0 && usable {
+			// Made with other instructions, but better than none. The next analysis
+			// tries again.
+			logger.Log.Info("app: keeping the earlier ranking", "cluster", cluster.Label)
+			a.emit("ai:step-progress", AIStepEvent{
+				Step: "rank", Current: i + 1, Total: len(clusters),
+			})
+			continue
+		}
+		// Without an earlier ranking, a failure is saved as one without photos, or
+		// every analysis would try this person again.
 
 		stage5Tokens += result.TokensUsed
 		stage5Groups++
@@ -1622,9 +1638,16 @@ func (a *App) SetVLMCustomInstructions(raw string) (string, error) {
 		return "", err
 	}
 	sanitized := vlm.SanitizeCustomInstructions(raw)
+	earlier, err := a.store.GetConfig(vlm.ConfigKeyCustomInstructions)
+	if err != nil {
+		logger.Log.Warn("app: failed to read the earlier VLM custom instructions", "error", err)
+	}
 	if err := a.store.SetConfig(vlm.ConfigKeyCustomInstructions, sanitized); err != nil {
 		logger.Log.Error("app: failed to persist VLM custom instructions", "error", err)
 		return sanitized, fmt.Errorf("persist custom instructions: %w", err)
+	}
+	if err != nil || sanitized != earlier {
+		a.retryFailedDescriptions()
 	}
 	if a.vlmManager != nil {
 		a.vlmManager.SetCustomInstructions(sanitized)
