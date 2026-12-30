@@ -158,6 +158,9 @@ func main() {
 	// Build application menu (macOS menu bar / Windows menu)
 	appMenu := buildAppMenu()
 
+	// TRIAL: variants of the title bar, picked by the environment.
+	trialToolbar := os.Getenv("TRIAL_VARIANT") == "toolbar"
+
 	// Create application with options
 	var appCtx context.Context
 
@@ -173,7 +176,7 @@ func main() {
 		Height:           800,
 		MinWidth:         1100,
 		MinHeight:        700,
-		WindowStartState: options.Maximised,
+		WindowStartState: options.Normal,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
@@ -195,7 +198,7 @@ func main() {
 				HideTitle:                  true,
 				HideTitleBar:               false,
 				FullSizeContent:            false,
-				UseToolbar:                 false,
+				UseToolbar:                 trialToolbar,
 				HideToolbarSeparator:       true,
 			},
 			WebviewIsTransparent: true,
