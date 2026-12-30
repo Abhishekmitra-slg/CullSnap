@@ -5,8 +5,10 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image/jpeg"
 	"io"
 	"os"
+	"sort"
 )
 
 // TIFF tag IDs.
@@ -55,7 +57,7 @@ type jpegPreview struct {
 }
 
 // extractTIFFPreview parses a TIFF-based RAW file and returns the largest
-// embedded JPEG preview found across all IFDs.
+// embedded JPEG preview found across all IFDs that can be decoded.
 func extractTIFFPreview(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -151,11 +153,17 @@ func extractTIFFPreview(path string) ([]byte, error) {
 		return nil, errors.New("tiff: no JPEG preview found")
 	}
 
-	// Select the largest preview.
+	// Select the largest preview that decodes. CR2 sensor data is a lossless JPEG,
+	// which is bigger than the preview but cannot be displayed.
+	sort.SliceStable(previews, func(i, j int) bool { return previews[i].size > previews[j].size })
 	best := previews[0]
-	for _, p := range previews[1:] {
-		if p.size > best.size {
+	for _, p := range previews {
+		if int64(p.offset)+int64(p.size) > fileSize {
+			continue
+		}
+		if _, err := jpeg.DecodeConfig(io.NewSectionReader(f, int64(p.offset), int64(p.size))); err == nil {
 			best = p
+			break
 		}
 	}
 	logger.Log.Debug("tiff: selected largest preview", "offset", best.offset, "size", best.size)
