@@ -21,7 +21,16 @@ interface CompleteSummary {
     faces: number;
     clusters: number;
     topScore: number;
+    cancelled: boolean;
+    /** Photos that got a description in this run. */
+    described: number;
+    /** Photos without a description that the next analysis tries. */
+    undescribed: number;
+    /** Photos that the description model failed on too often to try again. */
+    undescribable: number;
 }
+
+const photosWith = (n: number, one: string, many: string) => (n === 1 ? `1 photo ${one}` : `${n} photos ${many}`);
 
 interface Props {
     visible: boolean;
@@ -180,12 +189,19 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                 timerRef.current = null;
             }
             setEta(null);
-            setSteps(prev => prev.map(s => s.status !== 'error' ? { ...s, status: 'done' } : s));
+            // After a cancel, the steps that did not finish must not look done.
+            if (!data?.cancelled) {
+                setSteps(prev => prev.map(s => s.status !== 'error' ? { ...s, status: 'done' } : s));
+            }
             setSummary({
                 scored: data?.scored ?? 0,
                 faces: data?.faces ?? 0,
                 clusters: data?.clusters ?? 0,
                 topScore: data?.topScore ?? 0,
+                cancelled: data?.cancelled ?? false,
+                described: data?.described ?? 0,
+                undescribed: data?.undescribed ?? 0,
+                undescribable: data?.undescribable ?? 0,
             });
             setComplete(true);
         };
@@ -235,15 +251,18 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
 
     if (!visible) return null;
 
+    const endTitle = summary?.cancelled ? 'Analysis cancelled' : 'Analysis complete';
+    const endColor = summary?.cancelled ? '#fbbf24' : '#4ade80';
+
     if (minimized) {
         const activeStep = steps.find(s => s.status === 'running');
         const progressText = modelCheck !== null && !complete
             ? `Checking the AI model (${modelCheck}%)`
-            : activeStep
+            : activeStep && !complete
             ? activeStep.label + (activeStep.total && activeStep.total > 0
                 ? ` (${activeStep.count ?? 0}/${activeStep.total})`
                 : '')
-            : complete ? 'Analysis complete' : 'Waiting...';
+            : complete ? endTitle : 'Waiting...';
 
         return (
             <div
@@ -263,11 +282,11 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                 }}
             >
                 {complete ? (
-                    <CheckCircle size={14} color="#4ade80" style={{ flexShrink: 0 }} />
+                    <CheckCircle size={14} color={endColor} style={{ flexShrink: 0 }} />
                 ) : (
                     <Loader size={14} color="#818cf8" style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />
                 )}
-                <span style={{ flex: 1, fontSize: '0.78rem', color: complete ? '#4ade80' : '#ccc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span style={{ flex: 1, fontSize: '0.78rem', color: complete ? endColor : '#ccc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {progressText}
                 </span>
                 {!complete && eta && (
@@ -355,15 +374,26 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                             padding: '12px 16px',
                             marginBottom: 16,
                         }}>
-                            <div style={{ color: '#4ade80', fontWeight: 600, fontSize: '0.85rem', marginBottom: 8 }}>
-                                Analysis complete
+                            <div style={{ color: endColor, fontWeight: 600, fontSize: '0.85rem', marginBottom: 8 }}>
+                                {endTitle}
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 12px' }}>
                                 <SummaryRow label="Photos analyzed" value={summary.scored} />
                                 <SummaryRow label="Faces detected" value={summary.faces} />
                                 <SummaryRow label="People clusters" value={summary.clusters} />
                                 <SummaryRow label="Top score" value={Number(summary.topScore.toFixed(2))} />
+                                {summary.described > 0 && <SummaryRow label="Photos described" value={summary.described} />}
                             </div>
+                            {summary.undescribed > 0 && (
+                                <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: '#ccc' }}>
+                                    {photosWith(summary.undescribed, 'has', 'have')} no description yet. Click "Analyze with AI" to continue.
+                                </p>
+                            )}
+                            {summary.undescribable > 0 && (
+                                <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: '#888' }}>
+                                    {photosWith(summary.undescribable, 'has', 'have')} no description because the AI failed on {summary.undescribable === 1 ? 'it' : 'them'} several times.
+                                </p>
+                            )}
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                             <button

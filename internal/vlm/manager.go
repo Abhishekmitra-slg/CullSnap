@@ -768,7 +768,7 @@ func inferOnce[T any](ctx context.Context, m *Manager, request func(p VLMProvide
 	go func() { done <- m.restart(run) }()
 	select {
 	case restartErr := <-done:
-		if errors.Is(restartErr, ErrEngineUnavailable) {
+		if errors.Is(restartErr, ErrEngineUnavailable) || errors.Is(restartErr, ErrEngineStopped) {
 			return nil, false, fmt.Errorf("%w: %w", restartErr, err)
 		}
 		return result, restartErr == nil, err
