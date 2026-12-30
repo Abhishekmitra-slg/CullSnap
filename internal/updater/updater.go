@@ -103,7 +103,7 @@ func NewUpdater(ctx context.Context, version string, publicKey []byte, mode stri
 	// Detect Homebrew installation by resolving the executable path.
 	if exe, err := os.Executable(); err == nil {
 		if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-			u.isHomebrew = isHomebrewPath(resolved)
+			u.isHomebrew = isCaskInstall(resolved, homebrewPrefixes())
 		}
 	}
 
@@ -118,7 +118,7 @@ func (u *Updater) GetState() State {
 	return u.state
 }
 
-// IsHomebrew reports whether the running binary was installed via Homebrew.
+// IsHomebrew reports whether the running app was installed via Homebrew.
 func (u *Updater) IsHomebrew() bool {
 	return u.isHomebrew
 }
@@ -139,16 +139,6 @@ func (u *Updater) canTransitionTo(target State) bool {
 		return target == StateIdle || target == StateChecking
 	}
 	return false
-}
-
-// isHomebrewPath reports whether the given executable path is inside a
-// Homebrew Caskroom installation.
-func isHomebrewPath(path string) bool {
-	if path == "" {
-		return false
-	}
-	return strings.Contains(path, "/Caskroom/cullsnap/") ||
-		strings.Contains(path, "/homebrew/")
 }
 
 // isValidSemver returns true for versions that look like semantic version
@@ -376,7 +366,7 @@ func (u *Updater) handleError(msg string) {
 // by Homebrew or if no update has been cached from a previous check.
 func (u *Updater) DownloadUpdate() error {
 	if u.isHomebrew {
-		return fmt.Errorf("homebrew-managed install: use 'brew upgrade cullsnap' instead")
+		return fmt.Errorf("homebrew-managed install: run '%s' instead", upgradeCommand)
 	}
 
 	u.mu.Lock()
