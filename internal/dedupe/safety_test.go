@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/corona10/goimagehash"
 )
@@ -48,7 +49,7 @@ func moveTo(src, wanted string) (string, error) {
 
 // restoreOne restores a photo that has a single file.
 func restoreOne(moved, original string) (string, error) {
-	restored, err := RestoreDuplicate([]Move{{OriginalPath: original, MovedPath: moved}})
+	restored, err := RestoreDuplicate([]Move{{OriginalPath: original, MovedPath: moved}}, nil)
 	if err != nil {
 		return "", err
 	}
@@ -473,25 +474,100 @@ func TestMove_KeepsAndReportsUnclearCopyWhenSourceVanishes(t *testing.T) {
 	assertContent(t, moves[0].MovedPath, "unexpected size")
 }
 
-// A file that another program puts in place of the reservation is not ours to replace.
-func TestMove_DoesNotReplaceFileThatTookOverTheReservation(t *testing.T) {
+// interferingJournal lets another program write to the target after it was reserved.
+type interferingJournal struct {
+	fakeJournal
+	t *testing.T
+}
+
+func (j *interferingJournal) RecordMove(originalPath, movedPath string, size int64) (int64, error) {
+	writeFile(j.t, movedPath, "other program")
+	return j.fakeJournal.RecordMove(originalPath, movedPath, size)
+}
+
+// A file that another program puts at a reserved name is not ours to replace or
+// delete, no matter when it appears.
+func TestMoveDuplicate_LeavesFileOfAnotherProgramAlone(t *testing.T) {
+	errCrossDevice := errors.New("cross-device link")
+	overwrite := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, path, "other program")
+	}
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, dst string)
+		early bool
+	}{
+		{name: "before the move", early: true},
+		{name: "while copying to another drive", setup: func(t *testing.T, dst string) {
+			renameFile = func(_, _ string) error {
+				overwrite(t, dst)
+				return errCrossDevice
+			}
+		}},
+		{name: "after copying to another drive", setup: func(t *testing.T, dst string) {
+			renameFile = func(_, _ string) error { return errCrossDevice }
+			removeSource = func(_ string) error {
+				overwrite(t, dst)
+				return errors.New("permission denied")
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Cleanup(func() { renameFile, removeSource = os.Rename, os.Remove })
+			dir := t.TempDir()
+			src := filepath.Join(dir, "photo.jpg")
+			dst := filepath.Join(dir, "duplicates", "photo.jpg")
+			writeFile(t, src, "photo")
+			if tt.setup != nil {
+				tt.setup(t, dst)
+			}
+			records := &fakeJournal{records: map[int64]string{}}
+			var journal MoveJournal = records
+			if tt.early {
+				journal = &interferingJournal{fakeJournal: *records, t: t}
+			}
+
+			moves, err := MoveDuplicate([]string{src}, journal)
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if len(moves) != 0 || len(records.records) != 0 {
+				t.Errorf("moves=%v records=%v", moves, records.records)
+			}
+			assertContent(t, src, "photo")
+			assertContent(t, dst, "other program")
+			if files := listFiles(t, dir); len(files) != 2 {
+				t.Errorf("unexpected files: %v", files)
+			}
+		})
+	}
+}
+
+func TestSweepTemporaryCopies(t *testing.T) {
 	dir := t.TempDir()
-	src, dst := filepath.Join(dir, "a.jpg"), filepath.Join(dir, "b.jpg")
-	writeFile(t, src, "photo")
-	info, err := os.Lstat(src)
-	if err != nil {
+	old := time.Now().Add(-2 * staleCopyAge)
+	for _, name := range []string{".cullsnap-1.tmp", ".cullsnap-photo.jpg", "photo.tmp", "photo.jpg"} {
+		writeFile(t, filepath.Join(dir, name), name)
+		if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(dir, ".cullsnap-2.tmp"), "in progress")
+
+	if err := SweepTemporaryCopies(dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := reserve(dst, src); err != nil {
-		t.Fatal(err)
+	if files := listFiles(t, dir); len(files) != 4 {
+		t.Errorf("unexpected files: %v", files)
 	}
-	writeFile(t, dst, "other program")
-	p := &pendingMove{src: src, dst: dst, info: info}
-	if err := p.move(); err == nil {
-		t.Fatal("expected an error")
+	if _, err := os.Lstat(filepath.Join(dir, ".cullsnap-1.tmp")); !os.IsNotExist(err) {
+		t.Errorf("expected the leftover to be gone, got %v", err)
 	}
-	assertContent(t, src, "photo")
-	assertContent(t, dst, "other program")
 }
 
 func TestMove_CleansUpWhenDeleteReallyFails(t *testing.T) {

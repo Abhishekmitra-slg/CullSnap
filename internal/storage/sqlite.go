@@ -230,6 +230,8 @@ func (s *SQLiteStore) initSchema() error {
 		"ALTER TABLE vlm_scores ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE vlm_rankings ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE vlm_ranking_groups ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
+		// Lets an interrupted undo of Find Duplicates continue with the same names.
+		"ALTER TABLE duplicate_moves ADD COLUMN restore_path TEXT NOT NULL DEFAULT ''",
 	}
 	for _, stmt := range alterStatements {
 		if _, err := s.db.Exec(stmt); err != nil {

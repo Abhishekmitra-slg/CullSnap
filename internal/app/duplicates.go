@@ -153,6 +153,7 @@ func (a *App) moveDuplicates(ctx context.Context, dirPath string, paths []string
 	}
 
 	logger.Log.Info("dedup: moving confirmed duplicates", "path", dir, "photos", len(shots), "files", len(paths))
+	sweepTemporaryCopies(paths)
 	journal := &duplicateJournal{store: a.store, batchID: time.Now().UnixNano(), dir: dir}
 	moves, errs := dedupe.MoveDuplicates(ctx, shots, journal, progress)
 
@@ -188,6 +189,12 @@ func (a *App) undoDuplicateMove(ctx context.Context, dirPath string, progress fu
 		return nil, err
 	}
 	logger.Log.Info("dedup: undoing last move", "path", dirPath, "count", len(moves))
+
+	touched := make([]string, 0, 2*len(moves))
+	for _, m := range moves {
+		touched = append(touched, m.OriginalPath, m.MovedPath)
+	}
+	sweepTemporaryCopies(touched)
 
 	res := &UndoDuplicatesResult{Renamed: []string{}, Missing: []string{}, Errors: []string{}}
 	shots := groupMovesByShot(moves)
@@ -226,27 +233,45 @@ func groupMovesByShot(moves []storage.DuplicateMove) [][]storage.DuplicateMove {
 // undoShot restores the files of one photo and drops their records. When it returns
 // an error from the restore itself, the records stay so that the user can retry.
 func (a *App) undoShot(shot []storage.DuplicateMove, res *UndoDuplicatesResult) error {
-	var files []dedupe.Move
-	ids := make(map[string]int64) // by moved path
+	var files []storage.DuplicateMove
 	for _, m := range shot {
 		restorable, err := a.checkRestorable(m, res)
 		if err != nil {
 			return err
 		}
 		if restorable {
-			files = append(files, dedupe.Move{OriginalPath: m.OriginalPath, MovedPath: m.MovedPath})
-			ids[m.MovedPath] = m.ID
+			files = append(files, m)
 		}
 	}
 	if len(files) == 0 {
 		return nil
 	}
 
-	wanted := make(map[string]string, len(files))
-	for _, file := range files {
-		wanted[file.MovedPath] = file.OriginalPath
+	// An interrupted undo may have restored part of the photo already. The rest then
+	// has to follow under the names chosen at that time, or they would not match. If
+	// one name is missing, the undo stopped before it moved anything.
+	resume := true
+	for _, m := range files {
+		resume = resume && m.RestorePath != ""
 	}
-	restored, err := dedupe.RestoreDuplicate(files)
+	requests := make([]dedupe.Move, 0, len(files))
+	wanted := make(map[string]string, len(files)) // by moved path
+	journal := &restoreJournal{store: a.store, ids: make(map[string]int64, len(files))}
+	for _, m := range files {
+		target := m.OriginalPath
+		if resume {
+			target = m.RestorePath
+		} else if m.RestorePath != "" {
+			if _, err := dedupe.DiscardUnfinished(m.RestorePath, m.MovedPath); err != nil {
+				return err
+			}
+		}
+		requests = append(requests, dedupe.Move{OriginalPath: target, MovedPath: m.MovedPath})
+		wanted[m.MovedPath] = m.OriginalPath
+		journal.ids[m.MovedPath] = m.ID
+	}
+	logger.Log.Debug("dedup: restoring photo", "path", files[0].MovedPath, "files", len(files), "resume", resume)
+	restored, err := dedupe.RestoreDuplicate(requests, journal)
 	if err != nil {
 		err = fmt.Errorf("failed to restore %s: %w", files[0].OriginalPath, err)
 	}
@@ -255,7 +280,7 @@ func (a *App) undoShot(shot []storage.DuplicateMove, res *UndoDuplicatesResult) 
 		if file.OriginalPath != wanted[file.MovedPath] {
 			res.Renamed = append(res.Renamed, file.OriginalPath)
 		}
-		err = errors.Join(err, a.store.DeleteDuplicateMove(ids[file.MovedPath]))
+		err = errors.Join(err, a.store.DeleteDuplicateMove(journal.ids[file.MovedPath]))
 	}
 	return err
 }
@@ -269,10 +294,25 @@ func (a *App) checkRestorable(m storage.DuplicateMove, res *UndoDuplicatesResult
 		return false, fmt.Errorf("failed to reach the original folder: %w", err)
 	}
 
+	if m.RestorePath != "" {
+		// The crash may have come while a restored file was moved back again because
+		// another file of the photo failed. Its place then only holds the name.
+		if _, err := dedupe.DiscardUnfinished(m.MovedPath, m.RestorePath); err != nil {
+			return false, err
+		}
+	}
+
 	moved, err := os.Lstat(m.MovedPath)
 	switch {
-	case errors.Is(err, os.ErrNotExist) && isIntact(m):
+	case errors.Is(err, os.ErrNotExist) && wasRestored(m):
 		// An earlier undo restored this file but stopped before dropping its record.
+		res.Restored++
+		if m.RestorePath != m.OriginalPath {
+			res.Renamed = append(res.Renamed, m.RestorePath)
+		}
+		return false, a.store.DeleteDuplicateMove(m.ID)
+	case errors.Is(err, os.ErrNotExist) && isIntact(m):
+		// Somebody else already put the photo back.
 		res.Restored++
 		return false, a.store.DeleteDuplicateMove(m.ID)
 	case errors.Is(err, os.ErrNotExist):
@@ -296,6 +336,55 @@ func (a *App) checkRestorable(m storage.DuplicateMove, res *UndoDuplicatesResult
 		return false, a.store.DeleteDuplicateMove(m.ID)
 	}
 	return true, nil
+}
+
+// wasRestored reports whether an earlier undo already put the photo at the place it
+// had chosen for it.
+func wasRestored(m storage.DuplicateMove) bool {
+	if m.RestorePath == "" {
+		return false
+	}
+	info, err := os.Lstat(m.RestorePath)
+	return err == nil && info.Size() == m.Size && !dedupe.IsReservation(m.RestorePath, m.MovedPath)
+}
+
+// restoreJournal stores where an undo puts each file, before it moves.
+type restoreJournal struct {
+	store *storage.SQLiteStore
+	ids   map[string]int64 // record IDs by the path in the duplicates folder
+}
+
+// RecordMove implements dedupe.MoveJournal.
+func (j *restoreJournal) RecordMove(originalPath, movedPath string, _ int64) (int64, error) {
+	id, ok := j.ids[originalPath]
+	if !ok {
+		return 0, fmt.Errorf("failed to find the move record of %s", originalPath)
+	}
+	return id, j.store.SetDuplicateRestorePath(id, movedPath)
+}
+
+// ForgetMove implements dedupe.MoveJournal. The record itself stays, because the
+// photo is still in the duplicates folder.
+func (j *restoreJournal) ForgetMove(id int64) error {
+	return j.store.SetDuplicateRestorePath(id, "")
+}
+
+// sweepTemporaryCopies removes unfinished copies that a crash left next to any of the
+// given files. Leftovers are harmless, so a failure does not stop the caller.
+func sweepTemporaryCopies(paths []string) {
+	swept := make(map[string]bool)
+	for _, path := range paths {
+		dir := filepath.Dir(path)
+		for _, dir := range []string{dir, filepath.Join(dir, dedupe.DuplicatesDirName)} {
+			if swept[dir] {
+				continue
+			}
+			swept[dir] = true
+			if err := dedupe.SweepTemporaryCopies(dir); err != nil {
+				logger.Log.Debug("dedup: temporary copies not swept", "dir", dir, "error", err)
+			}
+		}
+	}
 }
 
 // isIntact reports whether the photo is at its original place with its full size.

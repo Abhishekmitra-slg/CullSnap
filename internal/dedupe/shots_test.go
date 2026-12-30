@@ -84,7 +84,7 @@ func TestRestoreDuplicate_PairGetsTheSameNumber(t *testing.T) {
 	}
 	writeFile(t, files[1], "newer")
 
-	restored, err := RestoreDuplicate(moves)
+	restored, err := RestoreDuplicate(moves, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestRestoreDuplicate_PairMovesTogetherOrNotAtAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	failRenameOf(t, ".cr3", 1)
-	restored, err := RestoreDuplicate(moves)
+	restored, err := RestoreDuplicate(moves, nil)
 	if err == nil || len(restored) != 0 {
 		t.Fatalf("restored=%v err=%v", restored, err)
 	}
@@ -268,4 +268,38 @@ func TestMove_CrashLeavesRecoverableState(t *testing.T) {
 		t.Errorf("a photo must never be discarded: discarded=%v err=%v", discarded, err)
 	}
 	assertContent(t, files[1], "original .cr3")
+}
+
+// The caller can only continue an undo after a crash if it knows every name before
+// the first file moves.
+func TestRestoreDuplicate_RecordsNamesBeforeMoving(t *testing.T) {
+	dir := t.TempDir()
+	files := writePair(t, dir)
+	moves, err := MoveDuplicate(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, files[0], "newer")
+	journal := &fakeJournal{records: map[int64]string{}}
+	renameFile = func(src, dst string) error {
+		if len(journal.records) != 2 {
+			t.Errorf("file moved before all names were recorded: %v", journal.records)
+		}
+		return os.Rename(src, dst)
+	}
+	t.Cleanup(func() { renameFile = os.Rename })
+
+	restored, err := RestoreDuplicate(moves, journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded := map[string]bool{}
+	for _, path := range journal.records {
+		recorded[path] = true
+	}
+	for _, move := range restored {
+		if !recorded[move.OriginalPath] {
+			t.Errorf("%s was not recorded: %v", move.OriginalPath, journal.records)
+		}
+	}
 }

@@ -181,3 +181,69 @@ func TestUndoDuplicateMove_AfterCrashDuringUndo(t *testing.T) {
 	require.Empty(t, undone.Missing)
 	require.Equal(t, before, snapshot(t, dir))
 }
+
+// If an original name is taken, an undo picks a numbered name for the whole pair. After
+// a crash, the next undo must continue with that name and tidy up.
+func TestUndoDuplicateMove_AfterCrashDuringNumberedUndo(t *testing.T) {
+	tests := []struct {
+		name  string
+		crash func(t *testing.T, moved, target []string)
+	}{
+		{name: "before the first file", crash: func(t *testing.T, moved, target []string) {
+			require.NoError(t, os.WriteFile(target[0], reservation(moved[0]), 0o644))
+			require.NoError(t, os.WriteFile(target[1], reservation(moved[1]), 0o644))
+		}},
+		{name: "between the files", crash: func(t *testing.T, moved, target []string) {
+			require.NoError(t, os.Rename(moved[0], target[0]))
+			require.NoError(t, os.WriteFile(target[1], reservation(moved[1]), 0o644))
+		}},
+		{name: "before the records were dropped", crash: func(t *testing.T, moved, target []string) {
+			require.NoError(t, os.Rename(moved[0], target[0]))
+			require.NoError(t, os.Rename(moved[1], target[1]))
+		}},
+		{name: "while moving the first file back again", crash: func(t *testing.T, moved, target []string) {
+			require.NoError(t, os.Rename(moved[0], target[0]))
+			require.NoError(t, os.WriteFile(moved[0], reservation(target[0]), 0o644))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a, store := newDuplicatesApp(t)
+			dir := newPairFolder(t, "IMG_1", "IMG_2")
+			ctx := context.Background()
+			res, err := a.findDuplicates(ctx, dir, 8, noProgress)
+			require.NoError(t, err)
+			_, err = a.moveDuplicates(ctx, dir, proposedPaths(res), noProgress)
+			require.NoError(t, err)
+			records, err := store.GetLastDuplicateMoves(dir)
+			require.NoError(t, err)
+			require.Len(t, records, 2)
+
+			want := snapshot(t, dir)
+			var moved, target []string
+			for _, r := range records {
+				ext := filepath.Ext(r.OriginalPath)
+				numbered := r.OriginalPath[:len(r.OriginalPath)-len(ext)] + "_1" + ext
+				moved, target = append(moved, r.MovedPath), append(target, numbered)
+				want[numbered] = want[r.MovedPath]
+				delete(want, r.MovedPath)
+				require.NoError(t, store.SetDuplicateRestorePath(r.ID, numbered))
+			}
+			// Only the first name is taken, so the other file could get its own name back.
+			require.NoError(t, os.WriteFile(records[0].OriginalPath, []byte("newer"), 0o644))
+			want[records[0].OriginalPath] = snapshot(t, dir)[records[0].OriginalPath]
+			tt.crash(t, moved, target)
+
+			undone, err := NewApp(store).undoDuplicateMove(ctx, dir, noProgress)
+			require.NoError(t, err)
+			require.Empty(t, undone.Errors)
+			require.Empty(t, undone.Missing)
+			require.Equal(t, 2, undone.Restored)
+			require.ElementsMatch(t, target, undone.Renamed)
+			require.Equal(t, want, snapshot(t, dir), "the pair must match, with no leftovers")
+			left, err := store.GetLastDuplicateMoves(dir)
+			require.NoError(t, err)
+			require.Empty(t, left)
+		})
+	}
+}

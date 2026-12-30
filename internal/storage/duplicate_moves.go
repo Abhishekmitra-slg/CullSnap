@@ -8,6 +8,9 @@ type DuplicateMove struct {
 	OriginalPath string
 	MovedPath    string
 	Size         int64
+	// RestorePath is where an undo that has started puts the file, or empty. It
+	// lets the undo continue with the same names after a crash.
+	RestorePath string
 }
 
 // RecordDuplicateMove stores a move so that it can be undone after a restart.
@@ -41,6 +44,18 @@ func (s *SQLiteStore) DeleteDuplicateMove(id int64) error {
 	return nil
 }
 
+// SetDuplicateRestorePath stores where an undo is about to put a file. An empty path
+// means that the undo did not happen.
+func (s *SQLiteStore) SetDuplicateRestorePath(id int64, restorePath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, err := s.db.Exec(`UPDATE duplicate_moves SET restore_path = ? WHERE id = ?`, restorePath, id); err != nil {
+		return fmt.Errorf("failed to store restore path: %w", err)
+	}
+	return nil
+}
+
 // GetLastDuplicateMoves returns the most recent batch of moves for a folder,
 // newest first, or an empty slice if there is nothing to undo.
 func (s *SQLiteStore) GetLastDuplicateMoves(folderPath string) (moves []DuplicateMove, err error) {
@@ -48,7 +63,7 @@ func (s *SQLiteStore) GetLastDuplicateMoves(folderPath string) (moves []Duplicat
 	defer s.mu.RUnlock()
 
 	rows, err := s.db.Query(
-		`SELECT id, original_path, moved_path, size FROM duplicate_moves
+		`SELECT id, original_path, moved_path, size, restore_path FROM duplicate_moves
 		 WHERE folder_path = ? AND batch_id = (
 			SELECT batch_id FROM duplicate_moves WHERE folder_path = ? ORDER BY id DESC LIMIT 1
 		 ) ORDER BY id DESC`,
@@ -65,7 +80,7 @@ func (s *SQLiteStore) GetLastDuplicateMoves(folderPath string) (moves []Duplicat
 
 	for rows.Next() {
 		var m DuplicateMove
-		if err := rows.Scan(&m.ID, &m.OriginalPath, &m.MovedPath, &m.Size); err != nil {
+		if err := rows.Scan(&m.ID, &m.OriginalPath, &m.MovedPath, &m.Size, &m.RestorePath); err != nil {
 			return nil, fmt.Errorf("failed to read duplicate move: %w", err)
 		}
 		moves = append(moves, m)
