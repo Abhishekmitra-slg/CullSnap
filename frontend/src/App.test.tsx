@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
@@ -139,6 +139,41 @@ describe('export results', () => {
 
         expect((await screen.findByRole('alertdialog')).textContent).toContain('disk full');
         expect(screen.getByRole('button', { name: 'Export (1)' })).toBeTruthy();
+    });
+});
+
+
+describe('first start', () => {
+    // send delivers an event of the backend to everyone who listens for it.
+    const send = (event: string, data?: unknown) => act(() => {
+        for (const [name, handler] of vi.mocked(runtime.EventsOn).mock.calls) {
+            if (name === event) handler(data);
+        }
+    });
+    const clip = model.Photo.createFrom({ Path: '/photos/b.mov', ThumbnailPath: '', IsVideo: true, Duration: 0 });
+    const ready = model.Photo.createFrom({ ...photo, ThumbnailPath: '/thumbs/a.jpg' });
+
+    beforeEach(() => {
+        vi.mocked(backend.ScanDirectory).mockResolvedValue([photo, clip]);
+        vi.mocked(backend.PreloadThumbnailsForPhotos).mockResolvedValue([ready, clip]);
+    });
+
+    it('loads the missing thumbnails once FFmpeg is there', async () => {
+        await openFolder();
+        await act(async () => {});
+        vi.mocked(backend.PreloadThumbnailsForPhotos).mockClear();
+        send('ffmpeg-ready');
+
+        await waitFor(() => expect(backend.PreloadThumbnailsForPhotos).toHaveBeenCalledOnce());
+        const asked = vi.mocked(backend.PreloadThumbnailsForPhotos).mock.calls[0][0];
+        expect(asked.map(p => p.Path)).toEqual(['/photos/b.mov']);
+    });
+
+    it('says why videos have no picture when FFmpeg cannot be installed', async () => {
+        await openFolder();
+        expect(screen.queryByText(/video tools/)).toBeNull();
+        send('ffmpeg-failed');
+        expect(await screen.findByText(/video tools/)).toBeTruthy();
     });
 });
 
