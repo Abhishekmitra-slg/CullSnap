@@ -388,6 +388,7 @@ export namespace app {
 	export class ImportStats {
 	    totalBytes: number;
 	    deviceStats: Record<string, number>;
+	    devicePaths: Record<string, string>;
 	
 	    static createFrom(source: any = {}) {
 	        return new ImportStats(source);
@@ -397,6 +398,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.totalBytes = source["totalBytes"];
 	        this.deviceStats = source["deviceStats"];
+	        this.devicePaths = source["devicePaths"];
 	    }
 	}
 	export class MirrorStats {

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { X, RotateCcw, Cloud, Trash2, Smartphone } from 'lucide-react';
-import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportStats, ClearImportCache, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
+import { X, RotateCcw, Cloud, Trash2, Smartphone, FolderOpen } from 'lucide-react';
+import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportStats, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 
 interface SettingsModalProps {
@@ -15,7 +15,6 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
     const [mirrorStats, setMirrorStats] = useState<any>(null);
     const [clearingMirrors, setClearingMirrors] = useState(false);
     const [importStats, setImportStats] = useState<any>(null);
-    const [clearingImport, setClearingImport] = useState<string | null>(null);
     const [cachedAlbums, setCachedAlbums] = useState<any[]>([]);
     const [deletingAlbum, setDeletingAlbum] = useState<string | null>(null);
     const [downloadingModels, setDownloadingModels] = useState(false);
@@ -165,24 +164,6 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
         } catch (e) {
             console.error('[settings] failed to load import stats:', e);
         }
-    };
-
-    const handleClearImportCache = (serial: string) => {
-        setConfirmAction({
-            message: 'Clear cached imports for this device? This will delete locally stored files.',
-            action: async () => {
-                setConfirmAction(null);
-                setClearingImport(serial);
-                try {
-                    await ClearImportCache(serial);
-                    await loadImportStats();
-                } catch (e) {
-                    console.error('[settings] failed to clear import cache:', e);
-                } finally {
-                    setClearingImport(null);
-                }
-            },
-        });
     };
 
     const formatBytes = (bytes: number): string => {
@@ -513,7 +494,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                     <section className="settings-section">
                         <h3 style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <Smartphone size={14} />
-                            Device Import Cache
+                            Imported Photos
                         </h3>
                         <div className="settings-info-grid">
                             <span>Total Disk Usage</span>
@@ -538,11 +519,10 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                         <button
                                             className="btn"
                                             style={{ fontSize: '0.72rem', padding: '3px 8px' }}
-                                            onClick={() => handleClearImportCache(serial)}
-                                            disabled={clearingImport === serial}
+                                            onClick={() => OpenFolderInFinder(importStats.devicePaths[serial])}
                                         >
-                                            <Trash2 size={10} />
-                                            {clearingImport === serial ? 'Clearing...' : 'Clear'}
+                                            <FolderOpen size={10} />
+                                            Show in folder
                                         </button>
                                     </div>
                                 ))}
@@ -550,7 +530,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         )}
                         {importStats && (importStats.totalBytes || 0) === 0 && (
                             <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 6 }}>
-                                No device imports cached
+                                No imported photos yet
                             </div>
                         )}
                     </section>
