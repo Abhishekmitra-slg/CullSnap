@@ -5,12 +5,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -234,7 +234,7 @@ func GetDuration(path string) (float64, error) {
 	defer cancel()
 
 	// ffprobePath is set to a fixed path under ~/.cullsnap/bin/ during Init; not user input. #nosec G204
-	cmd := exec.CommandContext(ctx, ffprobePath, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	cmd := hiddenexec.CommandContext(ctx, ffprobePath, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, fmt.Errorf("ffprobe failed: %w", err)
@@ -256,12 +256,12 @@ func ExtractThumbnail(videoPath, outPath string) error {
 	// Move -ss before -i for fast seeking. Use -update 1 to treat output as a single image.
 	// Explicitly set -f mjpeg because output path ends in .tmp
 	// ffmpegPath is set to a fixed path under ~/.cullsnap/bin/ during Init; not user input. #nosec G204
-	cmd := exec.CommandContext(ctx, ffmpegPath, "-y", "-ss", "0.5", "-i", videoPath, "-vframes", "1", "-update", "1", "-q:v", "2", "-f", "mjpeg", outPath) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	cmd := hiddenexec.CommandContext(ctx, ffmpegPath, "-y", "-ss", "0.5", "-i", videoPath, "-vframes", "1", "-update", "1", "-q:v", "2", "-f", "mjpeg", outPath) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	if out, err := cmd.CombinedOutput(); err != nil {
 		logger.Log.Warn("ffmpeg thumbnail first attempt failed, trying fallback", "error", err, "output", string(out))
 		// Fallback to start of file — reuse same timeout context.
 		// ffmpegPath is set to a fixed path under ~/.cullsnap/bin/ during Init; not user input. #nosec G204
-		cmdFallback := exec.CommandContext(ctx, ffmpegPath, "-y", "-i", videoPath, "-vframes", "1", "-update", "1", "-q:v", "2", "-f", "mjpeg", outPath) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+		cmdFallback := hiddenexec.CommandContext(ctx, ffmpegPath, "-y", "-i", videoPath, "-vframes", "1", "-update", "1", "-q:v", "2", "-f", "mjpeg", outPath) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 		if outF, errF := cmdFallback.CombinedOutput(); errF != nil {
 			logger.Log.Warn("ffmpeg thumbnail fallback also failed", "error", errF, "output", string(outF))
 			return fmt.Errorf("ffmpeg thumbnail extraction failed for %s: %w", videoPath, errF)
@@ -270,24 +270,31 @@ func ExtractThumbnail(videoPath, outPath string) error {
 	return nil
 }
 
-// TrimVideo losslessly trims a video.
+// TrimVideo losslessly copies the [start, end) range of src, in seconds from the
+// beginning of the file, into dest.
 func TrimVideo(src, dest string, start, end float64) error {
 	if ffmpegPath == "" {
 		return fmt.Errorf("ffmpeg not available — cannot trim video")
 	}
+	if end <= start {
+		return fmt.Errorf("invalid trim range: end %.3fs is not after start %.3fs", end, start)
+	}
 	startStr := fmt.Sprintf("%.3f", start)
-	endStr := fmt.Sprintf("%.3f", end)
+	lengthStr := fmt.Sprintf("%.3f", end-start)
 
 	ctx, cancel := context.WithTimeout(context.Background(), trimTimeout)
 	defer cancel()
 
+	logger.Log.Debug("video: trimming", "src", src, "start", startStr, "length", lengthStr)
+
 	// Place -ss before -i for fast seeking (same as ExtractThumbnail).
-	// With input-side seek, -to is an absolute output timestamp which is correct
-	// since TrimEnd is measured from the start of the file.
+	// Input-side seek resets output timestamps to zero, so the range must be given
+	// as a length (-t). An end position (-to) would be measured from the new zero
+	// and produce a clip that is too long by the start offset.
 	// ffmpegPath is set to a fixed path under ~/.cullsnap/bin/ during Init; not user input. #nosec G204
-	cmd := exec.CommandContext(ctx, ffmpegPath, "-y", "-ss", startStr, "-i", src, "-to", endStr, "-c", "copy", dest) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	cmd := hiddenexec.CommandContext(ctx, ffmpegPath, "-hide_banner", "-nostdin", "-v", "error", "-y", "-ss", startStr, "-i", src, "-t", lengthStr, "-c", "copy", dest) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("ffmpeg trim failed: %s", string(out))
+		return fmt.Errorf("ffmpeg trim failed: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -301,7 +308,7 @@ func GetFFmpegVersion() string {
 	defer cancel()
 
 	// ffmpegPath is set to a fixed path under ~/.cullsnap/bin/ during Init; not user input. #nosec G204
-	cmd := exec.CommandContext(ctx, ffmpegPath, "-version") // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	cmd := hiddenexec.CommandContext(ctx, ffmpegPath, "-version") // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	out, err := cmd.Output()
 	if err != nil {
 		return "not installed"

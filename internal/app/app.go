@@ -16,6 +16,7 @@ import (
 	"cullsnap/internal/storage"
 	"cullsnap/internal/updater"
 	"cullsnap/internal/video"
+	"cullsnap/internal/vlm"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -65,6 +66,8 @@ type App struct {
 	store                   *storage.SQLiteStore
 	dedupeMutex             sync.Mutex
 	dedupeCancel            context.CancelFunc
+	dedupePlan              duplicatePlan // last scan result, guarded by dedupeMutex
+	dedupeRunMu             sync.Mutex    // held while a scan, move or undo runs
 	thumbCache              *cullImage.ThumbCache
 	cfg                     *AppConfig
 	enrichMu                sync.Mutex
@@ -88,6 +91,9 @@ type App struct {
 	analysisMu              sync.Mutex
 	analysisCancel          context.CancelFunc
 	aiEnabled               bool
+	vlmManager              *vlm.Manager
+	vlmEvents               chan vlm.ManagerEvent
+	vlmHWProfile            vlm.HardwareProfile // cached at startup, hardware doesn't change
 }
 
 // NewApp creates a new App application struct
@@ -182,9 +188,6 @@ func (a *App) Startup(ctx context.Context) {
 		if embedder, err := scoring.NewFaceEmbedderPlugin(cullsnapDir); err == nil {
 			a.registry.Register(embedder)
 		}
-		if aesthetic, err := scoring.NewAestheticPlugin(cullsnapDir); err == nil {
-			a.registry.Register(aesthetic)
-		}
 		a.registry.Register(&scoring.SharpnessPlugin{})
 
 		// Try init with existing runtime.
@@ -197,10 +200,38 @@ func (a *App) Startup(ctx context.Context) {
 		a.loadAIWeights()
 	}
 
+	// Initialize VLM manager (guard against double Startup from Wails WebView reload).
+	if a.vlmManager == nil {
+		a.vlmHWProfile = vlm.ProbeHardware()
+		a.vlmEvents = make(chan vlm.ManagerEvent, 32)
+		a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), a.vlmEvents)
+		go a.forwardVLMEvents()
+		// Hydrate the manager's custom-instructions cache so the very first
+		// inference call after launch already carries the user's prompt suffix.
+		// Re-sanitize on load — the value on disk was sanitized when written, but
+		// running it through sanitize() again is a cheap defence against a tampered DB.
+		if raw, _ := a.store.GetConfig(vlm.ConfigKeyCustomInstructions); raw != "" {
+			a.vlmManager.SetCustomInstructions(vlm.SanitizeCustomInstructions(raw))
+		}
+		logger.Log.Debug("app: VLM manager initialized", "tier", a.vlmHWProfile.Tier)
+	}
+
 	// Load AI scoring enabled state.
 	aiEnabledStr, _ := a.store.GetConfig("ai_scoring_enabled")
 	a.aiEnabled = aiEnabledStr == "true"
 	logger.Log.Info("app: AI scoring state loaded", "enabled", a.aiEnabled, "registryAvailable", a.registry.Available())
+}
+
+// Shutdown cleans up resources on app exit.
+func (a *App) Shutdown() {
+	// Stop VLM manager and close event channel so forwardVLMEvents goroutine exits.
+	if a.vlmManager != nil {
+		_ = a.vlmManager.Stop(context.Background())
+	}
+	if a.vlmEvents != nil {
+		close(a.vlmEvents)
+	}
+	logger.Log.Debug("app: shutdown complete")
 }
 
 func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
@@ -742,29 +773,33 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) ([]model.Photo, e
 	return photos, nil
 }
 
-// ExportPhotos copies specified photos/videos to a destination directory inside a specific subfolder
-func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName string) (int, error) {
+// ExportPhotos copies specified photos/videos to a destination directory inside a specific subfolder.
+// Files that fail are listed in the result and keep their selection so they can be retried.
+// An error is returned only when the export could not run at all.
+func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName string) (model.ExportResult, error) {
 	if folderName == "" {
 		timestamp := time.Now().Format("20060102_150405")
 		folderName = fmt.Sprintf("Session_%s", timestamp)
 	}
 	sessionDir := filepath.Join(destDir, folderName)
 
-	count, err := export.ExportSelections(photos, sessionDir)
-	if err == nil && count > 0 {
-		// Mark exported and clear selections in DB
-		srcDir := ""
-		if len(photos) > 0 {
-			srcDir = filepath.Dir(photos[0].Path)
+	result, err := export.ExportSelections(photos, sessionDir)
+	if err != nil {
+		logger.Log.Error("export: could not start", "dest", sessionDir, "error", err)
+		return result, err
+	}
+
+	// The files are already on disk, so a bookkeeping error is logged rather than
+	// reported as a failed export.
+	for _, path := range result.Exported {
+		if err := a.store.MarkExported(path); err != nil {
+			logger.Log.Warn("export: failed to mark file exported", "path", path, "error", err)
 		}
-		for i := range photos {
-			_ = a.store.MarkExported(photos[i].Path)
-			if srcDir != "" {
-				_ = a.store.SaveSelection(photos[i].Path, srcDir, false)
-			}
+		if err := a.store.SaveSelection(path, filepath.Dir(path), false); err != nil {
+			logger.Log.Warn("export: failed to clear selection", "path", path, "error", err)
 		}
 	}
-	return count, err
+	return result, nil
 }
 
 // GetRecentFolders returns previously accessed folders
@@ -781,7 +816,7 @@ func (a *App) OpenLog() {
 	case "darwin":
 		_ = exec.Command("open", logPath).Start()
 	case "windows":
-		_ = exec.Command("cmd", "/c", "start", logPath).Start()
+		_ = exec.Command("explorer", logPath).Start()
 	default:
 		_ = exec.Command("xdg-open", logPath).Start()
 	}
@@ -879,10 +914,17 @@ func (a *App) emitSystemMetrics() {
 	}
 }
 
-// DedupeResult is the payload for the frontend
+// DedupeResult is the payload for the frontend. It describes proposed moves:
+// no file has moved yet.
 type DedupeResult struct {
-	UniquePhotos    []model.Photo   `json:"uniquePhotos"`
-	DuplicateGroups [][]model.Photo `json:"duplicateGroups"`
+	UniquePhotos    []model.Photo    `json:"uniquePhotos"`
+	DuplicateGroups []DuplicateGroup `json:"duplicateGroups"`
+}
+
+// DuplicateGroup is the photo that stays in place and the ones proposed for moving.
+type DuplicateGroup struct {
+	Keep       model.Photo   `json:"keep"`
+	Duplicates []model.Photo `json:"duplicates"`
 }
 
 // CancelDeduplicate allows the frontend to abort an ongoing deduplication process.
@@ -939,23 +981,29 @@ type DedupStatus struct {
 	HasDuplicates  bool          `json:"hasDuplicates"`
 	DuplicateCount int           `json:"duplicateCount"`
 	Duplicates     []model.Photo `json:"duplicates"`
+	UndoCount      int           `json:"undoCount"` // files that UndoDuplicateMove would restore
 }
 
 // CheckDedupStatus checks if a directory has an existing "duplicates" subfolder
 // and returns its contents. This allows the frontend to auto-detect previous
 // dedup results without re-running the process.
 func (a *App) CheckDedupStatus(dirPath string) (*DedupStatus, error) {
-	dupeDir := filepath.Join(dirPath, "duplicates")
+	undoable, err := a.store.GetLastDuplicateMoves(filepath.Clean(dirPath))
+	if err != nil {
+		return nil, fmt.Errorf("failed to check for undoable moves: %w", err)
+	}
+
+	dupeDir := filepath.Join(dirPath, dedupe.DuplicatesDirName)
 	info, err := os.Stat(dupeDir)
 	if err != nil || !info.IsDir() {
-		return &DedupStatus{HasDuplicates: false}, nil
+		return &DedupStatus{UndoCount: len(undoable)}, nil
 	}
 
 	// Scan the duplicates directory for photos
 	var duplicates []model.Photo
 	entries, err := os.ReadDir(dupeDir)
 	if err != nil {
-		return &DedupStatus{HasDuplicates: false}, nil
+		return &DedupStatus{UndoCount: len(undoable)}, nil
 	}
 
 	for _, entry := range entries {
@@ -986,39 +1034,30 @@ func (a *App) CheckDedupStatus(dirPath string) (*DedupStatus, error) {
 		HasDuplicates:  len(duplicates) > 0,
 		DuplicateCount: len(duplicates),
 		Duplicates:     duplicates,
+		UndoCount:      len(undoable),
 	}, nil
 }
 
-// ScanAndDeduplicate runs perceptual hashing, quality scoring, sorting, and relocation.
-func (a *App) ScanAndDeduplicate(path string, similarityThreshold int) (*DedupeResult, error) {
-	logger.Log.Info("Scanning and deduplicating directory", "path", path)
-	_ = a.store.AddRecent(path)
+// FindDuplicates runs perceptual hashing, quality scoring and sorting, and
+// returns the moves it proposes. It does not move anything: the user reviews the
+// result first, and MoveDuplicates then carries it out.
+func (a *App) FindDuplicates(path string, similarityThreshold int) (*DedupeResult, error) {
+	ctx, finish, err := a.startDedupeRun(a.ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
+	return a.findDuplicates(ctx, path, similarityThreshold, a.emitDedupeProgress)
+}
 
-	// 1. Find explicit duplicates
+func (a *App) findDuplicates(appCtx context.Context, path string, similarityThreshold int, emitProgress func(current, total int, message string)) (*DedupeResult, error) {
+	logger.Log.Info("Scanning directory for duplicates", "path", path)
+	_ = a.store.AddRecent(path)
+	a.setDuplicatePlan(duplicatePlan{}) // a failed scan must not leave an old plan usable
+
 	// 8 is a good default threshold for dHash.
 	if similarityThreshold <= 0 {
 		similarityThreshold = 8
-	}
-
-	appCtx, cancel := context.WithCancel(a.ctx)
-	a.dedupeMutex.Lock()
-	a.dedupeCancel = cancel
-	a.dedupeMutex.Unlock()
-
-	defer func() {
-		a.dedupeMutex.Lock()
-		a.dedupeCancel = nil
-		a.dedupeMutex.Unlock()
-		cancel()
-	}()
-
-	// Shared progress emitter
-	emitProgress := func(current, total int, message string) {
-		wailsRuntime.EventsEmit(a.ctx, "dedupe-progress", map[string]interface{}{
-			"current": current,
-			"total":   total,
-			"message": message,
-		})
 	}
 
 	// Pre-scan for RAW+JPEG pairing
@@ -1105,7 +1144,7 @@ func (a *App) ScanAndDeduplicate(path string, similarityThreshold int) (*DedupeR
 		}
 	}
 
-	err = dedupe.FindBestPhotos(appCtx, groups, thumbnailDir, emitProgress, aiScoreFn)
+	groups, err = dedupe.SelectKeepers(appCtx, groups, similarityThreshold, thumbnailDir, emitProgress, aiScoreFn)
 	if err != nil {
 		return nil, err
 	}
@@ -1117,21 +1156,17 @@ func (a *App) ScanAndDeduplicate(path string, similarityThreshold int) (*DedupeR
 		return nil, err
 	}
 
-	// 4. Move duplicates physically
-	errs := dedupe.RelocateGroupDuplicates(appCtx, groups, emitProgress)
-	if len(errs) > 0 && errs[0] == context.Canceled {
-		return nil, context.Canceled
-	}
-
-	// 5. Structure data for the frontend
+	// 4. Structure data for the frontend
 	emitProgress(0, 0, "Building results...")
 	res := &DedupeResult{
 		UniquePhotos:    make([]model.Photo, 0, len(groups)),
-		DuplicateGroups: make([][]model.Photo, 0),
+		DuplicateGroups: make([]DuplicateGroup, 0),
 	}
 
+	plan := duplicatePlan{dir: filepath.Clean(path), paths: make(map[string]bool)}
 	for _, g := range groups {
 		var duplicates []model.Photo
+		var keep *model.Photo
 		for _, p := range g.Photos {
 			// Get basic file info
 			info, err := os.Stat(p.Path)
@@ -1160,14 +1195,21 @@ func (a *App) ScanAndDeduplicate(path string, similarityThreshold int) (*DedupeR
 
 			if p.IsUnique {
 				res.UniquePhotos = append(res.UniquePhotos, photoModel)
+				keep = &photoModel
 			} else {
 				duplicates = append(duplicates, photoModel)
 			}
 		}
-		if len(duplicates) > 0 {
-			res.DuplicateGroups = append(res.DuplicateGroups, duplicates)
+		// Without a readable photo to keep, the others are not safe to move.
+		if len(duplicates) > 0 && keep != nil {
+			res.DuplicateGroups = append(res.DuplicateGroups, DuplicateGroup{Keep: *keep, Duplicates: duplicates})
+			for i := range duplicates {
+				plan.paths[duplicates[i].Path] = true
+			}
 		}
 	}
+	a.setDuplicatePlan(plan)
+	logger.Log.Info("dedup: scan complete", "groups", len(res.DuplicateGroups), "proposedMoves", len(plan.paths))
 
 	return res, nil
 }

@@ -11,7 +11,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	logger.Init("/dev/null")
+	logger.Init(os.DevNull)
 	os.Exit(m.Run())
 }
 

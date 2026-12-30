@@ -152,7 +152,7 @@ func TestMoveDuplicate_Success(t *testing.T) {
 	src := filepath.Join(dir, "photo.jpg")
 	createMinimalJPEG(t, src)
 
-	newPath, err := MoveDuplicate(src)
+	newPath, err := MoveDuplicate(src, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -174,94 +174,8 @@ func TestMoveDuplicate_Success(t *testing.T) {
 }
 
 func TestMoveDuplicate_NonExistentSource(t *testing.T) {
-	_, err := MoveDuplicate("/no/such/dir/file.jpg")
+	_, err := MoveDuplicate("/no/such/dir/file.jpg", nil)
 	if err == nil {
 		t.Error("expected error for non-existent source")
-	}
-}
-
-// --- RelocateGroupDuplicates ---
-
-func TestRelocateGroupDuplicates_EmptyGroups(t *testing.T) {
-	errs := RelocateGroupDuplicates(context.Background(), nil, nil)
-	if len(errs) != 0 {
-		t.Errorf("expected no errors for nil groups, got %v", errs)
-	}
-
-	errs = RelocateGroupDuplicates(context.Background(), []*DuplicateGroup{}, nil)
-	if len(errs) != 0 {
-		t.Errorf("expected no errors for empty groups, got %v", errs)
-	}
-}
-
-func TestRelocateGroupDuplicates_CancelledContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-
-	groups := []*DuplicateGroup{
-		{Photos: []*PhotoInfo{{Path: "/fake/a.jpg", IsUnique: false}}},
-	}
-
-	errs := RelocateGroupDuplicates(ctx, groups, nil)
-	if len(errs) == 0 {
-		t.Fatal("expected errors for cancelled context")
-	}
-	if errs[0] != context.Canceled {
-		t.Errorf("expected context.Canceled, got %v", errs[0])
-	}
-}
-
-func TestRelocateGroupDuplicates_MovesDuplicatesOnly(t *testing.T) {
-	dir := t.TempDir()
-	uniquePath := filepath.Join(dir, "unique.jpg")
-	dupePath := filepath.Join(dir, "dupe.jpg")
-	createMinimalJPEG(t, uniquePath)
-	createMinimalJPEG(t, dupePath)
-
-	dupePhoto := &PhotoInfo{Path: dupePath, IsUnique: false}
-	uniquePhoto := &PhotoInfo{Path: uniquePath, IsUnique: true}
-
-	groups := []*DuplicateGroup{
-		{Photos: []*PhotoInfo{uniquePhoto, dupePhoto}},
-	}
-
-	var progressCalled bool
-	errs := RelocateGroupDuplicates(context.Background(), groups, func(current, total int, msg string) {
-		progressCalled = true
-	})
-	if len(errs) != 0 {
-		t.Fatalf("unexpected errors: %v", errs)
-	}
-	if !progressCalled {
-		t.Error("expected progress callback to be called")
-	}
-
-	// Unique file should stay in place
-	if _, err := os.Stat(uniquePath); err != nil {
-		t.Error("unique file should not have been moved")
-	}
-
-	// Duplicate should have been moved
-	expectedDupePath := filepath.Join(dir, "duplicates", "dupe.jpg")
-	if _, err := os.Stat(expectedDupePath); err != nil {
-		t.Errorf("expected duplicate to be moved to %s: %v", expectedDupePath, err)
-	}
-	if dupePhoto.Path != expectedDupePath {
-		t.Errorf("expected PhotoInfo.Path updated to %s, got %s", expectedDupePath, dupePhoto.Path)
-	}
-}
-
-func TestRelocateGroupDuplicates_NilCallback(t *testing.T) {
-	dir := t.TempDir()
-	p := filepath.Join(dir, "file.jpg")
-	createMinimalJPEG(t, p)
-
-	groups := []*DuplicateGroup{
-		{Photos: []*PhotoInfo{{Path: p, IsUnique: false}}},
-	}
-
-	errs := RelocateGroupDuplicates(context.Background(), groups, nil)
-	if len(errs) != 0 {
-		t.Fatalf("unexpected errors: %v", errs)
 	}
 }

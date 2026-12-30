@@ -2,7 +2,9 @@ package storage
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +15,16 @@ import (
 type SQLiteStore struct {
 	db *sql.DB
 	mu sync.RWMutex
+}
+
+// dirLikePattern returns the LIKE pattern matching every path inside dirPath.
+// Paths are stored exactly as the OS reports them, so the separator has to
+// follow the directory's own style: a fixed "/" never matches on Windows.
+func dirLikePattern(dirPath string) string {
+	if runtime.GOOS == "windows" && strings.Contains(dirPath, `\`) {
+		return strings.TrimSuffix(dirPath, `\`) + `\%`
+	}
+	return strings.TrimSuffix(dirPath, "/") + "/%"
 }
 
 func NewSQLiteStore(dbPath string) (*SQLiteStore, error) {
@@ -127,6 +139,76 @@ func (s *SQLiteStore) initSchema() error {
 		`CREATE INDEX IF NOT EXISTS idx_face_detections_cluster ON face_detections(cluster_id);`,
 		`CREATE INDEX IF NOT EXISTS idx_face_clusters_folder ON face_clusters(folder_path);`,
 		`CREATE INDEX IF NOT EXISTS idx_ai_scores_score ON ai_scores(overall_score);`,
+		`CREATE TABLE IF NOT EXISTS vlm_scores (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			photo_path TEXT NOT NULL UNIQUE,
+			folder_path TEXT NOT NULL,
+			aesthetic REAL NOT NULL DEFAULT 0,
+			composition REAL NOT NULL DEFAULT 0,
+			expression REAL NOT NULL DEFAULT 0,
+			technical_quality REAL NOT NULL DEFAULT 0,
+			scene_type TEXT NOT NULL DEFAULT '',
+			issues TEXT NOT NULL DEFAULT '',
+			explanation TEXT NOT NULL DEFAULT '',
+			tokens_used INTEGER NOT NULL DEFAULT 0,
+			model_name TEXT NOT NULL DEFAULT '',
+			model_variant TEXT NOT NULL DEFAULT '',
+			backend TEXT NOT NULL DEFAULT '',
+			prompt_version INTEGER NOT NULL DEFAULT 0,
+			custom_instructions_hash TEXT NOT NULL DEFAULT '',
+			scored_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);`,
+		`CREATE TABLE IF NOT EXISTS vlm_rankings (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			folder_path TEXT NOT NULL,
+			group_label TEXT NOT NULL,
+			photo_path TEXT NOT NULL,
+			rank INTEGER NOT NULL,
+			relative_score REAL NOT NULL DEFAULT 0,
+			notes TEXT NOT NULL DEFAULT '',
+			tokens_used INTEGER NOT NULL DEFAULT 0,
+			model_name TEXT NOT NULL DEFAULT '',
+			prompt_version INTEGER NOT NULL DEFAULT 0,
+			custom_instructions_hash TEXT NOT NULL DEFAULT '',
+			ranked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE(folder_path, group_label, photo_path)
+		);`,
+		`CREATE TABLE IF NOT EXISTS vlm_ranking_groups (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			folder_path TEXT NOT NULL,
+			group_label TEXT NOT NULL,
+			photo_count INTEGER NOT NULL DEFAULT 0,
+			explanation TEXT NOT NULL DEFAULT '',
+			model_name TEXT NOT NULL DEFAULT '',
+			prompt_version INTEGER NOT NULL DEFAULT 0,
+			custom_instructions_hash TEXT NOT NULL DEFAULT '',
+			ranked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE(folder_path, group_label)
+		);`,
+		`CREATE TABLE IF NOT EXISTS vlm_token_usage (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			provider TEXT NOT NULL DEFAULT '',
+			folder_path TEXT NOT NULL DEFAULT '',
+			stage TEXT NOT NULL DEFAULT '',
+			tokens_input INTEGER NOT NULL DEFAULT 0,
+			tokens_output INTEGER NOT NULL DEFAULT 0,
+			photo_count INTEGER NOT NULL DEFAULT 0,
+			recorded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);`,
+		`CREATE TABLE IF NOT EXISTS duplicate_moves (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			batch_id INTEGER NOT NULL,
+			folder_path TEXT NOT NULL,
+			original_path TEXT NOT NULL,
+			moved_path TEXT NOT NULL,
+			size INTEGER NOT NULL,
+			moved_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_duplicate_moves_folder ON duplicate_moves(folder_path);`,
+		`CREATE INDEX IF NOT EXISTS idx_vlm_scores_folder ON vlm_scores(folder_path);`,
+		`CREATE INDEX IF NOT EXISTS idx_vlm_scores_prompt_ver ON vlm_scores(prompt_version);`,
+		`CREATE INDEX IF NOT EXISTS idx_vlm_rankings_folder ON vlm_rankings(folder_path);`,
+		`CREATE INDEX IF NOT EXISTS idx_vlm_token_usage_provider ON vlm_token_usage(provider);`,
 	}
 
 	for _, query := range queries {
@@ -142,6 +224,12 @@ func (s *SQLiteStore) initSchema() error {
 		"ALTER TABLE ai_scores ADD COLUMN best_face_sharpness REAL NOT NULL DEFAULT 0",
 		"ALTER TABLE ai_scores ADD COLUMN eye_openness REAL NOT NULL DEFAULT 0",
 		"ALTER TABLE face_clusters ADD COLUMN centroid BLOB",
+		// custom_instructions_hash columns for VLM cache invalidation (#114).
+		// Default '' matches the sentinel returned by vlm.HashCustomInstructions("")
+		// so legacy rows remain valid when the user has no custom instructions set.
+		"ALTER TABLE vlm_scores ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE vlm_rankings ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE vlm_ranking_groups ADD COLUMN custom_instructions_hash TEXT NOT NULL DEFAULT ''",
 	}
 	for _, stmt := range alterStatements {
 		if _, err := s.db.Exec(stmt); err != nil {
@@ -162,6 +250,9 @@ func (s *SQLiteStore) initSchema() error {
 	if err != nil {
 		return fmt.Errorf("failed to create scoring_plugins table: %w", err)
 	}
+
+	// Clean up stale NIMA scores — NIMA replaced by VLM.
+	s.db.Exec("DELETE FROM scoring_plugins WHERE plugin_name = 'NIMA'") //nolint:errcheck
 
 	return nil
 }
@@ -260,10 +351,8 @@ func (s *SQLiteStore) GetExportedInDirectory(dirPath string) (map[string]bool, e
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	// Append slash if missing to ensure prefix match
-	// Actually, just LIKE 'dir/%'
 	query := "SELECT path FROM exported WHERE path LIKE ?"
-	rows, err := s.db.Query(query, dirPath+"/%")
+	rows, err := s.db.Query(query, dirLikePattern(dirPath))
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +393,7 @@ func (s *SQLiteStore) GetRatingsInDirectory(dirPath string) (map[string]int, err
 	defer s.mu.RUnlock()
 
 	query := "SELECT path, rating FROM ratings WHERE path LIKE ?"
-	rows, err := s.db.Query(query, dirPath+"/%")
+	rows, err := s.db.Query(query, dirLikePattern(dirPath))
 	if err != nil {
 		return nil, err
 	}
@@ -494,6 +583,66 @@ type FaceCluster struct {
 	Hidden             bool   `json:"hidden"`
 }
 
+// VLMScoreRow stores a single VLM scoring result.
+type VLMScoreRow struct {
+	PhotoPath              string  `json:"photoPath"`
+	FolderPath             string  `json:"folderPath"`
+	Aesthetic              float64 `json:"aesthetic"`
+	Composition            float64 `json:"composition"`
+	Expression             float64 `json:"expression"`
+	TechnicalQual          float64 `json:"technicalQuality"`
+	SceneType              string  `json:"sceneType"`
+	Issues                 string  `json:"issues"` // JSON array string
+	Explanation            string  `json:"explanation"`
+	TokensUsed             int     `json:"tokensUsed"`
+	ModelName              string  `json:"modelName"`
+	ModelVariant           string  `json:"modelVariant"`
+	Backend                string  `json:"backend"`
+	PromptVersion          int     `json:"promptVersion"`
+	CustomInstructionsHash string  `json:"customInstructionsHash"`
+	ScoredAt               string  `json:"scoredAt"`
+}
+
+// VLMRankingRow stores a single photo's rank within a ranking group.
+type VLMRankingRow struct {
+	PhotoPath     string  `json:"photoPath"`
+	Rank          int     `json:"rank"`
+	RelativeScore float64 `json:"relativeScore"`
+	Notes         string  `json:"notes"`
+	TokensUsed    int     `json:"tokensUsed"`
+}
+
+// VLMRankingGroupRow stores a ranking group with its ranked photos.
+type VLMRankingGroupRow struct {
+	FolderPath             string          `json:"folderPath"`
+	GroupLabel             string          `json:"groupLabel"`
+	PhotoCount             int             `json:"photoCount"`
+	Explanation            string          `json:"explanation"`
+	ModelName              string          `json:"modelName"`
+	PromptVersion          int             `json:"promptVersion"`
+	CustomInstructionsHash string          `json:"customInstructionsHash"`
+	Rankings               []VLMRankingRow `json:"rankings"`
+}
+
+// TokenUsageRow records token consumption for a batch of VLM calls.
+type TokenUsageRow struct {
+	Provider     string `json:"provider"`
+	FolderPath   string `json:"folderPath"`
+	Stage        string `json:"stage"`
+	TokensInput  int    `json:"tokensInput"`
+	TokensOutput int    `json:"tokensOutput"`
+	PhotoCount   int    `json:"photoCount"`
+}
+
+// TokenUsageSummary aggregates token usage per provider.
+type TokenUsageSummary struct {
+	Provider     string `json:"provider"`
+	TotalInput   int    `json:"totalInput"`
+	TotalOutput  int    `json:"totalOutput"`
+	TotalPhotos  int    `json:"totalPhotos"`
+	SessionCount int    `json:"sessionCount"`
+}
+
 // SaveAIScore inserts or replaces an AI quality score for a photo.
 func (s *SQLiteStore) SaveAIScore(score *AIScore) error {
 	s.mu.Lock()
@@ -544,7 +693,7 @@ func (s *SQLiteStore) GetAIScoresForFolder(folderPath string) ([]AIScore, error)
 		        COALESCE(aesthetic_score, 0), COALESCE(sharpness_score, 0),
 		        COALESCE(best_face_sharpness, 0), COALESCE(eye_openness, 0)
 		 FROM ai_scores WHERE photo_path LIKE ?`,
-		folderPath+"/%",
+		dirLikePattern(folderPath),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI scores for folder: %w", err)
@@ -594,6 +743,32 @@ func (s *SQLiteStore) GetFaceDetections(photoPath string) ([]FaceDetection, erro
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get face detections: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var dets []FaceDetection
+	for rows.Next() {
+		var det FaceDetection
+		var eyesOpenInt int
+		if err := rows.Scan(&det.ID, &det.PhotoPath, &det.ClusterID, &det.BboxX, &det.BboxY, &det.BboxW, &det.BboxH,
+			&det.EyeSharpness, &eyesOpenInt, &det.Expression, &det.Confidence, &det.Embedding); err != nil {
+			return nil, fmt.Errorf("failed to scan face detection: %w", err)
+		}
+		det.EyesOpen = eyesOpenInt != 0
+		dets = append(dets, det)
+	}
+	return dets, nil
+}
+
+// GetFaceDetectionsForCluster retrieves all face detections assigned to a cluster.
+func (s *SQLiteStore) GetFaceDetectionsForCluster(clusterID int64) ([]FaceDetection, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(
+		`SELECT id, photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, eyes_open, expression, confidence, embedding
+		 FROM face_detections WHERE cluster_id = ?`, clusterID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get face detections for cluster: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var dets []FaceDetection
@@ -727,30 +902,37 @@ func (s *SQLiteStore) HideFaceCluster(clusterID int64, hidden bool) error {
 	return nil
 }
 
-// DeleteAIDataForFolder removes all AI scores, face detections, and face clusters for a folder.
+// DeleteAIDataForFolder removes every trace of AI analysis for a folder —
+// ONNX outputs (face detections, face clusters, ai_scores) and VLM outputs
+// (vlm_scores, vlm_rankings, vlm_ranking_groups). The six DELETEs run inside
+// a single transaction so a failure partway through cannot leave users with
+// e.g. cleared face data but stale VLM explanations still showing in the UI.
+//
+// Calls deleteVLMDataForFolderLocked for the VLM half rather than the public
+// DeleteVLMDataForFolder to avoid re-entering s.mu (which would deadlock).
 func (s *SQLiteStore) DeleteAIDataForFolder(folderPath string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Delete detections for photos in this folder
-	_, err := s.db.Exec(`DELETE FROM face_detections WHERE photo_path LIKE ?`, folderPath+"/%")
+	tx, err := s.db.Begin()
 	if err != nil {
+		return fmt.Errorf("begin AI data delete tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after Commit
+
+	if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
 		return fmt.Errorf("failed to delete face detections: %w", err)
 	}
-
-	// Delete clusters for this folder
-	_, err = s.db.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath)
-	if err != nil {
+	if _, err := tx.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath); err != nil {
 		return fmt.Errorf("failed to delete face clusters: %w", err)
 	}
-
-	// Delete scores for photos in this folder
-	_, err = s.db.Exec(`DELETE FROM ai_scores WHERE photo_path LIKE ?`, folderPath+"/%")
-	if err != nil {
+	if _, err := tx.Exec(`DELETE FROM ai_scores WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
 		return fmt.Errorf("failed to delete AI scores: %w", err)
 	}
-
-	return nil
+	if err := deleteVLMDataForFolderTx(tx, folderPath); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DeleteFaceClustersForFolder removes face clusters for a folder and resets
@@ -787,6 +969,340 @@ func (s *SQLiteStore) DeleteFaceClustersForFolder(folderPath string) error {
 
 // AssignFaceToCluster sets the cluster_id for a face detection record.
 func (s *SQLiteStore) AssignFaceToCluster(detectionID, clusterID int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	_, err := s.db.Exec("UPDATE face_detections SET cluster_id = ? WHERE id = ?", clusterID, detectionID)
 	return err
+}
+
+// SaveVLMScore inserts or replaces a VLM score for a photo.
+func (s *SQLiteStore) SaveVLMScore(score VLMScoreRow) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec(
+		`INSERT OR REPLACE INTO vlm_scores
+		 (photo_path, folder_path, aesthetic, composition, expression, technical_quality,
+		  scene_type, issues, explanation, tokens_used, model_name, model_variant,
+		  backend, prompt_version, custom_instructions_hash, scored_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		score.PhotoPath, score.FolderPath, score.Aesthetic, score.Composition, score.Expression,
+		score.TechnicalQual, score.SceneType, score.Issues, score.Explanation, score.TokensUsed,
+		score.ModelName, score.ModelVariant, score.Backend, score.PromptVersion,
+		score.CustomInstructionsHash, score.ScoredAt,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to save VLM score: %w", err)
+	}
+	return nil
+}
+
+// GetVLMScore retrieves the VLM score for a single photo, or nil if not scored.
+// Callers that need cache-hit semantics must compare the returned row's
+// PromptVersion and CustomInstructionsHash against the current values — stale
+// rows are returned unchanged so the UI can still display historic scores.
+func (s *SQLiteStore) GetVLMScore(photoPath string) (*VLMScoreRow, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var row VLMScoreRow
+	err := s.db.QueryRow(
+		`SELECT photo_path, folder_path, aesthetic, composition, expression, technical_quality,
+		        scene_type, issues, explanation, tokens_used, model_name, model_variant,
+		        backend, prompt_version, custom_instructions_hash, scored_at
+		 FROM vlm_scores WHERE photo_path = ?`, photoPath,
+	).Scan(
+		&row.PhotoPath, &row.FolderPath, &row.Aesthetic, &row.Composition, &row.Expression,
+		&row.TechnicalQual, &row.SceneType, &row.Issues, &row.Explanation, &row.TokensUsed,
+		&row.ModelName, &row.ModelVariant, &row.Backend, &row.PromptVersion,
+		&row.CustomInstructionsHash, &row.ScoredAt,
+	)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get VLM score: %w", err)
+	}
+	return &row, nil
+}
+
+// GetVLMScoresForFolder retrieves all VLM scores for photos within a folder.
+func (s *SQLiteStore) GetVLMScoresForFolder(folderPath string) ([]VLMScoreRow, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(
+		`SELECT photo_path, folder_path, aesthetic, composition, expression, technical_quality,
+		        scene_type, issues, explanation, tokens_used, model_name, model_variant,
+		        backend, prompt_version, custom_instructions_hash, scored_at
+		 FROM vlm_scores WHERE folder_path = ?`, folderPath,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get VLM scores for folder: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var scores []VLMScoreRow
+	for rows.Next() {
+		var row VLMScoreRow
+		if err := rows.Scan(
+			&row.PhotoPath, &row.FolderPath, &row.Aesthetic, &row.Composition, &row.Expression,
+			&row.TechnicalQual, &row.SceneType, &row.Issues, &row.Explanation, &row.TokensUsed,
+			&row.ModelName, &row.ModelVariant, &row.Backend, &row.PromptVersion,
+			&row.CustomInstructionsHash, &row.ScoredAt,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan VLM score: %w", err)
+		}
+		scores = append(scores, row)
+	}
+	return scores, nil
+}
+
+// DeleteVLMDataForFolder removes all VLM scores, rankings, and ranking groups for a folder.
+//
+// The three DELETEs share a transaction so a partial failure cannot leave
+// the folder with ranking rows whose parent scores were already removed.
+func (s *SQLiteStore) DeleteVLMDataForFolder(folderPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin VLM data delete tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after Commit
+
+	if err := deleteVLMDataForFolderTx(tx, folderPath); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// deleteVLMDataForFolderTx issues the three VLM DELETEs on an existing
+// transaction. Callers are responsible for holding s.mu (if applicable) and
+// for Commit/Rollback. Shared by DeleteVLMDataForFolder and
+// DeleteAIDataForFolder to keep the delete list in one place.
+func deleteVLMDataForFolderTx(tx *sql.Tx, folderPath string) error {
+	if _, err := tx.Exec(`DELETE FROM vlm_scores WHERE folder_path = ?`, folderPath); err != nil {
+		return fmt.Errorf("failed to delete VLM scores: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM vlm_rankings WHERE folder_path = ?`, folderPath); err != nil {
+		return fmt.Errorf("failed to delete VLM rankings: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM vlm_ranking_groups WHERE folder_path = ?`, folderPath); err != nil {
+		return fmt.Errorf("failed to delete VLM ranking groups: %w", err)
+	}
+	return nil
+}
+
+// ClearAllVLMData deletes all VLM scores, rankings, and token usage across all folders.
+func (s *SQLiteStore) ClearAllVLMData() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.db.Exec(`DELETE FROM vlm_scores`); err != nil {
+		return fmt.Errorf("failed to clear vlm_scores: %w", err)
+	}
+	if _, err := s.db.Exec(`DELETE FROM vlm_rankings`); err != nil {
+		return fmt.Errorf("failed to clear vlm_rankings: %w", err)
+	}
+	if _, err := s.db.Exec(`DELETE FROM vlm_ranking_groups`); err != nil {
+		return fmt.Errorf("failed to clear vlm_ranking_groups: %w", err)
+	}
+	if _, err := s.db.Exec(`DELETE FROM vlm_token_usage`); err != nil {
+		return fmt.Errorf("failed to clear vlm_token_usage: %w", err)
+	}
+	return nil
+}
+
+// GetStaleVLMFolders returns distinct folder paths that hold VLM scores which
+// are stale against the current prompt version or the current custom-instructions
+// hash. A folder is stale when ANY of its cached scores used an older
+// prompt_version OR a different custom_instructions_hash. Callers display this
+// to prompt a re-run.
+func (s *SQLiteStore) GetStaleVLMFolders(currentPromptVersion int, currentHash string) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(
+		`SELECT DISTINCT folder_path FROM vlm_scores
+		  WHERE prompt_version < ? OR custom_instructions_hash != ?`,
+		currentPromptVersion, currentHash,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get stale VLM folders: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var folders []string
+	for rows.Next() {
+		var folder string
+		if err := rows.Scan(&folder); err != nil {
+			return nil, fmt.Errorf("failed to scan stale VLM folder: %w", err)
+		}
+		folders = append(folders, folder)
+	}
+	return folders, nil
+}
+
+// SaveVLMRanking saves a ranking group and its individual photo rankings in a transaction.
+func (s *SQLiteStore) SaveVLMRanking(group VLMRankingGroupRow) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
+
+	_, err = tx.Exec(
+		`INSERT OR REPLACE INTO vlm_ranking_groups
+		 (folder_path, group_label, photo_count, explanation, model_name, prompt_version, custom_instructions_hash)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		group.FolderPath, group.GroupLabel, group.PhotoCount,
+		group.Explanation, group.ModelName, group.PromptVersion, group.CustomInstructionsHash,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to save VLM ranking group: %w", err)
+	}
+
+	for _, r := range group.Rankings {
+		_, err = tx.Exec(
+			`INSERT OR REPLACE INTO vlm_rankings
+			 (folder_path, group_label, photo_path, rank, relative_score, notes, tokens_used, model_name, prompt_version, custom_instructions_hash)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			group.FolderPath, group.GroupLabel, r.PhotoPath, r.Rank,
+			r.RelativeScore, r.Notes, r.TokensUsed, group.ModelName, group.PromptVersion,
+			group.CustomInstructionsHash,
+		)
+		if err != nil {
+			return fmt.Errorf("failed to save VLM ranking row: %w", err)
+		}
+	}
+
+	return tx.Commit()
+}
+
+// GetVLMRankingsForFolder loads all ranking groups for a folder including their individual rankings.
+func (s *SQLiteStore) GetVLMRankingsForFolder(folderPath string) ([]VLMRankingGroupRow, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	// Single LEFT JOIN instead of the previous 1+N query pattern. The old
+	// shape issued one "list groups" query followed by a "list rankings"
+	// query per group, all while holding s.mu.RLock — with one write
+	// transaction blocked for the whole fan-out. This version fetches the
+	// flattened group×ranking tuple set once and aggregates in-memory.
+	//
+	// ORDER BY group_label keeps rows for a given group contiguous so the
+	// map-less aggregator below can preserve insertion order without a
+	// second pass. Within a group, ORDER BY rank ASC matches the previous
+	// per-group sort. SQLite orders NULLs first by default, which places
+	// the synthetic NULL row for an empty group (zero rankings) at the
+	// top of its group block — we skip it via photoPath.Valid.
+	rows, err := s.db.Query(
+		`SELECT g.folder_path, g.group_label, g.photo_count, g.explanation, g.model_name, g.prompt_version,
+		        g.custom_instructions_hash,
+		        r.photo_path, r.rank, r.relative_score, r.notes, r.tokens_used
+		   FROM vlm_ranking_groups g
+		   LEFT JOIN vlm_rankings r
+		     ON g.folder_path = r.folder_path AND g.group_label = r.group_label
+		  WHERE g.folder_path = ?
+		  ORDER BY g.group_label, r.rank ASC`,
+		folderPath,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query VLM rankings: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	// groupIndex maps group_label -> index in groups so we can append new
+	// ranking rows without a second lookup pass. Contiguous-by-group
+	// ordering means the map never grows beyond the distinct group count.
+	groupIndex := make(map[string]int)
+	var groups []VLMRankingGroupRow
+
+	for rows.Next() {
+		var g VLMRankingGroupRow
+		var (
+			photoPath  sql.NullString
+			rank       sql.NullInt64
+			relScore   sql.NullFloat64
+			notes      sql.NullString
+			tokensUsed sql.NullInt64
+		)
+		if err := rows.Scan(
+			&g.FolderPath, &g.GroupLabel, &g.PhotoCount, &g.Explanation, &g.ModelName, &g.PromptVersion,
+			&g.CustomInstructionsHash,
+			&photoPath, &rank, &relScore, &notes, &tokensUsed,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan VLM ranking row: %w", err)
+		}
+
+		idx, ok := groupIndex[g.GroupLabel]
+		if !ok {
+			idx = len(groups)
+			groupIndex[g.GroupLabel] = idx
+			groups = append(groups, g)
+		}
+		// A group with zero rankings still produces one row (NULL ranking
+		// columns) from the LEFT JOIN. Skip those so empty groups end up
+		// with a nil Rankings slice instead of a phantom zero-value row.
+		if photoPath.Valid {
+			groups[idx].Rankings = append(groups[idx].Rankings, VLMRankingRow{
+				PhotoPath:     photoPath.String,
+				Rank:          int(rank.Int64),
+				RelativeScore: relScore.Float64,
+				Notes:         notes.String,
+				TokensUsed:    int(tokensUsed.Int64),
+			})
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("VLM rankings iteration error: %w", err)
+	}
+
+	return groups, nil
+}
+
+// RecordTokenUsage inserts a token usage record.
+func (s *SQLiteStore) RecordTokenUsage(usage TokenUsageRow) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec(
+		`INSERT INTO vlm_token_usage (provider, folder_path, stage, tokens_input, tokens_output, photo_count)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		usage.Provider, usage.FolderPath, usage.Stage,
+		usage.TokensInput, usage.TokensOutput, usage.PhotoCount,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to record token usage: %w", err)
+	}
+	return nil
+}
+
+// GetTokenUsageSummary returns aggregated token usage grouped by provider.
+func (s *SQLiteStore) GetTokenUsageSummary() ([]TokenUsageSummary, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(
+		`SELECT provider, SUM(tokens_input), SUM(tokens_output), SUM(photo_count), COUNT(*)
+		 FROM vlm_token_usage GROUP BY provider`,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get token usage summary: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var summaries []TokenUsageSummary
+	for rows.Next() {
+		var s TokenUsageSummary
+		if err := rows.Scan(&s.Provider, &s.TotalInput, &s.TotalOutput, &s.TotalPhotos, &s.SessionCount); err != nil {
+			return nil, fmt.Errorf("failed to scan token usage summary: %w", err)
+		}
+		summaries = append(summaries, s)
+	}
+	return summaries, nil
 }

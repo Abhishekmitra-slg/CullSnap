@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { FolderOpen, Download, HelpCircle, FileText, Clock, Layers, Sun, Moon, Settings, Info, Cloud, Smartphone, Sparkles } from 'lucide-react';
+import { FolderOpen, Download, HelpCircle, FileText, Clock, Layers, Sun, Moon, Settings, Info, Cloud, Smartphone, Sparkles, Undo2 } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
+import { ExportFailuresModal } from './ExportFailuresModal';
 import { GetRecentFolders, SelectExportDirectory, ExportPhotos, OpenLog } from '../../wailsjs/go/app/App';
 
 interface SidebarProps {
@@ -10,10 +11,12 @@ interface SidebarProps {
     onOpenFolder: () => void;
     onLoadDir: (dir: string) => void;
     onDeduplicate: () => void;
+    duplicateUndoCount: number;
+    onUndoDuplicateMove: () => void;
     isDeduplicating: boolean;
     photos: model.Photo[];
     selectedPaths: Set<string>;
-    onExportSuccess: (msg: string) => void;
+    onExportComplete: (exportedPaths: string[]) => void;
     theme: string;
     onThemeChange: (theme: string) => void;
     dedupCompleted: boolean;
@@ -40,10 +43,12 @@ export function Sidebar({
     onOpenFolder,
     onLoadDir,
     onDeduplicate,
+    duplicateUndoCount,
+    onUndoDuplicateMove,
     isDeduplicating,
     photos,
     selectedPaths,
-    onExportSuccess,
+    onExportComplete,
     theme,
     onThemeChange,
     dedupCompleted,
@@ -65,6 +70,7 @@ export function Sidebar({
     const [recents, setRecents] = useState<string[]>([]);
     const [isExporting, setIsExporting] = useState(false);
     const [exportDialog, setExportDialog] = useState<{ destDir: string; folderName: string } | null>(null);
+    const [exportProblem, setExportProblem] = useState<{ exportedCount: number; failures: model.ExportFailure[]; fatalError?: string } | null>(null);
 
     useEffect(() => {
         loadRecents();
@@ -98,12 +104,12 @@ export function Sidebar({
         setIsExporting(true);
         try {
             const selectedPhotos = photos.filter(p => selectedPaths.has(p.Path));
-            await ExportPhotos(selectedPhotos, destDir, folderName);
-            if (currentDir) onLoadDir(currentDir);
-            onExportSuccess(`Successfully exported ${selectedCount} items!`);
+            const { exported, failures } = await ExportPhotos(selectedPhotos, destDir, folderName);
+            onExportComplete(exported);
+            if (failures.length > 0) setExportProblem({ exportedCount: exported.length, failures });
         } catch (e) {
             console.error(e);
-            alert(`Export failed: ${e}`);
+            setExportProblem({ exportedCount: 0, failures: [], fatalError: String(e) });
         } finally {
             setIsExporting(false);
         }
@@ -159,6 +165,18 @@ export function Sidebar({
                     <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', padding: '2px 4px', textAlign: 'center' }}>
                         ✓ {duplicateCount} duplicate{duplicateCount !== 1 ? 's' : ''} found
                     </div>
+                )}
+
+                {duplicateUndoCount > 0 && (
+                    <button
+                        className="btn w-full mt-2"
+                        onClick={onUndoDuplicateMove}
+                        disabled={isDeduplicating || !currentDir}
+                        title={`Put ${duplicateUndoCount} moved photo${duplicateUndoCount !== 1 ? 's' : ''} back in the original folder`}
+                    >
+                        <Undo2 size={16} />
+                        Undo Last Move
+                    </button>
                 )}
 
                 {aiEnabled && (
@@ -305,6 +323,7 @@ export function Sidebar({
                 </div>
             )}
 
+            {exportProblem && <ExportFailuresModal {...exportProblem} onClose={() => setExportProblem(null)} />}
         </div>
     );
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -83,7 +84,7 @@ func TestResolveFFmpegURLs_URLContainsPlatformSlug(t *testing.T) {
 	}
 }
 
-// createMockBin creates a temporary shell script that prints the given output.
+// createMockBin creates a temporary script that prints the given output.
 func createMockBin(t *testing.T, output string) string {
 	dir := t.TempDir()
 	binPath := filepath.Join(dir, "mock_bin.sh")
@@ -93,6 +94,12 @@ func createMockBin(t *testing.T, output string) string {
 echo "%s"
 exit 0
 `, output)
+
+	// Windows cannot execute shell scripts, so use an equivalent batch file.
+	if runtime.GOOS == "windows" {
+		binPath = filepath.Join(dir, "mock_bin.bat")
+		scriptContent = fmt.Sprintf("@echo off\r\necho %s\r\n", output)
+	}
 
 	if err := os.WriteFile(binPath, []byte(scriptContent), 0o755); err != nil {
 		t.Fatalf("Failed to create mock bin: %v", err)

@@ -2,11 +2,11 @@ package heic
 
 import (
 	"context"
+	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/video"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -39,7 +39,7 @@ func convertFFmpeg(heicPath, jpegPath string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, ffmpegBin, "-i", heicPath, "-frames:v", "1", "-y", jpegPath) // #nosec G204 -- ffmpegBin is resolved internally, not user input
+	cmd := hiddenexec.CommandContext(ctx, ffmpegBin, "-i", heicPath, "-frames:v", "1", "-y", jpegPath) // #nosec G204 -- ffmpegBin is resolved internally, not user input
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("ffmpeg failed: %w (output: %s)", err, string(out))

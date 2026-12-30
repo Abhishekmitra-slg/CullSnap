@@ -35,13 +35,16 @@ func TestExportSelections(t *testing.T) {
 	}
 
 	// Test Export
-	count, err := ExportSelections(photos, destDir)
+	result, err := ExportSelections(photos, destDir)
 	if err != nil {
 		t.Fatalf("ExportSelections failed: %v", err)
 	}
 
-	if count != 2 {
-		t.Errorf("Expected 2 exported files, got %d", count)
+	if len(result.Exported) != 2 {
+		t.Errorf("Expected 2 exported files, got %d", len(result.Exported))
+	}
+	if len(result.Failures) != 0 {
+		t.Errorf("Expected no failures, got %v", result.Failures)
 	}
 
 	// Verify files existence in dest
@@ -65,7 +68,10 @@ func TestUniquePath(t *testing.T) {
 	os.WriteFile(baseFile, []byte{}, 0o644)
 
 	// First collision
-	newPath := uniquePath(baseFile)
+	newPath, err := uniquePath(baseFile)
+	if err != nil {
+		t.Fatalf("uniquePath failed: %v", err)
+	}
 	expected1 := filepath.Join(tempDir, "test_1.jpg")
 	if newPath != expected1 {
 		t.Errorf("Expected %s, got %s", expected1, newPath)
@@ -75,7 +81,10 @@ func TestUniquePath(t *testing.T) {
 	os.WriteFile(expected1, []byte{}, 0o644)
 
 	// Second collision
-	newPath2 := uniquePath(baseFile)
+	newPath2, err := uniquePath(baseFile)
+	if err != nil {
+		t.Fatalf("uniquePath failed: %v", err)
+	}
 	expected2 := filepath.Join(tempDir, "test_2.jpg")
 	if newPath2 != expected2 {
 		t.Errorf("Expected %s, got %s", expected2, newPath2)

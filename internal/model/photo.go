@@ -30,3 +30,17 @@ type Session struct {
 	CreatedAt time.Time
 	Name      string
 }
+
+// ExportFailure describes one file that could not be exported.
+type ExportFailure struct {
+	Path   string `json:"path"`   // Source path of the file
+	Reason string `json:"reason"` // Error text shown to the user
+}
+
+// ExportResult reports the outcome of every file in an export. Failures are data
+// rather than an error because Wails drops the return value when a bound method
+// returns an error, and the UI needs both lists.
+type ExportResult struct {
+	Exported []string        `json:"exported"` // Source paths exported successfully
+	Failures []ExportFailure `json:"failures"` // Files that could not be exported
+}

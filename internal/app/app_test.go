@@ -196,7 +196,7 @@ func TestGetRatingsForDirectory(t *testing.T) {
 
 	a := NewApp(store)
 
-	dir := "/photos/vacation"
+	dir := filepath.FromSlash("/photos/vacation")
 
 	// Save some ratings
 	if err := a.SetPhotoRating(filepath.Join(dir, "img1.jpg"), 3); err != nil {
@@ -607,7 +607,7 @@ func TestSetPhotoRating_UpdateExisting(t *testing.T) {
 
 	a := NewApp(store)
 
-	path := "/photos/update.jpg"
+	path := filepath.FromSlash("/photos/update.jpg")
 
 	// Set initial rating
 	if err := a.SetPhotoRating(path, 3); err != nil {
@@ -731,5 +731,49 @@ func TestPreloadThumbnailsForPhotos_EmptyPhotos(t *testing.T) {
 	}
 	if len(result) != 0 {
 		t.Errorf("expected 0 photos, got %d", len(result))
+	}
+}
+
+func TestExportPhotos_FailedFileStaysSelected(t *testing.T) {
+	store, err := newTestStore(t)
+	if err != nil {
+		t.Fatalf("failed to create test store: %v", err)
+	}
+	defer func() { _ = store.Close() }()
+	a := NewApp(store)
+
+	src := t.TempDir()
+	good := filepath.Join(src, "good.jpg")
+	missing := filepath.Join(src, "missing.jpg")
+	if err := os.WriteFile(good, []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{good, missing} {
+		if err := a.ToggleSelection(path, src, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	result, err := a.ExportPhotos([]model.Photo{{Path: missing}, {Path: good}}, t.TempDir(), "session")
+	if err != nil {
+		t.Fatalf("ExportPhotos failed: %v", err)
+	}
+	if len(result.Exported) != 1 || len(result.Failures) != 1 {
+		t.Fatalf("result = %+v, want one exported and one failed", result)
+	}
+
+	selected, err := a.GetSelections(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected[good] || !selected[missing] {
+		t.Errorf("selections = %v, want only the failed file", selected)
+	}
+	exported, err := a.GetExportedStatus(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !exported[good] || exported[missing] {
+		t.Errorf("exported = %v, want only the good file", exported)
 	}
 }

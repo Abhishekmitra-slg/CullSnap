@@ -2,12 +2,13 @@ package image
 
 import (
 	"cullsnap/internal/logger"
+	"os"
 	"testing"
 	"time"
 )
 
 func TestThumbCache_CacheDir(t *testing.T) {
-	logger.Init("/dev/null") //nolint:errcheck
+	logger.Init(os.DevNull) //nolint:errcheck
 	tmpDir := t.TempDir()
 	tc, err := NewThumbCache(tmpDir, false)
 	if err != nil {
@@ -19,7 +20,7 @@ func TestThumbCache_CacheDir(t *testing.T) {
 }
 
 func TestThumbCache_CacheKey_Deterministic(t *testing.T) {
-	logger.Init("/dev/null") //nolint:errcheck
+	logger.Init(os.DevNull) //nolint:errcheck
 	tc := &ThumbCache{cacheDir: "/tmp/test"}
 	mod := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	k1 := tc.cacheKey("/some/path.jpg", mod)
@@ -30,7 +31,7 @@ func TestThumbCache_CacheKey_Deterministic(t *testing.T) {
 }
 
 func TestThumbCache_CacheKey_DifferentPaths(t *testing.T) {
-	logger.Init("/dev/null") //nolint:errcheck
+	logger.Init(os.DevNull) //nolint:errcheck
 	tc := &ThumbCache{cacheDir: "/tmp/test"}
 	mod := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	k1 := tc.cacheKey("/path1.jpg", mod)
@@ -41,7 +42,7 @@ func TestThumbCache_CacheKey_DifferentPaths(t *testing.T) {
 }
 
 func TestThumbCache_CacheKey_DifferentModTimes(t *testing.T) {
-	logger.Init("/dev/null") //nolint:errcheck
+	logger.Init(os.DevNull) //nolint:errcheck
 	tc := &ThumbCache{cacheDir: "/tmp/test"}
 	k1 := tc.cacheKey("/same/path.jpg", time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
 	k2 := tc.cacheKey("/same/path.jpg", time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC))
@@ -51,7 +52,7 @@ func TestThumbCache_CacheKey_DifferentModTimes(t *testing.T) {
 }
 
 func TestThumbCache_GetCachedPath_Miss(t *testing.T) {
-	logger.Init("/dev/null") //nolint:errcheck
+	logger.Init(os.DevNull) //nolint:errcheck
 	tc, err := NewThumbCache(t.TempDir(), false)
 	if err != nil {
 		t.Fatal(err)

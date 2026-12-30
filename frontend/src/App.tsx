@@ -7,13 +7,16 @@ import { AboutModal } from './components/AboutModal';
 import { HelpModal } from './components/HelpModal';
 import { CloudSourceModal } from './components/CloudSourceModal';
 import { DeviceImportModal } from './components/DeviceImportModal';
+import { DuplicateReviewModal } from './components/DuplicateReviewModal';
 import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIProgressModal } from './components/AIProgressModal';
-import { SelectDirectory, ScanDirectory, ScanAndDeduplicate, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, ExportPhotos, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
+import { AIOnboardingModal } from './components/AIOnboardingModal';
+import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, ExportPhotos, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
 import { model as appModel, app as appTypes, storage } from '../wailsjs/go/models';
 import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
 import AIPanel from './components/AIPanel';
+import { BottomBar } from './components/BottomBar';
 
 interface SystemMetrics {
     cpu: number;
@@ -55,8 +58,17 @@ function App() {
     const [aiHasFaces, setAiHasFaces] = useState(false);
     const [aiFaceFilter, setAiFaceFilter] = useState<number[]>([]);
     const [showAIModal, setShowAIModal] = useState(false);
+    const [aiStartError, setAiStartError] = useState<string | null>(null);
+    // Remounts the modal per run, so a finished run never hides the next one.
+    const [aiRunId, setAiRunId] = useState(0);
     const [activePhotoDetections, setActivePhotoDetections] = useState<storage.FaceDetection[]>([]);
+    const [vlmStatus, setVlmStatus] = useState<{ state: string; modelName: string; backend: string } | null>(null);
+    const [vlmExplanations, setVlmExplanations] = useState<Record<string, { photoPath: string; aesthetic: number; composition: number; sceneType: string; explanation: string }>>({});
+    const [showAIOnboarding, setShowAIOnboarding] = useState(false);
     const [dedupCompleted, setDedupCompleted] = useState(false);
+    const [duplicatePlan, setDuplicatePlan] = useState<appTypes.DuplicateGroup[] | null>(null);
+    const [duplicateUndoCount, setDuplicateUndoCount] = useState(0);
+    const [dedupeNotice, setDedupeNotice] = useState<string | null>(null);
     const [thumbProgress, setThumbProgress] = useState<{current: number, total: number, heicCount?: number, heicDecoder?: string} | null>(null);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
@@ -182,10 +194,20 @@ function App() {
             setIsAnalyzing(false);
             setAiProgress(null);
         };
+        const vlmUnsub = EventsOn("vlm:state-change", (evt: any) => {
+            console.log('[vlm] state-change:', evt?.state, evt?.modelName);
+            setVlmStatus({ state: evt.state, modelName: evt.modelName || '', backend: evt.backend || '' });
+        });
+        const descUnsub = EventsOn("ai:photo-described", (data: any) => {
+            console.log('[vlm] photo-described:', data?.photoPath);
+            setVlmExplanations(prev => ({ ...prev, [data.photoPath]: data }));
+        });
         EventsOn('ai:photo-scored', scoredHandler);
         EventsOn('ai:complete', completeHandler);
         EventsOn('ai:error', errorHandler);
         return () => {
+            vlmUnsub();
+            descUnsub();
             EventsOff('ai:photo-scored');
             EventsOff('ai:complete');
             EventsOff('ai:error');
@@ -429,8 +451,17 @@ function App() {
         }
     };
 
-    const handleExportSuccess = (msg: string) => {
-        setExportSuccess(msg);
+    // Update state in place instead of reloading the folder: a reload drops the trim
+    // points of files that failed, so a retry would export the untrimmed video.
+    const handleExportComplete = (paths: string[]) => {
+        if (paths.length === 0) return;
+        setExportedPaths(prev => new Set([...prev, ...paths]));
+        setSelectedPaths(prev => {
+            const next = new Set(prev);
+            paths.forEach(p => next.delete(p));
+            return next;
+        });
+        setExportSuccess(`Exported ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`);
         setTimeout(() => setExportSuccess(null), 3000);
     };
 
@@ -507,6 +538,8 @@ function App() {
 
             setDuplicateGroups([]);
             setDedupCompleted(false);
+            setDuplicatePlan(null);
+            setDuplicateUndoCount(0);
 
             // Load star ratings
             try {
@@ -519,6 +552,7 @@ function App() {
             // Auto-detect existing dedup results
             try {
                 const status = await CheckDedupStatus(dir);
+                setDuplicateUndoCount(status?.undoCount || 0);
                 if (status && status.hasDuplicates && status.duplicates) {
                     setDuplicateGroups([status.duplicates]);
                     setDedupCompleted(true);
@@ -553,26 +587,40 @@ function App() {
         }
     };
 
-    const handleDeduplicate = async () => {
+    // The backend rejects before emitting any event when analysis cannot start,
+    // so the modal has to be told or it would wait forever.
+    const handleAnalysisStartError = (err: unknown) => {
+        console.error('[ai] analysis failed to start:', err);
+        setAiStartError(err instanceof Error ? err.message : String(err));
+        setIsAnalyzing(false);
+    };
+
+    const handleReanalyze = () => {
         if (!currentDir) return;
+        setAiStartError(null); setAiRunId(id => id + 1);
+        setIsAnalyzing(true);
+        setAiPanelVisible(true);
+        setShowAIModal(true);
+        setAiScores({});
+        setAiClusters([]);
+        ClearAIData(currentDir).then(() => {
+            return RunAIAnalysis(currentDir);
+        }).catch(handleAnalysisStartError);
+    };
+
+    // Runs one duplicate operation behind the progress overlay. Failures go to an
+    // in-app notice because alert() does nothing in the macOS webview.
+    const runDuplicateOperation = async (failureLabel: string, operation: () => Promise<void>) => {
         setIsDeduplicating(true);
         setDedupeProgress(null);
+        setDedupeNotice(null);
         try {
-            const result = await ScanAndDeduplicate(currentDir, 8);
-            if (result) {
-                setPhotos(result.uniquePhotos || []);
-                setDuplicateGroups(result.duplicateGroups || []);
-                if (result.uniquePhotos && result.uniquePhotos.length > 0) {
-                    setActivePhoto(result.uniquePhotos[0]);
-                    setActivePhotoPath(result.uniquePhotos[0].Path);
-                } else {
-                    setActivePhoto(null);
-                    setActivePhotoPath('');
-                }
-            }
+            await operation();
         } catch (e) {
-            console.error("Deduplication failed", e);
-            alert(`Deduplication failed: ${e}`);
+            console.error(failureLabel, e);
+            if (!String(e).includes('context canceled')) {
+                setDedupeNotice(`${failureLabel}: ${e}`);
+            }
         } finally {
             setIsDeduplicating(false);
             setDedupeProgress(null);
@@ -581,10 +629,74 @@ function App() {
         }
     };
 
+    const handleDeduplicate = () => {
+        if (!currentDir) return;
+        return runDuplicateOperation('Finding duplicates failed', async () => {
+            const result = await FindDuplicates(currentDir, 8);
+            // Show photos by date taken. Files that were not compared, such as videos, go last.
+            const order = new Map((result.uniquePhotos || []).map((p, i) => [p.Path, i]));
+            const rank = (p: appModel.Photo) => order.get(p.Path) ?? order.size;
+            setPhotos(prev => [...prev].sort((a, b) => rank(a) - rank(b)));
+
+            if (result.duplicateGroups && result.duplicateGroups.length > 0) {
+                setDuplicatePlan(result.duplicateGroups);
+            } else {
+                setDedupeNotice('No duplicates found. No files were moved.');
+            }
+        });
+    };
+
+    const handleConfirmMoveDuplicates = () => {
+        if (!duplicatePlan) return;
+        const planned = duplicatePlan.flatMap(g => g.duplicates);
+        setDuplicatePlan(null);
+        return runDuplicateOperation('Moving duplicates failed', async () => {
+            const result = await MoveDuplicates(currentDir, planned.map(p => p.Path));
+            const newPaths = new Map(result.moved.map(m => [m.originalPath, m.movedPath]));
+            const movedPhotos = planned
+                .filter(p => newPaths.has(p.Path))
+                .map(p => appModel.Photo.createFrom({ ...p, Path: newPaths.get(p.Path) }));
+
+            if (movedPhotos.length > 0) {
+                const remaining = photos.filter(p => !newPaths.has(p.Path));
+                setPhotos(remaining);
+                setDuplicateGroups(prev => [...prev, movedPhotos]);
+                setDedupCompleted(true);
+                setDuplicateUndoCount(movedPhotos.length);
+                if (newPaths.has(activePhotoPath)) {
+                    setActivePhoto(remaining[0] || null);
+                    setActivePhotoPath(remaining[0]?.Path || '');
+                }
+            }
+
+            const parts = [`Moved ${movedPhotos.length} of ${planned.length} duplicates.`];
+            if (result.cancelled) parts.push('You cancelled the rest.');
+            if (result.errors.length > 0) parts.push(`${result.errors.length} could not be moved: ${result.errors[0]}`);
+            if (movedPhotos.length > 0) parts.push('Use Undo Last Move in the sidebar to put them back.');
+            setDedupeNotice(parts.join(' '));
+        });
+    };
+
+    const handleUndoDuplicateMove = () => {
+        if (!currentDir) return;
+        return runDuplicateOperation('Undo failed', async () => {
+            const result = await UndoDuplicateMove(currentDir);
+            // Not awaited: the reload also builds thumbnails, which should not hold up the overlay.
+            void loadDirectory(currentDir);
+
+            const parts = [`Restored ${result.restored} photo${result.restored !== 1 ? 's' : ''}.`];
+            if (result.renamed.length > 0) parts.push(`${result.renamed.length} got a new name because the original name was taken.`);
+            if (result.missing.length > 0) parts.push(`${result.missing.length} were no longer in the duplicates folder.`);
+            if (result.cancelled) parts.push('You cancelled the rest.');
+            if (result.errors.length > 0) parts.push(`${result.errors.length} could not be restored: ${result.errors[0]}`);
+            setDedupeNotice(parts.join(' '));
+        });
+    };
+
     const handleCancelDeduplicate = () => {
         CancelDeduplicate();
         // We do not set isDeduplicating to false here immediately,
-        // we let the ScanAndDeduplicate promise resolve/reject to finish cleanup.
+        // we let the running operation's promise resolve/reject to finish cleanup.
     };
 
     const handleToggleSelection = async (path: string) => {
@@ -701,10 +813,12 @@ function App() {
                 onOpenFolder={handleOpenFolder}
                 onLoadDir={loadDirectory}
                 onDeduplicate={handleDeduplicate}
+                duplicateUndoCount={duplicateUndoCount}
+                onUndoDuplicateMove={handleUndoDuplicateMove}
                 isDeduplicating={isDeduplicating}
                 photos={photos}
                 selectedPaths={selectedPaths}
-                onExportSuccess={handleExportSuccess}
+                onExportComplete={handleExportComplete}
                 theme={theme}
                 onThemeChange={handleThemeChange}
                 dedupCompleted={dedupCompleted}
@@ -719,31 +833,16 @@ function App() {
                 isAnalyzing={isAnalyzing}
                 onAnalyze={() => {
                     if (!currentDir) return;
+                    setAiStartError(null); setAiRunId(id => id + 1);
                     setIsAnalyzing(true);
                     setAiPanelVisible(true);
                     setShowAIModal(true);
-                    RunAIAnalysis(currentDir).catch((err: unknown) => {
-                        console.error('[ai] analysis failed:', err);
-                        setIsAnalyzing(false);
-                    });
+                    RunAIAnalysis(currentDir).catch(handleAnalysisStartError);
                 }}
                 aiPanelVisible={aiPanelVisible}
                 onToggleAIPanel={() => setAiPanelVisible(prev => !prev)}
                 hasAIScores={Object.keys(aiScores).length > 0}
-                onReanalyze={() => {
-                    if (!currentDir) return;
-                    setIsAnalyzing(true);
-                    setAiPanelVisible(true);
-                    setShowAIModal(true);
-                    setAiScores({});
-                    setAiClusters([]);
-                    ClearAIData(currentDir).then(() => {
-                        return RunAIAnalysis(currentDir);
-                    }).catch((err: unknown) => {
-                        console.error('[ai] re-analysis failed:', err);
-                        setIsAnalyzing(false);
-                    });
-                }}
+                onReanalyze={handleReanalyze}
             />
 
             <div
@@ -800,38 +899,41 @@ function App() {
                 providerName={aiProviderName}
                 providerReady={aiProviderReady}
                 onOpenSettings={() => setSettingsOpen(true)}
+                onReanalyze={handleReanalyze}
             />
 
-            <div className="status-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', paddingRight: '1rem' }}>
-                <div style={{ flex: 1 }}>
-                    {loading ? (
-                        <div className="progress-container"><div className="progress-bar-indeterminate"></div></div>
-                    ) : (
-                <span>{photos.length} photos • {selectedPaths.size} selected{thumbProgress ? ` • Loading thumbnails ${thumbProgress.current}/${thumbProgress.total}` : ''}{thumbProgress && thumbProgress.heicCount && thumbProgress.heicCount > 0 ? (
-                    <span style={{ color: thumbProgress.heicDecoder === 'sips' ? '#a78bfa' : '#d4a017', marginLeft: '6px' }}>
-                        {thumbProgress.heicDecoder === 'sips'
-                            ? `${thumbProgress.heicCount} HEIC via native decoder`
-                            : `${thumbProgress.heicCount} HEIC via FFmpeg (slower)`}
-                    </span>
-                ) : null}</span>
-                    )}
-                </div>
-
-                {sysMetrics && (
-                    <div className="sys-metrics flex items-center gap-3" style={{ background: 'transparent', border: 'none', boxShadow: 'none' }}>
-                        <span title="CPU Usage">CPU: {sysMetrics.cpu.toFixed(1)}%</span>
-                        <span title="Backend Engine Memory Usage">Engine RAM: {sysMetrics.ram.toFixed(0)} MB</span>
-                        <span title="Disk Read/Write">Disk: {(sysMetrics.diskRead || 0).toFixed(1)}/{(sysMetrics.diskWrite || 0).toFixed(1)} MB/s</span>
-                        <span title="Network Send/Recv">Net: {(sysMetrics.netSent || 0).toFixed(1)}/{(sysMetrics.netRecv || 0).toFixed(1)} KB/s</span>
-                    </div>
-                )}
-            </div>
+            <BottomBar
+                photoCount={photos.length}
+                selectedCount={selectedPaths.size}
+                loading={loading}
+                thumbProgress={thumbProgress}
+                sysMetrics={sysMetrics}
+                vlmStatus={vlmStatus}
+                onVLMClick={() => setAiPanelVisible(true)}
+            />
 
             {/* Export Success Toast overlay */}
             {exportSuccess && (
                 <div className="export-toast">
                     {exportSuccess}
                 </div>
+            )}
+
+            {dedupeNotice && (
+                <div className="dedupe-notice" role="status">
+                    <span>{dedupeNotice}</span>
+                    <button className="btn" onClick={() => setDedupeNotice(null)}>Dismiss</button>
+                </div>
+            )}
+
+            {duplicatePlan && (
+                <DuplicateReviewModal
+                    groups={duplicatePlan}
+                    selectedPaths={selectedPaths}
+                    ratings={ratings}
+                    onConfirm={handleConfirmMoveDuplicates}
+                    onCancel={() => setDuplicatePlan(null)}
+                />
             )}
 
             {settingsOpen && <SettingsModal onClose={() => { setSettingsOpen(false); refreshAIStatus(); }} />}
@@ -895,10 +997,14 @@ function App() {
             )}
 
             <AIProgressModal
+                key={aiRunId}
                 visible={showAIModal}
+                startError={aiStartError}
                 onClose={() => setShowAIModal(false)}
                 onComplete={() => { refreshAIStatus(); }}
             />
+
+            <AIOnboardingModal visible={showAIOnboarding} onClose={() => setShowAIOnboarding(false)} />
 
             <UpdateToast />
         </div>
