@@ -38,6 +38,9 @@ const (
 	// maxDepth and maxNamespaces bound the work that a hostile file can cause.
 	maxDepth      = 256
 	maxNamespaces = 256
+
+	// space is what XML counts as white space.
+	space = " \t\r\n"
 )
 
 // ErrUnsupported means that the file cannot be changed safely and has to stay as
@@ -111,7 +114,11 @@ func WithRating(data []byte, rating int) ([]byte, error) {
 		if old == rating {
 			return bytes.Clone(data), nil
 		}
-		out = splice(data, loc.at, strconv.Itoa(rating))
+		// Space around the value is not part of it and stays.
+		at := loc.at
+		at.from += len(loc.value) - len(strings.TrimLeft(loc.value, space))
+		at.to -= len(loc.value) - len(strings.TrimRight(loc.value, space))
+		out = splice(data, at, strconv.Itoa(rating))
 	} else {
 		text, prefix := "", loc.prefix
 		if prefix == "" {
@@ -169,7 +176,7 @@ func splice(data []byte, at span, text string) []byte {
 }
 
 func parseRating(value string) (int, error) {
-	match := ratingPattern.FindStringSubmatch(strings.Trim(value, " \t\r\n"))
+	match := ratingPattern.FindStringSubmatch(strings.Trim(value, space))
 	if match == nil {
 		return 0, unsupported("rating " + strconv.Quote(value))
 	}
@@ -250,7 +257,7 @@ func (s *scanner) read(token xml.Token, at span) error {
 			if at.from == 0 {
 				text = bytes.TrimPrefix(text, []byte("\ufeff"))
 			}
-			if len(bytes.Trim(text, " \t\r\n")) != 0 {
+			if len(bytes.Trim(text, space)) != 0 {
 				return unsupported("text outside the root element")
 			}
 		}
@@ -375,6 +382,12 @@ func (s *scanner) scope(attrs []attribute) (map[string]string, error) {
 			scope, copied = own, true
 		}
 		namespace := string(s.data[a.value.from:a.value.to])
+		// Namespaces are compared as written. A character reference or a line
+		// break would make another program read a different name, and a rating
+		// under it would be missed here and then added a second time.
+		if strings.ContainsAny(namespace, "&\t\r\n") {
+			return nil, unsupported("escaped namespace")
+		}
 		if prefix != "" && namespace == "" {
 			return nil, unsupported("empty namespace")
 		}
@@ -415,7 +428,6 @@ func (s *scanner) end(name xml.Name, at span) error {
 // has, with positions counted from the start of the file. The tag has been
 // accepted by encoding/xml, which does not report positions of attributes.
 func attributes(tag []byte, base int) (nameEnd int, attrs []attribute, err error) {
-	const space = " \t\r\n"
 	i := 1
 	skip := func(set string) {
 		for i < len(tag) && strings.IndexByte(set, tag[i]) >= 0 {
