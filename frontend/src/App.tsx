@@ -12,7 +12,7 @@ import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIProgressModal } from './components/AIProgressModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
-import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, ExportPhotos, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
+import { SelectDirectory, ScanDirectory, FindDuplicates, MoveDuplicates, UndoDuplicateMove, CancelDeduplicate, GetExportedStatus, GetSelections, ToggleSelection, ExportPhotos, SetPhotoRating, GetRatingsForDirectory, CheckDedupStatus, PreloadThumbnailsForPhotos, GetAppConfig, ShouldShowWhatsNew, GetAIScoringStatus, GetPhotoAIScore, GetAIResults, RunAIAnalysis, ClearAIData } from '../wailsjs/go/app/App';
 import { model as appModel, app as appTypes, storage } from '../wailsjs/go/models';
 import { EventsOn, EventsOff } from '../wailsjs/runtime/runtime';
 import AIPanel from './components/AIPanel';
@@ -213,6 +213,24 @@ function App() {
             EventsOff('ai:error');
         };
     }, []);
+
+    // Analysis only sends events for newly scored photos, so earlier results have
+    // to be loaded, or badges, sorting and re-analyzing are missing after a restart.
+    useEffect(() => {
+        setAiScores({});
+        setAiClusters([]);
+        if (!currentDir) return;
+        let stale = false;
+        GetAIResults(currentDir).then(results => {
+            if (stale) return;
+            const saved = Object.fromEntries((results?.scores ?? []).map(s =>
+                [s.photoPath, { score: s.overallScore, faceCount: s.faceCount }]));
+            // Scores that arrived meanwhile are newer.
+            setAiScores(prev => ({ ...saved, ...prev }));
+            setAiClusters(prev => prev.length > 0 ? prev : results?.clusters ?? []);
+        }).catch(err => console.error('[ai] failed to load saved results:', err));
+        return () => { stale = true; };
+    }, [currentDir]);
 
     // displayPhotos: apply AI sort/filter on top of the raw photos list
     const displayPhotos = useMemo(() => {

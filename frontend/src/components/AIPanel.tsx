@@ -515,12 +515,12 @@ export default function AIPanel({
                                                     </div>
                                                     <SubScoreBar
                                                         label="Composition"
-                                                        value={(vlmScore.composition ?? 0) / 100}
+                                                        value={vlmScore.composition ?? 0}
                                                         color="#818cf8"
                                                     />
                                                     <SubScoreBar
                                                         label="Aesthetic"
-                                                        value={(vlmScore.aesthetic ?? 0) / 100}
+                                                        value={vlmScore.aesthetic ?? 0}
                                                         color="#a78bfa"
                                                     />
                                                     {vlmScore.explanation && (
