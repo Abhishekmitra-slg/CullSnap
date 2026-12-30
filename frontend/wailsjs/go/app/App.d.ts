@@ -54,6 +54,8 @@ export function DownloadUpdate():Promise<void>;
 
 export function DownloadVLMModel(arg1:string):Promise<void>;
 
+export function EstimateExport(arg1:Array<string>,arg2:model.ExportOptions):Promise<model.ExportContents>;
+
 export function ExportPhotos(arg1:Array<model.Photo>,arg2:string,arg3:string):Promise<model.ExportResult>;
 
 export function FindDuplicates(arg1:string,arg2:number):Promise<app.DedupeResult>;
