@@ -39,15 +39,6 @@ const (
 	rw2Magic   = 0x0055 // Panasonic RW2
 )
 
-// TIFF data type sizes (indexed by type ID 1..5).
-var tiffTypeSize = map[uint16]uint32{
-	1: 1, // BYTE
-	2: 1, // ASCII
-	3: 2, // SHORT
-	4: 4, // LONG
-	5: 8, // RATIONAL
-}
-
 // jpegPreview holds information about a JPEG preview found in an IFD.
 type jpegPreview struct {
 	offset uint32
@@ -284,7 +275,7 @@ func readTagValue(bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset [
 	}
 }
 
-// readTagValues reads an array of values from a tag. If count*typeSize <= 4,
+// readTagValues reads an array of values from a tag. If they fit in 4 bytes,
 // the values are inline in the offset field; otherwise, the offset field points
 // to the data location in the file.
 func readTagValues(f *os.File, bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset []byte, fileSize int64) []uint32 {
@@ -292,11 +283,15 @@ func readTagValues(f *os.File, bo binary.ByteOrder, typ uint16, count uint32, va
 		return nil
 	}
 
-	ts, ok := tiffTypeSize[typ]
-	if !ok {
-		ts = 4 // default to LONG size for unknown types
+	// The size must match how the loop below reads each type.
+	size := int64(4)
+	switch typ {
+	case 1: // BYTE
+		size = 1
+	case 3: // SHORT
+		size = 2
 	}
-	totalBytes := count * ts
+	totalBytes := int64(count) * size
 
 	var data []byte
 	if totalBytes <= 4 {
@@ -305,7 +300,7 @@ func readTagValues(f *os.File, bo binary.ByteOrder, typ uint16, count uint32, va
 	} else {
 		// Value stored at the offset pointed to by the field.
 		off := bo.Uint32(valueOrOffset[0:4])
-		if int64(off)+int64(totalBytes) > fileSize {
+		if int64(off)+totalBytes > fileSize {
 			return nil
 		}
 		data = make([]byte, totalBytes)
