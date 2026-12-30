@@ -49,7 +49,7 @@ export function DownloadUpdate():Promise<void>;
 
 export function DownloadVLMModel(arg1:string):Promise<void>;
 
-export function ExportPhotos(arg1:Array<model.Photo>,arg2:string,arg3:string):Promise<number>;
+export function ExportPhotos(arg1:Array<model.Photo>,arg2:string,arg3:string):Promise<model.ExportResult>;
 
 export function GetAIResults(arg1:string):Promise<app.AIResults>;
 

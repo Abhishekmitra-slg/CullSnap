@@ -40,6 +40,10 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
 
+      # Video export tests cut a real clip and measure it.
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Run tests with coverage
         run: go test -race -coverprofile=coverage.out -covermode=atomic ./internal/...
 
