@@ -1101,9 +1101,8 @@ func (a *App) GetAIStorageInfo() AIStorageInfo {
 	}
 
 	// DB size.
-	dbPath := filepath.Join(cullsnapDir, "cullsnap.db")
 	var dbSize int64
-	if info, statErr := os.Stat(dbPath); statErr == nil {
+	if info, statErr := os.Stat(layout.Database()); statErr == nil {
 		dbSize = info.Size()
 	}
 
