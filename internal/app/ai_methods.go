@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/scanner"
@@ -12,9 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/jpeg"
-	_ "image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -521,7 +519,7 @@ func (a *App) scoreAndSavePhoto(
 	}
 	defer f.Close() //nolint:errcheck // best-effort close
 
-	img, _, decErr := image.Decode(f)
+	img, decErr := cullImage.Decode(f)
 	if decErr != nil {
 		logger.Log.Warn("app: failed to decode image for scoring", "path", photoPath, "error", decErr)
 		return

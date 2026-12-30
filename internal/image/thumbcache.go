@@ -88,7 +88,7 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", fmt.Errorf("RAW preview extraction failed for %s: %w", filepath.Base(path), err)
 		}
 
-		img, err := jpeg.Decode(bytes.NewReader(previewBytes))
+		img, err := Decode(bytes.NewReader(previewBytes))
 		if err != nil {
 			return "", fmt.Errorf("failed to decode RAW preview JPEG: %w", err)
 		}
@@ -132,8 +132,13 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", fmt.Errorf("HEIC conversion failed for %s: %w", filepath.Base(path), err)
 		}
 
+		converted, err := os.Open(tempJPEG)
+		if err != nil {
+			return "", fmt.Errorf("failed to open converted HEIC: %w", err)
+		}
 		// The converter can leave the rotation to the viewer, as a note in the JPEG.
-		img, err := imaging.Open(tempJPEG, imaging.AutoOrientation(true))
+		img, err := decodeUpright(converted)
+		_ = converted.Close() // read-only
 		if err != nil {
 			return "", fmt.Errorf("failed to decode converted HEIC: %w", err)
 		}
