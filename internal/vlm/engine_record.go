@@ -121,12 +121,17 @@ func stopIfLeftover(path string) error {
 	if record.Owner.isRunning() {
 		return nil
 	}
+	// Opened before the check, because where the system allows it, this holds on to
+	// the process: if it ends now, Kill can't reach another one with its number.
+	engine, findErr := os.FindProcess(int(record.Engine.PID))
+	if findErr == nil {
+		defer func() { _ = engine.Release() }()
+	}
 	if record.Engine.isRunning() {
-		logger.Log.Info("vlm: stopping an engine left over from an earlier session", slog.Int("pid", int(record.Engine.PID)))
-		engine, err := os.FindProcess(int(record.Engine.PID))
-		if err != nil {
-			return fmt.Errorf("failed to find leftover engine: %w", err)
+		if findErr != nil {
+			return fmt.Errorf("failed to find leftover engine: %w", findErr)
 		}
+		logger.Log.Info("vlm: stopping an engine left over from an earlier session", slog.Int("pid", int(record.Engine.PID)))
 		if err := engine.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 			return fmt.Errorf("failed to stop leftover engine: %w", err)
 		}

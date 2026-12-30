@@ -3,6 +3,7 @@ import { model } from '../../wailsjs/go/models';
 import { useRef, useCallback, useState, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { mediaURL } from '../mediaURL';
+import { baseName } from '../paths';
 import { Thumbnail } from './Thumbnail';
 
 interface GridProps {
@@ -187,7 +188,7 @@ export function Grid({
                                         )}
                                         <Thumbnail
                                             src={imgSrc}
-                                            alt={photo.Path.split('/').pop()}
+                                            alt={baseName(photo.Path)}
                                         />
                                         <div className="star-rating">
                                             {[1, 2, 3, 4, 5].map((star) => (
@@ -229,7 +230,7 @@ export function Grid({
                                 >
                                     <Thumbnail
                                         src={imgSrc}
-                                        alt={photo.Path.split('/').pop()}
+                                        alt={baseName(photo.Path)}
                                     />
                                 </div>
                             );

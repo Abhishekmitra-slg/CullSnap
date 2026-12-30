@@ -28,8 +28,10 @@ func (tc *ThumbCache) LoadForAnalysis(path string) (image.Image, error) {
 	var err error
 	switch {
 	case raw.IsRAWExt(ext):
+		// The viewer caches the full picture, which for CR3 is far bigger than
+		// analysis needs.
 		preview, cacheErr := raw.GetCachedPreview(path)
-		if cacheErr != nil {
+		if cacheErr != nil || ext == ".cr3" {
 			if preview, err = raw.ExtractPreview(path); err != nil {
 				return nil, fmt.Errorf("extract RAW preview of %s: %w", filepath.Base(path), err)
 			}

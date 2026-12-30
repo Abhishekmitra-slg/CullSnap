@@ -23,6 +23,7 @@ async function openFaces(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) {
     const panel = (visible: boolean) => (
         <AIPanel
             visible={visible}
+            currentDir="/photos"
             onClose={vi.fn()}
             activePhotoPath=""
             analysisProgress={null}

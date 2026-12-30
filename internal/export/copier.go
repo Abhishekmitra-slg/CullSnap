@@ -1,6 +1,7 @@
 package export
 
 import (
+	"context"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/video"
@@ -16,8 +17,9 @@ import (
 
 // ExportSelections copies selected photos to the destination directory.
 // A file that fails is recorded in the result and the remaining files are still
-// exported. An error is returned only when the destination itself is unusable.
-func ExportSelections(photos []model.Photo, destDir string) (model.ExportResult, error) {
+// exported. An error is returned only when the destination itself is unusable, or when
+// ctx ends, which leaves the files exported so far.
+func ExportSelections(ctx context.Context, photos []model.Photo, destDir string) (model.ExportResult, error) {
 	// Non-nil slices so the frontend always receives arrays instead of null.
 	result := model.ExportResult{Exported: []string{}, Failures: []model.ExportFailure{}}
 
@@ -39,6 +41,9 @@ func ExportSelections(photos []model.Photo, destDir string) (model.ExportResult,
 	}()
 
 	for i := range photos {
+		if err := ctx.Err(); err != nil {
+			return result, fmt.Errorf("export stopped after %d of %d files: %w", len(result.Exported), len(photos), err)
+		}
 		path := photos[i].Path
 		if err := exportSingleFile(photos[i], destDir, partialDir); err != nil {
 			logger.Log.Error("export: file failed", "path", path, "error", err)

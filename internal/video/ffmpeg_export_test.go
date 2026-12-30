@@ -31,7 +31,7 @@ func TestExportSelections_RealVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := export.ExportSelections([]model.Photo{
+	result, err := export.ExportSelections(t.Context(), []model.Photo{
 		{Path: corrupt, IsVideo: true, TrimStart: 10, TrimEnd: 15},
 		{Path: good, IsVideo: true, TrimStart: 10, TrimEnd: 15},
 	}, dest)

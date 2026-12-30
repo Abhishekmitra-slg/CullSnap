@@ -6,8 +6,6 @@ import (
 	"cullsnap/internal/model"
 	"cullsnap/internal/scanner"
 	"fmt"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const scanBatchSize = 50
@@ -36,7 +34,14 @@ type scanCompleteEvent struct {
 // call is still running, so an id returned by the call would arrive too late to
 // tell them apart from the events of an older scan. Starting a scan cancels the
 // one before it, which then returns an error.
-func (a *App) ScanDirectory(path, scanID string) ([]model.Photo, error) {
+func (a *App) ScanDirectory(path, scanID string) (firstBatch []model.Photo, err error) {
+	_, end, err := a.begin("folder scan")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	a.stopPreload() // the user has moved on to this folder
+
 	logger.Log.Info("Scanning directory", "path", path, "scanID", scanID)
 	_ = a.store.AddRecent(path)
 	if a.OnAllowDir != nil {
@@ -44,12 +49,11 @@ func (a *App) ScanDirectory(path, scanID string) ([]model.Photo, error) {
 	}
 
 	return a.scanDirectory(path, scanID,
-		func(name string, data any) { wailsRuntime.EventsEmit(a.ctx, name, data) },
+		func(name string, data any) { a.emit(name, data) },
 		a.startEnrichment)
 }
 
-// scanDirectory does the work of ScanDirectory. It takes the calls into Wails as
-// parameters because those end the process when there is no window.
+// scanDirectory does the work of ScanDirectory. Tests pass their own emit and enrich.
 func (a *App) scanDirectory(path, scanID string, emit func(name string, data any), enrich func(videoPaths []string)) ([]model.Photo, error) {
 	ctx, cancel := a.newScanContext()
 	defer cancel()
@@ -105,17 +109,12 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 // newScanContext cancels the running scan and returns the context of a new one.
 // Only one folder is shown at a time, so an older scan has no one to report to.
 func (a *App) newScanContext() (context.Context, context.CancelFunc) {
-	parent := a.ctx
-	if parent == nil {
-		parent = context.Background()
-	}
-
 	a.scanMu.Lock()
 	defer a.scanMu.Unlock()
 	if a.scanCancel != nil {
 		a.scanCancel()
 	}
-	ctx, cancel := context.WithCancel(parent)
+	ctx, cancel := context.WithCancel(a.appContext())
 	a.scanCancel = cancel
 	return ctx, cancel
 }

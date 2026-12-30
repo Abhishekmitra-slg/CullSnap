@@ -12,6 +12,7 @@ import (
 	"cullsnap/internal/model"
 	"cullsnap/internal/paths"
 	"cullsnap/internal/raw"
+	"cullsnap/internal/safely"
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
@@ -19,6 +20,7 @@ import (
 	"cullsnap/internal/video"
 	"cullsnap/internal/vlm"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -61,14 +63,21 @@ type AboutInfo struct {
 
 // App struct
 type App struct {
-	ctx                     context.Context
+	ctx                     context.Context // set by Startup, ends when Shutdown begins
+	cancel                  context.CancelFunc
+	ready                   chan struct{} // closed when Startup is over, see HoldUntilStarted
+	startupErr              error         // set before ready closes
+	work                    backgroundWork
+	emitEvent               func(name string, data ...any) // sends to the window, nil in tests
 	store                   *storage.SQLiteStore
 	dedupeMutex             sync.Mutex
 	dedupeCancel            context.CancelFunc
 	dedupePlan              duplicatePlan // last scan result, guarded by dedupeMutex
 	dedupeRunMu             sync.Mutex    // held while a scan, move or undo runs
 	thumbCache              *cullImage.ThumbCache
-	cfg                     *AppConfig
+	settings                settings
+	preloadMu               sync.Mutex
+	preloadCancel           context.CancelFunc // stops the thumbnails of the previous folder
 	enrichMu                sync.Mutex
 	enrichCancel            context.CancelFunc
 	scanMu                  sync.Mutex
@@ -93,7 +102,6 @@ type App struct {
 	pipeline                *scoring.Pipeline
 	analysisMu              sync.Mutex
 	analysisCancel          context.CancelFunc
-	aiEnabled               bool
 	vlmManager              *vlm.Manager
 	vlmEvents               chan vlm.ManagerEvent
 	vlmHWProfile            vlm.HardwareProfile // cached at startup, hardware doesn't change
@@ -105,6 +113,14 @@ type App struct {
 // NewApp creates a new App application struct
 func NewApp(store *storage.SQLiteStore) *App {
 	return &App{store: store}
+}
+
+// HoldUntilStarted makes methods that need Startup wait for it. Call it before the window
+// opens, since the window can call methods while Startup still runs. It is not a method,
+// because Wails lets the window call every exported one, and a late call would make all
+// methods wait forever.
+func HoldUntilStarted(a *App) {
+	a.ready = make(chan struct{})
 }
 
 // layout returns the data folders that main set. An App built without them, as in
@@ -121,11 +137,28 @@ func (a *App) layout() (paths.Layout, error) {
 	return l, nil
 }
 
-// Startup is called when the app starts. The context is saved
-// so we can call the runtime methods
+// Startup is called when the app starts. Methods that the window calls meanwhile wait
+// for it. If it panics, they return an error instead of ending the app.
 func (a *App) Startup(ctx context.Context) {
-	a.ctx = ctx
+	a.emitEvent = func(name string, data ...any) { wailsRuntime.EventsEmit(ctx, name, data...) }
+	// Wails never cancels its context, so background work would not notice the end.
+	a.ctx, a.cancel = context.WithCancel(ctx)
 
+	err := safely.Do("startup", func() error {
+		a.startup()
+		return nil
+	})
+	if err != nil {
+		a.startupErr = errStartupFailed
+	}
+	if a.ready != nil {
+		close(a.ready)
+	}
+	// The window can load before this point.
+	a.emit("app-ready")
+}
+
+func (a *App) startup() {
 	// Log startup diagnostics: time since last run, quick-restart warning, dev build detection.
 	logStartupContext(a.store, a.Version)
 
@@ -134,9 +167,10 @@ func (a *App) Startup(ctx context.Context) {
 	ensureBundleSigned()
 
 	layout, _ := a.layout() // logged there; main has already set it
-	a.cfg = a.loadOrInitConfig(video.FFmpegPath())
+	cfg := a.loadOrInitConfig(video.FFmpegPath())
+	a.settings.current.Store(cfg)
 
-	tc, err := cullImage.NewThumbCache(a.cfg.CacheDir, a.cfg.UseNativeSips)
+	tc, err := cullImage.NewThumbCache(cfg.CacheDir, cfg.UseNativeSips)
 	if err != nil {
 		logger.Log.Error("Failed to initialize thumbnail cache", "error", err)
 	} else {
@@ -144,17 +178,17 @@ func (a *App) Startup(ctx context.Context) {
 	}
 
 	// Start background goroutine to push system metrics every second
-	go a.emitSystemMetrics()
+	a.runInBackground("system metrics", a.emitSystemMetrics, nil)
 
 	// Start auto-update checker
-	a.updater = updater.NewUpdater(ctx, a.Version, a.UpdatePublicKey, a.cfg.AutoUpdate)
+	a.updater = updater.NewUpdater(a.ctx, a.Version, a.UpdatePublicKey, cfg.AutoUpdate)
 	a.updater.Start()
 
 	// Initialize cloud source infrastructure
-	cloudDir := filepath.Join(a.cfg.CacheDir, "cloud")
+	cloudDir := filepath.Join(cfg.CacheDir, "cloud")
 	a.tokenStore = cloudsource.NewTokenStore(cloudDir)
 	a.cloudRegistry = cloudsource.NewRegistry()
-	a.mirrorManager = cloudsource.NewMirrorManager(cloudDir, a.store, a.cfg.MaxCloudCacheMB, a.cfg.ThumbnailWorkers)
+	a.mirrorManager = cloudsource.NewMirrorManager(cloudDir, a.store, cfg.MaxCloudCacheMB, cfg.ThumbnailWorkers)
 	a.mirrorCancels = make(map[string]context.CancelFunc)
 	logger.Log.Info("Cloud source infrastructure initialized", "cloudDir", cloudDir)
 
@@ -175,14 +209,14 @@ func (a *App) Startup(ctx context.Context) {
 	// Initialize device detector (all platforms — stub on non-macOS)
 	a.deviceDetector = device.NewDetector()
 	a.deviceDetector.OnConnect(func(d device.Device) {
-		wailsRuntime.EventsEmit(a.ctx, "device-connected", d)
+		a.emit("device-connected", d)
 		logger.Log.Info("device: connected event emitted", "name", d.Name, "serial", d.Serial)
 	})
 	a.deviceDetector.OnDisconnect(func(d device.Device) {
-		wailsRuntime.EventsEmit(a.ctx, "device-disconnected", d)
+		a.emit("device-disconnected", d)
 		logger.Log.Info("device: disconnected event emitted", "name", d.Name, "serial", d.Serial)
 	})
-	go a.deviceDetector.Start(a.ctx)
+	a.runInBackground("device detector", a.deviceDetector.Start, nil)
 	logger.Log.Info("Device detector started")
 
 	// Initialize AI plugin registry (guard against double Startup from Wails WebView reload).
@@ -211,10 +245,14 @@ func (a *App) Startup(ctx context.Context) {
 
 	// Initialize VLM manager (guard against double Startup from Wails WebView reload).
 	if a.vlmManager == nil {
+		// An engine that outlived a crash of CullSnap holds gigabytes of memory.
+		if err := vlm.StopLeftoverEngines(layout.Runtime); err != nil {
+			logger.Log.Warn("app: failed to stop engines left over from an earlier session", "error", err)
+		}
 		a.vlmHWProfile = vlm.ProbeHardware()
 		a.vlmEvents = make(chan vlm.ManagerEvent, 32)
 		a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), a.vlmEvents)
-		go a.forwardVLMEvents()
+		go a.forwardVLMEvents(a.vlmEvents) // ends when Shutdown closes the channel
 		// Hydrate the manager's custom-instructions cache so the very first
 		// inference call after launch already carries the user's prompt suffix.
 		// Re-sanitize on load — the value on disk was sanitized when written, but
@@ -226,25 +264,45 @@ func (a *App) Startup(ctx context.Context) {
 		logger.Log.Debug("app: VLM manager initialized", "tier", a.vlmHWProfile.Tier)
 	}
 
-	// Load AI scoring enabled state.
-	aiEnabledStr, _ := a.store.GetConfig("ai_scoring_enabled")
-	a.aiEnabled = aiEnabledStr == "true"
-	logger.Log.Info("app: AI scoring state loaded", "enabled", a.aiEnabled, "registryAvailable", a.registry.Available())
-
-	// The window can load before this point and get errors for the config and AI status.
-	wailsRuntime.EventsEmit(ctx, "app-ready")
+	logger.Log.Info("app: AI scoring state loaded", "enabled", cfg.AIScoringEnabled, "registryAvailable", a.registry.Available())
 }
 
-// Shutdown cleans up resources on app exit.
+// Shutdown stops all background work and waits for it, so that nothing uses the
+// database after the caller closes it. It gives up after shutdownTimeout.
 func (a *App) Shutdown() {
-	// Stop VLM manager and close event channel so forwardVLMEvents goroutine exits.
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+
+	a.work.close()
+	if a.ready != nil {
+		select {
+		case <-a.ready:
+		case <-ctx.Done():
+			logger.Log.Warn("app: closing although startup has not finished")
+			return
+		}
+	}
+	if a.cancel != nil {
+		a.cancel()
+	}
+
+	// Before waiting, because work may be waiting for an answer of the engine.
 	if a.vlmManager != nil {
-		_ = a.vlmManager.Stop(context.Background())
+		if err := a.vlmManager.Close(ctx); err != nil {
+			logger.Log.Warn("app: failed to stop the VLM engine", "error", err)
+		}
 	}
 	if a.vlmEvents != nil {
-		close(a.vlmEvents)
+		close(a.vlmEvents) // Close has sent the last event
 	}
-	logger.Log.Debug("app: shutdown complete")
+	if a.updater != nil && !a.updater.Wait(ctx) {
+		logger.Log.Warn("app: update check did not stop in time")
+	}
+	if !a.work.wait(ctx) {
+		logger.Log.Warn("app: background work did not stop in time")
+	}
+	logger.Log.Debug("app: shutdown complete", "duration", time.Since(start))
 }
 
 func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
@@ -253,7 +311,9 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 		probe := RunSystemProbe(ffmpegPath)
 		layout, _ := a.layout() // logged there
 		cfg := DeriveDefaults(probe, layout)
-		a.persistConfig(&cfg)
+		if err := a.persistConfig(&cfg); err != nil {
+			logger.Log.Warn("app: failed to save the default settings", "error", err)
+		}
 		return &cfg
 	}
 
@@ -267,9 +327,6 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	cfg.ServerIdleTimeoutSec, _ = strconv.Atoi(val)
 	cfg.CacheDir, _ = a.store.GetConfig("cacheDir")
 	cfg.AutoUpdate, _ = a.store.GetConfig("autoUpdate")
-	if cfg.AutoUpdate == "" {
-		cfg.AutoUpdate = "notify"
-	}
 	useNativeSipsVal, _ := a.store.GetConfig("useNativeSips")
 	if useNativeSipsVal == "false" {
 		cfg.UseNativeSips = false
@@ -279,116 +336,85 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	}
 	val, _ = a.store.GetConfig("maxCloudCacheMB")
 	cfg.MaxCloudCacheMB, _ = strconv.Atoi(val)
-	if cfg.MaxCloudCacheMB <= 0 {
-		cfg.MaxCloudCacheMB = 10240
-	}
 
 	aiEnabledVal, _ := a.store.GetConfig("ai_scoring_enabled")
 	cfg.AIScoringEnabled = aiEnabledVal == "true"
 	cfg.AIProvider, _ = a.store.GetConfig("ai_provider")
-	if cfg.AIProvider == "" {
-		cfg.AIProvider = "local"
-	}
 
 	// Always re-run the probe on startup so hardware info stays current.
 	cfg.Probe = RunSystemProbe(ffmpegPath)
 
-	if cfg.MaxConnections < 10 {
-		cfg.MaxConnections = 10
-	}
-	if cfg.ThumbnailWorkers < 2 {
-		cfg.ThumbnailWorkers = 2
-	}
-	// Cap workers at CPU count to prevent memory pressure from parallel image processing.
-	maxWorkers := stdruntime.NumCPU()
-	if maxWorkers < 2 {
-		maxWorkers = 2
-	}
-	if cfg.ThumbnailWorkers > maxWorkers {
-		logger.Log.Info("app: capping ThumbnailWorkers to CPU count",
-			"configured", cfg.ThumbnailWorkers,
-			"maxWorkers", maxWorkers,
-		)
-		cfg.ThumbnailWorkers = maxWorkers
-	}
-	if cfg.ScannerWorkers < 1 {
-		cfg.ScannerWorkers = 1
-	}
-	if cfg.ServerIdleTimeoutSec < 1 {
-		cfg.ServerIdleTimeoutSec = 30
-	}
-	if cfg.CacheDir == "" {
-		layout, _ := a.layout() // logged there
-		cfg.CacheDir = layout.Thumbs()
-	}
+	layout, _ := a.layout() // logged there
+	cfg.keepUsable(layout)
 	return cfg
 }
 
-func (a *App) persistConfig(cfg *AppConfig) {
-	if err := a.store.SetConfig("maxConnections", strconv.Itoa(cfg.MaxConnections)); err != nil {
-		wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save maxConnections: %v", err)
+// persistConfig saves every setting. It goes on after a failure, so that one value that
+// cannot be saved does not cost the others.
+func (a *App) persistConfig(cfg *AppConfig) error {
+	values := []struct{ key, value string }{
+		{"maxConnections", strconv.Itoa(cfg.MaxConnections)},
+		{"thumbnailWorkers", strconv.Itoa(cfg.ThumbnailWorkers)},
+		{"scannerWorkers", strconv.Itoa(cfg.ScannerWorkers)},
+		{"serverIdleTimeoutSec", strconv.Itoa(cfg.ServerIdleTimeoutSec)},
+		{"cacheDir", cfg.CacheDir},
+		{"autoUpdate", cfg.AutoUpdate},
+		{"useNativeSips", strconv.FormatBool(cfg.UseNativeSips)},
+		{"maxCloudCacheMB", strconv.Itoa(cfg.MaxCloudCacheMB)},
+		{"ai_scoring_enabled", strconv.FormatBool(cfg.AIScoringEnabled)},
+		{"ai_provider", cfg.AIProvider},
 	}
-	if err := a.store.SetConfig("thumbnailWorkers", strconv.Itoa(cfg.ThumbnailWorkers)); err != nil {
-		wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save thumbnailWorkers: %v", err)
+	var errs []error
+	if probeJSON, err := json.Marshal(cfg.Probe); err != nil {
+		errs = append(errs, fmt.Errorf("failed to encode probe: %w", err))
+	} else {
+		values = append(values, struct{ key, value string }{"probe", string(probeJSON)})
 	}
-	if err := a.store.SetConfig("scannerWorkers", strconv.Itoa(cfg.ScannerWorkers)); err != nil {
-		wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save scannerWorkers: %v", err)
-	}
-	if err := a.store.SetConfig("serverIdleTimeoutSec", strconv.Itoa(cfg.ServerIdleTimeoutSec)); err != nil {
-		wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save serverIdleTimeoutSec: %v", err)
-	}
-	if err := a.store.SetConfig("cacheDir", cfg.CacheDir); err != nil {
-		wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save cacheDir: %v", err)
-	}
-	if err := a.store.SetConfig("autoUpdate", cfg.AutoUpdate); err != nil {
-		wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save autoUpdate: %v", err)
-	}
-	useNativeSipsVal := "true"
-	if !cfg.UseNativeSips {
-		useNativeSipsVal = "false"
-	}
-	if err := a.store.SetConfig("useNativeSips", useNativeSipsVal); err != nil {
-		wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save useNativeSips: %v", err)
-	}
-	if err := a.store.SetConfig("maxCloudCacheMB", strconv.Itoa(cfg.MaxCloudCacheMB)); err != nil {
-		wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save maxCloudCacheMB: %v", err)
-	}
-	if err := a.store.SetConfig("ai_scoring_enabled", fmt.Sprintf("%t", cfg.AIScoringEnabled)); err != nil {
-		wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save ai_scoring_enabled: %v", err)
-	}
-	if err := a.store.SetConfig("ai_provider", cfg.AIProvider); err != nil {
-		wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save ai_provider: %v", err)
-	}
-	if probeJSON, err := json.Marshal(cfg.Probe); err == nil {
-		if err := a.store.SetConfig("probe", string(probeJSON)); err != nil {
-			wailsRuntime.LogWarningf(a.ctx, "persistConfig: failed to save probe: %v", err)
+	for _, setting := range values {
+		if err := a.store.SetConfig(setting.key, setting.value); err != nil {
+			errs = append(errs, fmt.Errorf("failed to save %s: %w", setting.key, err))
 		}
 	}
+	return errors.Join(errs...)
 }
 
 // GetAppConfig returns the current configuration including last system probe data.
 func (a *App) GetAppConfig() (*AppConfig, error) {
-	if a.cfg == nil {
+	if err := a.waitReady(); err != nil {
+		return nil, err
+	}
+	if a.settings.current.Load() == nil {
 		return nil, fmt.Errorf("config not initialised")
 	}
-	return a.cfg, nil
+	cfg := *a.config()
+	return &cfg, nil
 }
 
 // SaveAppConfig persists user-overridden values.
 func (a *App) SaveAppConfig(cfg AppConfig) error {
-	cfg.Probe = a.cfg.Probe
-	a.cfg = &cfg
-	a.persistConfig(&cfg)
+	if err := a.waitReady(); err != nil {
+		return err
+	}
+	a.settings.mu.Lock()
+	defer a.settings.mu.Unlock()
+
+	layout, err := a.layout()
+	if err != nil {
+		return err
+	}
+	cfg.Probe = a.config().Probe
+	cfg.keepUsable(layout)
+	if err := a.persistConfig(&cfg); err != nil {
+		logger.Log.Error("app: failed to save settings", "error", err)
+		return fmt.Errorf("failed to save settings: %w", err)
+	}
+	a.settings.current.Store(&cfg)
 
 	// Propagate cache limit change to the live CacheManager
 	if a.mirrorManager != nil && a.mirrorManager.Cache != nil {
 		a.mirrorManager.Cache.SetMaxCacheMB(cfg.MaxCloudCacheMB)
 	}
-
-	// Sync AI enabled state to the in-memory flag used by RunAIAnalysis
-	a.aiEnabled = cfg.AIScoringEnabled
-	logger.Log.Info("app: config saved", "aiEnabled", a.aiEnabled, "aiProvider", cfg.AIProvider)
-
+	logger.Log.Info("app: config saved", "aiEnabled", cfg.AIScoringEnabled, "aiProvider", cfg.AIProvider)
 	return nil
 }
 
@@ -451,22 +477,33 @@ func parseContributors(raw string) []Contributor {
 
 // ResetAppConfig re-runs the system probe and resets config to derived defaults.
 func (a *App) ResetAppConfig() (*AppConfig, error) {
-	probe := RunSystemProbe(video.FFmpegPath())
+	if err := a.waitReady(); err != nil {
+		return nil, err
+	}
+	a.settings.mu.Lock()
+	defer a.settings.mu.Unlock()
+
 	layout, err := a.layout()
 	if err != nil {
 		return nil, err
 	}
-	cfg := DeriveDefaults(probe, layout)
-	a.cfg = &cfg
+	cfg := DeriveDefaults(RunSystemProbe(video.FFmpegPath()), layout)
 	if err := a.store.DeleteAllConfig(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to delete the settings: %w", err)
 	}
-	a.persistConfig(&cfg)
-	return &cfg, nil
+	if err := a.persistConfig(&cfg); err != nil {
+		return nil, fmt.Errorf("failed to save the default settings: %w", err)
+	}
+	a.settings.current.Store(&cfg)
+	result := cfg
+	return &result, nil
 }
 
 // CheckForUpdate triggers an immediate update check.
 func (a *App) CheckForUpdate() error {
+	if err := a.waitReady(); err != nil {
+		return err
+	}
 	if a.updater == nil {
 		return fmt.Errorf("updater not initialized")
 	}
@@ -475,6 +512,9 @@ func (a *App) CheckForUpdate() error {
 
 // DownloadUpdate downloads the pending update.
 func (a *App) DownloadUpdate() error {
+	if err := a.waitReady(); err != nil {
+		return err
+	}
 	if a.updater == nil {
 		return fmt.Errorf("updater not initialized")
 	}
@@ -483,6 +523,9 @@ func (a *App) DownloadUpdate() error {
 
 // RestartForUpdate applies the downloaded update and restarts the app.
 func (a *App) RestartForUpdate() error {
+	if err := a.waitReady(); err != nil {
+		return err
+	}
 	if a.updater == nil {
 		return fmt.Errorf("updater not initialized")
 	}
@@ -491,6 +534,9 @@ func (a *App) RestartForUpdate() error {
 
 // SelectDirectory opens a native OS dialog to select a folder
 func (a *App) SelectDirectory() (string, error) {
+	if err := a.waitReady(); err != nil {
+		return "", err
+	}
 	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
 		Title: "Select Folder to Cull",
 	})
@@ -508,6 +554,9 @@ func (a *App) SelectDirectory() (string, error) {
 
 // SelectExportDirectory opens a native OS dialog to select an export folder
 func (a *App) SelectExportDirectory() (string, error) {
+	if err := a.waitReady(); err != nil {
+		return "", err
+	}
 	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
 		Title: "Select Export Destination",
 	})
@@ -521,11 +570,14 @@ func (a *App) startEnrichment(videoPaths []string) {
 	if a.enrichCancel != nil {
 		a.enrichCancel()
 	}
-	ctx, cancel := context.WithCancel(a.ctx)
+	ctx, cancel := context.WithCancel(a.appContext())
 	a.enrichCancel = cancel
 	a.enrichMu.Unlock()
 
-	go a.enrichVideoDurations(ctx, videoPaths)
+	a.runInBackground("video durations", func(context.Context) {
+		defer cancel()
+		a.enrichVideoDurations(ctx, videoPaths)
+	}, nil)
 }
 
 // enrichVideoDurations runs a worker pool of cfg.ScannerWorkers goroutines.
@@ -534,13 +586,8 @@ func (a *App) startEnrichment(videoPaths []string) {
 // Emits "video-duration-complete" when all workers finish.
 func (a *App) enrichVideoDurations(ctx context.Context, videoPaths []string) {
 	if len(videoPaths) == 0 {
-		wailsRuntime.EventsEmit(a.ctx, "video-duration-complete")
+		a.emit("video-duration-complete")
 		return
-	}
-
-	workers := 2
-	if a.cfg != nil {
-		workers = a.cfg.ScannerWorkers
 	}
 
 	work := make(chan string, len(videoPaths))
@@ -550,7 +597,7 @@ func (a *App) enrichVideoDurations(ctx context.Context, videoPaths []string) {
 	close(work)
 
 	var wg sync.WaitGroup
-	for i := 0; i < workers; i++ {
+	for range a.config().ScannerWorkers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -560,12 +607,16 @@ func (a *App) enrichVideoDurations(ctx context.Context, videoPaths []string) {
 					return
 				default:
 				}
-				dur, err := video.GetDuration(path)
+				var dur float64
+				err := safely.Do("video duration", func() (err error) {
+					dur, err = video.GetDuration(path)
+					return err
+				})
 				if err != nil {
 					logger.Log.Warn("Duration enrichment failed", "file", filepath.Base(path), "error", err)
 					continue
 				}
-				wailsRuntime.EventsEmit(a.ctx, "video-duration-ready", map[string]interface{}{
+				a.emit("video-duration-ready", map[string]interface{}{
 					"path":     path,
 					"duration": dur,
 				})
@@ -579,7 +630,7 @@ func (a *App) enrichVideoDurations(ctx context.Context, videoPaths []string) {
 	if ctx.Err() != nil {
 		return
 	}
-	wailsRuntime.EventsEmit(a.ctx, "video-duration-complete")
+	a.emit("video-duration-complete")
 }
 
 // GetSelections returns map of selections for a session
@@ -597,18 +648,43 @@ func (a *App) GetExportedStatus(dirPath string) (map[string]bool, error) {
 	return a.store.GetExportedInDirectory(dirPath)
 }
 
+// stopPreload cancels the thumbnails of the folder that was open before. They would
+// compete with the current folder for the disk, the processor and memory. The call that
+// made them then returns with the thumbnails finished so far.
+func (a *App) stopPreload() {
+	a.replacePreload(nil)
+}
+
+func (a *App) replacePreload(cancel context.CancelFunc) {
+	a.preloadMu.Lock()
+	defer a.preloadMu.Unlock()
+	if a.preloadCancel != nil {
+		a.preloadCancel()
+	}
+	a.preloadCancel = cancel
+}
+
 // PreloadThumbnails generates cached thumbnails for all images in a directory.
 // Uses parallel goroutines (cfg.ThumbnailWorkers) for fast generation.
 // Emits "thumb-progress" events for the UI loading animation.
 // Returns photos with ThumbnailPath populated.
-func (a *App) PreloadThumbnails(dirPath string) ([]model.Photo, error) {
+func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error) {
+	ctx, end, err := a.begin("thumbnails")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	a.replacePreload(cancel)
+
 	logger.Log.Info("PreloadThumbnails starting", "path", dirPath)
 	if a.thumbCache == nil {
 		// No cache available — return photos without thumbnail paths
 		return scanner.ScanDirectory(dirPath)
 	}
 
-	photos, err := scanner.ScanDirectory(dirPath)
+	photos, err = scanner.ScanDirectory(dirPath)
 	if err != nil {
 		return nil, err
 	}
@@ -627,10 +703,7 @@ func (a *App) PreloadThumbnails(dirPath string) ([]model.Photo, error) {
 	}
 
 	// Parallel thumbnail generation with progress — use config value
-	numWorkers := 4
-	if a.cfg != nil {
-		numWorkers = a.cfg.ThumbnailWorkers
-	}
+	numWorkers := a.config().ThumbnailWorkers
 
 	// Count HEIC files in the batch so the UI can show decoder info
 	heicCount := 0
@@ -642,7 +715,7 @@ func (a *App) PreloadThumbnails(dirPath string) ([]model.Photo, error) {
 	}
 	heicDecoder := ""
 	if heicCount > 0 {
-		if a.cfg.UseNativeSips && stdruntime.GOOS == "darwin" {
+		if a.config().UseNativeSips && stdruntime.GOOS == "darwin" {
 			heicDecoder = "sips"
 		} else {
 			heicDecoder = "ffmpeg"
@@ -650,7 +723,7 @@ func (a *App) PreloadThumbnails(dirPath string) ([]model.Photo, error) {
 		logger.Log.Debug("HEIC files in batch", "heicCount", heicCount, "decoder", heicDecoder)
 	}
 
-	thumbnailMap := a.thumbCache.GenerateBatch(a.ctx, items, numWorkers, func(completed, total int) {
+	thumbnailMap := a.thumbCache.GenerateBatch(ctx, items, numWorkers, func(completed, total int) {
 		payload := map[string]interface{}{
 			"current": completed,
 			"total":   total,
@@ -659,7 +732,7 @@ func (a *App) PreloadThumbnails(dirPath string) ([]model.Photo, error) {
 			payload["heicCount"] = heicCount
 			payload["heicDecoder"] = heicDecoder
 		}
-		wailsRuntime.EventsEmit(a.ctx, "thumb-progress", payload)
+		a.emit("thumb-progress", payload)
 	})
 
 	// Populate ThumbnailPath on photos
@@ -684,7 +757,16 @@ func (a *App) PreloadThumbnails(dirPath string) ([]model.Photo, error) {
 // PreloadThumbnailsForPhotos generates thumbnails for pre-scanned photos.
 // Unlike PreloadThumbnails, this does NOT re-scan the directory or re-enrich video durations.
 // The caller is expected to pass photos already obtained from ScanDirectory.
-func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) ([]model.Photo, error) {
+func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) (_ []model.Photo, err error) {
+	ctx, end, err := a.begin("thumbnails")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	a.replacePreload(cancel)
+
 	logger.Log.Info("PreloadThumbnailsForPhotos starting", "count", len(photos))
 	if a.thumbCache == nil {
 		return photos, nil
@@ -695,7 +777,7 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) ([]model.Photo, e
 	}
 
 	prepItems := buildThumbnailItems(photos)
-	useNativeSips := a.cfg != nil && a.cfg.UseNativeSips
+	useNativeSips := a.config().UseNativeSips
 	heicCount, heicDecoder := detectHEICInfo(prepItems, useNativeSips)
 	if heicCount > 0 {
 		logger.Log.Debug("HEIC files in batch", "heicCount", heicCount, "decoder", heicDecoder)
@@ -713,12 +795,9 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) ([]model.Photo, e
 		}{Path: item.Path, ModTime: item.ModTime}
 	}
 
-	numWorkers := 4
-	if a.cfg != nil {
-		numWorkers = a.cfg.ThumbnailWorkers
-	}
+	numWorkers := a.config().ThumbnailWorkers
 
-	thumbnailMap := a.thumbCache.GenerateBatch(a.ctx, items, numWorkers, func(completed, total int) {
+	thumbnailMap := a.thumbCache.GenerateBatch(ctx, items, numWorkers, func(completed, total int) {
 		payload := map[string]interface{}{
 			"current": completed,
 			"total":   total,
@@ -727,7 +806,7 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) ([]model.Photo, e
 			payload["heicCount"] = heicCount
 			payload["heicDecoder"] = heicDecoder
 		}
-		wailsRuntime.EventsEmit(a.ctx, "thumb-progress", payload)
+		a.emit("thumb-progress", payload)
 	})
 
 	applyThumbnailPaths(photos, thumbnailMap)
@@ -739,21 +818,26 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) ([]model.Photo, e
 // ExportPhotos copies specified photos/videos to a destination directory inside a specific subfolder.
 // Files that fail are listed in the result and keep their selection so they can be retried.
 // An error is returned only when the export could not run at all.
-func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName string) (model.ExportResult, error) {
+func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName string) (result model.ExportResult, err error) {
+	ctx, end, err := a.begin("export")
+	if err != nil {
+		return model.ExportResult{}, err
+	}
+	defer end(&err)
 	if folderName == "" {
 		timestamp := time.Now().Format("20060102_150405")
 		folderName = fmt.Sprintf("Session_%s", timestamp)
 	}
 	sessionDir := filepath.Join(destDir, folderName)
 
-	result, err := export.ExportSelections(photos, sessionDir)
-	if err != nil {
-		logger.Log.Error("export: could not start", "dest", sessionDir, "error", err)
-		return result, err
+	result, exportErr := export.ExportSelections(ctx, photos, sessionDir)
+	if exportErr != nil {
+		logger.Log.Error("export: did not finish", "dest", sessionDir, "exported", len(result.Exported), "error", exportErr)
 	}
 
-	// The files are already on disk, so a bookkeeping error is logged rather than
-	// reported as a failed export.
+	// Also for an export that was cut short by quitting: these files are already on
+	// disk. For the same reason, a bookkeeping error is logged rather than reported as
+	// a failed export.
 	for _, path := range result.Exported {
 		if err := a.store.MarkExported(path); err != nil {
 			logger.Log.Warn("export: failed to mark file exported", "path", path, "error", err)
@@ -762,7 +846,7 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 			logger.Log.Warn("export: failed to clear selection", "path", path, "error", err)
 		}
 	}
-	return result, nil
+	return result, exportErr
 }
 
 // GetRecentFolders returns previously accessed folders
@@ -812,7 +896,7 @@ type SystemResources struct {
 
 // emitSystemMetrics runs in a background goroutine, pushing metrics to the
 // frontend via Wails events every second. Stops when the app context is cancelled.
-func (a *App) emitSystemMetrics() {
+func (a *App) emitSystemMetrics(ctx context.Context) {
 	var (
 		lastDiskRead  uint64
 		lastDiskWrite uint64
@@ -827,7 +911,7 @@ func (a *App) emitSystemMetrics() {
 
 	for {
 		select {
-		case <-a.ctx.Done():
+		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
@@ -876,7 +960,7 @@ func (a *App) emitSystemMetrics() {
 			lastNetRecv = stat.BytesRecv
 		}
 
-		wailsRuntime.EventsEmit(a.ctx, "sys-metrics", metrics)
+		a.emit("sys-metrics", metrics)
 	}
 }
 
@@ -922,7 +1006,12 @@ type PhotoEXIF struct {
 }
 
 // GetPhotoEXIF extracts EXIF metadata from a photo.
-func (a *App) GetPhotoEXIF(path string) (*PhotoEXIF, error) {
+func (a *App) GetPhotoEXIF(path string) (_ *PhotoEXIF, err error) {
+	_, end, err := a.begin("photo details")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
 	info, err := dedupe.ExtractFullEXIF(path)
 	if err != nil {
 		return nil, err
@@ -961,7 +1050,12 @@ type DedupStatus struct {
 // CheckDedupStatus checks if a directory has an existing "duplicates" subfolder
 // and returns its contents. This allows the frontend to auto-detect previous
 // dedup results without re-running the process.
-func (a *App) CheckDedupStatus(dirPath string) (*DedupStatus, error) {
+func (a *App) CheckDedupStatus(dirPath string) (_ *DedupStatus, err error) {
+	_, end, err := a.begin("duplicates check")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
 	undoable, err := a.store.GetLastDuplicateMoves(filepath.Clean(dirPath))
 	if err != nil {
 		return nil, fmt.Errorf("failed to check for undoable moves: %w", err)
@@ -1015,8 +1109,13 @@ func (a *App) CheckDedupStatus(dirPath string) (*DedupStatus, error) {
 // FindDuplicates runs perceptual hashing, quality scoring and sorting, and
 // returns the moves it proposes. It does not move anything: the user reviews the
 // result first, and MoveDuplicates then carries it out.
-func (a *App) FindDuplicates(path string, similarityThreshold int) (*DedupeResult, error) {
-	ctx, finish, err := a.startDedupeRun(a.ctx)
+func (a *App) FindDuplicates(path string, similarityThreshold int) (_ *DedupeResult, err error) {
+	appCtx, end, err := a.begin("duplicate scan")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	ctx, finish, err := a.startDedupeRun(appCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -1064,12 +1163,19 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 	for i := range scannedPhotos {
 		photoPath := scannedPhotos[i].Path
 		eg.Go(func() error {
-			date, valid := dedupe.ExtractDateTaken(photoPath)
-			if valid {
-				dateMu.Lock()
-				dateCache[photoPath] = date
-				dateMu.Unlock()
+			if appCtx.Err() != nil {
+				return appCtx.Err()
 			}
+			// A photo that breaks the reader has no date, like one without EXIF data.
+			_ = safely.Do("photo date", func() error {
+				date, valid := dedupe.ExtractDateTaken(photoPath)
+				if valid {
+					dateMu.Lock()
+					dateCache[photoPath] = date
+					dateMu.Unlock()
+				}
+				return nil
+			})
 			count := atomic.AddInt32(&dateCount, 1)
 			if int(count)%10 == 0 || int(count) == len(scannedPhotos) {
 				emitProgress(int(count), len(scannedPhotos), "Extracting photo dates...")
@@ -1077,7 +1183,9 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 			return nil
 		})
 	}
-	_ = eg.Wait()
+	if err := eg.Wait(); err != nil {
+		return nil, err
+	}
 
 	logger.Log.Info("dedup: date extraction complete", "total", len(scannedPhotos), "withDates", len(dateCache))
 
@@ -1094,7 +1202,7 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 	// 2. Select the best quality photo in each group to represent the unique
 	// Build AI score lookup if scoring is enabled and has results.
 	var aiScoreFn dedupe.AIScoreFunc
-	if a.aiEnabled && a.registry != nil && a.registry.Available() {
+	if a.config().AIScoringEnabled && a.registry != nil && a.registry.Available() {
 		aiScoreFn = a.comparableScores
 	}
 

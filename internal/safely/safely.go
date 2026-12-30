@@ -14,11 +14,17 @@ import (
 func Do(what string, fn func() error) (err error) {
 	defer func() {
 		if rec := recover(); rec != nil {
-			if logger.Log != nil {
-				logger.Log.Error("recovered from panic", "what", what, "panic", rec, "stack", string(debug.Stack()))
-			}
-			err = fmt.Errorf("%s: panic: %v", what, rec)
+			err = Error(what, rec)
 		}
 	}()
 	return fn()
+}
+
+// Error logs a recovered panic with its stack and returns it as an error. It is for
+// deferred functions, which have to call recover themselves.
+func Error(what string, recovered any) error {
+	if logger.Log != nil {
+		logger.Log.Error("recovered from panic", "what", what, "panic", recovered, "stack", string(debug.Stack()))
+	}
+	return fmt.Errorf("%s: panic: %v", what, recovered)
 }

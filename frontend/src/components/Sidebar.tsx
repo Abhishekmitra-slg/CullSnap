@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { FolderOpen, Download, HelpCircle, FileText, Clock, Layers, Sun, Moon, Settings, Info, Cloud, Smartphone, Sparkles, Undo2 } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { ExportFailuresModal } from './ExportFailuresModal';
+import { baseName } from '../paths';
 import { GetRecentFolders, SelectExportDirectory, ExportPhotos, OpenLog } from '../../wailsjs/go/app/App';
 
 interface SidebarProps {
@@ -118,7 +119,7 @@ export function Sidebar({
         }
     };
 
-    const folderName = currentDir ? currentDir.split('/').pop() || currentDir : '';
+    const folderName = currentDir ? baseName(currentDir) : '';
 
     return (
         <div className="sidebar">
@@ -252,7 +253,7 @@ export function Sidebar({
                             onClick={() => onLoadDir(dir)}
                             title={dir}
                         >
-                            <span className="truncate-path">{dir.split('/').pop() || dir}</span>
+                            <span className="truncate-path">{baseName(dir)}</span>
                         </button>
                     ))}
                     {recents.length === 0 && (

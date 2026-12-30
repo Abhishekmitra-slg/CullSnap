@@ -132,6 +132,7 @@ func main() {
 
 	// Create an instance of the app structure
 	application := app.NewApp(store)
+	app.HoldUntilStarted(application)
 	application.Paths = layout
 	application.OnAllowDir = mediaServer.AllowDirectory
 	application.MediaURL = mediaURL

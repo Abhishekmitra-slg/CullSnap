@@ -57,7 +57,7 @@ func TestExtractCR3Preview_DeeplyNestedBoxes(t *testing.T) {
 		binary.BigEndian.PutUint32(buf[i*8:], uint32(len(buf)-i*8))
 		copy(buf[i*8+4:], "moov")
 	}
-	if _, err := extractCR3Preview(writeRAW(t, "bad.cr3", buf)); err == nil {
+	if _, err := extractCR3Preview(writeRAW(t, "bad.cr3", buf), false); err == nil {
 		t.Error("expected an error")
 	}
 }

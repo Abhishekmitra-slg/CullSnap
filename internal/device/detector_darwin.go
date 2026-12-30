@@ -187,6 +187,9 @@ func (d *DarwinDetector) reconcile(found []Device) {
 
 // runSystemProfiler executes system_profiler and returns its stdout.
 func runSystemProfiler(ctx context.Context) ([]byte, error) {
+	// A hung USB device can block it, and then no other device would ever be noticed.
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, "system_profiler", "SPUSBDataType", "-json")
 	return cmd.Output()
 }

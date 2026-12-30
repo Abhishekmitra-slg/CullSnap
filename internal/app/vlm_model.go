@@ -9,8 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
@@ -28,6 +26,7 @@ const (
 )
 
 var (
+	errVLMSetupNeeded  = errors.New("the photo description model needs to be set up again, because its files are missing, damaged or from an older version")
 	errVLMSetupBusy    = errors.New("the photo description model is already being set up or removed")
 	errVLMAnalysisBusy = errors.New("an AI analysis is still running. Wait for it to finish or cancel it, then try again")
 )
@@ -37,6 +36,13 @@ var (
 func (a *App) vlmSetupIssue() string {
 	issue, _ := a.vlmIssue.Load().(string)
 	return issue
+}
+
+// canDescribe reports whether an analysis may use the photo description model. With
+// a known problem it may not, because each try would read gigabytes to find it again.
+// A new setup, or a start in Settings that works, clears the problem.
+func (a *App) canDescribe() bool {
+	return a.vlmManager != nil && a.vlmManager.HasProvider() && a.vlmSetupIssue() == ""
 }
 
 // noteVLMSetupIssue remembers a failed start that only a new setup can fix, so that
@@ -84,12 +90,12 @@ func (a *App) restoreVLMModel(cullsnapDir string) {
 // starts on first use, so this is cheap.
 func (a *App) useVLMModel(cullsnapDir, name, backend string) error {
 	provider, entry, err := vlm.OpenModel(cullsnapDir, name, backend, func(percent int) {
-		wailsRuntime.EventsEmit(a.ctx, "vlm:model-check", percent)
+		a.emit("vlm:model-check", percent)
 	})
 	if err != nil {
 		return fmt.Errorf("open VLM model: %w", err)
 	}
-	if err := a.vlmManager.ReplaceProvider(a.ctx, provider); err != nil {
+	if err := a.vlmManager.ReplaceProvider(a.appContext(), provider); err != nil {
 		return fmt.Errorf("switch VLM model: %w", err)
 	}
 	cfg := a.vlmManager.Config()
@@ -126,7 +132,12 @@ func installableVLMModel(name, preferredBackend string) (vlm.ModelEntry, error) 
 }
 
 // DownloadVLMModel provisions the VLM runtime and downloads a model.
-func (a *App) DownloadVLMModel(modelName string) error {
+func (a *App) DownloadVLMModel(modelName string) (err error) {
+	ctx, end, err := a.begin("VLM model download")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
 	logger.Log.Info("app: downloading VLM model", "model", modelName)
 
 	if a.vlmManager == nil {
@@ -148,12 +159,12 @@ func (a *App) DownloadVLMModel(modelName string) error {
 	defer a.vlmSetupMu.Unlock()
 
 	var lastEvent time.Time
-	err = vlm.Install(a.ctx, cullsnapDir, entry, func(p vlm.InstallProgress) {
+	err = vlm.Install(ctx, cullsnapDir, entry, func(p vlm.InstallProgress) {
 		if p.Downloaded < p.Total && time.Since(lastEvent) < vlmProgressInterval {
 			return
 		}
 		lastEvent = time.Now()
-		wailsRuntime.EventsEmit(a.ctx, "vlm:download-progress", map[string]interface{}{
+		a.emit("vlm:download-progress", map[string]interface{}{
 			"stage": p.Stage, "downloaded": p.Downloaded, "total": p.Total,
 		})
 	})
@@ -173,7 +184,7 @@ func (a *App) activateVLMModel(cullsnapDir string, entry vlm.ModelEntry) error {
 	}
 	// An analysis may have started during the download. Switching stops the
 	// engine, which would cost it the remaining descriptions.
-	if err := a.waitForAnalyses(a.ctx); err != nil {
+	if err := a.waitForAnalyses(a.appContext()); err != nil {
 		return fmt.Errorf("wait for AI analysis: %w", err)
 	}
 	return a.useVLMModel(cullsnapDir, entry.Name, entry.Backend)
@@ -215,7 +226,12 @@ func (a *App) saveVLMModelChoice(name, variant, backend, setupComplete string) e
 }
 
 // DeleteVLMModel stops the engine, removes model files and runtime, and resets config.
-func (a *App) DeleteVLMModel() error {
+func (a *App) DeleteVLMModel() (err error) {
+	_, end, err := a.begin("VLM model removal")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
 	layout, err := a.layout()
 	if err != nil {
 		return err
@@ -234,7 +250,7 @@ func (a *App) deleteVLMModel(cullsnapDir string) error {
 	// Forget the model before touching its files, so a failure halfway leaves
 	// leftovers on disk rather than a setup that points at missing files.
 	if a.vlmManager != nil {
-		if err := a.vlmManager.ReplaceProvider(a.ctx, nil); err != nil {
+		if err := a.vlmManager.ReplaceProvider(a.appContext(), nil); err != nil {
 			return fmt.Errorf("stop VLM engine: %w", err)
 		}
 	}

@@ -1,7 +1,6 @@
 package image
 
 import (
-	"bytes"
 	"context"
 	"crypto/md5"
 	"cullsnap/internal/heic"
@@ -54,7 +53,17 @@ func (tc *ThumbCache) cacheKey(path string, modTime time.Time) string {
 	if raw.IsHEICExt(filepath.Ext(path)) {
 		return heic.CacheKey(path, modTime) + ".jpg"
 	}
-	h := md5.Sum([]byte(fmt.Sprintf("%s_%d", path, modTime.UnixNano())))
+	return ThumbName(path, modTime)
+}
+
+// ThumbName returns the name under which the thumbnail of a photo or video other
+// than HEIC is cached, for those that read the cache folder themselves.
+func ThumbName(path string, modTime time.Time) string {
+	key := fmt.Sprintf("%s_%d", path, modTime.UnixNano())
+	if raw.IsRAWExt(filepath.Ext(path)) {
+		key += raw.PreviewVersion // the preview a thumbnail is made from can change
+	}
+	h := md5.Sum([]byte(key))
 	return fmt.Sprintf("%x.jpg", h)
 }
 
@@ -95,7 +104,7 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", fmt.Errorf("RAW preview extraction failed for %s: %w", filepath.Base(path), err)
 		}
 
-		thumb, err := decodeSmaller(bytes.NewReader(previewBytes), false, shrinkToThumbnail)
+		thumb, err := DecodeRAWThumbnail(previewBytes)
 		if err != nil {
 			return "", fmt.Errorf("failed to decode RAW preview JPEG: %w", err)
 		}

@@ -304,7 +304,7 @@ func TestSaveFaces_KeepsPeople(t *testing.T) {
 				cs.Embeddings = append(cs.Embeddings, embedding(person))
 			}
 			path := fmt.Sprintf("%s/%d.jpg", folder, i)
-			if err := a.saveFaces(path, cs, false); err != nil {
+			if _, err := a.saveFaces(path, cs, false, false); err != nil {
 				t.Fatal(err)
 			}
 			if err := a.store.SaveAIScore(&storage.AIScore{PhotoPath: path, FaceCount: len(people), SharpnessScore: 0.5}); err != nil {
@@ -364,7 +364,7 @@ func TestSaveFaces_KeepsPeople(t *testing.T) {
 	// Without the recognition model, new faces could not be grouped.
 	for i := range 4 {
 		cs := &scoring.CompositeScore{Faces: []scoring.FaceRegion{{BoundingBox: right}}}
-		if err := a.saveFaces(fmt.Sprintf("%s/%d.jpg", folder, i), cs, false); err != nil {
+		if _, err := a.saveFaces(fmt.Sprintf("%s/%d.jpg", folder, i), cs, false, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -408,11 +408,11 @@ func TestRankingsFollowPeople(t *testing.T) {
 		t.Helper()
 		embedding := make([]float32, 8)
 		embedding[person] = 1
-		if err := a.saveFaces(photo(i), &scoring.CompositeScore{
+		if _, err := a.saveFaces(photo(i), &scoring.CompositeScore{
 			Faces:       []scoring.FaceRegion{{BoundingBox: image.Rect(20, 30, 80, 110)}},
 			Embeddings:  [][]float32{embedding},
 			Recognition: true,
-		}, false); err != nil {
+		}, false, false); err != nil {
 			t.Fatal(err)
 		}
 		if err := a.store.SaveAIScore(&storage.AIScore{PhotoPath: photo(i), FaceCount: 1}); err != nil {
