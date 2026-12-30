@@ -30,7 +30,7 @@ func createTestJpeg(path string) error {
 
 func TestThumbCache(t *testing.T) {
 	// Initialize logger to discard to avoid nil pointer panics in logger.Log operations
-	logger.Init("/dev/null")
+	logger.Init(os.DevNull)
 
 	tmpDir := t.TempDir()
 	tc, err := NewThumbCache(tmpDir, false)

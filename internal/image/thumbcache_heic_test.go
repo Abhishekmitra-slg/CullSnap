@@ -10,7 +10,7 @@ import (
 )
 
 func TestGenerateThumbnail_HEIC_Routing(t *testing.T) {
-	logger.Init("/dev/null")
+	logger.Init(os.DevNull)
 
 	tc := &ThumbCache{
 		cacheDir:      t.TempDir(),

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -91,12 +92,12 @@ func TestExtractLlamaServerZipHappyPath(t *testing.T) {
 		}
 	}
 
-	// Binary must be executable even though the zip entry was 0o644.
+	// Windows has no execute bit. Elsewhere the binary must be executable even though the zip entry was 0o644.
 	binInfo, err := os.Stat(filepath.Join(dest, "llama-server"))
 	if err != nil {
 		t.Fatalf("stat extracted binary: %v", err)
 	}
-	if binInfo.Mode().Perm()&0o111 == 0 {
+	if runtime.GOOS != "windows" && binInfo.Mode().Perm()&0o111 == 0 {
 		t.Errorf("llama-server mode %v is not executable", binInfo.Mode())
 	}
 }

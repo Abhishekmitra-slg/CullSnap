@@ -2,6 +2,7 @@ package device
 
 import (
 	"context"
+	"cullsnap/internal/logger"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,6 +19,7 @@ func TestNewDetector(t *testing.T) {
 }
 
 func TestNewDetector_StartStop(t *testing.T) {
+	logger.Init(os.DevNull) //nolint:errcheck // test init
 	d := NewDetector()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // cancel immediately so Start returns quickly
@@ -254,9 +256,15 @@ func TestParseStorageDevices_Empty(t *testing.T) {
 	}
 }
 
-func TestImportFromDevice_NonDarwin(t *testing.T) {
-	// ImportFromDevice should return an error on non-darwin or succeed on darwin.
-	// Either way it should not panic.
-	_, _, err := ImportFromDevice(context.Background(), "test-serial", t.TempDir())
-	_ = err
+func TestImportFromDevice_CancelledContext(t *testing.T) {
+	logger.Init(os.DevNull) //nolint:errcheck // test init
+
+	// A live context would drive Image Capture on macOS, which waits forever for
+	// a permission dialog when nobody is there to answer it.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if _, _, err := ImportFromDevice(ctx, "test-serial", t.TempDir()); err == nil {
+		t.Error("expected an error when the context is already cancelled")
+	}
 }
