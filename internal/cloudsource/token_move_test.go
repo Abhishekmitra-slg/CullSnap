@@ -1,6 +1,7 @@
 package cloudsource
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -216,4 +217,46 @@ func TestUnfinishedFilesAreRemoved(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(newDir, ".new-2"), []byte("x"), 0o600))
 	require.NoError(t, NewTokenStore(newDir).Delete("google_drive"))
 	assert.Equal(t, []string{".key"}, files(t, newDir))
+}
+
+// A folder that cannot be written to the disk never leads back to the old one
+// once the new one has its key.
+func TestMoveTokensSyncFailure(t *testing.T) {
+	tests := []struct {
+		name    string
+		failAt  int
+		usesNew bool
+	}{
+		{"before the key", 1, false},
+		{"the new folder, after the key", 2, true},
+		{"its parent, after the key", 3, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			real := syncDir
+			t.Cleanup(func() { syncDir = real })
+			calls := 0
+			syncDir = func(dir string) error {
+				if calls++; calls == tt.failAt {
+					return errors.New("disk error")
+				}
+				return real(dir)
+			}
+			oldDir, newDir := dirs(t)
+			signIn(t, oldDir, "google_drive", "a")
+
+			got, err := MoveTokens(oldDir, newDir)
+
+			assertSignedIn(t, oldDir, "google_drive", "a")
+			if !tt.usesNew {
+				assert.Error(t, err)
+				assert.Equal(t, oldDir, got)
+				assert.NoFileExists(t, filepath.Join(newDir, ".key"))
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, newDir, got)
+			assertSignedIn(t, newDir, "google_drive", "a")
+		})
+	}
 }

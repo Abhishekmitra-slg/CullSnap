@@ -12,6 +12,9 @@ import (
 	"strings"
 )
 
+// syncDir is a variable so that tests can make it fail.
+var syncDir = imports.SyncDir
+
 const (
 	tokenSuffix     = ".enc"
 	temporaryPrefix = ".new-"
@@ -54,6 +57,12 @@ func MoveTokens(oldDir, newDir string) (string, error) {
 
 	if err := copyTokens(oldDir, newDir, oldKey); err != nil {
 		return oldDir, fmt.Errorf("token_store: move the sign-in tokens: %w", err)
+	}
+	// The new folder has the key, so it is the one in use from here on. Returning
+	// oldDir now would lose what is saved there: the next start removes it.
+	if err := syncNewTokens(newDir); err != nil {
+		logger.Log.Warn("token_store: the old token files stay until the next start", "error", err)
+		return newDir, nil
 	}
 	removeOldTokens(oldDir)
 	logger.Log.Info("token_store: moved the sign-in tokens out of the cache", "dir", newDir)
@@ -111,16 +120,18 @@ func copyTokens(oldDir, newDir string, key []byte) error {
 	}
 	// The names have to reach the disk before the old files go: the tokens first,
 	// then the key that says they are all there.
-	if err := imports.SyncDir(newDir); err != nil {
+	if err := syncDir(newDir); err != nil {
 		return err
 	}
-	if err := writeChecked(filepath.Join(newDir, ".key"), key); err != nil {
+	return writeChecked(filepath.Join(newDir, ".key"), key)
+}
+
+// syncNewTokens writes the names of the new folder and its key to the disk.
+func syncNewTokens(newDir string) error {
+	if err := syncDir(newDir); err != nil {
 		return err
 	}
-	if err := imports.SyncDir(newDir); err != nil {
-		return err
-	}
-	return imports.SyncDir(filepath.Dir(newDir))
+	return syncDir(filepath.Dir(newDir))
 }
 
 // writeChecked writes a private file and reads it back.
