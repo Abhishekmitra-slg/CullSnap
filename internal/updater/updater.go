@@ -350,6 +350,12 @@ func (u *Updater) download() {
 		})
 	}
 
+	// go-selfupdate installs releases unchecked when it has no validator.
+	if u.config.Validator == nil {
+		u.handleError("Update refused: no valid signing key to verify it with")
+		return
+	}
+
 	exe, err := os.Executable()
 	if err != nil {
 		u.handleError(fmt.Sprintf("Failed to locate executable: %v", err))

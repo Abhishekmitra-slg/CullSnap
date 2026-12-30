@@ -150,3 +150,46 @@ func TestPreprocessForSCRFD_ValuesNormalized(t *testing.T) {
 		}
 	}
 }
+
+// The shipped model names its outputs "446", "469" and so on, and its stride 16
+// boxes have as many values as the stride 8 scores. Taking one for the other
+// reported thousands of faces in photos without people.
+func TestParseSCRFDStridedOutputs_NumericNames(t *testing.T) {
+	tensor := func(name string, rows, cols int, value float32) scrfdTensor {
+		data := make([]float32, rows*cols)
+		for i := range data {
+			data[i] = value
+		}
+		return scrfdTensor{name: name, shape: []int64{int64(rows), int64(cols)}, data: data}
+	}
+	// The outputs come from a map, so any order must work. Boxes first is the worst case.
+	tensors := []scrfdTensor{
+		tensor("449", 12800, 4, 2), tensor("469", 3200, 4, 2), tensor("489", 800, 4, 2),
+		tensor("452", 12800, 10, 2), tensor("472", 3200, 10, 2), tensor("492", 800, 10, 2),
+		tensor("446", 12800, 1, 0.01), tensor("466", 3200, 1, 0.01), tensor("486", 800, 1, 0.01),
+	}
+
+	faces := parseSCRFDStridedOutputs(tensors, 640, 640, scrfdConfThresh)
+	if len(faces) != 0 {
+		t.Fatalf("got %d faces, want none", len(faces))
+	}
+	if faces == nil {
+		t.Fatal("got nil for a known format, which starts the generic parser")
+	}
+
+	tensors[7].data[0] = 0.9 // first anchor of stride 16
+	faces = parseSCRFDStridedOutputs(tensors, 640, 640, scrfdConfThresh)
+	if len(faces) != 1 {
+		t.Fatalf("got %d faces, want 1", len(faces))
+	}
+	if faces[0].Confidence < 0.89 || faces[0].Confidence > 0.91 {
+		t.Errorf("confidence = %v, want 0.9", faces[0].Confidence)
+	}
+	if got := faces[0].BoundingBox.Size(); got.X != 64 || got.Y != 64 {
+		t.Errorf("box size = %v, want 64x64", got)
+	}
+	// The test landmarks sit at the same offset as the bottom right box corner.
+	if got := faces[0].Landmarks[0]; got != [2]float32{1, 1} {
+		t.Errorf("landmark = %v, want [1 1]", got)
+	}
+}

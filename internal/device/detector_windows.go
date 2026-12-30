@@ -15,6 +15,11 @@ const pollInterval = 5 * time.Second
 // devices via the Windows Portable Devices (WPD) PnP class. It matches any
 // device with a USB Vendor ID and emits a JSON array to stdout. Device type
 // classification (iPhone, Android, camera) is handled by parseWPDDevices.
+//
+// "serial" is the last part of the USB instance ID: the device's serial number,
+// or a value Windows derives from the port if it has none. The vendor and product
+// IDs are appended because makers reuse placeholders such as "000000". It must
+// identify one device: the detector and the import folder are keyed by it.
 const detectScript = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -31,19 +36,26 @@ if (-not $devices) {
 
 $result = @()
 foreach ($dev in $devices) {
-    $props = Get-PnpDeviceProperty -InstanceId $dev.InstanceId
-    $serial = ($props | Where-Object KeyName -eq 'DEVPKEY_Device_Serial').Data
+    # A composite device exposes one instance per interface (MI_xx) whose ID ends
+    # in a generated value; the USB serial number is in the parent's ID.
+    $usbID = $dev.InstanceId
+    if ($usbID -match '&MI_[0-9A-Fa-f]{2}') {
+        $parent = (Get-PnpDeviceProperty -InstanceId $usbID -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data
+        if ($parent -match '^USB\\VID_') { $usbID = $parent }
+    }
 
-    $vid = ''
-    $pid = ''
-    if ($dev.InstanceId -match 'VID_([0-9A-Fa-f]+)') { $vid = '0x' + $Matches[1].ToLower() }
-    if ($dev.InstanceId -match 'PID_([0-9A-Fa-f]+)') { $pid = '0x' + $Matches[1].ToLower() }
+    # Do not name this variable $pid: that is PowerShell's read-only process ID.
+    $vendorID = '0x'
+    $productID = '0x'
+    if ($dev.InstanceId -match 'VID_([0-9A-Fa-f]+)') { $vendorID = '0x' + $Matches[1].ToLower() }
+    if ($dev.InstanceId -match 'PID_([0-9A-Fa-f]+)') { $productID = '0x' + $Matches[1].ToLower() }
 
     $result += @{
-        name      = $dev.FriendlyName
-        serial    = if ($serial) { [string]$serial } else { '' }
-        vendorID  = $vid
-        productID = $pid
+        name       = $dev.FriendlyName
+        serial     = ($usbID -split '\\')[-1] + '-' + $vendorID.Substring(2) + $productID.Substring(2)
+        vendorID   = $vendorID
+        productID  = $productID
+        instanceID = $dev.InstanceId
     }
 }
 
@@ -157,8 +169,8 @@ func (d *WindowsDetector) ConnectedDevices() []Device {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	result := make([]Device, 0, len(d.devices))
-	for _, dev := range d.devices {
-		result = append(result, dev)
+	for serial := range d.devices {
+		result = append(result, d.devices[serial])
 	}
 	return result
 }
@@ -197,26 +209,30 @@ func (d *WindowsDetector) reconcile(found []Device) {
 
 	// Build a set of found serials for quick lookup.
 	foundMap := make(map[string]Device, len(found))
-	for _, dev := range found {
-		foundMap[dev.Serial] = dev
+	for i := range found {
+		foundMap[found[i].Serial] = found[i]
 	}
 
 	// Detect disconnects: devices we knew about that are no longer present.
 	var disconnected []Device
-	for serial, dev := range d.devices {
+	for serial := range d.devices {
 		if _, ok := foundMap[serial]; !ok {
-			disconnected = append(disconnected, dev)
+			disconnected = append(disconnected, d.devices[serial])
 			delete(d.devices, serial)
 		}
 	}
 
 	// Detect connects: devices found that we didn't know about.
 	var connected []Device
-	for serial, dev := range foundMap {
-		if _, ok := d.devices[serial]; !ok {
-			d.devices[serial] = dev
+	for serial := range foundMap {
+		dev := foundMap[serial]
+		if known, ok := d.devices[serial]; ok {
+			// The instance ID changes if the device moves to another port.
+			dev.DetectedAt = known.DetectedAt
+		} else {
 			connected = append(connected, dev)
 		}
+		d.devices[serial] = dev
 	}
 
 	// Copy callback slices under lock so we can call them outside the lock.
@@ -228,13 +244,15 @@ func (d *WindowsDetector) reconcile(found []Device) {
 	d.mu.Unlock()
 
 	// Fire callbacks outside the lock to avoid deadlocks.
-	for _, dev := range disconnected {
+	for i := range disconnected {
+		dev := disconnected[i]
 		logger.Log.Info("device: disconnected", "name", dev.Name, "serial", dev.Serial)
 		for _, fn := range onDisconnect {
 			fn(dev)
 		}
 	}
-	for _, dev := range connected {
+	for i := range connected {
+		dev := connected[i]
 		logger.Log.Info("device: connected", "name", dev.Name, "serial", dev.Serial)
 		for _, fn := range onConnect {
 			fn(dev)
