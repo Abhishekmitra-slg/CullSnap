@@ -1,6 +1,7 @@
 package heic
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -20,10 +21,15 @@ import (
 // Limits for untrusted files. Real photos stay far below all of them.
 const (
 	maxFileSize   = 256 << 20
-	maxPixels     = 400_000_000
-	maxTiles      = 4096
-	maxEntries    = 1 << 18 // of all lists in the file together
-	maxProperties = 255     // of one item
+	maxPixels     = 250_000_000 // the largest phone photos have 200 million
+	maxTilePixels = 64_000_000  // the largest full-frame camera photos have 61 million
+	// maxDecodedBytes allows maxPixels in the usual format, with 1.5 bytes per pixel, and
+	// 102 million pixels of a medium-format camera with 4 bytes per pixel. The tiles
+	// together are larger than the photo.
+	maxDecodedBytes = 500_000_000
+	maxTiles        = 4096
+	maxEntries      = 1 << 18 // of all lists in the file together
+	maxProperties   = 255     // of one item
 	// maxOverhead is what a stream may have beyond the content of the file: the
 	// decoder settings, which each tile repeats, and the markers between the parts.
 	maxOverhead = 4 << 20
@@ -105,6 +111,9 @@ func parsePhoto(data []byte) (*photo, error) {
 	if err := c.addTransforms(p); err != nil {
 		return nil, err
 	}
+	if p.tilePixels > maxTilePixels {
+		return nil, fmt.Errorf("unsupported tile size: %d pixels", p.tilePixels)
+	}
 	if itemType != "hvc1" && itemType != "grid" {
 		return p, nil
 	}
@@ -113,8 +122,18 @@ func parsePhoto(data []byte) (*photo, error) {
 		if p.stream, err = c.appendHEVC(p.stream, tile); err != nil {
 			return nil, fmt.Errorf("failed to read tile %d: %w", tile, err)
 		}
+		if err := checkDecodedSize(p.tilePixels*len(tiles), c.halfBytes); err != nil {
+			return nil, err
+		}
 	}
 	return p, nil
+}
+
+func checkDecodedSize(pixels, halfBytes int) error {
+	if size := pixels * halfBytes / 2; size > maxDecodedBytes {
+		return fmt.Errorf("photo is too large: %d bytes when decoded", size)
+	}
+	return nil
 }
 
 // decodedPixels returns the most pixels that a picture of this size has while it is
@@ -146,6 +165,7 @@ type container struct {
 	file       []byte
 	inside     []byte // the idat box
 	entries    int    // read so far, see maxEntries
+	halfBytes  int    // see pixelHalfBytes; the highest of all tiles read so far
 	primary    uint32
 	types      map[uint32]string
 	extents    map[uint32][]extent
@@ -499,12 +519,20 @@ func (c *container) appendHEVC(stream []byte, item uint32) ([]byte, error) {
 	for arrays := config.uint(1); arrays > 0 && !config.failed; arrays-- {
 		config.uint(1) // kind of setting
 		for n := config.uint(2); n > 0 && !config.failed; n-- {
-			if stream, err = c.appendUnit(stream, config.take(config.uint(2))); err != nil {
+			unit := config.take(config.uint(2))
+			if unitType(unit) == unitSPS {
+				halfBytes, err := pixelHalfBytes(unit)
+				if err != nil {
+					return nil, err
+				}
+				c.halfBytes = max(c.halfBytes, halfBytes)
+			}
+			if stream, err = c.appendUnit(stream, unit); err != nil {
 				return nil, err
 			}
 		}
 	}
-	if config.failed {
+	if config.failed || c.halfBytes == 0 {
 		return nil, errTruncated
 	}
 
@@ -514,7 +542,8 @@ func (c *container) appendHEVC(stream []byte, item uint32) ([]byte, error) {
 	}
 	for r := (&reader{data: data}); len(r.data) > 0; {
 		unit := r.take(r.uint(lengthSize))
-		if r.failed {
+		// The format was taken from the settings above, so the image must not replace them.
+		if r.failed || unitType(unit) == unitSPS {
 			return nil, errTruncated
 		}
 		if stream, err = c.appendUnit(stream, unit); err != nil {
@@ -528,6 +557,11 @@ func (c *container) appendUnit(stream, unit []byte) ([]byte, error) {
 	// Tiles only share data in files made to exhaust memory.
 	if len(stream)+len(unit) > len(c.file)+maxOverhead {
 		return nil, errors.New("tiles are larger than the file")
+	}
+	// HEVC data never contains this. The decoder would see another unit here, which
+	// would get around the checks of the picture format.
+	if bytes.Contains(unit, []byte{0, 0, 1}) {
+		return nil, errors.New("invalid HEVC data")
 	}
 	return append(append(stream, startCode...), unit...), nil
 }
