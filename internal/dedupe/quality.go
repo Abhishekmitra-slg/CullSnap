@@ -40,9 +40,13 @@ const aiFaceWeight = 0.40
 // smaller copies. Scores come from thumbnails, which cannot show lost resolution.
 const minKeeperPixelShare = 0.9
 
-// Recompressing a photo changes the average brightness of a small area by less than
-// this (0-255). Two shots of a burst usually differ more where something moved.
-const maxRecompressionDiff = 6
+// Two photos are compared by the average brightness (0-255) of areas of 1% of their
+// width. Saving four camera JPEGs again at quality 30 to 70 changed an area by at most
+// 4. Darkening a spot as wide as one area, like a closed eye, changed one by at least 14.
+const (
+	brightnessGridWidth  = 100
+	maxRecompressionDiff = 6
+)
 
 // A recompressed copy is at most this share of the original's file size. Saved four
 // camera JPEGs again: 61-65% at quality 70, 82-86% at quality 80.
@@ -129,14 +133,15 @@ func pixelCount(photo *PhotoInfo) int {
 
 // brightnessGrid reduces a thumbnail to the average brightness of small areas.
 func brightnessGrid(thumb image.Image) *image.NRGBA {
-	return imaging.Grayscale(imaging.Resize(thumb, 40, 0, imaging.Box))
+	return imaging.Grayscale(imaging.Resize(thumb, brightnessGridWidth, 0, imaging.Box))
 }
 
 // isRecompressedCopy reports whether a shows the same shot as b, saved again in the
 // same format and resolution but with less data. Compression noise can even raise
 // the sharpness score of such a copy, so scores must not decide between the two.
-// Burst shots can look as similar, but their files are about the same size. RAW
-// files are never copies of each other.
+// Burst shots usually differ in some area or have files of about the same size. If
+// neither is the case, for example when only the eyes of a very small face differ, the
+// larger file is kept. RAW files are never copies of each other.
 func isRecompressedCopy(a, b *photoScores) bool {
 	if a.pixels != b.pixels || a.pixels == math.MaxInt ||
 		float64(a.fileSize) > maxRecompressedSizeShare*float64(b.fileSize) ||
