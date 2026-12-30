@@ -299,6 +299,9 @@ func TestManager_EngineFailureIsDistinguishable(t *testing.T) {
 			if tc.provider != nil {
 				m.SetProvider(tc.provider)
 			}
+			if got, want := m.HasProvider(), tc.provider != nil; got != want {
+				t.Errorf("HasProvider() = %v, want %v", got, want)
+			}
 			defer m.Stop(context.Background()) //nolint:errcheck // test cleanup
 
 			_, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "x.jpg"})

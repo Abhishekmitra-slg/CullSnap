@@ -116,6 +116,15 @@ func (m *Manager) SetProvider(p VLMProvider) {
 	}
 }
 
+// HasProvider reports whether a model has been configured. Callers skip the VLM
+// stages when it is false: an optional model that was never installed is not an
+// engine failure worth showing to the user.
+func (m *Manager) HasProvider() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.provider != nil
+}
+
 // State returns the current ManagerState.
 func (m *Manager) State() ManagerState {
 	m.mu.Lock()

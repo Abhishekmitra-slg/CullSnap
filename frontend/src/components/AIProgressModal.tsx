@@ -41,6 +41,7 @@ const INITIAL_STEPS: Step[] = [
 export function AIProgressModal({ visible, startError, onClose, onComplete }: Props) {
     const [steps, setSteps] = useState<Step[]>(INITIAL_STEPS);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [warning, setWarning] = useState<string | null>(null);
     const [complete, setComplete] = useState(false);
     const [summary, setSummary] = useState<CompleteSummary | null>(null);
     const [elapsed, setElapsed] = useState(0);
@@ -56,6 +57,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
         if (!visible) return;
         setSteps(INITIAL_STEPS);
         setErrorMsg(null);
+        setWarning(null);
         setComplete(false);
         setSummary(null);
         setElapsed(0);
@@ -145,6 +147,14 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
             if (key === 'describe') setLatestResult(null);
         };
 
+        // One optional step failed; the run itself continues.
+        const stepFailed = (data: any) => {
+            const key = mapStep(data?.step ?? '');
+            if (!key) return;
+            updateStep(key, { status: 'error' });
+            setWarning(data?.error ?? 'A step failed');
+        };
+
         const errorHandler = (data: any) => {
             const msg = data?.error || data?.message || 'Unknown error';
             console.error('[ai-modal] error:', msg);
@@ -191,6 +201,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
         const unsub3 = EventsOn('ai:step-completed', stepCompleted);
         const unsub4 = EventsOn('ai:error', errorHandler);
         const unsub5 = EventsOn('ai:complete', completeHandler);
+        const unsub7 = EventsOn('ai:step-failed', stepFailed);
         const unsub6 = EventsOn('ai:photo-described', photoDescribed);
 
         return () => {
@@ -200,6 +211,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
             unsub4();
             unsub5();
             unsub6();
+            unsub7();
         };
     }, [visible, updateStep]);
 
@@ -325,6 +337,12 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                 {complete && summary ? (
                     /* Summary view */
                     <div>
+                        {warning && (
+                            <div style={{ display: 'flex', gap: 8, marginBottom: 12, fontSize: '0.78rem', color: '#fbbf24' }}>
+                                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                                {warning}
+                            </div>
+                        )}
                         <div style={{
                             background: 'rgba(74, 222, 128, 0.08)',
                             border: '1px solid rgba(74, 222, 128, 0.2)',

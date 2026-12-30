@@ -58,6 +58,8 @@ function App() {
     const [aiFaceFilter, setAiFaceFilter] = useState<number[]>([]);
     const [showAIModal, setShowAIModal] = useState(false);
     const [aiStartError, setAiStartError] = useState<string | null>(null);
+    // Remounts the modal per run, so a finished run never hides the next one.
+    const [aiRunId, setAiRunId] = useState(0);
     const [activePhotoDetections, setActivePhotoDetections] = useState<storage.FaceDetection[]>([]);
     const [vlmStatus, setVlmStatus] = useState<{ state: string; modelName: string; backend: string } | null>(null);
     const [vlmExplanations, setVlmExplanations] = useState<Record<string, { photoPath: string; aesthetic: number; composition: number; sceneType: string; explanation: string }>>({});
@@ -579,7 +581,7 @@ function App() {
 
     const handleReanalyze = () => {
         if (!currentDir) return;
-        setAiStartError(null);
+        setAiStartError(null); setAiRunId(id => id + 1);
         setIsAnalyzing(true);
         setAiPanelVisible(true);
         setShowAIModal(true);
@@ -756,7 +758,7 @@ function App() {
                 isAnalyzing={isAnalyzing}
                 onAnalyze={() => {
                     if (!currentDir) return;
-                    setAiStartError(null);
+                    setAiStartError(null); setAiRunId(id => id + 1);
                     setIsAnalyzing(true);
                     setAiPanelVisible(true);
                     setShowAIModal(true);
@@ -903,6 +905,7 @@ function App() {
             )}
 
             <AIProgressModal
+                key={aiRunId}
                 visible={showAIModal}
                 startError={aiStartError}
                 onClose={() => setShowAIModal(false)}

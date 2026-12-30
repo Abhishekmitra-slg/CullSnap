@@ -460,19 +460,21 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
 
 	// VLM Stages — probe hardware once and reuse.
-	if a.vlmManager != nil {
+	if a.vlmManager != nil && a.vlmManager.HasProvider() {
 		hwProfile := a.vlmHWProfile
 		plan := vlm.BuildExecutionPlan(int(scored), hwProfile.Tier)
 
 		// Step 5: VLM Stage 4 — Individual photo scoring.
 		// Pass the full toScore slice — runVLMStage4 re-queries ONNX scores from DB
 		// to apply the adaptive threshold, so it handles partial scoring correctly.
+		engineOK := true
 		if plan.VLMEnabled {
-			a.runVLMStage4(ctx, folderPath, toScore, plan)
+			engineOK = a.runVLMStage4(ctx, folderPath, toScore, plan)
 		}
 
 		// Step 6: VLM Stage 5 — Pairwise ranking.
-		if plan.Stage5Count > 0 {
+		// Skipped after an engine failure, since another start would block again.
+		if engineOK && plan.Stage5Count > 0 {
 			a.runVLMStage5(ctx, folderPath, plan)
 		}
 	}
@@ -630,8 +632,18 @@ func (a *App) forwardVLMEvents() {
 	}
 }
 
+// emitVLMStepFailed tells the progress window that a step stopped early because
+// the engine could not start, so it is not reported as done.
+func (a *App) emitVLMStepFailed(step string) {
+	wailsRuntime.EventsEmit(a.ctx, "ai:step-failed", map[string]interface{}{
+		"step":  step,
+		"error": "The photo description engine could not start, so descriptions and rankings may be missing.",
+	})
+}
+
 // runVLMStage4 scores individual photos via the VLM, selecting top-N by ONNX score.
-func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []model.Photo, plan vlm.ExecutionPlan) {
+// It returns false when the engine could not start, so later stages can be skipped.
+func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []model.Photo, plan vlm.ExecutionPlan) bool {
 	// Adaptive threshold: only send top N photos to VLM based on ONNX scores.
 	vlmPhotos := photos
 	if plan.Stage4Count > 0 && plan.Stage4Count < len(photos) {
@@ -670,11 +682,12 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 	var totalTokens int
 	var scoredCount int
 	var cacheHits int
+	engineOK := true
 
 	for i := range vlmPhotos {
 		photo := &vlmPhotos[i]
 		if ctx.Err() != nil {
-			return
+			return engineOK
 		}
 
 		// Cache hit: previous score with matching prompt version AND custom
@@ -712,6 +725,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			if errors.Is(err, vlm.ErrEngineUnavailable) {
 				logger.Log.Warn("app: VLM engine unavailable, skipping remaining photos",
 					"remaining", len(vlmPhotos)-i, "error", err)
+				engineOK = false
 				break
 			}
 			logger.Log.Warn("app: VLM score failed for photo", "path", photo.Path, "error", err)
@@ -756,7 +770,11 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 		})
 	}
 
-	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "describe", Total: len(vlmPhotos)})
+	if engineOK {
+		wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "describe", Total: len(vlmPhotos)})
+	} else {
+		a.emitVLMStepFailed("describe")
+	}
 	stage4Elapsed := time.Since(stage4Start)
 	logger.Log.Info("app: VLM Stage 4 complete",
 		"photos", len(vlmPhotos),
@@ -782,6 +800,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			PhotoCount:   scoredCount,
 		})
 	}
+	return engineOK
 }
 
 // runVLMStage5 ranks photos within face clusters using the VLM.
@@ -809,6 +828,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, plan vlm.Exec
 	}
 
 	var stage5Tokens, stage5Groups, stage5CacheHits int
+	engineOK := true
 
 	for i, cluster := range clusters {
 		if ctx.Err() != nil {
@@ -870,6 +890,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, plan vlm.Exec
 			if errors.Is(err, vlm.ErrEngineUnavailable) {
 				logger.Log.Warn("app: VLM engine unavailable, skipping remaining groups",
 					"remaining", len(clusters)-i, "error", err)
+				engineOK = false
 				break
 			}
 			logger.Log.Warn("app: VLM ranking failed", "cluster", cluster.Label, "error", err)
@@ -906,7 +927,11 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, plan vlm.Exec
 		})
 	}
 
-	wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "rank", Total: len(clusters)})
+	if engineOK {
+		wailsRuntime.EventsEmit(a.ctx, "ai:step-completed", AIStepEvent{Step: "rank", Total: len(clusters)})
+	} else {
+		a.emitVLMStepFailed("rank")
+	}
 	logger.Log.Info("app: VLM Stage 5 complete",
 		"groups", stage5Groups,
 		"cacheHits", stage5CacheHits,
