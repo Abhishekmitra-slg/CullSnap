@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { EventsOn } from '../wailsjs/runtime/runtime';
+import { useState } from 'react';
+import { useBackendEvent } from './useBackendEvent';
 
 /**
  * Follows the check of the photo description model. It reads gigabytes when the
@@ -8,9 +8,9 @@ import { EventsOn } from '../wailsjs/runtime/runtime';
  */
 export function useModelCheck(): number | null {
     const [percent, setPercent] = useState<number | null>(null);
-    useEffect(() => EventsOn('vlm:model-check', (value: number) => {
+    useBackendEvent('vlm:model-check', (value: number) => {
         // The backend always ends with 100, also if the check failed.
         setPercent(value >= 100 ? null : value);
-    }), []);
+    });
     return percent;
 }
