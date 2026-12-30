@@ -260,7 +260,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 onClick={() => setConfirmAction(null)}>
                                 Cancel
                             </button>
-                            <button className="btn" style={{ fontSize: '0.8rem', padding: '4px 12px', backgroundColor: 'var(--danger)', borderColor: 'var(--danger)' }}
+                            <button className="btn btn-danger" style={{ fontSize: '0.8rem', padding: '4px 12px' }}
                                 onClick={confirmAction.action}>
                                 Confirm
                             </button>
@@ -626,7 +626,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                     {config.aiScoringEnabled && (
                         <div style={{ marginTop: 12 }}>
                             {/* Local ONNX provider */}
-                            <div style={{
+                            <div data-theme="dark" style={{
                                 background: '#1a1a2e', borderRadius: 8, padding: 12,
                                 border: '1px solid #2a2a3e', marginBottom: 12,
                             }}>
@@ -666,7 +666,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                             </div>
 
                             {/* Score weight sliders */}
-                            <div style={{ background: '#1a1a2e', borderRadius: 8, padding: 12, border: '1px solid #2a2a3e' }}>
+                            <div data-theme="dark" style={{ background: '#1a1a2e', borderRadius: 8, padding: 12, border: '1px solid #2a2a3e' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                                     <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.8rem' }}>Score Weights</span>
                                     <button
@@ -706,7 +706,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                             </div>
 
                             {/* VLM Engine card */}
-                            <div style={{
+                            <div data-theme="dark" style={{
                                 background: '#1a1a2e', borderRadius: 8, padding: 12,
                                 border: '1px solid #2a2a3e', marginTop: 12,
                             }}>
@@ -951,7 +951,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                             </div>
 
                             {/* AI Storage */}
-                            <div style={{
+                            <div data-theme="dark" style={{
                                 background: '#1a1a2e', borderRadius: 8, padding: 12,
                                 border: '1px solid #2a2a3e', marginTop: 12,
                             }}>

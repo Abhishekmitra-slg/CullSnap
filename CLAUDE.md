@@ -49,6 +49,7 @@ internal/
   media/             — Media server for the app's pages (127.0.0.1): secret per start, folder allowlist, HEIC singleflight
   heic/              — HEIC/HEIF: sips (macOS), else own container reader + FFmpeg (FFmpeg alone returns one tile of a phone photo)
   dedupe/            — dHash perceptual hashing, multi-factor quality scoring + AI score blending (60/40)
+  shots/             — Which files belong to one shot (RAW + JPEG, .xmp edit files, Live Photo video). Ask here before moving or copying a photo
   export/            — File copy with video trim
   storage/           — SQLite (modernc.org/sqlite, pure Go) — config KV, selections, ratings, cloud data, VLM tables (vlm_scores, vlm_rankings, vlm_ranking_groups, vlm_token_usage)
   video/             — FFmpeg provisioning, trim, thumbnails
@@ -63,6 +64,8 @@ internal/
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
 frontend/src/
   App.tsx            — Main app shell
+  styles/            — tokens.css (the only file with colour values; contrast is tested) and base.css
+  compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
   components/        — Grid, Viewer, Sidebar, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIProgressModal, AIPanel, AIOnboardingModal, BottomBar, etc.
   hooks/             — React hooks (useBackendEvent, useZoom, useModelCheck)
   main.tsx           — React entry point

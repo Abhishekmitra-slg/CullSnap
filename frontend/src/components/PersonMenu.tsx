@@ -75,7 +75,7 @@ export function PersonMenu({ x, y, label, onRename, onMerge, onHide, onClose }: 
     // The AI panel has a CSS transform and hides what sticks out of it. Inside the
     // panel, the menu would be placed relative to it and end up out of sight.
     return createPortal(
-        <div ref={menuRef} role="menu" aria-label={label} className="ai-context-menu" style={position} onKeyDown={moveFocus}>
+        <div ref={menuRef} role="menu" aria-label={label} className="ai-context-menu" data-theme="dark" style={position} onKeyDown={moveFocus}>
             {item('Rename', onRename)}
             {item('Merge with...', onMerge)}
             {item('Hide from filter', onHide)}

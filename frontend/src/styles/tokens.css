@@ -1,0 +1,129 @@
+/*
+ * The design tokens. This is the only file with colour values: change a colour
+ * here and nowhere else. The window around the photos is achromatic, so that it
+ * can't shift how a photo's colour is judged. Colour only carries meaning.
+ */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Surfaces, from behind the photo to what floats above the window */
+  --color-canvas: #0f0f0f;
+  --color-base: #161616;
+  --color-surface: #1c1c1c;
+  --color-raised: #262626;
+  --color-hover: #2e2e2e;
+  --color-press: #383838;
+
+  /* Lines: decoration, and the edge of an input or checkbox */
+  --color-line: #333333;
+  --color-control-line: #757575;
+
+  --color-text: #ededed;
+  --color-text-2: #b3b3b3;
+  --color-text-3: #969696;
+
+  --color-primary: #ededed;
+  --color-primary-hover: #d6d6d6;
+  --color-on-primary: #1a1a1a;
+  --color-focus: #ffffff;
+
+  /* Meaning */
+  --color-pick: #3ecf7a;
+  --color-on-pick: #1a1a1a;
+  --color-reject: #ff6b61;
+  --color-danger: #b3261e;
+  --color-on-danger: #ffffff;
+  --color-star: #f5b83d;
+  --color-ai: #b9a2ff;
+
+  /* Covers the whole window while it is busy */
+  --color-cover: rgba(15, 15, 15, 0.92);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --color-canvas: #e6e6e6;
+  --color-base: #f2f2f2;
+  --color-surface: #fafafa;
+  --color-raised: #ffffff;
+  --color-hover: #ebebeb;
+  --color-press: #dedede;
+
+  --color-line: #d4d4d4;
+  --color-control-line: #767676;
+
+  --color-text: #1a1a1a;
+  --color-text-2: #4a4a4a;
+  --color-text-3: #616161;
+
+  --color-primary: #1a1a1a;
+  --color-primary-hover: #333333;
+  --color-on-primary: #ffffff;
+  --color-focus: #111111;
+
+  --color-pick: #0f7034;
+  --color-on-pick: #ffffff;
+  --color-reject: #c0271d;
+  --color-danger: #c0271d;
+  --color-on-danger: #ffffff;
+  --color-star: #855300;
+  --color-ai: #6740cf;
+
+  --color-cover: rgba(230, 230, 230, 0.94);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+:root {
+  /* Drawn on top of a photo, so the same in both themes */
+  --color-overlay: rgba(0, 0, 0, 0.7);
+  --color-overlay-line: rgba(255, 255, 255, 0.16);
+  --color-on-overlay: #ededed;
+  --color-on-overlay-2: #b3b3b3;
+  --color-star-on-overlay: #f5b83d;
+  /* Dims the window behind a dialog */
+  --color-scrim: rgba(0, 0, 0, 0.6);
+
+  --font-sans: 'Inter Variable', system-ui, -apple-system, sans-serif;
+  --font-11: 11px;
+  --font-12: 12px;
+  --font-13: 13px;
+  --font-15: 15px;
+  --font-20: 20px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+
+  /* Photos keep almost square corners: rounding crops the picture */
+  --radius-photo: 2px;
+  --radius-control: 4px;
+  --radius-panel: 8px;
+
+  --fast: 100ms;
+  --normal: 160ms;
+  --slow: 240ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --layer-panel: 10;
+  --layer-dialog: 100;
+  --layer-menu: 200;
+  --layer-toast: 300;
+  --layer-tooltip: 400;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fast: 0ms;
+    --normal: 0ms;
+    --slow: 0ms;
+  }
+}

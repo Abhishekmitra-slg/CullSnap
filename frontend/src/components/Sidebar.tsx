@@ -143,7 +143,8 @@ export function Sidebar({
 
             {/* Action Buttons */}
             <div className="sidebar-group">
-                <button className="btn btn-gradient w-full" onClick={onOpenFolder}>
+                {/* The main action until a folder is open. From then on it is Export. */}
+                <button className={`btn w-full ${currentDir ? '' : 'btn-gradient'}`} onClick={onOpenFolder}>
                     <FolderOpen size={16} />
                     Open Folder
                 </button>
