@@ -124,3 +124,60 @@ func TestUndoDuplicateMove_RestoresPairUnderOneName(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, left)
 }
+
+// reservation is what a killed move leaves at a name that src was about to get.
+// TestMove_CrashLeavesRecoverableState in the dedupe package checks that this is the
+// state a crash really produces.
+func reservation(src string) []byte {
+	return []byte("CullSnap reserved this name for " + src + "\n")
+}
+
+func TestUndoDuplicateMove_AfterCrashDuringMove(t *testing.T) {
+	a, store := newDuplicatesApp(t)
+	dir := newPairFolder(t, "IMG_1", "IMG_2")
+	ctx := context.Background()
+	before := snapshot(t, dir)
+	res, err := a.findDuplicates(ctx, dir, 8, noProgress)
+	require.NoError(t, err)
+	moved, err := a.moveDuplicates(ctx, dir, proposedPaths(res), noProgress)
+	require.NoError(t, err)
+
+	// The JPEG moved, but the crash came before the RAW did.
+	rawMove := moved.Moved[1]
+	require.NoError(t, os.Rename(rawMove.MovedPath, rawMove.OriginalPath))
+	require.NoError(t, os.WriteFile(rawMove.MovedPath, reservation(rawMove.OriginalPath), 0o644))
+
+	undone, err := NewApp(store).undoDuplicateMove(ctx, dir, noProgress)
+	require.NoError(t, err)
+	require.Equal(t, 1, undone.Restored)
+	require.Empty(t, undone.Renamed)
+	require.Empty(t, undone.Missing)
+	require.Equal(t, before, snapshot(t, dir))
+	require.NoDirExists(t, filepath.Join(dir, "duplicates"))
+	left, err := store.GetLastDuplicateMoves(dir)
+	require.NoError(t, err)
+	require.Empty(t, left)
+}
+
+func TestUndoDuplicateMove_AfterCrashDuringUndo(t *testing.T) {
+	a, store := newDuplicatesApp(t)
+	dir := newPairFolder(t, "IMG_1", "IMG_2")
+	ctx := context.Background()
+	before := snapshot(t, dir)
+	res, err := a.findDuplicates(ctx, dir, 8, noProgress)
+	require.NoError(t, err)
+	moved, err := a.moveDuplicates(ctx, dir, proposedPaths(res), noProgress)
+	require.NoError(t, err)
+
+	// The JPEG went back, but the crash came before the RAW did.
+	jpegMove, rawMove := moved.Moved[0], moved.Moved[1]
+	require.NoError(t, os.Rename(jpegMove.MovedPath, jpegMove.OriginalPath))
+	require.NoError(t, os.WriteFile(rawMove.OriginalPath, reservation(rawMove.MovedPath), 0o644))
+
+	undone, err := NewApp(store).undoDuplicateMove(ctx, dir, noProgress)
+	require.NoError(t, err)
+	require.Equal(t, 2, undone.Restored)
+	require.Empty(t, undone.Renamed, "both files must get their original names")
+	require.Empty(t, undone.Missing)
+	require.Equal(t, before, snapshot(t, dir))
+}

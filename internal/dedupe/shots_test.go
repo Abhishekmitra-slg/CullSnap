@@ -196,3 +196,76 @@ func TestMoveDuplicate_ReportsFileThatCannotGoBack(t *testing.T) {
 		t.Errorf("unexpected files: %v", listFiles(t, dir))
 	}
 }
+
+// After a crash, the name can still be reserved. The next attempt must take it over
+// instead of numbering the photo, but only if it was reserved for the same file.
+func TestReserve_TakesOverOnlyItsOwnLeftover(t *testing.T) {
+	dir := t.TempDir()
+	files := writePair(t, dir)
+	own := filepath.Join(dir, "duplicates", "IMG_1.cr3")
+	writeFile(t, own, reservationText(files[1]))
+	moves, err := MoveDuplicate(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moves[1].MovedPath != own {
+		t.Errorf("moved to %s, want %s", moves[1].MovedPath, own)
+	}
+	assertContent(t, own, "original .cr3")
+
+	other := t.TempDir()
+	files = writePair(t, other)
+	foreign := filepath.Join(other, "duplicates", "IMG_1.cr3")
+	text := reservationText(filepath.Join(other, "elsewhere", "IMG_1.cr3"))
+	writeFile(t, foreign, text)
+	moves, err = MoveDuplicate(files, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertContent(t, foreign, text)
+	if filepath.Base(moves[0].MovedPath) != "IMG_1_1.jpg" || filepath.Base(moves[1].MovedPath) != "IMG_1_1.cr3" {
+		t.Errorf("unexpected moves: %v", moves)
+	}
+}
+
+func TestMove_CrashLeavesRecoverableState(t *testing.T) {
+	dir := t.TempDir()
+	files := writePair(t, dir)
+	renames := 0
+	// A panic stands in for a killed process: no cleanup may run after it.
+	renameFile = func(src, dst string) error {
+		renames++
+		if renames == 2 {
+			panic("crash")
+		}
+		return os.Rename(src, dst)
+	}
+	t.Cleanup(func() { renameFile = os.Rename })
+	journal := &fakeJournal{records: map[int64]string{}}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("expected a crash")
+			}
+		}()
+		_, _ = MoveDuplicate(files, journal)
+	}()
+
+	if len(journal.records) != 2 {
+		t.Errorf("both files must be recorded before the first one moves, got %v", journal.records)
+	}
+	movedRAW := filepath.Join(dir, "duplicates", "IMG_1.cr3")
+	assertContent(t, filepath.Join(dir, "duplicates", "IMG_1.jpg"), "original .jpg")
+	assertContent(t, files[1], "original .cr3")
+	assertContent(t, movedRAW, "CullSnap reserved this name for "+files[1]+"\n")
+
+	discarded, err := DiscardUnfinished(movedRAW, files[1])
+	if err != nil || !discarded {
+		t.Errorf("discarded=%v err=%v", discarded, err)
+	}
+	discarded, err = DiscardUnfinished(files[1], files[0])
+	if err != nil || discarded {
+		t.Errorf("a photo must never be discarded: discarded=%v err=%v", discarded, err)
+	}
+	assertContent(t, files[1], "original .cr3")
+}

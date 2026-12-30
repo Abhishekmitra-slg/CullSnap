@@ -271,6 +271,10 @@ func (a *App) checkRestorable(m storage.DuplicateMove, res *UndoDuplicatesResult
 
 	moved, err := os.Lstat(m.MovedPath)
 	switch {
+	case errors.Is(err, os.ErrNotExist) && isIntact(m):
+		// An earlier undo restored this file but stopped before dropping its record.
+		res.Restored++
+		return false, a.store.DeleteDuplicateMove(m.ID)
 	case errors.Is(err, os.ErrNotExist):
 		res.Missing = append(res.Missing, m.MovedPath)
 		return false, a.store.DeleteDuplicateMove(m.ID)
@@ -279,10 +283,23 @@ func (a *App) checkRestorable(m storage.DuplicateMove, res *UndoDuplicatesResult
 	}
 
 	// The app can crash after recording a move but before finishing it. The
-	// original is then still in place, and the other file is an incomplete copy.
-	if original, statErr := os.Lstat(m.OriginalPath); statErr == nil && original.Size() == m.Size && moved.Size() != m.Size {
+	// original is then still in place, and the other file only holds the name.
+	unfinished, err := dedupe.DiscardUnfinished(m.MovedPath, m.OriginalPath)
+	if err != nil {
+		return false, err
+	}
+	if unfinished {
+		return false, a.store.DeleteDuplicateMove(m.ID)
+	}
+	if isIntact(m) && moved.Size() != m.Size {
 		logger.Log.Warn("dedup: move never finished, original is intact", "original", m.OriginalPath, "partial", m.MovedPath)
 		return false, a.store.DeleteDuplicateMove(m.ID)
 	}
 	return true, nil
+}
+
+// isIntact reports whether the photo is at its original place with its full size.
+func isIntact(m storage.DuplicateMove) bool {
+	info, err := os.Lstat(m.OriginalPath)
+	return err == nil && info.Size() == m.Size
 }

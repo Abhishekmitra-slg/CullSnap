@@ -434,21 +434,64 @@ func TestMove_KeepsOnlyCopyWhenFileSystemReportsFalseError(t *testing.T) {
 	}
 }
 
-// If the source vanishes and the new file does not look complete, nothing is
-// deleted and the record stays, because it is unclear which file is good.
-func TestMove_DeletesNothingWhenSourceVanishes(t *testing.T) {
+// If the source vanishes before anything was copied, only our own reservation is
+// left. It holds no photo data and must not be reported as a moved photo.
+func TestMove_CleansUpReservationWhenSourceVanishes(t *testing.T) {
 	renameFile = func(src, _ string) error { return errors.Join(os.Remove(src), errors.New("rename failed")) }
 	t.Cleanup(func() { renameFile = os.Rename })
 	dir := t.TempDir()
 	src := filepath.Join(dir, "photo.jpg")
 	writeFile(t, src, "x")
 	journal := &fakeJournal{records: map[int64]string{}}
-	if _, err := moveOne(src, journal); err == nil {
+	moves, err := MoveDuplicate([]string{src}, journal)
+	if err == nil {
 		t.Fatal("expected an error")
 	}
-	if len(listFiles(t, dir)) != 1 || len(journal.records) != 1 {
-		t.Errorf("files=%v records=%v", listFiles(t, dir), journal.records)
+	if len(moves) != 0 || len(listFiles(t, dir)) != 0 || len(journal.records) != 0 {
+		t.Errorf("moves=%v files=%v records=%v", moves, listFiles(t, dir), journal.records)
 	}
+}
+
+// If the new file could be the last copy but does not look right, it is kept,
+// reported and stays undoable.
+func TestMove_KeepsAndReportsUnclearCopyWhenSourceVanishes(t *testing.T) {
+	renameFile = func(src, dst string) error {
+		return errors.Join(os.Remove(src), os.WriteFile(dst, []byte("unexpected size"), 0o644), errors.New("rename failed"))
+	}
+	t.Cleanup(func() { renameFile = os.Rename })
+	dir := t.TempDir()
+	src := filepath.Join(dir, "photo.jpg")
+	writeFile(t, src, "x")
+	journal := &fakeJournal{records: map[int64]string{}}
+	moves, err := MoveDuplicate([]string{src}, journal)
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if len(moves) != 1 || moves[0].OriginalPath != src || len(journal.records) != 1 {
+		t.Fatalf("moves=%v records=%v", moves, journal.records)
+	}
+	assertContent(t, moves[0].MovedPath, "unexpected size")
+}
+
+// A file that another program puts in place of the reservation is not ours to replace.
+func TestMove_DoesNotReplaceFileThatTookOverTheReservation(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "a.jpg"), filepath.Join(dir, "b.jpg")
+	writeFile(t, src, "photo")
+	info, err := os.Lstat(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reserve(dst, src); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dst, "other program")
+	p := &pendingMove{src: src, dst: dst, info: info}
+	if err := p.move(); err == nil {
+		t.Fatal("expected an error")
+	}
+	assertContent(t, src, "photo")
+	assertContent(t, dst, "other program")
 }
 
 func TestMove_CleansUpWhenDeleteReallyFails(t *testing.T) {
