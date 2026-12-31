@@ -22,4 +22,12 @@ describe('filterPhotos', () => {
         expect(shown.map(p => p.Path).join('')).toBe(expected);
         expect(photos.map(p => p.Path).join('')).toBe('abcd');
     });
+
+    it('keeps the order it is given while new scores arrive, but filters by the new ones', () => {
+        const before: Scores = { a: { score: 0.9, faceCount: 0 }, b: { score: 0.5, faceCount: 0 } };
+
+        const shown = filterPhotos(photos, scores, people, { ...none, sortByScore: true, minQuality: 10 }, before);
+
+        expect(shown.map(p => p.Path).join('')).toBe('abc');
+    });
 });

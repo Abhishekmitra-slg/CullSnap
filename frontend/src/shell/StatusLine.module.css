@@ -1,0 +1,41 @@
+.line {
+  gap: var(--space-3);
+}
+
+.counts {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.job {
+  flex-shrink: 0;
+  padding: 2px var(--space-2);
+  background: transparent;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-11);
+  cursor: pointer;
+}
+
+.job:hover {
+  background: var(--color-hover);
+}
+
+.failed {
+  color: var(--color-reject);
+}
+
+/* For screen readers only. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
