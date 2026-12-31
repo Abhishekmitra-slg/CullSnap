@@ -28,6 +28,11 @@
   background: var(--color-primary);
 }
 
+.ai .indicator,
+.ai .unknown {
+  background: var(--color-ai);
+}
+
 /* With reduced motion the bar stands still, and the label says what runs. */
 @media (prefers-reduced-motion: no-preference) {
   .moving {

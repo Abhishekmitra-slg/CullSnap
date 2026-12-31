@@ -1,5 +1,5 @@
 /** The window layout: views, panes and the entries of the sidebar. */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
@@ -248,6 +248,24 @@ describe('background work', () => {
         await user.click(screen.getByRole('button', { name: 'AI analysis 2 of 3' }));
         expect(inspector().hidden).toBe(false);
         expect(screen.getByRole('button', { name: 'Stop AI analysis' })).toBeTruthy();
+    });
+
+    it('can show again from Activity what an export could not copy', async () => {
+        vi.mocked(backend.SelectExportDirectory).mockResolvedValue('/out');
+        vi.mocked(backend.ExportPhotos).mockResolvedValue(
+            model.ExportResult.createFrom({ exported: [], failures: [{ path: '/photos/a.jpg', reason: 'disk full' }] }));
+        const user = await openFolder();
+        press('s');
+        await user.click(screen.getByRole('button', { name: 'Export (1)' }));
+        await user.click(await screen.findByRole('button', { name: 'Export' }));
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /close|ok/i }));
+        act(() => emit('jobs-changed', [job({ kind: 'export', state: 'failed', message: 'No photo was exported', ended: Date.now() })]));
+        press('i');
+        await user.click(screen.getByRole('tab', { name: 'Activity' }));
+
+        await user.click(screen.getByRole('button', { name: 'Show what failed' }));
+
+        expect(screen.getByRole('alertdialog').textContent).toContain('disk full');
     });
 
     it('says in Activity what a finished analysis found, also after a cancel', async () => {

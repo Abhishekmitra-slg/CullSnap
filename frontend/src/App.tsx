@@ -206,7 +206,9 @@ function App() {
             detail: `${duplicates.waiting.groups} groups in ${baseName(duplicates.waiting.dir)}`,
             action: { label: 'Review', onClick: () => { if (duplicates.waiting) void openFolder(duplicates.waiting.dir); } },
         } : undefined,
-        export: exporting.lastTarget ? {
+        export: exporting.lastProblem ? {
+            action: { label: 'Show what failed', onClick: exporting.showProblem },
+        } : exporting.lastTarget ? {
             action: { label: 'Show the folder', onClick: () => showInFileManager(exporting.lastTarget) },
         } : undefined,
     };

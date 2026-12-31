@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { StopJob } from '../../wailsjs/go/app/App';
 import { markJobsSeen, useJobs, type Job } from '../jobsStore';
@@ -25,12 +26,16 @@ function Entry({ job, note }: { job: Job; note?: JobNote }) {
     return (
         <li className={styles.entry}>
             <div className={styles.title}>
+                {(job.state === 'failed' || job.state === 'partial') && (
+                    <AlertTriangle className={styles.alert} size={14} aria-hidden="true" />
+                )}
                 <span>{name}</span>
                 {job.dir && <span className={styles.folder} title={job.dir}>{baseName(job.dir)}</span>}
             </div>
             {running ? (
                 <>
                     <Progress
+                        ai={job.kind === 'analysis'}
                         label={[job.state === 'stopping' ? 'Stopping' : stepText(job.kind, job.step), amount].filter(Boolean).join(' · ') || 'Working'}
                         value={job.total > 0 ? job.done : undefined}
                         max={job.total > 0 ? job.total : undefined}

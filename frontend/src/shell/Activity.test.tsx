@@ -112,6 +112,8 @@ describe('Activity', () => {
 
         expect(items.map(item => item.querySelector('span')!.textContent)).toEqual(['Export', 'Similar shots']);
         expect(items[0].textContent).toContain('1 photo failed');
+        // Trouble is marked, success is not.
+        expect(items.map(item => item.querySelector('svg') !== null)).toEqual([true, false]);
         await userEvent.click(within(items[1]).getByRole('button', { name: 'Review' }));
         expect(onClick).toHaveBeenCalled();
     });
