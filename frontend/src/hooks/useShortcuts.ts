@@ -13,6 +13,8 @@ export interface ShortcutActions {
     /** Shift and an arrow: moves and selects everything on the way. */
     extend: (direction: Direction) => void;
     selectAll: () => void;
+    /** Cmd or Ctrl with plus or minus: larger or smaller cells. */
+    resizeCells: (steps: number) => void;
     /** Selects only the current photo again. */
     collapseSelection: () => void;
     toggleSidebar: () => void;
@@ -55,6 +57,12 @@ export function useShortcuts(actions: ShortcutActions): void {
             e.preventDefault();
             if (chord === 'a') actions.selectAll();
             else actions.collapseSelection();
+            return;
+        }
+        if ((chord === '=' || chord === '+' || chord === '-') && !isShortcutBlocked(e, { withModifier: true })) {
+            // Without this the web view would zoom the whole window.
+            e.preventDefault();
+            actions.resizeCells(chord === '-' ? -1 : 1);
             return;
         }
         if (isShortcutBlocked(e)) {

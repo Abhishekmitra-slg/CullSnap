@@ -104,6 +104,7 @@ function ShortcutsTab() {
                 </h4>
                 <ShortcutRow keys={<><Kbd>Shift</Kbd><Kbd>Ctrl/⌘</Kbd></>} description="Click to select a range, or to add one photo (then P and the stars apply to all)" />
                 <ShortcutRow keys={<><Kbd>Ctrl/⌘</Kbd><Kbd>A</Kbd></>} description="Select every photo shown (Ctrl/⌘ D or Esc goes back to one)" />
+                <ShortcutRow keys={<><Kbd>Ctrl/⌘</Kbd><Kbd>+</Kbd><Kbd>−</Kbd></>} description="Larger or smaller photos in the grid" />
                 <ShortcutRow keys={<><Kbd>G</Kbd><Kbd>E</Kbd></>} description="Grid view, or Cull view with one large photo" />
                 <ShortcutRow keys={<Kbd>Enter</Kbd>} description="In the grid, look at the photo large (Esc goes back)" />
                 <ShortcutRow keys={<><Kbd>Ctrl/⌘</Kbd><Kbd>B</Kbd></>} description="Show or hide the sidebar" />
