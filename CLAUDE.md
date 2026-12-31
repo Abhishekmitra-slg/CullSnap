@@ -42,7 +42,9 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 main.go              — Entry point, wires the parts together
 internal/
   app/               — Core Wails-bound methods (app.go, ai_methods.go, cloud.go, device.go)
-  agent/             — AI agents (not yet used by the app): bridge/ (the `--agent-bridge` process an agent starts; standard library only, and main() calls it first), toolserver/ (private Unix socket with a secret per listener), proc/ (starts an agent's program with a built-up environment and ends everything it started), catalog/ (the known agents with their pins, embedded `catalog.json`, written only by `go run ./tools/agentcatalog`), install/ (downloads an agent against the pins and checks the whole folder before every start; `heldInstalls` lists those CullSnap may not install)
+  actions/           — The one list of what callers (agents, the person's own programs) can do. **Every exported method of `App` needs an entry in `list.go`** (open or `Closed`), or a test fails. `List.Invoke` is the only way a handler runs; setting keys also go into `AskableSettings`
+  permission/        — What the person allows each caller, and the pure gate `Decide`. No session or connection in it
+  agent/             — AI agents (not yet used by the app): bridge/ (the `--agent-bridge` process an agent starts; standard library only, and main() calls it first), toolserver/ (private Unix socket with a secret per listener, and the MCP server over it, the only code that knows the MCP SDK), proc/ (starts an agent's program with a built-up environment and ends everything it started), catalog/ (the known agents with their pins, embedded `catalog.json`, written only by `go run ./tools/agentcatalog`), install/ (downloads an agent against the pins and checks the whole folder before every start; `heldInstalls` lists those CullSnap may not install)
   cloudsource/       — Cloud framework: OAuth2 PKCE, token store (keychain + AES-256-GCM), mirror manager
     providers/       — googledrive/ (REST API), icloud/ (osascript + Photos.app)
   device/            — USB detection + Image Capture import (macOS), platform build tags
@@ -71,6 +73,7 @@ internal/
   budget/            — Spending limits for AI providers: the worst case is reserved in the database before a request is sent
   secrets/           — Provider API keys, in the system keychain or in memory only, never in a file or log
   outbound/          — Makes the only copy of a photo that may leave the computer, without metadata
+  llm/               — Asks AI providers with the person's own key: one guarded transport, errors, profiles, prices, connection test, retry rules. openaicompat/ is the adapter, providers/ puts them together, llmtest/ is the fake server, conformance/ (build tag) tries real keys by hand
   model/             — Shared types
   scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (AuraFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
@@ -101,6 +104,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 ## Key Patterns
 
 - **Media server** bound to 127.0.0.1 with directory allowlist and a secret per start. Build its URLs with `mediaURL()` in the frontend, and never log them or add CORS headers
+- **Content-Security-Policy** (`internal/media/policy.go`, not in `make dev`): the page loads scripts from the app only and connects to the app and the media server only. A new outside address (a picture, a request) has to be added there, or the built app blocks it and logs "content security policy" in cullsnap.log. The interface tests do not see the policy, so try such a change in a built app
 - **Imports folder** holds the user's originals: nothing may delete or replace files in it. The one exception is an `.xmp` file whose star rating changes (`internal/sidecar`)
 - **Star ratings and `.xmp` files** (`internal/app/ratings.go`): the database is written first, then one worker makes file and database agree by what the file last said (`rating_sidecars`). Whatever moves or copies shots takes `App.photoFiles` and calls `writeWaitingRatings` first
 - **Moved photos**: duplicates and rejects go into `filemove.DuplicatesFolder` / `RejectsFolder` beside them. Walks that list photos skip both (`filemove.IsOwnFolder`), and each kind of move is undone on its own. Their flags and ratings stay at the original path; `store.MovePhotoData` follows a new name

@@ -180,7 +180,8 @@ func main() {
 		MinHeight:        700,
 		WindowStartState: options.Maximised,
 		AssetServer: &assetserver.Options{
-			Assets: assets,
+			Assets:     assets,
+			Middleware: pagePolicy(mediaURL),
 		},
 		BackgroundColour: &options.RGBA{R: red, G: green, B: blue, A: 1},
 		DragAndDrop: &options.DragAndDrop{

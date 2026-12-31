@@ -1,11 +1,15 @@
 package netguard
 
 import (
+	"bytes"
 	"context"
+	"cullsnap/internal/logger"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -101,5 +105,28 @@ func TestDo_CancelledIsNoStall(t *testing.T) {
 	_, err := get(ctx, t, server.URL, time.Minute)
 	if !errors.Is(err, context.Canceled) || errors.Is(err, ErrStalled) {
 		t.Errorf("error = %v, want only context.Canceled", err)
+	}
+}
+
+func TestDo_StallLogName(t *testing.T) {
+	var log bytes.Buffer
+	before := logger.Log
+	logger.Log = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	defer func() { logger.Log = before }()
+
+	server := newServer(t, 0, 0, true)
+	host := strings.TrimPrefix(server.URL, "http://")
+	_, err := get(WithLogName(t.Context(), "custom"), t, server.URL+"/private", 100*time.Millisecond)
+	if !errors.Is(err, ErrStalled) {
+		t.Fatalf("error = %v, want ErrStalled", err)
+	}
+	if got := log.String(); !strings.Contains(got, "name=custom") || strings.Contains(got, host) || strings.Contains(got, "private") {
+		t.Errorf("log = %q", got)
+	}
+
+	log.Reset()
+	_, _ = get(t.Context(), t, server.URL+"/public", 100*time.Millisecond)
+	if got := log.String(); !strings.Contains(got, host) || !strings.Contains(got, "public") {
+		t.Errorf("log without a name = %q", got)
 	}
 }
