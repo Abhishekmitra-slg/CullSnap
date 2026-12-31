@@ -7,8 +7,12 @@ export interface Scene {
     backend?: 'whats-new' | 'imports-move';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
+    /** The window's size, if not the usual one. */
+    viewport?: {width: number; height: number};
     /** The clicks that lead to the state. */
     open?: (page: Page) => Promise<unknown>;
+    /** The gallery page of the base components instead of the app. */
+    components?: boolean;
 }
 
 const dialog = (page: Page) => expect(page.getByRole('dialog')).toBeVisible();
@@ -23,11 +27,60 @@ export const scenes: Scene[] = [
     {name: 'settings', folder: true, open: press('Settings')},
     {name: 'help', folder: true, open: press('Help')},
     {name: 'about', folder: true, open: press('About')},
-    {name: 'cloud', folder: true, open: press('Cloud Albums')},
+    {name: 'cloud', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Add photos'}).click();
+        await page.getByRole('menuitem', {name: 'Cloud albums…'}).click();
+        await dialog(page);
+    }},
     {name: 'export-name', folder: true, open: press('Export (2)')},
-    {name: 'ai-panel', folder: true, open: page => page.getByTitle('Toggle AI Panel (⌘I)').click()},
+    {name: 'ai-panel', folder: true, open: page => page.getByRole('button', {name: 'Inspector', exact: true}).click()},
+    {name: 'view-grid', folder: true, open: page => page.getByRole('button', {name: /^Grid/}).click()},
+    {name: 'no-sidebar', folder: true, open: page => page.getByRole('button', {name: 'Sidebar', exact: true}).click()},
+    // The smallest window, and a large screen.
+    {name: 'photos-small', folder: true, viewport: {width: 1100, height: 700}},
+    {name: 'all-panes-small', folder: true, viewport: {width: 1100, height: 700}, open: page => page.getByRole('button', {name: 'Inspector', exact: true}).click()},
+    {name: 'photos-laptop', folder: true, viewport: {width: 1440, height: 900}},
+    {name: 'photos-large', folder: true, viewport: {width: 2560, height: 1440}},
     {name: 'whats-new', backend: 'whats-new', open: dialog},
     {name: 'imports-move', backend: 'imports-move', open: dialog},
+    {name: 'ui-components', components: true},
+    {name: 'ui-dialog', components: true, open: press('Open dialog')},
+    {name: 'ui-alert', components: true, open: async page => {
+        await page.getByRole('button', {name: 'Open question'}).click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+    }},
+    {name: 'ui-menu', components: true, open: async page => {
+        await page.getByRole('button', {name: 'Open menu'}).click();
+        await expect(page.getByRole('menu')).toBeVisible();
+    }},
+    // Keyboard focus, so that the ring is under test.
+    {name: 'ui-tooltip', components: true, open: async page => {
+        // Tab from the button before it: a focus set by script opens no tooltip.
+        await page.getByRole('button', {name: /Busy/}).last().focus();
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('button', {name: 'Settings', exact: true})).toBeFocused();
+        // The tooltip's label and its shortcut.
+        await expect(page.getByText(/^Settings.+,$/)).toBeVisible();
+    }},
+    {name: 'ui-dialog-focus', components: true, open: async page => {
+        await page.getByRole('button', {name: 'Open dialog'}).focus();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByRole('button', {name: 'Close'})).toBeFocused();
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await expect(dialog.getByRole('button', {name: 'Export'})).toBeFocused();
+    }},
+    {name: 'ui-menu-focus', components: true, open: async page => {
+        await page.getByRole('button', {name: 'Open menu'}).focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('menuitem', {name: /Open folder/})).toBeFocused();
+    }},
+    {name: 'ui-toasts', components: true, open: async page => {
+        await page.getByRole('button', {name: 'Show toasts'}).click();
+        await expect(page.getByText('Could not export')).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
 ];
 
 export type Theme = 'dark' | 'light';
@@ -42,12 +95,16 @@ export async function show(page: Page, scene: Scene, theme: Theme): Promise<stri
     page.on('console', message => {
         if (message.type() === 'error') errors.push(message.text());
     });
+    if (scene.viewport) await page.setViewportSize(scene.viewport);
     // The export folder is named after the time.
     await page.clock.setFixedTime(new Date('2026-10-04T18:30:00Z'));
-    await page.goto(`/gallery.html?scene=${scene.backend ?? 'default'}`);
-
-    // The sidebar's button is behind any dialog that opens at start.
-    if (theme === 'light') await page.getByTitle('Switch to light mode').dispatchEvent('click');
+    if (scene.components) {
+        await page.goto(`/gallery.html?scene=components&theme=${theme}`);
+    } else {
+        await page.goto(`/gallery.html?scene=${scene.backend ?? 'default'}`);
+        // The sidebar's button is behind any dialog that opens at start.
+        if (theme === 'light') await page.getByRole('button', {name: 'Switch to light mode', includeHidden: true}).dispatchEvent('click');
+    }
     if (scene.folder) {
         await page.getByRole('button', {name: 'Open Folder'}).click();
         await expect(page.getByRole('button', {name: 'Export (2)'})).toBeVisible();
@@ -56,5 +113,8 @@ export async function show(page: Page, scene: Scene, theme: Theme): Promise<stri
     await page.evaluate(() => document.fonts.ready);
     // No photo is still loading.
     await page.waitForFunction(() => [...document.images].every(image => image.complete));
+    // No colour is still fading, such as after the change of theme. What loops never ends.
+    await page.waitForFunction(() => document.getAnimations().every(
+        animation => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
     return errors;
 }

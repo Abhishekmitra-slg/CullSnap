@@ -1,0 +1,70 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { GetLayout, SaveLayout } from '../../wailsjs/go/app/App';
+import { DEFAULT_LAYOUT, Layout, Pane, parseLayout, View } from './layout';
+
+const SAVE_DELAY_MS = 500;
+
+/** The layout of the window and how to change it. */
+export interface LayoutState {
+    layout: Layout;
+    setView: (view: View) => void;
+    /** null puts the pane back to its default size. */
+    resize: (pane: Pane, width: number | null) => void;
+    toggleSidebar: () => void;
+    toggleInspector: () => void;
+    showInspector: () => void;
+    hideInspector: () => void;
+    /** Hides both side panels, or brings back the ones it hid. */
+    togglePanels: () => void;
+}
+
+/** Holds the layout and keeps it between starts. */
+export function useLayout(): LayoutState {
+    const [layout, setLayout] = useState<Layout>(DEFAULT_LAYOUT);
+    // Set once the person has changed something: from then on what was saved
+    // must not replace it, and before that there is nothing to save.
+    const changed = useRef(false);
+    const restoreRef = useRef<Layout['hidden'] | null>(null);
+
+    useEffect(() => {
+        GetLayout()
+            .then(json => {
+                if (json && !changed.current) setLayout(parseLayout(json));
+            })
+            .catch(e => console.error('[layout] failed to load:', e));
+    }, []);
+
+    useEffect(() => {
+        if (!changed.current) return;
+        const timer = setTimeout(() => {
+            SaveLayout(JSON.stringify(layout)).catch(e => console.error('[layout] failed to save:', e));
+        }, SAVE_DELAY_MS);
+        return () => clearTimeout(timer);
+    }, [layout]);
+
+    const change = useCallback((next: (current: Layout) => Layout) => {
+        changed.current = true;
+        setLayout(next);
+    }, []);
+    const setHidden = (next: (hidden: Layout['hidden']) => Layout['hidden']) =>
+        change(l => ({ ...l, hidden: next(l.hidden) }));
+
+    return {
+        layout,
+        setView: view => change(l => ({ ...l, view })),
+        resize: (pane, width) => change(l => ({ ...l, [pane]: width ?? DEFAULT_LAYOUT[pane] })),
+        toggleSidebar: () => setHidden(h => ({ ...h, sidebar: !h.sidebar })),
+        toggleInspector: () => setHidden(h => ({ ...h, inspector: !h.inspector })),
+        showInspector: () => setHidden(h => ({ ...h, inspector: false })),
+        hideInspector: () => setHidden(h => ({ ...h, inspector: true })),
+        togglePanels: () => {
+            const { hidden } = layout;
+            if (!hidden.sidebar || !hidden.inspector) {
+                restoreRef.current = hidden;
+                setHidden(() => ({ sidebar: true, inspector: true }));
+            } else {
+                setHidden(() => restoreRef.current ?? DEFAULT_LAYOUT.hidden);
+            }
+        },
+    };
+}

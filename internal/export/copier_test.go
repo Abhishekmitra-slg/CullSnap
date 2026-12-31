@@ -35,7 +35,7 @@ func TestShots(t *testing.T) {
 	}
 
 	// Test Export
-	result, err := Shots(t.Context(), photos, destDir, DefaultOptions())
+	result, err := Shots(t.Context(), photos, destDir, DefaultOptions(), nil)
 	if err != nil {
 		t.Fatalf("export failed: %v", err)
 	}

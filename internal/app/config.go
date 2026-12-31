@@ -35,6 +35,9 @@ type AppConfig struct {
 	AIProvider           string      `json:"aiProvider"` // "local" or "cloud"
 	ImportsDir           string      `json:"importsDir"` // "" means the default folder
 	KeepAIEngineRunning  bool        `json:"keepAIEngineRunning"`
+	ExportSidecars       bool        `json:"exportSidecars"`  // .xmp files come along with an export
+	ExportLiveVideo      bool        `json:"exportLiveVideo"` // so does the video of a Live Photo
+	ExportRAW            bool        `json:"exportRAW"`       // and the RAW of a picked JPEG or HEIC
 	Probe                SystemProbe `json:"probe"`
 }
 
@@ -93,6 +96,8 @@ func DeriveDefaults(probe SystemProbe, layout paths.Layout) AppConfig {
 	cfg.UseNativeSips = runtime.GOOS == "darwin"
 	cfg.MaxCloudCacheMB = defaultCloudCacheMB
 	cfg.AIProvider = "local"
+	cfg.ExportSidecars = true
+	cfg.ExportLiveVideo = true
 
 	return cfg
 }

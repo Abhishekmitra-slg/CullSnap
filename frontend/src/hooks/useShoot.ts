@@ -7,9 +7,9 @@ import { useMarks } from './useMarks';
 
 /** Puts the open folder, the marks on its photos, the active photo and the duplicates together. */
 export function useShoot() {
-    const folder = useFolder();
-    const marks = useMarks(folder.dir);
     const active = useActivePhoto();
+    const folder = useFolder(active.show);
+    const marks = useMarks(folder.photosDir);
     const duplicates = useDuplicates(folder, active);
 
     // The order of a folder load. Each step checks itself that no newer load has started.
@@ -20,7 +20,6 @@ export function useShoot() {
         try {
             await marks.restore(load);
             if (load.isStale()) return;
-            active.show(load.photos()[0] ?? null);
             await duplicates.restore(load);
             if (load.isStale()) return;
             await folder.finish(load);

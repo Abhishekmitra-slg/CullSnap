@@ -182,7 +182,7 @@ describe('duplicates', () => {
     async function find() {
         vi.mocked(backend.FindDuplicates).mockResolvedValue(found);
         const user = await openFolder();
-        await user.click(screen.getByRole('button', { name: 'Find Duplicates' }));
+        await user.click(screen.getByRole('button', { name: /similar shots/i }));
         const dialog = await screen.findByRole('dialog', { name: /move 2 duplicates/i });
         return { user, dialog };
     }
@@ -234,7 +234,7 @@ describe('duplicates', () => {
         let fail: (reason: Error) => void = () => {};
         vi.mocked(backend.FindDuplicates).mockReturnValue(new Promise((_, reject) => { fail = reject; }) as never);
         const user = await openFolder();
-        await user.click(screen.getByRole('button', { name: 'Find Duplicates' }));
+        await user.click(screen.getByRole('button', { name: /similar shots/i }));
         send('dedupe-progress', { current: 2, total: 6, message: 'Comparing photos' });
         const overlay = screen.getByRole('dialog', { name: 'Finding duplicates' });
         expect(overlay.textContent).toContain('Comparing photos');
@@ -245,14 +245,15 @@ describe('duplicates', () => {
         await act(async () => fail(new Error('context canceled')));
 
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(screen.queryByRole('status')).toBeNull();
+        // Buttons have an empty status of their own, for when they are busy.
+        expect(screen.queryAllByRole('status').filter(status => status.textContent)).toEqual([]);
     });
 
     it('says so when nothing is found', async () => {
         vi.mocked(backend.FindDuplicates).mockResolvedValue(app.DedupeResult.createFrom(
             { uniquePhotos: [], duplicateGroups: [], notCompared: 1 }));
         const user = await openFolder();
-        await user.click(screen.getByRole('button', { name: 'Find Duplicates' }));
+        await user.click(screen.getByRole('button', { name: /similar shots/i }));
 
         expect(await screen.findByText('No duplicates found. No files were moved. 1 photo could not be compared.')).toBeTruthy();
     });

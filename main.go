@@ -194,7 +194,7 @@ func main() {
 				HideTitle:                  true,
 				HideTitleBar:               false,
 				FullSizeContent:            false,
-				UseToolbar:                 false,
+				UseToolbar:                 true, // 52 px, so the window buttons sit centred in the toolbar
 				HideToolbarSeparator:       true,
 			},
 			WebviewIsTransparent: true,

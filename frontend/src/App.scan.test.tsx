@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
@@ -35,7 +35,14 @@ afterEach(() => {
 });
 
 async function openFolder(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole('button', { name: /open folder/i }));
+    // The button in the empty grid is only there until a folder is open.
+    const button = screen.queryByRole('button', { name: 'Open Folder' });
+    if (button) {
+        await user.click(button);
+        return;
+    }
+    await user.click(screen.getByRole('button', { name: 'Add photos' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Folder…' }));
 }
 
 describe('opening a second folder during a scan', () => {
@@ -80,6 +87,42 @@ describe('opening a second folder during a scan', () => {
         await act(async () => { failFirst(new Error('database is busy')); });
 
         expect(screen.getByRole('button', { name: 'Export (1)' })).toBeTruthy();
+    });
+
+    it('saves a pick under the folder of the photo on screen', async () => {
+        vi.mocked(backend.ScanDirectory)
+            .mockResolvedValueOnce([photo('/first/a.jpg')])
+            .mockReturnValue(new Promise(() => {}) as never);
+        const user = userEvent.setup();
+        render(<App />);
+
+        await openFolder(user);
+        await waitFor(() => expect(backend.PreloadThumbnailsForPhotos).toHaveBeenCalled());
+        await openFolder(user);
+        await waitFor(() => expect(backend.ScanDirectory).toHaveBeenCalledTimes(2));
+        fireEvent.keyDown(window, { key: 's' });
+
+        expect(backend.ToggleSelection).toHaveBeenCalledWith('/first/a.jpg', '/first', true);
+    });
+
+    it('picks a photo of the new list while its marks still load', async () => {
+        vi.mocked(backend.ScanDirectory)
+            .mockResolvedValueOnce([photo('/first/a.jpg')])
+            .mockResolvedValue([photo('/second/b.jpg')]);
+        vi.mocked(backend.GetSelections)
+            .mockResolvedValueOnce({})
+            .mockReturnValue(new Promise(() => {}) as never);
+        const user = userEvent.setup();
+        render(<App />);
+
+        await openFolder(user);
+        await waitFor(() => expect(backend.PreloadThumbnailsForPhotos).toHaveBeenCalled());
+        await openFolder(user);
+        await waitFor(() => expect(backend.GetSelections).toHaveBeenCalledWith('/second'));
+        fireEvent.keyDown(window, { key: 's' });
+
+        expect(backend.ToggleSelection).toHaveBeenCalledTimes(1);
+        expect(backend.ToggleSelection).toHaveBeenCalledWith('/second/b.jpg', '/second', true);
     });
 
     it('says how much of a folder could not be read', async () => {

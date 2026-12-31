@@ -7,7 +7,6 @@ import (
 	"cullsnap/internal/cloudsource/providers/icloud"
 	"cullsnap/internal/dedupe"
 	"cullsnap/internal/device"
-	"cullsnap/internal/export"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
@@ -376,6 +375,13 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	cfg.AIProvider, _ = a.store.GetConfig("ai_provider")
 	keepEngine, _ := a.store.GetConfig(vlm.ConfigKeyKeepAlive)
 	cfg.KeepAIEngineRunning = keepEngine == "true"
+	// Missing in settings that an earlier version saved, so only "false" turns them off.
+	val, _ = a.store.GetConfig("exportSidecars")
+	cfg.ExportSidecars = val != "false"
+	val, _ = a.store.GetConfig("exportLiveVideo")
+	cfg.ExportLiveVideo = val != "false"
+	val, _ = a.store.GetConfig("exportRAW")
+	cfg.ExportRAW = val == "true"
 
 	// Always re-run the probe on startup so hardware info stays current.
 	cfg.Probe = RunSystemProbe(ffmpegPath)
@@ -401,6 +407,9 @@ func (a *App) persistConfig(cfg *AppConfig) error {
 		{"ai_provider", cfg.AIProvider},
 		{importsDirKey, cfg.ImportsDir},
 		{vlm.ConfigKeyKeepAlive, strconv.FormatBool(cfg.KeepAIEngineRunning)},
+		{"exportSidecars", strconv.FormatBool(cfg.ExportSidecars)},
+		{"exportLiveVideo", strconv.FormatBool(cfg.ExportLiveVideo)},
+		{"exportRAW", strconv.FormatBool(cfg.ExportRAW)},
 	}
 	var errs []error
 	if probeJSON, err := json.Marshal(cfg.Probe); err != nil {
@@ -923,58 +932,6 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) (_ []model.Photo,
 
 	// NO startEnrichment here — already done by ScanDirectory
 	return photos, nil
-}
-
-// ExportPhotos copies specified photos/videos to a destination directory inside a specific subfolder,
-// each with its .xmp files and Live Photo video.
-// Files that fail are listed in the result and keep their selection so they can be retried.
-// An error is returned only when the export could not run at all.
-func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName string) (result model.ExportResult, err error) {
-	ctx, end, err := a.begin("export")
-	if err != nil {
-		return model.ExportResult{}, err
-	}
-	defer end(&err)
-	if folderName == "" {
-		timestamp := time.Now().Format("20060102_150405")
-		folderName = fmt.Sprintf("Session_%s", timestamp)
-	}
-	sessionDir := filepath.Join(destDir, folderName)
-
-	job := a.jobs.Start(jobExport, photosDir(photos), unitPhotos, nil)
-	defer job.Finish(ctx, &err)
-	job.Progress(0, int64(len(photos)), "")
-
-	// So that no edit file or move changes a shot halfway through its copy.
-	a.photoFiles.Lock()
-	defer a.photoFiles.Unlock()
-	result, exportErr := export.Shots(ctx, photos, sessionDir, export.DefaultOptions())
-	job.Progress(int64(len(result.Exported)), int64(len(photos)), "")
-	if len(result.Failures) > 0 {
-		reportFailures(ctx, job, len(result.Exported), countedPhotos(len(result.Failures))+" could not be exported.")
-	}
-	if exportErr != nil {
-		logger.Log.Error("export: did not finish", "dest", sessionDir, "exported", len(result.Exported), "error", exportErr)
-	}
-
-	// Also for an export that was cut short by quitting: these files are already on
-	// disk.
-	markExported(a.store, result.Exported)
-	return result, exportErr
-}
-
-// markExported records that photos arrived in an export, which also ends their pick.
-// A bookkeeping error is logged rather than reported as a failed export, because the
-// files are there.
-func markExported(store *storage.SQLiteStore, paths []string) {
-	for _, path := range paths {
-		if err := store.MarkExported(path); err != nil {
-			logger.Log.Warn("export: failed to mark file exported", "path", path, "error", err)
-		}
-		if err := store.SaveSelection(path, filepath.Dir(path), false); err != nil {
-			logger.Log.Warn("export: failed to clear selection", "path", path, "error", err)
-		}
-	}
 }
 
 // GetRecentFolders returns previously accessed folders

@@ -1420,3 +1420,13 @@ func (s *SQLiteStore) GetTokenUsageSummary() ([]TokenUsageSummary, error) {
 	}
 	return summaries, nil
 }
+
+// RemoveRecent takes a folder off the list of recent folders. The folder itself and
+// everything known about its photos stay as they are.
+func (s *SQLiteStore) RemoveRecent(path string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec("DELETE FROM recents WHERE path = ?", path)
+	return err
+}

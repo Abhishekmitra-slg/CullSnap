@@ -41,6 +41,8 @@ export function useActivePhoto(): ActivePhoto {
     }, []);
 
     const show = useCallback((next: model.Photo | null) => {
+        // A photo that the viewer was still waiting for must not replace this one.
+        if (timerRef.current) clearTimeout(timerRef.current);
         setPath(next?.Path ?? '');
         setPhoto(next);
     }, []);

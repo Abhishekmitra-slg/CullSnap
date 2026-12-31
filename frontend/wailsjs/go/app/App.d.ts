@@ -56,9 +56,13 @@ export function DownloadUpdate():Promise<void>;
 
 export function DownloadVLMModel(arg1:string):Promise<void>;
 
+export function EstimateExport(arg1:Array<string>,arg2:model.ExportOptions):Promise<model.ExportContents>;
+
 export function ExportPhotos(arg1:Array<model.Photo>,arg2:string,arg3:string):Promise<model.ExportResult>;
 
 export function FindDuplicates(arg1:string,arg2:number):Promise<app.DedupeResult>;
+
+export function FolderExists(arg1:string):Promise<boolean>;
 
 export function GetAIResults(arg1:string):Promise<app.AIResults>;
 
@@ -89,6 +93,8 @@ export function GetImportsMove():Promise<app.ImportsMoveStatus>;
 export function GetImportsStatus():Promise<app.ImportsStatus>;
 
 export function GetJobs():Promise<Array<jobs.Job>>;
+
+export function GetLayout():Promise<string>;
 
 export function GetMediaURL():Promise<string>;
 
@@ -152,6 +158,8 @@ export function PreloadThumbnails(arg1:string):Promise<Array<model.Photo>>;
 
 export function PreloadThumbnailsForPhotos(arg1:Array<model.Photo>):Promise<Array<model.Photo>>;
 
+export function RemoveRecentFolder(arg1:string):Promise<void>;
+
 export function RenameFaceCluster(arg1:number,arg2:string):Promise<void>;
 
 export function ResetAppConfig():Promise<app.AppConfig>;
@@ -161,6 +169,8 @@ export function RestartForUpdate():Promise<void>;
 export function RunAIAnalysis(arg1:string):Promise<void>;
 
 export function SaveAppConfig(arg1:app.AppConfig):Promise<void>;
+
+export function SaveLayout(arg1:string):Promise<void>;
 
 export function ScanDirectory(arg1:string,arg2:string):Promise<Array<model.Photo>>;
 

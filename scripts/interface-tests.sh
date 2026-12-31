@@ -20,7 +20,7 @@ old_engines=(
 
 update=()
 if [[ ${1:-} == --update ]]; then
-    update=(--update-snapshots=all)
+    update=(--update-snapshots=changed)
 elif [[ $# -gt 0 ]]; then
     echo "usage: $0 [--update]" >&2
     exit 2
