@@ -164,13 +164,20 @@ func (p *Process) Stop(grace time.Duration) error {
 
 func (p *Process) stop(grace time.Duration) error {
 	// Listed while the program still runs: a child that left its process group
-	// can only be found through its parent.
+	// can only be found through its parent. So outside Windows, such a child of a
+	// program that crashed is not ended.
 	var children []processID
 	if !p.exited() {
 		children = p.tree.children()
 	}
-	// The program may have closed it already by ending.
-	_ = p.Stdin.Close()
+	// In the background, because on Windows closing waits for a Write that is
+	// still blocked, which only ending the program releases. The error is of no
+	// use: the program may have closed the pipe already by ending.
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		_ = p.Stdin.Close()
+	}()
 
 	timer := time.NewTimer(grace)
 	defer timer.Stop()
@@ -181,6 +188,7 @@ func (p *Process) stop(grace time.Duration) error {
 	p.tree.end(children, p.exited())
 	<-p.done
 	p.tree.release()
+	<-closed
 
 	err := p.Stdout.Close()
 	if p.removeRecord != nil {

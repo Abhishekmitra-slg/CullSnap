@@ -9,6 +9,8 @@ import (
 var (
 	unixVariables = []string{
 		"HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "TMPDIR",
+		// Without these an agent can't open the browser to sign in on Linux.
+		"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS",
 	}
 	unixPrefixes     = []string{"LC_", "XDG_"}
 	windowsVariables = []string{

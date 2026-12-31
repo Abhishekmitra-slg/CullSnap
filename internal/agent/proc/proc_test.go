@@ -255,7 +255,7 @@ func TestStopLeftovers(t *testing.T) {
 
 func TestEnvironment(t *testing.T) {
 	parent := []string{
-		"HOME=/h", "PATH=/bin", "Path=C:", "LC_ALL=C", "XDG_CONFIG_HOME=/x", "https_proxy=p",
+		"HOME=/h", "PATH=/bin", "DISPLAY=:0", "WAYLAND_DISPLAY=w", "XAUTHORITY=/a", "DBUS_SESSION_BUS_ADDRESS=unix:b", "Path=C:", "LC_ALL=C", "XDG_CONFIG_HOME=/x", "https_proxy=p",
 		"SystemRoot=C:\\W", "temp=t", "KEY=k", "OTHER=o", "NODE_OPTIONS=--require=x", "NODE_PATH=/n",
 		"CULLSNAP_DATA_DIR=/d", "CULLSNAP_BRIDGE_SECRET=s", "GOOGLE_DRIVE_CLIENT_SECRET=s", "=C:=C:\\", "broken",
 	}
@@ -267,7 +267,10 @@ func TestEnvironment(t *testing.T) {
 	}{
 		{
 			name: "unix", goos: "linux",
-			want: []string{"HOME=/h", "LC_ALL=C", "PATH=/bin", "XDG_CONFIG_HOME=/x", "https_proxy=p"},
+			want: []string{
+				"DBUS_SESSION_BUS_ADDRESS=unix:b", "DISPLAY=:0", "HOME=/h", "LC_ALL=C", "PATH=/bin",
+				"WAYLAND_DISPLAY=w", "XAUTHORITY=/a", "XDG_CONFIG_HOME=/x", "https_proxy=p",
+			},
 		},
 		{
 			name: "windows ignores case", goos: "windows",
@@ -277,7 +280,10 @@ func TestEnvironment(t *testing.T) {
 			name: "passed through and set", goos: "linux",
 			pass: []string{"KEY", "CULLSNAP_DATA_DIR", "GOOGLE_DRIVE_CLIENT_SECRET", "NODE_OPTIONS"},
 			set:  map[string]string{"HOME": "/other", "DISABLE_AUTOUPDATER": "1", "CULLSNAP_X": "y", "NODE_PATH": "/n"},
-			want: []string{"DISABLE_AUTOUPDATER=1", "HOME=/other", "KEY=k", "LC_ALL=C", "PATH=/bin", "XDG_CONFIG_HOME=/x", "https_proxy=p"},
+			want: []string{
+				"DBUS_SESSION_BUS_ADDRESS=unix:b", "DISABLE_AUTOUPDATER=1", "DISPLAY=:0", "HOME=/other", "KEY=k", "LC_ALL=C",
+				"PATH=/bin", "WAYLAND_DISPLAY=w", "XAUTHORITY=/a", "XDG_CONFIG_HOME=/x", "https_proxy=p",
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -300,10 +306,45 @@ func TestBatchCommandLine(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `cmd.exe /d /v:off /s /c ""C:\Users\Zoë Müller\npm\agent.cmd" "--acp" "C:\x y\\" "" "a=b,c@d+e""`, line)
 
-	for _, bad := range []string{`a&b`, `a|b`, `a>b`, `a<b`, `a^b`, `a%PATH%`, `a!b`, `a"b`, "a\nb", `a(b)`, `a;b`} {
+	for _, bad := range []string{`a&b`, `a|b`, `a>b`, `a<b`, `a^b`, `a%PATH%`, `a!b`, `a"b`, "a\nb", `a;b`} {
 		_, err := batchCommandLine(`C:\agent.cmd`, []string{bad})
 		assert.ErrorContains(t, err, "can't safely pass", "argument %q", bad)
 		_, err = batchCommandLine(`C:\`+bad+`\agent.cmd`, nil)
 		assert.ErrorContains(t, err, "its path holds", "path %q", bad)
+	}
+	// Harmless in the quoted path, but not accepted as an argument.
+	for _, odd := range []string{`Program Files (x86)`, `O'Brien`, `RUNNER~1`} {
+		_, err := batchCommandLine(`C:\`+odd+`\agent.cmd`, nil)
+		require.NoError(t, err, "path %q", odd)
+		_, err = batchCommandLine(`C:\agent.cmd`, []string{odd})
+		assert.ErrorContains(t, err, "can't safely pass", "argument %q", odd)
+	}
+}
+
+// A program that does not read its input leaves a Write to it waiting, which
+// closing that input must not wait for.
+func TestStopWhileAWriteIsBlocked(t *testing.T) {
+	p := startProcess(t, spec(t, "sleep"))
+	written := make(chan error, 1)
+	go func() {
+		_, err := p.Stdin.Write(make([]byte, 8<<20))
+		written <- err
+	}()
+	// Long enough for the write to fill the pipe and wait.
+	time.Sleep(200 * time.Millisecond)
+
+	stopped := make(chan error, 1)
+	go func() { stopped <- p.Stop(100 * time.Millisecond) }()
+	select {
+	case err := <-stopped:
+		require.NoError(t, err)
+	case <-time.After(20 * time.Second):
+		t.Fatal("Stop waits for the blocked write")
+	}
+	select {
+	case err := <-written:
+		assert.Error(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the write is still blocked")
 	}
 }

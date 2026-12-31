@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -38,6 +39,37 @@ func TestBatchFile(t *testing.T) {
 		t.Fatal("the batch file did not end")
 	}
 	assert.NoError(t, p.Err())
+}
+
+// npm's commands are shims like this one, which use their own folder inside
+// quotes and inside a block in parentheses.
+func TestShimInAFolderWithParenthesesAndQuote(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "O'Brien (x86)")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "cli.js"), nil, 0o644))
+	shim := strings.Join([]string{
+		"@ECHO off",
+		"GOTO start",
+		":find_dp0",
+		"SET dp0=%~dp0",
+		"EXIT /b",
+		":start",
+		"SETLOCAL",
+		"CALL :find_dp0",
+		`IF EXIST "%dp0%\cli.js" (`,
+		"  ECHO found %*",
+		") ELSE (",
+		"  ECHO missing",
+		")",
+		"",
+	}, "\r\n")
+	batch := filepath.Join(dir, "agent.cmd")
+	require.NoError(t, os.WriteFile(batch, []byte(shim), 0o755))
+
+	p := startProcess(t, Spec{Path: batch, Args: []string{"--acp", "one two"}, Dir: dir, Env: Environment(os.Environ(), nil, nil)})
+	out, err := io.ReadAll(p.Stdout)
+	require.NoError(t, err)
+	assert.Equal(t, "found \"--acp\" \"one two\"\r\n", string(out))
 }
 
 func TestFilesThatAreNoProgramsAreRefused(t *testing.T) {
