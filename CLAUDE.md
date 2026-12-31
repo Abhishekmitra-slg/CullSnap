@@ -68,6 +68,9 @@ internal/
   safely/            — Turns a panic in background work into an error, so that it can't end the app
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
+  budget/            — Spending limits for AI providers: the worst case is reserved in the database before a request is sent
+  secrets/           — Provider API keys, in the system keychain or in memory only, never in a file or log
+  outbound/          — Makes the only copy of a photo that may leave the computer, without metadata
   model/             — Shared types
   scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (AuraFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
