@@ -10,7 +10,7 @@ describe('surfaces that are dark in both themes', () => {
     const dark = Object.entries(sources).filter(([, source]) => darkBackground.test(source));
 
     it('are found', () => {
-        expect(dark.length).toBeGreaterThanOrEqual(5);
+        expect(dark.length).toBeGreaterThanOrEqual(4);
     });
 
     it.each(dark)('%s declares the dark theme', (_file, source) => {

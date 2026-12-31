@@ -197,7 +197,8 @@ describe('duplicates', () => {
         expect(backend.MoveDuplicates).toHaveBeenCalledWith('/photos', ['/photos/b.jpg', '/photos/c.jpg']);
         expect(await screen.findByText(/Moved 2 of 2 files\. Use Undo Last Move/)).toBeTruthy();
         expect(shown()).toEqual(['a.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
-        expect(highlighted()).toBe('a.jpg');
+        // The next photo that is still there, not the first one.
+        expect(highlighted()).toBe('d.jpg');
         expect(screen.getByText('Hidden Duplicates (2)')).toBeTruthy();
 
         vi.mocked(backend.UndoDuplicateMove).mockResolvedValue(app.UndoDuplicatesResult.createFrom(
@@ -229,22 +230,22 @@ describe('duplicates', () => {
         expect(shown()).toEqual(names);
     });
 
-    it('can be cancelled while it runs, without a message', async () => {
+    it('leaves the window usable while it searches, and says nothing when stopped', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         let fail: (reason: Error) => void = () => {};
         vi.mocked(backend.FindDuplicates).mockReturnValue(new Promise((_, reject) => { fail = reject; }) as never);
         const user = await openFolder();
         await user.click(screen.getByRole('button', { name: /similar shots/i }));
-        send('dedupe-progress', { current: 2, total: 6, message: 'Comparing photos' });
-        const overlay = screen.getByRole('dialog', { name: 'Finding duplicates' });
-        expect(overlay.textContent).toContain('Comparing photos');
-        expect(overlay.textContent).toContain('2 / 6');
-
-        await user.click(within(overlay).getByRole('button', { name: 'Cancel' }));
-        expect(backend.CancelDeduplicate).toHaveBeenCalled();
-        await act(async () => fail(new Error('context canceled')));
 
         expect(screen.queryByRole('dialog')).toBeNull();
+        press('ArrowRight');
+        press('p');
+        press('4');
+        expect(highlighted()).toBe('b.jpg');
+        await waitFor(() => expect(backend.ToggleSelection).toHaveBeenCalledWith('/photos/b.jpg', '/photos', true));
+        expect(backend.SetPhotoRating).toHaveBeenCalledWith('/photos/b.jpg', 4);
+
+        await act(async () => fail(new Error('context canceled')));
         // Buttons have an empty status of their own, for when they are busy.
         expect(screen.queryAllByRole('status').filter(status => status.textContent)).toEqual([]);
     });

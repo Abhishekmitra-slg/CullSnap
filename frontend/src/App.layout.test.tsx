@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
 import { model } from '../wailsjs/go/models';
 import App from './App';
-import { reset } from './hooks/fakeRuntime';
+import { emit, reset } from './hooks/fakeRuntime';
+import { resetJobs } from './jobsStore';
 import { mediaURL } from './mediaURL';
 
 vi.mock('../wailsjs/go/app/App');
@@ -38,6 +39,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     reset();
+    resetJobs();
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -226,5 +228,39 @@ describe('the sidebar', () => {
         expect(backend.ScanDirectory).not.toHaveBeenCalled();
         await user.click(screen.getByRole('button', { name: 'Remove from list' }));
         expect(backend.RemoveRecentFolder).toHaveBeenCalledWith('/old/wedding');
+    });
+});
+
+describe('background work', () => {
+    const job = (extra: Record<string, unknown>) => ({
+        id: 1, kind: 'analysis', dir: '/photos', done: 0, total: 3, unit: 'photos', step: 'scoring', state: 'running',
+        message: '', canStop: true, started: Date.now() - 2000, ended: 0, ...extra,
+    });
+
+    it('is shown without drawing the grid again, and opens Activity from the status line', async () => {
+        const user = await openFolder();
+        const draws = vi.mocked(mediaURL).mock.calls.length;
+
+        act(() => emit('jobs-changed', [job({ done: 1 })]));
+        act(() => emit('jobs-changed', [job({ done: 2 })]));
+
+        expect(vi.mocked(mediaURL).mock.calls.length).toBe(draws);
+        await user.click(screen.getByRole('button', { name: 'AI analysis 2 of 3' }));
+        expect(inspector().hidden).toBe(false);
+        expect(screen.getByRole('button', { name: 'Stop AI analysis' })).toBeTruthy();
+    });
+
+    it('says in Activity what a finished analysis found, also after a cancel', async () => {
+        const user = await openFolder();
+        act(() => emit('ai:complete', { scored: 2, faces: 1, clusters: 1, cancelled: true, undescribed: 7, undescribable: 1 }));
+        act(() => emit('jobs-changed', [job({ state: 'cancelled', ended: Date.now() })]));
+        press('i');
+
+        await user.click(screen.getByRole('tab', { name: 'Activity' }));
+
+        expect(screen.getByText('Stopped')).toBeTruthy();
+        expect(screen.getByText('2 photos analyzed, 1 faces, 1 people.')).toBeTruthy();
+        expect(screen.getByText(/^7 without a description yet/)).toBeTruthy();
+        expect(screen.getByText(/^1 without a description because the AI failed/)).toBeTruthy();
     });
 });

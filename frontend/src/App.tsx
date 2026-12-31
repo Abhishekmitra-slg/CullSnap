@@ -11,15 +11,13 @@ import { ImportsMoveModal } from './components/ImportsMoveModal';
 import { DuplicateReviewModal } from './components/DuplicateReviewModal';
 import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
-import { AIProgressModal } from './components/AIProgressModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
 import AIPanel from './components/AIPanel';
-import { BottomBar } from './components/BottomBar';
 import { DeviceToast } from './components/DeviceToast';
-import { DuplicateProgress } from './components/DuplicateProgress';
 import { Notice } from './components/Notice';
 import { ExportFailuresModal } from './components/ExportFailuresModal';
 import { ExportNameDialog } from './components/ExportNameDialog';
+import { SystemStatus } from './components/SystemStatus';
 import type { storage } from '../wailsjs/go/models';
 import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
@@ -27,6 +25,7 @@ import { useBackendEvent } from './hooks/useBackendEvent';
 import { useDialogs } from './hooks/useDialogs';
 import { useExport } from './hooks/useExport';
 import { useExportToast } from './hooks/useExportToast';
+import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
 import { useShoot } from './hooks/useShoot';
 import { useShootEntry } from './hooks/useShootEntry';
@@ -38,11 +37,14 @@ import { baseName } from './paths';
 import { filterPhotos } from './photoFilters';
 import type { ShootEntry } from './shootEntries';
 import type { View } from './shell/layout';
+import { Activity, type JobNote } from './shell/Activity';
 import { Shell } from './shell/Shell';
 import { SourceList } from './shell/SourceList';
+import { StatusLine } from './shell/StatusLine';
 import { Toolbar } from './shell/Toolbar';
 import { useLayout } from './shell/useLayout';
 import { Button } from './ui/Button/Button';
+import { Tabs } from './ui/Tabs/Tabs';
 import { Layers, Sparkles, Undo2 } from 'lucide-react';
 
 function App() {
@@ -63,11 +65,19 @@ function App() {
     const photoFilters = usePhotoFilters();
     const { filters } = photoFilters;
     const results = useAIResults(currentDir, activePhotoPath, photoFilters.keepPeople);
-    const ai = useAIRun(currentDir, showInspector, results.clear);
+    const ai = useAIRun(currentDir, results.clear);
+    const modelCheck = useModelCheck();
+    const [inspectorTab, setInspectorTab] = useState('ai');
+    // While this folder is analyzed, the order by score is the one from when it was chosen.
+    const [order, setOrder] = useState({ scores: results.scores, live: true });
+    const live = !(ai.analyzingDir === currentDir && filters.sortByScore);
+    if (live ? !order.live || order.scores !== results.scores : order.live) {
+        setOrder({ scores: results.scores, live });
+    }
     const moved = useMemo(() => duplicates.groups.flat(), [duplicates.groups]);
     const shootMarks = { picked: selectedPaths, ratings, exported: marks.exported };
     const shoot = useShootEntry(folder.photosDir, photos, moved, shootMarks, activePhotoPath);
-    const displayPhotos = filterPhotos(shoot.photos, results.scores, results.people, filters);
+    const displayPhotos = filterPhotos(shoot.photos, results.scores, results.people, filters, live ? results.scores : order.scores);
 
     // Escape goes back to the grid only if the photo was opened from there.
     const cameFromGrid = useRef(false);
@@ -161,7 +171,7 @@ function App() {
                 </Button>
             )}
             {ai.enabled && (
-                <Button size="small" icon={<Sparkles {...actionIcon} />} busy={ai.isAnalyzing} disabled={photos.length === 0} onClick={ai.start}>
+                <Button size="small" icon={<Sparkles {...actionIcon} />} busy={ai.analyzingDir === currentDir} disabled={photos.length === 0} onClick={ai.start}>
                     Analyze with AI
                 </Button>
             )}
@@ -171,17 +181,38 @@ function App() {
         </>
     );
 
+    const openActivity = () => {
+        setInspectorTab('activity');
+        showInspector();
+    };
+    const summary = ai.summary;
+    const jobNotes: Record<string, JobNote | undefined> = {
+        analysis: {
+            detail: ai.isAnalyzing ? (
+                <>
+                    {modelCheck !== null && <p role="status">Checking the AI model files: {modelCheck}%. This happens only when they are new or have changed.</p>}
+                    {ai.description && <p>{baseName(ai.description.photoPath)}: {ai.description.explanation}</p>}
+                </>
+            ) : summary && (
+                <>
+                    <p>{summary.scored} photos analyzed, {summary.faces} faces, {summary.clusters} people.</p>
+                    {summary.described > 0 && <p>{summary.described} photos described.</p>}
+                    {summary.undescribed > 0 && <p>{summary.undescribed} without a description yet. Click “Analyze with AI” to continue.</p>}
+                    {summary.undescribable > 0 && <p>{summary.undescribable} without a description because the AI failed on them several times.</p>}
+                </>
+            ),
+        },
+        duplicates: duplicates.waiting ? {
+            detail: `${duplicates.waiting.groups} groups in ${baseName(duplicates.waiting.dir)}`,
+            action: { label: 'Review', onClick: () => { if (duplicates.waiting) void openFolder(duplicates.waiting.dir); } },
+        } : undefined,
+        export: exporting.lastTarget ? {
+            action: { label: 'Show the folder', onClick: () => showInFileManager(exporting.lastTarget) },
+        } : undefined,
+    };
+
     return (
         <div id="App" className="app-container">
-            {duplicates.isRunning && (
-                <DuplicateProgress
-                    progress={duplicates.progress}
-                    elapsed={duplicates.elapsed}
-                    timeLeft={duplicates.timeLeft}
-                    onCancel={duplicates.cancel}
-                />
-            )}
-
             <Shell
                 // With no folder there is one empty pane, not a grid and a viewer
                 // that each say there is nothing.
@@ -251,6 +282,8 @@ function App() {
                     />
                 )}
                 inspector={(
+                    <Tabs label="Inspector" value={inspectorTab} onChange={setInspectorTab} tabs={[
+                        { value: 'ai', label: 'AI', content: (
                     <AIPanel
                         visible={aiPanelVisible}
                         onClose={hideInspector}
@@ -272,17 +305,22 @@ function App() {
                         onOpenSettings={openSettings}
                         onReanalyze={confirmReanalyze}
                     />
+                        ) },
+                        // Only while it is on screen, so that what finishes unseen stays unseen.
+                        { value: 'activity', label: 'Activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} /> },
+                    ]} />
                 )}
             />
 
-            <BottomBar
-                photoCount={photos.length}
-                selectedCount={selectedPaths.size}
-                loading={folder.loading}
-                thumbProgress={folder.thumbProgress}
-                vlmStatus={ai.vlmStatus}
-                onVLMClick={showInspector}
-            />
+            <StatusLine
+                onOpenActivity={openActivity}
+                extras={<SystemStatus vlmStatus={ai.vlmStatus} onVLMClick={() => { setInspectorTab('ai'); showInspector(); }} />}
+            >
+                {photos.length} photos • {selectedPaths.size} selected
+                {folder.thumbProgress?.heicCount ? (
+                    <span> • {folder.thumbProgress.heicCount} HEIC via {folder.thumbProgress.heicDecoder === 'sips' ? 'the native decoder' : 'FFmpeg (slower)'}</span>
+                ) : null}
+            </StatusLine>
 
             {exportToast.message && (
                 <div className="export-toast">
@@ -309,7 +347,9 @@ function App() {
             )}
 
             {/* The notices share one place, so they show one at a time. */}
-            {marks.problem ? (
+            {ai.problem ? (
+                <Notice onDismiss={ai.dismissProblem}>{ai.problem}</Notice>
+            ) : marks.problem ? (
                 <Notice onDismiss={marks.dismissProblem}>{marks.problem}</Notice>
             ) : duplicates.notice ? (
                 <Notice onDismiss={duplicates.dismissNotice}>{duplicates.notice}</Notice>
@@ -349,14 +389,6 @@ function App() {
             {dialogs.isOpen('whatsNew') && <WhatsNewModal onClose={() => dialogs.close('whatsNew')} />}
 
             <DeviceToast onImport={() => showDialog('deviceImport')} />
-
-            <AIProgressModal
-                key={ai.runId}
-                visible={ai.progressVisible}
-                startError={ai.startError}
-                onClose={ai.closeProgress}
-                onComplete={ai.refreshStatus}
-            />
 
             <AIOnboardingModal visible={dialogs.isOpen('aiOnboarding')} onClose={() => dialogs.close('aiOnboarding')} />
 

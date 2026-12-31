@@ -11,6 +11,7 @@ export interface ExportProblem {
 
 /** Copying the picked photos to a new folder: first where to, then under which name. */
 export function useExport(picked: () => model.Photo[], onComplete: (paths: string[]) => void) {
+    const [lastTarget, setLastTarget] = useState('');
     const [exporting, setExporting] = useState(false);
     const [target, setTarget] = useState<{ destDir: string; folderName: string } | null>(null);
     const [problem, setProblem] = useState<ExportProblem | null>(null);
@@ -38,6 +39,7 @@ export function useExport(picked: () => model.Photo[], onComplete: (paths: strin
         try {
             const { exported, failures } = await ExportPhotos(picked(), destDir, folderName);
             onComplete(exported);
+            if (exported.length > 0) setLastTarget(`${destDir}${destDir.includes('\\') ? '\\' : '/'}${folderName}`);
             if (failures.length > 0) setProblem({ exportedCount: exported.length, failures });
         } catch (e) {
             console.error('[export] failed:', e);
@@ -49,6 +51,8 @@ export function useExport(picked: () => model.Photo[], onComplete: (paths: strin
 
     return {
         exporting,
+        /** The folder that the last export filled, or ''. */
+        lastTarget,
         target,
         problem,
         start,

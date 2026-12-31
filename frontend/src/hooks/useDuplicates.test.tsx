@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { emit, reset } from './fakeRuntime';
+import { reset } from './fakeRuntime';
 import { useDuplicates } from './useDuplicates';
 import type { ActivePhoto } from './useActivePhoto';
 import type { Folder } from './useFolder';
@@ -10,23 +10,12 @@ vi.mock('../../wailsjs/go/app/App');
 vi.mock('../../wailsjs/runtime/runtime', () => import('./fakeRuntime'));
 
 const folder = { dir: '/p', photos: [], update: () => {} } as unknown as Folder;
+const found = { uniquePhotos: [], duplicateGroups: [{ duplicates: [] }], notCompared: 0 };
 const active = { path: '' } as ActivePhoto;
 
 afterEach(() => {
     cleanup();
     reset();
-    vi.useRealTimers();
-});
-
-it('estimates the time left from the second report of a phase', () => {
-    vi.useFakeTimers();
-    const { result } = renderHook(() => useDuplicates(folder, active));
-    act(() => emit('dedupe-progress', { current: 0, total: 200, message: 'Comparing' }));
-    expect(result.current.timeLeft).toBeNull();
-    act(() => { vi.advanceTimersByTime(10_000); });
-    act(() => emit('dedupe-progress', { current: 20, total: 200, message: 'Comparing' }));
-
-    expect(result.current.timeLeft).toBe('~1m 30s remaining');
 });
 
 it('shows a failure as a notice', async () => {
@@ -37,4 +26,23 @@ it('shows a failure as a notice', async () => {
 
     expect(result.current.notice).toBe('Finding duplicates failed: Error: no access');
     expect(result.current.isRunning).toBe(false);
+});
+
+it('keeps what was found in a folder that is no longer open until it is opened again', async () => {
+    let finish: (result: unknown) => void = () => {};
+    vi.mocked(backend.FindDuplicates).mockReturnValue(new Promise(resolve => { finish = resolve; }) as never);
+    const { result, rerender } = renderHook(current => useDuplicates(current, active), { initialProps: folder });
+    let search: Promise<void> | undefined;
+    act(() => { search = result.current.find(); });
+
+    rerender({ ...folder, dir: '/other' });
+    await act(async () => { finish(found); await search; });
+
+    expect(result.current.plan).toBeNull();
+    expect(result.current.waiting).toEqual({ dir: '/p', groups: 1 });
+
+    await act(() => result.current.restore({ dir: '/p', isStale: () => false, photos: () => [] }));
+
+    expect(result.current.plan).toHaveLength(1);
+    expect(result.current.waiting).toBeNull();
 });

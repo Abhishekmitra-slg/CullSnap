@@ -100,5 +100,11 @@
   },
   "photos-large-light": {
     "scrollable-region-focusable": 1
+  },
+  "activity-dark": {
+    "scrollable-region-focusable": 1
+  },
+  "activity-light": {
+    "scrollable-region-focusable": 1
   }
 }

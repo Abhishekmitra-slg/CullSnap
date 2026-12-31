@@ -1,0 +1,59 @@
+.activity {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.activity ul {
+  list-style: none;
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.folder {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+  font-weight: 400;
+}
+
+.detail {
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+  overflow-wrap: anywhere;
+}
+
+.failed {
+  color: var(--color-reject);
+  font-size: var(--font-12);
+  overflow-wrap: anywhere;
+}
+
+.buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.buttons:empty {
+  display: none;
+}
+
+.none {
+  padding: var(--space-3);
+  color: var(--color-text-2);
+}

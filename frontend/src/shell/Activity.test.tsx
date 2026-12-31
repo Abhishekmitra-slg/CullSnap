@@ -1,0 +1,118 @@
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as backend from '../../wailsjs/go/app/App';
+import { emit, reset } from '../hooks/fakeRuntime';
+import { resetJobs } from '../jobsStore';
+import { Activity } from './Activity';
+import { StatusLine } from './StatusLine';
+
+vi.mock('../../wailsjs/go/app/App');
+vi.mock('../../wailsjs/runtime/runtime', () => import('../hooks/fakeRuntime'));
+
+const job = (id: number, kind: string, extra: Record<string, unknown> = {}) => ({
+    id, kind, dir: '', done: 0, total: 0, unit: 'photos', step: '', state: 'running',
+    message: '', canStop: true, started: Date.now() - 2000, ended: 0, ...extra,
+});
+const send = (...list: object[]) => act(() => emit('jobs-changed', list));
+
+beforeEach(() => {
+    vi.mocked(backend.GetJobs).mockResolvedValue([]);
+});
+afterEach(() => {
+    cleanup();
+    reset();
+    resetJobs();
+    vi.useRealTimers();
+});
+
+describe('StatusLine', () => {
+    const line = () => render(<StatusLine onOpenActivity={vi.fn()}>8 photos</StatusLine>);
+
+    it('names the most important running job and counts the others', async () => {
+        line();
+        await act(async () => {});
+        send(job(1, 'thumbnails', { done: 3, total: 8 }), job(2, 'analysis', { done: 1, total: 8 }));
+
+        expect(screen.getByRole('button').textContent).toBe('AI analysis 1 of 8 and 1 more');
+    });
+
+    it('shows work only once it has run for a second', async () => {
+        vi.useFakeTimers();
+        line();
+        await act(async () => {});
+        send(job(1, 'export', { started: Date.now() }));
+        expect(screen.queryByRole('button')).toBeNull();
+
+        act(() => { vi.advanceTimersByTime(1000); });
+
+        expect(screen.getByRole('button').textContent).toBe('Export ');
+    });
+
+    it('names a failure until Activity has shown it', async () => {
+        line();
+        await act(async () => {});
+        send(job(1, 'export', { state: 'failed', ended: Date.now() }));
+        expect(screen.getByRole('button').textContent).toBe('Export failed');
+
+        render(<Activity notes={{}} />);
+
+        expect(screen.queryByRole('button', { name: 'Export failed' })).toBeNull();
+    });
+
+    it('tells a screen reader of starts and ends, not of the numbers', async () => {
+        line();
+        await act(async () => {});
+        const said = () => document.querySelector('[aria-live]')!.textContent;
+        send(job(1, 'import'));
+        expect(said()).toBe('Import started');
+        send(job(1, 'import', { done: 4, total: 8 }));
+        expect(said()).toBe('Import started');
+        send(job(1, 'import', { state: 'done', ended: Date.now() }));
+        expect(said()).toBe('Import finished');
+    });
+});
+
+describe('Activity', () => {
+    it('asks for the list once, and can stop running work', async () => {
+        vi.mocked(backend.GetJobs).mockResolvedValue([job(7, 'analysis', { step: 'scoring', done: 2, total: 4 })] as never);
+        render(<Activity notes={{}} />);
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Stop AI analysis' }));
+
+        expect(backend.StopJob).toHaveBeenCalledWith(7);
+        expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('2');
+        expect(screen.getByText('Scoring photos · 2 of 4')).toBeTruthy();
+    });
+
+    it('works out the time left after five seconds', async () => {
+        vi.useFakeTimers();
+        render(<Activity notes={{}} />);
+        await act(async () => {});
+        send(job(1, 'analysis', { total: 100 }));
+        act(() => { vi.advanceTimersByTime(4000); });
+        send(job(1, 'analysis', { done: 4, total: 100 }));
+        expect(screen.queryByText(/left$/)).toBeNull();
+
+        act(() => { vi.advanceTimersByTime(6000); });
+        send(job(1, 'analysis', { done: 10, total: 100 }));
+
+        expect(screen.getByText('about 2 min left')).toBeTruthy();
+    });
+
+    it('lists what has finished, newest first, with its note and action', async () => {
+        const onClick = vi.fn();
+        render(<Activity notes={{ duplicates: { detail: '2 groups in Goa', action: { label: 'Review', onClick } } }} />);
+        await act(async () => {});
+        const ended = { ended: Date.now(), canStop: false };
+        send(job(1, 'scan', { state: 'done', ...ended }), job(2, 'duplicates', { state: 'done', ...ended }),
+            job(3, 'export', { state: 'partial', message: '1 photo failed', ...ended }));
+
+        const items = within(screen.getByRole('list', { name: 'Finished' })).getAllByRole('listitem');
+
+        expect(items.map(item => item.querySelector('span')!.textContent)).toEqual(['Export', 'Similar shots']);
+        expect(items[0].textContent).toContain('1 photo failed');
+        await userEvent.click(within(items[1]).getByRole('button', { name: 'Review' }));
+        expect(onClick).toHaveBeenCalled();
+    });
+});

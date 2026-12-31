@@ -4,7 +4,7 @@ import {expect, type Page} from '@playwright/test';
 export interface Scene {
     name: string;
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
-    backend?: 'whats-new' | 'imports-move';
+    backend?: 'whats-new' | 'imports-move' | 'work';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -41,6 +41,12 @@ export const scenes: Scene[] = [
     {name: 'all-panes-small', folder: true, viewport: {width: 1100, height: 700}, open: page => page.getByRole('button', {name: 'Inspector', exact: true}).click()},
     {name: 'photos-laptop', folder: true, viewport: {width: 1440, height: 900}},
     {name: 'photos-large', folder: true, viewport: {width: 2560, height: 1440}},
+    // Running and finished work, in the status line and in Activity.
+    {name: 'activity', backend: 'work', folder: true, open: async page => {
+        await page.getByRole('button', {name: /^AI analysis 24 of 60/}).click();
+        await expect(page.getByRole('button', {name: 'Stop AI analysis'})).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
     {name: 'whats-new', backend: 'whats-new', open: dialog},
     {name: 'imports-move', backend: 'imports-move', open: dialog},
     {name: 'ui-components', components: true},
