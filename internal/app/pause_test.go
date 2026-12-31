@@ -83,6 +83,14 @@ func TestPauseAndContinueAnalysis(t *testing.T) {
 			armed.Store(true)
 			run(jobs.Paused)
 			require.False(t, armed.Load(), "the pause came in the step")
+			if stage == "scoring" {
+				// Activity says where the run was paused: at what is saved, of the folder.
+				saved, err := a.store.GetAIScoresForFolder(folder)
+				require.NoError(t, err)
+				paused := lastJob(t, a, jobAnalysis)
+				assert.EqualValues(t, len(saved), paused.Done)
+				assert.EqualValues(t, photos, paused.Total)
+			}
 			run(jobs.Done)
 
 			scores, err := a.store.GetAIScoresForFolder(folder)
