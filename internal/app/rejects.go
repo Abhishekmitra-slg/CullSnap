@@ -157,7 +157,7 @@ func (a *App) findRejects(ctx context.Context, dir string, withPartners bool) (*
 	}
 	// A rejected photo that was moved already keeps its flag, so that an undo
 	// brings it back. It is not missing.
-	movedBefore, err := a.store.MovedFrom(storage.MoveReject, dir)
+	movedBefore, err := a.store.MovedFrom(dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list moved rejects: %w", err)
 	}
@@ -318,8 +318,9 @@ func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []strin
 }
 
 // tookPlaceOfReject reports whether the file at path is another one than the
-// rejected photo that was moved from there: the moved one is still where it went,
-// and the person has not rejected this one since.
+// rejected photo that was moved from there: the person has not rejected this one
+// since the move, and it has another size, or the moved one is still where it went.
+// The moves of Find Duplicates count too, because the flag stays behind then as well.
 func (a *App) tookPlaceOfReject(path string, moves []storage.DuplicateMove) (bool, error) {
 	if len(moves) == 0 {
 		return false, nil
@@ -328,9 +329,16 @@ func (a *App) tookPlaceOfReject(path string, moves []storage.DuplicateMove) (boo
 	if err != nil {
 		return false, fmt.Errorf("failed to check the flag of %s: %w", path, err)
 	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return false, fmt.Errorf("failed to inspect %s: %w", path, err)
+	}
 	for _, m := range moves {
 		if rejectedAt.After(time.Unix(0, m.BatchID)) {
 			continue
+		}
+		if info.Size() != m.Size {
+			return true, nil
 		}
 		// Gone, or only a placeholder: put back by hand, or never moved.
 		if _, err := os.Lstat(m.MovedPath); err == nil && !filemove.IsReservation(m.MovedPath, path) {

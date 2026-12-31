@@ -34,16 +34,6 @@ const SidecarExt = ".xmp"
 // LiveVideoExt is the extension of the video of a Live Photo.
 const LiveVideoExt = ".mov"
 
-// videoExtensions are the videos that the app lists.
-var videoExtensions = map[string]bool{
-	".mp4": true, ".mov": true, ".webm": true, ".mkv": true, ".avi": true,
-}
-
-// IsVideoExt reports whether an extension (with leading dot) is that of a video.
-func IsVideoExt(ext string) bool {
-	return videoExtensions[strings.ToLower(ext)]
-}
-
 // IsSidecar reports whether path is an edit file that belongs to a photo.
 func IsSidecar(path string) bool {
 	return strings.EqualFold(filepath.Ext(path), SidecarExt)

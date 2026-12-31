@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/filemove"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/shots/shotstest"
 	"cullsnap/internal/storage"
@@ -485,4 +486,67 @@ func TestMoveRejectsNumbersVideoWithItsEdits(t *testing.T) {
 			}, f.snapshot())
 		})
 	}
+}
+
+// The flag of a moved photo is not that of a later file under its name, also after
+// the folder was emptied, or when Find Duplicates did the move.
+func TestPlanRejectsLeavesLaterFileAlone(t *testing.T) {
+	t.Run("the folder was emptied", func(t *testing.T) {
+		f := newRejectsFolder(t, map[string][]byte{"a.jpg": []byte("mine")})
+		f.flag("reject", "a.jpg")
+		f.move(f.plan(false))
+		require.NoError(t, os.RemoveAll(f.path("CullSnap Rejects")))
+		f.write("a.jpg", []byte("another photo"))
+
+		assert.Empty(t, f.plan(false).Shots)
+	})
+	t.Run("moved as a duplicate", func(t *testing.T) {
+		f := newRejectsFolder(t, map[string][]byte{"a.jpg": []byte("mine")})
+		f.flag("reject", "a.jpg")
+		time.Sleep(20 * time.Millisecond)
+		moves, err := filemove.Together([]string{f.path("a.jpg")}, filemove.DuplicatesFolder,
+			&moveJournal{store: f.a.store, kind: storage.MoveDuplicate, batchID: time.Now().UnixNano(), dir: f.dir})
+		require.NoError(t, err)
+		require.Len(t, moves, 1)
+		f.write("a.jpg", []byte("newcomer"))
+
+		assert.Empty(t, f.plan(false).Shots)
+	})
+}
+
+// Marks made on a photo while it was in the folder come back with it.
+func TestUndoKeepsPickMadeInRejectsFolder(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": []byte("mine")})
+	f.flag("reject", "a.jpg")
+	f.move(f.plan(false))
+	time.Sleep(20 * time.Millisecond)
+	f.flag("pick", "CullSnap Rejects/a.jpg")
+	require.NoError(t, f.a.SetPhotoRating(f.path("CullSnap Rejects/a.jpg"), 4))
+	f.undo()
+
+	picked, err := f.a.GetSelections(f.dir)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{f.path("a.jpg"): true}, picked)
+	ratings, err := f.a.GetRatingsForDirectory(f.dir)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{f.path("a.jpg"): 4}, ratings)
+	rejected, err := f.a.GetRejected(f.dir)
+	require.NoError(t, err)
+	assert.Empty(t, rejected)
+}
+
+// A numbered name under which another photo's marks are stored is not free.
+func TestUndoLeavesMarksUnderNumberedName(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": []byte("mine"), "a_1.jpg": []byte("other")})
+	f.flag("reject", "a.jpg")
+	require.NoError(t, f.a.SetPhotoRating(f.path("a_1.jpg"), 5))
+	f.move(f.plan(false))
+	require.NoError(t, os.Remove(f.path("a_1.jpg")))
+	f.write("a.jpg", []byte("newcomer"))
+	f.undo()
+
+	assert.FileExists(t, f.path("a_2.jpg"))
+	ratings, err := f.a.GetRatingsForDirectory(f.dir)
+	require.NoError(t, err)
+	assert.Equal(t, 5, ratings[f.path("a_1.jpg")])
 }

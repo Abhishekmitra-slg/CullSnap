@@ -144,7 +144,7 @@ func (s *SQLiteStore) AddRecent(path string) error {
 
 	// Add or update timestamp
 	query := `INSERT OR REPLACE INTO recents (path, accessed_at) VALUES (?, ?)`
-	_, err := s.db.Exec(query, path, time.Now())
+	_, err := s.db.Exec(query, path, time.Now().UTC())
 	if err != nil {
 		return err
 	}
@@ -185,7 +185,7 @@ func (s *SQLiteStore) MarkExported(path string) error {
 	defer s.mu.Unlock()
 
 	query := `INSERT OR REPLACE INTO exported (path, exported_at) VALUES (?, ?)`
-	_, err := s.db.Exec(query, path, time.Now())
+	_, err := s.db.Exec(query, path, time.Now().UTC())
 	return err
 }
 
@@ -225,7 +225,7 @@ func (s *SQLiteStore) SaveRating(path string, rating int) error {
 		return err
 	}
 	query := `INSERT OR REPLACE INTO ratings (path, rating, updated_at) VALUES (?, ?, ?)`
-	_, err := s.db.Exec(query, path, rating, time.Now())
+	_, err := s.db.Exec(query, path, rating, time.Now().UTC())
 	return err
 }
 
@@ -284,7 +284,7 @@ func (s *SQLiteStore) SaveCloudMirror(providerID, albumID, albumTitle, localPath
 
 	query := `INSERT OR REPLACE INTO cloud_mirrors (provider_id, album_id, album_title, local_path, synced_at)
 	          VALUES (?, ?, ?, ?, ?)`
-	_, err := s.db.Exec(query, providerID, albumID, albumTitle, localPath, time.Now())
+	_, err := s.db.Exec(query, providerID, albumID, albumTitle, localPath, time.Now().UTC())
 	if err != nil {
 		return fmt.Errorf("failed to save cloud mirror: %w", err)
 	}
@@ -505,7 +505,7 @@ func (s *SQLiteStore) SaveAIScore(score *AIScore) error {
 		 (photo_path, overall_score, face_count, provider, scored_at,
 		  aesthetic_score, sharpness_score, best_face_sharpness, file_size, file_modified)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		score.PhotoPath, score.OverallScore, score.FaceCount, score.Provider, time.Now(),
+		score.PhotoPath, score.OverallScore, score.FaceCount, score.Provider, time.Now().UTC(),
 		score.AestheticScore, score.SharpnessScore, score.BestFaceSharpness,
 		score.FileSize, score.FileModified,
 	)

@@ -1,0 +1,125 @@
+// A stand-in for the Go backend and the Wails runtime. The generated bindings run
+// unchanged against it. A call without a prepared answer fails, so that a screen
+// which starts calling something new can't be pictured half empty by mistake.
+import type * as backend from '../../wailsjs/go/app/App';
+import type {app, model} from '../../wailsjs/go/models';
+
+type Backend = typeof backend;
+// Only the fields the screens read are filled in, so the results are not typed.
+type Answers = {[name in keyof Backend]?: (...args: Parameters<Backend[name]>) => unknown};
+
+const folder = '/Shoots/Harbour at dusk';
+
+const photos = Array.from({length: 60}, (_, i) => {
+    const raw = i % 7 === 3;
+    return {
+        Path: `${folder}/IMG_${2400 + i}.${raw ? 'CR3' : 'JPG'}`,
+        ThumbnailPath: '',
+        Size: 4_200_000 + i * 13_000,
+        TakenAt: '2026-10-04T18:00:00Z',
+        TrimStart: 0,
+        TrimEnd: 0,
+        isRAW: raw,
+        RAWFormat: raw ? 'CR3' : '',
+    } as unknown as model.Photo;
+});
+
+const config = {
+    maxConnections: 20,
+    thumbnailWorkers: 4,
+    scannerWorkers: 2,
+    serverIdleTimeoutSec: 60,
+    cacheDir: '/Users/sam/.cullsnap',
+    autoUpdate: 'notify',
+    useNativeSips: true,
+    maxCloudCacheMB: 10240,
+    aiScoringEnabled: false,
+    aiProvider: '',
+    importsDir: '/Users/sam/Pictures/CullSnap Imports',
+    keepAIEngineRunning: false,
+    probe: {OS: 'darwin', Arch: 'arm64', CPUs: 8, RAMMB: 16384, FDSoftLimit: 4096, FFmpegReady: true, StorageHint: 'SSD'},
+} as unknown as app.AppConfig;
+
+function answers(scene: string): Answers {
+    return {
+        LogFrontendError: () => undefined,
+        GetAppConfig: () => config,
+        GetAIScoringStatus: () => ({enabled: false, plugins: [], ready: false, hasModels: false}),
+        ShouldShowWhatsNew: () => scene === 'whats-new',
+        AcknowledgeWhatsNew: () => undefined,
+        GetChangelogForCurrentVersion: () =>
+            '## [2.4.0] - 2026-10-04\n\n### Features\n\n- Photos open sooner.\n- Ratings are kept when a folder is opened again.',
+        GetConnectedDevices: () => [],
+        GetImportsMove: () => ({
+            moved: [],
+            pendingPhotos: scene === 'imports-move' ? 128 : 0,
+            pendingBytes: 1_300_000_000,
+            targetDir: config.importsDir,
+            syncProvider: '',
+            problems: [],
+            running: false,
+        }),
+        GetRecentFolders: () => [folder, '/Shoots/Studio portraits'],
+        SelectDirectory: () => folder,
+        ScanDirectory: () => photos,
+        CheckDedupStatus: () => ({hasDuplicates: false, duplicateCount: 0, duplicates: [], undoCount: 0}),
+        PreloadThumbnailsForPhotos: list => list,
+        GetExportedStatus: () => ({[photos[3].Path]: true}),
+        GetSelections: () => ({[photos[1].Path]: true, [photos[2].Path]: true}),
+        GetRatingsForDirectory: () => ({[photos[1].Path]: 4, [photos[4].Path]: 2}),
+        GetAIResults: () => ({scores: [], clusters: [], hiddenClusters: []}),
+        GetPhotoAIScore: () => ({detections: []}),
+        GetPhotoEXIF: () => ({}),
+        GetAIStorageInfo: () => ({modelSizeMB: 270, runtimeSizeMB: 40, scoresDBSizeMB: 1, totalMB: 311, modelName: '', runtimeName: ''}),
+        GetAIWeights: () => ({aesthetic: 0.25, sharpness: 0.25, face: 0.25, composition: 0.25}),
+        GetVLMCustomInstructions: () => '',
+        GetVLMDetailedStatus: () => ({
+            state: 'not_installed', modelName: '', backend: '', uptime: '', available: false, hardwareTier: '',
+            setupIssue: '', restartCount: 0, inferCount: 0, ramUsageMB: 0,
+        }),
+        GetStaleVLMStatus: () => ({stale: false, staleFolders: [], currentPrompt: 1}),
+        GetVLMRankingsForFolder: () => [],
+        GetVLMScoresForPhoto: () => null,
+        SelectExportDirectory: () => '/Users/sam/Desktop',
+        GetAboutInfo: () => ({
+            version: 'v2.4.0',
+            goVersion: 'go1.26',
+            wailsVersion: 'v2',
+            sqliteVersion: '3',
+            ffmpegVersion: '7.1',
+            license: 'AGPL-3.0',
+            repo: 'https://github.com/Abhishekmitra-slg/CullSnap',
+            contributors: [],
+        }),
+        GetCloudSources: () => [
+            {providerID: 'google_drive', displayName: 'Google Drive', isAvailable: true, isConnected: false},
+        ],
+        GetCacheStats: () => ({totalBytes: 524_288_000, albumCount: 2, limitBytes: 10_737_418_240}),
+        ListCachedAlbums: () => [],
+        GetImportsStatus: () => ({
+            dir: config.importsDir, isDefault: true, exists: true, syncProvider: '', problem: '',
+            totalBytes: 0, deviceStats: {}, devicePaths: {}, earlierDirs: [],
+        }),
+    };
+}
+
+/** Puts the stand-in where the generated bindings look for Go and the runtime. */
+export function installFakeBackend(scene: string): void {
+    const prepared = answers(scene) as Record<string, ((...args: unknown[]) => unknown) | undefined>;
+    const App = new Proxy({}, {
+        get: (_, name: string) => async (...args: unknown[]) => {
+            const answer = prepared[name];
+            if (!answer) {
+                const message = `gallery: no answer prepared for ${name}`;
+                console.error(message);
+                throw new Error(message);
+            }
+            return answer(...args);
+        },
+    });
+    // Events never arrive: each scene is whole from the answers alone.
+    const runtime = new Proxy({}, {
+        get: (_, name: string) => (name.startsWith('EventsOn') ? () => () => {} : () => Promise.resolve()),
+    });
+    Object.assign(window, {go: {app: {App}}, runtime});
+}

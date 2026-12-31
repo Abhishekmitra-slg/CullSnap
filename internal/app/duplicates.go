@@ -334,6 +334,7 @@ func (a *App) undoShot(shot []storage.DuplicateMove, folder string, res *UndoDup
 			res.Renamed = append(res.Renamed, file.OriginalPath)
 			err = errors.Join(err, a.movePhotoData(original, file.OriginalPath, batchOf[file.MovedPath]))
 		}
+		err = errors.Join(err, a.store.CarryMarks(file.MovedPath, file.OriginalPath, time.Unix(0, batchOf[file.MovedPath])))
 		err = errors.Join(err, a.store.DeleteDuplicateMove(journal.ids[file.MovedPath]))
 	}
 	return err
@@ -367,10 +368,16 @@ func (a *App) checkRestorable(m storage.DuplicateMove, folder string, res *UndoD
 				return false, err
 			}
 		}
+		if err := a.store.CarryMarks(m.MovedPath, m.RestorePath, time.Unix(0, m.BatchID)); err != nil {
+			return false, err
+		}
 		return false, a.store.DeleteDuplicateMove(m.ID)
 	case errors.Is(err, os.ErrNotExist) && isIntact(m):
 		// Somebody else already put the photo back.
 		res.Restored++
+		if err := a.store.CarryMarks(m.MovedPath, m.OriginalPath, time.Unix(0, m.BatchID)); err != nil {
+			return false, err
+		}
 		return false, a.store.DeleteDuplicateMove(m.ID)
 	case errors.Is(err, os.ErrNotExist):
 		res.Missing = append(res.Missing, m.MovedPath)
@@ -414,6 +421,12 @@ func wasRestored(m storage.DuplicateMove) bool {
 	}
 	info, err := os.Lstat(m.RestorePath)
 	return err == nil && info.Size() == m.Size && !filemove.IsReservation(m.RestorePath, m.MovedPath)
+}
+
+// Taken keeps a restore from giving a photo a numbered name under which another
+// photo's marks are stored, which would then be lost.
+func (j *restoreJournal) Taken(path string) (bool, error) {
+	return j.store.HasMarks(path)
 }
 
 // restoreJournal stores where an undo puts each file, before it moves.

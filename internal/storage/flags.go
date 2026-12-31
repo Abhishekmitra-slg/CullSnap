@@ -43,7 +43,7 @@ func (s *SQLiteStore) SetFlags(paths []string, sessionID string, flag Flag) erro
 	default:
 		return fmt.Errorf("unknown flag %q", flag)
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	err := s.inTransaction(func(tx *sql.Tx) error {
 		for _, path := range paths {
 			for _, statement := range statements {
@@ -67,7 +67,7 @@ func (s *SQLiteStore) SaveRatings(paths []string, rating int) error {
 	if rating <= 0 {
 		statement = `DELETE FROM ratings WHERE path = ?1`
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	err := s.inTransaction(func(tx *sql.Tx) error {
 		for _, path := range paths {
 			if _, err := tx.Exec(statement, path, rating, now); err != nil {

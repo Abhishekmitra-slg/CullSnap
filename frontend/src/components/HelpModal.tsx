@@ -196,7 +196,7 @@ function ExportingTab() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: 0, lineHeight: 1.6 }}>
-                Export copies your selected photos, RAW files, and videos to a new folder, keeping originals untouched. RAW+JPEG companions are exported independently — select each file you want to keep.
+                Export copies your selected photos, RAW files, and videos to a new folder, keeping originals untouched. Each photo brings its .xmp edit files and, for a Live Photo, its video. RAW+JPEG companions are exported independently — select each file you want to keep.
             </p>
 
             <div>

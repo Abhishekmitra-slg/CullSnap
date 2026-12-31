@@ -120,33 +120,33 @@ func (s *SQLiteStore) GetLastMoves(kind MoveKind, folderPath string) (moves []Du
 	return moves, nil
 }
 
-// MovedFrom returns, by original path, the moves of one kind of files below
+// MovedFrom returns, by original path, the moves of either kind of files below
 // dirPath that can still be brought back.
-func (s *SQLiteStore) MovedFrom(kind MoveKind, dirPath string) (moves map[string][]DuplicateMove, err error) {
+func (s *SQLiteStore) MovedFrom(dirPath string) (moves map[string][]DuplicateMove, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	prefix := strings.TrimSuffix(dirLikePattern(dirPath), "%")
-	rows, err := s.db.Query(`SELECT original_path, moved_path, batch_id FROM duplicate_moves
-		WHERE kind = ?1 AND substr(original_path, 1, length(?2)) = ?2`, kind, prefix)
+	rows, err := s.db.Query(`SELECT original_path, moved_path, size, batch_id FROM duplicate_moves
+		WHERE substr(original_path, 1, length(?1)) = ?1`, prefix)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query %s moves: %w", kind, err)
+		return nil, fmt.Errorf("failed to query moves: %w", err)
 	}
 	defer func() {
 		if closeErr := rows.Close(); closeErr != nil && err == nil {
-			err = fmt.Errorf("failed to close %s moves query: %w", kind, closeErr)
+			err = fmt.Errorf("failed to close moves query: %w", closeErr)
 		}
 	}()
 	moves = make(map[string][]DuplicateMove)
 	for rows.Next() {
 		var m DuplicateMove
-		if err := rows.Scan(&m.OriginalPath, &m.MovedPath, &m.BatchID); err != nil {
-			return nil, fmt.Errorf("failed to read %s move: %w", kind, err)
+		if err := rows.Scan(&m.OriginalPath, &m.MovedPath, &m.Size, &m.BatchID); err != nil {
+			return nil, fmt.Errorf("failed to read move: %w", err)
 		}
 		moves[m.OriginalPath] = append(moves[m.OriginalPath], m)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to read %s moves: %w", kind, err)
+		return nil, fmt.Errorf("failed to read moves: %w", err)
 	}
 	return moves, nil
 }
@@ -227,6 +227,72 @@ func (s *SQLiteStore) MovePhotoData(oldPath, newPath string, markedBefore time.T
 	})
 	if err != nil {
 		return fmt.Errorf("failed to move the data of %s: %w", oldPath, err)
+	}
+	return nil
+}
+
+// HasMarks reports whether the person's picks, rejects, stars or exports are
+// stored under path, whether or not a file is there now.
+func (s *SQLiteStore) HasMarks(path string) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for _, c := range photoPathColumns {
+		if c.markedAt == "" {
+			continue
+		}
+		var found bool
+		//nolint:gosec // G201: the names come from a fixed list
+		query := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s WHERE %s = ?)`, c.table, c.column)
+		if err := s.db.QueryRow(query, path).Scan(&found); err != nil {
+			return false, fmt.Errorf("failed to look up %s in %s: %w", path, c.table, err)
+		}
+		if found {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// CarryMarks brings the marks made on a photo while it was moved away, at
+// movedPath, back with it to path. Only marks made after since count: older rows
+// at movedPath are about another file that had that name. A pick and a reject
+// replace each other, as they do when the person sets them.
+func (s *SQLiteStore) CarryMarks(movedPath, path string, since time.Time) error {
+	opposite := map[string]string{"selections": "rejected", "rejected": "selections"}
+	err := s.inTransaction(func(tx *sql.Tx) error {
+		for _, c := range photoPathColumns {
+			if c.markedAt == "" {
+				continue
+			}
+			//nolint:gosec // G201: the names come from a fixed list
+			query := fmt.Sprintf(`SELECT %s FROM %s WHERE %s = ?`, c.markedAt, c.table, c.column)
+			marked, err := scanMarkedAt(tx.QueryRow(query, movedPath), movedPath)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				continue
+			case err != nil:
+				return fmt.Errorf("failed to read %s.%s: %w", c.table, c.markedAt, err)
+			case !marked.After(since):
+				continue
+			}
+			//nolint:gosec // G201: the names come from a fixed list
+			query = fmt.Sprintf(`UPDATE OR REPLACE %s SET %s = ?2 WHERE %[2]s = ?1`, c.table, c.column)
+			if _, err := tx.Exec(query, movedPath, path); err != nil {
+				return fmt.Errorf("failed to rewrite %s.%s: %w", c.table, c.column, err)
+			}
+			if other := opposite[c.table]; other != "" {
+				//nolint:gosec // G201: the names come from a fixed list
+				query = fmt.Sprintf(`DELETE FROM %s WHERE path = ?`, other)
+				if _, err := tx.Exec(query, path); err != nil {
+					return fmt.Errorf("failed to clear %s: %w", other, err)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to carry the marks of %s: %w", movedPath, err)
 	}
 	return nil
 }
