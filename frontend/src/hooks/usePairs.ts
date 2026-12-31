@@ -53,11 +53,5 @@ export function usePairs(on: boolean, files: model.Photo[], marks: Marks) {
             const partner = hidden.get(p.Path);
             return partner === undefined ? shown.picked.has(p.Path) : picked.has(p.Path) && !picked.has(partner);
         }),
-        /** Records an export, which ends the pick of both files of a photo. */
-        markExported: (paths: string[]) => {
-            marks.markExported(paths);
-            const along = paths.flatMap(path => raws.get(path) ?? []).filter(raw => picked.has(raw) && !paths.includes(raw));
-            if (along.length > 0) void marks.setFlag(along, 'none');
-        },
     };
 }

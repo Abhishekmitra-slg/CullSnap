@@ -117,17 +117,6 @@ func (s *SQLiteStore) SaveSelection(path string, sessionID string, selected bool
 	return s.SetFlags([]string{path}, sessionID, flag)
 }
 
-// ClearPick ends the pick of a photo and, unlike SaveSelection, leaves a reject.
-func (s *SQLiteStore) ClearPick(path string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if _, err := s.db.Exec("DELETE FROM selections WHERE path = ?", path); err != nil {
-		return fmt.Errorf("failed to clear the pick of %s: %w", path, err)
-	}
-	return nil
-}
-
 func (s *SQLiteStore) GetSelections(sessionID string) (map[string]bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

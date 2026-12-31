@@ -163,13 +163,13 @@ describe('export results', () => {
         await user.click(confirmButton());
     }
 
-    it('unselects what was exported and says how many', async () => {
+    it('keeps the pick of what was exported and says how many', async () => {
         vi.mocked(backend.ExportPhotos).mockResolvedValue(
             model.ExportResult.createFrom({ exported: ['/photos/a.jpg'], failures: [] }));
         await exportSelected();
 
         expect(await screen.findByText('Exported 1 item')).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Export (0)' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Export (1)' })).toBeTruthy();
     });
 
     it('lists failed files and keeps them selected', async () => {
