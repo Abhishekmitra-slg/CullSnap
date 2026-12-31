@@ -59,7 +59,9 @@ func uprightSmallCopy(small image.Image, photo io.ReadSeeker, size int64) image.
 			return small
 		}
 		config, _, err := image.DecodeConfig(photo)
-		if err == nil && (config.Width > config.Height) != (small.Bounds().Dx() > small.Bounds().Dy()) {
+		// A square photo has no shape to tell by.
+		if err == nil && config.Width != config.Height &&
+			(config.Width > config.Height) != (small.Bounds().Dx() > small.Bounds().Dy()) {
 			return small
 		}
 	}
