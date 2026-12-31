@@ -35,6 +35,21 @@ describe('Menu', () => {
         await waitFor(() => expect(document.activeElement?.textContent).toBe('Actions'));
     });
 
+    it('keeps arrows and zoom keys from the photo behind it', async () => {
+        const {user} = await open();
+        const reached: string[] = [];
+        const listen = (event: KeyboardEvent) => {
+            if (!isShortcutBlocked(event)) reached.push(event.key);
+        };
+        // The zoom keys are read in the capture phase, before the menu.
+        window.addEventListener('keydown', listen, true);
+
+        await user.keyboard('{ArrowLeft}{ArrowRight}zf{Shift>}{ArrowLeft}{/Shift}');
+        window.removeEventListener('keydown', listen, true);
+
+        expect(reached.filter(key => key !== 'Shift')).toEqual([]);
+    });
+
     it('keeps S and 3 from the photo shortcuts while open', async () => {
         const {user} = await open();
         const reached: string[] = [];

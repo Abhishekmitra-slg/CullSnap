@@ -19,6 +19,12 @@ describe('IconButton', () => {
         expect(onClick).toHaveBeenCalledTimes(1);
     });
 
+    it('tells its shortcut to screen readers', () => {
+        render(<IconButton label="Settings" icon={<svg />} shortcut="mod+," />);
+
+        expect(screen.getByRole('button', {name: 'Settings'}).getAttribute('aria-keyshortcuts')).toBe('Control+,');
+    });
+
     it('says whether it is pressed', () => {
         render(<IconButton label="Inspector" icon={<svg />} pressed />);
 
