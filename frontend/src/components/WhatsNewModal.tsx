@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Sparkles, Shield, Bug, FileText, Zap, Wrench, AlertTriangle } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Shield, Bug, FileText, Zap, Wrench, AlertTriangle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { GetChangelogForCurrentVersion, AcknowledgeWhatsNew } from '../../wailsjs/go/app/App';
 import { Button } from '../ui/Button/Button';
@@ -51,7 +51,6 @@ function parseChangelog(raw: string): { version: string; date: string; sections:
 
 const sectionIcons: Record<string, LucideIcon> = {
     'Security': Shield,
-    'Features': Sparkles,
     'Bug Fixes': Bug,
     'Documentation': FileText,
     'Performance': Zap,
@@ -62,6 +61,8 @@ const sectionIcons: Record<string, LucideIcon> = {
 export function WhatsNewModal({ onClose }: WhatsNewModalProps) {
     const [changelog, setChangelog] = useState<{ version: string; date: string; sections: ChangelogSection[] } | null>(null);
     const [loading, setLoading] = useState(true);
+    // Enter should do what the person came to do, not press the close button.
+    const dismiss = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         GetChangelogForCurrentVersion()
@@ -91,10 +92,10 @@ export function WhatsNewModal({ onClose }: WhatsNewModalProps) {
 
     return (
         <Dialog
-            title={`What's New in ${changelog.version}`}
-            icon={<Sparkles size={18} />}
+            title={`What's new in ${changelog.version}`}
+            initialFocus={dismiss}
             onClose={handleDismiss}
-            footer={<Button onClick={handleDismiss}>Dismiss</Button>}
+            footer={<Button ref={dismiss} onClick={handleDismiss}>Dismiss</Button>}
         >
             <p className={styles.date}>Released {changelog.date}</p>
             {changelog.sections.map(section => {

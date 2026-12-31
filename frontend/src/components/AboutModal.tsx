@@ -99,7 +99,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
 
                     {/* Tech Stack */}
                     <section>
-                        <h3 className={styles.heading}>Tech Stack</h3>
+                        <h3 className={styles.heading}>Tech stack</h3>
                         <div className={styles.facts}>
                             <span>Go</span><span>{about.goVersion}</span>
                             <span>Wails</span><span>{about.wailsVersion}</span>

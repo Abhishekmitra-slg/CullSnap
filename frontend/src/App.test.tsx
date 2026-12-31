@@ -239,7 +239,7 @@ describe('move of earlier imports', () => {
             moved: [], pendingPhotos: 2, pendingBytes: 10, targetDir: '/Pictures', problems: [], running: false,
         }));
         await emit('app-ready');
-        await screen.findByRole('dialog', { name: 'Imported Photos' });
+        await screen.findByRole('dialog', { name: 'Imported photos' });
         press('3');
         expect(backend.SetPhotoRating).not.toHaveBeenCalled();
     });

@@ -1,4 +1,4 @@
-import { cleanup } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as App from '../../wailsjs/go/app/App';
 import { expectFocusReturn } from '../focusReturn.testing';
@@ -17,5 +17,11 @@ describe('WhatsNewModal', () => {
         vi.mocked(App.AcknowledgeWhatsNew).mockClear();
         await expectFocusReturn(close => <WhatsNewModal onClose={close} />, button);
         expect(App.AcknowledgeWhatsNew).toHaveBeenCalledOnce();
+    });
+
+    it('starts on Dismiss, so that Enter dismisses it', async () => {
+        render(<WhatsNewModal onClose={() => {}} />);
+        const button = await screen.findByRole('button', { name: 'Dismiss' });
+        await waitFor(() => expect(document.activeElement).toBe(button));
     });
 });

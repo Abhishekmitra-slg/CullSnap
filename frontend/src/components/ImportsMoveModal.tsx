@@ -88,7 +88,7 @@ export function ImportsMoveModal({ onShowFolder, onMoved }: ImportsMoveModalProp
 
     return (
         <Dialog
-            title="Imported Photos"
+            title="Imported photos"
             icon={<FolderInput size={18} />}
             // Only the buttons of each view answer, and a running copy must not be left.
             dismissible={false}
