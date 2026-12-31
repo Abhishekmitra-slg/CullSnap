@@ -200,7 +200,8 @@ func (c *Catalog) check() error {
 		}
 	}
 	seen := map[string]bool{}
-	for _, a := range c.Agents {
+	for i := range c.Agents {
+		a := &c.Agents[i]
 		if seen[a.ID] {
 			errs = append(errs, fmt.Errorf("agent %q is listed twice", a.ID))
 		}
@@ -212,7 +213,7 @@ func (c *Catalog) check() error {
 	return errors.Join(errs...)
 }
 
-func (c *Catalog) checkAgent(a Agent) error {
+func (c *Catalog) checkAgent(a *Agent) error {
 	var errs []error
 	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
 
