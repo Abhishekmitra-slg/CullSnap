@@ -202,3 +202,45 @@ func TestConcurrentUse(t *testing.T) {
 		assert.NotEqual(t, Running, job.State)
 	}
 }
+
+func TestPause(t *testing.T) {
+	tests := []struct {
+		name      string
+		pausable  bool
+		stopAfter bool
+		want      State
+		cancels   int
+	}{
+		{name: "pausable work ends as paused", pausable: true, want: Paused, cancels: 1},
+		{name: "a stop after the pause counts", pausable: true, stopAfter: true, want: Cancelled, cancels: 2},
+		{name: "work that loses its results is left alone", want: Done},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			list := &List{}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			cancels := 0
+			job := list.Start("analysis", "/photos", "photos", func() {
+				cancels++
+				cancel()
+			})
+			if test.pausable {
+				job.AllowPause()
+			}
+			id := list.Jobs()[0].ID
+
+			list.Pause(id)
+			if test.stopAfter {
+				list.Stop(id)
+			}
+			job.Finish(ctx, nil)
+
+			got := list.Jobs()[0]
+			if got.State != test.want || cancels != test.cancels || got.CanPause {
+				t.Errorf("state %q after %d cancels, can pause %v; want %q after %d",
+					got.State, cancels, got.CanPause, test.want, test.cancels)
+			}
+		})
+	}
+}

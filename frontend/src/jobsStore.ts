@@ -81,6 +81,14 @@ export function useJobs(): State {
     return useSyncExternalStore(subscribe, () => state);
 }
 
+/**
+ * The folder of the analysis that runs now, or ''. It only changes when a run
+ * starts or ends, so what reads it does not render with every bit of progress.
+ */
+export function useRunningAnalysisDir(): string {
+    return useSyncExternalStore(subscribe, () => state.jobs.find(job => job.kind === 'analysis' && job.ended === 0)?.dir ?? '');
+}
+
 /** Records that Activity has shown everything that is in the list now. */
 export function markJobsSeen(): void {
     const unseen = state.jobs.filter(job => job.ended > 0 && !state.seen.has(job.id));

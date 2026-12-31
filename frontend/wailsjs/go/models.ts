@@ -1037,6 +1037,7 @@ export namespace jobs {
 	    state: string;
 	    message: string;
 	    canStop: boolean;
+	    canPause: boolean;
 	    started: number;
 	    ended: number;
 	
@@ -1056,6 +1057,7 @@ export namespace jobs {
 	        this.state = source["state"];
 	        this.message = source["message"];
 	        this.canStop = source["canStop"];
+	        this.canPause = source["canPause"];
 	        this.started = source["started"];
 	        this.ended = source["ended"];
 	    }

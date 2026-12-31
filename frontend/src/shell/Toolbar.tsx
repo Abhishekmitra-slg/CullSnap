@@ -2,6 +2,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Download, Image, LayoutGrid, PanelLeft, PanelRight } from 'lucide-react';
 import { WindowIsFullscreen, WindowToggleMaximise } from '../../wailsjs/runtime/runtime';
 import { isMac } from '../platform';
+import { formatCount } from '../numbers';
 import { Button } from '../ui/Button/Button';
 import { IconButton } from '../ui/IconButton/IconButton';
 import type { View } from './layout';
@@ -69,7 +70,7 @@ export function Toolbar(props: ToolbarProps) {
                         <button type="button" className={styles.name} title="Show the folder" onClick={props.onShowFolder}>
                             {props.name}
                         </button>
-                        <span className={styles.count}>{props.count} {props.count === 1 ? 'photo' : 'photos'}</span>
+                        <span className={styles.count}>{formatCount(props.count)} {props.count === 1 ? 'photo' : 'photos'}</span>
                     </>
                 )}
             </div>
