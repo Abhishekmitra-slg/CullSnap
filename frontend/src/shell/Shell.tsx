@@ -66,9 +66,12 @@ export function Shell({ layout, onResize, toolbar, sidebar, grid, photo, inspect
             <div className={styles.sidebar} hidden={layout.hidden.sidebar}>{sidebar}</div>
             {!layout.hidden.sidebar && divider('sidebar', 'Sidebar width', 1, styles.sidebarDivider)}
             {/* Covered, not hidden: display: none would lose where the grid was scrolled to. */}
-            <main className={`${styles.grid} ${page ? styles.covered : ''}`}>{grid}</main>
-            {cull && !page && divider('grid', 'Grid width', 1, styles.gridDivider)}
-            {cull && <div className={`${styles.photo} ${page ? styles.covered : ''}`}>{photo}</div>}
+            <main className={`${styles.grid} ${page ? styles.covered : ''}`} hidden={cull && layout.strip}>{grid}</main>
+            {cull && !layout.strip && !page && divider('grid', 'Grid width', 1, styles.gridDivider)}
+            {cull && (layout.strip
+                // With the grid away, the photo and its strip are the middle of the window.
+                ? <main className={`${styles.photo} ${page ? styles.covered : ''}`}>{photo}</main>
+                : <div className={`${styles.photo} ${page ? styles.covered : ''}`}>{photo}</div>)}
             {page && <main className={styles.page}>{page}</main>}
             {!layout.hidden.inspector && divider('inspector', 'Inspector width', -1, styles.inspectorDivider)}
             <aside className={styles.inspector} aria-label="Inspector" hidden={layout.hidden.inspector}>{inspector}</aside>

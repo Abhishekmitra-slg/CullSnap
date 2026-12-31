@@ -1,3 +1,4 @@
+import type { Canvas } from '../loupe/canvas';
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { ThemeChoice } from '../theme';
@@ -17,6 +18,10 @@ interface SettingsViewProps {
     onPairs: (pairs: boolean) => void;
     advance: boolean;
     onAdvance: (advance: boolean) => void;
+    strip: boolean;
+    onStrip: (strip: boolean) => void;
+    canvas: Canvas;
+    onCanvas: (canvas: Canvas) => void;
     /** The size of the grid's cells, saved with the layout by its owner. */
     cellSize: number;
     onCellSize: (size: number) => void;
