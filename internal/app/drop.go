@@ -54,6 +54,13 @@ func folderToOpen(dir string) string {
 		}
 		dir = target
 	}
+	// A Windows junction is not a link to Go, and a scan does not follow it either.
+	// Other irregular folders, such as OneDrive's, are not links and stay.
+	if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeIrregular != 0 {
+		if target, err := os.Readlink(dir); err == nil && filepath.IsAbs(target) {
+			dir = filepath.Clean(target)
+		}
+	}
 	// A dropped web link can arrive as "/" on a Mac, and opening that would read the
 	// whole disk and let the media server serve it. A Windows drive such as E:\ is a
 	// memory card, and stays.

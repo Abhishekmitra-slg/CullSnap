@@ -8,9 +8,9 @@ export function useFolderDrop(open: (dir: string) => void): void {
     const onDrop = useEffectEvent((paths: string[]) => {
         // A dialog is about the folder that is open, so it keeps it.
         if (document.querySelector('[aria-modal="true"]')) return;
-        newChoice();
+        const stillWanted = newChoice();
         DroppedFolder(paths)
-            .then(dir => { if (dir) open(dir); })
+            .then(dir => { if (dir && stillWanted()) open(dir); })
             .catch(e => console.error('[drop] failed to open what was dropped:', e));
     });
     useEffect(() => {

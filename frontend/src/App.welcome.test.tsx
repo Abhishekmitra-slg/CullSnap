@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
-import { model } from '../wailsjs/go/models';
+import { app, model } from '../wailsjs/go/models';
 import App from './App';
 import { drop, reset } from './hooks/fakeRuntime';
 
@@ -62,6 +62,39 @@ describe('dropping on the window', () => {
         await dropFiles(['/photos']);
 
         expect(backend.DroppedFolder).not.toHaveBeenCalled();
+    });
+});
+
+describe('a late answer', () => {
+    it('about a dropped folder does not open over a newer choice', async () => {
+        let answer: (dir: string) => void = () => {};
+        vi.mocked(backend.DroppedFolder).mockImplementation(() => new Promise(resolve => { answer = resolve; }) as never);
+        const user = userEvent.setup();
+        render(<App />);
+        await dropFiles(['/photos']);
+
+        await user.click(screen.getByRole('button', { name: 'Open Folder' }));
+        await act(async () => answer('/photos'));
+
+        expect(backend.ScanDirectory).not.toHaveBeenCalledWith('/photos', expect.anything());
+    });
+
+    it('about a recent folder does not open behind the sheet that adds photos', async () => {
+        vi.mocked(backend.GetRecentShoots).mockResolvedValue([
+            app.RecentShoot.createFrom({ path: '/shoots/Harbour', photos: 2, date: '', cover: '' }),
+        ]);
+        let answer: (exists: boolean) => void = () => {};
+        const user = userEvent.setup();
+        render(<App />);
+        const card = await screen.findByRole('button', { name: /Harbour/ });
+        await act(async () => {});
+        vi.mocked(backend.FolderExists).mockImplementation(() => new Promise(resolve => { answer = resolve; }) as never);
+
+        await user.click(card);
+        await user.click(screen.getByRole('button', { name: 'From the cloud' }));
+        await act(async () => answer(true));
+
+        expect(backend.ScanDirectory).not.toHaveBeenCalled();
     });
 });
 

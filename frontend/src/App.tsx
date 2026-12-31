@@ -56,6 +56,7 @@ import { Toolbar } from './shell/Toolbar';
 import { useLayout } from './shell/useLayout';
 import { Button } from './ui/Button/Button';
 import { KeysHint } from './welcome/KeysHint';
+import { newChoice } from './hooks/latestChoice';
 import { useFolderDrop } from './welcome/useFolderDrop';
 import { useKeysHint } from './welcome/useKeysHint';
 import { Welcome } from './welcome/Welcome';
@@ -80,7 +81,8 @@ function App() {
     const keysHint = useKeysHint();
     const imports = useImports(dir => void openFolder(dir));
     const [addTab, setAddTab] = useState<AddTab>('folder');
-    const addPhotos = (tab: AddTab) => { setAddTab(tab); showDialog('addPhotos'); };
+    // Adding from elsewhere is a choice too: a folder still being looked for must not open over it.
+    const addPhotos = (tab: AddTab) => { newChoice(); setAddTab(tab); showDialog('addPhotos'); };
 
     const photoFilters = usePhotoFilters(folder.photosDir);
     const { filters } = photoFilters;
