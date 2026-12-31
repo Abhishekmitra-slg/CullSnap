@@ -12,6 +12,9 @@ interface SettingsViewProps {
     theme: ThemeChoice;
     /** The theme applies and is saved by its owner. */
     onThemeChange: (theme: ThemeChoice) => void;
+    /** Whether a RAW and its JPEG are one photo, saved with the layout. */
+    pairs: boolean;
+    onPairs: (pairs: boolean) => void;
     /** The size of the grid's cells, saved with the layout by its owner. */
     cellSize: number;
     onCellSize: (size: number) => void;

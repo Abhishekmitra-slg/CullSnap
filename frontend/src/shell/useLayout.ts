@@ -23,6 +23,7 @@ export interface LayoutState {
     /** Hides both side panels, or brings back the ones it hid. */
     togglePanels: () => void;
     toggleDetails: () => void;
+    setPairs: (pairs: boolean) => void;
 }
 
 /** Holds the layout and keeps it between starts. */
@@ -61,6 +62,7 @@ export function useLayout(): LayoutState {
         setView: view => change(l => ({ ...l, view })),
         setOrder: order => change(l => ({ ...l, order })),
         toggleDetails: () => change(l => ({ ...l, details: !l.details })),
+        setPairs: pairs => change(l => ({ ...l, pairs })),
         setCell: size => change(l => ({ ...l, cell: clampCell(size) })),
         stepCell: steps => change(l => ({ ...l, cell: clampCell(l.cell + steps * CELL.step) })),
         resize: (pane, width) => change(l => ({ ...l, [pane]: width ?? DEFAULT_LAYOUT[pane] })),

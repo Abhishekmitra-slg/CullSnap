@@ -37,7 +37,7 @@ afterEach(cleanup);
 
 function show(section: SectionId = 'general') {
     const props = {
-        theme: 'dark' as const, onThemeChange: vi.fn(), cellSize: 172, onCellSize: vi.fn(), onOpenAbout: vi.fn(), onOpenWhatsNew: vi.fn(),
+        theme: 'dark' as const, onThemeChange: vi.fn(), cellSize: 172, onCellSize: vi.fn(), pairs: true, onPairs: vi.fn(), onOpenAbout: vi.fn(), onOpenWhatsNew: vi.fn(),
         setupAIOpen: false, onSetUpAI: vi.fn(), onClose: vi.fn(),
     };
     render(<SettingsView initialSection={section} {...props} />);

@@ -35,6 +35,7 @@ import { useDialogs } from './hooks/useDialogs';
 import { OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
+import { usePairs } from './hooks/usePairs';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
 import { useRatingFiles } from './hooks/useRatingFiles';
@@ -68,7 +69,7 @@ import { Layers, Sparkles, Undo2 } from 'lucide-react';
 function App() {
     const { choice: themeChoice, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
-    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels, toggleDetails } = useLayout();
+    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels, toggleDetails, setPairs } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
@@ -98,21 +99,26 @@ function App() {
     // chosen. The order by stars holds, too: a star must not move the photo it is on.
     const orderScores = useScoreOrder(
         currentDir, results.loadedDir, results.scores, ai.analyzingDir === currentDir && order === 'score');
-    const orderRatings = useScoreOrder(folder.photosDir, marks.loadedDir, ratings, order === 'stars');
+    // Every file of the shoot, also those moved aside as similar.
+    const everyFile = useMemo(() => [...photos, ...duplicates.groups.flat()], [photos, duplicates.groups]);
+    const pairs = usePairs(layout.pairs, everyFile, marks);
+    const { raws, one } = pairs;
+    const { picked: pickedPhotos, rejected: rejectedPhotos, exported: exportedPhotos, ratings: photoRatings } = pairs.marks;
+    const orderRatings = useScoreOrder(folder.photosDir, marks.loadedDir, photoRatings, order === 'stars');
     // Photos on their way out of the folder, or back into it, can't be marked or exported.
     const { movingPaths } = duplicates;
-    const staying = useMemo(() => photos.filter(p => !movingPaths.has(p.Path)), [photos, movingPaths]);
+    const staying = useMemo(() => one(photos.filter(p => !movingPaths.has(p.Path))), [photos, movingPaths, one]);
     const movedGroups = useMemo(
-        () => duplicates.groups.map(group => group.filter(p => !movingPaths.has(p.Path))),
-        [duplicates.groups, movingPaths]);
+        () => duplicates.groups.map(group => one(group.filter(p => !movingPaths.has(p.Path)))),
+        [duplicates.groups, movingPaths, one]);
     const moved = useMemo(() => movedGroups.flat(), [movedGroups]);
-    const shootMarks = { picked: selectedPaths, rejected: marks.rejected, ratings, exported: marks.exported };
+    const shootMarks = { picked: pickedPhotos, rejected: rejectedPhotos, ratings: photoRatings, exported: exportedPhotos };
     const setFlagFilter = (flag: FlagFilter) => photoFilters.set({ flag });
     const shoot = useShootEntry(folder.photosDir, staying, moved, shootMarks, filters.flag, setFlagFilter);
     const facts = useMemo(() => ({
-        picked: selectedPaths, rejected: marks.rejected, exported: marks.exported, ratings,
-        scores: results.scores, people: results.people,
-    }), [selectedPaths, marks.rejected, marks.exported, ratings, results.scores, results.people]);
+        picked: pickedPhotos, rejected: rejectedPhotos, exported: exportedPhotos, ratings: photoRatings,
+        scores: results.scores, people: results.people, withRAW: raws,
+    }), [pickedPhotos, rejectedPhotos, exportedPhotos, photoRatings, results.scores, results.people, raws]);
 
     // The current photo stays when a mark makes it fail the filters, but not when
     // the filters change. Set during the render, so that it is never missing for one frame.
@@ -145,7 +151,9 @@ function App() {
         if (clickedHidden.current && shoot.entry === 'all' && moved.some(p => p.Path === activePhotoPath)) return;
         const at = last.indexOf(activePhotoPath);
         const left = new Set(paths);
-        const next = at < 0 ? paths[0]
+        // A file that is now part of a pair goes to the photo that stands for it.
+        const partner = [...raws].find(([, raw]) => raw === activePhotoPath)?.[0];
+        const next = partner && left.has(partner) ? partner : at < 0 ? paths[0]
             : last.slice(at + 1).find(path => left.has(path)) ?? last.slice(0, at).reverse().find(path => left.has(path)) ?? paths[0];
         if (next === undefined && !activePhotoPath) return;
         showActive(displayPhotos.find(p => p.Path === next) ?? null);
@@ -157,9 +165,9 @@ function App() {
     const targets = selection.targets.filter(path => !movingPaths.has(path));
     // Also a single photo that is not the current one, so that what a key marks is seen.
     const several = targets.length > 1 || (targets.length === 1 && targets[0] !== activePhotoPath);
-    const pickTargets = () => { if (targets.length > 0) void marks.togglePick(targets); };
-    const rateTargets = (stars: number) => { if (targets.length > 0) void marks.rate(targets, stars); };
-    const unrateTargets = () => { if (targets.length > 0) void marks.setRating(targets, 0); };
+    const pickTargets = () => { if (targets.length > 0) pairs.togglePick(targets); };
+    const rateTargets = (stars: number) => { if (targets.length > 0) pairs.rate(targets, stars); };
+    const unrateTargets = () => { if (targets.length > 0) pairs.setRating(targets, 0); };
 
     // What went wrong, or what happened, and has no job of its own to show it.
     useToast(ai.problem ? { title: 'AI analysis', detail: ai.problem, kind: 'error' } : null, ai.dismissProblem);
@@ -260,7 +268,7 @@ function App() {
     // Update state in place instead of reloading the folder: a reload drops the trim
     // points of files that failed, so a retry would export the untrimmed video.
     const handleExportComplete = ({ exported, contents, stopped }: model.ExportResult) => {
-        if (exported.length > 0) marks.markExported(exported);
+        if (exported.length > 0) pairs.markExported(exported);
         const items = `${exported.length} ${exported.length === 1 ? 'item' : 'items'}`;
         const along = alongText(contents);
         if (stopped) toast.show({ title: 'Export stopped', detail: `${items} exported.`, kind: 'info' });
@@ -269,7 +277,7 @@ function App() {
     const exporting = useExportSheet(handleExportComplete);
     // Photos on their way out of the folder can't be exported.
     const startExport = () => void exporting.open({
-        picked: staying.filter(p => selectedPaths.has(p.Path)),
+        picked: pairs.picks(photos.filter(p => !movingPaths.has(p.Path))),
         selected: several ? staying.filter(p => targets.includes(p.Path)) : [],
         shown: displayPhotos.filter(p => !movingPaths.has(p.Path)),
     });
@@ -379,7 +387,7 @@ function App() {
                 toolbar={(
                     <Toolbar
                         name={currentDir ? baseName(currentDir) : ''}
-                        count={photos.length}
+                        count={one(photos).length}
                         onShowFolder={() => showInFileManager(currentDir)}
                         view={layout.view}
                         onView={changeView}
@@ -387,7 +395,7 @@ function App() {
                         onToggleSidebar={toggleSidebar}
                         inspectorShown={aiPanelVisible}
                         onToggleInspector={toggleInspector}
-                        picked={selectedPaths.size}
+                        picked={pickedPhotos.size}
                         exporting={exporting.exporting}
                         moving={movingPaths.size > 0}
                         canExport={displayPhotos.length > 0}
@@ -401,6 +409,8 @@ function App() {
                                 order={order}
                                 onOrder={setOrder}
                                 reading={dates.reading}
+                                pairs={layout.pairs}
+                                onPairs={setPairs}
                                 people={results.people.map(c => ({ id: c.id, label: c.label || 'Unnamed person' }))}
                             />
                         )}
@@ -431,9 +441,10 @@ function App() {
                         cellSize={layout.cell}
                         photos={displayPhotos}
                         duplicateGroups={shoot.entry === 'all' ? movedGroups : []}
-                        picked={selectedPaths}
-                        rejected={marks.rejected}
-                        exported={marks.exported}
+                        picked={pickedPhotos}
+                        rejected={rejectedPhotos}
+                        exported={exportedPhotos}
+                        raws={raws}
                         currentPath={activePhotoPath}
                         multiSelected={several ? selection.selected : undefined}
                         onPhotoClick={(photo, how) => {
@@ -448,14 +459,14 @@ function App() {
                         onPhotoOpen={openPhoto}
                         emptyText={emptyText}
                         emptyAction={hiding.length > 0 ? { label: 'Clear filters', onClick: photoFilters.clear } : undefined}
-                        ratings={ratings}
-                        onRate={(path, stars) => void marks.setRating([path], stars)}
+                        ratings={photoRatings}
+                        onRate={(path, stars) => pairs.setRating([path], stars)}
                         onColumnsChange={setGridColumns}
                         scores={results.scores}
                         footer={several ? (
                             <SelectionBar
                                 count={targets.length}
-                                allPicked={targets.every(path => selectedPaths.has(path))}
+                                allPicked={targets.every(path => pickedPhotos.has(path))}
                                 onPick={pickTargets}
                                 onRate={rateTargets}
                                 onClearRating={unrateTargets}
@@ -477,7 +488,7 @@ function App() {
                         // One message about an empty result is enough, and the grid has it.
                         blank={photos.length > 0 && displayPhotos.length === 0}
                         onTrimChange={trim}
-                        isSelected={selectedPaths.has(activePhotoPath || '')}
+                        isSelected={pickedPhotos.has(activePhotoPath || '')}
                         faceDetections={results.faces}
                         aiPanelVisible={aiPanelVisible}
                         onFaceClick={(clusterId) => {
@@ -492,6 +503,8 @@ function App() {
                         initialSection={settingsSection}
                         theme={themeChoice}
                         onThemeChange={setTheme}
+                        pairs={layout.pairs}
+                        onPairs={setPairs}
                         cellSize={layout.cell}
                         onCellSize={setCell}
                         onOpenAbout={() => showDialog('about')}
@@ -533,7 +546,7 @@ function App() {
                 onOpenActivity={openActivity}
                 extras={<SystemStatus vlmStatus={ai.vlmStatus} onVLMClick={() => { setInspectorTab('ai'); showInspector(); }} />}
             >
-                {photos.length} photos • {selectedPaths.size} picked
+                {one(photos).length} photos • {pickedPhotos.size} picked
                 {folder.thumbProgress?.heicCount ? (
                     <span> • {folder.thumbProgress.heicCount} HEIC via {folder.thumbProgress.heicDecoder === 'sips' ? 'the native decoder' : 'FFmpeg (slower)'}</span>
                 ) : null}

@@ -31,6 +31,12 @@ describe('pairMarks', () => {
         expect([got.picked.has('j'), got.exported.has('j'), got.ratings.j]).toEqual([true, true, 4]);
     });
 
+    it('leaves the hidden file out, so that the marks count photos', () => {
+        const got = pairMarks(marks({ picked: new Set(['j', 'r']), ratings: { j: 1, r: 1 } }), raws);
+        expect([...got.picked]).toEqual(['j']);
+        expect(Object.keys(got.ratings)).toEqual(['j']);
+    });
+
     it('is rejected only if both files are', () => {
         expect(pairMarks(marks({ rejected: new Set(['j']) }), raws).rejected.has('j')).toBe(false);
         expect(pairMarks(marks({ rejected: new Set(['j', 'r']) }), raws).rejected.has('j')).toBe(true);

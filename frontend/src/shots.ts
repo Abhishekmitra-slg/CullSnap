@@ -55,7 +55,8 @@ export interface FileMarks {
 }
 
 /**
- * The marks as the shown photos carry them. Older marks of a pair's two files can
+ * The marks as the shown photos carry them, without the hidden files, so that they
+ * count photos. Older marks of a pair's two files can
  * differ: then it is picked or exported if one is, rejected only if both are, and
  * has the higher stars. The next mark makes the two the same.
  */
@@ -71,6 +72,10 @@ export function pairMarks(marks: FileMarks, raws: ReadonlyMap<string, string>): 
         if (!marks.rejected.has(raw)) rejected.delete(shown);
         const stars = Math.max(ratings[shown] || 0, ratings[raw] || 0);
         if (stars > 0) ratings[shown] = stars;
+        picked.delete(raw);
+        exported.delete(raw);
+        rejected.delete(raw);
+        delete ratings[raw];
     }
     return { picked, rejected, exported, ratings };
 }

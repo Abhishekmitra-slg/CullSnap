@@ -16,6 +16,9 @@ interface FilterBarProps {
     /** Capture times are still being read, so the order by them is not there yet. */
     reading: boolean;
     people: { id: number; label: string }[];
+    /** Whether a RAW and its JPEG are shown as one photo. */
+    pairs: boolean;
+    onPairs: (pairs: boolean) => void;
 }
 
 // The room the chips need side by side. With less they are in one menu.
@@ -26,7 +29,7 @@ const SCORES = [0, 50, 70, 85];
 const icon = { size: 14, strokeWidth: 1.5 };
 
 /** The chips that say which photos are shown, and in which order. */
-export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, reading, people }: FilterBarProps) {
+export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, reading, people, pairs, onPairs }: FilterBarProps) {
     const ref = useRef<HTMLDivElement>(null);
     const [narrow, setNarrow] = useState(false);
     useLayoutEffect(() => {
@@ -77,6 +80,10 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
         choices: ([['any', 'All types'], ['raw', 'RAW'], ['jpeg', 'JPEG'], ['video', 'Video']] as const).map(([type, label]) => ({
             label, count: counts.type[type], checked: filters.type === type, onSelect: () => onChange({ type }),
         })),
+    }, {
+        label: '',
+        kind: 'many',
+        choices: [{ label: 'RAW and JPEG as one photo', checked: pairs, onSelect: () => onPairs(!pairs) }],
     }];
     const moreGroups: ChoiceGroup[] = [
         {
