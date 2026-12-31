@@ -67,7 +67,7 @@ import { Layers, Sparkles, Undo2 } from 'lucide-react';
 function App() {
     const { choice: themeChoice, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
-    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels } = useLayout();
+    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels, toggleDetails } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
@@ -458,6 +458,8 @@ function App() {
                     <Viewer
                         photo={active.photo}
                         photos={displayPhotos}
+                        detailsShown={layout.details}
+                        onToggleDetails={toggleDetails}
                         sizes={dates.dir === folder.photosDir ? dates.sizes : undefined}
                         // One message about an empty result is enough, and the grid has it.
                         blank={photos.length > 0 && displayPhotos.length === 0}

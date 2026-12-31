@@ -51,6 +51,8 @@ test('resizes a pane by dragging its divider and with the arrow keys', async ({p
 
 test('leaves out the EXIF card where it would cover the zoom buttons', async ({page}) => {
     await open(page, 1440, 900);
+    await expect(page.getByText('EXIF metadata')).toBeHidden();
+    await page.getByRole('button', {name: 'Info', exact: true}).click();
     await expect(page.getByText('EXIF metadata')).toBeVisible();
 
     await page.setViewportSize({width: 1100, height: 700});

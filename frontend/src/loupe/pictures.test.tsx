@@ -112,7 +112,9 @@ describe('the large view', () => {
         expect(originals()).toHaveLength(0);
         act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z' })); });
         expect(originals()).toHaveLength(1);
+        expect(screen.getByRole('status').textContent).toBe('Not at full size yet');
         await originals()[0].answer();
+        expect(screen.queryByRole('status')).toBeNull();
         expect(drawn(0)).not.toContain('size=screen');
         const { width } = screen.getByAltText('0.jpg').parentElement!.style;
         expect(width).toBe('6000px');
