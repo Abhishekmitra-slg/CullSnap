@@ -61,6 +61,16 @@ async function openFolder() {
     return user;
 }
 
+describe('with no folder open', () => {
+    it('shows one empty pane, not a grid and a viewer', () => {
+        render(<App />);
+
+        expect(screen.getByRole('button', { name: 'Open Folder' })).toBeTruthy();
+        expect(viewer()).toBeNull();
+        expect(screen.queryByRole('separator', { name: 'Grid width' })).toBeNull();
+    });
+});
+
 describe('the views', () => {
     it('switch with G and E, and Escape goes back only after Enter', async () => {
         await openFolder();

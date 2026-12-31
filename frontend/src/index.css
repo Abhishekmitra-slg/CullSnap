@@ -507,7 +507,8 @@ h2 {
   right: 12px;
   width: 420px;
   /* The photo's pane can be narrower than this. */
-  max-width: calc(100% - 24px);
+  /* Leaves the zoom buttons at the bottom left free. */
+  max-width: calc(100% - 132px);
   border-radius: var(--radius-panel);
 }
 

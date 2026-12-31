@@ -183,7 +183,9 @@ function App() {
             )}
 
             <Shell
-                layout={layout}
+                // With no folder there is one empty pane, not a grid and a viewer
+                // that each say there is nothing.
+                layout={currentDir ? layout : { ...layout, view: 'grid' }}
                 onResize={resize}
                 toolbar={(
                     <Toolbar
@@ -235,7 +237,7 @@ function App() {
                         aiScores={results.scores}
                     />
                 )}
-                photo={(
+                photo={currentDir && (
                     <Viewer
                         photo={active.photo}
                         onTrimChange={trim}

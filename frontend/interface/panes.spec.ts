@@ -48,3 +48,13 @@ test('resizes a pane by dragging its divider and with the arrow keys', async ({p
     await divider.dblclick();
     await expect.poll(() => widthOf(page, 'main')).toBe(before);
 });
+
+test('leaves out the EXIF card where it would cover the zoom buttons', async ({page}) => {
+    await open(page, 1440, 900);
+    await expect(page.getByText('EXIF metadata')).toBeVisible();
+
+    await page.setViewportSize({width: 1100, height: 700});
+    await page.getByRole('button', {name: 'Inspector', exact: true}).click();
+
+    await expect(page.getByText('EXIF metadata')).toBeHidden();
+});
