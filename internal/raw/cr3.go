@@ -5,6 +5,7 @@ import (
 	"cullsnap/internal/logger"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"os"
 )
 
@@ -21,7 +22,7 @@ const maxBoxDepth = 32
 // extractCR3Preview extracts an embedded JPEG from a CR3 (Canon BMFF) file. CR3
 // holds a full-resolution JPEG track, a ~1620x1080 PRVW box and a small THMB box.
 // full asks for the track first; otherwise PRVW comes first.
-func extractCR3Preview(path string, full bool) ([]byte, error) {
+func extractCR3Preview(path string, full bool, watch *readWatch) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("cr3: open: %w", err)
@@ -33,19 +34,20 @@ func extractCR3Preview(path string, full bool) ([]byte, error) {
 		return nil, fmt.Errorf("cr3: stat: %w", err)
 	}
 	fileSize := info.Size()
+	src := watch.reader(f)
 
 	logger.Log.Debug("cr3: parsing BMFF boxes", "path", path, "fileSize", fileSize, "full", full)
 
-	readers := []func(*os.File, int64) ([]byte, error){
+	readers := []func(io.ReaderAt, int64) ([]byte, error){
 		findPRVWInFile,
-		func(f *os.File, size int64) ([]byte, error) { return findTrackJPEG(f, size) },
+		findTrackJPEG,
 		findTHMBInFile,
 	}
 	if full {
 		readers[0], readers[1] = readers[1], readers[0]
 	}
 	for _, read := range readers {
-		data, err := read(f, fileSize)
+		data, err := read(src, fileSize)
 		if err == nil {
 			return data, nil
 		}
@@ -56,7 +58,7 @@ func extractCR3Preview(path string, full bool) ([]byte, error) {
 }
 
 // findPRVWInFile walks the root-level BMFF boxes looking for the PRVW UUID box.
-func findPRVWInFile(f *os.File, fileSize int64) ([]byte, error) {
+func findPRVWInFile(f io.ReaderAt, fileSize int64) ([]byte, error) {
 	var offset int64
 	for offset < fileSize {
 		// Read box header: 4 bytes size + 4 bytes type
@@ -112,7 +114,7 @@ func findPRVWInFile(f *os.File, fileSize int64) ([]byte, error) {
 
 // findPRVWJPEG searches within the UUID box content for the PRVW sub-box
 // and extracts the JPEG data from it.
-func findPRVWJPEG(f *os.File, start, end int64) ([]byte, error) {
+func findPRVWJPEG(f io.ReaderAt, start, end int64) ([]byte, error) {
 	offset := start
 
 	for offset < end-8 {
@@ -178,13 +180,13 @@ func findPRVWJPEG(f *os.File, start, end int64) ([]byte, error) {
 }
 
 // findTHMBInFile searches the file recursively for THMB boxes and returns the largest JPEG found.
-func findTHMBInFile(f *os.File, fileSize int64) ([]byte, error) {
+func findTHMBInFile(f io.ReaderAt, fileSize int64) ([]byte, error) {
 	return findTHMBRecursive(f, 0, fileSize, 0)
 }
 
 // findTHMBRecursive walks BMFF boxes in the range [start, end), recursing into container boxes.
 // It returns the largest JPEG found across all THMB boxes.
-func findTHMBRecursive(f *os.File, start, end int64, depth int) ([]byte, error) {
+func findTHMBRecursive(f io.ReaderAt, start, end int64, depth int) ([]byte, error) {
 	offset := start
 	var bestJPEG []byte
 

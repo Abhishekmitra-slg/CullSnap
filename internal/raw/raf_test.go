@@ -58,7 +58,7 @@ func TestExtractRAFPreview_Valid(t *testing.T) {
 	rafData := buildMinimalRAF(jpegData)
 	path := writeRAFTempFile(t, rafData, "test.raf")
 
-	result, err := extractRAFPreview(path)
+	result, err := extractRAFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestExtractRAFPreview_RealJPEG(t *testing.T) {
 	rafData := buildMinimalRAF(jpegData)
 	path := writeRAFTempFile(t, rafData, "test.raf")
 
-	result, err := extractRAFPreview(path)
+	result, err := extractRAFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestExtractRAFPreview_InvalidMagic(t *testing.T) {
 	copy(data[0:16], "NOT_A_RAF_FILE!!")
 	path := writeRAFTempFile(t, data, "bad.raf")
 
-	_, err := extractRAFPreview(path)
+	_, err := extractRAFPreview(path, nil)
 	if err == nil {
 		t.Fatal("expected error for invalid magic")
 	}
@@ -99,7 +99,7 @@ func TestExtractRAFPreview_FileTooSmall(t *testing.T) {
 	data := []byte("FUJIFILMCCD-RAW ") // just the magic, nothing else
 	path := writeRAFTempFile(t, data, "tiny.raf")
 
-	_, err := extractRAFPreview(path)
+	_, err := extractRAFPreview(path, nil)
 	if err == nil {
 		t.Fatal("expected error for file too small")
 	}
@@ -113,7 +113,7 @@ func TestExtractRAFPreview_ZeroOffset(t *testing.T) {
 	// JPEG offset and length both zero.
 	path := writeRAFTempFile(t, buf, "zero.raf")
 
-	_, err := extractRAFPreview(path)
+	_, err := extractRAFPreview(path, nil)
 	if err == nil {
 		t.Fatal("expected error for zero JPEG offset")
 	}
@@ -127,7 +127,7 @@ func TestExtractRAFPreview_OffsetBeyondEOF(t *testing.T) {
 	binary.BigEndian.PutUint32(buf[88:92], 100)
 	path := writeRAFTempFile(t, buf, "oob.raf")
 
-	_, err := extractRAFPreview(path)
+	_, err := extractRAFPreview(path, nil)
 	if err == nil {
 		t.Fatal("expected error for offset beyond EOF")
 	}
@@ -148,7 +148,7 @@ func TestExtractRAFPreview_NotJPEGData(t *testing.T) {
 	copy(buf[headerSize:], badData)
 	path := writeRAFTempFile(t, buf, "notjpeg.raf")
 
-	_, err := extractRAFPreview(path)
+	_, err := extractRAFPreview(path, nil)
 	if err == nil {
 		t.Fatal("expected error for non-JPEG data")
 	}

@@ -49,7 +49,7 @@ type Server struct {
 	useNativeSips bool               // controls sips vs FFmpeg for HEIC conversion
 
 	// Replaced in tests.
-	extractPreview func(path string) ([]byte, error)
+	extractPreview func(path string) (data []byte, complete bool, err error)
 	convertHEIC    func(heicPath, jpegPath string, useSips bool) error
 }
 
@@ -64,7 +64,7 @@ func NewServer(ctx context.Context, cacheDir string, maxConnections int, useNati
 		useNativeSips: useNativeSips,
 		sizes:         image.NewSizes(ctx, cacheDir),
 
-		extractPreview: raw.ExtractFullPreview,
+		extractPreview: raw.ViewerPreview,
 		convertHEIC:    heic.ConvertToJPEG,
 	}
 }
@@ -348,13 +348,19 @@ func (h *Server) copySource(filePath, etag string) func() (io.ReadSeekCloser, er
 	switch {
 	case raw.IsRAWExt(ext):
 		return func() (io.ReadSeekCloser, error) {
-			preview, err := raw.GetCachedPreview(filePath)
+			data, err := raw.GetCachedPreview(filePath)
 			if err != nil {
-				if preview, err = h.rawPreview(filePath, etag); err != nil {
+				extracted, err := h.rawPreview(filePath, etag)
+				if err != nil {
 					return nil, err
 				}
+				// A copy would be kept for good.
+				if !extracted.complete {
+					return nil, raw.ErrPartlyRead
+				}
+				data = extracted.data
 			}
-			return readerNopCloser{bytes.NewReader(preview)}, nil
+			return readerNopCloser{bytes.NewReader(data)}, nil
 		}
 	case raw.IsHEICExt(ext):
 		return func() (io.ReadSeekCloser, error) {
@@ -383,38 +389,47 @@ func abandoned(res http.ResponseWriter, filePath string) {
 	http.Error(res, "request cancelled", http.StatusServiceUnavailable)
 }
 
+// preview is the JPEG of a RAW file. It is complete if the whole file could be read,
+// and only then is it kept.
+type preview struct {
+	data     []byte
+	complete bool
+}
+
 // rawPreview returns the JPEG preview of a RAW file. Concurrent requests for the same
 // content share one extraction and one copy of the result, which must not be changed.
-func (h *Server) rawPreview(filePath, etag string) ([]byte, error) {
+func (h *Server) rawPreview(filePath, etag string) (preview, error) {
 	v, err, shared := h.rawGroup.Do(filePath+etag, func() (any, error) {
-		var preview []byte
+		var result preview
 		// singleflight hands a panic on to every waiting caller, so it becomes an error.
 		err := safely.Do("RAW preview extraction", func() error {
 			// Another request can have finished since the caller looked.
 			if cached, err := raw.GetCachedPreview(filePath); err == nil {
-				preview = cached
+				result = preview{cached, true}
 				return nil
 			}
 			start := time.Now()
-			extracted, err := h.extractPreview(filePath)
+			extracted, complete, err := h.extractPreview(filePath)
 			if err != nil {
 				return fmt.Errorf("failed to extract RAW preview: %w", err)
 			}
-			if err := raw.CachePreview(filePath, extracted); err != nil {
-				logger.Log.Debug("media: RAW preview not cached", "path", filePath, "error", err)
+			if complete {
+				if err := raw.CachePreview(filePath, extracted); err != nil {
+					logger.Log.Debug("media: RAW preview not cached", "path", filePath, "error", err)
+				}
 			}
-			logger.Log.Debug("media: RAW preview extracted", "path", filePath, "bytes", len(extracted), "duration", time.Since(start))
-			preview = extracted
+			logger.Log.Debug("media: RAW preview extracted", "path", filePath, "bytes", len(extracted), "complete", complete, "duration", time.Since(start))
+			result = preview{extracted, complete}
 			return nil
 		})
-		return preview, err
+		return result, err
 	})
 	if err != nil {
-		return nil, err
+		return preview{}, err
 	}
 	logger.Log.Debug("media: RAW preview ready", "path", filePath, "shared", shared)
-	preview, _ := v.([]byte)
-	return preview, nil
+	result, _ := v.(preview)
+	return result, nil
 }
 
 func (h *Server) serveFile(res http.ResponseWriter, req *http.Request, filePath string) {
@@ -439,15 +454,20 @@ func (h *Server) serveFile(res http.ResponseWriter, req *http.Request, filePath 
 			abandoned(res, filePath)
 			return
 		}
-		previewBytes, err := h.rawPreview(filePath, etag)
+		extracted, err := h.rawPreview(filePath, etag)
 		if err != nil {
 			logger.Log.Error("media: RAW preview extraction failed", "path", filePath, "error", err)
 			http.Error(res, "failed to extract RAW preview", http.StatusInternalServerError)
 			return
 		}
 
+		if !extracted.complete {
+			// Else the page would keep it, and be told that the file has not changed.
+			res.Header().Set("Cache-Control", "no-store")
+			res.Header().Del("ETag")
+		}
 		res.Header().Set("Content-Type", "image/jpeg")
-		http.ServeContent(res, req, "", time.Time{}, bytes.NewReader(previewBytes))
+		http.ServeContent(res, req, "", time.Time{}, bytes.NewReader(extracted.data))
 		return
 	}
 

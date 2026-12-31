@@ -51,9 +51,9 @@ func TestServeHTTP_AbandonedRequestExtractsNothing(t *testing.T) {
 	photo := filepath.Join(root, "Photos", "abandoned.cr2")
 	writeFile(t, photo)
 	var calls atomic.Int32
-	server.extractPreview = func(string) ([]byte, error) {
+	server.extractPreview = func(string) ([]byte, bool, error) {
 		calls.Add(1)
-		return []byte("preview"), nil
+		return []byte("preview"), true, nil
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -84,10 +84,10 @@ func TestServeHTTP_OneRAWExtractionForConcurrentRequests(t *testing.T) {
 	}
 	var calls atomic.Int32
 	release := make(chan struct{})
-	server.extractPreview = func(string) ([]byte, error) {
+	server.extractPreview = func(string) ([]byte, bool, error) {
 		calls.Add(1)
 		<-release
-		return preview.Bytes(), nil
+		return preview.Bytes(), true, nil
 	}
 
 	var wg sync.WaitGroup
@@ -109,7 +109,7 @@ func TestServeHTTP_OneRAWExtractionForConcurrentRequests(t *testing.T) {
 
 func TestServeHTTP_ConversionPanicBecomesError(t *testing.T) {
 	server, root := newTestServer(t)
-	server.extractPreview = func(string) ([]byte, error) { panic("broken RAW") }
+	server.extractPreview = func(string) ([]byte, bool, error) { panic("broken RAW") }
 	server.convertHEIC = func(string, string, bool) error { panic("broken HEIC") }
 
 	for _, name := range []string{"broken.cr2", "broken.heic"} {

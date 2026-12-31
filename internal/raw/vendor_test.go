@@ -111,7 +111,7 @@ func TestExtractPreview_VendorLayoutsDamaged(t *testing.T) {
 				if err := os.WriteFile(path, data[:size], 0o600); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := extractTIFFPreview(path); err == nil {
+				if _, err := extractTIFFPreview(path, nil); err == nil {
 					t.Fatalf("expected an error for a file cut to %d bytes", size)
 				}
 			}
