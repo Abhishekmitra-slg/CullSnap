@@ -92,17 +92,12 @@ func loadQualityImage(imgPath string, thumbnailDir string) (image.Image, error) 
 			}
 			img = decoded
 		} else {
-			file, openErr := os.Open(imgPath)
-			if openErr != nil {
-				return nil, fmt.Errorf("failed to open image: %w", openErr)
+			// As in the thumbnail cache, so that the scores of a group compare alike.
+			thumb, thumbErr := cullImage.GetThumbnail(imgPath)
+			if thumbErr != nil {
+				return nil, fmt.Errorf("failed to decode image: %w", thumbErr)
 			}
-			defer func() { _ = file.Close() }()
-
-			decoded, decErr := cullImage.Decode(file)
-			if decErr != nil {
-				return nil, fmt.Errorf("failed to decode image: %w", decErr)
-			}
-			img = decoded
+			img = thumb
 		}
 	}
 
