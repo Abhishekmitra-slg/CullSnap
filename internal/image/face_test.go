@@ -51,7 +51,7 @@ func TestFacePicture(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, wantRed := range map[string]bool{red: true, blue: false} {
-		img, err := openUpright(path)
+		img, err := openUpright(t.Context(), path)
 		if err != nil {
 			t.Fatal(err)
 		}

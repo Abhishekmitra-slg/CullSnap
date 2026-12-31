@@ -22,7 +22,13 @@ const analysisMaxSide = 1600
 
 // LoadForAnalysis reads the photo itself, turned the way the viewer shows it and
 // scaled down to analysisMaxSide. RAW files use their embedded preview.
-func (tc *ThumbCache) LoadForAnalysis(path string) (image.Image, error) {
+//
+// When ctx is done, it returns ctx's error instead of starting or waiting on. A
+// HEIC conversion or a decode that is already running may finish first.
+func (tc *ThumbCache) LoadForAnalysis(ctx context.Context, path string) (image.Image, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	ext := strings.ToLower(filepath.Ext(path))
 
 	var img image.Image
@@ -37,11 +43,11 @@ func (tc *ThumbCache) LoadForAnalysis(path string) (image.Image, error) {
 				return nil, fmt.Errorf("extract RAW preview of %s: %w", filepath.Base(path), err)
 			}
 		}
-		img, err = decodeSmaller(context.Background(), bytes.NewReader(preview), true, shrinkForAnalysis)
+		img, err = decodeSmaller(ctx, bytes.NewReader(preview), true, shrinkForAnalysis)
 	case ext == ".heic" || ext == ".heif":
-		img, err = tc.loadHEIC(path)
+		img, err = tc.loadHEIC(ctx, path)
 	default:
-		img, err = openUpright(path)
+		img, err = openUpright(ctx, path)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("decode %s for analysis: %w", filepath.Base(path), err)
@@ -53,7 +59,7 @@ func (tc *ThumbCache) LoadForAnalysis(path string) (image.Image, error) {
 
 // loadHEIC converts to a temporary file of its own, because several photos are
 // analysed at once and thumbnails may be generated at the same time.
-func (tc *ThumbCache) loadHEIC(path string) (image.Image, error) {
+func (tc *ThumbCache) loadHEIC(ctx context.Context, path string) (image.Image, error) {
 	dir, err := os.MkdirTemp(tc.cacheDir, "analysis-")
 	if err != nil {
 		return nil, fmt.Errorf("create temporary folder: %w", err)
@@ -68,16 +74,16 @@ func (tc *ThumbCache) loadHEIC(path string) (image.Image, error) {
 	if err := heic.ConvertToJPEG(path, converted, tc.useNativeSips); err != nil {
 		return nil, fmt.Errorf("convert HEIC: %w", err)
 	}
-	return openUpright(converted)
+	return openUpright(ctx, converted)
 }
 
-func openUpright(path string) (image.Image, error) {
+func openUpright(ctx context.Context, path string) (image.Image, error) {
 	f, err := os.Open(path) //nolint:gosec // a photo in the folder the user opened
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close() //nolint:errcheck // read-only
-	return decodeSmaller(context.Background(), f, true, shrinkForAnalysis)
+	return decodeSmaller(ctx, f, true, shrinkForAnalysis)
 }
 
 func shrinkForAnalysis(img image.Image) image.Image {

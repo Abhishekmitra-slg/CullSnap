@@ -59,7 +59,7 @@ func TestLoadForAnalysis(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			img, err := tc.LoadForAnalysis(writeJPEG(t, tt.width, tt.height, tt.rotated))
+			img, err := tc.LoadForAnalysis(t.Context(), writeJPEG(t, tt.width, tt.height, tt.rotated))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -92,7 +92,7 @@ func TestLoadForAnalysis_Unreadable(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not a photo"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tc.LoadForAnalysis(path); err == nil {
+	if _, err := tc.LoadForAnalysis(t.Context(), path); err == nil {
 		t.Error("got no error for a broken photo")
 	}
 }
@@ -113,7 +113,7 @@ func TestLoadForAnalysis_RejectsHugeClaimedSize(t *testing.T) {
 	if err := os.WriteFile(path, claimJPEGSize(t, data, 20000, 20000), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tc.LoadForAnalysis(path); !errors.Is(err, ErrTooLarge) {
+	if _, err := tc.LoadForAnalysis(t.Context(), path); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("got %v, want ErrTooLarge", err)
 	}
 }

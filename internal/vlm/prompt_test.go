@@ -41,6 +41,7 @@ func TestStage4PromptWithContext(t *testing.T) {
 		Context:        "golden hour portrait",
 		FaceCount:      2,
 		SharpnessScore: 0.85,
+		SharpnessKnown: true,
 		FocalLength:    85,
 	}
 	p := Stage4Prompt(input)

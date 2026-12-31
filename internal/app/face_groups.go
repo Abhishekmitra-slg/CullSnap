@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/scoring"
@@ -20,11 +21,14 @@ const scoringWidth = 300
 // loadPhotoForScoring returns a small copy of the photo to measure sharpness on
 // and a larger one to find and recognise people in. Both are the thumbnail when
 // the photo itself cannot be read.
-func (a *App) loadPhotoForScoring(photoPath string) (img, detail image.Image, err error) {
+func (a *App) loadPhotoForScoring(ctx context.Context, photoPath string) (img, detail image.Image, err error) {
 	if a.thumbCache != nil {
-		detail, err = a.thumbCache.LoadForAnalysis(photoPath)
+		detail, err = a.thumbCache.LoadForAnalysis(ctx, photoPath)
 		if err == nil {
 			return imaging.Resize(detail, scoringWidth, 0, imaging.Box), detail, nil
+		}
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err() // stopped: the thumbnail is no substitute
 		}
 		logger.Log.Warn("app: using the thumbnail for scoring", "path", photoPath, "error", err)
 	}
