@@ -15,6 +15,7 @@ import { AIOnboardingModal } from './components/AIOnboardingModal';
 import AIPanel from './components/AIPanel';
 import { DeviceToast } from './components/DeviceToast';
 import { Notice } from './components/Notice';
+import { RatingFilesNotice } from './components/RatingFilesNotice';
 import { SelectionBar } from './components/SelectionBar';
 import { ExportFailuresModal } from './components/ExportFailuresModal';
 import { ExportNameDialog } from './components/ExportNameDialog';
@@ -28,6 +29,7 @@ import { useExport } from './hooks/useExport';
 import { useExportToast } from './hooks/useExportToast';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
+import { useRatingFiles } from './hooks/useRatingFiles';
 import { useShoot } from './hooks/useShoot';
 import { useScoreOrder } from './hooks/useScoreOrder';
 import { useShootEntry } from './hooks/useShootEntry';
@@ -64,6 +66,7 @@ function App() {
     const { dir: currentDir, photos } = folder;
     const { picked: selectedPaths, ratings } = marks;
     const { path: activePhotoPath } = active;
+    const ratingFiles = useRatingFiles(folder.photosDir, marks.reloadRatings);
 
     const photoFilters = usePhotoFilters();
     const { filters } = photoFilters;
@@ -411,6 +414,8 @@ function App() {
                 <Notice onDismiss={marks.dismissProblem}>{marks.problem}</Notice>
             ) : duplicates.notice ? (
                 <Notice onDismiss={duplicates.dismissNotice}>{duplicates.notice}</Notice>
+            ) : ratingFiles.question ? (
+                <RatingFilesNotice files={ratingFiles} onOpenSettings={openSettings} />
             ) : folder.unreadable > 0 ? (
                 <Notice onDismiss={folder.dismissUnreadable}>
                     {folder.unreadable} {folder.unreadable === 1 ? 'folder or file' : 'folders or files'} could not be read and {folder.unreadable === 1 ? 'is' : 'are'} not shown.

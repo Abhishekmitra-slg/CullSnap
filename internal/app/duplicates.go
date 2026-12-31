@@ -154,9 +154,14 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesR
 	ctx, progress, job := a.startDedupeJob(ctx, jobDuplicateMove, dirPath)
 	defer job.Finish(ctx, &err)
 	// The ratings go into their files first, and none is written during the move.
-	a.photoFiles.Lock()
+	if err := a.photoFiles.LockContext(ctx); err != nil {
+		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
+	}
 	defer a.photoFiles.Unlock()
-	a.writeWaitingRatings()
+	a.writeWaitingRatings(ctx)
+	if a.ratingDriveStalled(dirPath) {
+		return nil, errDriveNotAnswering
+	}
 	res, err := a.moveDuplicates(ctx, dirPath, paths, progress)
 	if res != nil && len(res.Errors) > 0 {
 		reportFailures(ctx, job, len(res.Moved), "Some photos could not be moved. Details are in the log.")
@@ -218,9 +223,14 @@ func (a *App) UndoDuplicateMove(dirPath string) (_ *UndoDuplicatesResult, err er
 	ctx, progress, job := a.startDedupeJob(ctx, jobDuplicateUndo, dirPath)
 	defer job.Finish(ctx, &err)
 	// The ratings go into their files first, and none is written during the move.
-	a.photoFiles.Lock()
+	if err := a.photoFiles.LockContext(ctx); err != nil {
+		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
+	}
 	defer a.photoFiles.Unlock()
-	a.writeWaitingRatings()
+	a.writeWaitingRatings(ctx)
+	if a.ratingDriveStalled(dirPath) {
+		return nil, errDriveNotAnswering
+	}
 	res, err := a.undoDuplicateMove(ctx, dirPath, progress)
 	if res != nil && len(res.Errors) > 0 {
 		reportFailures(ctx, job, res.Restored, "Some photos could not be restored. Details are in the log.")

@@ -661,6 +661,7 @@ export namespace app {
 	    toDecide: number;
 	    unsaved: number;
 	    photos: Record<string, string>;
+	    announce: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new RatingFiles(source);
@@ -674,6 +675,7 @@ export namespace app {
 	        this.toDecide = source["toDecide"];
 	        this.unsaved = source["unsaved"];
 	        this.photos = source["photos"];
+	        this.announce = source["announce"];
 	    }
 	}
 	export class RejectShot {

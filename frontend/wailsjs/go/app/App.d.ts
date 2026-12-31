@@ -10,6 +10,8 @@ import {context} from '../models';
 
 export function AcknowledgeWhatsNew():Promise<void>;
 
+export function AnnouncedRatingFiles():Promise<void>;
+
 export function AuthenticateCloudSource(arg1:string):Promise<void>;
 
 export function CancelAIAnalysis():Promise<void>;
@@ -207,6 +209,8 @@ export function SetPhotoRatings(arg1:Array<string>,arg2:number):Promise<void>;
 export function SetVLMCustomInstructions(arg1:string):Promise<string>;
 
 export function ShouldShowWhatsNew():Promise<boolean>;
+
+export function ShownRatingQuestion(arg1:string):Promise<void>;
 
 export function Shutdown():Promise<void>;
 

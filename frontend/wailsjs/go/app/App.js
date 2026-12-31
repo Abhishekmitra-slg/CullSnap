@@ -6,6 +6,10 @@ export function AcknowledgeWhatsNew() {
   return window['go']['app']['App']['AcknowledgeWhatsNew']();
 }
 
+export function AnnouncedRatingFiles() {
+  return window['go']['app']['App']['AnnouncedRatingFiles']();
+}
+
 export function AuthenticateCloudSource(arg1) {
   return window['go']['app']['App']['AuthenticateCloudSource'](arg1);
 }
@@ -400,6 +404,10 @@ export function SetVLMCustomInstructions(arg1) {
 
 export function ShouldShowWhatsNew() {
   return window['go']['app']['App']['ShouldShowWhatsNew']();
+}
+
+export function ShownRatingQuestion(arg1) {
+  return window['go']['app']['App']['ShownRatingQuestion'](arg1);
 }
 
 export function Shutdown() {

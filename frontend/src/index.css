@@ -799,6 +799,11 @@ h2 {
   z-index: var(--layer-panel);
 }
 
+/* A button keeps its words on one line; the message beside it wraps instead. */
+.dedupe-notice .btn {
+  white-space: nowrap;
+}
+
 @keyframes toast-in {
   0% { opacity: 0; transform: translateX(-50%) translateY(10px); }
   100% { opacity: 1; transform: translateX(-50%) translateY(0); }
