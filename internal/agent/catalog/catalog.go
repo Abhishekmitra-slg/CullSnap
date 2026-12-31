@@ -134,6 +134,10 @@ type Package struct {
 	SHA256 string `json:"sha256,omitempty"`
 }
 
+// HomeToken stands, in a launch's arguments and variables, for the folder
+// CullSnap keeps for the agent, where the files of its lockdown are written.
+const HomeToken = "{home}"
+
 // Launch is how the installed agent is started.
 type Launch struct {
 	// Entry is the program, or for npm agents the script Node runs.
@@ -156,9 +160,12 @@ type Lockdown struct {
 
 // SignIn is how a person signs in to the agent's service.
 type SignIn struct {
-	Kind     string `json:"kind"` // "agent", "terminal" or "env"
-	Method   string `json:"method,omitempty"`
-	Terminal string `json:"terminal,omitempty"`
+	Kind string `json:"kind"` // "agent", "terminal" or "env"
+	// AuthMethods are the only sign-in methods offered, whatever else the agent lists.
+	AuthMethods []string `json:"authMethods,omitempty"`
+	// KeyVariable names the variable that holds the API key, for the kind "env".
+	KeyVariable string `json:"keyVariable,omitempty"`
+	Terminal    string `json:"terminal,omitempty"`
 }
 
 // Parse reads and checks a catalog.
@@ -238,7 +245,20 @@ func (c *Catalog) checkAgent(a *Agent) error {
 	if a.Manual.Command == "" {
 		fail("no command for installing it oneself")
 	}
-	if !slices.Contains([]string{"agent", "terminal", "env"}, a.SignIn.Kind) {
+	switch a.SignIn.Kind {
+	case "agent":
+		if len(a.SignIn.AuthMethods) == 0 {
+			fail("no sign-in method")
+		}
+	case "env":
+		if a.SignIn.KeyVariable == "" || len(a.SignIn.AuthMethods) == 0 {
+			fail("sign-in by key needs a variable and a method")
+		}
+	case "terminal":
+		if a.SignIn.Terminal == "" {
+			fail("no command for signing in")
+		}
+	default:
 		fail("unknown kind of sign-in %q", a.SignIn.Kind)
 	}
 	for name := range a.Lockdown.Files {

@@ -203,13 +203,26 @@ func (in *Installer) fill(ctx context.Context, staging string, kind catalog.Kind
 	}
 
 	// One after the other, in the catalog's order, after all were checked.
-	unpack := newUnpacker(staging, in.limits)
-	for i, pkg := range pinned.Packages {
-		file := filepath.Join(downloads, fmt.Sprint(i))
-		if err := unpack.archive(ctx, file, pkg.URL, pkg.Path, kind == catalog.KindNPM); err != nil {
+	files := make([]string, len(pinned.Packages))
+	for i := range files {
+		files[i] = filepath.Join(downloads, fmt.Sprint(i))
+	}
+	return unpackAll(ctx, newUnpacker(staging, in.limits), kind, pinned.Packages, files, removeAll)
+}
+
+// Unpack writes the downloaded packages into the empty folder root, as an install
+// does. The tool that builds the catalog uses it, so that the digest it pins is of
+// exactly the folder an install produces. files[i] is the download of packages[i].
+func Unpack(ctx context.Context, root string, kind catalog.Kind, packages []catalog.Package, files []string) error {
+	return unpackAll(ctx, newUnpacker(root, defaultLimits), kind, packages, files, func(string) {})
+}
+
+func unpackAll(ctx context.Context, u *unpacker, kind catalog.Kind, packages []catalog.Package, files []string, done func(file string)) error {
+	for i, pkg := range packages {
+		if err := u.archive(ctx, files[i], pkg.URL, pkg.Path, kind == catalog.KindNPM); err != nil {
 			return fmt.Errorf("failed to unpack %s: %w", pkg.URL, err)
 		}
-		removeAll(file) // frees the space as it goes
+		done(files[i]) // an install frees the space as it goes
 	}
 	return nil
 }
@@ -307,7 +320,7 @@ func (in *Installer) ensureNode(ctx context.Context, version string) error {
 	err = provision.Ensure(ctx, target, provision.Binary{
 		URL:    file.URL,
 		SHA256: file.SHA256,
-		Unpack: func(archive io.Reader) (io.Reader, error) { return member(archive, file.Member) },
+		Unpack: func(archive io.Reader) (io.Reader, error) { return Member(archive, file.Member) },
 	})
 	if err != nil {
 		return fmt.Errorf("failed to install Node: %w", err)
@@ -315,8 +328,8 @@ func (in *Installer) ensureNode(ctx context.Context, version string) error {
 	return nil
 }
 
-// member returns one file of a .tar.gz, or the download itself when no file is named.
-func member(download io.Reader, name string) (io.Reader, error) {
+// Member returns one file of a .tar.gz, or the download itself when no file is named.
+func Member(download io.Reader, name string) (io.Reader, error) {
 	if name == "" {
 		return download, nil
 	}

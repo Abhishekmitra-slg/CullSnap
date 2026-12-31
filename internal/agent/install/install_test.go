@@ -382,13 +382,13 @@ func TestUnpackZip(t *testing.T) {
 
 func TestNodeFromAnArchive(t *testing.T) {
 	data := tgz(t, entry{name: "node-v1/README", body: "no"}, entry{name: "node-v1/bin/node", body: "node"})
-	content, err := member(bytes.NewReader(data), "node-v1/bin/node")
+	content, err := Member(bytes.NewReader(data), "node-v1/bin/node")
 	require.NoError(t, err)
 	var got bytes.Buffer
 	_, err = got.ReadFrom(content)
 	require.NoError(t, err)
 	assert.Equal(t, "node", got.String())
 
-	_, err = member(bytes.NewReader(data), "node-v1/bin/missing")
+	_, err = Member(bytes.NewReader(data), "node-v1/bin/missing")
 	assert.Error(t, err)
 }

@@ -24,7 +24,7 @@ func valid() Catalog {
 				Packages: []Package{{Path: "node_modules/a", URL: "https://registry.npmjs.org/a.tgz", SHA512: strings.Repeat("cd", 64)}},
 			}}},
 			Launch: Launch{Entry: "node_modules/a/index.js"},
-			SignIn: SignIn{Kind: "agent"},
+			SignIn: SignIn{Kind: "agent", AuthMethods: []string{"x"}},
 		}},
 	}
 }
@@ -85,6 +85,8 @@ func TestParseRefuses(t *testing.T) {
 		"listed twice":         func(c *Catalog) { c.Agents = append(c.Agents, c.Agents[0]) },
 		"no agreement":         func(c *Catalog) { c.Agents[0].Agreement.Version = "" },
 		"no licence text":      func(c *Catalog) { c.Agents[0].Agreement.Text = "" },
+		"no sign-in method":    func(c *Catalog) { c.Agents[0].SignIn.AuthMethods = nil },
+		"key without variable": func(c *Catalog) { c.Agents[0].SignIn = SignIn{Kind: "env", AuthMethods: []string{"x"}} },
 		"unknown platform":     func(c *Catalog) { c.Agents[0].Install.Platforms["plan9/386"] = Platform{} },
 	}
 	for name, change := range tests {
