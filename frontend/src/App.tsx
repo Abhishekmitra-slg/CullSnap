@@ -17,6 +17,7 @@ import { DeviceToast } from './components/DeviceToast';
 import { toast } from './ui/Toast/toast';
 import { ToastRegion } from './ui/Toast/ToastRegion';
 import { useToast } from './ui/Toast/useToast';
+import { SelectionBar } from './components/SelectionBar';
 import { ExportFailuresModal } from './components/ExportFailuresModal';
 import { ExportNameDialog } from './components/ExportNameDialog';
 import { SystemStatus } from './components/SystemStatus';
@@ -32,6 +33,7 @@ import { usePhotoFilters } from './hooks/usePhotoFilters';
 import { useShoot } from './hooks/useShoot';
 import { useScoreOrder } from './hooks/useScoreOrder';
 import { useShootEntry } from './hooks/useShootEntry';
+import { useSelection } from './hooks/useSelection';
 import { useShortcuts } from './hooks/useShortcuts';
 import { useStartup } from './hooks/useStartup';
 import { useTheme } from './hooks/useTheme';
@@ -93,7 +95,16 @@ function App() {
     useLayoutEffect(() => {
         if (activeIsMoving) showActive(firstShown);
     }, [activeIsMoving, firstShown, showActive]);
-    const markable = activePhotoPath !== '' && !activeIsMoving;
+
+    const shown = displayPhotos.map(p => p.Path);
+    const selection = useSelection(activePhotoPath, shown);
+    // What the next mark applies to.
+    const targets = selection.targets.filter(path => !movingPaths.has(path));
+    // Also a single photo that is not the current one, so that what a key marks is seen.
+    const several = targets.length > 1 || (targets.length === 1 && targets[0] !== activePhotoPath);
+    const pickTargets = () => { if (targets.length > 0) void marks.togglePick(targets); };
+    const rateTargets = (stars: number) => { if (targets.length > 0) void marks.rate(targets, stars); };
+    const unrateTargets = () => { if (targets.length > 0) void marks.setRating(targets, 0); };
 
     // What went wrong, or what happened, and has no job of its own to show it.
     useToast(ai.problem ? { title: 'AI analysis', detail: ai.problem, kind: 'error' } : null, ai.dismissProblem);
@@ -158,15 +169,28 @@ function App() {
 
     useShortcuts({
         toggleAIPanel,
-        togglePick: () => { if (markable) void marks.togglePick(activePhotoPath); },
-        rate: stars => { if (markable) void marks.rate(activePhotoPath, stars); },
-        clearRating: () => { if (markable) void marks.setRating(activePhotoPath, 0); },
-        move: direction => active.step(displayPhotos, direction, gridColumns),
+        togglePick: pickTargets,
+        rate: rateTargets,
+        clearRating: unrateTargets,
+        move: direction => {
+            const next = active.step(displayPhotos, direction, gridColumns);
+            if (next) selection.select(next.Path);
+            else selection.collapse();
+        },
+        extend: direction => {
+            const next = active.step(displayPhotos, direction, gridColumns);
+            if (next) selection.extend(next.Path, shown);
+        },
+        selectAll: () => selection.selectAll(shown),
+        collapseSelection: selection.collapse,
         togglePanels,
         showGrid: () => changeView('grid'),
         showCull: () => changeView('cull'),
         open: openPhoto,
-        back: () => { if (cameFromGrid.current) changeView('grid'); },
+        back: () => {
+            if (several) selection.collapse();
+            else if (cameFromGrid.current) changeView('grid');
+        },
     });
 
     // Update state in place instead of reloading the folder: a reload drops the trim
@@ -293,24 +317,40 @@ function App() {
                         onOpenSettings={openSettings}
                     />
                 )}
-                grid={(
+                grid={(<>
                     <Grid
                         photos={displayPhotos}
                         duplicateGroups={shoot.entry === 'all' ? movedGroups : []}
                         selectedPaths={selectedPaths}
                         exportedPaths={marks.exported}
                         activePhotoPath={activePhotoPath}
-                        onPhotoClick={active.show}
+                        multiSelected={several ? selection.selected : undefined}
+                        onPhotoClick={(photo, how) => {
+                            if (how === 'range') selection.extend(photo.Path, shown);
+                            else if (how === 'add') selection.toggle(photo.Path);
+                            else selection.select(photo.Path);
+                            active.show(photo);
+                        }}
                         // The click before it has made the photo current.
                         onPhotoOpen={openPhoto}
                         emptyText={emptyText}
                         onOpenFolder={currentDir ? undefined : chooseFolder}
                         ratings={ratings}
-                        onRatingChange={marks.setRating}
+                        onRatingChange={(path, stars) => void marks.setRating([path], stars)}
                         onColumnsChange={setGridColumns}
                         aiScores={results.scores}
                     />
-                )}
+                    {several && (
+                        <SelectionBar
+                            count={targets.length}
+                            allPicked={targets.every(path => selectedPaths.has(path))}
+                            onPick={pickTargets}
+                            onRate={rateTargets}
+                            onClearRating={unrateTargets}
+                            onClear={selection.collapse}
+                        />
+                    )}
+                </>)}
                 photo={currentDir && (
                     <Viewer
                         photo={active.photo}
@@ -383,7 +423,6 @@ function App() {
                 />
             )}
 
-            {/* The notices share one place, so they show one at a time. */}
             {duplicates.plan && (
                 <DuplicateReviewModal
                     groups={duplicates.plan}

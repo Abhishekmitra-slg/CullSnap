@@ -7,6 +7,7 @@ afterEach(cleanup);
 const actions = (): ShortcutActions =>
     ({
         toggleAIPanel: vi.fn(), togglePick: vi.fn(), rate: vi.fn(), clearRating: vi.fn(), move: vi.fn(),
+        extend: vi.fn(), selectAll: vi.fn(), collapseSelection: vi.fn(),
         togglePanels: vi.fn(), showGrid: vi.fn(), showCull: vi.fn(), open: vi.fn(), back: vi.fn(),
     });
 
@@ -23,6 +24,9 @@ it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
     ['e', {}, 'showCull', []],
     ['Enter', {}, 'open', []],
     ['Escape', {}, 'back', []],
+    ['ArrowDown', { shiftKey: true }, 'extend', ['ArrowDown']],
+    ['a', { metaKey: true }, 'selectAll', []],
+    ['d', { ctrlKey: true }, 'collapseSelection', []],
 ])('runs the action of %s', (key, init, action, args) => {
     const given = actions();
     renderHook(() => useShortcuts(given));

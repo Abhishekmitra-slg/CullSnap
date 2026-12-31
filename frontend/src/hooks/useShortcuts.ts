@@ -9,6 +9,11 @@ export interface ShortcutActions {
     rate: (stars: number) => void;
     clearRating: () => void;
     move: (direction: Direction) => void;
+    /** Shift and an arrow: moves and selects everything on the way. */
+    extend: (direction: Direction) => void;
+    selectAll: () => void;
+    /** Selects only the current photo again. */
+    collapseSelection: () => void;
     togglePanels: () => void;
     showGrid: () => void;
     showCull: () => void;
@@ -21,11 +26,20 @@ export interface ShortcutActions {
 const ARROWS = new Set<string>(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 
 /**
- * Listens for the shortcuts of the main screen. The keys with Cmd or Ctrl belong to the
- * application menu (main.go), so that none of them acts twice.
+ * Listens for the shortcuts of the main screen. The application menu (main.go) owns the
+ * Cmd/Ctrl keys of its own entries, so none of those is listened for here.
  */
 export function useShortcuts(actions: ShortcutActions): void {
     const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+        // Cmd+A and Cmd+D select all and only the current photo. In a text box
+        // or behind a dialog they stay what they are there.
+        const chord = (e.metaKey || e.ctrlKey) && !e.altKey ? e.key.toLowerCase() : '';
+        if ((chord === 'a' || chord === 'd') && !isShortcutBlocked(e, { withModifier: true })) {
+            e.preventDefault();
+            if (chord === 'a') actions.selectAll();
+            else actions.collapseSelection();
+            return;
+        }
         if (isShortcutBlocked(e)) {
             console.debug('[shortcuts] ignored: a text box or dialog has the keyboard');
             return;
@@ -49,7 +63,8 @@ export function useShortcuts(actions: ShortcutActions): void {
             actions.back();
         } else if (ARROWS.has(e.key)) {
             e.preventDefault();
-            actions.move(e.key as Direction);
+            if (e.shiftKey) actions.extend(e.key as Direction);
+            else actions.move(e.key as Direction);
         } else if (e.key >= '1' && e.key <= '5') {
             actions.rate(parseInt(e.key, 10));
         } else if (e.key === '0') {

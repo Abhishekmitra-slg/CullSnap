@@ -77,6 +77,7 @@ function answers(scene: string): Answers {
         CheckDedupStatus: () => ({hasDuplicates: false, duplicateCount: 0, duplicates: [], undoCount: 0}),
         PreloadThumbnailsForPhotos: list => list,
         GetExportedStatus: () => ({[photos[3].Path]: true}),
+        GetRejected: () => [],
         GetSelections: () => ({[photos[1].Path]: true, [photos[2].Path]: true}),
         GetRatingsForDirectory: () => ({[photos[1].Path]: 4, [photos[4].Path]: 2}),
         GetAIResults: () => ({scores: [], clusters: [], hiddenClusters: []}),

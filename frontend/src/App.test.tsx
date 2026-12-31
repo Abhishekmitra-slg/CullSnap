@@ -47,8 +47,8 @@ describe('photo shortcuts', () => {
         await openFolder();
         press('s');
         press('3');
-        await waitFor(() => expect(backend.ToggleSelection).toHaveBeenCalledWith('/photos/a.jpg', '/photos', true));
-        expect(backend.SetPhotoRating).toHaveBeenCalledWith('/photos/a.jpg', 3);
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/photos/a.jpg'], '/photos', 'pick'));
+        expect(backend.SetPhotoRatings).toHaveBeenCalledWith(['/photos/a.jpg'], 3);
     });
 
     it('do nothing while the export folder name is typed', async () => {
@@ -60,8 +60,8 @@ describe('photo shortcuts', () => {
         await user.type(name, 'as 123');
 
         expect((name as HTMLInputElement).value).toBe('as 123');
-        expect(backend.ToggleSelection).toHaveBeenCalledOnce();
-        expect(backend.SetPhotoRating).not.toHaveBeenCalled();
+        expect(backend.SetPhotoFlags).toHaveBeenCalledOnce();
+        expect(backend.SetPhotoRatings).not.toHaveBeenCalled();
     });
 
     it('do nothing while a dialog is open', async () => {
@@ -71,8 +71,8 @@ describe('photo shortcuts', () => {
         press('s');
         press('5');
 
-        expect(backend.ToggleSelection).not.toHaveBeenCalled();
-        expect(backend.SetPhotoRating).not.toHaveBeenCalled();
+        expect(backend.SetPhotoFlags).not.toHaveBeenCalled();
+        expect(backend.SetPhotoRatings).not.toHaveBeenCalled();
     });
 
     it('ignore combinations that belong to the system', async () => {
@@ -80,8 +80,8 @@ describe('photo shortcuts', () => {
         press('s', { metaKey: true });
         press('1', { ctrlKey: true });
 
-        expect(backend.ToggleSelection).not.toHaveBeenCalled();
-        expect(backend.SetPhotoRating).not.toHaveBeenCalled();
+        expect(backend.SetPhotoFlags).not.toHaveBeenCalled();
+        expect(backend.SetPhotoRatings).not.toHaveBeenCalled();
     });
 });
 
@@ -100,16 +100,49 @@ describe('selection', () => {
         await waitFor(() => expect(exportButton(1)).toBeTruthy());
         press('s');
         await waitFor(() => expect(exportButton(0)).toBeTruthy());
-        expect(backend.ToggleSelection).toHaveBeenLastCalledWith('/photos/a.jpg', '/photos', false);
+        expect(backend.SetPhotoFlags).toHaveBeenLastCalledWith(['/photos/a.jpg'], '/photos', 'none');
     });
 
     it('is undone when it cannot be saved', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
-        vi.mocked(backend.ToggleSelection).mockRejectedValue(new Error('disk full'));
+        vi.mocked(backend.SetPhotoFlags).mockRejectedValue(new Error('disk full'));
         await openFolder();
         press('s');
-        await waitFor(() => expect(backend.ToggleSelection).toHaveBeenCalled());
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalled());
         await waitFor(() => expect(exportButton(0)).toBeTruthy());
+    });
+});
+
+describe('several photos', () => {
+    const second = model.Photo.createFrom({ Path: '/photos/b.jpg', ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
+
+    beforeEach(() => vi.mocked(backend.ScanDirectory).mockResolvedValue([photo, second]));
+
+    it('are all marked with one call, and said how many', async () => {
+        await openFolder();
+        press('a', { metaKey: true });
+        expect(screen.getByRole('toolbar', { name: 'Selected photos' }).textContent).toContain('2 selected');
+        press('p');
+        press('4');
+
+        await waitFor(() => expect(backend.SetPhotoRatings).toHaveBeenCalledExactlyOnceWith(['/photos/a.jpg', '/photos/b.jpg'], 4));
+        expect(backend.SetPhotoFlags).toHaveBeenCalledExactlyOnceWith(['/photos/a.jpg', '/photos/b.jpg'], '/photos', 'pick');
+    });
+
+    it.each([['Escape', {}], ['d', { ctrlKey: true }], ['ArrowRight', {}]])('go back to one with %s', async (key, init) => {
+        await openFolder();
+        press('a', { ctrlKey: true });
+        press(key, init);
+
+        expect(screen.queryByRole('toolbar', { name: 'Selected photos' })).toBeNull();
+    });
+
+    it('can be a range made with Shift and the arrows', async () => {
+        await openFolder();
+        press('ArrowRight', { shiftKey: true });
+        press('s');
+
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/photos/a.jpg', '/photos/b.jpg'], '/photos', 'pick'));
     });
 });
 
@@ -241,6 +274,6 @@ describe('move of earlier imports', () => {
         await emit('app-ready');
         await screen.findByRole('dialog', { name: 'Imported photos' });
         press('3');
-        expect(backend.SetPhotoRating).not.toHaveBeenCalled();
+        expect(backend.SetPhotoRatings).not.toHaveBeenCalled();
     });
 });

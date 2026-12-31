@@ -15,8 +15,8 @@ export interface ActivePhoto {
     path: string;
     /** Highlights a photo and shows it at once. */
     show: (photo: model.Photo | null) => void;
-    /** Moves the highlight through the grid, stopping at both ends. */
-    step: (photos: model.Photo[], direction: Direction, columns: number) => void;
+    /** Moves the highlight through the grid, stopping at both ends. Returns where it went. */
+    step: (photos: model.Photo[], direction: Direction, columns: number) => model.Photo | null;
     update: (change: (photo: model.Photo) => model.Photo) => void;
 }
 
@@ -48,16 +48,17 @@ export function useActivePhoto(): ActivePhoto {
     }, []);
 
     const step = (photos: model.Photo[], direction: Direction, columns: number) => {
-        if (photos.length === 0) return;
+        if (photos.length === 0) return null;
         const index = path ? photos.findIndex(p => p.Path === path) : -1;
         const to = target(index, photos.length, direction, columns);
-        if (to === index || to < 0) return;
+        if (to === index || to < 0) return null;
         const next = photos[to];
         setPath(next.Path);
         if (timerRef.current) clearTimeout(timerRef.current);
         timerRef.current = setTimeout(() => setPhoto(next), VIEWER_DELAY_MS);
         document.getElementById(`thumb-${next.Path.replace(/[^a-zA-Z0-9]/g, '-')}`)
             ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        return next;
     };
 
     const update = useCallback((change: (current: model.Photo) => model.Photo) => {
