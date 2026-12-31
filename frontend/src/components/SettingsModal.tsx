@@ -289,49 +289,6 @@ export function SettingsModal({ onClose, onOpenAbout, theme, onThemeChange, setS
                 </section>
 
                 <section className="settings-section">
-                    <h3>Diagnostics</h3>
-                    <Diagnostics />
-                </section>
-
-                <section className="settings-section">
-                    <h3>System Info</h3>
-                    <div className="settings-info-grid">
-                        <span>OS</span><span>{config.probe.OS} / {config.probe.Arch}</span>
-                        <span>CPU Cores</span><span>{config.probe.CPUs}</span>
-                        <span>RAM</span><span>{config.probe.RAMMB} MB</span>
-                        <span>FFmpeg</span><span>{config.probe.FFmpegReady
-                            ? <><Check size={14} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--color-text-2)', verticalAlign: 'middle' }} /> Available</>
-                            : <><X size={14} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--color-reject)', verticalAlign: 'middle' }} /> Not found</>}</span>
-                        <span>Storage</span><span>{config.probe.StorageHint}</span>
-                    </div>
-                </section>
-
-                <section className="settings-section">
-                    <h3>Performance Tuning</h3>
-                    <label className="settings-label">
-                        Max Connections
-                        <span className="settings-hint">(media server concurrent requests, 10–50)</span>
-                        <input type="range" min={10} max={50} value={config.maxConnections}
-                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, maxConnections: +e.target.value }))} />
-                        <span>{config.maxConnections}</span>
-                    </label>
-                    <label className="settings-label">
-                        Thumbnail Workers
-                        <span className="settings-hint">(parallel thumbnail generation, 2–8)</span>
-                        <input type="range" min={2} max={8} value={config.thumbnailWorkers}
-                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, thumbnailWorkers: +e.target.value }))} />
-                        <span>{config.thumbnailWorkers}</span>
-                    </label>
-                    <label className="settings-label">
-                        Scanner Workers
-                        <span className="settings-hint">(parallel video duration probing, 1–4)</span>
-                        <input type="range" min={1} max={4} value={config.scannerWorkers}
-                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, scannerWorkers: +e.target.value }))} />
-                        <span>{config.scannerWorkers}</span>
-                    </label>
-                </section>
-
-                <section className="settings-section">
                     <h3>Updates</h3>
                     <label className="settings-label">
                         Auto-Update
@@ -1084,6 +1041,49 @@ export function SettingsModal({ onClose, onOpenAbout, theme, onThemeChange, setS
                             </div>
                         </div>
                     )}
+                </section>
+
+                <section className="settings-section">
+                    <h3>System Info</h3>
+                    <div className="settings-info-grid">
+                        <span>OS</span><span>{config.probe.OS} / {config.probe.Arch}</span>
+                        <span>CPU Cores</span><span>{config.probe.CPUs}</span>
+                        <span>RAM</span><span>{config.probe.RAMMB} MB</span>
+                        <span>FFmpeg</span><span>{config.probe.FFmpegReady
+                            ? <><Check size={14} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--color-text-2)', verticalAlign: 'middle' }} /> Available</>
+                            : <><X size={14} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--color-reject)', verticalAlign: 'middle' }} /> Not found</>}</span>
+                        <span>Storage</span><span>{config.probe.StorageHint}</span>
+                    </div>
+                </section>
+
+                <section className="settings-section">
+                    <h3>Performance Tuning</h3>
+                    <label className="settings-label">
+                        Max Connections
+                        <span className="settings-hint">(media server concurrent requests, 10–50)</span>
+                        <input type="range" min={10} max={50} value={config.maxConnections}
+                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, maxConnections: +e.target.value }))} />
+                        <span>{config.maxConnections}</span>
+                    </label>
+                    <label className="settings-label">
+                        Thumbnail Workers
+                        <span className="settings-hint">(parallel thumbnail generation, 2–8)</span>
+                        <input type="range" min={2} max={8} value={config.thumbnailWorkers}
+                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, thumbnailWorkers: +e.target.value }))} />
+                        <span>{config.thumbnailWorkers}</span>
+                    </label>
+                    <label className="settings-label">
+                        Scanner Workers
+                        <span className="settings-hint">(parallel video duration probing, 1–4)</span>
+                        <input type="range" min={1} max={4} value={config.scannerWorkers}
+                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, scannerWorkers: +e.target.value }))} />
+                        <span>{config.scannerWorkers}</span>
+                    </label>
+                </section>
+
+                <section className="settings-section">
+                    <h3>Diagnostics</h3>
+                    <Diagnostics />
                 </section>
 
                 {saveError && (

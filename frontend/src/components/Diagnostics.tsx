@@ -36,12 +36,12 @@ export function Diagnostics() {
 
     return (
         <div className="settings-info-grid">
-            <span>CPU</span><span>{metrics ? figure(metrics.cpu, '%') : '…'}</span>
-            <span>Engine memory</span><span>{metrics ? figure(metrics.ram, 'MB') : '…'}</span>
+            <span>CPU</span><span>{metrics ? figure(metrics.cpu, '%') : '—'}</span>
+            <span>Engine memory</span><span>{metrics ? figure(metrics.ram, 'MB') : '—'}</span>
             <span>Disk read / write</span>
-            <span>{metrics ? `${(metrics.diskRead || 0).toFixed(1)} / ${figure(metrics.diskWrite, 'MB/s')}` : '…'}</span>
+            <span>{metrics ? `${(metrics.diskRead || 0).toFixed(1)} / ${figure(metrics.diskWrite, 'MB/s')}` : '—'}</span>
             <span>Network sent / received</span>
-            <span>{metrics ? `${(metrics.netSent || 0).toFixed(1)} / ${figure(metrics.netRecv, 'KB/s')}` : '…'}</span>
+            <span>{metrics ? `${(metrics.netSent || 0).toFixed(1)} / ${figure(metrics.netRecv, 'KB/s')}` : '—'}</span>
         </div>
     );
 }
