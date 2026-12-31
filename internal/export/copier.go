@@ -2,24 +2,35 @@ package export
 
 import (
 	"context"
+	"cullsnap/internal/filemove"
+	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/video"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
+	"strconv"
 	"time"
 )
 
-// ExportSelections copies selected photos to the destination directory.
-// A file that fails is recorded in the result and the remaining files are still
-// exported. An error is returned only when the destination itself is unusable, or when
-// ctx ends, which leaves the files exported so far.
-func ExportSelections(ctx context.Context, photos []model.Photo, destDir string) (model.ExportResult, error) {
+// copyData is replaced by tests to simulate a destination that fills up.
+var copyData = io.Copy
+
+// Shots copies the picked photos and videos to the destination directory, each with
+// the other files of its shot that options ask for. The files of one shot arrive
+// together or not at all, and a file that is already there is never replaced. A
+// shot is numbered if its name is taken, or if edit files could otherwise apply to
+// a photo of another shot.
+//
+// A shot that fails is recorded in the result, under each of its picked files, and
+// the remaining shots are still exported. An error is returned only when the
+// destination itself is unusable, or when ctx ends, which leaves the shots exported
+// so far.
+func Shots(ctx context.Context, photos []model.Photo, destDir string, options Options) (model.ExportResult, error) {
 	// Non-nil slices so the frontend always receives arrays instead of null.
 	result := model.ExportResult{Exported: []string{}, Failures: []model.ExportFailure{}}
 
@@ -40,51 +51,105 @@ func ExportSelections(ctx context.Context, photos []model.Photo, destDir string)
 		}
 	}()
 
-	for i := range photos {
+	inDest, err := readOccupied(destDir)
+	if err != nil {
+		return result, err
+	}
+	units, err := plan(ctx, photos, options)
+	if err != nil {
+		return result, fmt.Errorf("export stopped before it began: %w", err)
+	}
+	for _, u := range units {
 		if err := ctx.Err(); err != nil {
 			return result, fmt.Errorf("export stopped after %d of %d files: %w", len(result.Exported), len(photos), err)
 		}
-		path := photos[i].Path
-		if err := exportSingleFile(photos[i], destDir, partialDir); err != nil {
-			logger.Log.Error("export: file failed", "path", path, "error", err)
-			result.Failures = append(result.Failures, model.ExportFailure{Path: path, Reason: err.Error()})
+		if err := exportUnit(u, inDest, partialDir); err != nil {
+			logger.Log.Error("export: shot failed", "files", u.files, "error", err)
+			for i := range u.picked {
+				result.Failures = append(result.Failures, model.ExportFailure{Path: u.picked[i].Path, Reason: err.Error()})
+			}
 			continue
 		}
-		result.Exported = append(result.Exported, path)
+		for i := range u.picked {
+			result.Exported = append(result.Exported, u.picked[i].Path)
+		}
 	}
 
 	logger.Log.Debug("export: finished", "dest", destDir, "exported", len(result.Exported), "failed", len(result.Failures))
 	return result, nil
 }
 
-// exportSingleFile writes one photo/video into partialDir and moves it into destDir
-// once it is complete.
-func exportSingleFile(p model.Photo, destDir, partialDir string) error {
-	filename := filepath.Base(p.Path)
-	partialPath := filepath.Join(partialDir, filename)
-
-	if err := writeExport(p, partialPath); err != nil {
-		// Free the space now: the remaining files may need it.
-		if rmErr := os.Remove(partialPath); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
-			logger.Log.Warn("export: failed to remove partial file", "path", partialPath, "error", rmErr)
+// exportUnit writes the files of one shot into partialDir and moves them into
+// destDir once all of them are complete.
+func exportUnit(u *unit, inDest *occupied, partialDir string) (err error) {
+	if u.err != nil {
+		return u.err
+	}
+	// A directory of its own, so that names of different shots cannot meet. It is
+	// removed right away: the remaining shots may need the space.
+	stageDir, err := os.MkdirTemp(partialDir, "shot-")
+	if err != nil {
+		return fmt.Errorf("failed to write to destination directory: %w", err)
+	}
+	defer func() {
+		if rmErr := os.RemoveAll(stageDir); rmErr != nil {
+			logger.Log.Warn("export: failed to remove partial files", "path", stageDir, "error", rmErr)
 		}
-		return err
+	}()
+
+	requests := make([]filemove.Move, 0, len(u.files))
+	for i, path := range u.files {
+		// Not the source's name: two names that differ only in case would be one file
+		// on some destinations. The extension tells FFmpeg what to write.
+		staged := filepath.Join(stageDir, strconv.Itoa(i)+filepath.Ext(path))
+		if err := stage(u.trim(path), staged); err != nil {
+			// Name the file if it is not the one that the user picked.
+			if !slices.ContainsFunc(u.picked, func(p model.Photo) bool { return filepath.Clean(p.Path) == path }) {
+				return fmt.Errorf("%s could not be copied: %w", filepath.Base(path), err)
+			}
+			return err
+		}
+		requests = append(requests, filemove.Move{OriginalPath: staged})
 	}
 
+	targets, err := inDest.free(u.files)
+	if err != nil {
+		return err
+	}
+	for i := range requests {
+		requests[i].MovedPath = targets[i]
+	}
+	// Place still refuses to replace a file that appeared since the folder was read.
+	moves, err := filemove.Place(requests)
+	// After a failure too: what could not be taken back is there.
+	for _, move := range moves {
+		inDest.add(filepath.Base(move.MovedPath))
+	}
+	if err != nil {
+		return fmt.Errorf("failed to move finished files into place: %w", err)
+	}
+	return nil
+}
+
+// stage writes the exported form of p to outPath, with the date of the original.
+func stage(p model.Photo, outPath string) error {
+	// Reading a pipe or a device would never end.
+	info, err := os.Stat(p.Path)
+	if err != nil {
+		return fmt.Errorf("failed to read source file: %w", err)
+	}
+	if !imports.IsFile(p.Path, info.Mode()) {
+		return errors.New("not a regular file")
+	}
+	if err := writeExport(p, outPath); err != nil {
+		return err
+	}
 	// Done here so that copies and trimmed videos are treated alike, and before the
 	// rename so the file never appears under its final name with the wrong date.
 	// A failure is only logged: some drives refuse to set times, and a complete file
 	// with today's date is better than no file.
-	if err := keepModTime(p.Path, partialPath); err != nil {
+	if err := keepModTime(p.Path, outPath); err != nil {
 		logger.Log.Warn("export: could not keep the original date", "path", p.Path, "error", err)
-	}
-
-	destPath, err := uniquePath(filepath.Join(destDir, filename))
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(partialPath, destPath); err != nil {
-		return fmt.Errorf("failed to move finished file into place: %w", err)
 	}
 	return nil
 }
@@ -133,7 +198,7 @@ func writeExport(p model.Photo, outPath string) error {
 		return fmt.Errorf("failed to create destination file: %w", err)
 	}
 
-	if _, err := io.Copy(destFile, srcFile); err != nil {
+	if _, err := copyData(destFile, srcFile); err != nil {
 		_ = destFile.Close() // best-effort close on copy failure
 		return fmt.Errorf("failed to copy file: %w", err)
 	}
@@ -141,25 +206,4 @@ func writeExport(p model.Photo, outPath string) error {
 		return fmt.Errorf("failed to finish writing file: %w", err)
 	}
 	return nil
-}
-
-// uniquePath appends a counter to the filename if it already exists.
-func uniquePath(path string) (string, error) {
-	ext := filepath.Ext(path)
-	name := strings.TrimSuffix(filepath.Base(path), ext)
-	dir := filepath.Dir(path)
-
-	newPath := path
-	for counter := 1; ; counter++ {
-		_, err := os.Stat(newPath)
-		if errors.Is(err, fs.ErrNotExist) {
-			return newPath, nil
-		}
-		// Any other error (drive unplugged, name too long) would repeat for every
-		// counter value, so looping on it would hang the export.
-		if err != nil {
-			return "", fmt.Errorf("failed to check destination file: %w", err)
-		}
-		newPath = filepath.Join(dir, fmt.Sprintf("%s_%d%s", name, counter, ext))
-	}
 }

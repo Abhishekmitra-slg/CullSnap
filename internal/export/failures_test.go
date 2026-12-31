@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
-	"strings"
 	"testing"
 	"time"
 )
@@ -39,7 +37,7 @@ func destNames(t *testing.T, dir string) []string {
 	return names
 }
 
-func TestExportSelections_BadFileDoesNotStopTheRest(t *testing.T) {
+func TestShots_BadFileDoesNotStopTheRest(t *testing.T) {
 	src, dest := t.TempDir(), t.TempDir()
 	first := filepath.Join(src, "a.jpg")
 	missing := filepath.Join(src, "missing.jpg")
@@ -52,11 +50,11 @@ func TestExportSelections_BadFileDoesNotStopTheRest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := ExportSelections(t.Context(), []model.Photo{
+	result, err := Shots(t.Context(), []model.Photo{
 		{Path: first}, {Path: missing}, {Path: unreadable}, {Path: last},
-	}, dest)
+	}, dest, DefaultOptions())
 	if err != nil {
-		t.Fatalf("ExportSelections failed: %v", err)
+		t.Fatalf("export failed: %v", err)
 	}
 
 	if want := []string{first, last}; !reflect.DeepEqual(result.Exported, want) {
@@ -75,7 +73,7 @@ func TestExportSelections_BadFileDoesNotStopTheRest(t *testing.T) {
 	}
 }
 
-func TestExportSelections_KeepsModTime(t *testing.T) {
+func TestShots_KeepsModTime(t *testing.T) {
 	// Whole, even seconds survive the coarsest filesystems (FAT stores 2s steps).
 	taken := time.Date(2019, 6, 15, 10, 30, 20, 0, time.UTC)
 
@@ -99,7 +97,7 @@ func TestExportSelections_KeepsModTime(t *testing.T) {
 			// An existing file of the same name makes the export pick another one.
 			writeFile(t, filepath.Join(dest, "a.jpg"), "already there")
 
-			result, err := ExportSelections(context.Background(), []model.Photo{tt.photo}, dest)
+			result, err := Shots(context.Background(), []model.Photo{tt.photo}, dest, DefaultOptions())
 			if err != nil || len(result.Failures) != 0 {
 				t.Fatalf("export failed: %v %+v", err, result.Failures)
 			}
@@ -128,23 +126,12 @@ func TestKeepModTime_Errors(t *testing.T) {
 	}
 }
 
-func TestExportSelections_UnusableDestination(t *testing.T) {
+func TestShots_UnusableDestination(t *testing.T) {
 	dir := t.TempDir()
 	blocker := filepath.Join(dir, "file")
 	writeFile(t, blocker, "not a directory")
 
-	if _, err := ExportSelections(t.Context(), nil, filepath.Join(blocker, "session")); err == nil {
+	if _, err := Shots(t.Context(), nil, filepath.Join(blocker, "session"), DefaultOptions()); err == nil {
 		t.Error("expected an error when the destination cannot be created")
-	}
-}
-
-func TestUniquePath_StatErrorDoesNotLoop(t *testing.T) {
-	// Longer than any filesystem allows, so Stat fails with something other than "not exist".
-	path := filepath.Join(t.TempDir(), strings.Repeat("x", 5000)+".jpg")
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows reports over-long names as not existing")
-	}
-	if _, err := uniquePath(path); err == nil {
-		t.Error("expected an error")
 	}
 }
