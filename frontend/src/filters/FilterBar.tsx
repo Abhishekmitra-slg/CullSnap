@@ -45,13 +45,23 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
         observer.observe(bar);
         return () => observer.disconnect();
     }, []);
-    // Their words and counts differ, so what they need is also measured.
-    const chips = [filters.stars.mode, filters.type, filters.people.length, order, reading, rejects, counts.flag.picked, counts.flag.unreviewed, counts.flag.rejected].join();
-    const narrow = width > 0 && (width < need || (tooNarrow.chips === chips && width < tooNarrow.width));
+    // Their words and counts differ, so what they need is also measured. Anything
+    // shown can change it: a pressed chip adds "Clear filters", for one.
+    const chips = JSON.stringify([filters, counts, order, reading, pairs, people]);
+    const narrow = width > 0 && (width < need || width < tooNarrow.width);
     useLayoutEffect(() => {
         const bar = ref.current;
-        if (bar && !narrow && bar.scrollWidth > bar.clientWidth) setTooNarrow({ chips, width: bar.scrollWidth });
-    }, [narrow, chips, width]);
+        if (!bar) return;
+        if (tooNarrow.chips !== chips && tooNarrow.width > 0) {
+            // Tried again side by side, but not under an open menu, which would close.
+            if (!bar.querySelector('[aria-expanded="true"]')) setTooNarrow({ chips, width: 0 });
+        } else if (!narrow && bar.scrollWidth > bar.clientWidth
+            && (tooNarrow.chips !== chips || tooNarrow.width !== bar.scrollWidth)) {
+            setTooNarrow({ chips, width: bar.scrollWidth });
+            // The observer may not have told of the newest width yet.
+            setWidth(bar.clientWidth);
+        }
+    }, [narrow, chips, width, tooNarrow]);
 
     const { stars } = filters;
     // Whether a number of stars means only that many. Remembered while none is chosen.
