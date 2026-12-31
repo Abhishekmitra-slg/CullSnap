@@ -920,6 +920,10 @@ func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced, 
 			BboxH:        face.BoundingBox.Dy(),
 			Confidence:   face.Confidence,
 			EyeSharpness: eyeSharp,
+			EyeBlink:     storage.EyeBlinkNotChecked,
+		}
+		if i < len(cs.EyeBlink) {
+			det.EyeBlink = cs.EyeBlink[i] // EyesNotJudged is EyeBlinkNotJudged
 		}
 		// Attach embedding if available.
 		if len(embedding) > 0 {

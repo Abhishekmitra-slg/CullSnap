@@ -25,6 +25,8 @@ type PhotoFace struct {
 	// of the photo can go there.
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
+	// Eyes is "closed" (they may be), "unsure" or "".
+	Eyes string `json:"eyes"`
 }
 
 // GetFaceCrops returns the faces of one photo at its real pixels, the largest first,
@@ -68,6 +70,7 @@ func (a *App) GetFaceCrops(path string) (faces []PhotoFace, err error) {
 		faces = append(faces, PhotoFace{
 			Picture:   crop.File,
 			ClusterID: stored.people[crop.Box],
+			Eyes:      stored.eyes[crop.Box],
 			// Both are measured in the copy that is scoringWidth wide.
 			X: float64(box.Min.X+box.Max.X) / 2 / scoringWidth,
 			Y: float64(box.Min.Y+box.Max.Y) / 2 / scoringWidth,
@@ -80,6 +83,7 @@ type storedFaces struct {
 	file   os.FileInfo
 	boxes  []image.Rectangle
 	people []int
+	eyes   []string
 }
 
 // currentFaces returns the faces that were found in the file as it is now.
@@ -110,6 +114,7 @@ func (a *App) currentFaces(path string) (found storedFaces, err error) {
 		}
 		found.boxes = append(found.boxes, image.Rect(d.BboxX, d.BboxY, d.BboxX+d.BboxW, d.BboxY+d.BboxH))
 		found.people = append(found.people, person)
+		found.eyes = append(found.eyes, eyesVerdict(d.EyeBlink))
 	}
 	return found, nil
 }

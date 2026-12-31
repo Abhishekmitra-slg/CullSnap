@@ -270,6 +270,9 @@ func (a *App) startup() {
 		if embedder, err := scoring.NewFaceEmbedderPlugin(cullsnapDir); err == nil {
 			a.registry.Register(embedder)
 		}
+		if eyes, err := scoring.NewEyeStatePlugin(cullsnapDir); err == nil {
+			a.registry.Register(eyes)
+		}
 		a.registry.Register(&scoring.SharpnessPlugin{})
 
 		// Try init with existing runtime.
