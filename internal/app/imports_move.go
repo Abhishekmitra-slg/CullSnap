@@ -206,6 +206,10 @@ func (a *App) moveImportsAtStartup(ctx context.Context) {
 		return
 	}
 	defer a.dedupeRunMu.Unlock()
+	// The ratings go into their files first, and none is written during the move.
+	a.photoFiles.Lock()
+	defer a.photoFiles.Unlock()
+	a.writeWaitingRatings()
 
 	mover, err := a.importsMover()
 	if mover == nil {
@@ -340,6 +344,10 @@ func (a *App) MoveImports() (err error) {
 		return userError("Find Duplicates is still running. Try again when it has finished.")
 	}
 	defer a.dedupeRunMu.Unlock()
+	// The ratings go into their files first, and none is written during the move.
+	a.photoFiles.Lock()
+	defer a.photoFiles.Unlock()
+	a.writeWaitingRatings()
 	mover, err := a.importsMover()
 	if err != nil {
 		return err

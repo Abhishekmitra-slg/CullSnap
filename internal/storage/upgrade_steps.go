@@ -18,6 +18,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "stop describing a photo that always fails", apply: addDescribeFailures},
 	{name: "add the moves of imported photos", apply: createImportMoves},
 	{name: "add the reject flag", apply: createRejected},
+	{name: "remember what the rating files said", apply: createRatingSidecars},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -264,4 +265,16 @@ func addColumnIfMissing(tx *sql.Tx, table, column, definition string) error {
 		return fmt.Errorf("failed to add column %s.%s: %w", table, column, err)
 	}
 	return nil
+}
+
+func createRatingSidecars(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS rating_sidecars (
+		photo_path TEXT PRIMARY KEY,
+		sidecar_path TEXT NOT NULL DEFAULT '',
+		rating INTEGER NOT NULL,
+		file_size INTEGER NOT NULL DEFAULT 0,
+		file_modified INTEGER NOT NULL DEFAULT 0,
+		problem TEXT NOT NULL DEFAULT ''
+	)`)
+	return err
 }

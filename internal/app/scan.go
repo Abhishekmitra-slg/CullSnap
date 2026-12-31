@@ -75,12 +75,13 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 
 	var onlyBatch []model.Photo // the whole result of a folder that fits in one batch
 	var streaming bool
-	var videoPaths []string
+	var videoPaths, photoPaths []string
 	var totalCount int
 
 	summary, err := scanner.ScanDirectoryStreamSummary(ctx, path, scanBatchSize, func(batch []model.Photo, done bool) {
 		// Collect video paths for enrichment
 		for i := range batch {
+			photoPaths = append(photoPaths, batch[i].Path)
 			if batch[i].IsVideo {
 				videoPaths = append(videoPaths, batch[i].Path)
 			}
@@ -112,6 +113,9 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 
 	logger.Log.Debug("Scan complete", "scanID", scanID, "total", totalCount, "videos", len(videoPaths))
 	emit("scan-complete", scanCompleteEvent{ScanID: scanID, Total: totalCount, Unreadable: summary.Unreadable})
+
+	// After the photos are on their way: their ratings can take a while.
+	a.openedRatingFolder(path, photoPaths)
 
 	// Enrich video durations ONCE (not in PreloadThumbnails)
 	if len(videoPaths) > 0 {

@@ -79,6 +79,7 @@ type App struct {
 	settings                settings
 	importsMu               sync.Mutex // held during an import or a change of imports folder
 	photoFiles              sync.Mutex // held while the files of shots are read or changed together
+	ratingFiles             ratingFiles
 	importsMove             importsMoveState
 	deviceImport            deviceImportState
 	preloadMu               sync.Mutex
@@ -375,6 +376,8 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	cfg.AIProvider, _ = a.store.GetConfig("ai_provider")
 	keepEngine, _ := a.store.GetConfig(vlm.ConfigKeyKeepAlive)
 	cfg.KeepAIEngineRunning = keepEngine == "true"
+	ratingsInXMP, _ := a.store.GetConfig(ratingsInXMPKey)
+	cfg.RatingsInXMP = ratingsInXMP == "true"
 
 	// Always re-run the probe on startup so hardware info stays current.
 	cfg.Probe = RunSystemProbe(ffmpegPath)
@@ -400,6 +403,7 @@ func (a *App) persistConfig(cfg *AppConfig) error {
 		{"ai_provider", cfg.AIProvider},
 		{importsDirKey, cfg.ImportsDir},
 		{vlm.ConfigKeyKeepAlive, strconv.FormatBool(cfg.KeepAIEngineRunning)},
+		{ratingsInXMPKey, strconv.FormatBool(cfg.RatingsInXMP)},
 	}
 	var errs []error
 	if probeJSON, err := json.Marshal(cfg.Probe); err != nil {
@@ -947,6 +951,7 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	// So that no edit file or move changes a shot halfway through its copy.
 	a.photoFiles.Lock()
 	defer a.photoFiles.Unlock()
+	a.writeWaitingRatings()
 	result, exportErr := export.Shots(ctx, photos, sessionDir, export.DefaultOptions())
 	job.Progress(int64(len(result.Exported)), int64(len(photos)), "")
 	if len(result.Failures) > 0 {
@@ -1158,7 +1163,11 @@ func (a *App) SetPhotoRating(path string, rating int) error {
 	if rating < 0 || rating > 5 {
 		return fmt.Errorf("rating must be between 0 and 5")
 	}
-	return a.store.SaveRating(path, rating)
+	if err := a.store.SaveRating(path, rating); err != nil {
+		return err
+	}
+	a.ratedByHand([]string{path})
+	return nil
 }
 
 // SetPhotoRatings gives photos the same star rating (0-5), all of them or none.
@@ -1175,6 +1184,7 @@ func (a *App) SetPhotoRatings(paths []string, rating int) (err error) {
 	if err := a.store.SaveRatings(paths, rating); err != nil {
 		return fmt.Errorf("failed to rate %d photos: %w", len(paths), err)
 	}
+	a.ratedByHand(paths)
 	return nil
 }
 

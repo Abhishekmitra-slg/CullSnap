@@ -211,6 +211,7 @@ export namespace app {
 	    aiProvider: string;
 	    importsDir: string;
 	    keepAIEngineRunning: boolean;
+	    ratingsInXMP: boolean;
 	    probe: SystemProbe;
 	
 	    static createFrom(source: any = {}) {
@@ -231,6 +232,7 @@ export namespace app {
 	        this.aiProvider = source["aiProvider"];
 	        this.importsDir = source["importsDir"];
 	        this.keepAIEngineRunning = source["keepAIEngineRunning"];
+	        this.ratingsInXMP = source["ratingsInXMP"];
 	        this.probe = this.convertValues(source["probe"], SystemProbe);
 	    }
 	
@@ -586,6 +588,28 @@ export namespace app {
 	        this.aperture = source["aperture"];
 	        this.shutter = source["shutter"];
 	        this.dateTaken = source["dateTaken"];
+	    }
+	}
+	export class RatingFiles {
+	    saved: number;
+	    waiting: number;
+	    failed: number;
+	    toDecide: number;
+	    unsaved: number;
+	    photos: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new RatingFiles(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.saved = source["saved"];
+	        this.waiting = source["waiting"];
+	        this.failed = source["failed"];
+	        this.toDecide = source["toDecide"];
+	        this.unsaved = source["unsaved"];
+	        this.photos = source["photos"];
 	    }
 	}
 	

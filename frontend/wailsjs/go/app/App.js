@@ -42,6 +42,10 @@ export function CheckForUpdate() {
   return window['go']['app']['App']['CheckForUpdate']();
 }
 
+export function CheckRatingFiles(arg1) {
+  return window['go']['app']['App']['CheckRatingFiles'](arg1);
+}
+
 export function ChooseImportsFolder() {
   return window['go']['app']['App']['ChooseImportsFolder']();
 }
@@ -182,6 +186,10 @@ export function GetPhotoEXIF(arg1) {
   return window['go']['app']['App']['GetPhotoEXIF'](arg1);
 }
 
+export function GetRatingFiles(arg1) {
+  return window['go']['app']['App']['GetRatingFiles'](arg1);
+}
+
 export function GetRatingsForDirectory(arg1) {
   return window['go']['app']['App']['GetRatingsForDirectory'](arg1);
 }
@@ -286,6 +294,10 @@ export function ResetAppConfig() {
   return window['go']['app']['App']['ResetAppConfig']();
 }
 
+export function ResolveRatings(arg1, arg2) {
+  return window['go']['app']['App']['ResolveRatings'](arg1, arg2);
+}
+
 export function RestartForUpdate() {
   return window['go']['app']['App']['RestartForUpdate']();
 }
@@ -296,6 +308,10 @@ export function RunAIAnalysis(arg1) {
 
 export function SaveAppConfig(arg1) {
   return window['go']['app']['App']['SaveAppConfig'](arg1);
+}
+
+export function SaveOlderRatings(arg1) {
+  return window['go']['app']['App']['SaveOlderRatings'](arg1);
 }
 
 export function ScanDirectory(arg1, arg2) {

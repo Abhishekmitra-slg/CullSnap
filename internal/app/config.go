@@ -35,6 +35,7 @@ type AppConfig struct {
 	AIProvider           string      `json:"aiProvider"` // "local" or "cloud"
 	ImportsDir           string      `json:"importsDir"` // "" means the default folder
 	KeepAIEngineRunning  bool        `json:"keepAIEngineRunning"`
+	RatingsInXMP         bool        `json:"ratingsInXMP"` // save star ratings in .xmp files beside the photos
 	Probe                SystemProbe `json:"probe"`
 }
 
