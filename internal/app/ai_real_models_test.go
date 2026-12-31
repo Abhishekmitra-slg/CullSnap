@@ -41,9 +41,6 @@ func TestRealModelsAreLoadedAgain(t *testing.T) {
 	if os.Getenv("CULLSNAP_TEST_MODELS") == "" {
 		t.Skip("set CULLSNAP_TEST_MODELS=1 to download and run the real models (270 MB)")
 	}
-	if !scoring.LocalInferenceSupported {
-		t.Skip("no local models on this platform")
-	}
 
 	a, events := newRunningApp(t)
 	a.Paths = paths.Layout{Runtime: t.TempDir()}

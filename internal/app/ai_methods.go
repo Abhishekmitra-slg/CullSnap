@@ -191,14 +191,11 @@ func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 }
 
 // analysisPreflight returns why AI analysis cannot start, or nil if it can. The
-// message is shown to the user as is, so platform support is checked before
-// plugin readiness: suggesting a model download on Windows would be a dead end.
-func analysisPreflight(enabled, platformSupported, pluginsReady, hasModelFiles bool) error {
+// message is shown to the user as is.
+func analysisPreflight(enabled, pluginsReady, hasModelFiles bool) error {
 	switch {
 	case !enabled:
 		return errors.New("AI scoring is disabled. Enable it in Settings")
-	case !platformSupported:
-		return errors.New("AI analysis is not supported on Windows yet. The rest of CullSnap works without it")
 	case !pluginsReady && hasModelFiles:
 		return errors.New("AI models could not be loaded. Download them again in Settings under AI Scoring, which replaces damaged files")
 	case !pluginsReady:
@@ -214,7 +211,7 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 		return err
 	}
 	pluginsReady := a.registry != nil && a.registry.Available()
-	if err := analysisPreflight(a.config().AIScoringEnabled, scoring.LocalInferenceSupported, pluginsReady, a.registry != nil && a.hasModelFiles()); err != nil {
+	if err := analysisPreflight(a.config().AIScoringEnabled, pluginsReady, a.registry != nil && a.hasModelFiles()); err != nil {
 		logger.Log.Warn("app: AI analysis not started", "folder", folderPath, "error", err)
 		return err
 	}
