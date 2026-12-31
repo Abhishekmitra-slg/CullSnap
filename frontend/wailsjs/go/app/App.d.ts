@@ -116,6 +116,8 @@ export function GetSelections(arg1:string):Promise<Record<string, boolean>>;
 
 export function GetStaleVLMStatus():Promise<app.VLMStaleStatus>;
 
+export function GetTheme():Promise<string>;
+
 export function GetTokenUsageSummary():Promise<Array<storage.TokenUsageSummary>>;
 
 export function GetVLMCustomInstructions():Promise<string>;
@@ -171,6 +173,8 @@ export function RunAIAnalysis(arg1:string):Promise<void>;
 export function SaveAppConfig(arg1:app.AppConfig):Promise<void>;
 
 export function SaveLayout(arg1:string):Promise<void>;
+
+export function SaveTheme(arg1:string,arg2:string):Promise<void>;
 
 export function ScanDirectory(arg1:string,arg2:string):Promise<Array<model.Photo>>;
 

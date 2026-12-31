@@ -11,6 +11,7 @@ import {IconButton} from '../ui/IconButton/IconButton';
 import {Kbd} from '../ui/Kbd/Kbd';
 import {Menu} from '../ui/Menu/Menu';
 import {Progress} from '../ui/Progress/Progress';
+import {Select} from '../ui/Select/Select';
 import {toast} from '../ui/Toast/toast';
 import {ToastRegion} from '../ui/Toast/ToastRegion';
 
@@ -49,6 +50,10 @@ function Components() {
             <div style={{width: 320, marginBottom: 'var(--space-4)'}}>
                 <Progress label="Exporting 3 of 12" value={3} max={12} />
                 <Progress label="Looking for photos" />
+            </div>
+            <div style={{width: 240, marginBottom: 'var(--space-4)'}}>
+                <Select label="Theme" value="dark" onChange={() => {}}
+                    options={[{value: 'dark', label: 'Dark'}, {value: 'light', label: 'Light'}]} />
             </div>
             <div style={row}>
                 <Button onClick={() => setOpen('dialog')}>Open dialog</Button>

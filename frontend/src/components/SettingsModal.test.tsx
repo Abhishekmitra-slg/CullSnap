@@ -49,7 +49,7 @@ describe('SettingsModal imported photos', () => {
     });
 
     it('opens the folder of a device or all of them and offers no way to delete', async () => {
-        render(<SettingsModal onClose={vi.fn()} />);
+        render(<SettingsModal onClose={vi.fn()} theme="dark" onThemeChange={vi.fn()} />);
         const [all, device] = await screen.findAllByRole('button', { name: 'Show in folder' });
         await userEvent.click(all);
         await userEvent.click(device);
@@ -65,7 +65,7 @@ describe('SettingsModal imported photos', () => {
     it('changes the folder at once and goes back to the default', async () => {
         vi.mocked(ChooseImportsFolder).mockResolvedValue(chosen());
         vi.mocked(UseDefaultImportsFolder).mockResolvedValue(status());
-        render(<SettingsModal onClose={vi.fn()} />);
+        render(<SettingsModal onClose={vi.fn()} theme="dark" onThemeChange={vi.fn()} />);
         await screen.findByText('/pictures/CullSnap Imports');
 
         await userEvent.click(screen.getByRole('button', { name: 'Change…' }));
@@ -79,7 +79,7 @@ describe('SettingsModal imported photos', () => {
         vi.mocked(GetImportsStatus).mockResolvedValue(status({
             exists: false, syncProvider: 'OneDrive', problem: 'The folder is not available.', deviceStats: {}, devicePaths: {}, totalBytes: 0,
         }));
-        render(<SettingsModal onClose={vi.fn()} />);
+        render(<SettingsModal onClose={vi.fn()} theme="dark" onThemeChange={vi.fn()} />);
         expect(await screen.findByText('This folder syncs to OneDrive')).toBeTruthy();
         expect(screen.getByRole('alert').textContent).toBe('The folder is not available.');
         expect(screen.queryByRole('button', { name: 'Show in folder' })).toBeNull();
@@ -89,7 +89,7 @@ describe('SettingsModal imported photos', () => {
         vi.mocked(GetImportsStatus).mockResolvedValue(status({
             deviceStats: {}, devicePaths: {}, totalBytes: 0, earlierDirs: ['/cache/thumbs/imports'],
         }));
-        render(<SettingsModal onClose={vi.fn()} />);
+        render(<SettingsModal onClose={vi.fn()} theme="dark" onThemeChange={vi.fn()} />);
         expect(await screen.findByText(/can delete them, so keep a copy elsewhere/)).toBeTruthy();
         expect(screen.queryByText('No imported photos yet')).toBeNull();
         await userEvent.click(screen.getByRole('button', { name: 'Show earlier imports' }));
@@ -98,19 +98,41 @@ describe('SettingsModal imported photos', () => {
 
     it('shows why a folder was refused', async () => {
         vi.mocked(ChooseImportsFolder).mockRejectedValue('That folder cannot be used');
-        render(<SettingsModal onClose={vi.fn()} />);
+        render(<SettingsModal onClose={vi.fn()} theme="dark" onThemeChange={vi.fn()} />);
         await userEvent.click(await screen.findByRole('button', { name: 'Change…' }));
         expect((await screen.findByRole('alert')).textContent).toBe('That folder cannot be used');
     });
 
     it('saves whether the AI engine keeps running', async () => {
         vi.mocked(GetAppConfig).mockResolvedValue(app.AppConfig.createFrom({ aiScoringEnabled: true, probe: { OS: 'darwin' } }));
-        render(<SettingsModal onClose={vi.fn()} />);
+        render(<SettingsModal onClose={vi.fn()} theme="dark" onThemeChange={vi.fn()} />);
         const checkbox = await screen.findByRole('checkbox', { name: 'Keep AI Engine Running' });
         expect(checkbox).toHaveProperty('checked', false);
         await userEvent.click(checkbox);
         expect(checkbox).toHaveProperty('checked', true);
         await userEvent.click(screen.getByRole('button', { name: /^Save/ }));
         expect(vi.mocked(SaveAppConfig).mock.lastCall?.[0]).toMatchObject({ keepAIEngineRunning: true });
+    });
+});
+
+describe('SettingsModal appearance', () => {
+    beforeEach(() => {
+        vi.mocked(GetAppConfig).mockResolvedValue(app.AppConfig.createFrom({ probe: { OS: 'windows' } }));
+        vi.mocked(GetCacheStats).mockResolvedValue({ totalMB: 0 } as any);
+        vi.mocked(ListCachedAlbums).mockResolvedValue([]);
+        vi.mocked(GetAIWeights).mockResolvedValue(null as any);
+        vi.mocked(GetImportsStatus).mockResolvedValue(status());
+    });
+
+    it('offers the themes and reports the choice at once', async () => {
+        const onThemeChange = vi.fn();
+        const user = userEvent.setup();
+        render(<SettingsModal onClose={vi.fn()} theme="dark" onThemeChange={onThemeChange} />);
+
+        await user.click(await screen.findByRole('combobox', { name: 'Theme' }));
+        await user.click(await screen.findByRole('option', { name: 'Follow system' }));
+
+        expect(onThemeChange).toHaveBeenCalledWith('system');
+        expect(SaveAppConfig).not.toHaveBeenCalled();
     });
 });
