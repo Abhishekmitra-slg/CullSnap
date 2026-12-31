@@ -84,6 +84,7 @@
   --color-on-overlay: #ededed;
   --color-on-overlay-2: #b3b3b3;
   --color-star-on-overlay: #f5b83d;
+  --color-reject-on-overlay: #ff6b61;
   /* Dims the window behind a dialog */
   --color-scrim: rgba(0, 0, 0, 0.6);
 

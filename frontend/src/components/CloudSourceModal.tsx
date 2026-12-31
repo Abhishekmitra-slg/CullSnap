@@ -550,11 +550,6 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
 
                     const hint = getActionableHint(topReason);
 
-                    const bannerBg = isFullSuccess
-                        ? 'var(--color-surface)'
-                        : isPartial
-                            ? 'var(--color-surface)'
-                            : 'var(--color-surface)';
                     const bannerBorder = isFullSuccess
                         ? '1px solid var(--color-text-2)'
                         : isPartial
@@ -576,7 +571,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                 gap: 10,
                                 padding: '12px 14px',
                                 borderRadius: 8,
-                                background: bannerBg,
+                                background: 'var(--color-surface)',
                                 border: bannerBorder,
                                 marginBottom: 14,
                             }}>

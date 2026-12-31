@@ -5,7 +5,10 @@ import { useShortcuts, type ShortcutActions } from './useShortcuts';
 afterEach(cleanup);
 
 const actions = (): ShortcutActions =>
-    ({ openSettings: vi.fn(), toggleAIPanel: vi.fn(), togglePick: vi.fn(), rate: vi.fn(), move: vi.fn() });
+    ({
+        openSettings: vi.fn(), toggleAIPanel: vi.fn(), togglePick: vi.fn(), rate: vi.fn(), clearRating: vi.fn(), move: vi.fn(),
+        toggleSidebar: vi.fn(), togglePanels: vi.fn(), showGrid: vi.fn(), showCull: vi.fn(), open: vi.fn(), back: vi.fn(),
+    });
 
 it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
     [',', { metaKey: true }, 'openSettings', []],
@@ -14,6 +17,15 @@ it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
     ['S', {}, 'togglePick', []],
     ['5', {}, 'rate', [5]],
     ['ArrowUp', {}, 'move', ['ArrowUp']],
+    ['I', {}, 'toggleAIPanel', []],
+    ['p', {}, 'togglePick', []],
+    ['0', {}, 'clearRating', []],
+    ['b', { metaKey: true }, 'toggleSidebar', []],
+    ['h', {}, 'togglePanels', []],
+    ['g', {}, 'showGrid', []],
+    ['e', {}, 'showCull', []],
+    ['Enter', {}, 'open', []],
+    ['Escape', {}, 'back', []],
 ])('runs the action of %s', (key, init, action, args) => {
     const given = actions();
     renderHook(() => useShortcuts(given));
@@ -28,4 +40,14 @@ it('stops listening when the screen goes away', () => {
     fireEvent.keyDown(window, { key: 's' });
 
     expect(given.togglePick).not.toHaveBeenCalled();
+});
+
+it('leaves Enter to the button that has the focus', () => {
+    const given = actions();
+    renderHook(() => useShortcuts(given));
+    const button = document.body.appendChild(document.createElement('button'));
+    fireEvent.keyDown(button, { key: 'Enter' });
+    button.remove();
+
+    expect(given.open).not.toHaveBeenCalled();
 });

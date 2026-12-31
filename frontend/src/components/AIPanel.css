@@ -1,31 +1,12 @@
-/* AI Analysis Panel — Right Sidebar */
+/* AI Analysis Panel — inside the inspector */
 
 .ai-panel {
-    position: fixed;
-    top: 32px; /* below titlebar */
-    right: 0;
-    bottom: 28px; /* above status bar */
-    width: 300px;
+    height: 100%;
+    width: 100%;
     background: var(--color-base);
-    border-left: 1px solid var(--color-line);
     display: flex;
     flex-direction: column;
-    z-index: 100;
-    transform: translateX(0);
-    transition: transform 200ms ease-out;
     overflow: hidden;
-}
-
-.ai-panel.collapsed {
-    transform: translateX(300px);
-    transition: transform 150ms ease-in;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .ai-panel,
-    .ai-panel.collapsed {
-        transition: none;
-    }
 }
 
 .ai-panel-header {

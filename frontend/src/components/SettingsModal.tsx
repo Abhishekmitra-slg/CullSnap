@@ -454,7 +454,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         <div style={{
                             maxHeight: 200,
                             overflowY: 'auto',
-                            border: '1px solid var(--border)',
+                            border: '1px solid var(--color-line)',
                             borderRadius: 6,
                             marginBottom: 10,
                         }}>
@@ -464,7 +464,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                     alignItems: 'center',
                                     justifyContent: 'space-between',
                                     padding: '8px 12px',
-                                    borderBottom: '1px solid var(--border)',
+                                    borderBottom: '1px solid var(--color-line)',
                                     fontSize: 'var(--font-13)',
                                 }}>
                                     <div style={{ flex: 1, minWidth: 0 }}>

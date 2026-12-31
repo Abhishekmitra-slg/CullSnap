@@ -59,6 +59,18 @@ async function check(browser, name, root, page_, prepare, use, ready = 'text=Ope
     const opened = await check(browser, 'a folder opens', gallery, 'gallery.html?scene=default', null, async page => {
         await page.click('text=Open Folder');
         await page.waitForSelector('text=Export (2)', {timeout: 10000});
+        // A divider: the pointer and the keys.
+        const divider = '[role=separator][aria-label="Grid width"]';
+        const width = () => page.getAttribute(divider, 'aria-valuenow').then(Number);
+        const before = await width();
+        const box = await (await page.$(divider)).boundingBox();
+        await page.mouse.move(box.x + 2, box.y + 100);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 62, box.y + 100, {steps: 3});
+        await page.mouse.up();
+        await page.press(divider, 'ArrowRight');
+        const after = await width();
+        if (after !== before + 76) throw new Error(`the divider moved from ${before} to ${after}`);
         await page.click('text=Settings');
         await page.waitForSelector('[role=dialog]', {timeout: 10000});
     });

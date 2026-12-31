@@ -20,7 +20,6 @@ const notYetAccessible = [
     'src/components/PersonMenu.tsx',
     'src/components/ReanalyzeModal.tsx',
     'src/components/SettingsModal.tsx',
-    'src/components/Sidebar.tsx',
     'src/components/Viewer.tsx',
     'src/components/WhatsNewModal.tsx',
 ];

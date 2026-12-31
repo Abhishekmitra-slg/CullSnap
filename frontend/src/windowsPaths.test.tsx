@@ -5,7 +5,7 @@ import * as App from '../wailsjs/go/app/App';
 import AIPanel from './components/AIPanel';
 import { AIProgressModal } from './components/AIProgressModal';
 import { Grid } from './components/Grid';
-import { Sidebar } from './components/Sidebar';
+import { SourceList } from './shell/SourceList';
 
 const events = vi.hoisted(() => new Map<string, (data: unknown) => void>());
 
@@ -23,6 +23,7 @@ vi.mock('@tanstack/react-virtual', () => ({
         getTotalSize: () => 176,
         getVirtualItems: () => [{ index: 0, key: 0, start: 0, size: 176 }],
         scrollToIndex: () => {},
+        measure: () => {},
     }),
 }));
 
@@ -63,30 +64,19 @@ describe('Windows paths', () => {
     it('shows folder names in the sidebar', async () => {
         vi.mocked(App.GetRecentFolders).mockResolvedValue(['D:\\Shoots\\Wedding']);
         render(
-            <Sidebar
+            <SourceList
                 currentDir={folder}
-                photosCount={1}
-                selectedCount={0}
-                onOpenFolder={vi.fn()}
-                onLoadDir={vi.fn()}
-                onDeduplicate={vi.fn()}
-                duplicateUndoCount={0}
-                onUndoDuplicateMove={vi.fn()}
-                isDeduplicating={false}
-                photos={[photo]}
-                selectedPaths={new Set()}
-                onExportComplete={vi.fn()}
-                theme="dark"
-                onThemeChange={vi.fn()}
-                dedupCompleted={false}
-                duplicateCount={0}
-                onOpenSettings={vi.fn()}
-                onOpenAbout={vi.fn()}
-                onOpenHelp={vi.fn()}
+                onOpenDir={vi.fn()}
+                onChooseFolder={vi.fn()}
                 onOpenCloud={vi.fn()}
+                entries={[]}
+                theme="dark"
+                onToggleTheme={vi.fn()}
+                onOpenHelp={vi.fn()}
+                onOpenAbout={vi.fn()}
+                onOpenSettings={vi.fn()}
             />,
         );
-        expect(screen.getByText('Trip')).toBeTruthy();
         expect(await screen.findByText('Wedding')).toBeTruthy();
     });
 

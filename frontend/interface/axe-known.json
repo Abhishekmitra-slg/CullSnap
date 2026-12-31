@@ -1,86 +1,100 @@
 {
-  "empty-dark": {
-    "label": 3
-  },
+  "empty-dark": {},
   "photos-dark": {
-    "label": 3,
     "scrollable-region-focusable": 1
   },
   "settings-dark": {
     "button-name": 1,
-    "label": 6,
+    "label": 3,
     "scrollable-region-focusable": 1
   },
   "help-dark": {
     "button-name": 1,
-    "label": 3,
     "scrollable-region-focusable": 1
   },
   "about-dark": {
     "button-name": 1,
-    "label": 3,
     "scrollable-region-focusable": 1
   },
   "cloud-dark": {
     "button-name": 1,
-    "label": 3,
     "scrollable-region-focusable": 1
   },
-  "export-name-dark": {
-    "label": 4,
-    "scrollable-region-focusable": 1
-  },
+  "export-name-dark": {},
   "ai-panel-dark": {
     "label": 3,
     "scrollable-region-focusable": 1
   },
-  "imports-move-dark": {
-    "label": 3
-  },
-  "empty-light": {
-    "label": 3
-  },
+  "imports-move-dark": {},
+  "empty-light": {},
   "photos-light": {
-    "label": 3,
     "scrollable-region-focusable": 1
   },
   "settings-light": {
     "button-name": 1,
-    "label": 6,
+    "label": 3,
     "scrollable-region-focusable": 1
   },
   "help-light": {
     "button-name": 1,
-    "label": 3,
     "scrollable-region-focusable": 1
   },
   "about-light": {
     "button-name": 1,
-    "label": 3,
     "scrollable-region-focusable": 1
   },
   "cloud-light": {
     "button-name": 1,
-    "label": 3,
     "scrollable-region-focusable": 1
   },
-  "export-name-light": {
-    "label": 4,
-    "scrollable-region-focusable": 1
-  },
+  "export-name-light": {},
   "ai-panel-light": {
     "label": 3,
     "scrollable-region-focusable": 1
   },
-  "imports-move-light": {
-    "label": 3
-  },
+  "imports-move-light": {},
   "whats-new-dark": {
-    "button-name": 1,
-    "label": 3
+    "button-name": 1
   },
   "whats-new-light": {
-    "button-name": 1,
-    "label": 3
+    "button-name": 1
+  },
+  "view-grid-dark": {
+    "scrollable-region-focusable": 1
+  },
+  "no-sidebar-dark": {
+    "scrollable-region-focusable": 1
+  },
+  "photos-small-dark": {
+    "scrollable-region-focusable": 1
+  },
+  "all-panes-small-dark": {
+    "label": 3,
+    "scrollable-region-focusable": 1
+  },
+  "photos-laptop-dark": {
+    "scrollable-region-focusable": 1
+  },
+  "photos-large-dark": {
+    "scrollable-region-focusable": 1
+  },
+  "view-grid-light": {
+    "scrollable-region-focusable": 1
+  },
+  "no-sidebar-light": {
+    "scrollable-region-focusable": 1
+  },
+  "photos-small-light": {
+    "scrollable-region-focusable": 1
+  },
+  "all-panes-small-light": {
+    "label": 3,
+    "scrollable-region-focusable": 1
+  },
+  "photos-laptop-light": {
+    "scrollable-region-focusable": 1
+  },
+  "photos-large-light": {
+    "scrollable-region-focusable": 1
   }
 }
