@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Download, Image, LayoutGrid, PanelLeft, PanelRight } from 'lucide-react';
 import { WindowIsFullscreen, WindowToggleMaximise } from '../../wailsjs/runtime/runtime';
 import { isMac } from '../platform';
@@ -23,6 +23,8 @@ interface ToolbarProps {
     /** Similar shots are being moved, which an export would cut in half. */
     moving: boolean;
     onExport: () => void;
+    /** The filters and the order of the photos, between the views and the buttons. */
+    filters?: ReactNode;
 }
 
 const icon = { size: 16, strokeWidth: 1.5 };
@@ -79,7 +81,7 @@ export function Toolbar(props: ToolbarProps) {
                     Cull
                 </Button>
             </div>
-            <div className={styles.space} />
+            <div className={styles.space}>{props.filters}</div>
             <IconButton label="Inspector" shortcut="i" pressed={props.inspectorShown} icon={<PanelRight {...icon} />} onClick={props.onToggleInspector} />
             <Button
                 kind={props.picked > 0 ? 'primary' : 'plain'}

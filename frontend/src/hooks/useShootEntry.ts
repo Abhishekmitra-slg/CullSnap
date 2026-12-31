@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { model } from '../../wailsjs/go/models';
 import { inEntry, type Marks, type ShootEntry } from '../shootEntries';
 
@@ -22,10 +22,18 @@ export function useShootEntry(photosDir: string, photos: model.Photo[], moved: m
 
     const list = (of: ShootEntry, keep?: string) =>
         of === 'similar' ? moved : photos.filter(p => p.Path === keep || inEntry(p, of, marks));
+    const keep = held.belonged && held.entry === entry ? held.path : undefined;
+    const { picked, ratings, exported } = marks;
+    // The same list until something it is made of changes, so that the filters
+    // and the order run only then.
+    const shown = useMemo(
+        () => entry === 'similar' ? moved
+            : photos.filter(p => p.Path === keep || inEntry(p, entry, { picked, ratings, exported })),
+        [entry, photos, moved, keep, picked, ratings, exported]);
 
     return {
         entry,
-        photos: list(entry, held.belonged && held.entry === entry ? held.path : undefined),
+        photos: shown,
         count: (of: ShootEntry) => of === 'all' ? photos.length : list(of).length,
         /** Returns what the entry shows. */
         select: (next: ShootEntry) => {

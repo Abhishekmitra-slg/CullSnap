@@ -180,7 +180,8 @@ describe('the panes', () => {
 });
 
 describe('the sidebar', () => {
-    const entry = (name: RegExp) => screen.getByRole('button', { name });
+    // The sidebar's entries, whose names the filter chips share.
+    const entry = (name: RegExp) => within(document.querySelector<HTMLElement>('nav, aside')!).getByRole('button', { name });
 
     it('counts and shows the picked and the unreviewed photos', async () => {
         const user = await openFolder();

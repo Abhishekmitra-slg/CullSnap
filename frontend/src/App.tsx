@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useRef, useState, useLayoutEffect } from 'react';
+import { FilterBar } from './filters/FilterBar';
+import { applyFilters, filterNames, passes, sortPhotos } from './filters/filtering';
 import { PhotoGrid } from './grid/PhotoGrid';
 import { SizeSlider } from './grid/SizeSlider';
 import { Viewer } from './components/Viewer';
@@ -42,7 +44,6 @@ import { useStartup } from './hooks/useStartup';
 import { useTheme } from './hooks/useTheme';
 import { mediaURL } from './mediaURL';
 import { baseName } from './paths';
-import { filterPhotos } from './photoFilters';
 import type { ShootEntry } from './shootEntries';
 import type { View } from './shell/layout';
 import { Activity, type JobNote } from './shell/Activity';
@@ -58,27 +59,30 @@ import { Layers, Sparkles, Undo2 } from 'lucide-react';
 function App() {
     const { choice: themeChoice, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
-    const { layout, setView, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels } = useLayout();
+    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
     const { probe } = useStartup(useCallback(() => showDialog('whatsNew'), [showDialog]));
 
-    const { folder, marks, active, duplicates, openFolder, chooseFolder, followMoves, showInFileManager, trim } = useShoot();
+    const { folder, marks, active, duplicates, dates, openFolder, chooseFolder, followMoves, showInFileManager, trim } = useShoot();
     const { dir: currentDir, photos } = folder;
     const { picked: selectedPaths, ratings } = marks;
     const { path: activePhotoPath } = active;
     const ratingFiles = useRatingFiles(folder.photosDir, marks.reloadRatings);
 
-    const photoFilters = usePhotoFilters();
+    const photoFilters = usePhotoFilters(folder.photosDir);
     const { filters } = photoFilters;
     const results = useAIResults(currentDir, activePhotoPath, photoFilters.keepPeople);
     const ai = useAIRun(currentDir, results.clear);
     const modelCheck = useModelCheck();
     const [inspectorTab, setInspectorTab] = useState('ai');
-    // While this folder is analyzed, the order by score is the one from when it was chosen.
+    const { order } = layout;
+    // While this folder is analyzed, the order by score is the one from when it was
+    // chosen. The order by stars holds, too: a star must not move the photo it is on.
     const orderScores = useScoreOrder(
-        currentDir, results.loadedDir, results.scores, ai.analyzingDir === currentDir && filters.sortByScore);
+        currentDir, results.loadedDir, results.scores, ai.analyzingDir === currentDir && order === 'score');
+    const orderRatings = useScoreOrder(folder.photosDir, marks.loadedDir, ratings, order === 'stars');
     // Photos on their way out of the folder, or back into it, can't be marked or exported.
     const { movingPaths } = duplicates;
     const staying = useMemo(() => photos.filter(p => !movingPaths.has(p.Path)), [photos, movingPaths]);
@@ -88,7 +92,24 @@ function App() {
     const moved = useMemo(() => movedGroups.flat(), [movedGroups]);
     const shootMarks = { picked: selectedPaths, ratings, exported: marks.exported };
     const shoot = useShootEntry(folder.photosDir, staying, moved, shootMarks, activePhotoPath);
-    const displayPhotos = filterPhotos(shoot.photos, results.scores, results.people, filters, orderScores);
+    const facts = useMemo(() => ({
+        picked: selectedPaths, rejected: marks.rejected, exported: marks.exported, ratings,
+        scores: results.scores, people: results.people,
+    }), [selectedPaths, marks.rejected, marks.exported, ratings, results.scores, results.people]);
+
+    // The current photo stays when a mark makes it fail the filters, but not when
+    // the filters change. Set during the render, so that it is never missing for one frame.
+    const [held, setHeld] = useState({ filters, path: '', belonged: false });
+    if (held.filters !== filters || held.path !== activePhotoPath) {
+        const current = shoot.photos.find(p => p.Path === activePhotoPath);
+        setHeld({ filters, path: activePhotoPath, belonged: current !== undefined && passes(current, filters, facts) });
+    }
+    const keep = held.belonged && held.filters === filters ? held.path : '';
+    const filtered = useMemo(() => applyFilters(shoot.photos, filters, facts, keep), [shoot.photos, filters, facts, keep]);
+    const takenAt = dates.dir === folder.photosDir ? dates.takenAt : null;
+    const displayPhotos = useMemo(
+        () => sortPhotos(filtered.shown, order, { ratings: orderRatings, scores: orderScores, takenAt }),
+        [filtered.shown, order, orderRatings, orderScores, takenAt]);
 
     // The current photo can be on its way somewhere, by an undo of what is shown or
     // because the folder was read again during a move. A mark would then be saved
@@ -99,6 +120,20 @@ function App() {
     useLayoutEffect(() => {
         if (activeIsMoving) showActive(firstShown);
     }, [activeIsMoving, firstShown, showActive]);
+
+    // A filter that hides the current photo moves on to the next one that is
+    // shown, so that no key marks a photo that can't be seen.
+    const filtersRef = useRef(filters);
+    useLayoutEffect(() => {
+        if (filtersRef.current === filters) return;
+        filtersRef.current = filters;
+        if (displayPhotos.some(p => p.Path === activePhotoPath)) return;
+        const all = sortPhotos(shoot.photos, order, { ratings: orderRatings, scores: orderScores, takenAt });
+        const at = all.findIndex(p => p.Path === activePhotoPath);
+        const left = new Set(displayPhotos.map(p => p.Path));
+        const next = all.slice(at + 1).find(p => left.has(p.Path)) ?? displayPhotos[displayPhotos.length - 1];
+        showActive(next ?? null);
+    });
 
     const shown = displayPhotos.map(p => p.Path);
     const selection = useSelection(activePhotoPath, shown);
@@ -223,8 +258,12 @@ function App() {
             else if (!duplicates.isRunning && photos.length > 0) void duplicates.find();
         }),
     ];
-    const emptyText = !currentDir || folder.loading ? undefined : {
-        all: photos.length === 0 ? 'No photos in this folder' : 'No photos match the filters',
+    // Which filters hide the photos, if they are why nothing is shown.
+    const hiding = displayPhotos.length === 0 && shoot.photos.length > 0
+        ? filterNames(filters, id => results.people.find(c => c.id === id)?.label || 'a person')
+        : [];
+    const emptyText = !currentDir || folder.loading ? undefined : hiding.length > 0 ? `No photos match: ${hiding.join(', ')}.` : {
+        all: 'No photos in this folder',
         picked: 'No picks yet. Press P on a photo to pick it.',
         unreviewed: 'Every photo has been reviewed.',
         similar: 'No similar shots were moved aside.',
@@ -307,6 +346,18 @@ function App() {
                         exporting={exporting.exporting}
                         moving={movingPaths.size > 0}
                         onExport={() => void exporting.start()}
+                        filters={currentDir && (
+                            <FilterBar
+                                filters={filters}
+                                counts={filtered.counts}
+                                onChange={photoFilters.set}
+                                onClear={photoFilters.clear}
+                                order={order}
+                                onOrder={setOrder}
+                                reading={dates.reading}
+                                people={results.people.map(c => ({ id: c.id, label: c.label || 'Unnamed person' }))}
+                            />
+                        )}
                     />
                 )}
                 sidebar={(
@@ -341,6 +392,7 @@ function App() {
                         // The click before it has made the photo current.
                         onPhotoOpen={openPhoto}
                         emptyText={emptyText}
+                        emptyAction={hiding.length > 0 ? { label: 'Clear filters', onClick: photoFilters.clear } : undefined}
                         onOpenFolder={currentDir ? undefined : chooseFolder}
                         ratings={ratings}
                         onRate={(path, stars) => void marks.setRating([path], stars)}
@@ -387,9 +439,6 @@ function App() {
                         faceFilter={filters.people}
                         onFilterByFace={photoFilters.setPeople}
                         onPeopleChanged={results.reload}
-                        onSortByScore={photoFilters.setSortByScore}
-                        onMinQuality={photoFilters.setMinQuality}
-                        onHasFacesFilter={photoFilters.setHasFaces}
                         providerName={ai.providerName}
                         providerReady={ai.providerReady}
                         onOpenSettings={openSettings}

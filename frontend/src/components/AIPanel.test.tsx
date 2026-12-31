@@ -35,9 +35,6 @@ async function openFaces(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) {
             faceFilter={[]}
             onFilterByFace={onFilterByFace}
             onPeopleChanged={onPeopleChanged}
-            onSortByScore={vi.fn()}
-            onMinQuality={vi.fn()}
-            onHasFacesFilter={vi.fn()}
             providerName="Local"
             providerReady
             onOpenSettings={vi.fn()}

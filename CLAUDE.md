@@ -78,7 +78,7 @@ frontend/src/
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
   grid/              — The photo grid: virtualised cells with keyboard and screen reader access; gridLayout.ts is pure
   components/        — Viewer, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
-  photoFilters.ts    — Which photos the grid shows, and in which order
+  filters/           — Which photos the grid shows, and in which order: the chips in the toolbar; filtering.ts is pure
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   theme.ts           — The saved theme choice (dark, light, follow system), read before the first draw
   main.tsx           — React entry point

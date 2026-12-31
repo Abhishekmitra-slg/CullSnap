@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GetAIResults, GetPhotoAIScore } from '../../wailsjs/go/app/App';
 import type { storage } from '../../wailsjs/go/models';
-import type { Scores } from '../photoFilters';
+import type { Scores } from '../filters/filtering';
 import { useBackendEvent } from './useBackendEvent';
 
 /** What the analysis of the open folder found. */

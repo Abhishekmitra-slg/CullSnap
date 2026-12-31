@@ -1,0 +1,15 @@
+.popup {
+  max-height: var(--available-height);
+  overflow-y: auto;
+}
+
+.heading {
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-2);
+  font-size: var(--font-11);
+}
+
+.count {
+  color: var(--color-text-2);
+  font-variant-numeric: tabular-nums;
+}

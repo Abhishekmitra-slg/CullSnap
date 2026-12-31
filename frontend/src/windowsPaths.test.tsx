@@ -111,9 +111,6 @@ describe('Windows paths', () => {
                 faceFilter={[]}
                 onFilterByFace={vi.fn()}
                 onPeopleChanged={vi.fn()}
-                onSortByScore={vi.fn()}
-                onMinQuality={vi.fn()}
-                onHasFacesFilter={vi.fn()}
                 providerName="Local"
                 providerReady
                 onOpenSettings={vi.fn()}

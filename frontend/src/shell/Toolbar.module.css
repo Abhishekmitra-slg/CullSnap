@@ -63,8 +63,11 @@
 }
 
 .space {
+  display: flex;
   flex: 1;
+  align-items: center;
   align-self: stretch;
+  min-width: 0;
 }
 
 /* Icons only. The words stay for screen readers. */
