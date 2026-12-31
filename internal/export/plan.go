@@ -14,13 +14,8 @@ import (
 	"strings"
 )
 
-// Options choose which files of a shot come along with a picked photo. A picked
-// file is always exported, whatever they say.
-type Options struct {
-	Sidecars  bool // edit files such as .xmp, each with the file it belongs to
-	LiveVideo bool // the video of a Live Photo
-	RAW       bool // the RAW file of a picked JPEG or HEIC
-}
+// Options choose which files of a shot come along with a picked photo.
+type Options = model.ExportOptions
 
 // DefaultOptions keeps a photo's edits and motion with it. RAW files are left out
 // because they are large and often not wanted next to a finished JPEG.
@@ -177,6 +172,42 @@ func editsOf(sidecars []string, file string) []string {
 		}
 	}
 	return named
+}
+
+// count adds the files of the unit to contents and returns their size together.
+func (u *unit) count(contents *model.ExportContents) (size int64) {
+	for _, path := range u.files {
+		kind := &contents.RAWs
+		switch {
+		case slices.ContainsFunc(u.picked, func(p model.Photo) bool { return filepath.Clean(p.Path) == path }):
+			kind = &contents.Picked
+		case raw.IsSidecar(path):
+			kind = &contents.Sidecars
+		case isVideo(path):
+			kind = &contents.LiveVideos
+		}
+		kind.Files++
+		// A file that cannot be read counts without a size: the export reports it.
+		if info, err := os.Stat(path); err == nil {
+			kind.Bytes += info.Size()
+			size += info.Size()
+		}
+	}
+	return size
+}
+
+// Estimate returns what an export of photos with these options would write, without
+// writing anything. A trimmed video counts with its full size.
+func Estimate(ctx context.Context, photos []model.Photo, options Options) (model.ExportContents, error) {
+	var contents model.ExportContents
+	units, err := plan(ctx, photos, options)
+	if err != nil {
+		return contents, fmt.Errorf("failed to estimate the export: %w", err)
+	}
+	for _, u := range units {
+		u.count(&contents)
+	}
+	return contents, nil
 }
 
 // readFolders lists each folder of a picked file once and groups the files that

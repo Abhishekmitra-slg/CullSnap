@@ -45,8 +45,7 @@ func (a *App) GetJobs() []jobs.Job {
 	return a.jobs.Jobs()
 }
 
-// StopJob asks a job to stop. Only work that the window could cancel before can be
-// stopped.
+// StopJob asks a job to stop. It does nothing for work that can't be stopped.
 func (a *App) StopJob(id int64) {
 	a.jobs.Stop(id)
 }

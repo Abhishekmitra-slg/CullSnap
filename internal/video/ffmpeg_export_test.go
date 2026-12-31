@@ -34,7 +34,7 @@ func TestShots_RealVideo(t *testing.T) {
 	result, err := export.Shots(t.Context(), []model.Photo{
 		{Path: corrupt, IsVideo: true, TrimStart: 10, TrimEnd: 15},
 		{Path: good, IsVideo: true, TrimStart: 10, TrimEnd: 15},
-	}, dest, export.DefaultOptions())
+	}, dest, export.DefaultOptions(), nil)
 	if err != nil {
 		t.Fatalf("export failed: %v", err)
 	}

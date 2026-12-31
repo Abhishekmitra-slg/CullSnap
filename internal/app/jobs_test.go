@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"cullsnap/internal/cloudsource"
+	"cullsnap/internal/export"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/model"
 	"cullsnap/internal/paths"
@@ -303,4 +304,49 @@ func TestJobsOfModelDownloadsCutShort(t *testing.T) {
 	assert.Equal(t, jobs.Cancelled, lastJob(t, a, jobAIModels).State)
 	require.Error(t, a.DownloadVLMModel(testVLMModel))
 	assert.Equal(t, jobs.Cancelled, lastJob(t, a, jobVLMModel).State)
+}
+
+// Settings that an earlier version saved have no export options, which must not turn
+// the companions off.
+func TestExportOptions(t *testing.T) {
+	a, _ := newRunningApp(t)
+	assert.Equal(t, export.Options{Sidecars: true, LiveVideo: true}, a.exportOptions(), "before the settings are loaded")
+
+	require.NoError(t, a.store.SetConfig("maxConnections", "10"))
+	cfg := a.loadOrInitConfig("")
+	assert.True(t, cfg.ExportSidecars)
+	assert.True(t, cfg.ExportLiveVideo)
+	assert.False(t, cfg.ExportRAW)
+
+	cfg.ExportSidecars, cfg.ExportRAW = false, true
+	require.NoError(t, a.persistConfig(cfg))
+	cfg = a.loadOrInitConfig("")
+	assert.False(t, cfg.ExportSidecars)
+	assert.True(t, cfg.ExportLiveVideo)
+	assert.True(t, cfg.ExportRAW)
+}
+
+// The estimate has to match what the export then writes.
+func TestEstimateExport(t *testing.T) {
+	a, _ := newRunningApp(t)
+	src := t.TempDir()
+	for _, name := range []string{"a.jpg", "a.cr3", "a.xmp", "a.jpg.xmp", "b.mp4", "b.xmp"} {
+		require.NoError(t, os.WriteFile(filepath.Join(src, name), []byte(name), 0o600))
+	}
+	photos := []model.Photo{{Path: filepath.Join(src, "a.jpg")}, {Path: filepath.Join(src, "b.mp4")}}
+
+	estimate, err := a.EstimateExport([]string{photos[0].Path, photos[1].Path}, export.Options{Sidecars: true, RAW: true})
+	require.NoError(t, err)
+	assert.Equal(t, model.ExportContents{
+		Picked:   model.ExportCount{Files: 2, Bytes: 10},
+		Sidecars: model.ExportCount{Files: 3, Bytes: 19},
+		RAWs:     model.ExportCount{Files: 1, Bytes: 5},
+	}, estimate)
+
+	cfg := *a.config()
+	cfg.ExportRAW = true
+	a.settings.current.Store(&cfg)
+	result, err := a.ExportPhotos(photos, t.TempDir(), "out")
+	require.NoError(t, err)
+	assert.Equal(t, estimate, result.Contents)
 }
