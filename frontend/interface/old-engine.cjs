@@ -32,7 +32,7 @@ function silentBackend() {
     });
 }
 
-async function check(browser, name, root, page_, prepare, use) {
+async function check(browser, name, root, page_, prepare, use, ready = 'text=Open Folder') {
     const server = await serve(root);
     const page = await browser.newPage();
     const errors = [];
@@ -40,7 +40,7 @@ async function check(browser, name, root, page_, prepare, use) {
     try {
         if (prepare) await page.addInitScript(prepare);
         await page.goto(`http://127.0.0.1:${server.address().port}/${page_}`);
-        await page.waitForSelector('text=Open Folder', {timeout: 10000});
+        await page.waitForSelector(ready, {timeout: 10000});
         if (use) await use(page);
     } catch (error) {
         errors.push(error.message);
@@ -62,8 +62,28 @@ async function check(browser, name, root, page_, prepare, use) {
         await page.click('text=Settings');
         await page.waitForSelector('[role=dialog]', {timeout: 10000});
     });
+    const worked = await check(browser, 'the base components work', gallery, 'gallery.html?scene=components', null, async page => {
+        const shown = selector => page.waitForSelector(selector, {timeout: 5000});
+        const gone = selector => page.waitForSelector(selector, {state: 'detached', timeout: 5000});
+        await page.click('text=Open dialog');
+        await shown('[role=dialog][aria-modal=true]');
+        await page.keyboard.press('Escape');
+        await gone('[role=dialog][aria-modal=true]');
+        await page.click('text=Open menu');
+        await shown('[role=menu]');
+        await page.keyboard.press('Escape');
+        await gone('[role=menu]');
+        await page.click('text=Open question');
+        await shown('[role=alertdialog]');
+        await page.click('text=Cancel');
+        await gone('[role=alertdialog]');
+        await page.click('text=Show toasts');
+        await shown('text=Could not export');
+        await page.hover('[aria-label=Settings]');
+        await shown('text=Settings');
+    }, 'text=Open dialog');
     await browser.close();
-    process.exit(started && opened ? 0 : 1);
+    process.exit(started && opened && worked ? 0 : 1);
 })().catch(error => {
     console.error(error);
     process.exit(1);

@@ -1,0 +1,13 @@
+.kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--font-11);
+  line-height: 16px;
+  text-align: center;
+  /* Takes the text colour, so that it is readable on any button. */
+  color: inherit;
+}
