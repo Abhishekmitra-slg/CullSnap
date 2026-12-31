@@ -232,6 +232,7 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 
 	logger.Log.Info("app: starting AI analysis", "folder", folderPath)
 	job := a.jobs.Start(jobAnalysis, folderPath, unitPhotos, cancel)
+	job.AllowPause() // scores and descriptions are kept, and a new run skips them
 	ctx = context.WithValue(ctx, analysisJobKey{}, job)
 
 	started := a.runInBackground("AI analysis", func(context.Context) {
@@ -628,7 +629,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 // had a score. ok is false if the run ended here, which the frontend knows by then.
 func (a *App) scorePhotos(ctx context.Context, toScore []model.Photo, skipped int) (photoCount, faceCount int, ok bool) {
 	// Step 3: Score photos with worker pool.
-	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scoring", Total: len(toScore)})
+	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scoring", Current: skipped, Total: skipped + len(toScore)})
 
 	numWorkers := workerCount()
 	var scored int64
@@ -657,6 +658,11 @@ func (a *App) scorePhotos(ctx context.Context, toScore []model.Photo, skipped in
 					saved = a.scoreAndSavePhoto(ctx, toScore[idx].Path, &scored, &totalFaces)
 					return nil
 				})
+				// A pause or stop cut this photo off. The next run does it, so it is
+				// neither a failure nor progress.
+				if !saved && ctx.Err() != nil {
+					return
+				}
 				// A video without a thumbnail has nothing to analyse, which is no failure.
 				if panicked != nil || (!saved && !toScore[idx].IsVideo) {
 					atomic.AddInt64(&failed, 1)
@@ -665,8 +671,8 @@ func (a *App) scorePhotos(ctx context.Context, toScore []model.Photo, skipped in
 				// decoded would otherwise leave the progress bar stuck.
 				a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
 					Step:      "scoring",
-					Current:   int(atomic.AddInt64(&processed, 1)),
-					Total:     len(toScore),
+					Current:   skipped + int(atomic.AddInt64(&processed, 1)),
+					Total:     skipped + len(toScore),
 					PhotoPath: toScore[idx].Path,
 				})
 			}

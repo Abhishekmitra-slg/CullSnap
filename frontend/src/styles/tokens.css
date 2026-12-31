@@ -85,6 +85,10 @@
   --color-on-overlay-2: #b3b3b3;
   --color-star-on-overlay: #f5b83d;
   --color-reject-on-overlay: #ff6b61;
+  --color-pick-on-overlay: #3ecf7a;
+  --color-ai-on-overlay: #b9a2ff;
+  /* The sign inside a filled pick or reject mark */
+  --color-overlay-ink: #111111;
   /* Dims the window behind a dialog */
   --color-scrim: rgba(0, 0, 0, 0.6);
 

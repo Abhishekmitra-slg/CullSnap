@@ -172,6 +172,8 @@ export function OpenFolderInFinder(arg1:string):Promise<void>;
 
 export function OpenLog():Promise<void>;
 
+export function PauseJob(arg1:number):Promise<void>;
+
 export function PlanRejects(arg1:string,arg2:boolean):Promise<app.RejectPlan>;
 
 export function PreloadThumbnails(arg1:string):Promise<Array<model.Photo>>;

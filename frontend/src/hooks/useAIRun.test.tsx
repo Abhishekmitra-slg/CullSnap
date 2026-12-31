@@ -2,6 +2,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
 import { emit, reset } from './fakeRuntime';
+import { resetJobs } from '../jobsStore';
 import { useAIRun } from './useAIRun';
 
 vi.mock('../../wailsjs/go/app/App');
@@ -15,6 +16,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     reset();
+    resetJobs();
 });
 
 it('runs until the backend says it is complete, and keeps what was found', async () => {
@@ -65,4 +67,17 @@ it('does nothing without a folder', () => {
     act(() => result.current.start());
 
     expect(backend.RunAIAnalysis).not.toHaveBeenCalled();
+});
+
+it('counts a run that it did not start, such as one continued in Activity', async () => {
+    const { result } = renderHook(() => useAIRun('/p', vi.fn()));
+    await act(async () => {});
+    const job = { id: 1, kind: 'analysis', dir: '/p', done: 0, total: 0, state: 'running', ended: 0 };
+    act(() => emit('jobs-changed', [job]));
+    expect(result.current.analyzingDir).toBe('/p');
+    act(() => result.current.start());
+    expect(backend.RunAIAnalysis).not.toHaveBeenCalled();
+
+    act(() => emit('jobs-changed', [{ ...job, state: 'paused', ended: 1 }]));
+    expect(result.current.isAnalyzing).toBe(false);
 });

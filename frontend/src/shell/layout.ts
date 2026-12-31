@@ -1,6 +1,8 @@
 // The sizes of the window's panes. Pure functions, so that they can be tested
 // without a window.
 
+import { CELL, clampCell } from '../grid/gridLayout';
+
 export type Pane = 'sidebar' | 'grid' | 'inspector';
 
 /** Which of the two ways of looking at a shoot is on screen. */
@@ -14,6 +16,8 @@ export interface Layout {
     inspector: number;
     hidden: { sidebar: boolean; inspector: boolean };
     view: View;
+    /** The width of a cell of the grid. */
+    cell: number;
 }
 
 export const DEFAULT_LAYOUT: Layout = {
@@ -22,6 +26,7 @@ export const DEFAULT_LAYOUT: Layout = {
     inspector: 300,
     hidden: { sidebar: false, inspector: true },
     view: 'cull',
+    cell: CELL.default,
 };
 
 export const SIDEBAR = { min: 180, max: 320 };
@@ -98,6 +103,7 @@ export function parseLayout(json: string): Layout {
             inspector: typeof hidden.inspector === 'boolean' ? hidden.inspector : DEFAULT_LAYOUT.hidden.inspector,
         },
         view: saved.view === 'grid' || saved.view === 'cull' ? saved.view : DEFAULT_LAYOUT.view,
+        cell: typeof saved.cell === 'number' ? clampCell(saved.cell) : DEFAULT_LAYOUT.cell,
     };
 }
 

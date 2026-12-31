@@ -124,7 +124,7 @@ describe('filters and order', () => {
     const toggle = (user: ReturnType<typeof userEvent.setup>, label: string) =>
         user.click(screen.getByText(label).parentElement!.querySelector('input')!);
     const minQuality = (value: number) =>
-        fireEvent.change(document.querySelector('input[type="range"]')!, { target: { value: String(value) } });
+        fireEvent.change(document.querySelector('aside input[type="range"]')!, { target: { value: String(value) } });
 
     it('sorts by score, photos without one last', async () => {
         const user = await openPanel();

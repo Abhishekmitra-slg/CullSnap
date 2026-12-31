@@ -53,6 +53,13 @@ func (a *App) StopJob(id int64) {
 	a.jobs.Stop(id)
 }
 
+// PauseJob asks a job to stop in a way that is meant to be continued, which the
+// window does by starting the work again. It does nothing for work that would lose
+// what it has done.
+func (a *App) PauseJob(id int64) {
+	a.jobs.Pause(id)
+}
+
 type analysisJobKey struct{}
 
 // analysisJob returns the job of the analysis that runs with ctx, or nil.

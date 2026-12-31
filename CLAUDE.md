@@ -77,6 +77,7 @@ frontend/src/
   gallery/           — The app with a stand-in backend, for interface tests only (frontend/interface/). A new backend call on a pictured screen needs an answer in fakeBackend.ts
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
   welcome/           — The view without an open folder (recent shoots), folder drop, the line with the main keys
+  grid/              — The photo grid: virtualised cells with keyboard and screen reader access; gridLayout.ts is pure
   add/               — The one sheet to add photos (folder, device, cloud). useImports outlives it: it starts imports and downloads and reports their end
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts
   components/        — Grid, Viewer, AboutModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
