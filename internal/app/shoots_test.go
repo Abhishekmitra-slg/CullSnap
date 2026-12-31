@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/model"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -147,4 +148,36 @@ func TestDroppedFolderFollowsALinkAndRefusesTheRootOfTheDisk(t *testing.T) {
 			assert.Equal(t, test.want, got)
 		})
 	}
+}
+
+func TestShootSummaryCountsAPairAsOnePhoto(t *testing.T) {
+	tests := []struct {
+		name  string
+		files []string
+		pairs int
+	}{
+		{"a RAW and its JPEG", []string{"a.CR3", "a.jpg", "b.jpg"}, 1},
+		{"a RAW and its HEIC", []string{"a.dng", "A.heic"}, 1},
+		{"a RAW with JPEG and HEIC", []string{"a.nef", "a.jpg", "a.heic"}, 1},
+		{"two RAW files of a name", []string{"a.nef", "a.dng", "a.jpg"}, 0},
+		{"two JPEGs of a name", []string{"a.nef", "a.jpg", "a.jpeg"}, 0},
+		{"a video and a PNG", []string{"a.mov", "a.png", "a.cr3"}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var summary shootSummary
+			for _, name := range tt.files {
+				summary.add([]model.Photo{{Path: filepath.Join("shoot", name)}})
+			}
+			assert.Equal(t, tt.pairs, summary.pairs())
+			assert.Equal(t, len(tt.files), summary.Photos)
+		})
+	}
+}
+
+func TestShowsPairsUnlessSwitchedOff(t *testing.T) {
+	a := newShootsApp(t)
+	assert.True(t, a.showsPairs())
+	require.NoError(t, a.SaveLayout(`{"pairs":false}`))
+	assert.False(t, a.showsPairs())
 }
