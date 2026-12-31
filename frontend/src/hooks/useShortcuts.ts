@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from 'react';
+import { commandFor } from '../commands';
 import { isShortcutBlocked } from '../shortcuts';
 import type { Direction } from './useActivePhoto';
 
@@ -32,76 +33,27 @@ export interface ShortcutActions {
     back: () => void;
 }
 
-const ARROWS = new Set<string>(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
-
 /**
- * Listens for the shortcuts of the main screen. The application menu (main.go) owns the
- * Cmd/Ctrl keys of its own entries, so none of those is listened for here.
+ * Listens for the shortcuts of the main screen, which are listed in commands.ts.
+ * The application menu (main.go) owns the Cmd/Ctrl keys of its own entries, so
+ * none of those is listened for here, and useZoom has its own.
  */
 export function useShortcuts(actions: ShortcutActions): void {
     const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
-        // Cmd+A and Cmd+D select all and only the current photo. In a text box
-        // or behind a dialog they stay what they are there.
-        const chord = (e.metaKey || e.ctrlKey) && !e.altKey ? e.key.toLowerCase() : '';
-        if ((chord === 'a' || chord === 'd') && !isShortcutBlocked(e, { withModifier: true })) {
-            e.preventDefault();
-            if (chord === 'a') actions.selectAll();
-            else actions.collapseSelection();
-            return;
-        }
-        if ((chord === '=' || chord === '+' || chord === '-') && !isShortcutBlocked(e, { withModifier: true })) {
-            // Without this the web view would zoom the whole window.
-            e.preventDefault();
-            actions.resizeCells(chord === '-' ? -1 : 1);
-            return;
-        }
-        if (isShortcutBlocked(e)) {
+        const command = commandFor(e, c => !!c.run);
+        const chord = !!command?.keys?.[0].startsWith('mod+');
+        // In a text box or behind a dialog every key stays what it is there.
+        if (isShortcutBlocked(e, { withModifier: chord })) {
             console.debug('[shortcuts] ignored: a text box or dialog has the keyboard');
             return;
         }
-        const key = e.key.toLowerCase();
-        // A held key would mark photos that were never looked at, as each mark can
-        // move on to the next one.
-        const marks = /^[spxu0-5]$/.test(key) || /^Digit[0-9]$/.test(e.code);
-        if (marks && e.repeat) return;
-        // With Shift a digit key types a sign that depends on the keyboard. Where
-        // it types the digit itself, as on a French one, Shift is how to rate.
-        const shiftedStar = e.shiftKey && !/^[0-9]$/.test(e.key) ? /^Digit([1-5])$/.exec(e.code)?.[1] : undefined;
-        if (shiftedStar) {
-            actions.rateAndNext(parseInt(shiftedStar, 10));
-        } else if (e.shiftKey && (key === 's' || key === 'p')) {
-            actions.pickAndNext();
-        } else if (e.shiftKey && key === 'x') {
-            actions.rejectAndNext();
-        } else if (key === 'a' || key === 'i') {
-            actions.toggleAIPanel();
-        } else if (key === 's' || key === 'p') {
-            actions.togglePick();
-        } else if (key === 'x') {
-            actions.reject();
-        } else if (key === 'u') {
-            actions.unflag();
-        } else if (key === 'g') {
-            actions.showGrid();
-        } else if (key === 'e') {
-            actions.showCull();
-        } else if (key === 'h') {
-            actions.togglePanels();
-        } else if (e.key === 'Enter') {
-            // On a button or a link, Enter is that control's own.
-            if (e.target instanceof Element && e.target.closest('button, a, summary, [role="button"]')) return;
-            actions.open();
-        } else if (e.key === 'Escape') {
-            actions.back();
-        } else if (ARROWS.has(e.key)) {
-            e.preventDefault();
-            if (e.shiftKey) actions.extend(e.key as Direction);
-            else actions.move(e.key as Direction);
-        } else if (e.key >= '1' && e.key <= '5') {
-            actions.rate(parseInt(e.key, 10));
-        } else if (e.key === '0') {
-            actions.clearRating();
-        }
+        if (!command) return;
+        // On a button or a link, Enter is that control's own.
+        if (command.id === 'go.open' && e.target instanceof Element
+            && e.target.closest('button, a, summary, [role="button"]')) return;
+        // Without this the web view would scroll, select the page or zoom the whole window.
+        if (chord || e.key.startsWith('Arrow')) e.preventDefault();
+        command.run?.(actions);
     });
 
     useEffect(() => {
