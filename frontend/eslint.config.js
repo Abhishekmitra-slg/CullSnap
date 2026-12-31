@@ -8,7 +8,6 @@ import tseslint from 'typescript-eslint';
 // files are checked. Take a file off this list when it passes; never add one.
 const notYetAccessible = [
     'src/components/AIPanel.tsx',
-    'src/components/AIProgressModal.tsx',
     'src/components/CloudSourceModal.tsx',
     'src/components/DeviceImportModal.tsx',
     'src/components/Grid.tsx',
