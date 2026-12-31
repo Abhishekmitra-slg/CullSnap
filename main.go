@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"mime"
 	"os"
+	"runtime"
 	"strconv"
 
 	"github.com/wailsapp/wails/v2"
@@ -172,6 +173,13 @@ func main() {
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: red, G: green, B: blue, A: 1},
+		DragAndDrop: &options.DragAndDrop{
+			EnableFileDrop: true,
+			// Stops the web view from opening a dropped photo in place of the app. Not
+			// on Windows: there the page reads the dropped paths itself, and this
+			// option keeps drops from reaching it at all.
+			DisableWebViewDrop: runtime.GOOS != "windows",
+		},
 		OnStartup: func(ctx context.Context) {
 			appCtx = ctx
 			application.Startup(ctx)

@@ -1,3 +1,4 @@
+import { newChoice } from './latestChoice';
 import { OpenFolderInFinder, SelectDirectory } from '../../wailsjs/go/app/App';
 import { app, model } from '../../wailsjs/go/models';
 import { useActivePhoto } from './useActivePhoto';
@@ -16,6 +17,7 @@ export function useShoot() {
 
     // The order of a folder load. Each step checks itself that no newer load has started.
     const openFolder = async (dir: string) => {
+        newChoice();
         duplicates.dismissNotice(); // it is about the previous folder
         const load = await folder.scan(dir);
         if (!load) return;
@@ -36,6 +38,7 @@ export function useShoot() {
     };
 
     const chooseFolder = async () => {
+        newChoice();
         try {
             const dir = await SelectDirectory();
             if (dir) void openFolder(dir);

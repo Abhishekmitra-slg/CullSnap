@@ -4,7 +4,7 @@ import {expect, type Page} from '@playwright/test';
 export interface Scene {
     name: string;
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
-    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question';
+    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -24,6 +24,7 @@ const press = (name: string) => async (page: Page) => {
 export const scenes: Scene[] = [
     {name: 'empty'},
     {name: 'photos', folder: true},
+    {name: 'keys-hint', backend: 'keys-hint', folder: true},
     {name: 'rating-question', backend: 'rating-question', folder: true},
     {name: 'settings', folder: true, open: press('Settings')},
     {name: 'help', folder: true, open: press('Shortcuts')},
@@ -130,6 +131,8 @@ export async function show(page: Page, scene: Scene, theme: Theme): Promise<stri
     if (scene.folder) {
         await page.getByRole('button', {name: 'Open Folder'}).click();
         await expect(page.getByRole('button', {name: 'Export (2)'})).toBeVisible();
+        // Where the button of the welcome view was, a photo lies now: no hover in the picture.
+        await page.mouse.move(0, 0);
     }
     await scene.open?.(page);
     await page.evaluate(() => document.fonts.ready);

@@ -14,6 +14,8 @@ vi.mock('../wailsjs/runtime/runtime', () => ({
         events.set(name, handler);
         return () => events.delete(name);
     },
+    OnFileDrop: () => {},
+    OnFileDropOff: () => {},
 }));
 vi.mock('../wailsjs/go/app/App');
 vi.mock('./mediaURL', () => ({ mediaURL: (path: string) => path }));

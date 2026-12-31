@@ -1,0 +1,80 @@
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as backend from '../wailsjs/go/app/App';
+import { model } from '../wailsjs/go/models';
+import App from './App';
+import { drop, reset } from './hooks/fakeRuntime';
+
+vi.mock('../wailsjs/go/app/App');
+vi.mock('../wailsjs/runtime/runtime', () => import('./hooks/fakeRuntime'));
+
+const photo = model.Photo.createFrom({ Path: '/photos/a.jpg', ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
+
+beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    });
+    for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockResolvedValue(undefined);
+    vi.mocked(backend.ScanDirectory).mockResolvedValue([photo]);
+    vi.mocked(backend.DroppedFolder).mockResolvedValue('/photos');
+    vi.mocked(backend.ShouldShowKeysHint).mockResolvedValue(true);
+});
+
+afterEach(() => {
+    cleanup();
+    reset();
+    vi.unstubAllGlobals();
+    vi.resetAllMocks();
+});
+
+const dropFiles = (paths: string[]) => act(async () => { drop(paths); });
+
+describe('dropping on the window', () => {
+    it('opens the folder of what was dropped', async () => {
+        render(<App />);
+        expect(screen.getByRole('heading', { name: 'Drop a folder of photos here' })).toBeTruthy();
+
+        await dropFiles(['/photos/a.jpg']);
+
+        expect(backend.DroppedFolder).toHaveBeenCalledWith(['/photos/a.jpg']);
+        await waitFor(() => expect(backend.ScanDirectory).toHaveBeenCalledWith('/photos', expect.any(String)));
+        expect(screen.queryByRole('heading', { name: 'Drop a folder of photos here' })).toBeNull();
+    });
+
+    it('opens nothing for what is no folder and no photo', async () => {
+        vi.mocked(backend.DroppedFolder).mockResolvedValue('');
+        render(<App />);
+
+        await dropFiles(['/notes.txt']);
+
+        expect(backend.ScanDirectory).not.toHaveBeenCalled();
+    });
+
+    it('is ignored while a dialog is open', async () => {
+        const user = userEvent.setup();
+        render(<App />);
+        await user.click(screen.getByRole('button', { name: 'Settings' }));
+        await screen.findByRole('dialog');
+
+        await dropFiles(['/photos']);
+
+        expect(backend.DroppedFolder).not.toHaveBeenCalled();
+    });
+});
+
+describe('the main keys', () => {
+    it('are shown with the first folder and stay closed', async () => {
+        const user = userEvent.setup();
+        render(<App />);
+        expect(screen.queryByRole('complementary', { name: 'Main keys' })).toBeNull();
+
+        await dropFiles(['/photos']);
+        await user.click(await screen.findByRole('button', { name: 'Close the key hints' }));
+
+        expect(backend.CloseKeysHint).toHaveBeenCalledOnce();
+        expect(screen.queryByRole('complementary', { name: 'Main keys' })).toBeNull();
+    });
+});

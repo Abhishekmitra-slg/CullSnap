@@ -78,6 +78,7 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 	var streaming bool
 	var videoPaths, photoPaths []string
 	var totalCount int
+	var shoot shootSummary
 
 	summary, err := scanner.ScanDirectoryStreamSummary(ctx, path, scanBatchSize, func(batch []model.Photo, done bool) {
 		// Collect video paths for enrichment
@@ -88,6 +89,7 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 			}
 		}
 		totalCount += len(batch)
+		shoot.add(batch)
 
 		if done && !streaming {
 			onlyBatch = batch // the scanner hands over its own copy
@@ -114,6 +116,7 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 
 	logger.Log.Debug("Scan complete", "scanID", scanID, "total", totalCount, "videos", len(videoPaths))
 	emit("scan-complete", scanCompleteEvent{ScanID: scanID, Total: totalCount, Unreadable: summary.Unreadable})
+	a.saveShootSummary(path, shoot)
 
 	// After the photos are on their way: their ratings can take a while.
 	a.openedRatingFolder(path, photoPaths)

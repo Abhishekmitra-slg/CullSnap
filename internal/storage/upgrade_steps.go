@@ -22,6 +22,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "remember capture times and sizes", apply: createPhotoInfo},
 	{name: "remember what the rating files said", apply: createRatingSidecars},
 	{name: "remember groups of similar shots", apply: createSimilarGroups},
+	{name: "remember what recent folders hold", apply: createRecentShoots},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -314,6 +315,21 @@ func createSimilarGroups(tx *sql.Tx) error {
 		file_size INTEGER NOT NULL DEFAULT 0,
 		file_modified INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (folder_path, photo_path)
+	)`)
+	return err
+}
+
+// createRecentShoots keeps what a folder held when it was last read, so that the
+// welcome view can describe recent folders without listing them: their drive can
+// be asleep or unplugged. It is a table of its own because AddRecent replaces the
+// row of a folder, and older versions would clear added columns that way.
+func createRecentShoots(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS recent_shoots (
+		path TEXT PRIMARY KEY,
+		photo_count INTEGER NOT NULL,
+		first_taken INTEGER NOT NULL DEFAULT 0,
+		cover_path TEXT NOT NULL DEFAULT '',
+		cover_modified INTEGER NOT NULL DEFAULT 0
 	)`)
 	return err
 }

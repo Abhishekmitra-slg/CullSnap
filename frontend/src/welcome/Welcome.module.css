@@ -1,0 +1,143 @@
+.welcome {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-8);
+  color: var(--color-text);
+}
+
+/* In the middle while there is nothing below, and never cut off above. */
+.welcome > :first-child {
+  margin-top: auto;
+}
+
+.welcome > :last-child {
+  margin-bottom: auto;
+}
+
+.welcome > section {
+  width: 100%;
+  max-width: 880px;
+  margin-inline: auto;
+}
+
+.welcome .drop {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-8) var(--space-4);
+  border: 1px dashed var(--color-control-line);
+  border-radius: var(--radius-panel);
+}
+
+/* Set out in full, because the old screens style every heading. */
+.welcome .title {
+  margin: 0;
+  font-size: var(--font-20);
+  font-weight: 600;
+  text-align: center;
+}
+
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.welcome .heading {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-2);
+  font-size: var(--font-13);
+  font-weight: 600;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--space-4);
+  list-style: none;
+}
+
+.card {
+  min-width: 0;
+}
+
+.open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-2);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  color: var(--color-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.open:hover {
+  background: var(--color-hover);
+}
+
+/* The height comes from padding: aspect-ratio needs a newer Safari than macOS 12 has. */
+.cover {
+  position: relative;
+  display: block;
+  height: 0;
+  margin-bottom: var(--space-1);
+  padding-top: 66%;
+  background: var(--color-canvas);
+  border-radius: var(--radius-photo);
+  color: var(--color-text-3);
+}
+
+.cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cover svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.name,
+.facts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: var(--font-13);
+  font-weight: 600;
+}
+
+.facts {
+  min-height: 1.4em;
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.trouble {
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.trouble p {
+  margin-bottom: var(--space-1);
+}

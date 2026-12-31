@@ -74,6 +74,12 @@ function answers(scene: string): Answers {
             {id: 3, kind: 'ai-models-download', dir: '', done: 90_000_000, total: 270_000_000, unit: 'bytes', step: '', state: 'running', message: '', canStop: false, canPause: false, started: 1, ended: 0},
         ] : [],
         FolderExists: () => true,
+        GetRecentShoots: () => [
+            {path: folder, photos: 60, date: '2026-10-04T12:00:00Z', cover: ''},
+            {path: '/Shoots/Studio portraits', photos: 214, date: '2026-09-12T12:00:00Z', cover: ''},
+            {path: '/Volumes/Card/DCIM', photos: -1, date: '', cover: ''},
+        ],
+        ShouldShowKeysHint: () => scene === 'keys-hint',
         ScanDirectory: () => photos,
         CheckDedupStatus: () => ({hasDuplicates: false, duplicateCount: 0, duplicates: [], undoCount: 0}),
         PreloadThumbnailsForPhotos: list => list,

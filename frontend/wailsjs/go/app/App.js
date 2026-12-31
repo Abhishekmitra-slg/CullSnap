@@ -78,6 +78,10 @@ export function ClearVLMData(arg1) {
   return window['go']['app']['App']['ClearVLMData'](arg1);
 }
 
+export function CloseKeysHint() {
+  return window['go']['app']['App']['CloseKeysHint']();
+}
+
 export function DeleteCachedAlbum(arg1, arg2) {
   return window['go']['app']['App']['DeleteCachedAlbum'](arg1, arg2);
 }
@@ -104,6 +108,10 @@ export function DownloadUpdate() {
 
 export function DownloadVLMModel(arg1) {
   return window['go']['app']['App']['DownloadVLMModel'](arg1);
+}
+
+export function DroppedFolder(arg1) {
+  return window['go']['app']['App']['DroppedFolder'](arg1);
 }
 
 export function EstimateExport(arg1, arg2) {
@@ -220,6 +228,10 @@ export function GetRatingsForDirectory(arg1) {
 
 export function GetRecentFolders() {
   return window['go']['app']['App']['GetRecentFolders']();
+}
+
+export function GetRecentShoots() {
+  return window['go']['app']['App']['GetRecentShoots']();
 }
 
 export function GetRejected(arg1) {
@@ -412,6 +424,10 @@ export function SetSimilarKeep(arg1, arg2, arg3) {
 
 export function SetVLMCustomInstructions(arg1) {
   return window['go']['app']['App']['SetVLMCustomInstructions'](arg1);
+}
+
+export function ShouldShowKeysHint() {
+  return window['go']['app']['App']['ShouldShowKeysHint']();
 }
 
 export function ShouldShowWhatsNew() {
