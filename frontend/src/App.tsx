@@ -51,6 +51,10 @@ import { StatusLine } from './shell/StatusLine';
 import { Toolbar } from './shell/Toolbar';
 import { useLayout } from './shell/useLayout';
 import { Button } from './ui/Button/Button';
+import { KeysHint } from './welcome/KeysHint';
+import { useFolderDrop } from './welcome/useFolderDrop';
+import { useKeysHint } from './welcome/useKeysHint';
+import { Welcome } from './welcome/Welcome';
 import { Tabs } from './ui/Tabs/Tabs';
 import { Layers, Sparkles, Undo2 } from 'lucide-react';
 
@@ -68,6 +72,8 @@ function App() {
     const { picked: selectedPaths, ratings } = marks;
     const { path: activePhotoPath } = active;
     const ratingFiles = useRatingFiles(folder.photosDir, marks.reloadRatings);
+    useFolderDrop(dir => void openFolder(dir));
+    const keysHint = useKeysHint();
 
     const photoFilters = usePhotoFilters();
     const { filters } = photoFilters;
@@ -149,6 +155,9 @@ function App() {
         count: c.photoCount,
         thumbnail: mediaURL(photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath),
     });
+
+    // Left out where devices can't be read.
+    const openDevice = ['darwin', 'windows', 'linux'].includes(probe?.OS ?? '') ? () => showDialog('deviceImport') : undefined;
 
     const toggleAIPanel = toggleInspector;
     const openSettings = () => showDialog('settings');
@@ -313,14 +322,21 @@ function App() {
                         onOpenDir={dir => void openFolder(dir)}
                         onChooseFolder={chooseFolder}
                         onOpenCloud={() => showDialog('cloud')}
-                        onOpenDevice={['darwin', 'windows', 'linux'].includes(probe?.OS ?? '') ? () => showDialog('deviceImport') : undefined}
+                        onOpenDevice={openDevice}
                         entries={entries}
                         actions={actions}
                         onOpenHelp={() => showDialog('help')}
                         onOpenSettings={openSettings}
                     />
                 )}
-                grid={(<>
+                grid={!currentDir ? (
+                    <Welcome
+                        onOpenDir={dir => void openFolder(dir)}
+                        onChooseFolder={chooseFolder}
+                        onOpenDevice={openDevice}
+                        onOpenCloud={() => showDialog('cloud')}
+                    />
+                ) : (<>
                     <Grid
                         photos={displayPhotos}
                         duplicateGroups={shoot.entry === 'all' ? movedGroups : []}
@@ -337,12 +353,14 @@ function App() {
                         // The click before it has made the photo current.
                         onPhotoOpen={openPhoto}
                         emptyText={emptyText}
-                        onOpenFolder={currentDir ? undefined : chooseFolder}
                         ratings={ratings}
                         onRatingChange={(path, stars) => void marks.setRating([path], stars)}
                         onColumnsChange={setGridColumns}
                         aiScores={results.scores}
                     />
+                    {!several && keysHint.shown && photos.length > 0 && (
+                        <KeysHint onShowAll={() => showDialog('help')} onClose={keysHint.close} />
+                    )}
                     {several && (
                         <SelectionBar
                             count={targets.length}

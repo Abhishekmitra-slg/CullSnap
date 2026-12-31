@@ -76,6 +76,7 @@ frontend/src/
   styles/            — tokens.css (the only file with colour values; contrast is tested) and base.css
   gallery/           — The app with a stand-in backend, for interface tests only (frontend/interface/). A new backend call on a pictured screen needs an answer in fakeBackend.ts
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
+  welcome/           — The view without an open folder (recent shoots), folder drop, the line with the main keys
   components/        — Grid, Viewer, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
   photoFilters.ts    — Which photos the grid shows, and in which order
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
@@ -124,6 +125,8 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Commit hook**: `commit-msg` hook blocks AI attribution (Co-Authored-By AI lines). Enforced
 - **Wails TS bindings** (`frontend/wailsjs/`) must be committed — CI needs them for `tsc`
 - **Starting console programs**: Use `hiddenexec.CommandContext`, not `os/exec` — otherwise Windows opens a visible console window per launch. Enforced by `TestNoVisibleConsoleLaunches`
+- **Dropped files** arrive through Wails' `OnFileDrop`, not HTML5 events (`src/welcome/useFolderDrop.ts`). `DisableWebViewDrop` stays off on Windows, where it keeps drops from reaching the page
+- **`GetRecentShoots` never touches a recent folder** (its drive can hang): what a card shows is recorded when a folder is scanned (`recent_shoots`)
 - **Cmd/Ctrl keys of menu entries** belong to the application menu (`buildAppMenu` in `main.go`), which sends the page a `menu:*` event. Don't listen for those in the page too (Cmd+A and Cmd+D have no entry of their own and stay in `useShortcuts`)
 - **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`)
 - **Wails' `EventsOff(name)`** removes the listeners of every component for that event. Subscribe with `useBackendEvent` (`frontend/src/hooks/`), or keep the function `EventsOn` returns. ESLint forbids `EventsOff`

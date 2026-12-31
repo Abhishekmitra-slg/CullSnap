@@ -98,5 +98,11 @@
   },
   "rating-question-light": {
     "scrollable-region-focusable": 1
+  },
+  "keys-hint-dark": {
+    "scrollable-region-focusable": 1
+  },
+  "keys-hint-light": {
+    "scrollable-region-focusable": 1
   }
 }

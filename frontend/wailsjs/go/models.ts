@@ -678,6 +678,24 @@ export namespace app {
 	        this.announce = source["announce"];
 	    }
 	}
+	export class RecentShoot {
+	    path: string;
+	    photos: number;
+	    date: string;
+	    cover: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RecentShoot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.photos = source["photos"];
+	        this.date = source["date"];
+	        this.cover = source["cover"];
+	    }
+	}
 	export class RejectShot {
 	    photo: string;
 	    files: string[];

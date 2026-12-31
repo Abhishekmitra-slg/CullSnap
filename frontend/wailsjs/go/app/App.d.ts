@@ -46,6 +46,8 @@ export function ClearCloudMirror(arg1:string,arg2:string):Promise<void>;
 
 export function ClearVLMData(arg1:string):Promise<void>;
 
+export function CloseKeysHint():Promise<void>;
+
 export function DeleteCachedAlbum(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteVLMModel():Promise<void>;
@@ -59,6 +61,8 @@ export function DownloadAIModels():Promise<void>;
 export function DownloadUpdate():Promise<void>;
 
 export function DownloadVLMModel(arg1:string):Promise<void>;
+
+export function DroppedFolder(arg1:Array<string>):Promise<string>;
 
 export function EstimateExport(arg1:Array<string>,arg2:model.ExportOptions):Promise<model.ExportContents>;
 
@@ -117,6 +121,8 @@ export function GetRatingFiles(arg1:string):Promise<app.RatingFiles>;
 export function GetRatingsForDirectory(arg1:string):Promise<Record<string, number>>;
 
 export function GetRecentFolders():Promise<Array<string>>;
+
+export function GetRecentShoots():Promise<Array<app.RecentShoot>>;
 
 export function GetRejected(arg1:string):Promise<Array<string>>;
 
@@ -207,6 +213,8 @@ export function SetPhotoRating(arg1:string,arg2:number):Promise<void>;
 export function SetPhotoRatings(arg1:Array<string>,arg2:number):Promise<void>;
 
 export function SetVLMCustomInstructions(arg1:string):Promise<string>;
+
+export function ShouldShowKeysHint():Promise<boolean>;
 
 export function ShouldShowWhatsNew():Promise<boolean>;
 

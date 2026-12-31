@@ -33,3 +33,18 @@ export function ClipboardSetText(): Promise<boolean> {
 }
 
 export function BrowserOpenURL(): void {}
+
+let dropped: ((x: number, y: number, paths: string[]) => void) | null = null;
+
+export function OnFileDrop(callback: (x: number, y: number, paths: string[]) => void): void {
+    dropped = callback;
+}
+
+export function OnFileDropOff(): void {
+    dropped = null;
+}
+
+/** Drops files on the window, as the system does. */
+export function drop(paths: string[]): void {
+    dropped?.(0, 0, paths);
+}
