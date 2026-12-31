@@ -300,7 +300,7 @@ func (s *SQLiteStore) GetCloudMirror(providerID, albumID string) (CloudMirror, e
 	query := `SELECT provider_id, album_id, album_title, local_path, synced_at
 	          FROM cloud_mirrors WHERE provider_id = ? AND album_id = ?`
 	err := s.db.QueryRow(query, providerID, albumID).Scan(
-		&m.ProviderID, &m.AlbumID, &m.AlbumTitle, &m.LocalPath, &m.SyncedAt,
+		&m.ProviderID, &m.AlbumID, &m.AlbumTitle, &m.LocalPath, storedTime{&m.SyncedAt},
 	)
 	if err != nil {
 		return CloudMirror{}, fmt.Errorf("failed to get cloud mirror: %w", err)
@@ -322,7 +322,7 @@ func (s *SQLiteStore) ListCloudMirrors() ([]CloudMirror, error) {
 	var mirrors []CloudMirror
 	for rows.Next() {
 		var m CloudMirror
-		if err := rows.Scan(&m.ProviderID, &m.AlbumID, &m.AlbumTitle, &m.LocalPath, &m.SyncedAt); err != nil {
+		if err := rows.Scan(&m.ProviderID, &m.AlbumID, &m.AlbumTitle, &m.LocalPath, storedTime{&m.SyncedAt}); err != nil {
 			return nil, fmt.Errorf("failed to scan cloud mirror row: %w", err)
 		}
 		mirrors = append(mirrors, m)
@@ -378,7 +378,7 @@ func (s *SQLiteStore) GetCloudMediaMeta(localPath string) (CloudMediaMeta, error
 	query := `SELECT local_path, remote_id, provider_id, remote_updated_at
 	          FROM cloud_media_meta WHERE local_path = ?`
 	err := s.db.QueryRow(query, localPath).Scan(
-		&m.LocalPath, &m.RemoteID, &m.ProviderID, &m.RemoteUpdatedAt,
+		&m.LocalPath, &m.RemoteID, &m.ProviderID, storedTime{&m.RemoteUpdatedAt},
 	)
 	if err != nil {
 		return CloudMediaMeta{}, fmt.Errorf("failed to get cloud media meta: %w", err)
@@ -561,7 +561,7 @@ func (s *SQLiteStore) GetAIScore(photoPath string) (*AIScore, error) {
 		selectAIScore+` WHERE a.photo_path = ?`, photoPath)
 	var score AIScore
 	err := row.Scan(
-		&score.PhotoPath, &score.OverallScore, &score.FaceCount, &score.Provider, &score.ScoredAt,
+		&score.PhotoPath, &score.OverallScore, &score.FaceCount, &score.Provider, storedTime{&score.ScoredAt},
 		&score.AestheticScore, &score.SharpnessScore, &score.BestFaceSharpness, &score.CompositionScore,
 		&score.FileSize, &score.FileModified, &score.DescribeFailures,
 	)
@@ -590,7 +590,7 @@ func (s *SQLiteStore) GetAIScoresForFolder(folderPath string) ([]AIScore, error)
 	for rows.Next() {
 		var score AIScore
 		if err := rows.Scan(
-			&score.PhotoPath, &score.OverallScore, &score.FaceCount, &score.Provider, &score.ScoredAt,
+			&score.PhotoPath, &score.OverallScore, &score.FaceCount, &score.Provider, storedTime{&score.ScoredAt},
 			&score.AestheticScore, &score.SharpnessScore, &score.BestFaceSharpness, &score.CompositionScore,
 			&score.FileSize, &score.FileModified, &score.DescribeFailures,
 		); err != nil {
