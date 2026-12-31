@@ -559,6 +559,7 @@ function App() {
                         emptyText={emptyText}
                         emptyAction={hiding.length > 0 ? { label: 'Clear filters', onClick: photoFilters.clear } : undefined}
                         ratings={photoRatings}
+                        starNotes={pairs.starNotes}
                         onRate={(path, stars) => pairs.setRating([path], stars)}
                         onColumnsChange={setGridColumns}
                         scores={results.scores}
@@ -604,6 +605,7 @@ function App() {
                                 picked={allPicked}
                                 rejected={allRejected}
                                 stars={commonStars}
+                                note={pairs.starNotes.get(activePhotoPath)}
                                 advance={layout.advance}
                                 onAdvance={setAdvance}
                                 onPick={() => pickTargets()}
