@@ -22,6 +22,8 @@ export function CancelImportsMove():Promise<void>;
 
 export function CancelMirror(arg1:string,arg2:string):Promise<void>;
 
+export function CancelRejects():Promise<void>;
+
 export function CheckDedupStatus(arg1:string):Promise<app.DedupStatus>;
 
 export function CheckDeviceDependencies():Promise<device.DependencyStatus>;
@@ -144,9 +146,13 @@ export function MoveDuplicates(arg1:string,arg2:Array<string>):Promise<app.MoveD
 
 export function MoveImports():Promise<void>;
 
+export function MoveRejects(arg1:string,arg2:string):Promise<app.MoveRejectsResult>;
+
 export function OpenFolderInFinder(arg1:string):Promise<void>;
 
 export function OpenLog():Promise<void>;
+
+export function PlanRejects(arg1:string,arg2:boolean):Promise<app.RejectPlan>;
 
 export function PreloadThumbnails(arg1:string):Promise<Array<model.Photo>>;
 
@@ -199,5 +205,7 @@ export function StopVLMEngine():Promise<void>;
 export function ToggleSelection(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function UndoDuplicateMove(arg1:string):Promise<app.UndoDuplicatesResult>;
+
+export function UndoRejectMove(arg1:string):Promise<app.UndoDuplicatesResult>;
 
 export function UseDefaultImportsFolder():Promise<app.ImportsStatus>;
