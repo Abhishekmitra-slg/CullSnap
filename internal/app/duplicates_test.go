@@ -129,7 +129,9 @@ func TestMoveDuplicates_RejectsPathsOutsideTheScan(t *testing.T) {
 	res, err := a.findDuplicates(context.Background(), dir, 8, noProgress)
 	require.NoError(t, err)
 	_, err = a.moveDuplicates(context.Background(), dir, []string{res.DuplicateGroups[0].Keep.Files[0].Path}, noProgress)
-	require.Error(t, err, "the kept photo was not proposed")
+	require.ErrorContains(t, err, "meant to stay", "the kept photo was not proposed")
+	_, err = a.moveDuplicates(context.Background(), dir, []string{filepath.Join(dir, "elsewhere.jpg")}, noProgress)
+	require.ErrorContains(t, err, "in no group")
 	require.Equal(t, before, snapshot(t, dir))
 }
 

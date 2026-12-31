@@ -194,6 +194,7 @@ var photoPathColumns = []struct{ table, column, markedAt string }{
 	{"face_detections", "photo_path", ""},
 	{"vlm_scores", "photo_path", ""},
 	{"vlm_rankings", "photo_path", ""},
+	{"similar_groups", "photo_path", ""},
 }
 
 // MovePhotoData gives what is stored about the photo at oldPath to newPath, its

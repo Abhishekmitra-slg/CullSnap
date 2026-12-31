@@ -72,11 +72,11 @@ type App struct {
 	work                    backgroundWork
 	emitEvent               func(name string, data ...any) // sends to the window, nil in tests
 	store                   *storage.SQLiteStore
+	similarKeepMu           sync.Mutex // one choice of the photo that stays at a time
 	dedupeMutex             sync.Mutex
 	dedupeCancel            context.CancelFunc
-	dedupePlan              duplicatePlan // last scan result, guarded by dedupeMutex
-	rejectsPlan             rejectsPlan   // last PlanRejects result, guarded by dedupeMutex
-	dedupeRunMu             sync.Mutex    // held while a scan, move or undo runs
+	rejectsPlan             rejectsPlan // last PlanRejects result, guarded by dedupeMutex
+	dedupeRunMu             sync.Mutex  // held while a scan, move or undo runs
 	thumbCache              *cullImage.ThumbCache
 	settings                settings
 	importsMu               sync.Mutex // held during an import or a change of imports folder
@@ -1266,7 +1266,6 @@ func (a *App) FindDuplicates(path string, similarityThreshold int) (_ *DedupeRes
 func (a *App) findDuplicates(appCtx context.Context, path string, similarityThreshold int, emitProgress func(current, total int, message string)) (*DedupeResult, error) {
 	logger.Log.Info("Scanning directory for duplicates", "path", path)
 	_ = a.store.AddRecent(path)
-	a.setDuplicatePlan(duplicatePlan{}) // a failed scan must not leave an old plan usable
 
 	// 8 is a good default threshold for dHash.
 	if similarityThreshold <= 0 {
@@ -1403,7 +1402,6 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 		}
 	}
 
-	plan := duplicatePlan{dir: filepath.Clean(path), shotOf: make(map[string]int)}
 	for _, g := range groups {
 		var group DuplicateGroup
 		for _, p := range g.Photos {
@@ -1432,20 +1430,11 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 			continue
 		}
 		res.DuplicateGroups = append(res.DuplicateGroups, group)
-		for _, shot := range group.Duplicates {
-			files := make([]string, 0, len(shot.Files)+len(shot.Sidecars))
-			for i := range shot.Files {
-				files = append(files, shot.Files[i].Path)
-			}
-			files = append(files, shot.Sidecars...)
-			for _, file := range files {
-				plan.shotOf[file] = len(plan.shots)
-			}
-			plan.shots = append(plan.shots, files)
-		}
 	}
-	a.setDuplicatePlan(plan)
-	logger.Log.Info("dedup: scan complete", "groups", len(res.DuplicateGroups), "proposedMoves", len(plan.shots))
+	if err := a.saveSimilarGroups(filepath.Clean(path), res.DuplicateGroups); err != nil {
+		return nil, err
+	}
+	logger.Log.Info("dedup: scan complete", "groups", len(res.DuplicateGroups))
 
 	return res, nil
 }

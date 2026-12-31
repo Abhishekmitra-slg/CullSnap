@@ -166,7 +166,8 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
                 }
             }
 
-            const parts = [`Moved ${result.moved.length} of ${paths.length} files.`];
+            // A rating file written since the search goes along unasked.
+            const parts = [`Moved ${result.moved.length} of ${Math.max(paths.length, result.moved.length)} files.`];
             if (result.cancelled) parts.push('You cancelled the rest.');
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be moved: ${result.errors[0]}`);
             if (result.moved.length > 0) parts.push('Use Undo Last Move in the sidebar to put them back.');

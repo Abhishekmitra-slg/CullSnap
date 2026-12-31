@@ -15,43 +15,6 @@ import (
 	"time"
 )
 
-// duplicatePlan is the set of moves proposed by the last scan. MoveDuplicates
-// accepts only these paths, because Wails exposes it to the whole frontend and it
-// must not be usable to move arbitrary files.
-type duplicatePlan struct {
-	dir    string
-	shots  [][]string     // the files of each photo, which only move together
-	shotOf map[string]int // file path to index in shots
-}
-
-// selectShots returns the photos that the given files belong to. It fails for a
-// file that was not proposed, and for a photo that is only partly included.
-func (p *duplicatePlan) selectShots(paths []string) ([][]string, error) {
-	requested := make(map[string]bool, len(paths))
-	for _, path := range paths {
-		if _, ok := p.shotOf[path]; !ok {
-			return nil, fmt.Errorf("failed to move %s: it was not found by the last duplicate scan", path)
-		}
-		requested[path] = true
-	}
-	var selected [][]string
-	seen := make(map[int]bool)
-	for _, path := range paths {
-		index := p.shotOf[path]
-		if seen[index] {
-			continue
-		}
-		seen[index] = true
-		for _, file := range p.shots[index] {
-			if !requested[file] {
-				return nil, fmt.Errorf("failed to move %s: it belongs together with %s", path, file)
-			}
-		}
-		selected = append(selected, p.shots[index])
-	}
-	return selected, nil
-}
-
 // MovedDuplicate tells the frontend where a duplicate went.
 type MovedDuplicate struct {
 	OriginalPath string `json:"originalPath"`
@@ -132,14 +95,9 @@ func (a *App) startDedupeJob(parent context.Context, kind, dir string) (context.
 	}, job
 }
 
-func (a *App) setDuplicatePlan(plan duplicatePlan) {
-	a.dedupeMutex.Lock()
-	defer a.dedupeMutex.Unlock()
-	a.dedupePlan = plan
-}
-
 // MoveDuplicates moves photos that the user confirmed into "duplicates" folders.
-// Every path must come from the last FindDuplicates result for dirPath.
+// Every path must be in one of the groups that GetSimilarGroups returns for
+// dirPath and belong to a photo that is not meant to stay.
 func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesResult, err error) {
 	appCtx, end, err := a.begin("duplicate move")
 	if err != nil {
@@ -172,21 +130,19 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesR
 func (a *App) moveDuplicates(ctx context.Context, dirPath string, paths []string, progress func(current, total int, message string)) (*MoveDuplicatesResult, error) {
 	dir := filepath.Clean(dirPath)
 
-	a.dedupeMutex.Lock()
-	plan := a.dedupePlan
-	a.dedupePlan = duplicatePlan{} // each scan can be confirmed once
-	a.dedupeMutex.Unlock()
-
-	if plan.dir != dir {
-		return nil, errors.New("the duplicate scan is out of date, search for similar shots again")
-	}
-	shots, err := plan.selectShots(paths)
+	shots, err := a.selectSimilar(ctx, dir, paths)
 	if err != nil {
 		return nil, err
 	}
+	// The files that go along were looked up just now, so there can be more of
+	// them than were asked for, such as a rating file written just before.
+	var files []string
+	for _, shot := range shots {
+		files = append(files, shot...)
+	}
 
-	logger.Log.Info("dedup: moving confirmed duplicates", "path", dir, "photos", len(shots), "files", len(paths))
-	sweepTemporaryCopies(paths, dedupe.DuplicatesDirName)
+	logger.Log.Info("dedup: moving confirmed duplicates", "path", dir, "photos", len(shots), "files", len(files))
+	sweepTemporaryCopies(files, dedupe.DuplicatesDirName)
 	journal := &moveJournal{store: a.store, kind: storage.MoveDuplicate, batchID: time.Now().UnixNano(), dir: dir}
 	moves, errs := filemove.All(ctx, shots, dedupe.DuplicatesDirName, journal, func(current, total int) {
 		progress(current, total, "Moving duplicate files...")

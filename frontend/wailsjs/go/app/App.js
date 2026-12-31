@@ -242,6 +242,10 @@ export function GetSelections(arg1) {
   return window['go']['app']['App']['GetSelections'](arg1);
 }
 
+export function GetSimilarGroups(arg1) {
+  return window['go']['app']['App']['GetSimilarGroups'](arg1);
+}
+
 export function GetStaleVLMStatus() {
   return window['go']['app']['App']['GetStaleVLMStatus']();
 }
@@ -412,6 +416,10 @@ export function SetPhotoRating(arg1, arg2) {
 
 export function SetPhotoRatings(arg1, arg2) {
   return window['go']['app']['App']['SetPhotoRatings'](arg1, arg2);
+}
+
+export function SetSimilarKeep(arg1, arg2, arg3) {
+  return window['go']['app']['App']['SetSimilarKeep'](arg1, arg2, arg3);
 }
 
 export function SetVLMCustomInstructions(arg1) {
