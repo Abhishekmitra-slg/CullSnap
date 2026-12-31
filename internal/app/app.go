@@ -894,13 +894,31 @@ func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error
 	return photos, nil
 }
 
-// limitPictureCopies removes old prepared pictures once a folder has loaded, if they
-// take up more disk space than they may.
+// limitPictureCopies removes old prepared pictures, thumbnails and RAW previews once
+// a folder has loaded, if they take up more disk space than they may.
 func (a *App) limitPictureCopies() {
 	dir := a.thumbCache.CacheDir()
+	var thumbs, previews string
+	// An App without folders from main, as in tests, only trims its own cache.
+	if a.Paths != (paths.Layout{}) {
+		if filepath.Clean(dir) == filepath.Clean(a.Paths.Thumbs()) {
+			thumbs = dir
+		}
+		previews = a.Paths.Previews()
+	}
 	a.runInBackground("limiting picture copies", func(ctx context.Context) {
 		if err := cullImage.TrimSizes(ctx, dir); err != nil {
 			logger.Log.Warn("app: failed to limit the disk space of pictures", "error", err)
+		}
+		if thumbs != "" {
+			if err := cullImage.TrimThumbnails(ctx, thumbs); err != nil {
+				logger.Log.Warn("app: failed to limit the disk space of thumbnails", "error", err)
+			}
+		}
+		if previews != "" {
+			if err := cullImage.TrimPreviews(ctx, previews); err != nil {
+				logger.Log.Warn("app: failed to limit the disk space of RAW previews", "error", err)
+			}
 		}
 	}, nil)
 }
