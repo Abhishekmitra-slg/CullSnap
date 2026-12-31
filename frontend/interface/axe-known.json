@@ -52,5 +52,7 @@
   "filter-menu-dark": {},
   "filter-empty-dark": {},
   "filter-menu-light": {},
-  "filter-empty-light": {}
+  "filter-empty-light": {},
+  "keys-hint-dark": {},
+  "keys-hint-light": {}
 }
