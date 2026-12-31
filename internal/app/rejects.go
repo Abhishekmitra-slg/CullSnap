@@ -406,6 +406,8 @@ func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress 
 	// So that no export or edit file changes a shot halfway through the move.
 	a.photoFiles.Lock()
 	defer a.photoFiles.Unlock()
+	// The edit files move with their photos, so they must hold the latest stars.
+	a.writeWaitingRatings()
 
 	// Files can have changed since the plan was shown. An edit file that is new
 	// since then moves along, but no other photo than the user confirmed.
@@ -486,6 +488,7 @@ func (a *App) UndoRejectMove(dirPath string) (_ *UndoDuplicatesResult, err error
 	defer job.Finish(ctx, &err)
 	a.photoFiles.Lock()
 	defer a.photoFiles.Unlock()
+	a.writeWaitingRatings()
 	res, err := a.undoMoves(ctx, storage.MoveReject, dirPath, progress)
 	if res != nil && len(res.Errors) > 0 {
 		reportFailures(ctx, job, res.Restored, "Some photos could not be restored. Details are in the log.")
