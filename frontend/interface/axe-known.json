@@ -13,10 +13,7 @@
     "scrollable-region-focusable": 1
   },
   "about-dark": {},
-  "cloud-dark": {
-    "button-name": 1,
-    "scrollable-region-focusable": 1
-  },
+  "cloud-dark": {},
   "export-name-dark": {},
   "ai-panel-dark": {
     "label": 3,
@@ -37,10 +34,7 @@
     "scrollable-region-focusable": 1
   },
   "about-light": {},
-  "cloud-light": {
-    "button-name": 1,
-    "scrollable-region-focusable": 1
-  },
+  "cloud-light": {},
   "export-name-light": {},
   "ai-panel-light": {
     "label": 3,
@@ -104,5 +98,7 @@
   },
   "keys-hint-light": {
     "scrollable-region-focusable": 1
-  }
+  },
+  "add-device-dark": {},
+  "add-device-light": {}
 }

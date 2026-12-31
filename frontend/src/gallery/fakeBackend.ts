@@ -49,7 +49,9 @@ function answers(scene: string): Answers {
         AcknowledgeWhatsNew: () => undefined,
         GetChangelogForCurrentVersion: () =>
             '## [2.4.0] - 2026-10-04\n\n### Features\n\n- Photos open sooner.\n- Ratings are kept when a folder is opened again.',
-        GetConnectedDevices: () => [],
+        GetConnectedDevices: () => scene === 'add-device'
+            ? [{serial: '8F3A2C41D07B', name: 'Sam’s phone', type: 'phone'}, {serial: 'CANON-0042', name: 'Canon EOS R6', type: 'camera'}]
+            : [],
         GetImportsMove: () => ({
             moved: [],
             pendingPhotos: scene === 'imports-move' ? 128 : 0,

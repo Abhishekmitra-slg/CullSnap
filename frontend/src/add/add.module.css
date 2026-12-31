@@ -1,0 +1,106 @@
+/* Tall enough that switching tabs does not resize the sheet much. */
+.sheet {
+  height: min(560px, calc(100vh - 180px));
+  margin: 0 calc(-1 * var(--space-2));
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-2);
+  font-size: var(--font-13);
+}
+
+.note {
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+  overflow-wrap: anywhere;
+}
+
+.warning {
+  color: var(--color-star);
+  font-size: var(--font-12);
+}
+
+.error {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-reject);
+  border-radius: var(--radius-control);
+  color: var(--color-reject);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* Set out in full, because the old screens style every h3. */
+.tab .heading {
+  margin: 0;
+  color: var(--color-text-2);
+  font-size: var(--font-13);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
+.row > svg {
+  flex-shrink: 0;
+}
+
+.what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.what strong {
+  display: block;
+  font-weight: 600;
+}
+
+.choose {
+  align-self: flex-start;
+}
+
+.box {
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  line-height: 1.6;
+}
+
+.box ol {
+  padding-left: var(--space-5);
+}
+
+.command {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  font-family: monospace;
+  font-size: var(--font-12);
+  white-space: nowrap;
+}

@@ -2,10 +2,11 @@ import { useCallback, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { Grid } from './components/Grid';
 import { Viewer } from './components/Viewer';
 import { SettingsModal } from './components/SettingsModal';
+import { AddSheet, type AddTab } from './add/AddSheet';
+import { CloudResultDialog } from './add/CloudResultDialog';
+import { useImports } from './add/useImports';
 import { AboutModal } from './components/AboutModal';
 import { HelpModal } from './components/HelpModal';
-import { CloudSourceModal } from './components/CloudSourceModal';
-import { DeviceImportModal } from './components/DeviceImportModal';
 import { ReanalyzeModal } from './components/ReanalyzeModal';
 import { ImportsMoveModal } from './components/ImportsMoveModal';
 import { DuplicateReviewModal } from './components/DuplicateReviewModal';
@@ -74,6 +75,9 @@ function App() {
     const ratingFiles = useRatingFiles(folder.photosDir, marks.reloadRatings);
     useFolderDrop(dir => void openFolder(dir));
     const keysHint = useKeysHint();
+    const imports = useImports(dir => void openFolder(dir));
+    const [addTab, setAddTab] = useState<AddTab>('folder');
+    const addPhotos = (tab: AddTab) => { setAddTab(tab); showDialog('addPhotos'); };
 
     const photoFilters = usePhotoFilters();
     const { filters } = photoFilters;
@@ -157,7 +161,7 @@ function App() {
     });
 
     // Left out where devices can't be read.
-    const openDevice = ['darwin', 'windows', 'linux'].includes(probe?.OS ?? '') ? () => showDialog('deviceImport') : undefined;
+    const openDevice = ['darwin', 'windows', 'linux'].includes(probe?.OS ?? '') ? () => addPhotos('device') : undefined;
 
     const toggleAIPanel = toggleInspector;
     const openSettings = () => showDialog('settings');
@@ -285,6 +289,8 @@ function App() {
             detail: `${duplicates.waiting.groups} groups in ${baseName(duplicates.waiting.dir)}`,
             action: { label: 'Review', onClick: () => { if (duplicates.waiting) void openFolder(duplicates.waiting.dir); } },
         } : undefined,
+        import: imports.deviceAction && { action: imports.deviceAction },
+        'cloud-download': imports.cloudAction && { action: imports.cloudAction },
         export: exporting.lastProblem ? {
             action: { label: 'Show what failed', onClick: exporting.showProblem },
         } : exporting.lastTarget ? {
@@ -321,7 +327,7 @@ function App() {
                         currentDir={currentDir}
                         onOpenDir={dir => void openFolder(dir)}
                         onChooseFolder={chooseFolder}
-                        onOpenCloud={() => showDialog('cloud')}
+                        onOpenCloud={() => addPhotos('cloud')}
                         onOpenDevice={openDevice}
                         entries={entries}
                         actions={actions}
@@ -334,7 +340,7 @@ function App() {
                         onOpenDir={dir => void openFolder(dir)}
                         onChooseFolder={chooseFolder}
                         onOpenDevice={openDevice}
-                        onOpenCloud={() => showDialog('cloud')}
+                        onOpenCloud={() => addPhotos('cloud')}
                     />
                 ) : (<>
                     <Grid
@@ -467,13 +473,30 @@ function App() {
             )}
             {dialogs.isOpen('about') && <AboutModal onClose={() => dialogs.close('about')} />}
             {dialogs.isOpen('help') && <HelpModal onClose={() => dialogs.close('help')} />}
-            {dialogs.isOpen('cloud') && <CloudSourceModal onClose={() => dialogs.close('cloud')} onLoadDir={openFolder} />}
-            {dialogs.isOpen('deviceImport') && <DeviceImportModal onClose={() => dialogs.close('deviceImport')} onLoadDir={openFolder} probe={probe} />}
+            {dialogs.isOpen('addPhotos') && (
+                <AddSheet
+                    initialTab={addTab}
+                    os={probe?.OS ?? ''}
+                    importing={imports.importing}
+                    downloading={imports.downloading}
+                    onChooseFolder={chooseFolder}
+                    onImport={imports.startImport}
+                    onDownload={imports.startDownload}
+                    onClose={() => dialogs.close('addPhotos')}
+                />
+            )}
+            {imports.shownResult && (
+                <CloudResultDialog
+                    result={imports.shownResult}
+                    onOpen={dir => { imports.closeResult(); void openFolder(dir); }}
+                    onClose={imports.closeResult}
+                />
+            )}
             <ImportsMoveModal onShowFolder={showInFileManager} onMoved={followMoves} />
             {dialogs.isOpen('whatsNew') && <WhatsNewModal onClose={() => dialogs.close('whatsNew')} />}
 
             <RatingFilesNotice files={ratingFiles} onOpenSettings={openSettings} />
-            <DeviceToast onImport={() => showDialog('deviceImport')} />
+            <DeviceToast onImport={() => addPhotos('device')} />
 
             <AIOnboardingModal visible={dialogs.isOpen('aiOnboarding')} onClose={() => dialogs.close('aiOnboarding')} />
 

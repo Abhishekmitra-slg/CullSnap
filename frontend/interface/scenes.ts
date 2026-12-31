@@ -4,7 +4,7 @@ import {expect, type Page} from '@playwright/test';
 export interface Scene {
     name: string;
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
-    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint';
+    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -37,6 +37,12 @@ export const scenes: Scene[] = [
         await page.getByRole('button', {name: 'Add photos'}).click();
         await page.getByRole('menuitem', {name: 'Cloud albums…'}).click();
         await dialog(page);
+    }},
+    {name: 'add-device', backend: 'add-device', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Add photos'}).click();
+        await page.getByRole('menuitem', {name: 'Device…'}).click();
+        await dialog(page);
+        await expect(page.getByText('Canon EOS R6')).toBeVisible();
     }},
     {name: 'export-name', folder: true, open: press('Export (2)')},
     {name: 'ai-panel', folder: true, open: page => page.getByRole('button', {name: 'Inspector', exact: true}).click()},
