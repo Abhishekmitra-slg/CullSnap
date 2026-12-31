@@ -1,0 +1,26 @@
+.date {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-11);
+  color: var(--color-text-2);
+}
+
+.section {
+  margin-bottom: var(--space-4);
+}
+
+.heading {
+  margin-bottom: 6px;
+  font-size: var(--font-13);
+  font-weight: 600;
+}
+
+.items {
+  padding-left: var(--space-5);
+  font-size: var(--font-12);
+  line-height: 1.6;
+  color: var(--color-text-2);
+}
+
+.items li {
+  margin-bottom: var(--space-1);
+}

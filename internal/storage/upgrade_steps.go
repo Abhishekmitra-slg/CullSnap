@@ -18,6 +18,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "stop describing a photo that always fails", apply: addDescribeFailures},
 	{name: "add the moves of imported photos", apply: createImportMoves},
 	{name: "add the reject flag", apply: createRejected},
+	{name: "tell moved rejects from moved duplicates", apply: addMoveKind},
 	{name: "remember capture times and sizes", apply: createPhotoInfo},
 }
 
@@ -246,6 +247,13 @@ func createRejected(tx *sql.Tx) error {
 		rejected_at DATETIME
 	)`)
 	return err
+}
+
+// addMoveKind says why a file was moved, so that undoing duplicates never brings
+// rejects back. Older versions record duplicates without it, which the default
+// covers.
+func addMoveKind(tx *sql.Tx) error {
+	return addColumnIfMissing(tx, "duplicate_moves", "kind", "TEXT NOT NULL DEFAULT 'duplicate'")
 }
 
 // createPhotoInfo creates the table of what was read from photo files.

@@ -99,13 +99,13 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         return (
             <div className="viewer-panel">
                 <div className="viewer-image-container">
-                    <div style={{ color: 'var(--text-muted)', textAlign: 'center' }}>
+                    <div style={{ color: 'var(--color-text-3)', textAlign: 'center' }}>
                         <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.3 }}>
                             <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                             <circle cx="8.5" cy="8.5" r="1.5" />
                             <polyline points="21 15 16 10 5 21" />
                         </svg>
-                        <p style={{ marginTop: 12, fontSize: '0.875rem' }}>Select a photo to view</p>
+                        <p style={{ marginTop: 12, fontSize: 'var(--font-13)' }}>Select a photo to view</p>
                     </div>
                 </div>
             </div>
@@ -164,10 +164,10 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
 
     // Face box color by sharpness, which is only known for the sharpest face
     const faceBoxColor = (eyeSharpness: number): string => {
-        if (eyeSharpness <= 0) return '#9ca3af'; // gray, not measured
-        if (eyeSharpness >= 0.8) return '#22c55e'; // green
-        if (eyeSharpness >= 0.5) return '#eab308'; // yellow
-        return '#ef4444'; // red
+        if (eyeSharpness <= 0) return 'var(--color-on-overlay-2)'; // grey, not measured
+        if (eyeSharpness >= 0.8) return 'var(--color-on-overlay)'; // sharp: neutral, green means picked
+        if (eyeSharpness >= 0.5) return 'var(--color-star-on-overlay)'; // yellow
+        return 'var(--color-reject-on-overlay)'; // red
     };
 
     // Scale face bounding box coords from 300px thumbnail space to the displayed photo.
@@ -283,9 +283,9 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                                         bottom: '100%',
                                                         left: 0,
                                                         marginBottom: 4,
-                                                        background: 'rgba(0,0,0,0.75)',
-                                                        color: '#fff',
-                                                        fontSize: '0.7rem',
+                                                        background: 'var(--color-overlay)',
+                                                        color: 'var(--color-on-overlay)',
+                                                        fontSize: 'var(--font-11)',
                                                         padding: '2px 6px',
                                                         borderRadius: 4,
                                                         whiteSpace: 'nowrap',
@@ -313,10 +313,10 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                         position: 'absolute',
                         top: 12,
                         left: 12,
-                        background: 'rgba(0,0,0,0.55)',
-                        border: '1px solid rgba(255,255,255,0.15)',
+                        background: 'var(--color-overlay)',
+                        border: '1px solid var(--color-overlay-line)',
                         borderRadius: 6,
-                        color: '#fff',
+                        color: 'var(--color-on-overlay)',
                         width: 32,
                         height: 32,
                         display: 'flex',
@@ -326,8 +326,8 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                         zIndex: 10,
                         transition: 'background 0.15s ease',
                     }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'rgba(0,0,0,0.75)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = 'rgba(0,0,0,0.55)')}
+                    onMouseEnter={e => (e.currentTarget.style.borderColor = 'var(--color-on-overlay)')}
+                    onMouseLeave={e => (e.currentTarget.style.borderColor = 'var(--color-overlay-line)')}
                 >
                     {showFaceOverlay ? <Eye size={16} /> : <EyeOff size={16} />}
                 </button>
@@ -349,12 +349,12 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
             {photo.IsVideo && (
                 <div className="video-trim-panel glass-panel" style={{ position: 'absolute', bottom: 20, left: '50%', transform: 'translateX(-50%)', padding: '12px 20px', borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 12, width: '400px', maxWidth: '90%' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Trim Export</span>
+                        <span style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-2)' }}>Trim Export</span>
                         <div style={{ display: 'flex', gap: 8 }}>
-                            <button className="btn outline" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={handleSetStart}>
+                            <button className="btn outline" style={{ padding: '4px 10px', fontSize: 'var(--font-12)' }} onClick={handleSetStart}>
                                 Set Start
                             </button>
-                            <button className="btn outline" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={handleSetEnd}>
+                            <button className="btn outline" style={{ padding: '4px 10px', fontSize: 'var(--font-12)' }} onClick={handleSetEnd}>
                                 Set End
                             </button>
                         </div>
@@ -368,14 +368,14 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                             <>
                                 <div style={{ position: 'relative', height: 24, display: 'flex', alignItems: 'center', margin: '4px 0' }}>
                                     {/* Background track */}
-                                    <div style={{ position: 'absolute', width: '100%', height: 4, background: 'var(--border-color)', borderRadius: 2 }} />
+                                    <div style={{ position: 'absolute', width: '100%', height: 4, background: 'var(--color-line)', borderRadius: 2 }} />
 
                                     {/* Selected range highlight */}
                                     {dur > 0 && (
                                         <div style={{
                                             position: 'absolute',
                                             height: 4,
-                                            background: 'var(--accent)',
+                                            background: 'var(--color-primary)',
                                             borderRadius: 2,
                                             left: `${(photo.TrimStart / dur) * 100}%`,
                                             width: `${(effectiveEnd - photo.TrimStart) / dur * 100}%`
@@ -409,7 +409,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                     />
                                 </div>
 
-                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--font-11)', color: 'var(--color-text-3)' }}>
                                     <span>Start: {photo.TrimStart.toFixed(1)}s</span>
                                     <span>End: {effectiveEnd.toFixed(1)}s</span>
                                 </div>
@@ -421,10 +421,10 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
 
             {/* Filename overlay — top right */}
             <div className="viewer-info-overlay glass-panel">
-                <div style={{ fontWeight: 600, color: 'var(--text-primary)', wordBreak: 'break-all', fontSize: '0.8125rem' }}>
+                <div style={{ fontWeight: 600, color: 'var(--color-text)', wordBreak: 'break-all', fontSize: 'var(--font-13)' }}>
                     {filename}
                 </div>
-                <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>{mbSize} MB</div>
+                <div style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)' }}>{mbSize} MB</div>
             </div>
 
             {/* EXIF Panel — bottom-right frosted glass card. It would hide part of a zoomed photo. */}

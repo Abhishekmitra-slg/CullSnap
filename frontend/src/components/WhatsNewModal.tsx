@@ -1,6 +1,10 @@
-import { useState, useEffect } from 'react';
-import { X, Sparkles } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Shield, Bug, FileText, Zap, Wrench, AlertTriangle } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { GetChangelogForCurrentVersion, AcknowledgeWhatsNew } from '../../wailsjs/go/app/App';
+import { Button } from '../ui/Button/Button';
+import { Dialog } from '../ui/Dialog/Dialog';
+import styles from './WhatsNewModal.module.css';
 
 interface WhatsNewModalProps {
     onClose: () => void;
@@ -45,19 +49,20 @@ function parseChangelog(raw: string): { version: string; date: string; sections:
     return { version, date, sections };
 }
 
-const sectionIcons: Record<string, string> = {
-    'Security': '\u{1F6E1}',
-    'Features': '\u{2728}',
-    'Bug Fixes': '\u{1F41B}',
-    'Documentation': '\u{1F4DD}',
-    'Performance': '\u{26A1}',
-    'Miscellaneous': '\u{1F527}',
-    'Breaking Changes': '\u{1F4A5}',
+const sectionIcons: Record<string, LucideIcon> = {
+    'Security': Shield,
+    'Bug Fixes': Bug,
+    'Documentation': FileText,
+    'Performance': Zap,
+    'Miscellaneous': Wrench,
+    'Breaking Changes': AlertTriangle,
 };
 
 export function WhatsNewModal({ onClose }: WhatsNewModalProps) {
     const [changelog, setChangelog] = useState<{ version: string; date: string; sections: ChangelogSection[] } | null>(null);
     const [loading, setLoading] = useState(true);
+    // Enter should do what the person came to do, not press the close button.
+    const dismiss = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
         GetChangelogForCurrentVersion()
@@ -86,44 +91,26 @@ export function WhatsNewModal({ onClose }: WhatsNewModalProps) {
     if (!changelog || changelog.sections.length === 0) return null;
 
     return (
-        <div className="settings-overlay" onClick={handleDismiss}>
-            <div
-                className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="What's new"
-                onClick={e => e.stopPropagation()}
-                style={{ maxWidth: 480, maxHeight: '70vh', display: 'flex', flexDirection: 'column' }}
-            >
-                <div className="settings-header">
-                    <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Sparkles size={18} />
-                        What's New in {changelog.version}
-                    </h2>
-                    <button className="btn icon-btn" onClick={handleDismiss}><X size={16} /></button>
-                </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginBottom: 12 }}>
-                    Released {changelog.date}
-                </div>
-                <div style={{ flex: 1, overflowY: 'auto', paddingRight: 8 }}>
-                    {changelog.sections.map(section => (
-                        <div key={section.title} style={{ marginBottom: 16 }}>
-                            <h3 style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: 6, color: 'var(--text-primary)' }}>
-                                {sectionIcons[section.title] || ''} {section.title}
-                            </h3>
-                            <ul style={{ margin: 0, paddingLeft: 20, fontSize: '0.75rem', lineHeight: 1.6 }}>
-                                {section.items.map((item, i) => (
-                                    <li key={i} style={{ color: 'var(--text-secondary)', marginBottom: 4 }}>
-                                        {item}
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    ))}
-                </div>
-                <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 12, marginTop: 8, textAlign: 'right' }}>
-                    <button className="btn" onClick={handleDismiss} style={{ padding: '6px 20px', fontSize: '0.75rem' }}>
-                        Dismiss
-                    </button>
-                </div>
-            </div>
-        </div>
+        <Dialog
+            title={`What's new in ${changelog.version}`}
+            initialFocus={dismiss}
+            onClose={handleDismiss}
+            footer={<Button ref={dismiss} onClick={handleDismiss}>Dismiss</Button>}
+        >
+            <p className={styles.date}>Released {changelog.date}</p>
+            {changelog.sections.map(section => {
+                const Icon = sectionIcons[section.title];
+                return (
+                    <div key={section.title} className={styles.section}>
+                        <h3 className={styles.heading}>
+                            {Icon && <Icon size={14} strokeWidth={1.5} aria-hidden="true" />} {section.title}
+                        </h3>
+                        <ul className={styles.items}>
+                            {section.items.map((item, i) => <li key={i}>{item}</li>)}
+                        </ul>
+                    </div>
+                );
+            })}
+        </Dialog>
     );
 }

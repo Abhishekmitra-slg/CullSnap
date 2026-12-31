@@ -53,6 +53,12 @@ type Journal interface {
 	ForgetMove(id int64) error
 }
 
+// NameKeeper is a Journal that knows names which are not free although no file
+// has them. A numbered name is not one of those.
+type NameKeeper interface {
+	Taken(path string) (bool, error)
+}
+
 // Move describes one completed move.
 type Move struct {
 	OriginalPath string
@@ -199,7 +205,8 @@ func moveTogether(requests []Move, journal Journal, restoring bool) ([]Move, err
 		pending = append(pending, &pendingMove{src: request.OriginalPath, info: info})
 	}
 
-	names, err := reserveNames(requests)
+	keeper, _ := journal.(NameKeeper)
+	names, err := reserveNames(requests, keeper)
 	if err != nil {
 		return nil, err
 	}
@@ -551,9 +558,9 @@ func DiscardUnfinished(movedPath, originalPath, folder string) (bool, error) {
 // reserveNames reserves the MovedPath of every request and returns the names. If
 // any name is taken, all of them get the same number (photo_1.jpg and photo_1.cr3),
 // because files of one shot are matched by name.
-func reserveNames(requests []Move) ([]string, error) {
+func reserveNames(requests []Move, keeper NameKeeper) ([]string, error) {
 	for i := range maxNameAttempts {
-		names, err := reserveExact(requests, i)
+		names, err := reserveExact(requests, i, keeper)
 		if err == nil {
 			return names, nil
 		}
@@ -566,7 +573,7 @@ func reserveNames(requests []Move) ([]string, error) {
 
 // reserveExact reserves every name with the given number, or none. Zero means no
 // number. The error is os.ErrExist only if a name is taken.
-func reserveExact(requests []Move, number int) ([]string, error) {
+func reserveExact(requests []Move, number int, keeper NameKeeper) ([]string, error) {
 	names := make([]string, 0, len(requests))
 	for _, request := range requests {
 		name := request.MovedPath
@@ -574,7 +581,18 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 			stem, ext := raw.SplitShotPath(name)
 			name = fmt.Sprintf("%s_%d%s", stem, number, ext)
 		}
-		if err := reserve(name, request.OriginalPath); err != nil {
+		err := error(nil)
+		// The wanted name itself is never asked about: it is this file's own.
+		if number > 0 && keeper != nil {
+			var taken bool
+			if taken, err = keeper.Taken(name); err == nil && taken {
+				err = os.ErrExist
+			}
+		}
+		if err == nil {
+			err = reserve(name, request.OriginalPath)
+		}
+		if err != nil {
 			if errors.Is(err, os.ErrExist) && sameAsOneOf(name, names) {
 				// A number would not help: both names get it. This happens when two names
 				// differ only in case and the drive ignores case.
