@@ -685,7 +685,10 @@ func (m *Manager) Status() ManagerStatus {
 		info := m.provider.ModelInfo()
 		status.ModelName = info.Name
 		status.Backend = info.Backend
-		status.RAMUsageMB = info.RAMUsage / (1024 * 1024)
+		// The provider outlives its process, so only a running engine holds memory.
+		if m.isUpLocked() {
+			status.RAMUsageMB = info.RAMUsage / (1024 * 1024)
+		}
 	}
 
 	return status

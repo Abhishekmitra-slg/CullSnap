@@ -83,3 +83,12 @@ it('leaves Enter to the button that has the focus', () => {
 
     expect(given.open).not.toHaveBeenCalled();
 });
+
+it('keeps a held Command+A from the web view', () => {
+    const given = actions();
+    renderHook(() => useShortcuts(given));
+    const unhandled = fireEvent.keyDown(window, { key: 'a', metaKey: true, repeat: true });
+
+    expect(unhandled).toBe(false);
+    expect(given.selectAll).not.toHaveBeenCalled();
+});

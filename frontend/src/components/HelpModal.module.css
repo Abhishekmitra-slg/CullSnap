@@ -1,0 +1,13 @@
+/* One height for every topic, so the dialog keeps its size when the topic changes. */
+.help {
+  height: min(60vh, 460px);
+}
+
+.topic {
+  padding: var(--space-3) var(--space-1);
+}
+
+/* The dialog's own background shows through the tabs. */
+.help > div {
+  background: transparent;
+}

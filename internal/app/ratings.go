@@ -201,6 +201,24 @@ func (a *App) askedAbout(paths []string) map[string]askedRating {
 
 // ratedByHand queues the files of photos whose stars the person has changed.
 func (a *App) ratedByHand(paths []string, asked map[string]askedRating) {
+	a.queueRatings(paths, func(path string, earlier *waitingRating) askedRating {
+		// A rating that still waits decides what the person had been shown: a
+		// correction cannot answer a question that arose since the first press.
+		if earlier != nil {
+			return earlier.asked
+		}
+		return asked[path]
+	})
+}
+
+// ratedByUndo queues the files of photos whose stars an undo or redo changed. It
+// answers no question, not even the one a rating still waiting would have: the
+// person took stars back and did not choose between CullSnap and the file.
+func (a *App) ratedByUndo(paths []string) {
+	a.queueRatings(paths, func(string, *waitingRating) askedRating { return askedRating{} })
+}
+
+func (a *App) queueRatings(paths []string, answers func(path string, earlier *waitingRating) askedRating) {
 	r := &a.ratingFiles
 	r.mu.Lock()
 	delay := r.delay
@@ -215,13 +233,11 @@ func (a *App) ratedByHand(paths []string, asked map[string]askedRating) {
 		if r.waiting == nil {
 			r.waiting = make(map[string]waitingRating)
 		}
-		// A rating that still waits decides what the person had been shown: a
-		// correction cannot answer a question that arose since the first press.
-		shown := asked[path]
-		if earlier, ok := r.waiting[path]; ok {
-			shown = earlier.asked
+		var earlier *waitingRating
+		if w, ok := r.waiting[path]; ok {
+			earlier = &w
 		}
-		r.waiting[path] = waitingRating{due: time.Now().Add(delay), asked: shown}
+		r.waiting[path] = waitingRating{due: time.Now().Add(delay), asked: answers(path, earlier)}
 		queued = true
 	}
 	r.mu.Unlock()

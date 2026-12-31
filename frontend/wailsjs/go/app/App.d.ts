@@ -220,6 +220,8 @@ export function SetAIScoringEnabled(arg1:boolean):Promise<void>;
 
 export function SetAIWeights(arg1:app.AIWeightsConfig):Promise<void>;
 
+export function SetMarks(arg1:string,arg2:Array<storage.MarkChange>):Promise<Array<string>>;
+
 export function SetPhotoFlags(arg1:Array<string>,arg2:string,arg3:string):Promise<void>;
 
 export function SetPhotoRating(arg1:string,arg2:number):Promise<void>;

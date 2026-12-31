@@ -4,6 +4,7 @@ export namespace app {
 	    scores: storage.AIScore[];
 	    clusters: storage.FaceCluster[];
 	    hiddenClusters: storage.FaceCluster[];
+	    undescribed: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new AIResults(source);
@@ -14,6 +15,7 @@ export namespace app {
 	        this.scores = this.convertValues(source["scores"], storage.AIScore);
 	        this.clusters = this.convertValues(source["clusters"], storage.FaceCluster);
 	        this.hiddenClusters = this.convertValues(source["hiddenClusters"], storage.FaceCluster);
+	        this.undescribed = source["undescribed"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1606,6 +1608,30 @@ export namespace storage {
 	        this.expression = source["expression"];
 	        this.confidence = source["confidence"];
 	        this.embedding = source["embedding"];
+	    }
+	}
+	export class MarkChange {
+	    path: string;
+	    setFlag: boolean;
+	    flagFrom: string;
+	    flagTo: string;
+	    setStars: boolean;
+	    starsFrom: number;
+	    starsTo: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MarkChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.setFlag = source["setFlag"];
+	        this.flagFrom = source["flagFrom"];
+	        this.flagTo = source["flagTo"];
+	        this.setStars = source["setStars"];
+	        this.starsFrom = source["starsFrom"];
+	        this.starsTo = source["starsTo"];
 	    }
 	}
 	export class TokenUsageSummary {

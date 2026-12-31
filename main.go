@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"cullsnap/internal/agent/bridge"
 	"cullsnap/internal/app"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/media"
@@ -51,6 +52,12 @@ var (
 )
 
 func main() {
+	// First of all: an agent starts CullSnap as its way to CullSnap's tools, and
+	// that process must not open a window, the data folders or the log.
+	if code, ran := bridge.Main(os.Args); ran {
+		os.Exit(code)
+	}
+
 	// Register video MIME types explicitly.
 	// mime.AddExtensionType overrides whatever the OS registry/database has,
 	// ensuring correct Content-Type on all platforms (Windows registry is missing
@@ -204,6 +211,9 @@ func main() {
 				HideToolbarSeparator:       true,
 			},
 			WebviewIsTransparent: true,
+			// Without it, Tab skips buttons and checkboxes unless the person has
+			// turned on keyboard navigation in the system settings.
+			Preferences: &mac.Preferences{TabFocusesLinks: mac.Enabled},
 			// The blurred desktop behind a translucent window tints the greys,
 			// and macOS draws it all the time.
 			WindowIsTranslucent: false,

@@ -42,6 +42,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 main.go              — Entry point, wires the parts together
 internal/
   app/               — Core Wails-bound methods (app.go, ai_methods.go, cloud.go, device.go)
+  agent/             — AI agents (not yet used by the app): bridge/ (the `--agent-bridge` process an agent starts; standard library only, and main() calls it first), toolserver/ (private Unix socket with a secret per listener), proc/ (starts an agent's program with a built-up environment and ends everything it started)
   cloudsource/       — Cloud framework: OAuth2 PKCE, token store (keychain + AES-256-GCM), mirror manager
     providers/       — googledrive/ (REST API), icloud/ (osascript + Photos.app)
   device/            — USB detection + Image Capture import (macOS), platform build tags
@@ -67,6 +68,9 @@ internal/
   safely/            — Turns a panic in background work into an error, so that it can't end the app
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
+  budget/            — Spending limits for AI providers: the worst case is reserved in the database before a request is sent
+  secrets/           — Provider API keys, in the system keychain or in memory only, never in a file or log
+  outbound/          — Makes the only copy of a photo that may leave the computer, without metadata
   model/             — Shared types
   scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (AuraFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
@@ -86,7 +90,9 @@ frontend/src/
   settings/          — The settings view in the place of the photos, with search. settings.ts lists every setting; each saves at once through SetSetting
   components/        — AboutModal, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
   filters/           — Which photos the grid shows, and in which order: the chips in the toolbar; filtering.ts is pure
-  hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
+  hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useHistory, useTheme, useBackendEvent, useZoom, useModelCheck
+  history.ts         — The steps undo can take back, per file. useMarks records them; make several marks one step with marks.asOneStep
+  commands.ts        — Every command and its keys. The key handlers and the README table come from it: add a key here
   theme.ts           — The saved theme choice (dark, light, follow system), read before the first draw
   main.tsx           — React entry point
 frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI runs tsc before wails build)
@@ -123,7 +129,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Rankings**: Stored by person label. `removeOutdatedRankings` drops those that no longer match a person's photos, so call it after grouping faces
 - **Changed photos**: A score stores the size and exact date of its file. Any difference analyzes the photo again and drops its description
 - **New models**: Every score stores the names of the models that made it (`Pipeline.Provider`), and photos are analyzed again once when a new name is available. Give a replaced model a new `ModelSpec.Name`
-- **Platform**: macOS + Linux (ONNX via purego). Windows stubbed (Available()=false)
+- **Platform**: macOS, Linux and Windows (ONNX via purego). `third_party/onnxruntime-purego` is a copy with Windows support (see its `CULLSNAP.md`). Windows needs the Visual C++ Redistributable, which the app names in its error message. Photo descriptions (VLM) have no Windows engine
 - **Models stored**: `~/.cullsnap/models/` (ONNX + GGUF), ONNX Runtime lib in `~/.cullsnap/lib/`, llama-server in `~/.cullsnap/bin/<llama.cpp build>/`
 
 ## Gotchas

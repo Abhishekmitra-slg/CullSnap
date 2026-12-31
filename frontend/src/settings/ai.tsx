@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    ClearAllVLMData, DeleteVLMModel, DownloadAIModels, GetAIStorageInfo, GetAIWeights, GetTokenUsageSummary,
+    ClearAllVLMData, DeleteVLMModel, DownloadAIModels, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights, GetTokenUsageSummary,
     GetVLMCustomInstructions, GetVLMDetailedStatus, SetAIWeights, SetVLMCustomInstructions, StartVLMEngine, StopVLMEngine,
 } from '../../wailsjs/go/app/App';
 import { app, storage } from '../../wailsjs/go/models';
@@ -13,28 +13,43 @@ import styles from './settings.module.css';
 
 type Report = (id: string, change: () => Promise<unknown>) => Promise<boolean>;
 
+// Every model has to load: one damaged model is enough to need the download again,
+// although the others can still score photos.
+const modelsInstalled = () => GetAIScoringStatus()
+    .then(status => Boolean(status?.hasModels) && (status.plugins ?? []).every(plugin => plugin.available))
+    .catch(e => {
+        console.warn('[settings] failed to load the model status:', e);
+        return false;
+    });
+
 export function ModelDownload() {
     const [state, setState] = useState<'idle' | 'busy' | 'ready'>('idle');
     const [problem, setProblem] = useState<string | null>(null);
+    useEffect(() => {
+        void modelsInstalled().then(installed => { if (installed) setState('ready'); });
+    }, []);
     const download = async () => {
         setState('busy');
         setProblem(null);
         try {
             await DownloadAIModels();
-            setState('ready');
+            // A download can succeed and a model still fail to load.
+            const installed = await modelsInstalled();
+            setState(installed ? 'ready' : 'idle');
+            if (!installed) setProblem('A model was downloaded but could not be loaded. The log says why.');
         } catch (e) {
             console.warn('[settings] model download failed:', e);
-            setProblem(messageOf(e));
+            setProblem(`The download failed: ${messageOf(e)}`);
             setState('idle');
         }
     };
     return (
         <div className={styles.block}>
             <div className={styles.buttons}>
-                <Button size="small" busy={state === 'busy'} onClick={() => void download()}>Download models</Button>
+                {state !== 'ready' && <Button size="small" busy={state === 'busy'} onClick={() => void download()}>Download models</Button>}
                 {state === 'ready' && <span role="status" className={styles.muted}>Models ready</span>}
             </div>
-            {problem && <div role="alert" className={styles.failed}>The download failed: {problem}</div>}
+            {problem && <div role="alert" className={styles.failed}>{problem}</div>}
         </div>
     );
 }
@@ -73,7 +88,7 @@ export function Engine({ setupOpen, onSetUp }: { setupOpen: boolean; onSetUp: ()
                 <>
                     <div>{status.modelName} — {status.backend} — {status.hardwareTier} tier</div>
                     <div className={styles.muted}>
-                        Inferences: {status.inferCount ?? 0} · Memory: {status.ramUsageMB ?? 0} MB · Restarts: {status.restartCount ?? 0}
+                        Inferences: {status.inferCount ?? 0}{status.ramUsageMB ? ` · Memory: ${status.ramUsageMB} MB` : ''} · Restarts: {status.restartCount ?? 0}
                         {ready && status.uptime ? ` · Up: ${status.uptime}` : ''}
                     </div>
                 </>
@@ -206,7 +221,9 @@ export function TokenUse() {
         <div className={styles.block}>
             {rows.map(row => (
                 <div key={row.provider}>
-                    {row.provider}: {row.totalPhotos} photos, {row.totalInput.toLocaleString()} tokens in, {row.totalOutput.toLocaleString()} out
+                    {row.provider}: {row.totalPhotos} photos
+                    {/* An engine that reports no counts must not read as one that used none. */}
+                    {(row.totalInput > 0 || row.totalOutput > 0) && `, ${row.totalInput.toLocaleString()} tokens in, ${row.totalOutput.toLocaleString()} out`}
                 </div>
             ))}
         </div>

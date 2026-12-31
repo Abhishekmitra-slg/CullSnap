@@ -1,13 +1,18 @@
-import { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
+import { useState, useEffect, type ReactNode } from 'react';
 import { GetChangelog } from '../../wailsjs/go/app/App';
-
-interface HelpModalProps {
-    onClose: () => void;
-}
+import { Dialog } from '../ui/Dialog/Dialog';
+import { Tabs } from '../ui/Tabs/Tabs';
+import styles from './HelpModal.module.css';
 
 const tabs = ['Getting Started', 'Shortcuts', 'Features', 'Exporting', "What's New"] as const;
-type Tab = (typeof tabs)[number];
+/** What Help can be opened at. */
+export type HelpTopic = (typeof tabs)[number];
+
+interface HelpModalProps {
+    /** The topic it opens with, such as the key list for a button named after it. */
+    initialTab?: HelpTopic;
+    onClose: () => void;
+}
 
 function Kbd({ children }: { children: React.ReactNode }) {
     return (
@@ -222,7 +227,7 @@ function ExportingTab() {
                 </div>
                 <ol style={{ margin: 0, paddingLeft: 20, fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.8 }}>
                     <li>Pick the photos you want to keep (press <strong>S</strong> or click checkmarks)</li>
-                    <li>Click the <strong>Export</strong> button in the sidebar</li>
+                    <li>Click the <strong>Export</strong> button in the toolbar</li>
                     <li>Choose a destination folder</li>
                     <li>Name your export session (a default timestamp name is provided)</li>
                 </ol>
@@ -295,57 +300,30 @@ function WhatsNewTab() {
     );
 }
 
-export function HelpModal({ onClose }: HelpModalProps) {
-    const [activeTab, setActiveTab] = useState<Tab>('Getting Started');
+export function HelpModal({ initialTab = 'Getting Started', onClose }: HelpModalProps) {
+    const [activeTab, setActiveTab] = useState<HelpTopic>(initialTab);
+    const content: Record<HelpTopic, ReactNode> = {
+        'Getting Started': <GettingStartedTab />,
+        'Shortcuts': <ShortcutsTab />,
+        'Features': <FeaturesTab />,
+        'Exporting': <ExportingTab />,
+        "What's New": <WhatsNewTab />,
+    };
 
     return (
-        <div className="settings-overlay" onClick={onClose}>
-            <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-label="Help" onClick={e => e.stopPropagation()} style={{ maxWidth: 540 }}>
-                <div className="settings-header">
-                    <h2>Help</h2>
-                    <button className="btn icon-btn" onClick={onClose}><X size={16} /></button>
-                </div>
-
-                {/* Tab bar */}
-                <div
-                    style={{
-                        display: 'flex',
-                        gap: 2,
-                        borderBottom: '1px solid var(--border-color)',
-                        paddingBottom: 0,
-                        marginBottom: 4,
-                    }}
-                >
-                    {tabs.map((tab) => (
-                        <button
-                            key={tab}
-                            onClick={() => setActiveTab(tab)}
-                            style={{
-                                background: 'none',
-                                border: 'none',
-                                borderBottom: activeTab === tab ? '2px solid var(--accent)' : '2px solid transparent',
-                                padding: '8px 14px',
-                                fontSize: 'var(--font-12)',
-                                fontWeight: activeTab === tab ? 600 : 400,
-                                color: activeTab === tab ? 'var(--text-primary)' : 'var(--text-secondary)',
-                                cursor: 'pointer',
-                                transition: 'color 0.15s, border-color 0.15s',
-                            }}
-                        >
-                            {tab}
-                        </button>
-                    ))}
-                </div>
-
-                {/* Tab content */}
-                <section className="settings-section" style={{ flex: 1, overflowY: 'auto' }}>
-                    {activeTab === 'Getting Started' && <GettingStartedTab />}
-                    {activeTab === 'Shortcuts' && <ShortcutsTab />}
-                    {activeTab === 'Features' && <FeaturesTab />}
-                    {activeTab === 'Exporting' && <ExportingTab />}
-                    {activeTab === "What's New" && <WhatsNewTab />}
-                </section>
+        <Dialog title="Help" onClose={onClose}>
+            <div className={styles.help}>
+                <Tabs
+                    label="Help topics"
+                    value={activeTab}
+                    onChange={next => setActiveTab(next as HelpTopic)}
+                    tabs={tabs.map(tab => ({
+                        value: tab, label: tab,
+                        // Only the shown topic is built, so the change log is read only when it is asked for.
+                        content: tab === activeTab && <div className={styles.topic}>{content[tab]}</div>,
+                    }))}
+                />
             </div>
-        </div>
+        </Dialog>
     );
 }

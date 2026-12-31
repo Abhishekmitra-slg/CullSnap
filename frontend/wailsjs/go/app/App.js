@@ -426,6 +426,10 @@ export function SetAIWeights(arg1) {
   return window['go']['app']['App']['SetAIWeights'](arg1);
 }
 
+export function SetMarks(arg1, arg2) {
+  return window['go']['app']['App']['SetMarks'](arg1, arg2);
+}
+
 export function SetPhotoFlags(arg1, arg2, arg3) {
   return window['go']['app']['App']['SetPhotoFlags'](arg1, arg2, arg3);
 }

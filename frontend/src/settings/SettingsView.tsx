@@ -46,8 +46,10 @@ export function SettingsView({ initialSection = 'general', onClose, ...rest }: S
     }, []);
 
     const onEscape = useEffectEvent((e: KeyboardEvent) => {
-        // A dialog, menu or list above the view takes Escape itself.
-        if (e.key !== 'Escape' || document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]')) return;
+        // A dialog, menu or list above the view takes Escape itself. A list that has
+        // been closed stays in the page, hidden, so only one that is shown counts.
+        if (e.key !== 'Escape' || document.querySelector('[aria-modal="true"], [role="menu"]')
+            || [...document.querySelectorAll('[role="listbox"]')].some(list => !list.closest('[hidden]'))) return;
         // The key ends here. The view is gone before the photo shortcuts would hear it,
         // and Escape means something to them too.
         e.preventDefault();

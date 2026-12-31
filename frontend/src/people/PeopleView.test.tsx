@@ -198,9 +198,8 @@ describe('the People view', () => {
         await menuTakesFocus();
         expect(document.activeElement?.textContent).toBe('Rename');
         await user.keyboard('{Enter}');
-        const input = screen.getByRole('textbox');
-        await user.clear(input);
-        await user.type(input, 'Noah{Enter}');
+        // The old name is selected, so typing replaces it.
+        await user.keyboard('Noah{Enter}');
         expect(App.RenameFaceCluster).toHaveBeenCalledWith(2, 'Noah');
     });
 
@@ -225,6 +224,18 @@ describe('the People view', () => {
         await user.click(menuButton('Mia'));
         await user.click(document.body);
         expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('gives the focus back to a button that was clicked without getting it, as in WebKit', async () => {
+        const { user } = await openPeople();
+        const opener = menuButton('Mia');
+        fireEvent.pointerDown(opener);
+        fireEvent.click(opener);
+        await menuTakesFocus();
+
+        await user.keyboard('{Escape}');
+
+        await waitFor(() => expect(document.activeElement).toBe(opener));
     });
 
     it('gives the focus back from the menu of a right click', async () => {
