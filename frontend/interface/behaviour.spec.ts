@@ -103,6 +103,10 @@ test('Shift and Ctrl clicks select several photos, and a plain click one', async
     await expect(bar).toContainText('4 selected');
     await cells.nth(2).click({modifiers: ['Control']});
     await expect(bar).toContainText('3 selected');
+    // One line, also where the grid is at its narrowest.
+    await page.setViewportSize({width: 1100, height: 700});
+    await expect.poll(async () => (await bar.boundingBox())!.height).toBeLessThan(48);
+    await expect.poll(() => bar.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
     await cells.nth(0).click();
 
     await expect(bar).toBeHidden();

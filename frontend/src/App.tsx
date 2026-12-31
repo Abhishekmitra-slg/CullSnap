@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, useLayoutEffect } from 'react';
-import { Grid } from './components/Grid';
+import { PhotoGrid } from './grid/PhotoGrid';
+import { SizeSlider } from './grid/SizeSlider';
 import { Viewer } from './components/Viewer';
 import { SettingsModal } from './components/SettingsModal';
 import { AboutModal } from './components/AboutModal';
@@ -57,7 +58,7 @@ import { Layers, Sparkles, Undo2 } from 'lucide-react';
 function App() {
     const { choice: themeChoice, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
-    const { layout, setView, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels } = useLayout();
+    const { layout, setView, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
@@ -186,6 +187,7 @@ function App() {
         },
         selectAll: () => selection.selectAll(shown),
         collapseSelection: selection.collapse,
+        resizeCells: stepCell,
         togglePanels,
         showGrid: () => changeView('grid'),
         showCull: () => changeView('cull'),
@@ -320,13 +322,15 @@ function App() {
                         onOpenSettings={openSettings}
                     />
                 )}
-                grid={(<>
-                    <Grid
+                grid={(
+                    <PhotoGrid
+                        cellSize={layout.cell}
                         photos={displayPhotos}
                         duplicateGroups={shoot.entry === 'all' ? movedGroups : []}
-                        selectedPaths={selectedPaths}
-                        exportedPaths={marks.exported}
-                        activePhotoPath={activePhotoPath}
+                        picked={selectedPaths}
+                        rejected={marks.rejected}
+                        exported={marks.exported}
+                        currentPath={activePhotoPath}
                         multiSelected={several ? selection.selected : undefined}
                         onPhotoClick={(photo, how) => {
                             if (how === 'range') selection.extend(photo.Path, shown);
@@ -339,21 +343,21 @@ function App() {
                         emptyText={emptyText}
                         onOpenFolder={currentDir ? undefined : chooseFolder}
                         ratings={ratings}
-                        onRatingChange={(path, stars) => void marks.setRating([path], stars)}
+                        onRate={(path, stars) => void marks.setRating([path], stars)}
                         onColumnsChange={setGridColumns}
-                        aiScores={results.scores}
+                        scores={results.scores}
+                        footer={several ? (
+                            <SelectionBar
+                                count={targets.length}
+                                allPicked={targets.every(path => selectedPaths.has(path))}
+                                onPick={pickTargets}
+                                onRate={rateTargets}
+                                onClearRating={unrateTargets}
+                                onClear={selection.collapse}
+                            />
+                        ) : currentDir && <SizeSlider size={layout.cell} onChange={setCell} />}
                     />
-                    {several && (
-                        <SelectionBar
-                            count={targets.length}
-                            allPicked={targets.every(path => selectedPaths.has(path))}
-                            onPick={pickTargets}
-                            onRate={rateTargets}
-                            onClearRating={unrateTargets}
-                            onClear={selection.collapse}
-                        />
-                    )}
-                </>)}
+                )}
                 photo={currentDir && (
                     <Viewer
                         photo={active.photo}
