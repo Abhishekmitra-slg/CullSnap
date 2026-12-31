@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ClearAIData, GetAIScoringStatus, RunAIAnalysis } from '../../wailsjs/go/app/App';
 import type { app } from '../../wailsjs/go/models';
+import { useRunningAnalysisDir } from '../jobsStore';
 import { useBackendEvent } from './useBackendEvent';
 
 /** State of the photo description engine. */
@@ -60,7 +61,11 @@ export function useAIRun(dir: string, onCleared: () => void): AIRun {
     const [providerName, setProviderName] = useState('');
     const [providerReady, setProviderReady] = useState(false);
     const [vlmStatus, setVlmStatus] = useState<VLMStatus | null>(null);
-    const [analyzingDir, setAnalyzingDir] = useState('');
+    // Set here before the backend lists the run. The list also knows of one that was
+    // continued from Activity, or that began before the page was loaded.
+    const [startedDir, setAnalyzingDir] = useState('');
+    const listedDir = useRunningAnalysisDir();
+    const analyzingDir = startedDir || listedDir;
     const [problem, setProblem] = useState<string | null>(null);
     const [summary, setSummary] = useState<AnalysisSummary | null>(null);
     const [description, setDescription] = useState<Description | null>(null);
