@@ -126,8 +126,9 @@ func Limits(group Group, origin Origin) (r Range, ok bool) {
 	return Range{}, false
 }
 
-// readOnly reports whether a group only reads. Asking is not offered for those.
-func (g Group) readOnly() bool { return g == Lists || g == Photos || g == Faces }
+// onOrOff reports whether a group is only switched on or off: reading, and the
+// local analysis. There is no dialog that could ask about one of its calls.
+func (g Group) onOrOff() bool { return g == Lists || g == Photos || g == Faces || g == Analysis }
 
 // proposes reports whether Ask means a proposal the person applies, and not a
 // request that opens one of CullSnap's dialogs.
@@ -194,7 +195,9 @@ type Decision struct {
 }
 
 // Effective returns the value that holds for an operation: the person's rule, or
-// else the start, and never more than the group and the action allow.
+// else the start, and never more than the group and the action allow. A group
+// that is only on or off takes a stored Ask as off, so that the list of tools and
+// the gate agree.
 func Effective(op Operation, p Policy) (Value, *Rule) {
 	groupRange, ok := Limits(op.Group, p.Origin)
 	if !ok {
@@ -209,7 +212,11 @@ func Effective(op Operation, p Policy) (Value, *Rule) {
 			break
 		}
 	}
-	return value.atMost(op.Range.Most).atMost(groupRange.Most), rule
+	value = value.atMost(op.Range.Most).atMost(groupRange.Most)
+	if value == Ask && op.Group.onOrOff() {
+		value = Deny
+	}
+	return value, rule
 }
 
 // Decide says what happens with a call. Everything it needs is in its arguments,
@@ -229,11 +236,10 @@ func Decide(op Operation, p Policy, subject Subject, used Usage, now time.Time) 
 }
 
 func ask(group Group, reason string) Decision {
-	switch {
-	case group.readOnly():
-		// Nobody is asked about reading, so a stored Ask here is a fault.
+	if group.onOrOff() {
 		return Decision{Verdict: Refuse, Reason: "this is switched off for this program"}
-	case group.proposes():
+	}
+	if group.proposes() {
 		return Decision{Verdict: Propose, Reason: reason}
 	}
 	return Decision{Verdict: Request, Reason: reason}

@@ -21,6 +21,9 @@ import (
 // hundred photos with a reason each.
 const maxMessage = 1 << 20
 
+// maxCalls bounds the calls of one caller that run at once; the others wait.
+const maxCalls = 4
+
 // instructions tell a model what these tools are and what the results mean. They
 // help it, and protect nothing: the gate does.
 const instructions = "CullSnap is a tool for culling photos: looking through a shoot, picking and " +
@@ -36,6 +39,7 @@ type Server struct {
 	list  *actions.List
 	scope actions.Scope
 	mcp   *mcp.Server
+	slots chan struct{} // one per running call
 
 	mu     sync.Mutex
 	listed map[string]bool // the tools that callers are told about now
@@ -46,6 +50,7 @@ func NewServer(ctx context.Context, list *actions.List, scope actions.Scope, ver
 	s := &Server{
 		list:  list,
 		scope: scope,
+		slots: make(chan struct{}, maxCalls),
 		mcp: mcp.NewServer(&mcp.Implementation{Name: "cullsnap", Version: version}, &mcp.ServerOptions{
 			Instructions: instructions,
 			// Said also while there is no tool, so that a later one is noticed.
@@ -63,6 +68,10 @@ func NewServer(ctx context.Context, list *actions.List, scope actions.Scope, ver
 // tells the connected callers when it changed. A switched-off tool is not
 // listed; the gate decides again at every call in any case.
 func (s *Server) Refresh(ctx context.Context) error {
+	// Held while the rules are read, so that of two calls at once the older
+	// rules can't win.
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	rules, err := s.scope.Rules(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to read the permissions: %w", err)
@@ -70,8 +79,6 @@ func (s *Server) Refresh(ctx context.Context) error {
 	caller := s.scope.Caller()
 	policy := permission.Policy{Origin: caller.Kind.Origin(), CallerID: caller.ID, Rules: rules}
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	offered := map[string]bool{}
 	for _, a := range s.list.Offered(policy) {
 		name := a.ToolName()
@@ -130,6 +137,12 @@ func tool(a *actions.Action) *mcp.Tool {
 
 func (s *Server) call(name string) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		select {
+		case s.slots <- struct{}{}:
+			defer func() { <-s.slots }()
+		case <-ctx.Done():
+			return nil, fmt.Errorf("the call ended while it waited: %w", ctx.Err())
+		}
 		reply, err := s.list.Invoke(ctx, s.scope, name, req.Params.Arguments)
 		if err != nil {
 			// A tool's failure is a result, so that the model reads why.

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -46,8 +47,10 @@ func (s *scope) Caller() actions.Caller {
 }
 func (s *scope) Check(context.Context) error                      { return s.check }
 func (s *scope) Rules(context.Context) ([]permission.Rule, error) { return s.rules, nil }
-func (s *scope) Folder(context.Context) (string, bool)            { return s.folder, s.folder != "" }
-func (s *scope) IDs() *actions.IDs                                { return s.ids }
+func (s *scope) Place(context.Context) actions.Place {
+	return actions.Place{Folder: s.folder, IDs: s.ids}
+}
+
 func (s *scope) Usage(context.Context, permission.Group) (permission.Usage, error) {
 	return permission.Usage{}, nil
 }
@@ -354,4 +357,78 @@ func TestNewListRefuses(t *testing.T) {
 	assert.ErrorContains(t, err, "second action")
 	_, err = actions.NewList(actions.Closed("test.a", "why", "Do"), actions.Closed("test.b", "why", "Do"))
 	assert.ErrorContains(t, err, "Do is in test.a already")
+}
+
+type inner struct {
+	X int    `json:"x,omitempty"`
+	Y string `json:"y,omitempty"`
+}
+
+type nested struct {
+	A    inner   `json:"a"`
+	List []inner `json:"list,omitempty"`
+}
+
+// A key given twice must not smuggle in what the check did not see.
+func TestInvokeHandsOnOnlyWhatWasChecked(t *testing.T) {
+	var got nested
+	echo := actions.Define(testSpec("test.nested", actions.Read, permission.Lists),
+		func(_ context.Context, _ *actions.Call, p nested) (answer, error) {
+			got = p
+			return answer{}, nil
+		})
+	list := newList(t, echo)
+	s := newScope()
+	s.folder = "/shoot"
+	for _, args := range []string{
+		`{"a":{"x":5,"y":"1","bad":1},"a":{"y":"2"}}`,
+		`{"a":{"y":"2"},"list":[{"x":5,"bad":1}],"list":[{"y":"3"}]}`,
+	} {
+		got = nested{}
+		_, err := list.Invoke(context.Background(), s, "test_nested", []byte(args))
+		require.NoError(t, err)
+		assert.Equal(t, inner{Y: "2"}, got.A, args)
+		for _, item := range got.List {
+			assert.Equal(t, inner{Y: "3"}, item, args)
+		}
+	}
+}
+
+// A switched-off caller costs nothing: nothing is measured for it.
+func TestInvokeRefusesBeforeItMeasures(t *testing.T) {
+	spec := testSpec("test.move", actions.Move, permission.Move)
+	measured := false
+	move := actions.Define(spec, func(context.Context, *actions.Call, watched) (answer, error) { return answer{}, nil })
+	list := newList(t, move)
+	s := newScope()
+	s.folder = "/shoot"
+	s.rules = []permission.Rule{{Origin: permission.Connection, CallerID: "c1", Group: permission.Move}}
+	onMeasure = func() { measured = true }
+	t.Cleanup(func() { onMeasure = nil })
+	_, err := list.Invoke(context.Background(), s, "test_move", nil)
+	assert.Equal(t, actions.CodeRefused, code(t, err))
+	assert.False(t, measured)
+}
+
+var onMeasure func()
+
+type watched struct{}
+
+func (watched) Measure(context.Context, *actions.Call) (permission.Subject, error) {
+	if onMeasure != nil {
+		onMeasure()
+	}
+	return permission.Subject{}, nil
+}
+
+func TestInvokeCutsWhatItRepeats(t *testing.T) {
+	list := newList(t, actions.Define(testSpec("test.hello", actions.Read, permission.Lists),
+		func(context.Context, *actions.Call, params) (answer, error) { return answer{}, nil }))
+	s := newScope()
+	s.folder = "/shoot"
+	_, err := list.Invoke(context.Background(), s, "test_hello",
+		[]byte(`{"name":"a","`+strings.Repeat("ü", 100_000)+`":1}`))
+	assert.Equal(t, actions.CodeInvalid, code(t, err))
+	assert.Less(t, len(err.Error()), 400)
+	assert.True(t, utf8.ValidString(err.Error()))
 }

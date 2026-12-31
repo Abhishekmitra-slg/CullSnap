@@ -2,6 +2,7 @@ package actions
 
 import (
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -81,5 +82,6 @@ func truncate(s string, max int) string {
 	if len(s) <= max {
 		return s
 	}
-	return s[:max] + "…"
+	// A rune that the cut went through is dropped.
+	return strings.ToValidUTF8(s[:max], "") + "…"
 }

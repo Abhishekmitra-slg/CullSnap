@@ -13,6 +13,13 @@ import (
 	"time"
 )
 
+const (
+	// maxName bounds a tool's name, and maxReason what is said about wrong
+	// arguments, in the log and in errors.
+	maxName   = 64
+	maxReason = 300
+)
+
 // Kind is what sort of caller is asking.
 type Kind string
 
@@ -52,12 +59,18 @@ type Scope interface {
 	Check(ctx context.Context) error
 	// Rules returns what the person has set for this caller, as it is now.
 	Rules(ctx context.Context) ([]permission.Rule, error)
-	// Folder returns the folder the caller works on. ok is false without one.
-	Folder(ctx context.Context) (folder string, ok bool)
-	// IDs returns the names this caller has for photos, people and groups.
-	IDs() *IDs
+	// Place returns the folder the caller works on together with the ids that
+	// belong to it, in one answer: the person may open another folder at any time,
+	// and old ids must not meet the new one.
+	Place(ctx context.Context) Place
 	// Usage returns what the caller has moved or exported today.
 	Usage(ctx context.Context, group permission.Group) (permission.Usage, error)
+}
+
+// Place is where a caller works.
+type Place struct {
+	Folder string // empty while the caller has no folder
+	IDs    *IDs   // never nil
 }
 
 // Call is one call of an action, as its handler sees it.
@@ -83,7 +96,9 @@ func (l *List) Invoke(ctx context.Context, scope Scope, tool string, raw []byte)
 	caller := scope.Caller()
 	var reply Reply
 	var verdict permission.Verdict
-	err := safely.Do("tool "+tool, func() (err error) {
+	// The name is the caller's text until it was found, so only its start is kept.
+	name := truncate(tool, maxName)
+	err := safely.Do("tool "+name, func() (err error) {
 		a, ok := l.Tool(tool)
 		if !ok || !a.Ready() {
 			return Errorf(CodeRefused, "there is no such tool")
@@ -91,20 +106,20 @@ func (l *List) Invoke(ctx context.Context, scope Scope, tool string, raw []byte)
 		if err := scope.Check(ctx); err != nil {
 			return err
 		}
-		c := &Call{Scope: scope, Caller: caller, IDs: scope.IDs()}
+		place := scope.Place(ctx)
+		c := &Call{Scope: scope, Caller: caller, IDs: place.IDs}
 		if a.spec.Folder != NoFolder {
-			folder, open := scope.Folder(ctx)
-			if !open {
+			if place.Folder == "" {
 				return Errorf(CodeFolderNeeded, "a folder has to be opened in CullSnap first")
 			}
-			c.Folder = folder
+			c.Folder = place.Folder
 		}
 		reply, err = a.run(ctx, c, a.Operation(caller.Kind.Origin()), raw)
 		verdict = c.Decision.Verdict
 		return err
 	})
 	// Parameters and results are not logged: they hold the person's words.
-	logger.Log.Debug("tool call", slog.String("tool", tool), slog.String("caller", caller.ID),
+	logger.Log.Debug("tool call", slog.String("tool", name), slog.String("caller", caller.ID),
 		slog.String("verdict", string(verdict)), slog.Bool("failed", err != nil))
 	if err == nil {
 		return reply, nil
@@ -113,7 +128,7 @@ func (l *List) Invoke(ctx context.Context, scope Scope, tool string, raw []byte)
 	if errors.As(err, &public) {
 		return Reply{}, public
 	}
-	logger.Log.Warn("tool call failed", slog.String("tool", tool), slog.Any("error", err))
+	logger.Log.Warn("tool call failed", slog.String("tool", name), slog.Any("error", err))
 	return Reply{}, Errorf(CodeFailed, "CullSnap could not do this")
 }
 
@@ -139,6 +154,9 @@ type validator interface{ Validate(instance any) error }
 
 // decode checks the parameters against the schema before they become a value:
 // an unknown field, or one in other letters, is refused.
+//
+// The value is made from what was checked and not from raw: of a key given twice
+// the check sees the last one only, while decoding into a struct would merge both.
 func decode[P any](input validator, raw []byte) (params P, err error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		raw = []byte("{}")
@@ -148,12 +166,21 @@ func decode[P any](input validator, raw []byte) (params P, err error) {
 		return params, Errorf(CodeInvalid, "the arguments must be a JSON object")
 	}
 	if err := input.Validate(instance); err != nil {
-		return params, Errorf(CodeInvalid, "wrong arguments: %v", err)
+		return params, wrongArguments(err)
 	}
-	if err := json.Unmarshal(raw, &params); err != nil {
-		return params, Errorf(CodeInvalid, "wrong arguments: %v", err)
+	checked, err := json.Marshal(instance)
+	if err != nil {
+		return params, wrongArguments(err)
+	}
+	if err := json.Unmarshal(checked, &params); err != nil {
+		return params, wrongArguments(err)
 	}
 	return params, nil
+}
+
+// wrongArguments says what is wrong, cut short: the text can repeat what was sent.
+func wrongArguments(err error) *Error {
+	return Errorf(CodeInvalid, "wrong arguments: %s", truncate(err.Error(), maxReason))
 }
 
 // decide asks the gate and puts its answer in the call.
@@ -161,6 +188,12 @@ func (c *Call) decide(ctx context.Context, op permission.Operation, params any) 
 	rules, err := c.Scope.Rules(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to read the permissions: %w", err)
+	}
+	policy := permission.Policy{Origin: c.Caller.Kind.Origin(), CallerID: c.Caller.ID, Rules: rules}
+	// Before anything is measured, which may read the disk.
+	if value, _ := permission.Effective(op, policy); value == permission.Deny {
+		c.Decision = permission.Decision{Verdict: permission.Refuse}
+		return switchedOff()
 	}
 	var subject permission.Subject
 	if measured, ok := params.(Measured); ok {
@@ -172,10 +205,13 @@ func (c *Call) decide(ctx context.Context, op permission.Operation, params any) 
 	if err != nil {
 		return fmt.Errorf("failed to read what was done today: %w", err)
 	}
-	policy := permission.Policy{Origin: c.Caller.Kind.Origin(), CallerID: c.Caller.ID, Rules: rules}
 	c.Decision = permission.Decide(op, policy, subject, used, time.Now())
 	if c.Decision.Verdict == permission.Refuse {
-		return Errorf(CodeRefused, "%s. It waits for the person in CullSnap, who can change it in Settings", c.Decision.Reason)
+		return switchedOff()
 	}
 	return nil
+}
+
+func switchedOff() *Error {
+	return Errorf(CodeRefused, "this is switched off for this program. The person can change it in CullSnap's Settings. Do not try again")
 }

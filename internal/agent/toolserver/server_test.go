@@ -24,9 +24,8 @@ type fakeScope struct {
 func (s *fakeScope) Caller() actions.Caller {
 	return actions.Caller{ID: "c1", Kind: actions.Outside, Name: "Test"}
 }
-func (s *fakeScope) Check(context.Context) error           { return nil }
-func (s *fakeScope) Folder(context.Context) (string, bool) { return "", false }
-func (s *fakeScope) IDs() *actions.IDs                     { return s.ids }
+func (s *fakeScope) Check(context.Context) error         { return nil }
+func (s *fakeScope) Place(context.Context) actions.Place { return actions.Place{IDs: s.ids} }
 func (s *fakeScope) Usage(context.Context, permission.Group) (permission.Usage, error) {
 	return permission.Usage{}, nil
 }
@@ -182,4 +181,53 @@ func TestServerEndsWithTheListener(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("Close did not return")
 	}
+}
+
+func TestServerRunsFewCallsAtOnce(t *testing.T) {
+	var mu sync.Mutex
+	running, most := 0, 0
+	release := make(chan struct{})
+	held := actions.Define(actions.Spec{
+		ID: "test.held", Title: "Held", Description: "Waits.", Effect: actions.Read,
+		Group: permission.Lists, Folder: actions.NoFolder, Undo: actions.UndoNone,
+		Exposure: actions.Open(
+			actions.ForAssistants(permission.Allow, permission.Allow),
+			actions.ForConnections(permission.Allow, permission.Allow)),
+	}, func(context.Context, *actions.Call, struct{}) (echoParams, error) {
+		mu.Lock()
+		running++
+		most = max(most, running)
+		mu.Unlock()
+		<-release
+		mu.Lock()
+		running--
+		mu.Unlock()
+		return echoParams{}, nil
+	})
+	list, err := actions.NewList(held)
+	require.NoError(t, err)
+	server, err := NewServer(context.Background(), list, &fakeScope{ids: actions.NewIDs()}, "test")
+	require.NoError(t, err)
+	l := listen(t, shortDir(t), server.Handle)
+	// Two connections, because the bound is the caller's and not a connection's.
+	sessions := []*mcp.ClientSession{connect(t, l, "2025-11-25", nil), connect(t, l, "2026-07-28", nil)}
+
+	var calls sync.WaitGroup
+	for i := range 20 {
+		calls.Go(func() {
+			result, err := sessions[i%2].CallTool(context.Background(), &mcp.CallToolParams{Name: "test_held"})
+			assert.NoError(t, err)
+			assert.False(t, result != nil && result.IsError)
+		})
+	}
+	count := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return running
+	}
+	require.Eventually(t, func() bool { return count() == maxCalls }, 10*time.Second, 10*time.Millisecond)
+	assert.Never(t, func() bool { return count() > maxCalls }, 200*time.Millisecond, 10*time.Millisecond)
+	close(release)
+	calls.Wait()
+	assert.Equal(t, maxCalls, most)
 }

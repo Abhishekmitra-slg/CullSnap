@@ -62,7 +62,7 @@ func TestDecideNeverMoreThanTheTable(t *testing.T) {
 					assert.Equal(t, Refuse, got.Verdict, name)
 				case value == Allow && limit.Most == Allow:
 					assert.Equal(t, Run, got.Verdict, name)
-				case group == Lists || group == Photos || group == Faces:
+				case group == Lists || group == Photos || group == Faces || group == Analysis:
 					assert.Equal(t, Refuse, got.Verdict, name)
 				case group == Marks || group == People:
 					assert.Equal(t, Propose, got.Verdict, name)
