@@ -6,9 +6,9 @@ import { usePairs } from './usePairs';
 
 const files = ['/a/1.cr3', '/a/1.jpg', '/a/2.jpg'].map(Path => model.Photo.createFrom({ Path }));
 
-function setup(picked: string[] = [], ratings: Record<string, number> = {}, on = true) {
+function setup(picked: string[] = [], ratings: Record<string, number> = {}, on = true, rejected: string[] = []) {
     const marks = {
-        picked: new Set(picked), rejected: new Set<string>(), exported: new Set<string>(), ratings,
+        picked: new Set(picked), rejected: new Set(rejected), exported: new Set<string>(), ratings,
         setFlag: vi.fn(), togglePick: vi.fn(), setRating: vi.fn(), rate: vi.fn(), markExported: vi.fn(),
     };
     const { result } = renderHook(() => usePairs(on, files, marks as unknown as Marks));
@@ -33,6 +33,15 @@ describe('usePairs', () => {
         expect(marks.setFlag).toHaveBeenCalledWith(['/a/1.jpg', '/a/1.cr3'], 'none');
         pairs.rate(['/a/1.jpg'], 4);
         expect(marks.setRating).toHaveBeenCalledWith(['/a/1.jpg', '/a/1.cr3'], 0);
+    });
+
+    it.each<[string, string[], string[]]>([
+        ['a JPEG rejected alone', ['/a/1.jpg'], ['/a/1.jpg']],
+        ['a RAW rejected alone', ['/a/1.cr3'], ['/a/1.cr3']],
+        ['a rejected pair', ['/a/1.jpg', '/a/1.cr3'], []],
+        ['a photo without a pair', ['/a/2.jpg'], []],
+    ])('names the file that a move of the rejects leaves: %s', (_, rejected, expected) => {
+        expect(setup([], {}, true, rejected).pairs.halfRejected).toEqual(expected);
     });
 
     it.each<[string, string[], string[]]>([

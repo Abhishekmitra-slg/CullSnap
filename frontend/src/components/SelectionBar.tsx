@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Star, StarOff, X } from 'lucide-react';
+import { Ban, Check, Star, StarOff, X } from 'lucide-react';
 import { Button } from '../ui/Button/Button';
 import styles from './SelectionBar.module.css';
 
 // Below this width the buttons drop their words, so that the bar stays one line.
 const WORDS_NEED = 520;
+// Below this one the count is a number alone.
+const SENTENCE_NEEDS = 340;
 // Below this one they drop their key hints too.
 const KEYS_NEED = 380;
 
@@ -13,6 +15,7 @@ export interface SelectionBarProps {
     /** Then the pick button takes the picks away. */
     allPicked: boolean;
     onPick: () => void;
+    onReject: () => void;
     onRate: (stars: number) => void;
     onClearRating: () => void;
     onClear: () => void;
@@ -22,7 +25,7 @@ export interface SelectionBarProps {
  * Says how many photos the next mark applies to and offers the marks. It is only
  * shown for two or more, so that marking many at once is never a surprise.
  */
-export function SelectionBar({ count, allPicked, onPick, onRate, onClearRating, onClear }: SelectionBarProps) {
+export function SelectionBar({ count, allPicked, onPick, onReject, onRate, onClearRating, onClear }: SelectionBarProps) {
     const ref = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(WORDS_NEED);
     useEffect(() => {
@@ -40,9 +43,14 @@ export function SelectionBar({ count, allPicked, onPick, onRate, onClearRating, 
 
     return (
         <div ref={ref} className={styles.bar} role="toolbar" aria-label="Selected photos">
-            <span className={styles.count} role="status">{count} selected</span>
+            <span className={styles.count} role="status">
+                {count}<span className={width < SENTENCE_NEEDS ? styles.unseen : undefined}> selected</span>
+            </span>
             <Button size="small" shortcut={key('P')} aria-label={pick} title={pick} icon={words ? undefined : <Check {...icon} />} onClick={onPick}>
                 {words && pick}
+            </Button>
+            <Button size="small" shortcut={key('X')} aria-label="Reject" title="Reject" icon={words ? undefined : <Ban {...icon} />} onClick={onReject}>
+                {words && 'Reject'}
             </Button>
             <span className={styles.stars}>
                 {[1, 2, 3, 4, 5].map(stars => (

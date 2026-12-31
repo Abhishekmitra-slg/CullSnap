@@ -250,6 +250,10 @@ export function GetRecentShoots() {
   return window['go']['app']['App']['GetRecentShoots']();
 }
 
+export function GetRejectUndoCount(arg1) {
+  return window['go']['app']['App']['GetRejectUndoCount'](arg1);
+}
+
 export function GetRejected(arg1) {
   return window['go']['app']['App']['GetRejected'](arg1);
 }
@@ -342,8 +346,8 @@ export function PauseJob(arg1) {
   return window['go']['app']['App']['PauseJob'](arg1);
 }
 
-export function PlanRejects(arg1, arg2) {
-  return window['go']['app']['App']['PlanRejects'](arg1, arg2);
+export function PlanRejects(arg1, arg2, arg3) {
+  return window['go']['app']['App']['PlanRejects'](arg1, arg2, arg3);
 }
 
 export function PreloadThumbnails(arg1) {

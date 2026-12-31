@@ -13,7 +13,7 @@ import (
 func moveRejected(t *testing.T, a *App, dir string, photos ...string) {
 	t.Helper()
 	require.NoError(t, a.SetPhotoFlags(photos, dir, "reject"))
-	plan, err := a.PlanRejects(dir, false)
+	plan, err := a.PlanRejects(dir, false, nil)
 	require.NoError(t, err)
 	res, err := a.MoveRejects(dir, plan.ID)
 	require.NoError(t, err)

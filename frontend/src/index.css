@@ -825,3 +825,12 @@ h2 {
 }
 
 /* Small secondary action inside a settings card */
+
+.rejects-list {
+  max-height: 180px;
+  margin: 12px 0;
+  padding-left: 20px;
+  overflow: auto;
+  font-size: var(--font-12);
+  color: var(--color-text-2);
+}

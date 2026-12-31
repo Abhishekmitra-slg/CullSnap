@@ -83,7 +83,7 @@ func (f *rejectsFolder) snapshot() map[string]string {
 
 func (f *rejectsFolder) plan(withPartners bool) *RejectPlan {
 	f.t.Helper()
-	plan, err := f.a.PlanRejects(f.dir, withPartners)
+	plan, err := f.a.PlanRejects(f.dir, withPartners, nil)
 	require.NoError(f.t, err)
 	return plan
 }
@@ -649,4 +649,22 @@ func TestUndoKeepsMarksOfAnEarlierMove(t *testing.T) {
 			assert.Equal(t, f.paths("a.jpg"), rejected)
 		})
 	}
+}
+
+func TestPlanRejectsLeavesWhatTheWindowDoesNotShow(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"IMG_1.jpg": nil, "IMG_1.cr3": nil, "IMG_2.jpg": nil})
+	f.flag(string(storage.FlagReject), "IMG_1.jpg", "IMG_2.jpg")
+
+	plan, err := f.a.PlanRejects(f.dir, false, f.paths("IMG_1.jpg"))
+	require.NoError(t, err)
+	require.Len(t, plan.Shots, 1)
+	require.Equal(t, f.path("IMG_2.jpg"), plan.Shots[0].Photo)
+	require.Empty(t, plan.NotFound)
+	res := f.move(plan)
+	require.Len(t, res.Moved, 1)
+	require.Empty(t, res.Skipped)
+
+	count, err := f.a.GetRejectUndoCount(f.dir)
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
 }

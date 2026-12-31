@@ -39,6 +39,8 @@ import { OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
+import { useRejects } from './hooks/useRejects';
+import { RejectsDialog } from './components/RejectsDialog';
 import { shownAs } from './shots';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
@@ -68,7 +70,7 @@ import { useFolderDrop } from './welcome/useFolderDrop';
 import { useKeysHint } from './welcome/useKeysHint';
 import { Welcome } from './welcome/Welcome';
 import { Tabs } from './ui/Tabs/Tabs';
-import { Layers, Sparkles, Undo2 } from 'lucide-react';
+import { Ban, Layers, Sparkles, Undo2 } from 'lucide-react';
 
 function App() {
     const { choice: themeChoice, setChoice: setTheme } = useTheme();
@@ -110,8 +112,14 @@ function App() {
     const { raws, one } = pairs;
     const { picked: pickedPhotos, rejected: rejectedPhotos, exported: exportedPhotos, ratings: photoRatings } = pairs.marks;
     const orderRatings = useScoreOrder(folder.photosDir, marks.loadedDir, photoRatings, order === 'stars');
+    const rejects = useRejects({
+        dir: folder.photosDir,
+        remove: gone => folder.update(list => list.filter(p => !gone.has(p.Path))),
+        reload: openFolder,
+    }, pairs.halfRejected);
     // Photos on their way out of the folder, or back into it, can't be marked or exported.
-    const { movingPaths } = duplicates;
+    const movingPaths = useMemo(
+        () => new Set([...duplicates.movingPaths, ...rejects.movingPaths]), [duplicates.movingPaths, rejects.movingPaths]);
     const staying = useMemo(() => one(photos.filter(p => !movingPaths.has(p.Path))), [photos, movingPaths, one]);
     const movedGroups = useMemo(
         () => duplicates.groups.map(group => one(group.filter(p => !movingPaths.has(p.Path)))),
@@ -176,6 +184,8 @@ function App() {
     const pickTargets = () => { if (targets.length > 0) pairs.togglePick(targets); };
     const rateTargets = (stars: number) => { if (targets.length > 0) pairs.rate(targets, stars); };
     const unrateTargets = () => { if (targets.length > 0) pairs.setRating(targets, 0); };
+    const rejectTargets = () => { if (targets.length > 0) pairs.reject(targets); };
+    const unflagTargets = () => { if (targets.length > 0) pairs.unflag(targets); };
 
     // What went wrong, or what happened, and has no job of its own to show it.
     useToast(ai.problem ? { title: 'AI analysis', detail: ai.problem, kind: 'error' } : null, ai.dismissProblem);
@@ -273,6 +283,8 @@ function App() {
     useShortcuts({
         toggleAIPanel,
         togglePick: pickTargets,
+        reject: rejectTargets,
+        unflag: unflagTargets,
         rate: rateTargets,
         clearRating: unrateTargets,
         move: direction => {
@@ -324,6 +336,7 @@ function App() {
         entry('all', 'All'),
         entry('picked', 'Picked'),
         entry('unreviewed', 'Unreviewed'),
+        entry('rejected', 'Rejected'),
         // Without a result there is nothing to show yet, so this starts the search.
         entry('similar', 'Similar shots', () => {
             closePage();
@@ -341,6 +354,7 @@ function App() {
         all: 'No photos in this folder',
         picked: 'No picks yet. Press P on a photo to pick it.',
         unreviewed: 'Every photo has been reviewed.',
+        rejected: 'No rejects. Press X on a photo to reject it.',
         similar: 'No similar shots were moved aside.',
     }[shoot.entry];
     const actionIcon = { size: 16, strokeWidth: 1.5 };
@@ -353,6 +367,16 @@ function App() {
     const analyzeLabel = partly ? 'Continue analysis' : 'Analyze with AI';
     const actions = (
         <>
+            {shoot.entry === 'rejected' && shoot.count('rejected') > 0 && (
+                <Button size="small" icon={<Ban {...actionIcon} />} busy={rejects.busy} onClick={rejects.ask}>
+                    Move {formatCount(shoot.count('rejected'))} {shoot.count('rejected') === 1 ? 'reject' : 'rejects'}…
+                </Button>
+            )}
+            {rejects.undoCount > 0 && (
+                <Button kind="quiet" size="small" icon={<Undo2 {...actionIcon} />} busy={rejects.busy} onClick={rejects.undo}>
+                    Put back {formatCount(rejects.undoCount)} {rejects.undoCount === 1 ? 'file' : 'files'}
+                </Button>
+            )}
             {duplicates.completed && (
                 <Button kind="quiet" size="small" icon={<Layers {...actionIcon} />} busy={duplicates.isRunning} onClick={() => void duplicates.find()}>
                     Search again
@@ -508,6 +532,7 @@ function App() {
                                 count={targets.length}
                                 allPicked={targets.every(path => pickedPhotos.has(path))}
                                 onPick={pickTargets}
+                                onReject={rejectTargets}
                                 onRate={rateTargets}
                                 onClearRating={unrateTargets}
                                 onClear={selection.collapse}
@@ -637,6 +662,17 @@ function App() {
                     photoCount={photos.filter(p => !p.IsVideo).length}
                     onConfirm={forgetPeople => { dialogs.close('reanalyze'); ai.startFromScratch(forgetPeople); }}
                     onClose={() => dialogs.close('reanalyze')}
+                />
+            )}
+
+            {rejects.asked && (
+                <RejectsDialog
+                    plan={rejects.asked.plan}
+                    partners={rejects.asked.partners}
+                    loading={rejects.planning}
+                    onPartners={rejects.setPartners}
+                    onConfirm={rejects.confirm}
+                    onClose={rejects.cancel}
                 />
             )}
 
