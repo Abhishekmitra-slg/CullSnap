@@ -79,6 +79,7 @@ type App struct {
 	settings                settings
 	importsMu               sync.Mutex // held during an import or a change of imports folder
 	photoFiles              sync.Mutex // held while the files of shots are read or changed together
+	ratingFiles             ratingFiles
 	importsMove             importsMoveState
 	deviceImport            deviceImportState
 	preloadMu               sync.Mutex
@@ -377,6 +378,8 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	cfg.AIProvider, _ = a.store.GetConfig("ai_provider")
 	keepEngine, _ := a.store.GetConfig(vlm.ConfigKeyKeepAlive)
 	cfg.KeepAIEngineRunning = keepEngine == "true"
+	ratingsInXMP, _ := a.store.GetConfig(ratingsInXMPKey)
+	cfg.RatingsInXMP = ratingsInXMP == "true"
 	// Missing in settings that an earlier version saved, so only "false" turns them off.
 	val, _ = a.store.GetConfig("exportSidecars")
 	cfg.ExportSidecars = val != "false"
@@ -409,6 +412,7 @@ func (a *App) persistConfig(cfg *AppConfig) error {
 		{"ai_provider", cfg.AIProvider},
 		{importsDirKey, cfg.ImportsDir},
 		{vlm.ConfigKeyKeepAlive, strconv.FormatBool(cfg.KeepAIEngineRunning)},
+		{ratingsInXMPKey, strconv.FormatBool(cfg.RatingsInXMP)},
 		{"exportSidecars", strconv.FormatBool(cfg.ExportSidecars)},
 		{"exportLiveVideo", strconv.FormatBool(cfg.ExportLiveVideo)},
 		{"exportRAW", strconv.FormatBool(cfg.ExportRAW)},
@@ -553,8 +557,16 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 	cfg := DeriveDefaults(RunSystemProbe(video.FFmpegPath()), layout)
 	// A reset must not send new imports somewhere else.
 	cfg.ImportsDir = a.config().ImportsDir
+	// The theme is not one of the settings on that screen, so it stays.
+	theme, err := a.readTheme()
+	if err != nil {
+		return nil, err
+	}
 	if err := a.store.DeleteAllConfig(); err != nil {
 		return nil, fmt.Errorf("failed to delete the settings: %w", err)
+	}
+	if err := a.writeTheme(theme); err != nil {
+		return nil, err
 	}
 	if err := a.persistConfig(&cfg); err != nil {
 		return nil, fmt.Errorf("failed to save the default settings: %w", err)
@@ -1118,7 +1130,12 @@ func (a *App) SetPhotoRating(path string, rating int) error {
 	if rating < 0 || rating > 5 {
 		return fmt.Errorf("rating must be between 0 and 5")
 	}
-	return a.store.SaveRating(path, rating)
+	asked := a.askedAbout([]string{path})
+	if err := a.store.SaveRating(path, rating); err != nil {
+		return err
+	}
+	a.ratedByHand([]string{path}, asked)
+	return nil
 }
 
 // SetPhotoRatings gives photos the same star rating (0-5), all of them or none.
@@ -1132,9 +1149,11 @@ func (a *App) SetPhotoRatings(paths []string, rating int) (err error) {
 		return fmt.Errorf("rating must be between 0 and 5")
 	}
 	logger.Log.Debug("app: rating photos", "photos", len(paths), "rating", rating)
+	asked := a.askedAbout(paths)
 	if err := a.store.SaveRatings(paths, rating); err != nil {
 		return fmt.Errorf("failed to rate %d photos: %w", len(paths), err)
 	}
+	a.ratedByHand(paths, asked)
 	return nil
 }
 

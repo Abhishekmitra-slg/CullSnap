@@ -30,6 +30,8 @@ export function CheckDeviceDependencies():Promise<device.DependencyStatus>;
 
 export function CheckForUpdate():Promise<void>;
 
+export function CheckRatingFiles(arg1:string):Promise<void>;
+
 export function ChooseImportsFolder():Promise<app.ImportsStatus>;
 
 export function ClearAIData(arg1:string,arg2:boolean):Promise<void>;
@@ -108,6 +110,8 @@ export function GetPhotoEXIF(arg1:string):Promise<app.PhotoEXIF>;
 
 export function GetPhotoInfo(arg1:string):Promise<Array<app.PhotoInfo>>;
 
+export function GetRatingFiles(arg1:string):Promise<app.RatingFiles>;
+
 export function GetRatingsForDirectory(arg1:string):Promise<Record<string, number>>;
 
 export function GetRecentFolders():Promise<Array<string>>;
@@ -170,6 +174,8 @@ export function RenameFaceCluster(arg1:number,arg2:string):Promise<void>;
 
 export function ResetAppConfig():Promise<app.AppConfig>;
 
+export function ResolveRatings(arg1:string,arg2:boolean):Promise<void>;
+
 export function RestartForUpdate():Promise<void>;
 
 export function RunAIAnalysis(arg1:string):Promise<void>;
@@ -177,6 +183,8 @@ export function RunAIAnalysis(arg1:string):Promise<void>;
 export function SaveAppConfig(arg1:app.AppConfig):Promise<void>;
 
 export function SaveLayout(arg1:string):Promise<void>;
+
+export function SaveOlderRatings(arg1:string):Promise<void>;
 
 export function SaveTheme(arg1:string,arg2:string):Promise<void>;
 

@@ -88,6 +88,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 
 - **Media server** bound to 127.0.0.1 with directory allowlist and a secret per start. Build its URLs with `mediaURL()` in the frontend, and never log them or add CORS headers
 - **Imports folder** holds the user's originals: nothing may delete or replace files in it. The one exception is an `.xmp` file whose star rating changes (`internal/sidecar`)
+- **Star ratings and `.xmp` files** (`internal/app/ratings.go`): the database is written first, then one worker makes file and database agree by what the file last said (`rating_sidecars`). Whatever moves or copies shots takes `App.photoFiles` and calls `writeWaitingRatings` first
 - **Moved photos**: duplicates and rejects go into `filemove.DuplicatesFolder` / `RejectsFolder` beside them. Walks that list photos skip both (`filemove.IsOwnFolder`), and each kind of move is undone on its own. Their flags and ratings stay at the original path; `store.MovePhotoData` follows a new name
 - **Viewer** uses direct `<img src>` URLs, NOT fetch->blob (WKWebView cross-origin issue)
 - **Version embedding**: `-ldflags "-X main.version=vX.Y.Z"` in Makefile and release.yml

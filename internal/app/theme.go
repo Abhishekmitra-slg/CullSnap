@@ -43,6 +43,31 @@ func (a *App) SaveTheme(choice, shown string) error {
 	return nil
 }
 
+// readTheme returns the saved theme keys, for a caller that deletes all config.
+func (a *App) readTheme() (map[string]string, error) {
+	saved := map[string]string{}
+	for _, key := range []string{themeKey, themeShownKey} {
+		value, err := a.store.GetConfig(key)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read the theme: %w", err)
+		}
+		if value != "" {
+			saved[key] = value
+		}
+	}
+	return saved, nil
+}
+
+// writeTheme puts back what readTheme returned.
+func (a *App) writeTheme(saved map[string]string) error {
+	for key, value := range saved {
+		if err := a.store.SetConfig(key, value); err != nil {
+			return fmt.Errorf("failed to keep the theme: %w", err)
+		}
+	}
+	return nil
+}
+
 // WindowBackground returns the colour to open the window with, before the page
 // has any styles: --color-base of the theme that was shown last. It is a
 // function, not a method, so that the window can't call it.

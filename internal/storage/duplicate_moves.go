@@ -202,6 +202,9 @@ var photoPathColumns = []struct{ table, column, markedAt string }{
 // are about the other file and stay with it. The zero time moves every mark.
 func (s *SQLiteStore) MovePhotoData(oldPath, newPath string, markedBefore time.Time) error {
 	err := s.inTransaction(func(tx *sql.Tx) error {
+		if err := forgetRatingFiles(tx, oldPath, newPath); err != nil {
+			return err
+		}
 		for _, c := range photoPathColumns {
 			if c.markedAt != "" && !markedBefore.IsZero() {
 				// Compared here, because SQLite cannot compare the stored times.
@@ -263,6 +266,11 @@ func (s *SQLiteStore) HasMarks(path string) (bool, error) {
 func (s *SQLiteStore) CarryMarks(movedPath, path, sessionID string, since time.Time) error {
 	opposite := map[string]string{"selections": "rejected", "rejected": "selections"}
 	err := s.inTransaction(func(tx *sql.Tx) error {
+		// Also with no mark to bring back: stars cleared while the photo was away
+		// leave no row, and the next file there must not be held to the old ones.
+		if err := forgetRatingFiles(tx, movedPath); err != nil {
+			return err
+		}
 		for _, c := range photoPathColumns {
 			if c.markedAt == "" {
 				continue
@@ -288,6 +296,11 @@ func (s *SQLiteStore) CarryMarks(movedPath, path, sessionID string, since time.T
 					return fmt.Errorf("failed to list the pick: %w", err)
 				}
 			}
+			if c.table == "ratings" {
+				if err := forgetRatingFiles(tx, path); err != nil {
+					return err
+				}
+			}
 			if other := opposite[c.table]; other != "" {
 				//nolint:gosec // G201: the names come from a fixed list
 				query = fmt.Sprintf(`DELETE FROM %s WHERE path = ?`, other)
@@ -311,6 +324,9 @@ func (s *SQLiteStore) CarryMarks(movedPath, path, sessionID string, since time.T
 func (s *SQLiteStore) ClearMarks(path string, batchID int64) error {
 	until := time.Unix(0, batchID)
 	err := s.inTransaction(func(tx *sql.Tx) error {
+		if err := forgetRatingFiles(tx, path); err != nil {
+			return err
+		}
 		var earlier, earlierReject sql.NullInt64
 		err := tx.QueryRow(`SELECT MAX(batch_id), MAX(CASE WHEN kind = ?3 THEN batch_id END) FROM duplicate_moves
 			WHERE original_path = ?1 AND batch_id < ?2`, path, batchID, MoveReject).Scan(&earlier, &earlierReject)
