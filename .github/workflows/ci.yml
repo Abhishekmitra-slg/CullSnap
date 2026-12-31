@@ -141,6 +141,14 @@ jobs:
           VERSION: v9.8.7
         run: bash scripts/wails.sh build -platform ${{ matrix.platform }} -clean -m
 
+      # An agent starts the app itself as its way to CullSnap's tools. The packaged
+      # app has no console on Windows, so only the built one shows that this works.
+      - name: Check the packaged app as an agent's bridge
+        if: ${{ !cancelled() }}
+        env:
+          CULLSNAP_TEST_BRIDGE_APP: ${{ github.workspace }}/build/bin/${{ runner.os == 'Windows' && 'CullSnap.exe' || 'CullSnap.app/Contents/MacOS/CullSnap' }}
+        run: go test -count=1 -v -run TestPackagedBridge ./internal/agent/toolserver
+
       - name: Check macOS version details
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
