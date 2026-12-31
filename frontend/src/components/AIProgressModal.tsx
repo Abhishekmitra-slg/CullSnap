@@ -252,7 +252,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
     if (!visible) return null;
 
     const endTitle = summary?.cancelled ? 'Analysis cancelled' : 'Analysis complete';
-    const endColor = summary?.cancelled ? '#fbbf24' : '#4ade80';
+    const endColor = summary?.cancelled ? 'var(--color-star)' : 'var(--color-text-2)';
 
     if (minimized) {
         const activeStep = steps.find(s => s.status === 'running');
@@ -266,40 +266,39 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
 
         return (
             <div
-                data-theme="dark"
                 onClick={() => !complete && setMinimized(false)}
                 style={{
                     position: 'fixed', bottom: 16, right: 16,
                     zIndex: 9999,
-                    background: complete ? '#1a2e1a' : '#1e1e2e',
-                    border: complete ? '1px solid rgba(74,222,128,0.4)' : '1px solid #444',
+                    background: complete ? 'var(--color-surface)' : 'var(--color-raised)',
+                    border: complete ? '1px solid var(--color-text-2)' : '1px solid var(--color-control-line)',
                     borderRadius: 24,
                     padding: '8px 16px',
                     display: 'flex', alignItems: 'center', gap: 10,
-                    boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
+                    boxShadow: 'var(--shadow-float)',
                     cursor: complete ? 'default' : 'pointer',
                     minWidth: 200,
                     maxWidth: 320,
                 }}
             >
                 {complete ? (
-                    <CheckCircle size={14} color={endColor} style={{ flexShrink: 0 }} />
+                    <CheckCircle size={14} style={{ color: endColor, flexShrink: 0 }} />
                 ) : (
-                    <Loader size={14} color="#818cf8" style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />
+                    <Loader size={14} style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite', flexShrink: 0 }} />
                 )}
-                <span style={{ flex: 1, fontSize: '0.78rem', color: complete ? endColor : '#ccc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <span style={{ flex: 1, fontSize: 'var(--font-12)', color: complete ? endColor : 'var(--color-text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {progressText}
                 </span>
                 {!complete && eta && (
-                    <span style={{ fontSize: '0.7rem', color: '#666', flexShrink: 0 }}>{eta}</span>
+                    <span style={{ fontSize: 'var(--font-11)', color: 'var(--color-text-3)', flexShrink: 0 }}>{eta}</span>
                 )}
                 {complete ? (
                     <button
                         onClick={handleViewResults}
                         style={{
-                            background: 'none', border: '1px solid rgba(74,222,128,0.4)',
+                            background: 'none', border: '1px solid var(--color-control-line)',
                             borderRadius: 10, padding: '2px 8px',
-                            color: '#4ade80', fontSize: '0.72rem', cursor: 'pointer', flexShrink: 0,
+                            color: 'var(--color-text)', fontSize: 'var(--font-12)', cursor: 'pointer', flexShrink: 0,
                         }}
                     >
                         View
@@ -307,7 +306,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                 ) : (
                     <button
                         onClick={e => { e.stopPropagation(); setMinimized(false); }}
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#888', padding: 0, flexShrink: 0, fontSize: '0.78rem' }}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-3)', padding: 0, flexShrink: 0, fontSize: 'var(--font-12)' }}
                         title="Expand"
                     >
                         <X size={12} />
@@ -318,32 +317,32 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
     }
 
     return (
-        <div role="dialog" aria-modal="true" aria-label="AI analysis" data-theme="dark" style={{
+        <div role="dialog" aria-modal="true" aria-label="AI analysis" style={{
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
             zIndex: 9998,
-            background: 'rgba(0, 0, 0, 0.75)',
+            background: 'var(--color-scrim)',
             backdropFilter: 'blur(4px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
             <div style={{
-                background: '#1e1e2e',
-                border: '1px solid #333',
+                background: 'var(--color-raised)',
+                border: '1px solid var(--color-line)',
                 borderRadius: 12,
                 padding: 28,
                 width: 420,
                 maxWidth: '90vw',
-                boxShadow: '0 24px 64px rgba(0,0,0,0.6)',
+                boxShadow: 'var(--shadow-float)',
             }}>
                 {/* Header */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-                    <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: '#e0e0e0' }}>
+                    <h2 style={{ margin: 0, fontSize: 'var(--font-15)', fontWeight: 600, color: 'var(--color-text)' }}>
                         AI Analysis
                     </h2>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         {!complete && (
                             <button
                                 onClick={() => setMinimized(true)}
-                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#888', padding: 4, fontSize: '1rem', lineHeight: 1 }}
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-3)', padding: 4, fontSize: 'var(--font-15)', lineHeight: 1 }}
                                 title="Minimize"
                             >
                                 &minus;
@@ -351,7 +350,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                         )}
                         <button
                             onClick={onClose}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#888', padding: 4 }}
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-3)', padding: 4 }}
                             title="Close"
                         >
                             <X size={16} />
@@ -363,19 +362,19 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                     /* Summary view */
                     <div>
                         {warning && (
-                            <div style={{ display: 'flex', gap: 8, marginBottom: 12, fontSize: '0.78rem', color: '#fbbf24' }}>
+                            <div style={{ display: 'flex', gap: 8, marginBottom: 12, fontSize: 'var(--font-12)', color: 'var(--color-star)' }}>
                                 <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
                                 {warning}
                             </div>
                         )}
                         <div style={{
-                            background: 'rgba(74, 222, 128, 0.08)',
-                            border: '1px solid rgba(74, 222, 128, 0.2)',
+                            background: 'var(--color-surface)',
+                            border: '1px solid var(--color-line)',
                             borderRadius: 8,
                             padding: '12px 16px',
                             marginBottom: 16,
                         }}>
-                            <div style={{ color: endColor, fontWeight: 600, fontSize: '0.85rem', marginBottom: 8 }}>
+                            <div style={{ color: endColor, fontWeight: 600, fontSize: 'var(--font-13)', marginBottom: 8 }}>
                                 {endTitle}
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 12px' }}>
@@ -386,12 +385,12 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                                 {summary.described > 0 && <SummaryRow label="Photos described" value={summary.described} />}
                             </div>
                             {summary.undescribed > 0 && (
-                                <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: '#ccc' }}>
+                                <p style={{ margin: '8px 0 0', fontSize: 'var(--font-12)', color: 'var(--color-text-2)' }}>
                                     {photosWith(summary.undescribed, 'has', 'have')} no description yet. Click "Analyze with AI" to continue.
                                 </p>
                             )}
                             {summary.undescribable > 0 && (
-                                <p style={{ margin: '8px 0 0', fontSize: '0.75rem', color: '#888' }}>
+                                <p style={{ margin: '8px 0 0', fontSize: 'var(--font-12)', color: 'var(--color-text-3)' }}>
                                     {photosWith(summary.undescribable, 'has', 'have')} no description because the AI failed on {summary.undescribable === 1 ? 'it' : 'them'} several times.
                                 </p>
                             )}
@@ -399,14 +398,14 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                             <button
                                 className="btn"
-                                style={{ fontSize: '0.8rem', padding: '6px 14px' }}
+                                style={{ fontSize: 'var(--font-13)', padding: '6px 14px' }}
                                 onClick={onClose}
                             >
                                 Close
                             </button>
                             <button
                                 className="btn btn-primary"
-                                style={{ fontSize: '0.8rem', padding: '6px 14px' }}
+                                style={{ fontSize: 'var(--font-13)', padding: '6px 14px' }}
                                 onClick={handleViewResults}
                             >
                                 View Results
@@ -418,13 +417,13 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                     <div>
                         {errorMsg && (
                             <div style={{
-                                background: 'rgba(239, 68, 68, 0.1)',
-                                border: '1px solid rgba(239, 68, 68, 0.3)',
+                                background: 'var(--color-surface)',
+                                border: '1px solid var(--color-reject)',
                                 borderRadius: 6,
                                 padding: '8px 12px',
                                 marginBottom: 16,
                                 display: 'flex', alignItems: 'flex-start', gap: 8,
-                                fontSize: '0.78rem', color: '#ef4444',
+                                fontSize: 'var(--font-12)', color: 'var(--color-reject)',
                             }}>
                                 <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
                                 {errorMsg}
@@ -439,19 +438,19 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                                     {step.key === 'describe' && step.status === 'running' && latestResult && (
                                         <div style={{
                                             marginLeft: 24, marginTop: 6,
-                                            background: '#14141f',
-                                            border: '1px solid #2a2a3e',
+                                            background: 'var(--color-surface)',
+                                            border: '1px solid var(--color-line)',
                                             borderRadius: 6,
                                             padding: '6px 10px',
                                         }}>
-                                            <div style={{ fontSize: '0.68rem', color: '#666', marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                            <div style={{ fontSize: 'var(--font-11)', color: 'var(--color-text-3)', marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                 {baseName(latestResult.photoPath)}
                                             </div>
-                                            <div style={{ fontSize: '0.72rem', color: '#aaa', lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                            <div style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-2)', lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                                                 {latestResult.explanation}
                                             </div>
                                             {latestResult.aesthetic > 0 && (
-                                                <div style={{ fontSize: '0.68rem', color: '#818cf8', marginTop: 3 }}>
+                                                <div style={{ fontSize: 'var(--font-11)', color: 'var(--color-primary)', marginTop: 3 }}>
                                                     aesthetic {latestResult.aesthetic.toFixed(2)}
                                                 </div>
                                             )}
@@ -462,9 +461,9 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                         </div>
 
                         {modelCheck !== null && !errorMsg && (
-                            <div role="status" style={{ marginBottom: 16, fontSize: '0.78rem', color: '#aaa', lineHeight: 1.4 }}>
+                            <div role="status" style={{ marginBottom: 16, fontSize: 'var(--font-12)', color: 'var(--color-text-2)', lineHeight: 1.4 }}>
                                 Checking the AI model files: {modelCheck}%
-                                <div style={{ fontSize: '0.7rem', color: '#888' }}>
+                                <div style={{ fontSize: 'var(--font-11)', color: 'var(--color-text-3)' }}>
                                     This happens only when the files are new or have changed. On a slow disk it can take a few minutes.
                                 </div>
                             </div>
@@ -473,18 +472,18 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                         {/* Footer */}
                         <div style={{
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                            borderTop: '1px solid #2a2a3e', paddingTop: 14,
+                            borderTop: '1px solid var(--color-line)', paddingTop: 14,
                         }}>
-                            <span style={{ color: '#666', fontSize: '0.72rem' }}>
+                            <span style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-12)' }}>
                                 {formatElapsed(elapsed)}{eta ? ` · ${eta} remaining` : ''}
                             </span>
                             {!errorMsg ? (
                                 <button
                                     onClick={handleCancel}
                                     style={{
-                                        background: 'none', border: '1px solid #444',
+                                        background: 'none', border: '1px solid var(--color-control-line)',
                                         borderRadius: 6, padding: '4px 12px',
-                                        color: '#ef4444', fontSize: '0.78rem', cursor: 'pointer',
+                                        color: 'var(--color-reject)', fontSize: 'var(--font-12)', cursor: 'pointer',
                                     }}
                                 >
                                     Cancel
@@ -493,9 +492,9 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                                 <button
                                     onClick={onClose}
                                     style={{
-                                        background: 'none', border: '1px solid #444',
+                                        background: 'none', border: '1px solid var(--color-control-line)',
                                         borderRadius: 6, padding: '4px 12px',
-                                        color: '#ccc', fontSize: '0.78rem', cursor: 'pointer',
+                                        color: 'var(--color-text-2)', fontSize: 'var(--font-12)', cursor: 'pointer',
                                     }}
                                 >
                                     Close
@@ -519,29 +518,29 @@ function StepRow({ step }: { step: Step }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <StepIcon status={step.status} />
                 <span style={{
-                    flex: 1, fontSize: '0.82rem',
-                    color: step.status === 'done' ? '#888' : step.status === 'error' ? '#ef4444' : '#ccc',
+                    flex: 1, fontSize: 'var(--font-13)',
+                    color: step.status === 'done' ? 'var(--color-text-3)' : step.status === 'error' ? 'var(--color-reject)' : 'var(--color-text-2)',
                 }}>
                     {step.label}
                 </span>
                 {step.status === 'running' && step.total != null && step.total > 0 && (
-                    <span style={{ fontSize: '0.7rem', color: '#666' }}>
+                    <span style={{ fontSize: 'var(--font-11)', color: 'var(--color-text-3)' }}>
                         {step.count ?? 0} / {step.total}
                     </span>
                 )}
                 {step.status === 'done' && step.count != null && step.total == null && (
-                    <span style={{ fontSize: '0.7rem', color: '#666' }}>{step.count}</span>
+                    <span style={{ fontSize: 'var(--font-11)', color: 'var(--color-text-3)' }}>{step.count}</span>
                 )}
             </div>
             {step.status === 'running' && step.total != null && step.total > 0 && (
                 <div style={{
                     marginLeft: 24, marginTop: 4,
-                    background: '#2a2a3e', borderRadius: 2, height: 3, overflow: 'hidden',
+                    background: 'var(--color-line)', borderRadius: 2, height: 3, overflow: 'hidden',
                 }}>
                     <div style={{
                         height: '100%',
                         width: `${pct}%`,
-                        background: '#818cf8',
+                        background: 'var(--color-primary)',
                         transition: 'width 200ms ease-out',
                         borderRadius: 2,
                     }} />
@@ -554,27 +553,26 @@ function StepRow({ step }: { step: Step }) {
 function StepIcon({ status }: { status: StepStatus }) {
     switch (status) {
         case 'done':
-            return <CheckCircle size={16} color="#4ade80" />;
+            return <CheckCircle size={16} style={{ color: 'var(--color-text-2)' }} />;
         case 'running':
             return (
                 <Loader
                     size={16}
-                    color="#818cf8"
-                    style={{ animation: 'spin 1s linear infinite' }}
+                    style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite' }}
                 />
             );
         case 'error':
-            return <AlertCircle size={16} color="#ef4444" />;
+            return <AlertCircle size={16} style={{ color: 'var(--color-reject)' }} />;
         default:
-            return <Circle size={16} color="#444" />;
+            return <Circle size={16} style={{ color: 'var(--color-control-line)' }} />;
     }
 }
 
 function SummaryRow({ label, value }: { label: string; value: number }) {
     return (
         <>
-            <span style={{ fontSize: '0.75rem', color: '#888' }}>{label}</span>
-            <span style={{ fontSize: '0.75rem', color: '#ccc', fontWeight: 600 }}>{value}</span>
+            <span style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-3)' }}>{label}</span>
+            <span style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-2)', fontWeight: 600 }}>{value}</span>
         </>
     );
 }

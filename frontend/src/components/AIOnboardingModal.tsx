@@ -166,25 +166,25 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
     if (!visible) return null;
 
     return (
-        <div role="dialog" aria-modal="true" aria-label="Set up AI scoring" data-theme="dark" style={{
+        <div role="dialog" aria-modal="true" aria-label="Set up AI scoring" style={{
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
             zIndex: 9999,
-            background: 'rgba(0, 0, 0, 0.75)',
+            background: 'var(--color-scrim)',
             backdropFilter: 'blur(4px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
             <div style={{
-                background: '#1e1e2e',
-                border: '1px solid #333',
+                background: 'var(--color-raised)',
+                border: '1px solid var(--color-line)',
                 borderRadius: 12,
                 padding: 28,
                 width: 420,
                 maxWidth: '90vw',
-                boxShadow: '0 24px 64px rgba(0,0,0,0.6)',
+                boxShadow: 'var(--shadow-float)',
             }}>
                 {/* Header */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-                    <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: '#e0e0e0' }}>
+                    <h2 style={{ margin: 0, fontSize: 'var(--font-15)', fontWeight: 600, color: 'var(--color-text)' }}>
                         Set up AI Description
                     </h2>
                     <button
@@ -192,7 +192,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                         disabled={downloading}
                         style={{
                             background: 'none', border: 'none', cursor: downloading ? 'not-allowed' : 'pointer',
-                            color: '#888', padding: 4, opacity: downloading ? 0.4 : 1,
+                            color: 'var(--color-text-3)', padding: 4, opacity: downloading ? 0.4 : 1,
                         }}
                         title="Close"
                     >
@@ -202,20 +202,20 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
 
                 {/* Body */}
                 {statusLoading && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#888', fontSize: '0.85rem', padding: '20px 0' }}>
-                        <Loader size={16} color="#818cf8" style={{ animation: 'spin 1s linear infinite' }} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--color-text-3)', fontSize: 'var(--font-13)', padding: '20px 0' }}>
+                        <Loader size={16} style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite' }} />
                         Checking hardware compatibility...
                     </div>
                 )}
 
                 {!statusLoading && statusError && (
                     <div style={{
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
+                        background: 'var(--color-surface)',
+                        border: '1px solid var(--color-reject)',
                         borderRadius: 8,
                         padding: '12px 14px',
                         display: 'flex', alignItems: 'flex-start', gap: 8,
-                        fontSize: '0.8rem', color: '#ef4444',
+                        fontSize: 'var(--font-13)', color: 'var(--color-reject)',
                         marginBottom: 16,
                     }}>
                         <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
@@ -225,12 +225,12 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
 
                 {!statusLoading && status && !status.available && (
                     <div style={{
-                        background: 'rgba(239, 68, 68, 0.08)',
-                        border: '1px solid rgba(239, 68, 68, 0.25)',
+                        background: 'var(--color-surface)',
+                        border: '1px solid var(--color-reject)',
                         borderRadius: 8,
                         padding: '14px 16px',
-                        fontSize: '0.83rem',
-                        color: '#ef4444',
+                        fontSize: 'var(--font-13)',
+                        color: 'var(--color-reject)',
                         lineHeight: 1.5,
                     }}>
                         VLM not supported on this hardware.
@@ -241,7 +241,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                     <>
                         {/* Model selection */}
                         <div style={{ marginBottom: 20 }}>
-                            <div style={{ fontSize: '0.75rem', color: '#888', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                            <div style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-3)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                                 Select model
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -256,8 +256,8 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                                             onClick={() => { if (isCompatible && !downloading) setSelectedModel(model.id); }}
                                             disabled={!isCompatible || downloading}
                                             style={{
-                                                background: isSelected ? 'rgba(129, 140, 248, 0.12)' : 'rgba(255,255,255,0.03)',
-                                                border: isSelected ? '1px solid rgba(129, 140, 248, 0.5)' : '1px solid #2e2e42',
+                                                background: isSelected ? 'var(--color-hover)' : 'var(--color-surface)',
+                                                border: isSelected ? '1px solid var(--color-primary)' : '1px solid var(--color-line)',
                                                 borderRadius: 8,
                                                 padding: '10px 14px',
                                                 cursor: isCompatible && !downloading ? 'pointer' : 'not-allowed',
@@ -274,26 +274,26 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                                                 {/* Radio indicator */}
                                                 <div style={{
                                                     width: 16, height: 16, borderRadius: '50%',
-                                                    border: isSelected ? '2px solid #818cf8' : '2px solid #444',
-                                                    background: isSelected ? '#818cf8' : 'transparent',
+                                                    border: isSelected ? '2px solid var(--color-primary)' : '2px solid var(--color-control-line)',
+                                                    background: isSelected ? 'var(--color-primary)' : 'transparent',
                                                     flexShrink: 0,
                                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                                     transition: 'border-color 120ms, background 120ms',
                                                 }}>
                                                     {isSelected && (
-                                                        <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#fff' }} />
+                                                        <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-on-primary)' }} />
                                                     )}
                                                 </div>
                                                 <div>
-                                                    <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#e0e0e0', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                    <div style={{ fontSize: 'var(--font-13)', fontWeight: 600, color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: 6 }}>
                                                         {model.label}
                                                         {isRecommended && (
                                                             <span style={{
-                                                                fontSize: '0.62rem',
+                                                                fontSize: 'var(--font-11)',
                                                                 fontWeight: 700,
-                                                                color: '#818cf8',
-                                                                background: 'rgba(129, 140, 248, 0.15)',
-                                                                border: '1px solid rgba(129, 140, 248, 0.3)',
+                                                                color: 'var(--color-primary)',
+                                                                background: 'var(--color-hover)',
+                                                                border: '1px solid var(--color-primary)',
                                                                 borderRadius: 4,
                                                                 padding: '1px 5px',
                                                                 letterSpacing: '0.04em',
@@ -303,12 +303,12 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                                                             </span>
                                                         )}
                                                     </div>
-                                                    <div style={{ fontSize: '0.73rem', color: '#888', marginTop: 2 }}>
+                                                    <div style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-3)', marginTop: 2 }}>
                                                         {model.description}
                                                     </div>
                                                 </div>
                                             </div>
-                                            <div style={{ fontSize: '0.75rem', color: '#666', flexShrink: 0, marginLeft: 8 }}>
+                                            <div style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-3)', flexShrink: 0, marginLeft: 8 }}>
                                                 {model.downloadSize}
                                             </div>
                                         </button>
@@ -320,7 +320,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                         {/* Download progress */}
                         {downloading && progress && (
                             <div style={{ marginBottom: 16 }}>
-                                <div style={{ fontSize: '0.75rem', color: '#888', marginBottom: 6 }}>
+                                <div style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-3)', marginBottom: 6 }}>
                                     {progress.stage === 'model'
                                         ? `Downloading model${progress.model ? ` (${progress.model})` : ''}`
                                         : `Downloading runtime${progress.runtime ? ` (${progress.runtime})` : ''}`}
@@ -328,24 +328,24 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                                 {progress.total != null && progress.total > 0 ? (
                                     <>
                                         <div style={{
-                                            background: '#2a2a3e', borderRadius: 4, height: 6, overflow: 'hidden',
+                                            background: 'var(--color-line)', borderRadius: 4, height: 6, overflow: 'hidden',
                                         }}>
                                             <div style={{
                                                 height: '100%',
                                                 width: `${Math.min(100, ((progress.downloaded ?? 0) / progress.total) * 100).toFixed(1)}%`,
-                                                background: '#818cf8',
+                                                background: 'var(--color-primary)',
                                                 transition: 'width 200ms ease-out',
                                                 borderRadius: 4,
                                             }} />
                                         </div>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: '0.7rem', color: '#666' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 'var(--font-11)', color: 'var(--color-text-3)' }}>
                                             <span>{formatBytes(progress.downloaded ?? 0)}</span>
                                             <span>{Math.min(100, Math.round(((progress.downloaded ?? 0) / progress.total) * 100))}%</span>
                                             <span>{formatBytes(progress.total)}</span>
                                         </div>
                                     </>
                                 ) : (
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#818cf8', fontSize: '0.78rem' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-primary)', fontSize: 'var(--font-12)' }}>
                                         <Loader size={13} style={{ animation: 'spin 1s linear infinite' }} />
                                         Downloading...
                                     </div>
@@ -355,7 +355,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
 
                         {/* Downloading spinner (no progress yet) */}
                         {downloading && !progress && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#818cf8', fontSize: '0.78rem', marginBottom: 16 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-primary)', fontSize: 'var(--font-12)', marginBottom: 16 }}>
                                 <Loader size={13} style={{ animation: 'spin 1s linear infinite' }} />
                                 Starting download...
                             </div>
@@ -364,12 +364,12 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                         {/* Error */}
                         {downloadError && (
                             <div style={{
-                                background: 'rgba(239, 68, 68, 0.1)',
-                                border: '1px solid rgba(239, 68, 68, 0.3)',
+                                background: 'var(--color-surface)',
+                                border: '1px solid var(--color-reject)',
                                 borderRadius: 6,
                                 padding: '8px 12px',
                                 display: 'flex', alignItems: 'flex-start', gap: 8,
-                                fontSize: '0.78rem', color: '#ef4444',
+                                fontSize: 'var(--font-12)', color: 'var(--color-reject)',
                                 marginBottom: 16,
                             }}>
                                 <AlertCircle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
@@ -381,7 +381,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                             <button
                                 className="btn"
-                                style={{ fontSize: '0.8rem', padding: '6px 14px' }}
+                                style={{ fontSize: 'var(--font-13)', padding: '6px 14px' }}
                                 onClick={onClose}
                                 disabled={downloading}
                             >
@@ -390,7 +390,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                             <button
                                 className="btn btn-primary"
                                 style={{
-                                    fontSize: '0.8rem', padding: '6px 14px',
+                                    fontSize: 'var(--font-13)', padding: '6px 14px',
                                     display: 'flex', alignItems: 'center', gap: 6,
                                     opacity: (!selectedModel || downloading) ? 0.6 : 1,
                                     cursor: (!selectedModel || downloading) ? 'not-allowed' : 'pointer',
@@ -418,19 +418,19 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                 {complete && (
                     <div>
                         <div style={{
-                            background: 'rgba(74, 222, 128, 0.08)',
-                            border: '1px solid rgba(74, 222, 128, 0.2)',
+                            background: 'var(--color-surface)',
+                            border: '1px solid var(--color-line)',
                             borderRadius: 8,
                             padding: '14px 16px',
                             display: 'flex', alignItems: 'center', gap: 10,
                             marginBottom: 20,
                         }}>
-                            <CheckCircle size={18} color="#4ade80" style={{ flexShrink: 0 }} />
+                            <CheckCircle size={18} style={{ color: 'var(--color-text-2)', flexShrink: 0 }} />
                             <div>
-                                <div style={{ color: '#4ade80', fontWeight: 600, fontSize: '0.88rem' }}>
+                                <div style={{ color: 'var(--color-text-2)', fontWeight: 600, fontSize: 'var(--font-13)' }}>
                                     Setup complete!
                                 </div>
-                                <div style={{ color: '#888', fontSize: '0.75rem', marginTop: 2 }}>
+                                <div style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-12)', marginTop: 2 }}>
                                     The model is ready. AI descriptions will be available on next analysis.
                                 </div>
                             </div>
@@ -438,7 +438,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                             <button
                                 className="btn btn-primary"
-                                style={{ fontSize: '0.8rem', padding: '6px 16px' }}
+                                style={{ fontSize: 'var(--font-13)', padding: '6px 16px' }}
                                 onClick={onClose}
                             >
                                 Done

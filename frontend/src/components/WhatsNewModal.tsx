@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { X, Sparkles } from 'lucide-react';
+import { X, Sparkles, Shield, Bug, FileText, Zap, Wrench, AlertTriangle } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { GetChangelogForCurrentVersion, AcknowledgeWhatsNew } from '../../wailsjs/go/app/App';
 
 interface WhatsNewModalProps {
@@ -45,14 +46,14 @@ function parseChangelog(raw: string): { version: string; date: string; sections:
     return { version, date, sections };
 }
 
-const sectionIcons: Record<string, string> = {
-    'Security': '\u{1F6E1}',
-    'Features': '\u{2728}',
-    'Bug Fixes': '\u{1F41B}',
-    'Documentation': '\u{1F4DD}',
-    'Performance': '\u{26A1}',
-    'Miscellaneous': '\u{1F527}',
-    'Breaking Changes': '\u{1F4A5}',
+const sectionIcons: Record<string, LucideIcon> = {
+    'Security': Shield,
+    'Features': Sparkles,
+    'Bug Fixes': Bug,
+    'Documentation': FileText,
+    'Performance': Zap,
+    'Miscellaneous': Wrench,
+    'Breaking Changes': AlertTriangle,
 };
 
 export function WhatsNewModal({ onClose }: WhatsNewModalProps) {
@@ -99,16 +100,19 @@ export function WhatsNewModal({ onClose }: WhatsNewModalProps) {
                     </h2>
                     <button className="btn icon-btn" onClick={handleDismiss}><X size={16} /></button>
                 </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginBottom: 12 }}>
+                <div style={{ fontSize: 'var(--font-11)', color: 'var(--text-secondary)', marginBottom: 12 }}>
                     Released {changelog.date}
                 </div>
                 <div style={{ flex: 1, overflowY: 'auto', paddingRight: 8 }}>
                     {changelog.sections.map(section => (
                         <div key={section.title} style={{ marginBottom: 16 }}>
-                            <h3 style={{ fontSize: '0.8rem', fontWeight: 600, marginBottom: 6, color: 'var(--text-primary)' }}>
-                                {sectionIcons[section.title] || ''} {section.title}
+                            <h3 style={{ fontSize: 'var(--font-13)', fontWeight: 600, marginBottom: 6, color: 'var(--text-primary)' }}>
+                                {(() => {
+                                    const Icon = sectionIcons[section.title];
+                                    return Icon ? <Icon size={14} strokeWidth={1.5} aria-hidden="true" /> : null;
+                                })()} {section.title}
                             </h3>
-                            <ul style={{ margin: 0, paddingLeft: 20, fontSize: '0.75rem', lineHeight: 1.6 }}>
+                            <ul style={{ margin: 0, paddingLeft: 20, fontSize: 'var(--font-12)', lineHeight: 1.6 }}>
                                 {section.items.map((item, i) => (
                                     <li key={i} style={{ color: 'var(--text-secondary)', marginBottom: 4 }}>
                                         {item}
@@ -119,7 +123,7 @@ export function WhatsNewModal({ onClose }: WhatsNewModalProps) {
                     ))}
                 </div>
                 <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 12, marginTop: 8, textAlign: 'right' }}>
-                    <button className="btn" onClick={handleDismiss} style={{ padding: '6px 20px', fontSize: '0.75rem' }}>
+                    <button className="btn" onClick={handleDismiss} style={{ padding: '6px 20px', fontSize: 'var(--font-12)' }}>
                         Dismiss
                     </button>
                 </div>

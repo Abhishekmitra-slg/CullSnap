@@ -28,7 +28,7 @@ export function DuplicateProgress({ progress, elapsed, timeLeft, onCancel }: Dup
                 }} />
                 <h2 style={{
                     color: 'var(--text-primary)',
-                    fontSize: '1.1rem',
+                    fontSize: 'var(--font-20)',
                     fontWeight: 600,
                     margin: 0,
                 }}>
@@ -45,18 +45,18 @@ export function DuplicateProgress({ progress, elapsed, timeLeft, onCancel }: Dup
                             transition: 'width 0.3s ease-out',
                         }} />
                     </div>
-                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: '6px 0 0' }}>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)', margin: '6px 0 0' }}>
                         {progress.current} / {progress.total}
                     </p>
                 </>
             )}
 
             {/* Elapsed time + ETA */}
-            <p style={{ color: 'var(--text-muted, var(--text-secondary))', fontSize: '0.75rem', margin: '4px 0 16px', fontStyle: 'italic' }}>
+            <p style={{ color: 'var(--text-muted, var(--text-secondary))', fontSize: 'var(--font-12)', margin: '4px 0 16px', fontStyle: 'italic' }}>
                 {elapsed}{timeLeft ? ` · ${timeLeft}` : ''}
             </p>
 
-            <button className="btn btn-primary" style={{ backgroundColor: 'var(--danger)', borderColor: 'var(--danger)', padding: '8px 24px' }} onClick={onCancel}>
+            <button className="btn btn-primary" style={{ backgroundColor: 'var(--color-danger)', borderColor: 'var(--color-danger)', color: 'var(--color-on-danger)', padding: '8px 24px' }} onClick={onCancel}>
                 Cancel
             </button>
         </div>

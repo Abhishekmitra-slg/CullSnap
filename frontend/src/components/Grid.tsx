@@ -1,4 +1,4 @@
-import { Check, Star, Users } from 'lucide-react';
+import { Check, Star, Upload, Users } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { useRef, useCallback, useState, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -89,12 +89,12 @@ export function Grid({
     if (photos.length === 0 && (!duplicateGroups || duplicateGroups.length === 0)) {
         return (
             <div className="grid-panel" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
+                <div style={{ textAlign: 'center', color: 'var(--color-text-3)' }}>
                     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.4 }}>
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                     </svg>
-                    <p style={{ marginTop: 12, fontSize: '0.875rem' }}>No photos loaded</p>
-                    <p style={{ fontSize: '0.75rem', marginTop: 4 }}>Open a folder to begin culling</p>
+                    <p style={{ marginTop: 12, fontSize: 'var(--font-13)' }}>No photos loaded</p>
+                    <p style={{ fontSize: 'var(--font-12)', marginTop: 4 }}>Open a folder to begin culling</p>
                 </div>
             </div>
         );
@@ -142,10 +142,10 @@ export function Grid({
                                         onClick={() => onPhotoClick(photo)}
                                     >
                                         {isSelected && <div className="badge badge-selected"><Check size={12} /></div>}
-                                        {!isSelected && isExported && <div className="badge badge-exported"><Check size={12} /></div>}
+                                        {!isSelected && isExported && <div className="badge badge-exported"><Upload size={12} strokeWidth={1.5} aria-hidden="true" /></div>}
                                         {photo.IsVideo && (
                                             <div className="badge badge-video">
-                                                <span style={{ fontSize: '10px' }}>
+                                                <span style={{ fontSize: 'var(--font-11)' }}>
                                                     {Math.floor(photo.Duration / 60)}:{(Math.floor(photo.Duration % 60)).toString().padStart(2, '0')}
                                                 </span>
                                             </div>
@@ -159,10 +159,10 @@ export function Grid({
                                         {aiScore && aiScore.faceCount > 0 && (
                                             <div className="badge badge-faces" style={{
                                                 position: 'absolute', bottom: 8, right: 4,
-                                                background: 'rgba(0, 0, 0, 0.6)', backdropFilter: 'blur(8px)',
+                                                background: 'var(--color-overlay)', backdropFilter: 'blur(8px)',
                                                 borderRadius: 8, padding: '1px 5px',
                                                 display: 'flex', alignItems: 'center', gap: 3,
-                                                fontSize: '10px', color: 'white',
+                                                fontSize: 'var(--font-11)', color: 'var(--color-on-overlay)',
                                                 opacity: 1,
                                                 transition: 'opacity 150ms ease-out',
                                             }}>
@@ -174,13 +174,13 @@ export function Grid({
                                         {aiScore && (
                                             <div style={{
                                                 position: 'absolute', bottom: 0, left: 0, right: 0, height: 3,
-                                                background: '#2a2a3e',
+                                                background: 'var(--color-overlay)',
                                             }}>
                                                 <div style={{
                                                     height: '100%',
                                                     width: `${aiScore.score * 100}%`,
-                                                    background: aiScore.score >= 0.8 ? '#4ade80' :
-                                                                 aiScore.score >= 0.5 ? '#fbbf24' : '#ef4444',
+                                                    background: aiScore.score >= 0.8 ? 'var(--color-on-overlay-2)' :
+                                                                 aiScore.score >= 0.5 ? 'var(--color-star-on-overlay)' : 'var(--color-reject)',
                                                     borderRadius: '0 1px 1px 0',
                                                     transition: 'width 200ms ease-out',
                                                 }} />
@@ -196,7 +196,8 @@ export function Grid({
                                                     key={star}
                                                     size={18}
                                                     className={`star ${star <= rating ? 'filled' : ''}`}
-                                                    fill={star <= rating ? '#fbbf24' : 'none'}
+                                                    fill={star <= rating ? 'currentColor' : 'none'}
+                                                    style={star <= rating ? { color: 'var(--color-star-on-overlay)' } : undefined}
                                                     onClick={(e) => handleStarClick(e, photo.Path, star)}
                                                 />
                                             ))}

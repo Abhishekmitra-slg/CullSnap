@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { FolderOpen, Download, HelpCircle, FileText, Clock, Layers, Sun, Moon, Settings, Info, Cloud, Smartphone, Sparkles, Undo2 } from 'lucide-react';
+import { FolderOpen, Download, HelpCircle, FileText, Clock, Layers, Sun, Moon, Settings, Info, Cloud, Smartphone, Sparkles, Undo2, Check } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { ExportFailuresModal } from './ExportFailuresModal';
 import { baseName } from '../paths';
@@ -172,8 +172,9 @@ export function Sidebar({
                 </button>
 
                 {dedupCompleted && duplicateCount > 0 && (
-                    <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', padding: '2px 4px', textAlign: 'center' }}>
-                        ✓ {duplicateCount} duplicate{duplicateCount !== 1 ? 's' : ''} found
+                    <div style={{ fontSize: 'var(--font-11)', color: 'var(--text-muted)', padding: '2px 4px', textAlign: 'center' }}>
+                        <Check size={14} strokeWidth={1.5} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />
+                        {duplicateCount} duplicate{duplicateCount !== 1 ? 's' : ''} found
                     </div>
                 )}
 
@@ -209,7 +210,7 @@ export function Sidebar({
                                         background: 'none',
                                         border: 'none',
                                         color: 'var(--text-muted)',
-                                        fontSize: '0.65rem',
+                                        fontSize: 'var(--font-11)',
                                         cursor: 'pointer',
                                         textDecoration: 'underline',
                                         padding: '2px 4px',
@@ -230,7 +231,7 @@ export function Sidebar({
                     <div
                         className="text-small truncate-path"
                         title={`Click to open: ${currentDir}`}
-                        style={{ color: 'var(--accent)', fontSize: '0.7rem', cursor: 'pointer' }}
+                        style={{ color: 'var(--accent)', fontSize: 'var(--font-11)', cursor: 'pointer' }}
                         onClick={async () => {
                             try {
                                 const { OpenFolderInFinder } = await import('../../wailsjs/go/app/App');
@@ -240,7 +241,8 @@ export function Sidebar({
                             }
                         }}
                     >
-                        📂 {folderName}
+                        <FolderOpen size={14} strokeWidth={1.5} aria-hidden="true" style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: 4 }} />
+                        {folderName}
                     </div>
                 </div>
             )}
@@ -263,7 +265,7 @@ export function Sidebar({
                         </button>
                     ))}
                     {recents.length === 0 && (
-                        <span className="text-small" style={{ padding: '4px 8px', color: 'var(--text-muted)', fontSize: '0.7rem' }}>
+                        <span className="text-small" style={{ padding: '4px 8px', color: 'var(--text-muted)', fontSize: 'var(--font-11)' }}>
                             No recent folders
                         </span>
                     )}
@@ -295,7 +297,7 @@ export function Sidebar({
                         className="btn w-full justify-center"
                         onClick={onToggleAIPanel}
                         title="Toggle AI Panel (⌘I)"
-                        style={{ color: aiPanelVisible ? '#6c63ff' : undefined }}
+                        style={{ color: aiPanelVisible ? 'var(--color-ai)' : undefined }}
                     >
                         <Sparkles size={14} />
                     </button>
@@ -304,7 +306,7 @@ export function Sidebar({
                     className="btn w-full"
                     onClick={onOpenSettings}
                     title="Settings (⌘,)"
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6, fontSize: '0.75rem' }}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 6, fontSize: 'var(--font-12)' }}
                 >
                     <Settings size={14} />
                     Settings

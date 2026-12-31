@@ -86,7 +86,7 @@ describe('Windows paths', () => {
                 onOpenCloud={vi.fn()}
             />,
         );
-        expect(screen.getByText('📂 Trip')).toBeTruthy();
+        expect(screen.getByText('Trip')).toBeTruthy();
         expect(await screen.findByText('Wedding')).toBeTruthy();
     });
 
