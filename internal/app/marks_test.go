@@ -49,3 +49,48 @@ func TestSetMarksLeavesStarsRatedElsewhere(t *testing.T) {
 	assert.Equal(t, before, after)
 	assert.Equal(t, 5, starsOf(t, app, photos[0]))
 }
+
+// Lightroom changes the stars between a rating and its undo: the undo must not
+// count as the answer to the question, or those stars would be overwritten.
+func TestSetMarksAnswersNoQuestion(t *testing.T) {
+	undo := func(t *testing.T, app *App, dir, photo string, from, to int) {
+		t.Helper()
+		left, err := app.SetMarks(dir, []storage.MarkChange{{Path: photo, SetStars: true, StarsFrom: from, StarsTo: to}})
+		require.NoError(t, err)
+		require.Empty(t, left)
+	}
+	agreeOn := func(t *testing.T, stars int) (app *App, dir string, photos []string, side string) {
+		t.Helper()
+		app, dir, photos = ratingApp(t, "a.CR3")
+		require.NoError(t, app.SetPhotoRatings(photos, stars))
+		app.syncForTest(photos)
+		return app, dir, photos, filepath.Join(dir, "a.xmp")
+	}
+
+	t.Run("the question is on screen", func(t *testing.T) {
+		app, dir, photos, side := agreeOn(t, 2)
+		writeSidecar(t, side, 5) // another program
+		require.NoError(t, app.SetPhotoRatings(photos, 3))
+		app.syncForTest(photos)
+		seeQuestion(t, app, dir)
+
+		undo(t, app, dir, photos[0], 3, 2)
+		app.syncForTest(photos)
+
+		assert.Equal(t, 5, sidecarStars(t, side))
+	})
+
+	t.Run("an answer still waits", func(t *testing.T) {
+		app, dir, photos, side := agreeOn(t, 2)
+		writeSidecar(t, side, 5)
+		require.NoError(t, app.SetPhotoRatings(photos, 3))
+		app.syncForTest(photos)
+		seeQuestion(t, app, dir)
+		require.NoError(t, app.SetPhotoRatings(photos, 4)) // answers, and waits
+
+		undo(t, app, dir, photos[0], 4, 3)
+		app.syncForTest(photos)
+
+		assert.Equal(t, 5, sidecarStars(t, side))
+	})
+}

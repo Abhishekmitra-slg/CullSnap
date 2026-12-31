@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { stepTitle, type MoveKind, type Step } from '../history';
 import { baseName } from '../paths';
 import { toast } from '../ui/Toast/toast';
@@ -11,8 +11,8 @@ type Way = 'undo' | 'redo';
 export interface Moves {
     /** While files of this kind are moving, nothing is undone. */
     busy: boolean;
-    /** Puts the latest batch back. */
-    undo: () => Promise<void>;
+    /** Puts the latest batch back, and says itself how that went. */
+    undo: () => Promise<unknown>;
 }
 
 export interface HistoryOptions {
@@ -50,22 +50,14 @@ export function useHistory(marks: Marks, options: HistoryOptions) {
 
     const run = useCallback((way: Way) => {
         queue.current = queue.current.then(async () => {
-            const { marks: { history, settled }, options: { moves } } = latest.current;
-            if (gone.current || moves.rejects.busy || moves.similar.busy) return;
-            let step = history.next(way);
+            const step = await settledStep(way, latest, gone);
             if (!step) return;
-            if (step.kind === 'marks') {
-                await settled(step.changes.map(c => c.path));
-                step = history.next(way); // a save that failed may have taken it
-                if (!step) return;
-            }
-            const title = stepTitle(step, latest.current.options.count, baseName);
-            const done = way === 'undo' ? 'Undid' : 'Redid';
             if (step.kind === 'move') {
                 await putBack(step.of);
-                toast.show({ title: `${done}: ${title}`, about: 'history' });
                 return;
             }
+            const { marks: { history }, options: { count } } = latest.current;
+            const title = stepTitle(step, count, baseName);
             history.take(way);
             await apply(latest.current, step, way, title);
         }).catch(e => console.error(`[history] failed to ${way}:`, e));
@@ -77,6 +69,24 @@ export function useHistory(marks: Marks, options: HistoryOptions) {
         redo: useCallback(() => run('redo'), [run]),
         undoMove: putBack,
     };
+}
+
+// The step a press means, once the saves it depends on have ended. A save that
+// fails takes its step away, and a new mark or a move can arrive during the
+// wait, so this looks again until the step waited for is still the newest.
+async function settledStep(
+    way: Way, latest: RefObject<{ marks: Marks; options: HistoryOptions }>, gone: RefObject<boolean>,
+): Promise<Step | undefined> {
+    const { history } = latest.current.marks;
+    const folder = history.folder;
+    for (let waited: Step | undefined; ;) {
+        const { options: { moves } } = latest.current;
+        if (gone.current || moves.rejects.busy || moves.similar.busy || folder !== history.folder) return undefined;
+        const step = history.next(way);
+        if (!step || step === waited || step.kind === 'move') return step;
+        await latest.current.marks.settled(step.changes.map(c => c.path));
+        waited = step;
+    }
 }
 
 // Takes a step of marks back or does it again, and puts it on the other list.
@@ -101,7 +111,8 @@ async function apply(
         });
     }
     if (changes.length === 0) {
-        report(way, title, 0, options.count(elsewhere));
+        if (elsewhere.length > 0) report(way, title, 0, options.count(elsewhere));
+        else toast.show({ title: `Could not ${way}: ${title}`, detail: 'Its files are no longer in this folder.', about: 'history' });
         return;
     }
     // The step for the other way goes on its list before the save, so that a mark
@@ -109,14 +120,16 @@ async function apply(
     const changing = new Set(changes.map(c => c.path));
     const next: Step = { kind: 'marks', changes: step.changes.filter(c => changing.has(c.path)).map(c => ({ ...c })) };
     marks.history.put(way === 'undo' ? 'redo' : 'undo', next);
-    const recorded = marks.history.recorded;
+    const { recorded, folder } = marks.history;
     options.show([...changing]);
 
     const left = await marks.change(changes);
     if (left === null) {
         forget(marks, next, [...changing]);
-        // Nothing was saved, so the step is still there to try again.
-        if (way === 'undo' || recorded === marks.history.recorded) marks.history.put(way, step);
+        // Nothing was saved, so the step is still there to try again: below what
+        // was marked meanwhile, which for a redo means it is gone.
+        const newer = marks.history.recorded - recorded;
+        if (folder === marks.history.folder && (way === 'undo' || newer === 0)) marks.history.put(way, step, newer);
         return;
     }
     forget(marks, next, left);

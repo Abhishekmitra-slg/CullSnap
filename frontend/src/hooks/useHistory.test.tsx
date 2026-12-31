@@ -173,6 +173,103 @@ describe('useHistory', () => {
         expect(flagIn('/p/a.jpg')).toBe('pick');
     });
 
+    it('records nothing until the saved marks of the folder are on screen', async () => {
+        stars.set('/p/a.jpg', 5);
+        const { now, undo } = await setup();
+        let answer: () => void = () => {};
+        vi.mocked(backend.GetSelections).mockReturnValueOnce(new Promise(resolve => { answer = () => resolve({}); }));
+        let restoring: Promise<void> = Promise.resolve();
+        act(() => { restoring = now().marks.restore({ dir: '/p', isStale: () => false, photos: () => [] }); });
+        await act(() => now().marks.setRating(['/p/a.jpg'], 3)); // the 5 is not there to be seen yet
+        await act(async () => { answer(); await restoring; });
+
+        await undo();
+        expect(backend.SetMarks).not.toHaveBeenCalled();
+        expect(starsIn('/p/a.jpg')).toBe(3);
+    });
+
+    it('does not undo when a move starts while it waits for a save', async () => {
+        const all = moves();
+        const { now } = await setup({ moves: all });
+        let saved: () => void = () => {};
+        vi.mocked(backend.SetPhotoFlags).mockReturnValueOnce(new Promise(resolve => { saved = () => resolve(); }));
+        act(() => { void now().marks.setFlag(['/p/a.jpg'], 'pick'); });
+
+        await act(async () => {
+            const undone = now().history.undo();
+            await Promise.resolve();
+            all.rejects.busy = true;
+            saved();
+            await undone;
+        });
+        expect(backend.SetMarks).not.toHaveBeenCalled();
+    });
+
+    it('does not put a failed undo into the history of another folder', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { now, undo } = await setup();
+        await act(() => now().marks.setFlag(['/p/a.jpg'], 'pick'));
+        let fail: (reason: Error) => void = () => {};
+        vi.mocked(backend.SetMarks).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+        await act(async () => { void now().history.undo(); });
+        await act(async () => {
+            await now().marks.restore({ dir: '/q', isStale: () => false, photos: () => [] });
+            fail(new Error('busy'));
+        });
+
+        expect(now().marks.history.next('undo')).toBeUndefined();
+    });
+
+    it('drops the steps of two saves of a photo that both failed', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { now } = await setup();
+        await act(() => now().marks.setFlag(['/p/a.jpg'], 'pick'));
+        const failures: ((reason: Error) => void)[] = [];
+        const failing = () => new Promise<void>((_, reject) => { failures.push(reject); });
+        vi.mocked(backend.SetPhotoRatings).mockImplementationOnce(failing).mockImplementationOnce(failing);
+        await act(async () => {
+            void now().marks.setRating(['/p/b.jpg'], 1);
+            void now().marks.setRating(['/p/b.jpg'], 2);
+            failures.forEach(fail => fail(new Error('disk full')));
+        });
+
+        await act(() => now().history.undo());
+        expect(flagIn('/p/a.jpg')).toBe('none');
+        expect(shownTitles()).toEqual(['Undid: Pick a.jpg']);
+    });
+
+    it('leaves the words about a move to what moves', async () => {
+        const { now, undo, options } = await setup();
+        now().marks.history.recordMove('similar', 'Move 2 similar shots');
+        await undo();
+        expect(options.moves.similar.undo).toHaveBeenCalledTimes(1);
+        expect(toast.show).not.toHaveBeenCalled();
+    });
+
+    it('puts a failed undo below what was marked meanwhile', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { now, undo } = await setup();
+        await act(() => now().marks.setFlag(['/p/a.jpg'], 'pick'));
+        let fail: (reason: Error) => void = () => {};
+        vi.mocked(backend.SetMarks).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+        await act(async () => { void now().history.undo(); });
+        await act(async () => {
+            const marked = now().marks.setFlag(['/p/b.jpg'], 'pick');
+            fail(new Error('busy'));
+            await marked;
+        });
+
+        await undo();
+        expect([...now().marks.picked]).toEqual(['/p/a.jpg']);
+    });
+
+    it('says when the files of a step are no longer there', async () => {
+        const { now, undo } = await setup({ present: () => false });
+        await act(() => now().marks.setFlag(['/p/a.jpg'], 'pick'));
+        await undo();
+        expect(shownTitles()).toEqual(['Could not undo: Pick a.jpg | Its files are no longer in this folder.']);
+    });
+
     it('never puts back an older batch after the button already put one back', async () => {
         const { now, undo, options } = await setup();
         now().marks.history.recordMove('rejects', 'Move 1 reject');

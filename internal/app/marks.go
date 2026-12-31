@@ -12,7 +12,8 @@ import (
 // redo, where one step holds a different value per file and two calls could leave
 // it half done. Stars that are written reach the .xmp files like any other
 // rating. Those left out are not queued, or a rating made in another program
-// could be overwritten.
+// could be overwritten. For the same reason an undo never answers a question
+// about which stars count.
 func (a *App) SetMarks(sessionID string, changes []storage.MarkChange) (left []string, err error) {
 	_, end, err := a.begin("changing marks")
 	if err != nil {
@@ -25,12 +26,11 @@ func (a *App) SetMarks(sessionID string, changes []storage.MarkChange) (left []s
 			rated = append(rated, changes[i].Path)
 		}
 	}
-	asked := a.askedAbout(rated)
 	left, err = a.store.ChangeMarks(sessionID, changes)
 	if err != nil {
 		return nil, fmt.Errorf("failed to change the marks of %d files: %w", len(changes), err)
 	}
 	logger.Log.Debug("app: changed marks", "files", len(changes), "left", len(left))
-	a.ratedByHand(slices.DeleteFunc(rated, func(path string) bool { return slices.Contains(left, path) }), asked)
+	a.ratedByUndo(slices.DeleteFunc(rated, func(path string) bool { return slices.Contains(left, path) }))
 	return left, nil
 }

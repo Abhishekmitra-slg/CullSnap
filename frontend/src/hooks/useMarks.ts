@@ -3,7 +3,7 @@ import {
     GetExportedStatus, GetRatingsForDirectory, GetRejected, GetSelections, SetMarks, SetPhotoFlags, SetPhotoRatings,
 } from '../../wailsjs/go/app/App';
 import type { storage } from '../../wailsjs/go/models';
-import { History, type Flag } from '../history';
+import { History, type Flag, type Step } from '../history';
 import { baseName } from '../paths';
 import type { FolderLoad } from './useFolder';
 
@@ -58,13 +58,15 @@ interface Saves {
     saved: number;
     failed: number;
     reason: unknown;
+    /** The steps of the history that hold a save that failed and is not yet reported. */
+    steps: Step[];
 }
 
 // Starts a save and returns its number.
 function startSave(all: Map<string, Saves>, path: string): [Saves, number] {
     let saves = all.get(path);
     if (!saves) {
-        saves = { latest: 0, pending: 0, saved: 0, failed: 0, reason: null };
+        saves = { latest: 0, pending: 0, saved: 0, failed: 0, reason: null, steps: [] };
         all.set(path, saves);
     }
     saves.pending++;
@@ -113,6 +115,8 @@ export function useMarks(dir: string): Marks {
     const flagSavesRef = useRef(new Map<string, Saves>());
     const ratingSavesRef = useRef(new Map<string, Saves>());
     const [history] = useState(() => new History());
+    // The folder whose saved marks are on screen.
+    const readyRef = useRef('');
     // The saves that have not ended, of flags and ratings.
     const writesRef = useRef(new Map<Promise<unknown>, string[]>());
     // How many flag changes were ever asked for.
@@ -137,9 +141,10 @@ export function useMarks(dir: string): Marks {
     }, []);
 
     const restore = async (load: FolderLoad) => {
+        readyRef.current = '';
+        history.enter(load.dir);
         const exportedStatus = await GetExportedStatus(load.dir);
         if (load.isStale()) return;
-        history.enter(load.dir);
         setExported(new Set(Object.keys(exportedStatus || {})));
 
         // Restore persisted selections from previous session
@@ -172,6 +177,8 @@ export function useMarks(dir: string): Marks {
         savedRatingsRef.current = saved;
         showRatings(saved);
         setLoadedDir(load.dir);
+        readyRef.current = load.dir;
+        history.opened();
     };
 
     // Saves one change of one or more photos, and takes it back for those whose
@@ -179,6 +186,7 @@ export function useMarks(dir: string): Marks {
     const save = useCallback(async (
         all: Map<string, Saves>, paths: string[], what: string,
         write: () => Promise<void>, keep: (saved: string[]) => void, takeBack: (failed: string[]) => void,
+        step: Step | null = null, part: 'flag' | 'stars' = 'flag',
     ) => {
         const started = paths.map(path => [path, ...startSave(all, path)] as const);
         const restored = restoreSeqRef.current;
@@ -201,7 +209,14 @@ export function useMarks(dir: string): Marks {
                 saves.failed = seq;
                 saves.reason = reason;
             }
-            if (--saves.pending > 0 || saves.failed <= saves.saved) continue;
+            if (!ok && step) saves.steps.push(step);
+            if (--saves.pending > 0) continue;
+            const steps = saves.steps;
+            saves.steps = [];
+            if (saves.failed <= saves.saved) continue;
+            // None of the failed saves reached the database, so none of their
+            // steps has anything to take back.
+            for (const failedStep of steps) history.forget(failedStep, [path], part);
             saves.saved = saves.failed; // reported, so it counts as settled
             lost.push([path, saves.reason]);
         }
@@ -210,7 +225,7 @@ export function useMarks(dir: string): Marks {
         const name = lost.length === 1 ? baseName(lost[0][0]) : `${lost.length} photos`;
         setProblem(`Could not save the ${what} of ${name}: ${lost[0][1]}`);
         if (restored === restoreSeqRef.current) takeBack(lost.map(([path]) => path));
-    }, []);
+    }, [history]);
 
     const track = useCallback((paths: string[], write: Promise<unknown>) => {
         writesRef.current.set(write, paths);
@@ -223,7 +238,8 @@ export function useMarks(dir: string): Marks {
 
     const setFlag = useCallback((paths: string[], flag: Flag) => {
         if (paths.length === 0) return Promise.resolve();
-        const step = history.record(paths.map(path => ({ path, flag: { from: flagOf(path), to: flag } })));
+        const step = readyRef.current !== dir ? null
+            : history.record(paths.map(path => ({ path, flag: { from: flagOf(path), to: flag } })));
         flagChangesRef.current++;
         showPicked(withPaths(pickedRef.current, paths, () => flag === 'pick'));
         showRejected(withPaths(rejectedRef.current, paths, () => flag === 'reject'));
@@ -236,8 +252,7 @@ export function useMarks(dir: string): Marks {
             (failed) => {
                 showPicked(withPaths(pickedRef.current, failed, path => savedPickedRef.current.has(path)));
                 showRejected(withPaths(rejectedRef.current, failed, path => savedRejectedRef.current.has(path)));
-                if (step) history.forget(step, failed, 'flag');
-            });
+            }, step, 'flag');
         track(paths, write);
         return write;
     }, [dir, save, showPicked, showRejected, history, flagOf, track]);
@@ -247,21 +262,20 @@ export function useMarks(dir: string): Marks {
 
     const setRating = useCallback((paths: string[], stars: number) => {
         if (paths.length === 0) return Promise.resolve();
-        const step = history.record(paths.map(path => ({ path, stars: { from: starsOf(path), to: stars } })));
+        const step = readyRef.current !== dir ? null
+            : history.record(paths.map(path => ({ path, stars: { from: starsOf(path), to: stars } })));
         showRatings(withRatings(ratingsRef.current, paths, () => stars));
         ratingChangesRef.current++;
         const write = save(ratingSavesRef.current, paths, 'rating',
             () => SetPhotoRatings(paths, stars),
             (saved) => { savedRatingsRef.current = withRatings(savedRatingsRef.current, saved, () => stars); },
-            (failed) => {
-                showRatings(withRatings(ratingsRef.current, failed, path => savedRatingsRef.current[path] || 0));
-                if (step) history.forget(step, failed, 'stars');
-            });
+            (failed) => showRatings(withRatings(ratingsRef.current, failed, path => savedRatingsRef.current[path] || 0)),
+            step, 'stars');
         ratingWritesRef.current.add(write);
         void write.finally(() => ratingWritesRef.current.delete(write));
         track(paths, write);
         return write;
-    }, [save, showRatings, history, starsOf, track]);
+    }, [dir, save, showRatings, history, starsOf, track]);
 
     // An answer that was read before a key press must not replace it, so this
     // waits for the saves and reads again if another was asked for meanwhile.

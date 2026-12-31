@@ -31,21 +31,35 @@ export class History {
     private undone: Step[] = [];
     private open: FileChange[] | null = null;
     private openStep: Step | null = null;
-    /** Counts the new steps, so that a redo is not offered over a newer mark. */
+    /** Counts the new steps, so that a failed one can go back below newer marks. */
     recorded = 0;
+    /** Counts the folders, so that a step never lands in the history of another. */
+    folder = 0;
+    private ready = true;
 
-    /** Starts over for another folder. Reading the same one again keeps the steps. */
+    /**
+     * Starts over for another folder. Reading the same one again keeps the
+     * steps. Until opened is called nothing is recorded or taken back: the
+     * marks on screen are not yet the saved ones.
+     */
     enter(dir: string): void {
+        this.ready = false;
         if (dir === this.dir) return;
+        this.folder++;
         this.dir = dir;
         this.done = [];
         this.undone = [];
     }
 
+    /** The saved marks of the folder are on screen. */
+    opened(): void {
+        this.ready = true;
+    }
+
     /** Adds what a mark changed, and returns the step that now holds it. */
     record(changes: FileChange[]): Step | null {
         const real = changes.filter(c => c.flag && c.flag.from !== c.flag.to || c.stars && c.stars.from !== c.stars.to);
-        if (real.length === 0) return null;
+        if (!this.ready || real.length === 0) return null;
         if (!this.open) return this.add({ kind: 'marks', changes: real });
         for (const change of real) merge(this.open, change);
         this.openStep ??= this.add({ kind: 'marks', changes: this.open });
@@ -99,16 +113,20 @@ export class History {
 
     /** The newest step, still in the list. */
     next(way: 'undo' | 'redo'): Step | undefined {
-        return (way === 'undo' ? this.done : this.undone).at(-1);
+        return this.ready ? (way === 'undo' ? this.done : this.undone).at(-1) : undefined;
     }
 
     take(way: 'undo' | 'redo'): Step | undefined {
         return (way === 'undo' ? this.done : this.undone).pop();
     }
 
-    /** Puts a step on the list that the given way takes from. */
-    put(way: 'undo' | 'redo', step: Step): void {
-        (way === 'undo' ? this.done : this.undone).push(step);
+    /**
+     * Puts a step on the list that the given way takes from, below the newest
+     * steps when some have been recorded since it was taken.
+     */
+    put(way: 'undo' | 'redo', step: Step, below = 0): void {
+        const list = way === 'undo' ? this.done : this.undone;
+        list.splice(Math.max(0, list.length - below), 0, step);
     }
 
     private add(step: Step): Step {

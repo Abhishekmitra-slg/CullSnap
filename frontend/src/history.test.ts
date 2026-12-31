@@ -34,11 +34,22 @@ describe('History', () => {
     it('starts over for another folder, not for the same one read again', () => {
         const history = new History();
         history.enter('/p');
+        history.opened();
         history.record([pick('/p/a')]);
         history.enter('/p');
+        history.opened();
         expect(history.next('undo')).toBeDefined();
         history.enter('/q');
+        history.opened();
         expect(history.next('undo')).toBeUndefined();
+    });
+
+    it('records and takes back nothing while a folder is being read', () => {
+        const history = new History();
+        history.record([pick('/a')]);
+        history.enter('');
+        expect(history.next('undo')).toBeUndefined();
+        expect(history.record([pick('/b')])).toBeNull();
     });
 
     it('forgets what could not be saved, and a step with nothing left', () => {
