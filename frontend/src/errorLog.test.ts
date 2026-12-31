@@ -63,3 +63,18 @@ describe('watchForErrors', () => {
         ]);
     });
 });
+
+describe('watchForErrors and the content security policy', () => {
+    it('reports what was blocked, without the secret of the media server', async () => {
+        const { watchForErrors } = await load();
+        const stop = watchForErrors();
+
+        document.dispatchEvent(Object.assign(new Event('securitypolicyviolation'), {
+            violatedDirective: 'img-src', blockedURI: 'http://127.0.0.1:9/media?token=secret',
+        }));
+        stop();
+
+        expect(LogFrontendError).toHaveBeenCalledWith(
+            'content security policy', 'img-src blocked http://127.0.0.1:9/media', '');
+    });
+});

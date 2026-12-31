@@ -3,8 +3,12 @@ package app
 import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
+	"cullsnap/internal/raw"
 	"cullsnap/internal/storage"
+	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -69,6 +73,8 @@ func (a *App) GetRecentShoots() (shoots []RecentShoot, err error) {
 type shootSummary struct {
 	storage.ShootSummary
 	coverIsVideo bool
+	// The RAW, JPEG and HEIC files of each name, to count a pair as one photo.
+	named map[raw.ShotKey]*[3]int
 }
 
 // add counts a batch of the folder's files. A photo stands for the folder before a
@@ -77,6 +83,7 @@ func (s *shootSummary) add(batch []model.Photo) {
 	for i := range batch {
 		file := &batch[i]
 		s.Photos++
+		s.countName(file.Path)
 		var taken int64
 		if !file.TakenAt.IsZero() {
 			taken = file.TakenAt.UnixNano()
@@ -90,11 +97,68 @@ func (s *shootSummary) add(batch []model.Photo) {
 	}
 }
 
+func (s *shootSummary) countName(path string) {
+	ext := strings.ToLower(filepath.Ext(path))
+	_, isRAW := raw.Extensions[ext]
+	var kind int
+	switch {
+	case isRAW:
+		kind = 0
+	case ext == ".jpg" || ext == ".jpeg":
+		kind = 1
+	case ext == ".heic" || ext == ".heif":
+		kind = 2
+	default:
+		return
+	}
+	if s.named == nil {
+		s.named = make(map[raw.ShotKey]*[3]int)
+	}
+	key := raw.ShotKeyOf(path)
+	if s.named[key] == nil {
+		s.named[key] = new([3]int)
+	}
+	s.named[key][kind]++
+}
+
+// pairs counts the files that the window shows as part of another, by the rule of
+// frontend/src/shots.ts: one RAW with one JPEG, or else one HEIC.
+func (s *shootSummary) pairs() int {
+	count := 0
+	for _, n := range s.named {
+		if n[0] == 1 && (n[1] == 1 || n[1] == 0 && n[2] == 1) {
+			count++
+		}
+	}
+	return count
+}
+
+// showsPairs reports whether the window shows a RAW and its JPEG as one photo,
+// which it does unless that was switched off.
+func (a *App) showsPairs() bool {
+	saved, err := a.store.GetConfig(layoutKey)
+	if err != nil {
+		logger.Log.Warn("app: could not read the layout", "error", err)
+		return true
+	}
+	layout := struct {
+		Pairs *bool `json:"pairs"`
+	}{}
+	// Empty or damaged is the default, as the window reads it.
+	if json.Unmarshal([]byte(saved), &layout) != nil || layout.Pairs == nil {
+		return true
+	}
+	return *layout.Pairs
+}
+
 // saveShootSummary records a folder that was read to the end. The welcome view is
 // the only loser if it fails, so the scan goes on.
 func (a *App) saveShootSummary(dir string, summary shootSummary) {
 	if a.store == nil { // tests of the scan alone have none
 		return
+	}
+	if a.showsPairs() {
+		summary.Photos -= summary.pairs()
 	}
 	if err := a.store.SaveShootSummary(dir, summary.ShootSummary); err != nil {
 		logger.Log.Warn("app: could not record what a folder holds", "path", dir, "error", err)
