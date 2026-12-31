@@ -1,6 +1,7 @@
 package sidecar
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 
@@ -18,7 +19,7 @@ func TestAttributesStay(t *testing.T) {
 		t.Skip("this disk has no attributes:", err)
 	}
 
-	_, err := list(t, dir).Write(photo, 2, 3)
+	_, err := list(t, dir).Write(context.Background(), photo, 2, 3)
 	require.NoError(t, err)
 
 	value := make([]byte, 16)

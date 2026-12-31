@@ -17,6 +17,7 @@ import { DeviceToast } from './components/DeviceToast';
 import { toast } from './ui/Toast/toast';
 import { ToastRegion } from './ui/Toast/ToastRegion';
 import { useToast } from './ui/Toast/useToast';
+import { RatingFilesNotice } from './components/RatingFilesNotice';
 import { SelectionBar } from './components/SelectionBar';
 import { ExportFailuresModal } from './components/ExportFailuresModal';
 import { ExportNameDialog } from './components/ExportNameDialog';
@@ -30,6 +31,7 @@ import { OpenLog } from '../wailsjs/go/app/App';
 import { useExport } from './hooks/useExport';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
+import { useRatingFiles } from './hooks/useRatingFiles';
 import { useShoot } from './hooks/useShoot';
 import { useScoreOrder } from './hooks/useScoreOrder';
 import { useShootEntry } from './hooks/useShootEntry';
@@ -65,6 +67,7 @@ function App() {
     const { dir: currentDir, photos } = folder;
     const { picked: selectedPaths, ratings } = marks;
     const { path: activePhotoPath } = active;
+    const ratingFiles = useRatingFiles(folder.photosDir, marks.reloadRatings);
 
     const photoFilters = usePhotoFilters();
     const { filters } = photoFilters;
@@ -451,6 +454,7 @@ function App() {
             <ImportsMoveModal onShowFolder={showInFileManager} onMoved={followMoves} />
             {dialogs.isOpen('whatsNew') && <WhatsNewModal onClose={() => dialogs.close('whatsNew')} />}
 
+            <RatingFilesNotice files={ratingFiles} onOpenSettings={openSettings} />
             <DeviceToast onImport={() => showDialog('deviceImport')} />
 
             <AIOnboardingModal visible={dialogs.isOpen('aiOnboarding')} onClose={() => dialogs.close('aiOnboarding')} />

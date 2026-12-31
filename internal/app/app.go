@@ -80,7 +80,7 @@ type App struct {
 	thumbCache              *cullImage.ThumbCache
 	settings                settings
 	importsMu               sync.Mutex // held during an import or a change of imports folder
-	photoFiles              sync.Mutex // held while the files of shots are read or changed together
+	photoFiles              fileLock   // held while the files of shots are read or changed together
 	ratingFiles             ratingFiles
 	importsMove             importsMoveState
 	deviceImport            deviceImportState
@@ -377,8 +377,6 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	cfg.AIProvider, _ = a.store.GetConfig("ai_provider")
 	keepEngine, _ := a.store.GetConfig(vlm.ConfigKeyKeepAlive)
 	cfg.KeepAIEngineRunning = keepEngine == "true"
-	ratingsInXMP, _ := a.store.GetConfig(ratingsInXMPKey)
-	cfg.RatingsInXMP = ratingsInXMP == "true"
 	// Missing in settings that an earlier version saved, so only "false" turns them off.
 	val, _ = a.store.GetConfig("exportSidecars")
 	cfg.ExportSidecars = val != "false"
@@ -386,6 +384,8 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	cfg.ExportLiveVideo = val != "false"
 	val, _ = a.store.GetConfig("exportRAW")
 	cfg.ExportRAW = val == "true"
+	val, _ = a.store.GetConfig(ratingsInXMPKey)
+	cfg.RatingsInXMP = val != "false"
 
 	// Always re-run the probe on startup so hardware info stays current.
 	cfg.Probe = RunSystemProbe(ffmpegPath)
@@ -459,12 +459,16 @@ func (a *App) SaveAppConfig(cfg AppConfig) error {
 	// saves its own copy of the config, which may be out of date.
 	cfg.ImportsDir = a.config().ImportsDir
 	cfg.keepUsable(layout)
+	ratingsWere := a.config().RatingsInXMP
 	if err := a.persistConfig(&cfg); err != nil {
 		logger.Log.Error("app: failed to save settings", "error", err)
 		return fmt.Errorf("failed to save settings: %w", err)
 	}
 	a.settings.current.Store(&cfg)
 	a.keepEngineRunning(cfg.KeepAIEngineRunning)
+	if cfg.RatingsInXMP != ratingsWere {
+		a.ratingFilesSwitched()
+	}
 
 	// Propagate cache limit change to the live CacheManager
 	if a.mirrorManager != nil && a.mirrorManager.Cache != nil {
@@ -556,6 +560,12 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 	cfg := DeriveDefaults(RunSystemProbe(video.FFmpegPath()), layout)
 	// A reset must not send new imports somewhere else.
 	cfg.ImportsDir = a.config().ImportsDir
+	// Nor start writing files beside the photos again.
+	cfg.RatingsInXMP = a.config().RatingsInXMP
+	announced, err := a.store.GetConfig(ratingsAnnouncedKey)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the settings: %w", err)
+	}
 	// The theme is not one of the settings on that screen, so it stays.
 	theme, err := a.readTheme()
 	if err != nil {
@@ -566,6 +576,9 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 	}
 	if err := a.writeTheme(theme); err != nil {
 		return nil, err
+	}
+	if err := a.store.SetConfig(ratingsAnnouncedKey, announced); err != nil {
+		return nil, fmt.Errorf("failed to keep that the notice was seen: %w", err)
 	}
 	if err := a.persistConfig(&cfg); err != nil {
 		return nil, fmt.Errorf("failed to save the default settings: %w", err)

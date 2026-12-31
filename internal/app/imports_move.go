@@ -206,9 +206,11 @@ func (a *App) moveImportsAtStartup(ctx context.Context) {
 	}
 	defer a.dedupeRunMu.Unlock()
 	// The ratings go into their files first, and none is written during the move.
-	a.photoFiles.Lock()
+	if err := a.photoFiles.LockContext(ctx); err != nil {
+		return
+	}
 	defer a.photoFiles.Unlock()
-	a.writeWaitingRatings()
+	a.writeWaitingRatings(ctx)
 
 	mover, err := a.importsMover()
 	if mover == nil {
@@ -344,9 +346,11 @@ func (a *App) MoveImports() (err error) {
 	}
 	defer a.dedupeRunMu.Unlock()
 	// The ratings go into their files first, and none is written during the move.
-	a.photoFiles.Lock()
+	if err := a.photoFiles.LockContext(appCtx); err != nil {
+		return fmt.Errorf("failed to wait for the files: %w", err)
+	}
 	defer a.photoFiles.Unlock()
-	a.writeWaitingRatings()
+	a.writeWaitingRatings(appCtx)
 	mover, err := a.importsMover()
 	if err != nil {
 		return err

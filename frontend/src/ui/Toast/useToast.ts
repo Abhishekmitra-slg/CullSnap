@@ -10,15 +10,27 @@ export function useToast(message: ToastMessage | null, dismiss: () => void): voi
     useEffect(() => {
         latest.current = {message, dismiss};
     });
-    // The same words are the same toast, whatever object carries them.
-    const key = message && JSON.stringify([message.kind, message.title, message.detail]);
+    // The same words and buttons are the same toast, whatever object carries them.
+    const key = message && JSON.stringify(
+        [message.kind, message.title, message.detail, message.action?.label, message.otherAction?.label]);
 
     useEffect(() => {
         const {message} = latest.current;
         if (key === null || !message) return;
         // Closing it here, because the message changed, is not the person's doing.
         let replaced = false;
-        const id = toast.show({...message, onClose: () => { if (!replaced) latest.current.dismiss(); }});
+        // A button does what the newest message says, which may know more than the
+        // one that was there when the toast appeared.
+        const current = (which: 'action' | 'otherAction') => message[which] && {
+            label: message[which].label,
+            onClick: () => latest.current.message?.[which]?.onClick(),
+        };
+        const id = toast.show({
+            ...message,
+            action: current('action'),
+            otherAction: current('otherAction'),
+            onClose: () => { if (!replaced) latest.current.dismiss(); },
+        });
         return () => {
             replaced = true;
             toast.close(id);
