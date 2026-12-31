@@ -1316,7 +1316,6 @@ export namespace model {
 	    sidecars: boolean;
 	    liveVideo: boolean;
 	    raw: boolean;
-	    pickedWith?: Record<string, string>;
 	
 	    static createFrom(source: any = {}) {
 	        return new ExportOptions(source);
@@ -1327,7 +1326,6 @@ export namespace model {
 	        this.sidecars = source["sidecars"];
 	        this.liveVideo = source["liveVideo"];
 	        this.raw = source["raw"];
-	        this.pickedWith = source["pickedWith"];
 	    }
 	}
 	export class ExportResult {

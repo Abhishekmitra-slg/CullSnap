@@ -659,7 +659,7 @@ func TestPreloadThumbnailsForPhotos_EmptyPhotos(t *testing.T) {
 	}
 }
 
-func TestExportPhotos_FailedFileStaysSelected(t *testing.T) {
+func TestExportPhotos_KeepsThePicks(t *testing.T) {
 	store, err := newTestStore(t)
 	if err != nil {
 		t.Fatalf("failed to create test store: %v", err)
@@ -691,8 +691,8 @@ func TestExportPhotos_FailedFileStaysSelected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if selected[good] || !selected[missing] {
-		t.Errorf("selections = %v, want only the failed file", selected)
+	if !selected[good] || !selected[missing] {
+		t.Errorf("selections = %v, want both files still picked", selected)
 	}
 	exported, err := a.GetExportedStatus(src)
 	if err != nil {

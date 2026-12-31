@@ -21,13 +21,13 @@ it('loads nothing into a folder that was replaced', async () => {
     expect(backend.GetSelections).not.toHaveBeenCalled();
 });
 
-it('unpicks exported photos', async () => {
+it('keeps the pick of an exported photo', async () => {
     vi.mocked(backend.GetSelections).mockResolvedValue({ '/p/a.jpg': true, '/p/b.jpg': true });
     const { result } = renderHook(() => useMarks('/p'));
     await act(() => result.current.restore(load));
     act(() => result.current.markExported(['/p/a.jpg']));
 
-    expect([...result.current.picked]).toEqual(['/p/b.jpg']);
+    expect([...result.current.picked]).toEqual(['/p/a.jpg', '/p/b.jpg']);
     expect([...result.current.exported]).toEqual(['/p/a.jpg']);
 });
 

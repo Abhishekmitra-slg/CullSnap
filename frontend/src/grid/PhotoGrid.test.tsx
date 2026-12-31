@@ -100,6 +100,15 @@ describe('cells', () => {
         expect(cells.map(cell => cell.tabIndex)).toEqual([-1, 0, -1]);
     });
 
+    it('show a pick and an export side by side', () => {
+        render(grid({ exported: new Set(['/photos/b.jpg']) }));
+        const cell = screen.getAllByRole('gridcell')[1];
+
+        expect(cell.getAttribute('aria-label')).toBe('b.jpg, picked, exported, 4 stars, 2 of 3');
+        expect(cell.querySelector('[data-mark="pick"]')).not.toBeNull();
+        expect(cell.querySelector('[data-mark="exported"]')).not.toBeNull();
+    });
+
     it('move the focus with the current photo, but only from within the grid', () => {
         const { rerender } = render(grid());
         rerender(grid({ currentPath: '/photos/c.jpg' }));

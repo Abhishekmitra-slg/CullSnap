@@ -52,6 +52,7 @@ function cellName(p: GridCellProps): string {
         p.pairedWith && `RAW and ${p.pairedWith}`,
         p.picked && 'picked',
         p.rejected && 'rejected',
+        p.exported && 'exported',
         p.rating > 0 && (p.rating === 1 ? '1 star' : `${p.rating} stars`),
         `${(p.index + 1).toLocaleString('en-US')} of ${p.total.toLocaleString('en-US')}`,
     ].filter(Boolean).join(', ');
@@ -95,7 +96,7 @@ export const GridCell = memo(function GridCell(props: GridCellProps) {
                 <CellMarks
                     picked={picked}
                     rejected={rejected}
-                    exported={!picked && props.exported}
+                    exported={props.exported}
                     score={props.score}
                     rawFormat={props.pairedWith ? `RAW+${props.pairedWith}` : photo.isRAW ? photo.rawFormat : undefined}
                     duration={photo.IsVideo ? photo.Duration : undefined}
