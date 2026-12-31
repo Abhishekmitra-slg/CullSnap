@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
+import { useBackendEvent } from '../hooks/useBackendEvent';
 
 interface ThumbProgress {
     current: number;
@@ -27,7 +28,6 @@ export interface BottomBarProps {
     selectedCount: number;
     loading: boolean;
     thumbProgress?: ThumbProgress | null;
-    sysMetrics?: SysMetrics | null;
     vlmStatus?: VLMStatus | null;
     onVLMClick?: () => void;
 }
@@ -68,11 +68,13 @@ export function BottomBar({
     selectedCount,
     loading,
     thumbProgress,
-    sysMetrics,
     vlmStatus,
     onVLMClick,
 }: BottomBarProps) {
     const containerRef = useRef<HTMLDivElement>(null);
+    // Listened to here, so that the figures don't redraw the whole window as they arrive.
+    const [sysMetrics, setSysMetrics] = useState<SysMetrics | null>(null);
+    useBackendEvent('sys-metrics', setSysMetrics);
     const [barWidth, setBarWidth] = useState(window.innerWidth);
 
     useEffect(() => {

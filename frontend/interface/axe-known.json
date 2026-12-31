@@ -1,0 +1,88 @@
+{
+  "empty-dark": {
+    "label": 3
+  },
+  "photos-dark": {
+    "label": 3,
+    "scrollable-region-focusable": 1
+  },
+  "settings-dark": {
+    "button-name": 1,
+    "label": 6,
+    "scrollable-region-focusable": 1
+  },
+  "help-dark": {
+    "button-name": 1,
+    "label": 3,
+    "scrollable-region-focusable": 2
+  },
+  "about-dark": {
+    "button-name": 1,
+    "label": 3,
+    "scrollable-region-focusable": 1
+  },
+  "cloud-dark": {
+    "button-name": 1,
+    "label": 3,
+    "scrollable-region-focusable": 1
+  },
+  "export-name-dark": {
+    "label": 4,
+    "scrollable-region-focusable": 1
+  },
+  "ai-panel-dark": {
+    "color-contrast": 2,
+    "label": 3,
+    "scrollable-region-focusable": 1
+  },
+  "imports-move-dark": {
+    "label": 3
+  },
+  "empty-light": {
+    "label": 3
+  },
+  "photos-light": {
+    "label": 3,
+    "scrollable-region-focusable": 1
+  },
+  "settings-light": {
+    "button-name": 1,
+    "label": 6,
+    "scrollable-region-focusable": 1
+  },
+  "help-light": {
+    "button-name": 1,
+    "label": 3,
+    "scrollable-region-focusable": 2
+  },
+  "about-light": {
+    "button-name": 1,
+    "label": 3,
+    "scrollable-region-focusable": 1
+  },
+  "cloud-light": {
+    "button-name": 1,
+    "label": 3,
+    "scrollable-region-focusable": 1
+  },
+  "export-name-light": {
+    "label": 4,
+    "scrollable-region-focusable": 1
+  },
+  "ai-panel-light": {
+    "color-contrast": 2,
+    "label": 3,
+    "scrollable-region-focusable": 1
+  },
+  "imports-move-light": {
+    "label": 3
+  },
+  "whats-new-dark": {
+    "button-name": 1,
+    "label": 3
+  },
+  "whats-new-light": {
+    "button-name": 1,
+    "label": 3
+  }
+}
