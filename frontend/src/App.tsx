@@ -43,6 +43,7 @@ import { useShortcuts } from './hooks/useShortcuts';
 import { useStartup } from './hooks/useStartup';
 import { useTheme } from './hooks/useTheme';
 import { mediaURL } from './mediaURL';
+import { formatCount } from './numbers';
 import { baseName } from './paths';
 import type { ShootEntry } from './shootEntries';
 import type { View } from './shell/layout';
@@ -275,6 +276,13 @@ function App() {
         similar: 'No similar shots were moved aside.',
     }[shoot.entry];
     const actionIcon = { size: 16, strokeWidth: 1.5 };
+    // A run that was paused or stopped is not listed after a restart, so the folder
+    // says itself what is left. Only once its saved results are here, and only for
+    // one that was begun. Videos don't count: one without a picture gets no score.
+    const stills = photos.filter(p => !p.IsVideo);
+    const unscored = results.loadedDir === currentDir ? stills.filter(p => !results.scores[p.Path]).length : 0;
+    const partly = ai.enabled && ai.analyzingDir !== currentDir && unscored > 0 && unscored < stills.length;
+    const analyzeLabel = partly ? 'Continue analysis' : 'Analyze with AI';
     const actions = (
         <>
             {duplicates.completed && (
@@ -287,9 +295,10 @@ function App() {
                     Undo Last Move
                 </Button>
             )}
+            {partly && <p>{formatCount(unscored)} {unscored === 1 ? 'photo' : 'photos'} not analyzed</p>}
             {ai.enabled && (
                 <Button size="small" icon={<Sparkles {...actionIcon} />} busy={ai.analyzingDir === currentDir} disabled={photos.length === 0} onClick={ai.start}>
-                    Analyze with AI
+                    {analyzeLabel}
                 </Button>
             )}
             {ai.enabled && Object.keys(results.scores).length > 0 && !ai.isAnalyzing && (
@@ -314,7 +323,7 @@ function App() {
                 <>
                     <p>{summary.scored} photos analyzed, {summary.faces} faces, {summary.clusters} people.</p>
                     {summary.described > 0 && <p>{summary.described} photos described.</p>}
-                    {summary.undescribed > 0 && <p>{summary.undescribed} without a description yet. Click “Analyze with AI” to continue.</p>}
+                    {summary.undescribed > 0 && <p>{summary.undescribed} without a description yet. Click “{analyzeLabel}” to continue.</p>}
                     {summary.undescribable > 0 && <p>{summary.undescribable} without a description because the AI failed on them several times.</p>}
                 </>
             ),
