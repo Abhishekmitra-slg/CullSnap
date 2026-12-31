@@ -176,6 +176,8 @@ export function MoveRejects(arg1:string,arg2:string):Promise<app.MoveRejectsResu
 
 export function OpenFolderInFinder(arg1:string):Promise<void>;
 
+export function OpenImageCapture(arg1:string):Promise<void>;
+
 export function OpenLog():Promise<void>;
 
 export function PauseJob(arg1:number):Promise<void>;
