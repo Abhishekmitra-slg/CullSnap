@@ -226,6 +226,18 @@ describe('the People view', () => {
         expect(screen.queryByRole('menu')).toBeNull();
     });
 
+    it('gives the focus back to a button that was clicked without getting it, as in WebKit', async () => {
+        const { user } = await openPeople();
+        const opener = menuButton('Mia');
+        fireEvent.pointerDown(opener);
+        fireEvent.click(opener);
+        await menuTakesFocus();
+
+        await user.keyboard('{Escape}');
+
+        await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
+
     it('gives the focus back from the menu of a right click', async () => {
         const { user } = await openPeople();
         const chip = screen.getByRole('button', { name: 'Filter by Mia' });
