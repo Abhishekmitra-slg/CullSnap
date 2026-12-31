@@ -106,6 +106,10 @@ export function FindDuplicates(arg1, arg2) {
   return window['go']['app']['App']['FindDuplicates'](arg1, arg2);
 }
 
+export function FolderExists(arg1) {
+  return window['go']['app']['App']['FolderExists'](arg1);
+}
+
 export function GetAIResults(arg1) {
   return window['go']['app']['App']['GetAIResults'](arg1);
 }
@@ -164,6 +168,10 @@ export function GetImportsStatus() {
 
 export function GetJobs() {
   return window['go']['app']['App']['GetJobs']();
+}
+
+export function GetLayout() {
+  return window['go']['app']['App']['GetLayout']();
 }
 
 export function GetMediaURL() {
@@ -282,6 +290,10 @@ export function PreloadThumbnailsForPhotos(arg1) {
   return window['go']['app']['App']['PreloadThumbnailsForPhotos'](arg1);
 }
 
+export function RemoveRecentFolder(arg1) {
+  return window['go']['app']['App']['RemoveRecentFolder'](arg1);
+}
+
 export function RenameFaceCluster(arg1, arg2) {
   return window['go']['app']['App']['RenameFaceCluster'](arg1, arg2);
 }
@@ -300,6 +312,10 @@ export function RunAIAnalysis(arg1) {
 
 export function SaveAppConfig(arg1) {
   return window['go']['app']['App']['SaveAppConfig'](arg1);
+}
+
+export function SaveLayout(arg1) {
+  return window['go']['app']['App']['SaveLayout'](arg1);
 }
 
 export function ScanDirectory(arg1, arg2) {

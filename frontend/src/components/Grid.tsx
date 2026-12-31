@@ -5,6 +5,8 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
 import { Thumbnail } from './Thumbnail';
+import { PANES_SETTLED } from '../shell/Shell';
+import { Button } from '../ui/Button/Button';
 
 interface GridProps {
     photos: model.Photo[];
@@ -13,11 +15,20 @@ interface GridProps {
     exportedPaths: Set<string>;
     activePhotoPath: string;
     onPhotoClick: (photo: model.Photo) => void;
+    /** A double click, which looks at the photo large. */
+    onPhotoOpen?: (photo: model.Photo) => void;
+    /** Why there is nothing to show, if a folder is open. */
+    emptyText?: string;
+    /** Offered while there is no folder. */
+    onOpenFolder?: () => void;
     ratings: Record<string, number>;
     onRatingChange: (path: string, rating: number) => void;
     onColumnsChange?: (cols: number) => void;
     aiScores?: Record<string, { score: number; faceCount: number }>;
 }
+
+// The padding of .grid-panel, which a ResizeObserver leaves out.
+const GRID_PADDING = 10;
 
 function chunk<T>(arr: T[], size: number): T[][] {
     const result: T[][] = [];
@@ -34,6 +45,9 @@ export function Grid({
     exportedPaths,
     activePhotoPath,
     onPhotoClick,
+    onPhotoOpen,
+    emptyText,
+    onOpenFolder,
     ratings,
     onRatingChange,
     onColumnsChange,
@@ -43,21 +57,34 @@ export function Grid({
 
     const [containerWidth, setContainerWidth] = useState(800);
 
+    // The list is not there while there is nothing to show, so it is watched once it is.
+    const hasList = photos.length > 0 || (duplicateGroups?.length ?? 0) > 0;
     useEffect(() => {
-        if (!parentRef.current) return;
+        const list = parentRef.current;
+        if (!list) return;
+        // While a divider is dragged the cells keep their size, so that nothing renders.
         const observer = new ResizeObserver(entries => {
+            if (list.closest('[data-resizing]')) return;
             for (const entry of entries) {
                 setContainerWidth(entry.contentRect.width);
             }
         });
-        observer.observe(parentRef.current);
-        return () => observer.disconnect();
-    }, []);
+        observer.observe(list);
+        const settled = () => setContainerWidth(list.clientWidth - 2 * GRID_PADDING);
+        window.addEventListener(PANES_SETTLED, settled);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener(PANES_SETTLED, settled);
+        };
+    }, [hasList]);
 
     const CARD_WIDTH = 168; // 160px card + 8px gap
     const CARD_HEIGHT = 176; // 160px card + 16px gap
     const columns = Math.max(1, Math.floor(containerWidth / CARD_WIDTH));
     const rows = chunk(photos, columns);
+    // A single column can be wider than a card is meant to be, and its cards taller.
+    const cardWidth = Math.floor((containerWidth - 8 * (columns - 1)) / columns);
+    const rowHeight = Math.max(CARD_HEIGHT, Math.ceil(cardWidth * 0.75) + 16);
 
     useEffect(() => {
         if (onColumnsChange) {
@@ -68,9 +95,10 @@ export function Grid({
     const rowVirtualizer = useVirtualizer({
         count: rows.length,
         getScrollElement: () => parentRef.current,
-        estimateSize: () => CARD_HEIGHT,
+        estimateSize: () => rowHeight,
         overscan: 3,
     });
+    useEffect(() => rowVirtualizer.measure(), [rowHeight, rowVirtualizer]);
 
     useEffect(() => {
         if (!activePhotoPath) return;
@@ -93,8 +121,19 @@ export function Grid({
                     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.4 }}>
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                     </svg>
-                    <p style={{ marginTop: 12, fontSize: '0.875rem' }}>No photos loaded</p>
-                    <p style={{ fontSize: '0.75rem', marginTop: 4 }}>Open a folder to begin culling</p>
+                    {emptyText ? (
+                        <p style={{ marginTop: 12, fontSize: '0.875rem' }}>{emptyText}</p>
+                    ) : (
+                        <>
+                            <p style={{ marginTop: 12, fontSize: '0.875rem' }}>No photos loaded</p>
+                            <p style={{ fontSize: '0.75rem', marginTop: 4 }}>Open a folder to begin culling</p>
+                        </>
+                    )}
+                    {onOpenFolder && (
+                        <div style={{ marginTop: 12 }}>
+                            <Button kind="primary" onClick={onOpenFolder}>Open Folder</Button>
+                        </div>
+                    )}
                 </div>
             </div>
         );
@@ -140,6 +179,8 @@ export function Grid({
                                         key={photo.Path}
                                         className={`thumbnail-card ${isSelected ? 'selected' : ''} ${isActive ? 'active' : ''}`}
                                         onClick={() => onPhotoClick(photo)}
+                                        onDoubleClick={() => onPhotoOpen?.(photo)}
+                                        style={{ flex: `0 0 ${cardWidth}px` }}
                                     >
                                         {isSelected && <div className="badge badge-selected"><Check size={12} /></div>}
                                         {!isSelected && isExported && <div className="badge badge-exported"><Check size={12} /></div>}
@@ -226,6 +267,7 @@ export function Grid({
                                     key={photo.Path}
                                     className={`thumbnail-card ${isActive ? 'active' : ''}`}
                                     onClick={() => onPhotoClick(photo)}
+                                    onDoubleClick={() => onPhotoOpen?.(photo)}
                                     style={{ opacity: 0.55 }}
                                 >
                                     <Thumbnail

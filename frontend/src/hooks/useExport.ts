@@ -1,0 +1,60 @@
+import { useState } from 'react';
+import { ExportPhotos, SelectExportDirectory } from '../../wailsjs/go/app/App';
+import type { model } from '../../wailsjs/go/models';
+
+/** What went wrong with an export. */
+export interface ExportProblem {
+    exportedCount: number;
+    failures: model.ExportFailure[];
+    fatalError?: string;
+}
+
+/** Copying the picked photos to a new folder: first where to, then under which name. */
+export function useExport(picked: () => model.Photo[], onComplete: (paths: string[]) => void) {
+    const [exporting, setExporting] = useState(false);
+    const [target, setTarget] = useState<{ destDir: string; folderName: string } | null>(null);
+    const [problem, setProblem] = useState<ExportProblem | null>(null);
+
+    const start = async () => {
+        if (picked().length === 0) return;
+        try {
+            const destDir = await SelectExportDirectory();
+            if (!destDir) return;
+            const now = new Date();
+            // toISOString() is UTC, so shift it to get the local date and time.
+            const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+            const folderName = `Session_${local.toISOString().replace(/[-:T]/g, '').slice(0, 14)}`;
+            setTarget({ destDir, folderName });
+        } catch (e) {
+            console.error('[export] failed to choose a folder:', e);
+        }
+    };
+
+    const confirm = async () => {
+        if (!target) return;
+        const { destDir, folderName } = target;
+        setTarget(null);
+        setExporting(true);
+        try {
+            const { exported, failures } = await ExportPhotos(picked(), destDir, folderName);
+            onComplete(exported);
+            if (failures.length > 0) setProblem({ exportedCount: exported.length, failures });
+        } catch (e) {
+            console.error('[export] failed:', e);
+            setProblem({ exportedCount: 0, failures: [], fatalError: String(e) });
+        } finally {
+            setExporting(false);
+        }
+    };
+
+    return {
+        exporting,
+        target,
+        problem,
+        start,
+        confirm,
+        rename: (folderName: string) => setTarget(t => t ? { ...t, folderName } : t),
+        cancel: () => setTarget(null),
+        dismissProblem: () => setProblem(null),
+    };
+}

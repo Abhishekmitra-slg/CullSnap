@@ -1,60 +1,48 @@
-// What the base components do in real engines, which jsdom can't show.
 import {expect, test, type Page} from '@playwright/test';
+import {scenes, show} from './scenes';
 
-async function components(page: Page) {
-    await page.goto('/gallery.html?scene=components');
-}
+// What only a real web engine can show about the panes of the window: their sizes
+// on screen, and dragging with a real pointer. Runs in Chromium and WebKit.
+const photos = scenes.find(scene => scene.name === 'photos')!;
 
-const focusedText = (page: Page) => page.evaluate(() => document.activeElement?.textContent);
+const open = async (page: Page, width: number, height: number) => {
+    await page.setViewportSize({width, height});
+    await show(page, photos, 'dark');
+};
+const widthOf = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!.width;
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
-test('a dialog takes the focus, keeps it, and gives it back after Escape', async ({page}) => {
-    await components(page);
-    await page.getByRole('button', {name: 'Open dialog'}).focus();
-    await page.keyboard.press('Enter');
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))).toBe(true);
+test('gives the photo at least half of a 1440 px window at first', async ({page}) => {
+    await open(page, 1440, 900);
 
-    for (let i = 0; i < 6; i++) {
-        await page.keyboard.press('Tab');
-        expect(await page.evaluate(() => !!document.activeElement?.closest('[role=dialog]')
-            || !!document.activeElement?.hasAttribute('data-base-ui-focus-guard'))).toBe(true);
-    }
-    await page.keyboard.press('Escape');
-
-    await expect(dialog).toBeHidden();
-    await expect.poll(() => focusedText(page)).toBe('Open dialog');
+    expect(await widthOf(page, '.viewer-panel')).toBeGreaterThanOrEqual(720);
 });
 
-test('a menu is worked with the keyboard and its keys stay in it', async ({page}) => {
-    await components(page);
-    await page.evaluate(() => window.addEventListener('keydown', event => {
-        if ('s3'.includes(event.key)) document.body.dataset.leaked = event.key;
-    }));
-    await page.getByRole('button', {name: 'Open menu'}).focus();
-    await page.keyboard.press('Enter');
-    await expect(page.getByRole('menu')).toBeVisible();
+test('fits the smallest window with every pane open', async ({page}) => {
+    await open(page, 1100, 700);
 
-    await page.keyboard.press('s');
-    await page.keyboard.press('3');
-    await page.keyboard.press('Escape');
+    await page.getByRole('button', {name: 'Inspector', exact: true}).click();
 
-    await expect(page.getByRole('menu')).toBeHidden();
-    await expect.poll(() => focusedText(page)).toBe('Open menu');
-    expect(await page.evaluate(() => document.body.dataset.leaked)).toBeUndefined();
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    expect(await widthOf(page, '.viewer-panel')).toBeGreaterThanOrEqual(300);
+    const exportButton = (await page.getByRole('button', {name: 'Export (2)'}).boundingBox())!;
+    expect(exportButton.x + exportButton.width).toBeLessThanOrEqual(1100);
 });
 
-test('the time of a toast stops while the window is in the background', async ({page}) => {
-    await page.clock.install();
-    await components(page);
-    await page.getByRole('button', {name: 'Show a short toast'}).click();
-    await expect(page.getByText('Saved')).toBeVisible();
+test('resizes a pane by dragging its divider and with the arrow keys', async ({page}) => {
+    await open(page, 1440, 900);
+    const divider = page.getByRole('separator', {name: 'Grid width'});
+    const before = await widthOf(page, 'main');
+    const box = (await divider.boundingBox())!;
 
-    await page.evaluate(() => window.dispatchEvent(new FocusEvent('blur')));
-    await page.clock.fastForward(20_000);
-    await expect(page.getByText('Saved')).toBeVisible();
+    await page.mouse.move(box.x + 2, box.y + 200);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 102, box.y + 200, {steps: 5});
+    await page.mouse.up();
 
-    await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
-    await page.clock.runFor(6_000);
-    await expect(page.getByText('Saved')).toBeHidden();
+    await expect.poll(() => widthOf(page, 'main')).toBe(before + 100);
+    await divider.press('ArrowLeft');
+    await expect.poll(() => widthOf(page, 'main')).toBe(before + 84);
+    await divider.dblclick();
+    await expect.poll(() => widthOf(page, 'main')).toBe(before);
 });

@@ -35,7 +35,14 @@ afterEach(() => {
 });
 
 async function openFolder(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole('button', { name: /open folder/i }));
+    // The button in the empty grid is only there until a folder is open.
+    const button = screen.queryByRole('button', { name: 'Open Folder' });
+    if (button) {
+        await user.click(button);
+        return;
+    }
+    await user.click(screen.getByRole('button', { name: 'Add photos' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Folder…' }));
 }
 
 describe('opening a second folder during a scan', () => {
