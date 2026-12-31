@@ -8,6 +8,7 @@ import App from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ToastRegion } from './ui/Toast/ToastRegion'
 import { loadMediaURL } from './mediaURL'
+import { loadTheme } from './theme'
 import { watchForErrors } from './errorLog'
 
 // First, so that errors during startup reach the log too.
@@ -17,8 +18,11 @@ const container = document.getElementById('root')
 
 const root = createRoot(container!)
 
-loadMediaURL()
-    .catch(err => console.error('Failed to get the media server address:', err))
+// loadTheme reports its own trouble.
+Promise.all([
+    loadMediaURL().catch(err => console.error('Failed to get the media server address:', err)),
+    loadTheme(),
+])
     .finally(() => root.render(
         <React.StrictMode>
             <ErrorBoundary>

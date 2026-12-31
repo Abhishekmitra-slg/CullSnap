@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useJobs, type Job } from '../jobsStore';
-import { amountText, jobName, jobRank } from '../jobText';
+import { amountText, isRoutine, jobName, jobRank } from '../jobText';
 import styles from './StatusLine.module.css';
 
 /** Work that ends sooner is not shown, so that the line does not flicker. */
@@ -40,8 +40,7 @@ function useAnnouncement(list: Job[]): string {
             const before = states.current.get(job.id);
             states.current.set(job.id, job.state);
             if (before === job.state) continue;
-            // Reading a folder and its thumbnails happens too often to be told.
-            if (job.kind === 'scan' || job.kind === 'thumbnails') continue;
+            if (isRoutine(job.kind)) continue;
             const name = jobName(job.kind);
             if (job.state === 'running') setText(`${name} started`);
             else if (job.state === 'failed') setText(`${name} failed`);

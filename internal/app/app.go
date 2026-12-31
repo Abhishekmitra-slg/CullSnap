@@ -557,8 +557,16 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 	cfg := DeriveDefaults(RunSystemProbe(video.FFmpegPath()), layout)
 	// A reset must not send new imports somewhere else.
 	cfg.ImportsDir = a.config().ImportsDir
+	// The theme is not one of the settings on that screen, so it stays.
+	theme, err := a.readTheme()
+	if err != nil {
+		return nil, err
+	}
 	if err := a.store.DeleteAllConfig(); err != nil {
 		return nil, fmt.Errorf("failed to delete the settings: %w", err)
+	}
+	if err := a.writeTheme(theme); err != nil {
+		return nil, err
 	}
 	if err := a.persistConfig(&cfg); err != nil {
 		return nil, fmt.Errorf("failed to save the default settings: %w", err)

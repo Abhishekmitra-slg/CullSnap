@@ -49,7 +49,7 @@ import { Tabs } from './ui/Tabs/Tabs';
 import { Layers, Sparkles, Undo2 } from 'lucide-react';
 
 function App() {
-    const [theme, setTheme] = useTheme();
+    const { choice: themeChoice, theme, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
     const { layout, setView, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
@@ -394,6 +394,8 @@ function App() {
 
             {dialogs.isOpen('settings') && (
                 <SettingsModal
+                    theme={themeChoice}
+                    onThemeChange={setTheme}
                     onClose={() => { dialogs.close('settings'); ai.refreshStatus(); results.reload(); }}
                     setShowAIOnboarding={open => open ? showDialog('aiOnboarding') : dialogs.close('aiOnboarding')}
                     aiOnboardingOpen={dialogs.isOpen('aiOnboarding')}

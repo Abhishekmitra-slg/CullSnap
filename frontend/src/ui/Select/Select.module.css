@@ -1,0 +1,69 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  font-size: var(--font-13);
+  color: var(--color-text);
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 6px var(--space-3);
+  background: var(--color-raised);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-13);
+  cursor: pointer;
+}
+
+.icon {
+  display: flex;
+}
+
+.positioner {
+  z-index: var(--layer-menu);
+}
+
+.popup {
+  min-width: var(--anchor-width);
+  padding: var(--space-1);
+  background: var(--color-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+  color: var(--color-text);
+  font-size: var(--font-13);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  /* The highlight shows which line has the focus. */
+  outline: none;
+}
+
+.item[data-highlighted] {
+  background: var(--color-hover);
+}
+
+/* From the keyboard the highlight alone is too faint. */
+.item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.text {
+  flex: 1;
+}

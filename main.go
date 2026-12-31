@@ -157,6 +157,9 @@ func main() {
 	// Build application menu (macOS menu bar / Windows menu)
 	appMenu := buildAppMenu()
 
+	// So that the window does not open dark for someone with the light theme.
+	red, green, blue := app.WindowBackground(store)
+
 	// Create application with options
 	var appCtx context.Context
 
@@ -176,7 +179,7 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		BackgroundColour: &options.RGBA{R: 22, G: 22, B: 22, A: 1}, // --color-base of the dark theme
+		BackgroundColour: &options.RGBA{R: red, G: green, B: blue, A: 1},
 		OnStartup: func(ctx context.Context) {
 			appCtx = ctx
 			application.Startup(ctx)
@@ -198,7 +201,9 @@ func main() {
 				HideToolbarSeparator:       true,
 			},
 			WebviewIsTransparent: true,
-			WindowIsTranslucent:  true,
+			// The blurred desktop behind a translucent window tints the greys,
+			// and macOS draws it all the time.
+			WindowIsTranslucent: false,
 		},
 	})
 	if err != nil {
