@@ -33,16 +33,25 @@ const icon = { size: 14, strokeWidth: 1.5 };
 /** The chips that say which photos are shown, and in which order. */
 export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, reading, people, pairs, onPairs }: FilterBarProps) {
     const ref = useRef<HTMLDivElement>(null);
-    const [narrow, setNarrow] = useState(false);
+    const [width, setWidth] = useState(0);
+    // What the chips took when they did not fit, and which chips those were.
+    const [tooNarrow, setTooNarrow] = useState({ chips: '', width: 0 });
     const rejects = counts.flag.rejected > 0 || filters.flag === 'rejected';
     const need = CHIPS_NEED + (rejects ? REJECTED_NEEDS : 0);
     useLayoutEffect(() => {
         const bar = ref.current;
         if (!bar) return;
-        const observer = new ResizeObserver(() => setNarrow(bar.clientWidth > 0 && bar.clientWidth < need));
+        const observer = new ResizeObserver(() => setWidth(bar.clientWidth));
         observer.observe(bar);
         return () => observer.disconnect();
-    }, [need]);
+    }, []);
+    // Their words and counts differ, so what they need is also measured.
+    const chips = [filters.stars.mode, filters.type, filters.people.length, order, reading, rejects, counts.flag.picked, counts.flag.unreviewed, counts.flag.rejected].join();
+    const narrow = width > 0 && (width < need || (tooNarrow.chips === chips && width < tooNarrow.width));
+    useLayoutEffect(() => {
+        const bar = ref.current;
+        if (bar && !narrow && bar.scrollWidth > bar.clientWidth) setTooNarrow({ chips, width: bar.scrollWidth });
+    }, [narrow, chips, width]);
 
     const { stars } = filters;
     // Whether a number of stars means only that many. Remembered while none is chosen.
