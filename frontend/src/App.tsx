@@ -42,6 +42,7 @@ import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
 import { useRejects } from './hooks/useRejects';
+import { useStartAtTop } from './hooks/useStartAtTop';
 import { RejectsDialog } from './components/RejectsDialog';
 import { shownAs } from './shots';
 import { useModelCheck } from './hooks/useModelCheck';
@@ -178,6 +179,7 @@ function App() {
         if (next === undefined && !activePhotoPath) return;
         showActive(displayPhotos.find(p => p.Path === next) ?? null);
     });
+    useStartAtTop(folder.photosDir, displayPhotos[0], activePhotoPath, showActive);
 
     const shown = displayPhotos.map(p => p.Path);
     const selection = useSelection(activePhotoPath, shown);
