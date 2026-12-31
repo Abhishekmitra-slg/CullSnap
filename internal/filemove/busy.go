@@ -32,3 +32,9 @@ func retryWhileBusy(operation func() error) error {
 		wait *= 2
 	}
 }
+
+// RetryWhileBusy repeats operation while another program has the file open, for
+// callers that replace a file in a user's folder themselves.
+func RetryWhileBusy(operation func() error) error {
+	return retryWhileBusy(operation)
+}
