@@ -15,6 +15,8 @@ interface SettingsViewProps {
     /** Whether a RAW and its JPEG are one photo, saved with the layout. */
     pairs: boolean;
     onPairs: (pairs: boolean) => void;
+    advance: boolean;
+    onAdvance: (advance: boolean) => void;
     /** The size of the grid's cells, saved with the layout by its owner. */
     cellSize: number;
     onCellSize: (size: number) => void;

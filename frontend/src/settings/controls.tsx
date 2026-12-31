@@ -29,6 +29,8 @@ export interface Context {
     onThemeChange: (theme: ThemeChoice) => void;
     pairs: boolean;
     onPairs: (pairs: boolean) => void;
+    advance: boolean;
+    onAdvance: (advance: boolean) => void;
     cellSize: number;
     onCellSize: (size: number) => void;
     onOpenAbout: () => void;
@@ -139,6 +141,8 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
     ratingsInXMP: toggle('ratingsInXMP'),
     autoUpdate: ({ config, save }) =>
         <Select label="When a new version is out" options={updateChoices} value={config.autoUpdate} onChange={value => void save('autoUpdate', value)} />,
+    // Saved with the layout of the window, as it is also set below the photo.
+    advance: ({ labels, advance, onAdvance }) => <Switch labels={labels} checked={advance} onChange={onAdvance} />,
     about: ({ onOpenAbout }) => <Button size="small" onClick={onOpenAbout}>About CullSnap</Button>,
     whatsNew: ({ onOpenWhatsNew }) => <Button size="small" onClick={onOpenWhatsNew}>Show what’s new</Button>,
     logs: () => <Button size="small" onClick={() => void OpenLog()}>Open logs</Button>,

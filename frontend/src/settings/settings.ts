@@ -38,6 +38,8 @@ export const SETTINGS = [
     { id: 'autoUpdate', section: 'general', key: 'autoUpdate', title: 'Updates',
         help: 'Off: no checks and no network calls. Notify only: tells you when a new version is there. Auto-update: downloads and installs it. Changes take effect after a restart.',
         words: 'version upgrade automatic' },
+    { id: 'advance', section: 'general', title: 'Advance after marking',
+        help: 'A pick, reject or star moves on to the next photo, unless several are selected. With Shift a key does so anyway.', words: 'auto next pick cull' },
     { id: 'about', section: 'general', title: 'About CullSnap', words: 'version license contributors' },
     { id: 'whatsNew', section: 'general', title: 'What’s new', words: 'changelog release notes' },
     { id: 'logs', section: 'general', title: 'Logs', help: 'The record of what CullSnap did, for a report of a problem.', words: 'log file debug' },

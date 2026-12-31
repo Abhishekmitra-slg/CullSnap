@@ -86,12 +86,12 @@ export const scenes: Scene[] = [
     {name: 'photos-large', folder: true, viewport: {width: 2560, height: 1440}},
     // The filter chips: a menu of them, and filters that hide every photo.
     {name: 'filter-menu', folder: true, viewport: {width: 1440, height: 900}, open: async page => {
-        await page.getByRole('button', {name: 'Stars'}).click();
+        await page.getByRole('button', {name: 'Stars', exact: true}).click();
         await expect(page.getByRole('menu')).toBeVisible();
         await page.mouse.move(0, 0);
     }},
     {name: 'filter-empty', folder: true, viewport: {width: 1440, height: 900}, open: async page => {
-        await page.getByRole('button', {name: 'Stars'}).click();
+        await page.getByRole('button', {name: 'Stars', exact: true}).click();
         await page.getByRole('menuitemradio', {name: /^5 or more/}).click();
         await expect(page.getByText(/^No photos match/)).toBeVisible();
         await page.mouse.move(0, 0);
