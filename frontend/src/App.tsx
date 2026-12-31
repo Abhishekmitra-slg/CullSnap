@@ -300,7 +300,7 @@ function App() {
     // Update state in place instead of reloading the folder: a reload drops the trim
     // points of files that failed, so a retry would export the untrimmed video.
     const handleExportComplete = ({ exported, contents, stopped }: model.ExportResult) => {
-        if (exported.length > 0) pairs.markExported(exported);
+        if (exported.length > 0) marks.markExported(exported);
         const items = `${exported.length} ${exported.length === 1 ? 'item' : 'items'}`;
         const along = alongText(contents);
         if (stopped) toast.show({ title: 'Export stopped', detail: `${items} exported.`, kind: 'info' });
@@ -312,7 +312,7 @@ function App() {
         picked: pairs.picks(photos.filter(p => !movingPaths.has(p.Path))),
         selected: several ? staying.filter(p => targets.includes(p.Path)) : [],
         shown: displayPhotos.filter(p => !movingPaths.has(p.Path)),
-    }, raws);
+    });
 
     const entry = (id: ShootEntry, label: string, onSelect = () => { closePage(); shoot.select(id); }) =>
         ({

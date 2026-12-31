@@ -43,13 +43,6 @@ describe('usePairs', () => {
         expect(paths(setup(picked).pairs.picks(files))).toEqual(expected);
     });
 
-    it('ends the pick of the RAW with the export of its JPEG', () => {
-        const { pairs, marks } = setup(['/a/1.jpg', '/a/1.cr3']);
-        pairs.markExported(['/a/1.jpg']);
-        expect(marks.markExported).toHaveBeenCalledWith(['/a/1.jpg']);
-        expect(marks.setFlag).toHaveBeenCalledWith(['/a/1.cr3'], 'none');
-    });
-
     it('leaves everything as it is when switched off', () => {
         const { pairs, marks } = setup(['/a/1.cr3'], {}, false);
         expect(pairs.one(files)).toBe(files);

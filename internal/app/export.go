@@ -18,7 +18,7 @@ const exportProgressEvent = "export-progress"
 // ExportPhotos copies specified photos/videos to a destination directory inside a specific
 // subfolder, with the files of their shots that the options ask for. The options are
 // passed in, not read from the settings, so that the export is what the window showed.
-// Files that fail are listed in the result and keep their selection so they can be retried.
+// Files that fail are listed in the result. An export leaves every pick as it was.
 // The export can be stopped as a job, which is not an error: the result then says so and
 // lists what arrived. An error is returned only when the export could not run at all, or
 // was cut short by quitting.
@@ -69,8 +69,6 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 
 	// Also for an export that was cut short: these files are already on disk.
 	markExported(a.store, result.Exported)
-	// Here, so that quitting cannot leave the RAW of an exported photo picked.
-	endPicksWith(a.store, photos, result.Exported, options.PickedWith)
 
 	if errors.Is(exportErr, context.Canceled) && appCtx.Err() == nil {
 		logger.Log.Info("export: stopped by the user", "dest", sessionDir, "exported", len(result.Exported))
@@ -99,34 +97,13 @@ func (a *App) EstimateExport(paths []string, options model.ExportOptions) (conte
 	return export.Estimate(ctx, photos, options)
 }
 
-// markExported records that photos arrived in an export, which also ends their pick.
-// A bookkeeping error is logged rather than reported as a failed export, because the
-// files are there.
+// markExported records that photos arrived in an export. Their picks stay: the two
+// are separate marks. A bookkeeping error is logged rather than reported as a failed
+// export, because the files are there.
 func markExported(store *storage.SQLiteStore, paths []string) {
 	for _, path := range paths {
 		if err := store.MarkExported(path); err != nil {
 			logger.Log.Warn("export: failed to mark file exported", "path", path, "error", err)
-		}
-		if err := store.SaveSelection(path, filepath.Dir(path), false); err != nil {
-			logger.Log.Warn("export: failed to clear selection", "path", path, "error", err)
-		}
-	}
-}
-
-// endPicksWith ends the pick of the file that each exported photo was picked with. A
-// file that the export was asked for keeps its pick until it has arrived itself.
-func endPicksWith(store *storage.SQLiteStore, asked []model.Photo, exported []string, pickedWith map[string]string) {
-	requested := make(map[string]bool, len(asked))
-	for i := range asked {
-		requested[asked[i].Path] = true
-	}
-	for _, path := range exported {
-		other := pickedWith[path]
-		if other == "" || requested[other] {
-			continue
-		}
-		if err := store.ClearPick(other); err != nil {
-			logger.Log.Warn("export: failed to clear the pick of the RAW file", "path", other, "error", err)
 		}
 	}
 }

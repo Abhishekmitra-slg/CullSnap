@@ -49,7 +49,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
 -   **JPEG & PNG Processing**: High-performance embedded thumbnail extraction with EXIF-aware orientation and parallel goroutine generation.
 -   **EXIF Metadata**: The Info tab of the inspector shows Camera, Lens, ISO, Aperture, Shutter Speed, and Date Taken, beside the histogram and file details.
 -   **Stable Media Architecture**: Dedicated high-speed server, reachable only from the app itself, with panic recovery, connection semaphore, structured shutdown, and MIME-correct headers for all video formats.
--   **Custom Export Pathing**: Inline dialog for naming export folders on-the-fly. Post-export, selections auto-clear (blue ticks) and exported files show green ticks on reload.
+-   **Custom Export Pathing**: One sheet chooses the photos, the destination and the files that come along. Photos stay picked after an export and get a mark of their own that says they were exported.
 -   **Star Ratings**: 1–5 stars for each photo and video, also saved in `.xmp` files beside them, which Lightroom reads for RAW photos (it ignores them for JPEG and HEIC). Stars changed in another program are picked up, and CullSnap asks when both sides changed. Only the rating inside an existing `.xmp` file is changed, and the photos themselves never. Ratings given with an earlier version are written only when you choose to. Settings turns this off.
 -   **Auto-Tuned Performance**: System probe detects CPU cores, RAM, storage type (SSD/HDD), and file descriptor limits. Settings exposes MaxConnections, ThumbnailWorkers, and ScannerWorkers sliders.
 -   **Resource Monitoring**: Real-time CPU, memory, disk and network figures in Settings, under Diagnostics.
@@ -157,9 +157,9 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 5.  **AI Scoring**: Enable AI in Settings, download models, then click **Analyze with AI** to score all photos. The AI Panel (Cmd+I) shows face clusters, quality breakdowns, and sort/filter controls.
 6.  **Navigate**: Use `← / →` or `↑ / ↓` arrow keys to traverse through photos. `G` shows the grid and `E` one large photo beside it. Panes can be resized by dragging the lines between them, and `H` hides the side panels. The virtualized grid auto-scrolls to keep the active photo visible.
 7.  **Rate**: Click the stars (1–5) on any thumbnail to rate photos.
-8.  **Cull**: Press `S` or `P` to toggle keeping the photo (Blue Checkmark).
+8.  **Cull**: Press `S` or `P` to toggle keeping the photo (a green check).
 9.  **Trim Videos**: Select a video, set trim start/end in the viewer. Only the trimmed segment is exported (lossless fast-seek).
-10. **Review**: The grid provides instant visual feedback — Blue Checkmarks for selections, Green Checkmarks for previously exported files.
+10. **Review**: The grid provides instant visual feedback — a green check for picks and a separate arrow mark for exported files.
 11. **EXIF**: Select any asset to view its metadata in the Info tab of the inspector (Cmd+I).
 12. **Export**: Click **Export (N)**. Choose a destination, name the folder in the inline dialog, and CullSnap copies all full-resolution originals and trimmed videos to the new folder, each with its `.xmp` edit files and Live Photo video. The files of one shot arrive together or not at all, and nothing in the folder is overwritten.
 13. **Settings**: Click the gear icon to view system info, adjust performance sliders, configure HEIC decoder, and manage cloud storage cache.

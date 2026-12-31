@@ -27,7 +27,7 @@ export interface Marks {
     rate: (paths: string[], stars: number) => Promise<void>;
     /** Loads the ratings again, after the backend took some from .xmp files. */
     reloadRatings: (dir: string) => Promise<void>;
-    /** Exported photos are no longer picked. */
+    /** Exporting marks a photo and leaves its pick. */
     markExported: (paths: string[]) => void;
     /** Says which change could not be saved and was taken back. */
     problem: string | null;
@@ -247,16 +247,7 @@ export function useMarks(dir: string): Marks {
     const rate = (paths: string[], stars: number) =>
         setRating(paths, paths.every(path => (ratingsRef.current[path] || 0) === stars) ? 0 : stars);
 
-    const markExported = (paths: string[]) => {
-        setExported(prev => new Set([...prev, ...paths]));
-        for (const path of paths) {
-            // A pick that is still being saved must not bring the export back.
-            const saves = flagSavesRef.current.get(path);
-            if (saves) saves.saved = ++saves.latest;
-        }
-        savedPickedRef.current = withPaths(savedPickedRef.current, paths, () => false);
-        showPicked(withPaths(pickedRef.current, paths, () => false));
-    };
+    const markExported = (paths: string[]) => setExported(prev => new Set([...prev, ...paths]));
 
     return {
         picked, rejected, exported, ratings, restore, loadedDir, setFlag, togglePick, setRating, rate, reloadRatings, markExported,

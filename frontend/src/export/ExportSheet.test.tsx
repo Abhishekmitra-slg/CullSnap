@@ -124,6 +124,18 @@ describe('the export sheet', () => {
         await ready();
     });
 
+    it('takes the picks at first and offers the others beside them', async () => {
+        const user = await openSheet({ shown: [photo('a.jpg'), photo('b.jpg'), photo('c.jpg')] });
+        expect((screen.getByRole('radio', { name: '2 picked photos' }) as HTMLInputElement).checked).toBe(true);
+        expect(screen.queryByRole('radio', { name: /selected/ })).toBeNull();
+
+        await user.click(screen.getByRole('radio', { name: '3 shown photos' }));
+        await ready();
+        await user.click(confirm());
+
+        expect(vi.mocked(backend.ExportPhotos).mock.calls[0][0]).toHaveLength(3);
+    });
+
     it('needs a destination and a folder name', async () => {
         vi.mocked(backend.GetExportPlace).mockImplementation(dir =>
             Promise.resolve(place({ destination: dir })) as ReturnType<typeof backend.GetExportPlace>);
