@@ -1,0 +1,43 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-line);
+  color: var(--color-text);
+}
+
+.count {
+  margin-right: auto;
+  font-size: var(--font-13);
+}
+
+.stars {
+  display: flex;
+}
+
+.star {
+  display: flex;
+  padding: var(--space-1);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.star:hover {
+  background: var(--color-hover);
+}
+
+/* The stars up to the one under the pointer fill, as they would be set. */
+.stars:hover .star svg {
+  fill: var(--color-star);
+}
+
+.star:hover ~ .star svg {
+  fill: none;
+}
