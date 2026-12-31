@@ -96,6 +96,8 @@ export function GetConnectedDevices():Promise<Array<device.Device>>;
 
 export function GetExportedStatus(arg1:string):Promise<Record<string, boolean>>;
 
+export function GetHistogram(arg1:string):Promise<Array<number>>;
+
 export function GetImportsMove():Promise<app.ImportsMoveStatus>;
 
 export function GetImportsStatus():Promise<app.ImportsStatus>;

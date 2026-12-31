@@ -87,6 +87,9 @@
   --color-reject-on-overlay: #ff6b61;
   --color-pick-on-overlay: #3ecf7a;
   --color-ai-on-overlay: #b9a2ff;
+  --color-histogram-red: #ff6b61;
+  --color-histogram-green: #3ecf7a;
+  --color-histogram-blue: #6ea8ff;
   /* The sign inside a filled pick or reject mark */
   --color-overlay-ink: #111111;
   /* Dims the window behind a dialog */

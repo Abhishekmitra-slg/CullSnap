@@ -65,44 +65,46 @@ type AboutInfo struct {
 type App struct {
 	metrics metricsWatch // sends the system figures while Settings shows them
 
-	ctx                     context.Context // set by Startup, ends when Shutdown begins
-	cancel                  context.CancelFunc
-	ready                   chan struct{} // closed when Startup is over, see HoldUntilStarted
-	startupErr              error         // set before ready closes
-	work                    backgroundWork
-	emitEvent               func(name string, data ...any) // sends to the window, nil in tests
-	store                   *storage.SQLiteStore
-	similarKeepMu           sync.Mutex // one choice of the photo that stays at a time
-	dedupeMutex             sync.Mutex
-	dedupeCancel            context.CancelFunc
-	rejectsPlan             rejectsPlan // last PlanRejects result, guarded by dedupeMutex
-	dedupeRunMu             sync.Mutex  // held while a scan, move or undo runs
-	thumbCache              *cullImage.ThumbCache
-	settings                settings
-	importsMu               sync.Mutex // held during an import or a change of imports folder
-	photoFiles              fileLock   // held while the files of shots are read or changed together
-	ratingFiles             ratingFiles
-	importsMove             importsMoveState
-	deviceImport            deviceImportState
-	preloadMu               sync.Mutex
-	preloadCancel           context.CancelFunc // stops the thumbnails of the previous folder
-	infoMu                  sync.Mutex
-	infoCancel              context.CancelFunc // ends ReadPhotoInfo
-	enrichMu                sync.Mutex
-	enrichCancel            context.CancelFunc
-	enrichPaths             []string // videos of the open folder, guarded by enrichMu
-	scanMu                  sync.Mutex
-	scanCancel              context.CancelFunc // stops the newest folder scan, guarded by scanMu
-	MediaURL                string             // address of the media server with its secret, set from main
-	OnAllowDir              func(dir string)   // called to register a directory with the media server allowlist
-	Version                 string             // set from main.version (build-time ldflags)
-	ContributorsRaw         string             // raw CONTRIBUTORS.yml content embedded at build time
-	ChangelogRaw            string             // raw CHANGELOG.md content embedded at build time
-	UpdatePublicKey         []byte             // ECDSA public key for update signature verification
-	GoogleDriveClientID     string             // OAuth client ID (injected via ldflags or env var)
-	GoogleDriveClientSecret string             // OAuth client secret (injected via ldflags or env var)
-	Paths                   paths.Layout       // data folders, set from main; read through layout()
-	updater                 *updater.Updater   // manages self-update checks
+	ctx           context.Context // set by Startup, ends when Shutdown begins
+	cancel        context.CancelFunc
+	ready         chan struct{} // closed when Startup is over, see HoldUntilStarted
+	startupErr    error         // set before ready closes
+	work          backgroundWork
+	emitEvent     func(name string, data ...any) // sends to the window, nil in tests
+	store         *storage.SQLiteStore
+	similarKeepMu sync.Mutex // one choice of the photo that stays at a time
+	dedupeMutex   sync.Mutex
+	dedupeCancel  context.CancelFunc
+	rejectsPlan   rejectsPlan // last PlanRejects result, guarded by dedupeMutex
+	dedupeRunMu   sync.Mutex  // held while a scan, move or undo runs
+	thumbCache    *cullImage.ThumbCache
+	settings      settings
+	importsMu     sync.Mutex // held during an import or a change of imports folder
+	photoFiles    fileLock   // held while the files of shots are read or changed together
+	ratingFiles   ratingFiles
+	importsMove   importsMoveState
+	deviceImport  deviceImportState
+	preloadMu     sync.Mutex
+	preloadCancel context.CancelFunc // stops the thumbnails of the previous folder
+	infoMu        sync.Mutex
+	infoCancel    context.CancelFunc // ends ReadPhotoInfo
+	enrichMu      sync.Mutex
+	enrichCancel  context.CancelFunc
+	enrichPaths   []string // videos of the open folder, guarded by enrichMu
+	scanMu        sync.Mutex
+	scanCancel    context.CancelFunc // stops the newest folder scan, guarded by scanMu
+	MediaURL      string             // address of the media server with its secret, set from main
+	OnAllowDir    func(dir string)   // called to register a directory with the media server allowlist
+	// LargePicture returns a small enough file to measure a photo by, set from main.
+	LargePicture            func(ctx context.Context, path string) (string, error)
+	Version                 string           // set from main.version (build-time ldflags)
+	ContributorsRaw         string           // raw CONTRIBUTORS.yml content embedded at build time
+	ChangelogRaw            string           // raw CHANGELOG.md content embedded at build time
+	UpdatePublicKey         []byte           // ECDSA public key for update signature verification
+	GoogleDriveClientID     string           // OAuth client ID (injected via ldflags or env var)
+	GoogleDriveClientSecret string           // OAuth client secret (injected via ldflags or env var)
+	Paths                   paths.Layout     // data folders, set from main; read through layout()
+	updater                 *updater.Updater // manages self-update checks
 	cloudRegistry           *cloudsource.Registry
 	mirrorManager           *cloudsource.MirrorManager
 	tokenStore              *cloudsource.TokenStore

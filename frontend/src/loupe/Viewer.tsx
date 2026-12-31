@@ -5,12 +5,13 @@ import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
 import { useZoom } from '../hooks/useZoom';
 import type { Size } from '../zoom';
+import { Histogram } from './Histogram';
 import { originalURL, REST_MS, usePictures, useRested } from './usePictures';
 import { ZoomControls } from './ZoomControls';
 
 /** The smallest room for the photo in which the EXIF card is shown. */
 const EXIF_MIN_WIDTH = 480;
-const EXIF_MIN_HEIGHT = 456;
+const EXIF_MIN_HEIGHT = 526;
 
 interface PhotoEXIF {
     camera: string;
@@ -115,8 +116,8 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         zoomed: zoom.zoomed,
         edge: zoom.box ? Math.max(zoom.box.width, zoom.box.height) * window.devicePixelRatio : 0,
     });
-    // A held arrow key passes videos too, and none of those is worth opening.
-    const videoRested = useRested(photo?.Path ?? '', REST_MS);
+    // A held arrow key passes photos on which no video is worth opening and nothing worth counting.
+    const rested = useRested(photo?.Path ?? '', REST_MS);
 
     if (!photo) {
         return (
@@ -236,7 +237,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                     <video
                         key={photo.Path}
                         ref={videoRef}
-                        src={videoRested ? mediaURL(photo.Path) : undefined}
+                        src={rested ? mediaURL(photo.Path) : undefined}
                         poster={photo.ThumbnailPath ? mediaURL(photo.ThumbnailPath) : undefined}
                         className="viewer-image" // reuse CSS
                         controls
@@ -476,6 +477,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
             {detailsShown && exif && !photo.IsVideo && !zoom.zoomed && hasRoomForExif && (
                 <div className="exif-panel">
                     <div className="exif-panel-title">EXIF metadata</div>
+                    {rested && <Histogram path={photo.Path} raw={!!photo.isRAW} />}
                     <div className="exif-grid">
                         <ExifRow label="Camera" value={exif.camera} />
                         <ExifRow label="Lens" value={exif.lens} />
