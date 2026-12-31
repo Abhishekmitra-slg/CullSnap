@@ -42,3 +42,12 @@
 .star:hover ~ .star svg {
   fill: none;
 }
+
+/* Still read by screen readers. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

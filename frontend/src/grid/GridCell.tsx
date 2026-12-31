@@ -54,6 +54,8 @@ function cellName(p: GridCellProps): string {
         p.rejected && 'rejected',
         p.exported && 'exported',
         p.rating > 0 && (p.rating === 1 ? '1 star' : `${p.rating} stars`),
+        // The number on the cell, which the name has to contain.
+        p.score !== undefined && p.score > 0 && `AI score ${Math.round(p.score * 100)}`,
         `${(p.index + 1).toLocaleString('en-US')} of ${p.total.toLocaleString('en-US')}`,
     ].filter(Boolean).join(', ');
 }

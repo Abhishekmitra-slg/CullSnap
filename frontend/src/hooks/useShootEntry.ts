@@ -16,7 +16,7 @@ export function useShootEntry(
     // Another folder starts with all of its photos. A chip leaves Similar shots for good.
     if (chosen.similar && flag !== 'any') setChosen({ dir: photosDir, similar: false });
     const similar = chosen.similar && chosen.dir === photosDir && flag === 'any';
-    const entry: ShootEntry = flag === 'picked' || flag === 'unreviewed' ? flag : similar ? 'similar' : 'all';
+    const entry: ShootEntry = flag !== 'any' ? flag : similar ? 'similar' : 'all';
 
     return {
         entry,
@@ -25,7 +25,7 @@ export function useShootEntry(
             : of === 'similar' ? moved.length : photos.filter(p => inEntry(p, of, marks)).length,
         select: (next: ShootEntry) => {
             setChosen({ dir: photosDir, similar: next === 'similar' });
-            setFlag(next === 'picked' || next === 'unreviewed' ? next : 'any');
+            setFlag(next === 'all' || next === 'similar' ? 'any' : next);
         },
     };
 }

@@ -6,6 +6,9 @@ import type { Direction } from './useActivePhoto';
 export interface ShortcutActions {
     toggleAIPanel: () => void;
     togglePick: () => void;
+    reject: () => void;
+    /** Takes pick and reject away. */
+    unflag: () => void;
     rate: (stars: number) => void;
     clearRating: () => void;
     move: (direction: Direction) => void;
@@ -57,6 +60,10 @@ export function useShortcuts(actions: ShortcutActions): void {
             actions.toggleAIPanel();
         } else if (key === 's' || key === 'p') {
             actions.togglePick();
+        } else if (key === 'x') {
+            actions.reject();
+        } else if (key === 'u') {
+            actions.unflag();
         } else if (key === 'g') {
             actions.showGrid();
         } else if (key === 'e') {

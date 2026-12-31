@@ -23,6 +23,8 @@ interface FilterBarProps {
 
 // The room the chips need side by side. With less they are in one menu.
 const CHIPS_NEED = 460;
+// And with the Rejected chip, which is only there once something is rejected.
+const REJECTED_NEEDS = 150;
 
 const ORDER_NAMES: Record<Order, string> = { time: 'Capture time', name: 'Name', stars: 'Stars', score: 'AI score' };
 const SCORES = [0, 50, 70, 85];
@@ -32,13 +34,15 @@ const icon = { size: 14, strokeWidth: 1.5 };
 export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, reading, people, pairs, onPairs }: FilterBarProps) {
     const ref = useRef<HTMLDivElement>(null);
     const [narrow, setNarrow] = useState(false);
+    const rejects = counts.flag.rejected > 0 || filters.flag === 'rejected';
+    const need = CHIPS_NEED + (rejects ? REJECTED_NEEDS : 0);
     useLayoutEffect(() => {
         const bar = ref.current;
         if (!bar) return;
-        const observer = new ResizeObserver(() => setNarrow(bar.clientWidth > 0 && bar.clientWidth < CHIPS_NEED));
+        const observer = new ResizeObserver(() => setNarrow(bar.clientWidth > 0 && bar.clientWidth < need));
         observer.observe(bar);
         return () => observer.disconnect();
-    }, []);
+    }, [need]);
 
     const { stars } = filters;
     // Whether a number of stars means only that many. Remembered while none is chosen.
@@ -68,8 +72,8 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
         kind: 'many',
         choices: [{ label: 'Exactly this many', checked: exactly, onSelect: toggleExactly }],
     }];
-    const flags = (['picked', 'unreviewed'] as const).map(flag => ({
-        label: flag === 'picked' ? 'Picked' : 'Unreviewed',
+    const flags = (['picked', 'unreviewed', ...(rejects ? ['rejected' as const] : [])] as const).map(flag => ({
+        label: { picked: 'Picked', unreviewed: 'Unreviewed', rejected: 'Rejected' }[flag],
         count: counts.flag[flag],
         checked: filters.flag === flag,
         onSelect: () => onChange({ flag: filters.flag === flag ? 'any' : flag }),

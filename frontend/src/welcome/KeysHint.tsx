@@ -9,6 +9,7 @@ export function KeysHint({ onShowAll, onClose }: { onShowAll: () => void; onClos
     return (
         <aside className={styles.hint} aria-label="Main keys">
             <span><Kbd keys="P" /> pick</span>
+            <span><Kbd keys="X" /> reject</span>
             <span><Kbd keys="1" /> to <Kbd keys="5" /> stars</span>
             <span><Kbd keys="E" /> large photo</span>
             <span><Kbd keys="G" /> grid</span>
