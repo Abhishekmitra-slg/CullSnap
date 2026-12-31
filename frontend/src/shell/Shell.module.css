@@ -52,6 +52,11 @@
   display: none;
 }
 
+/* Under a page: keeps its size and scroll position, but can't be seen or reached. */
+.covered {
+  visibility: hidden;
+}
+
 .sidebar {
   grid-column: 1;
 }

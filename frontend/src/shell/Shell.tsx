@@ -65,9 +65,10 @@ export function Shell({ layout, onResize, toolbar, sidebar, grid, photo, inspect
             {/* Hidden, not removed, so that a panel keeps what was open in it. */}
             <div className={styles.sidebar} hidden={layout.hidden.sidebar}>{sidebar}</div>
             {!layout.hidden.sidebar && divider('sidebar', 'Sidebar width', 1, styles.sidebarDivider)}
-            <main className={styles.grid} hidden={!!page}>{grid}</main>
+            {/* Covered, not hidden: display: none would lose where the grid was scrolled to. */}
+            <main className={`${styles.grid} ${page ? styles.covered : ''}`}>{grid}</main>
             {cull && !page && divider('grid', 'Grid width', 1, styles.gridDivider)}
-            {cull && <div className={styles.photo} hidden={!!page}>{photo}</div>}
+            {cull && <div className={`${styles.photo} ${page ? styles.covered : ''}`}>{photo}</div>}
             {page && <main className={styles.page}>{page}</main>}
             {!layout.hidden.inspector && divider('inspector', 'Inspector width', -1, styles.inspectorDivider)}
             <aside className={styles.inspector} aria-label="Inspector" hidden={layout.hidden.inspector}>{inspector}</aside>

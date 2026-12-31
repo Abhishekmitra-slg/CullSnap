@@ -104,19 +104,32 @@ const WEIGHTS: { key: keyof Weights; label: string }[] = [
     { key: 'composition', label: 'Composition (AI)' },
 ];
 
+// The part of the whole that one weight is, beside the sum of the others.
+const share = (weight: number, others: number) =>
+    weight + others > 0 ? `${Math.round((weight / (weight + others)) * 100)}%` : '0%';
+
 export function Weights({ report }: { report: Report }) {
     const [weights, setWeights] = useState<Weights | null>(null);
 
-    const load = useCallback(() => GetAIWeights().then(found => setWeights({
-        aesthetic: found?.aesthetic ?? DEFAULT_WEIGHTS.aesthetic,
-        sharpness: found?.sharpness ?? DEFAULT_WEIGHTS.sharpness,
-        face: found?.face ?? DEFAULT_WEIGHTS.face,
-        composition: found?.composition ?? DEFAULT_WEIGHTS.composition,
-    })).catch(e => console.error('[settings] failed to load the score weights:', e)), []);
+    // An answer that was asked for before the newest change would undo it on screen.
+    const asked = useRef(0);
+    const load = useCallback(() => {
+        const mine = ++asked.current;
+        return GetAIWeights().then(found => {
+            if (mine !== asked.current) return;
+            setWeights({
+                aesthetic: found?.aesthetic ?? DEFAULT_WEIGHTS.aesthetic,
+                sharpness: found?.sharpness ?? DEFAULT_WEIGHTS.sharpness,
+                face: found?.face ?? DEFAULT_WEIGHTS.face,
+                composition: found?.composition ?? DEFAULT_WEIGHTS.composition,
+            });
+        }).catch(e => console.error('[settings] failed to load the score weights:', e));
+    }, []);
     useEffect(() => { void load(); }, [load]);
 
     if (!weights) return null;
     const save = async (next: Weights) => {
+        asked.current++;
         setWeights(next);
         await report('aiWeights', () => SetAIWeights(app.AIWeightsConfig.createFrom(next)));
         await load();
@@ -128,7 +141,8 @@ export function Weights({ report }: { report: Report }) {
                 <div key={key} className={styles.item}>
                     <span>{label}</span>
                     <Slider labels={{ 'aria-label': label }} min={0} max={100} step={5} value={Math.round(weights[key] * 100)}
-                        format={value => total > 0 ? `${Math.round((value / 100 / total) * 100)}%` : '0%'}
+                        // Of the total with this value in it, also while the slider is dragged.
+                        format={value => share(value / 100, total - weights[key])}
                         onCommit={value => void save({ ...weights, [key]: value / 100 })} />
                 </div>
             ))}
