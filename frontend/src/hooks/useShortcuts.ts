@@ -8,7 +8,16 @@ export interface ShortcutActions {
     toggleAIPanel: () => void;
     togglePick: () => void;
     rate: (stars: number) => void;
+    clearRating: () => void;
     move: (direction: Direction) => void;
+    toggleSidebar: () => void;
+    togglePanels: () => void;
+    showGrid: () => void;
+    showCull: () => void;
+    /** Enter: looks at the current photo large. */
+    open: () => void;
+    /** Escape: goes back from there. */
+    back: () => void;
 }
 
 const ARROWS = new Set<string>(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
@@ -28,19 +37,40 @@ export function useShortcuts(actions: ShortcutActions): void {
             actions.toggleAIPanel();
             return;
         }
+        // Cmd+B or Ctrl+B → Toggle sidebar
+        if ((e.metaKey || e.ctrlKey) && (e.key === 'b' || e.key === 'B')) {
+            e.preventDefault();
+            actions.toggleSidebar();
+            return;
+        }
         if (isShortcutBlocked(e)) {
             console.debug('[shortcuts] ignored: a text box or dialog has the keyboard');
             return;
         }
-        if (e.key === 'a' || e.key === 'A') {
+        const key = e.key.toLowerCase();
+        if (key === 'a' || key === 'i') {
             actions.toggleAIPanel();
-        } else if (e.key === 's' || e.key === 'S') {
+        } else if (key === 's' || key === 'p') {
             actions.togglePick();
+        } else if (key === 'g') {
+            actions.showGrid();
+        } else if (key === 'e') {
+            actions.showCull();
+        } else if (key === 'h') {
+            actions.togglePanels();
+        } else if (e.key === 'Enter') {
+            // On a button or a link, Enter is that control's own.
+            if (e.target instanceof Element && e.target.closest('button, a, summary, [role="button"]')) return;
+            actions.open();
+        } else if (e.key === 'Escape') {
+            actions.back();
         } else if (ARROWS.has(e.key)) {
             e.preventDefault();
             actions.move(e.key as Direction);
         } else if (e.key >= '1' && e.key <= '5') {
             actions.rate(parseInt(e.key, 10));
+        } else if (e.key === '0') {
+            actions.clearRating();
         }
     });
 

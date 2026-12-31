@@ -7,6 +7,8 @@ export interface Scene {
     backend?: 'whats-new' | 'imports-move';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
+    /** The window's size, if not the usual one. */
+    viewport?: {width: number; height: number};
     /** The clicks that lead to the state. */
     open?: (page: Page) => Promise<unknown>;
     /** The gallery page of the base components instead of the app. */
@@ -25,9 +27,20 @@ export const scenes: Scene[] = [
     {name: 'settings', folder: true, open: press('Settings')},
     {name: 'help', folder: true, open: press('Help')},
     {name: 'about', folder: true, open: press('About')},
-    {name: 'cloud', folder: true, open: press('Cloud Albums')},
+    {name: 'cloud', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Add photos'}).click();
+        await page.getByRole('menuitem', {name: 'Cloud albums…'}).click();
+        await dialog(page);
+    }},
     {name: 'export-name', folder: true, open: press('Export (2)')},
-    {name: 'ai-panel', folder: true, open: page => page.getByTitle('Toggle AI Panel (⌘I)').click()},
+    {name: 'ai-panel', folder: true, open: page => page.getByRole('button', {name: 'Inspector', exact: true}).click()},
+    {name: 'view-grid', folder: true, open: page => page.getByRole('button', {name: /^Grid/}).click()},
+    {name: 'no-sidebar', folder: true, open: page => page.getByRole('button', {name: 'Sidebar', exact: true}).click()},
+    // The smallest window, and a large screen.
+    {name: 'photos-small', folder: true, viewport: {width: 1100, height: 700}},
+    {name: 'all-panes-small', folder: true, viewport: {width: 1100, height: 700}, open: page => page.getByRole('button', {name: 'Inspector', exact: true}).click()},
+    {name: 'photos-laptop', folder: true, viewport: {width: 1440, height: 900}},
+    {name: 'photos-large', folder: true, viewport: {width: 2560, height: 1440}},
     {name: 'whats-new', backend: 'whats-new', open: dialog},
     {name: 'imports-move', backend: 'imports-move', open: dialog},
     {name: 'ui-components', components: true},
@@ -82,6 +95,7 @@ export async function show(page: Page, scene: Scene, theme: Theme): Promise<stri
     page.on('console', message => {
         if (message.type() === 'error') errors.push(message.text());
     });
+    if (scene.viewport) await page.setViewportSize(scene.viewport);
     // The export folder is named after the time.
     await page.clock.setFixedTime(new Date('2026-10-04T18:30:00Z'));
     if (scene.components) {
@@ -89,7 +103,7 @@ export async function show(page: Page, scene: Scene, theme: Theme): Promise<stri
     } else {
         await page.goto(`/gallery.html?scene=${scene.backend ?? 'default'}`);
         // The sidebar's button is behind any dialog that opens at start.
-        if (theme === 'light') await page.getByTitle('Switch to light mode').dispatchEvent('click');
+        if (theme === 'light') await page.getByRole('button', {name: 'Switch to light mode', includeHidden: true}).dispatchEvent('click');
     }
     if (scene.folder) {
         await page.getByRole('button', {name: 'Open Folder'}).click();

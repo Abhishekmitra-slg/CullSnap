@@ -166,6 +166,8 @@ export function useZoom(url: string, faces: Point[]) {
         ready: loaded?.url === url && url !== '',
         natural: loaded,
         viewRef: setViewElement,
+        /** The room there is for the photo; 0 by 0 until it is measured. */
+        view,
         photoHandlers,
         onWheel: (e: React.WheelEvent) => pan(e.deltaX, e.deltaY),
         onLoad,
