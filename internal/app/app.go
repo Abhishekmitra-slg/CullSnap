@@ -76,8 +76,8 @@ type App struct {
 	similarKeepMu sync.Mutex // one choice of the photo that stays at a time
 	dedupeMutex   sync.Mutex
 	dedupeCancel  context.CancelFunc
-	rejectsPlan   rejectsPlan // last PlanRejects result, guarded by dedupeMutex
-	dedupeRunMu   sync.Mutex  // held while a scan, move or undo runs
+	rejectsPlans  []rejectsPlan // latest PlanRejects results, guarded by dedupeMutex
+	dedupeRunMu   sync.Mutex    // held while a scan, move or undo runs
 	thumbCache    *cullImage.ThumbCache
 	settings      settings
 	importsMu     sync.Mutex // held during an import or a change of imports folder

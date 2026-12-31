@@ -90,7 +90,12 @@ type MoveRejectsResult struct {
 	Cancelled bool             `json:"cancelled"`
 }
 
-// rejectsPlan is the last plan. MoveRejects accepts only what it lists, because
+// keptPlans is how many plans can still be confirmed. A plan of a drive that stopped
+// answering never ends, so the window cannot wait for one plan before it asks for
+// the next, and the one that ends last is not always the one it shows.
+const keptPlans = 4
+
+// rejectsPlan is one plan. MoveRejects accepts only what a plan lists, because
 // Wails exposes it to the whole frontend.
 type rejectsPlan struct {
 	id           string
@@ -162,7 +167,10 @@ func (a *App) planRejects(ctx context.Context, dirPath string, withPartners bool
 
 	a.dedupeMutex.Lock()
 	defer a.dedupeMutex.Unlock()
-	a.rejectsPlan = rejectsPlan{id: plan.ID, dir: dir, withPartners: withPartners, leave: leave, shots: found.shots}
+	a.rejectsPlans = append(a.rejectsPlans, rejectsPlan{id: plan.ID, dir: dir, withPartners: withPartners, leave: leave, shots: found.shots})
+	if extra := len(a.rejectsPlans) - keptPlans; extra > 0 {
+		a.rejectsPlans = slices.Delete(a.rejectsPlans, 0, extra)
+	}
 	logger.Log.Debug("rejects: planned", "path", dir, "shots", len(plan.Shots), "files", plan.Files, "notFound", len(plan.NotFound))
 	return plan, nil
 }
@@ -199,7 +207,7 @@ func (a *App) findRejects(ctx context.Context, dir string, withPartners bool, le
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("failed to plan the move of rejects: %w", err)
 		}
-		if err := a.findRejectsIn(ctx, folder, byFolder[folder], movedBefore, withPartners, found); err != nil {
+		if err := a.findRejectsIn(ctx, folder, byFolder[folder], movedBefore, withPartners, leave, found); err != nil {
 			return nil, err
 		}
 	}
@@ -228,7 +236,7 @@ func listedBelow(dir, path string) bool {
 }
 
 // findRejectsIn adds the rejected photos of one folder to found.
-func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []string, movedBefore map[string][]storage.DuplicateMove, withPartners bool, found *rejectsFound) error {
+func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []string, movedBefore map[string][]storage.DuplicateMove, withPartners bool, leave []string, found *rejectsFound) error {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		// Most likely the drive is unplugged. Nothing of this folder moves.
@@ -287,8 +295,9 @@ func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []strin
 		if !anyRejected {
 			continue
 		}
+		held := heldPair(all, leave)
 		for _, file := range all {
-			if isRejected[file] || withPartners && flags[file] != storage.FlagPick {
+			if isRejected[file] || withPartners && flags[file] != storage.FlagPick && !held[file] {
 				photos = append(photos, file)
 			} else {
 				partnerStays = true
@@ -334,6 +343,26 @@ func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []strin
 		}
 	}
 	return nil
+}
+
+// heldPair returns the files of a shot that stay even when partners move: those in
+// leave and the RAW and still photos paired with them. The window shows such a pair
+// as one photo that is not rejected, so a rejected third file of the same name,
+// such as a HEIC beside a RAW and its JPEG, must not take it along. Which still
+// photo a RAW is paired with follows the window (frontend/src/shots.ts).
+func heldPair(files, leave []string) map[string]bool {
+	left := func(file string) bool { return slices.Contains(leave, file) }
+	if !slices.ContainsFunc(files, left) {
+		return nil
+	}
+	hasJPEG := slices.ContainsFunc(files, func(file string) bool { return raw.IsJPEGExt(filepath.Ext(file)) })
+	held := make(map[string]bool, len(files))
+	for _, file := range files {
+		ext := filepath.Ext(file)
+		paired := raw.IsRAWExt(ext) || raw.IsJPEGExt(ext) || raw.IsHEICExt(ext) && !hasJPEG
+		held[file] = paired || left(file)
+	}
+	return held
 }
 
 // tookPlaceOfReject reports whether the file at path is another one than the
@@ -412,10 +441,12 @@ func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress 
 	dir := filepath.Clean(dirPath)
 
 	a.dedupeMutex.Lock()
-	plan := a.rejectsPlan
-	accepted := plan.id == planID && plan.dir == dir && planID != ""
+	found := slices.IndexFunc(a.rejectsPlans, func(p rejectsPlan) bool { return p.id == planID && p.dir == dir })
+	var plan rejectsPlan
+	accepted := found >= 0
 	if accepted {
-		a.rejectsPlan = rejectsPlan{} // each plan can be confirmed once
+		plan = a.rejectsPlans[found]
+		a.rejectsPlans = nil // one confirmation uses up every plan
 	}
 	a.dedupeMutex.Unlock()
 	if !accepted {

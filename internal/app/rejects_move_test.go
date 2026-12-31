@@ -668,3 +668,52 @@ func TestPlanRejectsLeavesWhatTheWindowDoesNotShow(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, count)
 }
+
+// A drive that stopped answering leaves its plan running for good, so plans cannot
+// wait for each other, and an earlier one can end after the one on screen.
+func TestMoveRejectsAcceptsTheShownPlanWhenAnotherEndsLater(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil, "a.cr3": nil})
+	f.flag("reject", "a.jpg")
+
+	shown := f.plan(false)
+	time.Sleep(time.Millisecond)
+	f.plan(true)
+
+	res := f.move(shown)
+	require.Len(t, res.Moved, 1)
+	assert.Equal(t, f.path("a.jpg"), res.Moved[0].OriginalPath)
+}
+
+func TestPlanRejectsKeepsAHalfRejectedPairBesideARejectedHEIC(t *testing.T) {
+	tests := []struct {
+		name  string
+		files []string
+		leave string
+		want  []string
+	}{
+		{"RAW and JPEG", []string{"a.cr3", "a.jpg", "a.heic"}, "a.jpg", []string{"a.heic"}},
+		{"the RAW is rejected", []string{"a.cr3", "a.jpg", "a.heic"}, "a.cr3", []string{"a.heic"}},
+		{"nothing is held", []string{"a.cr3", "a.jpg", "a.heic"}, "", []string{"a.cr3", "a.heic", "a.jpg"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			files := make(map[string][]byte, len(tt.files))
+			for _, name := range tt.files {
+				files[name] = nil
+			}
+			f := newRejectsFolder(t, files)
+			f.flag("reject", "a.heic")
+			var leave []string
+			if tt.leave != "" {
+				f.flag("reject", tt.leave)
+				leave = f.paths(tt.leave)
+			}
+
+			plan, err := f.a.PlanRejects(f.dir, true, leave)
+
+			require.NoError(t, err)
+			require.Len(t, plan.Shots, 1)
+			assert.ElementsMatch(t, f.paths(tt.want...), plan.Shots[0].Files)
+		})
+	}
+}
