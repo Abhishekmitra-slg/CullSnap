@@ -29,12 +29,14 @@ func TestLargePicture(t *testing.T) {
 	require.Error(t, err, "the folder is not open")
 	server.AllowDirectory(dir)
 
-	got, err := server.LargePicture(context.Background(), big)
-	require.NoError(t, err)
-	assert.NotEqual(t, big, got)
-	assert.FileExists(t, got)
-
-	got, err = server.LargePicture(context.Background(), small)
-	require.NoError(t, err)
-	assert.Equal(t, small, got)
+	width := func(path string) int {
+		picture, err := server.LargePicture(context.Background(), path)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, picture.Close()) }()
+		config, err := jpeg.DecodeConfig(picture)
+		require.NoError(t, err)
+		return config.Width
+	}
+	assert.Equal(t, 640, width(big))
+	assert.Equal(t, 100, width(small))
 }

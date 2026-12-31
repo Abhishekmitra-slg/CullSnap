@@ -3,6 +3,7 @@ package app
 import (
 	cullImage "cullsnap/internal/image"
 	"errors"
+	"fmt"
 )
 
 // GetHistogram returns how the brightness and the colours of a photo are spread:
@@ -17,9 +18,10 @@ func (a *App) GetHistogram(path string) (_ []int, err error) {
 	if a.LargePicture == nil {
 		return nil, errors.New("photos cannot be read")
 	}
-	file, err := a.LargePicture(ctx, path)
+	picture, err := a.LargePicture(ctx, path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to get the picture to count: %w", err)
 	}
-	return cullImage.Histogram(file)
+	defer func() { _ = picture.Close() }() // read-only
+	return cullImage.Histogram(ctx, picture)
 }

@@ -1,9 +1,10 @@
 package image
 
 import (
+	"context"
 	"fmt"
 	stdimage "image"
-	"os"
+	"io"
 )
 
 const (
@@ -14,20 +15,21 @@ const (
 	histogramPixels = 500_000
 )
 
-// Histogram counts how bright the pixels of the picture in a file are, and how much
-// red, green and blue they hold. It returns four curves of HistogramSteps counts
-// each, one after the other, in that order.
-func Histogram(path string) ([]int, error) {
-	f, err := os.Open(path) //nolint:gosec // the caller checks that the photo may be read
-	if err != nil {
-		return nil, fmt.Errorf("failed to open the picture: %w", err)
-	}
-	defer func() { _ = f.Close() }() // read-only
-	picture, err := Decode(f)
+// Histogram counts how bright the pixels of a picture are, and how much red, green
+// and blue they hold. It returns four curves of HistogramSteps counts each, one after
+// the other, in that order. The picture is decoded within the memory set aside for
+// decoding, since the original of a large photo can be what is counted, and ctx ends
+// the wait for it.
+func Histogram(ctx context.Context, r io.ReadSeeker) ([]int, error) {
+	var counts []int
+	_, err := decodeSmaller(ctx, r, false, func(picture stdimage.Image) stdimage.Image {
+		counts = histogramOf(picture)
+		return nil // only the counts are wanted
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode the picture: %w", err)
 	}
-	return histogramOf(picture), nil
+	return counts, nil
 }
 
 func histogramOf(picture stdimage.Image) []int {

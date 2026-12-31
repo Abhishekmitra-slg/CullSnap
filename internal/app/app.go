@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,8 +96,8 @@ type App struct {
 	scanCancel    context.CancelFunc // stops the newest folder scan, guarded by scanMu
 	MediaURL      string             // address of the media server with its secret, set from main
 	OnAllowDir    func(dir string)   // called to register a directory with the media server allowlist
-	// LargePicture returns a small enough file to measure a photo by, set from main.
-	LargePicture            func(ctx context.Context, path string) (string, error)
+	// LargePicture opens a small enough picture to measure a photo by, set from main.
+	LargePicture            func(ctx context.Context, path string) (io.ReadSeekCloser, error)
 	Version                 string           // set from main.version (build-time ldflags)
 	ContributorsRaw         string           // raw CONTRIBUTORS.yml content embedded at build time
 	ChangelogRaw            string           // raw CHANGELOG.md content embedded at build time

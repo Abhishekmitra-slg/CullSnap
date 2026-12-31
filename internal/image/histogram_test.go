@@ -1,12 +1,14 @@
 package image
 
 import (
+	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
-	"os"
-	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,13 +19,10 @@ func TestHistogram(t *testing.T) {
 	for x, c := range []color.RGBA{{A: 255}, {255, 255, 255, 255}, {R: 255, A: 255}, {B: 255, A: 255}} {
 		picture.Set(x, 0, c)
 	}
-	path := filepath.Join(t.TempDir(), "p.png")
-	f, err := os.Create(path)
-	require.NoError(t, err)
-	require.NoError(t, png.Encode(f, picture))
-	require.NoError(t, f.Close())
+	var encoded bytes.Buffer
+	require.NoError(t, png.Encode(&encoded, picture))
 
-	counts, err := Histogram(path)
+	counts, err := Histogram(context.Background(), bytes.NewReader(encoded.Bytes()))
 	require.NoError(t, err)
 	require.Len(t, counts, 4*HistogramSteps)
 	red := counts[HistogramSteps : 2*HistogramSteps]
@@ -34,8 +33,25 @@ func TestHistogram(t *testing.T) {
 	assert.Equal(t, 1, brightness[HistogramSteps-1])
 	assert.Equal(t, 1, brightness[19], "pure red is 0.299 bright")
 
-	_, err = Histogram(filepath.Join(t.TempDir(), "none.jpg"))
+	_, err = Histogram(context.Background(), strings.NewReader("not a picture"))
 	require.Error(t, err)
+}
+
+// The original of a large photo is counted only when there is memory for it.
+func TestHistogram_WaitsForDecodeMemory(t *testing.T) {
+	var encoded bytes.Buffer
+	require.NoError(t, png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 10, 10))))
+	previous := decodeBudget
+	full := newBudget(1000)
+	decodeBudget = func() *budget { return full }
+	t.Cleanup(func() { decodeBudget = previous })
+	require.NoError(t, full.free.Acquire(context.Background(), 1000))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	_, err := Histogram(ctx, bytes.NewReader(encoded.Bytes()))
+
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
 func TestHistogram_SamplesLargePictures(t *testing.T) {
