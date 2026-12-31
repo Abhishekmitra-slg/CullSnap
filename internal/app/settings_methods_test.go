@@ -1,6 +1,7 @@
 package app
 
 import (
+	cullImage "cullsnap/internal/image"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -116,4 +117,22 @@ func TestGetCacheSizesLeavesOutEarlierImports(t *testing.T) {
 	sizes, err := a.GetCacheSizes()
 	require.NoError(t, err)
 	assert.Equal(t, CacheSizes{ThumbnailBytes: 10, PreviewBytes: 7}, sizes)
+}
+
+// The saved cache folder can differ from the default, such as after the data folder
+// was moved.
+func TestGetCacheSizesMeasuresTheFolderInUse(t *testing.T) {
+	a, _ := newRunningApp(t)
+	dir := t.TempDir()
+	thumbs, err := cullImage.NewThumbCache(dir, false)
+	require.NoError(t, err)
+	a.thumbCache = thumbs
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.jpg"), make([]byte, 12), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "cloud"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "cloud", "b.jpg"), make([]byte, 500), 0o600))
+
+	sizes, err := a.GetCacheSizes()
+
+	require.NoError(t, err)
+	assert.Equal(t, int64(12), sizes.ThumbnailBytes)
 }

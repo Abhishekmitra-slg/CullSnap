@@ -213,6 +213,8 @@ export function PeopleView(props: PeopleViewProps) {
                                             aria-label={`Name of ${person.label}`}
                                             value={editValue}
                                             onChange={e => setEditValue(e.target.value)}
+                                            // Typing replaces the old name.
+                                            onFocus={e => e.currentTarget.select()}
                                             onKeyDown={e => {
                                                 if (e.key === 'Enter') rename(person.id, editValue);
                                                 if (e.key === 'Escape') setEditing(null);

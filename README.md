@@ -164,6 +164,33 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 12. **Export**: Click **Export (N)**. Choose a destination, name the folder in the inline dialog, and CullSnap copies all full-resolution originals and trimmed videos to the new folder, each with its `.xmp` edit files and Live Photo video. The files of one shot arrive together or not at all, and nothing in the folder is overwritten.
 13. **Settings**: Click the gear icon to view system info, adjust performance sliders, configure HEIC decoder, and manage cloud storage cache.
 
+### Keys
+
+<!-- keys:start -->
+| Keys | What they do |
+|---|---|
+| `P` `S` | Pick, or take the pick away |
+| `X` | Reject |
+| `U` | Take pick and reject away |
+| `1` `2` `3` `4` `5` | 1 to 5 stars (the same again clears them) |
+| `0` | Clear stars |
+| `Shift+P` `Shift+S` `Shift+X` `Shift+1` `Shift+2` `Shift+3` `Shift+4` `Shift+5` | Mark and move on |
+| `←` `→` `↑` `↓` | Move |
+| `Shift+←` `Shift+→` `Shift+↑` `Shift+↓` | Select on the way |
+| `Ctrl/⌘+A` `Ctrl/⌘+D` | Select all, or only the current photo |
+| `G` `E` | Grid, or one large photo |
+| `Enter` `Esc` | Look at the photo large, and back |
+| `Ctrl/⌘+=` `Ctrl/⌘+-` | Larger or smaller photos in the grid |
+| `Z` | Zoom to 100% or fit |
+| `F` | Zoom to the next face |
+| `Shift+←` `Shift+→` `Shift+↑` `Shift+↓` | Move around a zoomed photo |
+| `I` `A` `Ctrl/⌘+I` | Inspector |
+| `H` | Both side panels |
+| `Ctrl/⌘+B` | Sidebar |
+| `Ctrl/⌘+O` | Open a folder |
+| `Ctrl/⌘+,` | Settings |
+<!-- keys:end -->
+
 ## 🛟 Restoring a Database Backup
 
 Before an update changes the database, CullSnap saves a copy next to it. This needs as much free disk space as the database itself. If there is not enough, CullSnap changes nothing and does not start until you free some. The [privacy page](PRIVACY.md#data-storage) lists the data folder for each system. To go back to a copy:

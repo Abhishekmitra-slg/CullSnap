@@ -633,59 +633,6 @@ h2 {
   text-align: left;
 }
 
-/* ═══════════════════════════════════════════════
-   SETTINGS MODAL
-   ═══════════════════════════════════════════════ */
-
-.settings-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--color-scrim);
-  z-index: var(--layer-dialog);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.settings-modal {
-  background: var(--bg-panel);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg);
-  padding: 28px;
-  width: 480px;
-  max-width: 90vw;
-  max-height: 80vh;
-  overflow-y: auto;
-  box-shadow: var(--shadow-float);
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.settings-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.settings-header h2 {
-  margin: 0;
-  font-size: var(--font-15);
-  color: var(--text-primary);
-}
-
-.settings-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.settings-section h3 {
-  margin: 0 0 4px 0;
-  font-size: var(--font-13);
-  color: var(--color-text);
-}
-
 /* Export name dialog (inline, replaces window.prompt) */
 .export-name-dialog {
   position: fixed;

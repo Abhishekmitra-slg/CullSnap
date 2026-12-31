@@ -2,9 +2,7 @@
   "empty-dark": {},
   "photos-dark": {},
   "settings-dark": {},
-  "help-dark": {
-    "button-name": 1
-  },
+  "help-dark": {},
   "about-dark": {},
   "cloud-dark": {},
   "export-name-dark": {},
@@ -13,9 +11,7 @@
   "empty-light": {},
   "photos-light": {},
   "settings-light": {},
-  "help-light": {
-    "button-name": 1
-  },
+  "help-light": {},
   "about-light": {},
   "cloud-light": {},
   "export-name-light": {},

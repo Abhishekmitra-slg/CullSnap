@@ -78,6 +78,9 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	if exportErr != nil {
 		logger.Log.Error("export: did not finish", "dest", sessionDir, "exported", len(result.Exported), "error", exportErr)
 	}
+	if exportErr == nil {
+		logger.Log.Info("export: completed", "dest", sessionDir, "exported", len(result.Exported), "failed", len(result.Failures))
+	}
 	return result, exportErr
 }
 

@@ -510,6 +510,20 @@ describe('analysis', () => {
             expect(screen.queryByText(/not analyzed/)).toBeNull();
         });
     }
+
+    it('offers to continue a run that was paused while it described photos', async () => {
+        vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ enabled: true, plugins: [] } as never);
+        vi.mocked(backend.GetAIResults).mockResolvedValue({
+            scores: names.map(n => ({ photoPath: `/photos/${n}`, overallScore: 1, faceCount: 0 })),
+            clusters: [], hiddenClusters: [], undescribed: [`/photos/${names[0]}`, '/photos/gone.jpg'],
+        } as never);
+        const user = await openFolder();
+
+        // A photo that is no longer there is not counted.
+        expect(screen.getByText('1 photo not described')).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Continue analysis' }));
+        expect(backend.RunAIAnalysis).toHaveBeenCalledWith('/photos');
+    });
 });
 
 describe('menu', () => {

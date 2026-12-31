@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { commandFor, runsOn } from '../commands';
 import { isShortcutBlocked } from '../shortcuts';
 import { displaySize, MIDDLE, panCenter, placePhoto, type Box, type Point, type Size } from '../zoom';
 
@@ -106,16 +107,23 @@ export function useZoom(url: string, faces: Point[], known?: Size) {
         // Shift+arrow pans a zoomed photo instead of moving to another one.
         const onKeyDown = (e: KeyboardEvent) => {
             if (isShortcutBlocked(e)) return;
+            const command = commandFor(e, c =>
+                c.zoom === 'zoomable' ? canZoom : c.zoom === 'zoomed' && (c.id === 'view.zoom.end' ? actualSize : zoomed));
             const arrow = ARROWS[e.key];
-            if (arrow) {
-                if (!e.shiftKey || !zoomed) return;
+            if (!command) return;
+            if (!runsOn(command, e)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return;
+            }
+            if (command.id.startsWith('view.pan.') && arrow) {
                 pan(arrow.x * view.width * KEY_STEP, arrow.y * view.height * KEY_STEP);
-            } else if ((e.key === 'z' || e.key === 'Z') && canZoom) {
+            } else if (command.id === 'view.zoom') {
                 if (actualSize) fit();
                 else zoomTo();
-            } else if (e.key === 'Escape' && actualSize) {
+            } else if (command.id === 'view.zoom.end') {
                 fit();
-            } else if ((e.key === 'f' || e.key === 'F') && faces.length > 0 && canZoom) {
+            } else if (command.id === 'view.face' && faces.length > 0) {
                 nextFace();
             } else {
                 return;
