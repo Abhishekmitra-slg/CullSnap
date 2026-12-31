@@ -1,3 +1,4 @@
+import { expectFocusReturn } from '../focusReturn.testing';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -117,5 +118,10 @@ describe('ImportsMoveModal', () => {
         expect((await screen.findByRole('alert')).textContent).toBe('A file was left.');
         await userEvent.click(screen.getByRole('button', { name: 'Close' }));
         expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('gives the focus back when it is put off', async () => {
+        vi.mocked(GetImportsMove).mockResolvedValue(pending());
+        await expectFocusReturn(() => <ImportsMoveModal onShowFolder={onShowFolder} onMoved={onMoved} />, 'Later');
     });
 });

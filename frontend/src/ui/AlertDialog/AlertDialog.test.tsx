@@ -44,4 +44,19 @@ describe('AlertDialog', () => {
 
         expect(onConfirm).toHaveBeenCalledTimes(1);
     });
+
+    it('can offer several ways to say yes, and an option', async () => {
+        const other = vi.fn();
+        render(
+            <AlertDialog title="Merge?" description="One name stays." confirmLabel="As Mia" onConfirm={vi.fn()}
+                moreChoices={[{label: 'As Noah', onConfirm: other}]} onClose={vi.fn()}>
+                <input type="checkbox" aria-label="Also this" />
+            </AlertDialog>,
+        );
+
+        await userEvent.setup().click(await screen.findByRole('button', {name: 'As Noah'}));
+
+        expect(other).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('checkbox', {name: 'Also this'})).toBeTruthy();
+    });
 });

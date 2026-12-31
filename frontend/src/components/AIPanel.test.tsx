@@ -51,6 +51,8 @@ async function openFaces(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) {
 
 const menuButton = (label: string) => screen.getByRole('button', { name: `Rename, merge or hide ${label}` });
 
+const menuTakesFocus = () => waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('menuitem'));
+
 describe('people in the AIPanel', () => {
     it('opens the menu outside the panel, which would clip it', async () => {
         const { container } = await openFaces();
@@ -101,10 +103,12 @@ describe('people in the AIPanel', () => {
     it('merges with the keyboard', async () => {
         const { user } = await openFaces();
         menuButton('Mia').focus();
-        await user.keyboard('{Enter}{ArrowDown}{Enter}');
+        await user.keyboard('{Enter}');
+        await menuTakesFocus();
+        await user.keyboard('{ArrowDown}{Enter}');
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Merge with Person 2' }));
         await user.keyboard('{Enter}');
-        expect(document.activeElement?.textContent).toBe('Cancel');
+        await waitFor(() => expect(document.activeElement?.textContent).toBe('Cancel'));
         await user.tab();
         await user.keyboard('{Enter}');
         expect(App.MergeFaceClusters).toHaveBeenCalledExactlyOnceWith(2, 1);
@@ -166,6 +170,7 @@ describe('people in the AIPanel', () => {
         const { user } = await openFaces();
         menuButton('Person 2').focus();
         await user.keyboard('{Enter}');
+        await menuTakesFocus();
         expect(document.activeElement?.textContent).toBe('Rename');
         await user.keyboard('{Enter}');
         const input = screen.getByRole('textbox');
@@ -177,11 +182,12 @@ describe('people in the AIPanel', () => {
     it('moves through the menu with the arrow keys, which do not reach the photos', async () => {
         const { user } = await openFaces();
         await user.click(menuButton('Mia'));
+        await menuTakesFocus();
         const photoShortcuts = vi.fn();
         window.addEventListener('keydown', photoShortcuts);
         await user.keyboard('{ArrowUp}');
         window.removeEventListener('keydown', photoShortcuts);
-        expect(document.activeElement?.textContent).toBe('Hide from filter');
+        await waitFor(() => expect(document.activeElement?.textContent).toBe('Hide from filter'));
         expect(photoShortcuts).not.toHaveBeenCalled();
     });
 
@@ -194,6 +200,16 @@ describe('people in the AIPanel', () => {
         await user.click(menuButton('Mia'));
         await user.click(document.body);
         expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('gives the focus back from the menu of a right click', async () => {
+        const { user } = await openFaces();
+        const chip = screen.getByRole('button', { name: 'Filter by Mia' });
+        chip.focus();
+        fireEvent.contextMenu(screen.getByText('Mia'));
+        await waitFor(() => expect(document.activeElement?.textContent).toBe('Rename'));
+        await user.keyboard('{Escape}');
+        expect(document.activeElement).toBe(chip);
     });
 
     it('shows a hidden person again', async () => {

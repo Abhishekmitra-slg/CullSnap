@@ -35,15 +35,15 @@ export interface BottomBarProps {
 function vlmColor(state: string): string {
     switch (state) {
         case 'ready':
-            return '#4ade80';
+            return 'var(--color-text-2)';
         case 'starting':
         case 'busy':
-            return '#fbbf24';
+            return 'var(--color-star)';
         case 'error':
         case 'crashed':
-            return '#ef4444';
+            return 'var(--color-reject)';
         default:
-            return '#9ca3af';
+            return 'var(--color-text-3)';
     }
 }
 
@@ -119,8 +119,8 @@ export function BottomBar({
                                 style={{
                                     color:
                                         thumbProgress.heicDecoder === 'sips'
-                                            ? '#a78bfa'
-                                            : '#d4a017',
+                                            ? 'var(--color-ai)'
+                                            : 'var(--color-star)',
                                     marginLeft: '6px',
                                 }}
                             >

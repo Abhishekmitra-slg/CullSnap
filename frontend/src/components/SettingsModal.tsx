@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, RotateCcw, Cloud, Trash2, Smartphone, FolderOpen } from 'lucide-react';
+import { X, RotateCcw, Cloud, Trash2, Smartphone, FolderOpen, Check, AlertTriangle } from 'lucide-react';
 import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportsStatus, ChooseImportsFolder, UseDefaultImportsFolder, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 import { useModelCheck } from '../hooks/useModelCheck';
@@ -252,15 +252,15 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         borderRadius: 6,
                         padding: '12px 16px',
                         marginBottom: 12,
-                        fontSize: '0.85rem',
+                        fontSize: 'var(--font-13)',
                     }}>
                         <div style={{ marginBottom: 10, color: 'var(--text-primary)' }}>{confirmAction.message}</div>
                         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                            <button className="btn outline" style={{ fontSize: '0.8rem', padding: '4px 12px' }}
+                            <button className="btn outline" style={{ fontSize: 'var(--font-13)', padding: '4px 12px' }}
                                 onClick={() => setConfirmAction(null)}>
                                 Cancel
                             </button>
-                            <button className="btn btn-danger" style={{ fontSize: '0.8rem', padding: '4px 12px' }}
+                            <button className="btn btn-danger" style={{ fontSize: 'var(--font-13)', padding: '4px 12px' }}
                                 onClick={confirmAction.action}>
                                 Confirm
                             </button>
@@ -274,7 +274,9 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         <span>OS</span><span>{config.probe.OS} / {config.probe.Arch}</span>
                         <span>CPU Cores</span><span>{config.probe.CPUs}</span>
                         <span>RAM</span><span>{config.probe.RAMMB} MB</span>
-                        <span>FFmpeg</span><span>{config.probe.FFmpegReady ? '✓ Available' : '✗ Not found'}</span>
+                        <span>FFmpeg</span><span>{config.probe.FFmpegReady
+                            ? <><Check size={14} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--color-text-2)', verticalAlign: 'middle' }} /> Available</>
+                            : <><X size={14} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--color-reject)', verticalAlign: 'middle' }} /> Not found</>}</span>
                         <span>Storage</span><span>{config.probe.StorageHint}</span>
                     </div>
                 </section>
@@ -313,12 +315,12 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                             value={config.autoUpdate}
                             onChange={e => setConfig(app.AppConfig.createFrom({ ...config, autoUpdate: e.target.value }))}
                             style={{
-                                background: 'rgba(255,255,255,0.1)',
-                                border: '1px solid rgba(255,255,255,0.2)',
+                                background: 'var(--color-hover)',
+                                border: '1px solid var(--color-control-line)',
                                 borderRadius: 6,
                                 padding: '6px 12px',
-                                color: 'white',
-                                fontSize: '0.85rem',
+                                color: 'var(--color-text)',
+                                fontSize: 'var(--font-13)',
                                 width: '100%',
                                 marginTop: 4,
                             }}
@@ -328,12 +330,12 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                             <option value="auto">Auto-Update</option>
                         </select>
                     </label>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', lineHeight: 1.6, marginTop: 8, background: 'rgba(0,0,0,0.2)', borderRadius: 6, padding: '8px 10px' }}>
+                    <div style={{ fontSize: 'var(--font-11)', color: 'var(--text-secondary)', lineHeight: 1.6, marginTop: 8, background: 'var(--color-base)', borderRadius: 6, padding: '8px 10px' }}>
                         <div><strong>Off</strong> — No update checks, no network calls</div>
                         <div><strong>Notify Only</strong> — Checks for updates, notifies when available</div>
                         <div><strong>Auto-Update</strong> — Downloads and applies updates automatically</div>
                     </div>
-                    <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 6, fontStyle: 'italic' }}>
+                    <div style={{ fontSize: 'var(--font-11)', color: 'var(--text-secondary)', marginTop: 6, fontStyle: 'italic' }}>
                         Changes take effect after restart.
                     </div>
                 </section>
@@ -343,8 +345,8 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         <h3>HEIC Decoder</h3>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <div>
-                                <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>Use native macOS HEIC decoder</div>
-                                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                                <div style={{ fontWeight: 600, fontSize: 'var(--font-13)' }}>Use native macOS HEIC decoder</div>
+                                <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', marginTop: 2 }}>
                                     Uses sips for fast HEIC thumbnail generation
                                 </div>
                             </div>
@@ -370,13 +372,13 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 />
                                 <span style={{
                                     position: 'absolute', cursor: 'pointer', top: 0, left: 0, right: 0, bottom: 0,
-                                    backgroundColor: config.useNativeSips ? '#818cf8' : '#555',
+                                    backgroundColor: config.useNativeSips ? 'var(--color-primary)' : 'var(--color-control-line)',
                                     borderRadius: 11, transition: 'background-color 0.2s',
                                 }} />
                                 <span style={{
                                     position: 'absolute', content: '""', height: 18, width: 18,
                                     left: config.useNativeSips ? 20 : 2, top: 2,
-                                    backgroundColor: config.useNativeSips ? 'white' : '#999',
+                                    backgroundColor: config.useNativeSips ? 'var(--color-on-primary)' : 'var(--color-raised)',
                                     borderRadius: '50%', transition: 'left 0.2s, background-color 0.2s',
                                 }} />
                             </label>
@@ -384,11 +386,11 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         {!config.useNativeSips && (
                             <div style={{
                                 marginTop: 12, padding: '8px 10px',
-                                background: 'rgba(255, 180, 50, 0.08)',
-                                border: '1px solid rgba(255, 180, 50, 0.2)',
-                                borderRadius: 8, fontSize: '0.75rem', color: '#d4a017',
+                                background: 'var(--color-surface)',
+                                border: '1px solid var(--color-star)',
+                                borderRadius: 8, fontSize: 'var(--font-12)', color: 'var(--color-star)',
                             }}>
-                                <strong>&#9888; Slower decoding active</strong> — HEIC photos will be decoded using FFmpeg,
+                                <strong><AlertTriangle size={14} strokeWidth={1.5} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 4 }} />Slower decoding active</strong> — HEIC photos will be decoded using FFmpeg,
                                 which is 3-5x slower than the native macOS decoder.
                             </div>
                         )}
@@ -404,7 +406,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                     {/* Usage bar */}
                     {mirrorStats && (
                         <div style={{ marginBottom: 12 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', marginBottom: 4 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--font-13)', marginBottom: 4 }}>
                                 <span>{formatBytes(mirrorStats.totalBytes || 0)} of {formatBytes(mirrorStats.limitBytes || 0)} used</span>
                                 <span>{mirrorStats.albumCount || 0} album{(mirrorStats.albumCount || 0) !== 1 ? 's' : ''}</span>
                             </div>
@@ -412,7 +414,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 <div className="progress-bar-fill-large" style={{
                                     width: `${Math.min(100, ((mirrorStats.totalBytes || 0) / (mirrorStats.limitBytes || 1)) * 100)}%`,
                                     background: ((mirrorStats.totalBytes || 0) / (mirrorStats.limitBytes || 1)) > 0.8
-                                        ? 'var(--danger)' : 'var(--accent-gradient)',
+                                        ? 'var(--danger)' : 'var(--color-primary)',
                                     transition: 'width 0.3s ease',
                                 }} />
                             </div>
@@ -440,7 +442,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                     }}
                                     style={{ flex: 1 }}
                                 />
-                                <span style={{ minWidth: 40, textAlign: 'right', fontSize: '0.8rem' }}>
+                                <span style={{ minWidth: 40, textAlign: 'right', fontSize: 'var(--font-13)' }}>
                                     {Math.round((config.maxCloudCacheMB || 10240) / 1024)} GB
                                 </span>
                             </span>
@@ -452,7 +454,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         <div style={{
                             maxHeight: 200,
                             overflowY: 'auto',
-                            border: '1px solid var(--border)',
+                            border: '1px solid var(--color-line)',
                             borderRadius: 6,
                             marginBottom: 10,
                         }}>
@@ -462,14 +464,14 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                     alignItems: 'center',
                                     justifyContent: 'space-between',
                                     padding: '8px 12px',
-                                    borderBottom: '1px solid var(--border)',
-                                    fontSize: '0.8rem',
+                                    borderBottom: '1px solid var(--color-line)',
+                                    fontSize: 'var(--font-13)',
                                 }}>
                                     <div style={{ flex: 1, minWidth: 0 }}>
                                         <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                             {album.albumTitle}
                                         </div>
-                                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
+                                        <div style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-12)' }}>
                                             {album.providerID === 'icloud' ? 'iCloud Photos' : album.providerID === 'google_drive' ? 'Google Drive' : album.providerID}
                                             {' \u00B7 '}
                                             {formatBytes(album.sizeBytes || 0)}, {album.fileCount || 0} files
@@ -490,14 +492,14 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                             ))}
                         </div>
                     ) : (
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', padding: '12px 0', textAlign: 'center' }}>
+                        <div style={{ fontSize: 'var(--font-13)', color: 'var(--text-secondary)', padding: '12px 0', textAlign: 'center' }}>
                             No cached albums
                         </div>
                     )}
 
                     <button
                         className="btn outline"
-                        style={{ fontSize: '0.8rem' }}
+                        style={{ fontSize: 'var(--font-13)' }}
                         onClick={handleClearAllMirrors}
                         disabled={clearingMirrors || (cachedAlbums.length === 0 && (!mirrorStats || mirrorStats.albumCount === 0))}
                     >
@@ -512,10 +514,10 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         Imported Photos
                     </h3>
                     {imports && (
-                        <div style={{ fontSize: '0.75rem', marginBottom: 8 }}>
+                        <div style={{ fontSize: 'var(--font-12)', marginBottom: 8 }}>
                             <div style={{ color: 'var(--text-primary)', wordBreak: 'break-all' }}>{imports.dir}</div>
                             {imports.syncProvider && (
-                                <div style={{ color: '#d4a017', marginTop: 4 }}>This folder syncs to {imports.syncProvider}</div>
+                                <div style={{ color: 'var(--color-star)', marginTop: 4 }}>This folder syncs to {imports.syncProvider}</div>
                             )}
                             <div style={{ color: 'var(--text-secondary)', marginTop: 4 }}>
                                 New imports go here. Photos you already imported stay where they are.
@@ -523,25 +525,25 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         </div>
                     )}
                     {imports?.problem && (
-                        <div role="alert" style={{ color: '#f87171', fontSize: '0.75rem', marginBottom: 8 }}>{imports.problem}</div>
+                        <div role="alert" style={{ color: 'var(--color-reject)', fontSize: 'var(--font-12)', marginBottom: 8 }}>{imports.problem}</div>
                     )}
                     {importsError && (
-                        <div role="alert" style={{ color: '#f87171', fontSize: '0.75rem', marginBottom: 8 }}>{importsError}</div>
+                        <div role="alert" style={{ color: 'var(--color-reject)', fontSize: 'var(--font-12)', marginBottom: 8 }}>{importsError}</div>
                     )}
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                         {imports?.exists && (
-                            <button className="btn outline" style={{ fontSize: '0.8rem' }} title="Open the imports folder"
+                            <button className="btn outline" style={{ fontSize: 'var(--font-13)' }} title="Open the imports folder"
                                 onClick={() => OpenFolderInFinder(imports.dir)}>
                                 <FolderOpen size={12} />
                                 Show in folder
                             </button>
                         )}
-                        <button className="btn outline" style={{ fontSize: '0.8rem' }} disabled={changingImports}
+                        <button className="btn outline" style={{ fontSize: 'var(--font-13)' }} disabled={changingImports}
                             onClick={() => changeImportsFolder(ChooseImportsFolder)}>
                             Change…
                         </button>
                         {imports && !imports.isDefault && (
-                            <button className="btn outline" style={{ fontSize: '0.8rem' }} disabled={changingImports}
+                            <button className="btn outline" style={{ fontSize: 'var(--font-13)' }} disabled={changingImports}
                                 onClick={() => changeImportsFolder(UseDefaultImportsFolder)}>
                                 Use default
                             </button>
@@ -557,19 +559,19 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 <div key={serial} style={{
                                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                                     padding: '6px 10px', borderRadius: 6,
-                                    background: 'rgba(255,255,255,0.03)',
+                                    background: 'var(--color-surface)',
                                 }}>
                                     <div>
-                                        <div style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>
+                                        <div style={{ fontSize: 'var(--font-13)', color: 'var(--text-primary)' }}>
                                             {serial.length > 12 ? `${serial.substring(0, 12)}...` : serial}
                                         </div>
-                                        <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                                        <div style={{ fontSize: 'var(--font-11)', color: 'var(--text-secondary)' }}>
                                             {formatBytes(bytes)}
                                         </div>
                                     </div>
                                     <button
                                         className="btn"
-                                        style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+                                        style={{ fontSize: 'var(--font-12)', padding: '3px 8px' }}
                                         onClick={() => OpenFolderInFinder(imports.devicePaths[serial])}
                                     >
                                         <FolderOpen size={10} />
@@ -580,19 +582,19 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         </div>
                     )}
                     {(imports?.earlierDirs ?? []).map(dir => (
-                        <div key={dir} style={{ fontSize: '0.75rem', color: '#d4a017', marginTop: 8 }}>
+                        <div key={dir} style={{ fontSize: 'var(--font-12)', color: 'var(--color-star)', marginTop: 8 }}>
                             <div>
                                 Photos you imported with earlier versions are still in the cache folder. Tools that clean up caches can delete them, so keep a copy elsewhere.
                             </div>
                             <div style={{ color: 'var(--text-primary)', wordBreak: 'break-all', margin: '4px 0' }}>{dir}</div>
-                            <button className="btn outline" style={{ fontSize: '0.8rem' }} onClick={() => OpenFolderInFinder(dir)}>
+                            <button className="btn outline" style={{ fontSize: 'var(--font-13)' }} onClick={() => OpenFolderInFinder(dir)}>
                                 <FolderOpen size={12} />
                                 Show earlier imports
                             </button>
                         </div>
                     ))}
                     {imports && (imports.totalBytes || 0) === 0 && !imports.earlierDirs?.length && (
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 6 }}>
+                        <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-muted)', marginTop: 6 }}>
                             No imported photos yet
                         </div>
                     )}
@@ -612,12 +614,12 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                             />
                             <span style={{
                                 position: 'absolute', cursor: 'pointer', top: 0, left: 0, right: 0, bottom: 0,
-                                backgroundColor: config.aiScoringEnabled ? '#818cf8' : '#555', borderRadius: 11, transition: 'background-color 0.2s',
+                                backgroundColor: config.aiScoringEnabled ? 'var(--color-primary)' : 'var(--color-control-line)', borderRadius: 11, transition: 'background-color 0.2s',
                             }} />
                             <span style={{
                                 position: 'absolute', height: 18, width: 18,
                                 left: config.aiScoringEnabled ? 20 : 2, top: 2,
-                                backgroundColor: config.aiScoringEnabled ? 'white' : '#999',
+                                backgroundColor: config.aiScoringEnabled ? 'var(--color-on-primary)' : 'var(--color-raised)',
                                 borderRadius: '50%', transition: 'left 0.2s, background-color 0.2s',
                             }} />
                         </label>
@@ -626,17 +628,17 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                     {config.aiScoringEnabled && (
                         <div style={{ marginTop: 12 }}>
                             {/* Local ONNX provider */}
-                            <div data-theme="dark" style={{
-                                background: '#1a1a2e', borderRadius: 8, padding: 12,
-                                border: '1px solid #2a2a3e', marginBottom: 12,
+                            <div style={{
+                                background: 'var(--color-base)', borderRadius: 8, padding: 12,
+                                border: '1px solid var(--color-line)', marginBottom: 12,
                             }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                                    <span style={{ width: 6, height: 6, background: '#4ade80', borderRadius: '50%', display: 'inline-block' }} />
-                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.8rem' }}>Local (ONNX) — Fast, private, on-device</span>
+                                    <span style={{ width: 6, height: 6, background: 'var(--color-text-2)', borderRadius: '50%', display: 'inline-block' }} />
+                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 'var(--font-13)' }}>Local (ONNX) — Fast, private, on-device</span>
                                 </div>
                                 <button
                                     className="btn"
-                                    style={{ fontSize: '0.7rem', padding: '4px 8px' }}
+                                    style={{ fontSize: 'var(--font-11)', padding: '4px 8px' }}
                                     disabled={downloadingModels}
                                     onClick={() => {
                                         setDownloadingModels(true);
@@ -658,20 +660,20 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                     {downloadingModels ? 'Downloading...' : downloadResult === 'Ready' ? 'Downloaded' : 'Download Models (~270 MB)'}
                                 </button>
                                 {downloadResult && downloadResult !== 'Ready' && (
-                                    <div style={{ color: '#ef4444', fontSize: '0.65rem', marginTop: 4 }}>{downloadResult}</div>
+                                    <div style={{ color: 'var(--color-reject)', fontSize: 'var(--font-11)', marginTop: 4 }}>{downloadResult}</div>
                                 )}
                                 {downloadResult === 'Ready' && (
-                                    <div style={{ color: '#4ade80', fontSize: '0.65rem', marginTop: 4 }}>ONNX models ready</div>
+                                    <div style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-11)', marginTop: 4 }}>ONNX models ready</div>
                                 )}
                             </div>
 
                             {/* Score weight sliders */}
-                            <div data-theme="dark" style={{ background: '#1a1a2e', borderRadius: 8, padding: 12, border: '1px solid #2a2a3e' }}>
+                            <div style={{ background: 'var(--color-base)', borderRadius: 8, padding: 12, border: '1px solid var(--color-line)' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.8rem' }}>Score Weights</span>
+                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 'var(--font-13)' }}>Score Weights</span>
                                     <button
                                         onClick={() => setWeights({ aesthetic: 0.30, sharpness: 0.20, face: 0.20, composition: 0.30 })}
-                                        style={{ background: 'none', border: 'none', color: '#818cf8', fontSize: '0.7rem', cursor: 'pointer' }}
+                                        style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontSize: 'var(--font-11)', cursor: 'pointer' }}
                                     >
                                         Reset to Defaults
                                     </button>
@@ -680,16 +682,16 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                     const total = weights.aesthetic + weights.sharpness + weights.face + weights.composition;
                                     const pct = (v: number) => total > 0 ? Math.round(v / total * 100) : 0;
                                     const sliders: { key: keyof typeof weights; label: string; color: string }[] = [
-                                        { key: 'aesthetic', label: 'Aesthetic (AI)', color: '#a78bfa' },
-                                        { key: 'sharpness', label: 'Sharpness', color: '#4ade80' },
-                                        { key: 'face', label: 'Face Quality', color: '#fbbf24' },
-                                        { key: 'composition', label: 'Composition (AI)', color: '#f472b6' },
+                                        { key: 'aesthetic', label: 'Aesthetic (AI)', color: 'var(--color-ai)' },
+                                        { key: 'sharpness', label: 'Sharpness', color: 'var(--color-text-2)' },
+                                        { key: 'face', label: 'Face Quality', color: 'var(--color-star)' },
+                                        { key: 'composition', label: 'Composition (AI)', color: 'var(--color-primary)' },
                                     ];
                                     return sliders.map(({ key, label, color }) => (
                                         <div key={key} style={{ marginBottom: 8 }}>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                                                <span style={{ fontSize: '0.75rem', color: '#aaa' }}>{label}</span>
-                                                <span style={{ fontSize: '0.75rem', color, fontWeight: 600 }}>{pct(weights[key])}%</span>
+                                                <span style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-2)' }}>{label}</span>
+                                                <span style={{ fontSize: 'var(--font-12)', color, fontWeight: 600 }}>{pct(weights[key])}%</span>
                                             </div>
                                             <input
                                                 type="range" min={0} max={100} step={5}
@@ -700,24 +702,24 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                         </div>
                                     ));
                                 })()}
-                                <div style={{ fontSize: '0.65rem', color: '#555', marginTop: 4 }}>
+                                <div style={{ fontSize: 'var(--font-11)', color: 'var(--color-text-3)', marginTop: 4 }}>
                                     Weights are auto-normalized to 100%. The score only counts what was measured: faces if there are any, and (AI) parts if the photo was described.
                                 </div>
                             </div>
 
                             {/* VLM Engine card */}
-                            <div data-theme="dark" style={{
-                                background: '#1a1a2e', borderRadius: 8, padding: 12,
-                                border: '1px solid #2a2a3e', marginTop: 12,
+                            <div style={{
+                                background: 'var(--color-base)', borderRadius: 8, padding: 12,
+                                border: '1px solid var(--color-line)', marginTop: 12,
                             }}>
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.8rem' }}>VLM Engine</span>
+                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 'var(--font-13)' }}>VLM Engine</span>
                                     {vlmStatus && (
                                         <span style={{
-                                            fontSize: '0.65rem', fontWeight: 600, padding: '2px 8px', borderRadius: 10,
-                                            background: vlmStatus.state === 'ready' ? 'rgba(74,222,128,0.15)' : vlmStatus.state === 'error' ? 'rgba(239,68,68,0.15)' : 'rgba(120,120,120,0.15)',
-                                            color: vlmStatus.state === 'ready' ? '#4ade80' : vlmStatus.state === 'error' ? '#ef4444' : '#888',
-                                            border: `1px solid ${vlmStatus.state === 'ready' ? 'rgba(74,222,128,0.3)' : vlmStatus.state === 'error' ? 'rgba(239,68,68,0.3)' : 'rgba(120,120,120,0.3)'}`,
+                                            fontSize: 'var(--font-11)', fontWeight: 600, padding: '2px 8px', borderRadius: 10,
+                                            background: vlmStatus.state === 'error' ? 'var(--color-surface)' : 'var(--color-hover)',
+                                            color: vlmStatus.state === 'ready' ? 'var(--color-text-2)' : vlmStatus.state === 'error' ? 'var(--color-reject)' : 'var(--color-text-3)',
+                                            border: `1px solid ${vlmStatus.state === 'error' ? 'var(--color-reject)' : 'var(--color-line)'}`,
                                         }}>
                                             {vlmStatus.state ?? 'unknown'}
                                         </span>
@@ -725,7 +727,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 </div>
 
                                 {vlmStatus?.setupIssue && (
-                                    <div role="alert" style={{ fontSize: '0.72rem', color: '#fbbf24', marginBottom: 8 }}>
+                                    <div role="alert" style={{ fontSize: 'var(--font-12)', color: 'var(--color-star)', marginBottom: 8 }}>
                                         {vlmStatus.setupIssue}
                                     </div>
                                 )}
@@ -733,12 +735,12 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 {vlmStatus && vlmStatus.modelName && (
                                     <div style={{ marginBottom: 8 }}>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                            <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                                            <span style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)' }}>
                                                 {vlmStatus.modelName} — {vlmStatus.backend} — {vlmStatus.hardwareTier} tier
                                             </span>
                                             {setShowAIOnboarding && (
                                                 <button
-                                                    style={{ background: 'none', border: 'none', color: '#818cf8', fontSize: '0.68rem', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
+                                                    style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontSize: 'var(--font-11)', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
                                                     onClick={() => setShowAIOnboarding(true)}
                                                 >
                                                     Change Model
@@ -746,7 +748,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                             )}
                                         </div>
                                         {/* Stats row */}
-                                        <div style={{ fontSize: '0.68rem', color: '#666', marginTop: 4 }}>
+                                        <div style={{ fontSize: 'var(--font-11)', color: 'var(--color-text-3)', marginTop: 4 }}>
                                             Inferences: {vlmStatus.inferCount ?? 0} | RAM: {vlmStatus.ramUsageMB ?? 0} MB | Restarts: {vlmStatus.restartCount ?? 0}
                                             {vlmStatus.state === 'ready' && vlmStatus.uptime ? ` | Up: ${vlmStatus.uptime}` : ''}
                                         </div>
@@ -813,20 +815,20 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                     <div style={{ marginTop: 8 }}>
                                         {confirmDeleteModel ? (
                                             <div style={{
-                                                background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)',
-                                                borderRadius: 6, padding: '8px 10px', fontSize: '0.75rem',
+                                                background: 'var(--color-surface)', border: '1px solid var(--color-reject)',
+                                                borderRadius: 6, padding: '8px 10px', fontSize: 'var(--font-12)',
                                             }}>
                                                 <div style={{ color: 'var(--text-primary)', marginBottom: 8 }}>
                                                     Delete the model and runtime files? This cannot be undone.
                                                 </div>
                                                 <div style={{ display: 'flex', gap: 6 }}>
-                                                    <button className="btn outline" style={{ fontSize: '0.75rem', padding: '3px 10px' }}
+                                                    <button className="btn outline" style={{ fontSize: 'var(--font-12)', padding: '3px 10px' }}
                                                         onClick={() => setConfirmDeleteModel(false)}>
                                                         Cancel
                                                     </button>
                                                     <button
                                                         className="btn"
-                                                        style={{ fontSize: '0.75rem', padding: '3px 10px', backgroundColor: '#ef4444', borderColor: '#ef4444' }}
+                                                        style={{ fontSize: 'var(--font-12)', padding: '3px 10px', backgroundColor: 'var(--color-danger)', borderColor: 'var(--color-danger)', color: 'var(--color-on-danger)' }}
                                                         disabled={deletingModel}
                                                         onClick={() => {
                                                             setDeletingModel(true);
@@ -868,7 +870,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                         ) : (
                                             <button
                                                 className="settings-btn"
-                                                style={{ fontSize: '0.7rem', color: '#ef4444', borderColor: 'rgba(239,68,68,0.4)', background: 'rgba(239,68,68,0.06)' }}
+                                                style={{ fontSize: 'var(--font-11)', color: 'var(--color-reject)', borderColor: 'var(--color-reject)', background: 'var(--color-surface)' }}
                                                 onClick={() => setConfirmDeleteModel(true)}
                                             >
                                                 Delete Model
@@ -878,17 +880,17 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 )}
 
                                 {vlmError && (
-                                    <div role="alert" style={{ fontSize: '0.72rem', color: '#ef4444', marginTop: 8, maxHeight: 120, overflowY: 'auto', overflowWrap: 'anywhere' }}>
+                                    <div role="alert" style={{ fontSize: 'var(--font-12)', color: 'var(--color-reject)', marginTop: 8, maxHeight: 120, overflowY: 'auto', overflowWrap: 'anywhere' }}>
                                         {vlmError}
                                     </div>
                                 )}
 
-                                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, cursor: 'pointer', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, cursor: 'pointer', fontSize: 'var(--font-12)', color: 'var(--text-secondary)' }}>
                                     <input
                                         type="checkbox"
                                         checked={config.keepAIEngineRunning || false}
                                         onChange={e => setConfig(app.AppConfig.createFrom({ ...config, keepAIEngineRunning: e.target.checked }))}
-                                        style={{ accentColor: '#818cf8' }}
+                                        style={{ accentColor: 'var(--color-primary)' }}
                                     />
                                     Keep AI Engine Running
                                 </label>
@@ -907,10 +909,10 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                             {/* Custom Instructions */}
                             <div style={{ marginTop: 12 }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }}>
-                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.8rem' }}>Custom Instructions</span>
-                                    <span style={{ fontSize: '0.65rem', color: '#555' }}>{customInstructions.length}/500</span>
+                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 'var(--font-13)' }}>Custom Instructions</span>
+                                    <span style={{ fontSize: 'var(--font-11)', color: 'var(--color-text-3)' }}>{customInstructions.length}/500</span>
                                 </div>
-                                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginBottom: 6 }}>
+                                <div style={{ fontSize: 'var(--font-11)', color: 'var(--text-secondary)', marginBottom: 6 }}>
                                     Appended to every scoring request. Changes apply to new analyses only.
                                 </div>
                                 <textarea
@@ -937,12 +939,12 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                         width: '100%',
                                         minHeight: 72,
                                         resize: 'vertical',
-                                        background: '#0f0f1a',
-                                        border: '1px solid #2a2a3e',
+                                        background: 'var(--color-canvas)',
+                                        border: '1px solid var(--color-line)',
                                         borderRadius: 6,
                                         color: 'var(--text-primary)',
                                         fontFamily: 'ui-monospace, SFMono-Regular, monospace',
-                                        fontSize: '0.75rem',
+                                        fontSize: 'var(--font-12)',
                                         padding: '8px 10px',
                                         lineHeight: 1.5,
                                         boxSizing: 'border-box',
@@ -951,12 +953,12 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                             </div>
 
                             {/* AI Storage */}
-                            <div data-theme="dark" style={{
-                                background: '#1a1a2e', borderRadius: 8, padding: 12,
-                                border: '1px solid #2a2a3e', marginTop: 12,
+                            <div style={{
+                                background: 'var(--color-base)', borderRadius: 8, padding: 12,
+                                border: '1px solid var(--color-line)', marginTop: 12,
                             }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.8rem' }}>
+                                    <span style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: 'var(--font-13)' }}>
                                         AI Storage{aiStorage ? `: ${aiStorage.totalMB ?? 0} MB` : ''}
                                     </span>
                                 </div>
@@ -967,13 +969,13 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                         {(() => {
                                             const total = Math.max(aiStorage.totalMB || 1, 1);
                                             const segments = [
-                                                { label: `Model (${aiStorage.modelSizeMB ?? 0} MB)`, value: aiStorage.modelSizeMB ?? 0, color: '#818cf8' },
-                                                { label: `Runtime (${aiStorage.runtimeSizeMB ?? 0} MB)`, value: aiStorage.runtimeSizeMB ?? 0, color: '#4ade80' },
-                                                { label: `Scores DB (${aiStorage.scoresDBSizeMB ?? 0} MB)`, value: aiStorage.scoresDBSizeMB ?? 0, color: '#fbbf24' },
+                                                { label: `Model (${aiStorage.modelSizeMB ?? 0} MB)`, value: aiStorage.modelSizeMB ?? 0, color: 'var(--color-ai)' },
+                                                { label: `Runtime (${aiStorage.runtimeSizeMB ?? 0} MB)`, value: aiStorage.runtimeSizeMB ?? 0, color: 'var(--color-text-2)' },
+                                                { label: `Scores DB (${aiStorage.scoresDBSizeMB ?? 0} MB)`, value: aiStorage.scoresDBSizeMB ?? 0, color: 'var(--color-star)' },
                                             ];
                                             return (
                                                 <>
-                                                    <div style={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', marginBottom: 8, background: '#0f0f1a' }}>
+                                                    <div style={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', marginBottom: 8, background: 'var(--color-canvas)' }}>
                                                         {segments.map(s => (
                                                             <div key={s.label} style={{
                                                                 width: `${Math.min(100, (s.value / total) * 100)}%`,
@@ -986,7 +988,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                                         {segments.map(s => (
                                                             <div key={s.label} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                                                                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: s.color, display: 'inline-block', flexShrink: 0 }} />
-                                                                <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>{s.label}</span>
+                                                                <span style={{ fontSize: 'var(--font-11)', color: 'var(--text-secondary)' }}>{s.label}</span>
                                                             </div>
                                                         ))}
                                                     </div>
@@ -995,27 +997,27 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                         })()}
                                     </div>
                                 ) : (
-                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: 10 }}>
+                                    <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', marginBottom: 10 }}>
                                         No AI data on disk
                                     </div>
                                 )}
 
                                 {confirmClearAIData ? (
                                     <div style={{
-                                        background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.3)',
-                                        borderRadius: 6, padding: '8px 10px', fontSize: '0.75rem',
+                                        background: 'var(--color-surface)', border: '1px solid var(--color-reject)',
+                                        borderRadius: 6, padding: '8px 10px', fontSize: 'var(--font-12)',
                                     }}>
                                         <div style={{ color: 'var(--text-primary)', marginBottom: 8 }}>
                                             Clear all VLM scores and rankings? This cannot be undone.
                                         </div>
                                         <div style={{ display: 'flex', gap: 6 }}>
-                                            <button className="btn outline" style={{ fontSize: '0.75rem', padding: '3px 10px' }}
+                                            <button className="btn outline" style={{ fontSize: 'var(--font-12)', padding: '3px 10px' }}
                                                 onClick={() => setConfirmClearAIData(false)}>
                                                 Cancel
                                             </button>
                                             <button
                                                 className="btn"
-                                                style={{ fontSize: '0.75rem', padding: '3px 10px', backgroundColor: '#ef4444', borderColor: '#ef4444' }}
+                                                style={{ fontSize: 'var(--font-12)', padding: '3px 10px', backgroundColor: 'var(--color-danger)', borderColor: 'var(--color-danger)', color: 'var(--color-on-danger)' }}
                                                 disabled={clearingAIData}
                                                 onClick={() => {
                                                     setClearingAIData(true);
@@ -1047,7 +1049,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                                 ) : (
                                     <button
                                         className="btn outline"
-                                        style={{ fontSize: '0.75rem', color: '#ef4444', borderColor: 'rgba(239,68,68,0.4)' }}
+                                        style={{ fontSize: 'var(--font-12)', color: 'var(--color-reject)', borderColor: 'var(--color-reject)' }}
                                         onClick={() => setConfirmClearAIData(true)}
                                     >
                                         <Trash2 size={12} />
@@ -1060,7 +1062,7 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                 </section>
 
                 {saveError && (
-                    <div style={{ color: '#ef4444', fontSize: '0.75rem', padding: '0 1.5rem', marginBottom: '0.5rem' }}>
+                    <div style={{ color: 'var(--color-reject)', fontSize: 'var(--font-12)', padding: '0 1.5rem', marginBottom: '0.5rem' }}>
                         {saveError}
                     </div>
                 )}

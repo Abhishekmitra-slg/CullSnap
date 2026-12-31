@@ -1,0 +1,4 @@
+.summary {
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
+}

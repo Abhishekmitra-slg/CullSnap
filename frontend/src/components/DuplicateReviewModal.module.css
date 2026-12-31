@@ -1,0 +1,62 @@
+.summary {
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
+}
+
+.warning,
+.mark {
+  color: var(--color-star);
+  font-weight: 600;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.shot {
+  display: grid;
+  grid-template-columns: 120px;
+  align-content: start;
+  gap: 6px;
+}
+
+.pair {
+  grid-template-columns: repeat(2, 120px);
+  padding: 6px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.note {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  font-size: var(--font-11);
+  color: var(--color-text-2);
+}
+
+.photo {
+  width: 120px;
+  font-size: var(--font-11);
+  color: var(--color-text-2);
+}
+
+.photo img {
+  width: 120px;
+  height: 90px;
+  object-fit: cover;
+  border-radius: var(--radius-photo);
+  border: 2px solid transparent;
+}
+
+.keep img {
+  border-color: var(--color-pick);
+}
+
+.photo figcaption {
+  overflow-wrap: anywhere;
+}
