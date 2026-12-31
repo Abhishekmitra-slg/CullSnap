@@ -139,6 +139,7 @@ func main() {
 	application.OnAllowDir = mediaServer.AllowDirectory
 	application.LargePicture = mediaServer.LargePicture
 	application.PathAllowed = mediaServer.Allowed
+	application.FullPicture = mediaServer.FullPicture
 	application.MediaURL = mediaURL
 	application.Version = version
 	application.ContributorsRaw = contributorsYML

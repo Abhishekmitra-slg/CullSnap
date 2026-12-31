@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"image/jpeg"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,4 +40,22 @@ func TestLargePicture(t *testing.T) {
 	}
 	assert.Equal(t, 640, width(big))
 	assert.Equal(t, 100, width(small))
+}
+
+func TestFullPicture(t *testing.T) {
+	dir := t.TempDir()
+	server := NewServer(context.Background(), t.TempDir(), 0, false)
+	path := filepath.Join(dir, "a.jpg")
+	require.NoError(t, os.WriteFile(path, []byte("the file itself"), 0o600))
+
+	_, err := server.FullPicture(path)
+	require.Error(t, err, "the folder is not open")
+	server.AllowDirectory(dir)
+
+	picture, err := server.FullPicture(path)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, picture.Close()) }()
+	data, err := io.ReadAll(picture)
+	require.NoError(t, err)
+	assert.Equal(t, "the file itself", string(data))
 }

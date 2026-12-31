@@ -100,6 +100,8 @@ export function GetExportPlace(arg1:string,arg2:string):Promise<app.ExportPlace>
 
 export function GetExportedStatus(arg1:string):Promise<Record<string, boolean>>;
 
+export function GetFaceCrops(arg1:string):Promise<Array<app.PhotoFace>>;
+
 export function GetHistogram(arg1:string):Promise<Array<number>>;
 
 export function GetImportsMove():Promise<app.ImportsMoveStatus>;

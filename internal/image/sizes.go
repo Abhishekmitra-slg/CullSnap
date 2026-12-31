@@ -244,25 +244,31 @@ func makeCopy(ctx context.Context, longEdge int, target string, open func() (io.
 		return fmt.Errorf("failed to decode the picture: %w", err)
 	}
 
-	space := "RGB "
-	if config.ColorModel == color.GrayModel {
-		space = "GRAY"
-		gray := image.NewGray(small.Bounds())
-		for y := gray.Rect.Min.Y; y < gray.Rect.Max.Y; y++ {
-			for x := gray.Rect.Min.X; x < gray.Rect.Max.X; x++ {
-				gray.Set(x, y, small.At(x, y))
-			}
-		}
-		small = gray
-	}
-	if profileSpace(profile) != space {
-		profile = nil // a profile for other channels than the copy has
-	}
-	if err := storeCopy(small, profile, target); err != nil {
+	if err := storeWithProfile(small, config.ColorModel, profile, target); err != nil {
 		return err
 	}
 	logger.Log.Debug("image: picture copy made", "file", filepath.Base(target), "longEdge", longEdge, "duration", time.Since(begun))
 	return nil
+}
+
+// storeWithProfile stores what was made of a JPEG with the source's color model,
+// keeping a gray one gray, and its color profile if that still fits.
+func storeWithProfile(img image.Image, source color.Model, profile []byte, target string) error {
+	space := "RGB "
+	if source == color.GrayModel {
+		space = "GRAY"
+		gray := image.NewGray(img.Bounds())
+		for y := gray.Rect.Min.Y; y < gray.Rect.Max.Y; y++ {
+			for x := gray.Rect.Min.X; x < gray.Rect.Max.X; x++ {
+				gray.Set(x, y, img.At(x, y))
+			}
+		}
+		img = gray
+	}
+	if profileSpace(profile) != space {
+		profile = nil // a profile for other channels than the copy has
+	}
+	return storeCopy(img, profile, target)
 }
 
 // shrinkToLongEdge shrinks a photo that is far larger than wanted in two steps, because
@@ -410,6 +416,9 @@ func TrimSizes(ctx context.Context, cacheDir string) error {
 		if err := trimFolder(ctx, filepath.Join(cacheDir, string(size)), spec.limit); err != nil {
 			errs = append(errs, fmt.Errorf("failed to limit the %s pictures: %w", size, err))
 		}
+	}
+	if err := trimFolder(ctx, filepath.Join(cacheDir, faceCropDir), faceCropLimit); err != nil {
+		errs = append(errs, fmt.Errorf("failed to limit the face pictures: %w", err))
 	}
 	return errors.Join(errs...)
 }

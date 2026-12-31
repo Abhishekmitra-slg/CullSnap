@@ -45,3 +45,18 @@ func openFile(path string) (io.ReadSeekCloser, error) {
 	}
 	return f, nil
 }
+
+// FullPicture opens the photo at its real size, as a JPEG or PNG: the file itself, the
+// preview of a RAW file or the JPEG of a HEIC file. It serves the same folders as the
+// web address does, since a page asks for it.
+func (h *Server) FullPicture(path string) (io.ReadSeekCloser, error) {
+	filePath := filepath.Clean(path)
+	if !h.isPathAllowed(filePath) {
+		return nil, fmt.Errorf("%s is not in a folder that is open", filePath)
+	}
+	etag := fileETag(filePath)
+	if open := h.copySource(filePath, etag); open != nil && etag != "" {
+		return open()
+	}
+	return openFile(filePath)
+}

@@ -728,6 +728,24 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class PhotoFace {
+	    picture: string;
+	    clusterId: number;
+	    x: number;
+	    y: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PhotoFace(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.picture = source["picture"];
+	        this.clusterId = source["clusterId"];
+	        this.x = source["x"];
+	        this.y = source["y"];
+	    }
+	}
 	export class PhotoInfo {
 	    path: string;
 	    takenAt: string;
