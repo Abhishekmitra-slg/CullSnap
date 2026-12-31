@@ -3,6 +3,7 @@ import { Sparkles } from 'lucide-react';
 import { GetStaleVLMStatus } from '../../wailsjs/go/app/App';
 import type { app } from '../../wailsjs/go/models';
 import { reportError } from '../errorLog';
+import { REST_MS, useRested } from '../loupe/usePictures';
 import { Button } from '../ui/Button/Button';
 import { Histogram } from './Histogram';
 import { firstSentence, reasonFor } from './reason';
@@ -30,12 +31,14 @@ export function InfoTab(props: InfoTabProps) {
     const { path, open, revision, isRAW, isVideo } = props;
     const { details, failed } = usePhotoDetails(open ? path : '', revision);
     const outdated = useOutdated(open && !!details?.ai, revision);
+    // Counting decodes the photo, so not for the ones that a held arrow key passes.
+    const rested = useRested(path, REST_MS);
 
     if (!path) return <div className={styles.info}><p className={styles.quiet}>No photo selected</p></div>;
     return (
         <div className={styles.info}>
             {/* Its own request, so that it shows without waiting for the rest. */}
-            {open && !isVideo && <Histogram path={path} raw={!!isRAW} />}
+            {open && rested && !isVideo && <Histogram path={path} raw={!!isRAW} />}
             {failed && <p className={styles.quiet}>The details of this photo could not be read.</p>}
             {details && (
                 <>

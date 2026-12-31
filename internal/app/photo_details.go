@@ -61,6 +61,10 @@ func (a *App) GetPhotoDetails(path string) (_ *PhotoDetails, err error) {
 	}
 	defer end(&err)
 
+	// The answer says what is in the file, so only for folders that are open.
+	if a.PathAllowed == nil || !a.PathAllowed(path) {
+		return nil, fmt.Errorf("%s is not in a folder that is open", path)
+	}
 	file, err := os.Stat(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the photo: %w", err)

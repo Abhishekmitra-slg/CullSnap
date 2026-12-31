@@ -47,7 +47,7 @@ function GettingStartedTab() {
         },
         {
             title: '2. Browse & review',
-            text: 'Use arrow keys or click thumbnails to navigate. The viewer shows the full-resolution image with EXIF details.',
+            text: 'Use arrow keys or click thumbnails to navigate. The Info tab beside the photo shows its details.',
         },
         {
             title: '3. Pick your keepers',

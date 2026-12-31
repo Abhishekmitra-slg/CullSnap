@@ -12,6 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// detailsApp is an app that takes every folder for open.
+func detailsApp(t *testing.T) *App {
+	t.Helper()
+	a := photoInfoApp(t)
+	a.PathAllowed = func(string) bool { return true }
+	return a
+}
+
 func detailsJPEG(t *testing.T, name string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
@@ -23,7 +31,7 @@ func detailsJPEG(t *testing.T, name string) string {
 }
 
 func TestGetPhotoDetails(t *testing.T) {
-	a := photoInfoApp(t)
+	a := detailsApp(t)
 	path := detailsJPEG(t, "a.jpg")
 
 	details, err := a.GetPhotoDetails(path)
@@ -44,8 +52,29 @@ func TestGetPhotoDetails(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestGetPhotoDetailsOnlyInOpenFolders(t *testing.T) {
+	path := detailsJPEG(t, "a.jpg")
+	tests := []struct {
+		name    string
+		allowed func(string) bool
+	}{
+		{name: "not set up"},
+		{name: "another folder", allowed: func(string) bool { return false }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := photoInfoApp(t)
+			a.PathAllowed = tt.allowed
+
+			_, err := a.GetPhotoDetails(path)
+
+			require.ErrorContains(t, err, "not in a folder that is open")
+		})
+	}
+}
+
 func TestGetPhotoDetailsOfADamagedFile(t *testing.T) {
-	a := photoInfoApp(t)
+	a := detailsApp(t)
 	path := filepath.Join(t.TempDir(), "broken.cr3")
 	require.NoError(t, os.WriteFile(path, []byte("not a photo"), 0o600))
 
@@ -98,7 +127,7 @@ func TestGetPhotoDetailsAIOpinion(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := photoInfoApp(t)
+			a := detailsApp(t)
 			path := detailsJPEG(t, "a.jpg")
 			tt.score.PhotoPath = path
 			require.NoError(t, a.store.SaveAIScore(&tt.score))
@@ -136,7 +165,7 @@ func TestRatingFileState(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := photoInfoApp(t)
+			a := detailsApp(t)
 			cfg := *a.config()
 			cfg.RatingsInXMP = !tt.off
 			a.settings.current.Store(&cfg)

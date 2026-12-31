@@ -122,6 +122,12 @@ func (h *Server) AllowDirectory(dir string) {
 	h.allowedDirs = append(h.allowedDirs, cleaned)
 }
 
+// Allowed reports whether the server would serve the file at path, for calls that
+// read a photo the window names without going through the server.
+func (h *Server) Allowed(path string) bool {
+	return h.isPathAllowed(filepath.Clean(path))
+}
+
 // isPathAllowed reports whether filePath is a photo or video in an allowed directory or
 // in the thumbnail cache.
 func (h *Server) isPathAllowed(filePath string) bool {

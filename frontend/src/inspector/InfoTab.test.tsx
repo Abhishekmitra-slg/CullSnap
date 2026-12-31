@@ -4,6 +4,7 @@ import * as App from '../../wailsjs/go/app/App';
 import * as runtime from '../../wailsjs/runtime/runtime';
 import { REST_MS } from '../loupe/usePictures';
 import { InfoTab, type InfoTabProps } from './InfoTab';
+import { ASK_AGAIN_MS } from './usePhotoDetails';
 
 vi.mock('../../wailsjs/go/app/App');
 vi.mock('../../wailsjs/runtime/runtime');
@@ -64,6 +65,30 @@ describe('InfoTab', () => {
         await act(async () => answerFirst(details('/a.jpg') as never));
         expect(screen.getByText('b.jpg')).toBeTruthy();
         expect(screen.queryByText('a.jpg')).toBeNull();
+    });
+
+    it('counts no photo that is only passed', async () => {
+        vi.mocked(App.GetPhotoDetails).mockResolvedValue(details('/c.jpg') as never);
+        const { rerender } = render(<InfoTab {...props()} />);
+        rerender(<InfoTab {...props({ path: '/b.jpg' })} />);
+        rerender(<InfoTab {...props({ path: '/c.jpg' })} />);
+        await rest();
+        expect(App.GetHistogram).toHaveBeenCalledExactlyOnceWith('/c.jpg');
+    });
+
+    it('asks again until the stars are saved, and then no more', async () => {
+        vi.mocked(App.GetPhotoDetails)
+            .mockResolvedValueOnce(details('/a.jpg', { ratingFile: 'waiting' }) as never)
+            .mockResolvedValueOnce(details('/a.jpg', { ratingFile: 'waiting' }) as never)
+            .mockResolvedValue(details('/a.jpg', { ratingFile: 'saved' }) as never);
+        render(<InfoTab {...props()} />);
+        await rest();
+        for (let i = 0; i < 4; i++) {
+            await act(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_MS));
+            await rest();
+        }
+        expect(screen.getByText('Stars are saved beside the file.')).toBeTruthy();
+        expect(App.GetPhotoDetails).toHaveBeenCalledTimes(3);
     });
 
     it('loads nothing while it is not on screen', async () => {

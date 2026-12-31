@@ -96,6 +96,8 @@ type App struct {
 	scanCancel    context.CancelFunc // stops the newest folder scan, guarded by scanMu
 	MediaURL      string             // address of the media server with its secret, set from main
 	OnAllowDir    func(dir string)   // called to register a directory with the media server allowlist
+	// PathAllowed reports whether a file is in a folder that is open, set from main.
+	PathAllowed func(path string) bool
 	// LargePicture opens a small enough picture to measure a photo by, set from main.
 	LargePicture            func(ctx context.Context, path string) (io.ReadSeekCloser, error)
 	Version                 string           // set from main.version (build-time ldflags)

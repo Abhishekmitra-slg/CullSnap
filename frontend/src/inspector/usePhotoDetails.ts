@@ -5,6 +5,9 @@ import { reportError } from '../errorLog';
 import { REST_MS } from '../loupe/usePictures';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 
+/** How long to wait before asking again about stars that are being saved. */
+export const ASK_AGAIN_MS = 1000;
+
 export interface PhotoDetailsState {
     /** Null until the answer for this very photo is here. */
     details: app.PhotoDetails | null;
@@ -43,5 +46,15 @@ export function usePhotoDetails(path: string, revision: string): PhotoDetailsSta
     }, [path, revision, written]);
 
     const current = path && answer?.path === path ? answer : null;
+
+    // Writing a rating file sends no event when only the stars in it changed, so
+    // the details are asked for again until the write is over.
+    const waiting = current?.details?.ratingFile === 'waiting';
+    useEffect(() => {
+        if (!waiting) return;
+        const again = setTimeout(() => setWritten(n => n + 1), ASK_AGAIN_MS);
+        return () => clearTimeout(again);
+    }, [waiting, current]);
+
     return { details: current?.details ?? null, failed: current !== null && current.details === null };
 }
