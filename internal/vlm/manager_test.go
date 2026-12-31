@@ -387,3 +387,33 @@ func TestManagerReplaceProviderWhileBusy(t *testing.T) {
 		}
 	}
 }
+
+// An engine that is off holds no memory, although its provider still knows the model.
+func TestManagerStatusReportsMemoryOnlyWhileRunning(t *testing.T) {
+	cfg := DefaultManagerConfig()
+	cfg.KeepAlive = true
+	m := NewManager(cfg, nil)
+	m.SetProvider(&sizedProvider{})
+
+	if got := m.Status().RAMUsageMB; got != 0 {
+		t.Errorf("before the start: RAMUsageMB = %d, want 0", got)
+	}
+	if err := m.EnsureRunning(context.Background()); err != nil {
+		t.Fatalf("EnsureRunning: %v", err)
+	}
+	if got := m.Status().RAMUsageMB; got != 3 {
+		t.Errorf("running: RAMUsageMB = %d, want 3", got)
+	}
+	if err := m.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if got := m.Status().RAMUsageMB; got != 0 {
+		t.Errorf("after Stop: RAMUsageMB = %d, want 0", got)
+	}
+}
+
+type sizedProvider struct{ mockProvider }
+
+func (p *sizedProvider) ModelInfo() ModelInfo {
+	return ModelInfo{Name: "mock-model", RAMUsage: 3 << 20}
+}

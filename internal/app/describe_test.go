@@ -143,6 +143,14 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 		return nil
 	})
 	check("cancelled during the second photo", 4, 1, 3, 0, true)
+	// After a restart, only the saved results say that the run was not finished.
+	results, err := a.GetAIResults(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results.Undescribed) != 3 {
+		t.Errorf("after the pause: Undescribed = %v, want 3 photos", results.Undescribed)
+	}
 
 	run(func(context.CancelFunc) error {
 		if describer.requests == 2 {

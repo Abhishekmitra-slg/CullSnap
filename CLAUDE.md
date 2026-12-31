@@ -128,7 +128,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Rankings**: Stored by person label. `removeOutdatedRankings` drops those that no longer match a person's photos, so call it after grouping faces
 - **Changed photos**: A score stores the size and exact date of its file. Any difference analyzes the photo again and drops its description
 - **New models**: Every score stores the names of the models that made it (`Pipeline.Provider`), and photos are analyzed again once when a new name is available. Give a replaced model a new `ModelSpec.Name`
-- **Platform**: macOS + Linux (ONNX via purego). Windows stubbed (Available()=false)
+- **Platform**: macOS, Linux and Windows (ONNX via purego). `third_party/onnxruntime-purego` is a copy with Windows support (see its `CULLSNAP.md`). Windows needs the Visual C++ Redistributable, which the app names in its error message. Photo descriptions (VLM) have no Windows engine
 - **Models stored**: `~/.cullsnap/models/` (ONNX + GGUF), ONNX Runtime lib in `~/.cullsnap/lib/`, llama-server in `~/.cullsnap/bin/<llama.cpp build>/`
 
 ## Gotchas

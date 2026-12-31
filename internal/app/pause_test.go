@@ -19,9 +19,6 @@ import (
 // A paused analysis that is continued has to end with what a run without a pause
 // gives, and may not leave a job running, whatever step the pause came in.
 func TestPauseAndContinueAnalysis(t *testing.T) {
-	if !scoring.LocalInferenceSupported {
-		t.Skip("photos cannot be analyzed on this system")
-	}
 	const photos = 5
 	for _, stage := range []string{"scoring", "describing", "ranking"} {
 		t.Run(stage, func(t *testing.T) {

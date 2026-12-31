@@ -1,5 +1,3 @@
-//go:build !windows
-
 package scoring
 
 import (
@@ -51,7 +49,7 @@ func (m *onnxModel) init(libPath string, models *ModelManager, name string) erro
 		logger.Log.Info("scoring: loading ONNX runtime", "model", name, "libPath", libPath)
 		rt, err := onnxruntime.NewRuntime(libPath, 23)
 		if err != nil {
-			return fmt.Errorf("load ONNX runtime: %w", err)
+			return fmt.Errorf("load ONNX runtime: %w", explainLoadError(err))
 		}
 		env, err := rt.NewEnv("cullsnap-"+name, onnxruntime.LoggingLevelWarning)
 		if err != nil {

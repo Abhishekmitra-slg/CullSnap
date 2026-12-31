@@ -12,7 +12,7 @@ import { AddSheet, type AddRequest, type AddTab } from './add/AddSheet';
 import { CloudResultDialog } from './add/CloudResultDialog';
 import { useImports } from './add/useImports';
 import { AboutModal } from './components/AboutModal';
-import { HelpModal } from './components/HelpModal';
+import { HelpModal, type HelpTopic } from './components/HelpModal';
 import { ReanalyzeModal } from './components/ReanalyzeModal';
 import { ImportsMoveModal } from './components/ImportsMoveModal';
 import { DuplicateReviewModal } from './components/DuplicateReviewModal';
@@ -81,6 +81,8 @@ function App() {
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
+    const [helpTopic, setHelpTopic] = useState<HelpTopic>('Getting Started');
+    const openHelp = (topic: HelpTopic) => { setHelpTopic(topic); showDialog('help'); };
     const { probe } = useStartup(useCallback(() => showDialog('whatsNew'), [showDialog]));
 
     const { folder, marks, active, duplicates, dates, openFolder, chooseFolder, followMoves, showInFileManager, trim } = useShoot();
@@ -224,8 +226,9 @@ function App() {
         kind: 'error',
     } : null, folder.dismissUnreadable);
     useToast(folder.videoToolsMissing && photos.some(p => p.IsVideo) ? {
-        title: 'Videos have no picture',
-        detail: 'CullSnap could not set up its video tools, so videos are shown without a picture or length. It tries again at the next start.',
+        // Videos seen before keep their picture, so this can't say that none has one.
+        title: 'Video tools are missing',
+        detail: 'CullSnap could not set up its video tools, so new videos get no picture or length. It tries again at the next start.',
         kind: 'error',
     } : null, folder.dismissVideoToolsMissing);
 
@@ -297,7 +300,7 @@ function App() {
     const behindNoDialog = (act: () => void) => () => {
         if (!document.querySelector('[aria-modal="true"]')) act();
     };
-    useBackendEvent('menu:help', behindNoDialog(() => showDialog('help')));
+    useBackendEvent('menu:help', behindNoDialog(() => openHelp('Getting Started')));
     useBackendEvent('menu:about', behindNoDialog(() => showDialog('about')));
     useBackendEvent('menu:open-folder', behindNoDialog(() => { closePage(); void chooseFolder(); }));
     useBackendEvent('menu:grid', behindNoDialog(() => changeView('grid')));
@@ -389,9 +392,13 @@ function App() {
     // A run that was paused or stopped is not listed after a restart, so the folder
     // says itself what is left. Only once its saved results are here, and only for
     // one that was begun. Videos don't count: one without a picture gets no score.
+    // Photos that were scored but not yet described are left over too.
     const stills = photos.filter(p => !p.IsVideo);
     const unscored = results.loadedDir === currentDir ? stills.filter(p => !results.scores[p.Path]).length : 0;
-    const partly = ai.enabled && ai.analyzingDir !== currentDir && unscored > 0 && unscored < stills.length;
+    const undescribed = results.loadedDir === currentDir ? photos.filter(p => results.undescribed.has(p.Path)).length : 0;
+    const left = unscored > 0 && unscored < stills.length ? { count: unscored, what: 'not analyzed' }
+        : { count: undescribed, what: 'not described' };
+    const partly = ai.enabled && ai.analyzingDir !== currentDir && left.count > 0;
     const analyzeLabel = partly ? 'Continue analysis' : 'Analyze with AI';
     const actions = (
         <>
@@ -415,7 +422,7 @@ function App() {
                     Undo Last Move
                 </Button>
             )}
-            {partly && <p>{formatCount(unscored)} {unscored === 1 ? 'photo' : 'photos'} not analyzed</p>}
+            {partly && <p>{formatCount(left.count)} {left.count === 1 ? 'photo' : 'photos'} {left.what}</p>}
             {ai.enabled && (
                 <Button size="small" icon={<Sparkles {...actionIcon} />} busy={ai.analyzingDir === currentDir} disabled={photos.length === 0} onClick={ai.start}>
                     {analyzeLabel}
@@ -517,7 +524,7 @@ function App() {
                             ? photoFilters.setPeople([]) : showPerson(id))}
                         onShowPeople={openPeople}
                         actions={actions}
-                        onOpenHelp={() => showDialog('help')}
+                        onOpenHelp={() => openHelp('Shortcuts')}
                         onOpenSettings={() => openSettings()}
                     />
                 )}
@@ -568,7 +575,7 @@ function App() {
                         ) : <SizeSlider size={layout.cell} onChange={setCell} />}
                     />
                     {!several && keysHint.shown && photos.length > 0 && (
-                        <KeysHint onShowAll={() => showDialog('help')} onClose={keysHint.close} />
+                        <KeysHint onShowAll={() => openHelp('Shortcuts')} onClose={keysHint.close} />
                     )}
                 </>)}
                 photo={currentDir && (
@@ -649,7 +656,6 @@ function App() {
                                 isVideo={!!active.photo?.IsVideo}
                                 open={aiPanelVisible && inspectorTab === 'info'}
                                 revision={[results.scores[activePhotoPath]?.score, ratings[activePhotoPath], ai.analyzingDir].join('|')}
-                                aiAvailable={probe?.OS !== 'windows'}
                                 aiEnabled={ai.enabled}
                                 onReanalyze={confirmReanalyze}
                                 onOpenAISettings={() => openSettings('ai')}
@@ -734,7 +740,7 @@ function App() {
             )}
 
             {dialogs.isOpen('about') && <AboutModal onClose={() => dialogs.close('about')} />}
-            {dialogs.isOpen('help') && <HelpModal onClose={() => dialogs.close('help')} />}
+            {dialogs.isOpen('help') && <HelpModal initialTab={helpTopic} onClose={() => dialogs.close('help')} />}
             {dialogs.isOpen('addPhotos') && (
                 <AddSheet
                     asked={addRequest}

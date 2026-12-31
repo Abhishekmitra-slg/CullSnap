@@ -4,6 +4,7 @@ export namespace app {
 	    scores: storage.AIScore[];
 	    clusters: storage.FaceCluster[];
 	    hiddenClusters: storage.FaceCluster[];
+	    undescribed: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new AIResults(source);
@@ -14,6 +15,7 @@ export namespace app {
 	        this.scores = this.convertValues(source["scores"], storage.AIScore);
 	        this.clusters = this.convertValues(source["clusters"], storage.FaceCluster);
 	        this.hiddenClusters = this.convertValues(source["hiddenClusters"], storage.FaceCluster);
+	        this.undescribed = source["undescribed"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

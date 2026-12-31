@@ -122,7 +122,7 @@ jobs:
 
       # Not with the other tests: -v shows the memory use, which the race detector distorts.
       - name: Run whole analyses with the real AI models
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() }}
         env:
           CULLSNAP_TEST_MODELS: '1'
         run: go test -v -count=1 -timeout 8m -run TestRealModels ./internal/app

@@ -20,6 +20,9 @@ type AIResults struct {
 	Clusters []storage.FaceCluster `json:"clusters"`
 	// HiddenClusters are the people that the user hid. They can be shown again.
 	HiddenClusters []storage.FaceCluster `json:"hiddenClusters"`
+	// Undescribed lists the scored photos that the next analysis would describe. It
+	// lets the window offer to continue a run that was paused before a restart.
+	Undescribed []string `json:"undescribed"`
 }
 
 // PhotoAIScore contains the AI score and face details for a single photo.
