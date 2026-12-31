@@ -176,7 +176,13 @@ func (a *App) ratedByHand(paths []string, asked map[string]string) {
 		if r.waiting == nil {
 			r.waiting = make(map[string]waitingRating)
 		}
-		r.waiting[path] = waitingRating{due: time.Now().Add(delay), asked: asked[path]}
+		// A rating that still waits decides what the person had been shown: a
+		// correction cannot answer a question that arose since the first press.
+		shown := asked[path]
+		if earlier, ok := r.waiting[path]; ok {
+			shown = earlier.asked
+		}
+		r.waiting[path] = waitingRating{due: time.Now().Add(delay), asked: shown}
 		queued = true
 	}
 	r.mu.Unlock()

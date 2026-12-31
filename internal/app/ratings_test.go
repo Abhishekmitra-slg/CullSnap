@@ -393,3 +393,17 @@ func TestAnsweringAnOfferDoesNotAnswerAConflict(t *testing.T) {
 
 	assert.Equal(t, 5, sidecarStars(t, side))
 }
+
+func TestACorrectionDoesNotAnswerALaterQuestion(t *testing.T) {
+	app, dir, photos := ratingApp(t, "a.CR3")
+	side := filepath.Join(dir, "a.xmp")
+	writeSidecar(t, side, 5)
+	require.NoError(t, app.SetPhotoRating(photos[0], 2))
+	app.compareRatings(context.Background(), make(ratingFolders), photos)
+
+	require.NoError(t, app.SetPhotoRating(photos[0], 3))
+	app.syncForTest(nil)
+
+	assert.Equal(t, 5, sidecarStars(t, side))
+	assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+}
