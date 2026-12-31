@@ -19,6 +19,7 @@ func TestGetFaceCrops(t *testing.T) {
 	require.NoError(t, err)
 	a.thumbCache = cache
 	a.FullPicture = func(path string) (io.ReadSeekCloser, error) { return os.Open(path) }
+	a.PathAllowed = func(string) bool { return true }
 	path := detailsJPEG(t, "a.jpg")
 
 	faces, err := a.GetFaceCrops(path)
@@ -42,6 +43,26 @@ func TestGetFaceCrops(t *testing.T) {
 	assert.Zero(t, faces[0].ClusterID)
 	assert.FileExists(t, faces[0].Picture)
 	assert.Equal(t, "faces", filepath.Base(filepath.Dir(faces[0].Picture)))
+
+	t.Run("none for a closed folder, also when they are cached", func(t *testing.T) {
+		a.PathAllowed = func(string) bool { return false }
+		defer func() { a.PathAllowed = func(string) bool { return true } }()
+		_, err := a.GetFaceCrops(path)
+		require.ErrorContains(t, err, "not in a folder that is open")
+	})
+
+	t.Run("clearing AI data removes the pictures of faces", func(t *testing.T) {
+		person := filepath.Join(cache.CacheDir(), "face-ab.jpg")
+		other := filepath.Join(cache.CacheDir(), "thumb.jpg")
+		require.NoError(t, os.WriteFile(person, []byte("x"), 0o600))
+		require.NoError(t, os.WriteFile(other, []byte("x"), 0o600))
+
+		require.NoError(t, a.clearFacePictures())
+
+		assert.NoFileExists(t, faces[0].Picture)
+		assert.NoFileExists(t, person)
+		assert.FileExists(t, other)
+	})
 
 	t.Run("a changed file has none", func(t *testing.T) {
 		score.FileSize++

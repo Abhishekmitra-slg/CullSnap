@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/heic"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
@@ -10,6 +11,7 @@ import (
 	"image"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -34,6 +36,10 @@ func (a *App) GetFaceCrops(path string) (faces []PhotoFace, err error) {
 		return nil, err
 	}
 	defer end(&err)
+	// Also before the cache is looked at: faces of a closed folder are not handed out.
+	if a.PathAllowed == nil || !a.PathAllowed(path) {
+		return nil, fmt.Errorf("%s is not in a folder that is open", path)
+	}
 	faces = []PhotoFace{}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -46,7 +52,7 @@ func (a *App) GetFaceCrops(path string) (faces []PhotoFace, err error) {
 	if a.thumbCache == nil || a.FullPicture == nil {
 		return nil, errors.New("photos cannot be read")
 	}
-	key := strings.Join([]string{path, fmt.Sprint(stored.file.Size(), stored.file.ModTime().UnixNano()), raw.PreviewVersion}, "\x00")
+	key := strings.Join([]string{path, fmt.Sprint(stored.file.Size(), stored.file.ModTime().UnixNano()), raw.PreviewVersion, strconv.Itoa(heic.ConversionVersion)}, "\x00")
 	crops, err := cullImage.FaceCrops(ctx, a.thumbCache.CacheDir(), key, stored.boxes, scoringWidth, func() (io.ReadSeekCloser, error) {
 		return a.FullPicture(path)
 	})

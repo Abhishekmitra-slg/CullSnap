@@ -206,16 +206,18 @@ describe('zoom', () => {
 });
 
 describe('a face to go to', () => {
-    it('is shown at 100% once, when the photo is ready', () => {
-        const goTo = { path: '/p/a.jpg', x: 0.5, y: 0.3, n: 1 };
-        const { rerender } = render(<Viewer photo={photo('/p/a.jpg')} goTo={goTo} />);
+    it('is shown at 100% when the photo is ready, and then reported', () => {
+        const goTo = { path: '/p/a.jpg', x: 0.5, y: 0.3 };
+        const onWent = vi.fn();
+        const { rerender } = render(<Viewer photo={photo('/p/a.jpg')} goTo={goTo} onWent={onWent} />);
+        expect(onWent).not.toHaveBeenCalled();
         load('a.jpg', 6000, 4000);
         expect(document.querySelector('.viewer-photo')!.classList).toContain('zoomed');
+        expect(onWent).toHaveBeenCalledOnce();
 
-        press('z'); // back to fit
-        rerender(<Viewer photo={photo('/p/a.jpg')} goTo={{ ...goTo }} />);
+        press('z'); // back to fit, and the request is gone
+        rerender(<Viewer photo={photo('/p/a.jpg')} goTo={null} onWent={onWent} />);
         expect(document.querySelector('.viewer-photo')!.classList).not.toContain('zoomed');
-        rerender(<Viewer photo={photo('/p/a.jpg')} goTo={{ ...goTo, n: 2 }} />);
-        expect(document.querySelector('.viewer-photo')!.classList).toContain('zoomed');
+        expect(onWent).toHaveBeenCalledOnce();
     });
 });

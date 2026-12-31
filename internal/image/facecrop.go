@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -109,6 +110,29 @@ func FaceCrops(ctx context.Context, cacheDir, key string, boxes []image.Rectangl
 		return nil, storeErr
 	}
 	return crops, nil
+}
+
+// ClearFacePictures removes every picture of a face below cacheDir, the crops and the
+// pictures of people. It is for when the person has what is known about faces removed.
+// The ones still wanted are cut again.
+func ClearFacePictures(cacheDir string) error {
+	people, err := filepath.Glob(filepath.Join(cacheDir, "face-*.jpg"))
+	if err != nil {
+		return fmt.Errorf("failed to list the pictures of people: %w", err)
+	}
+	var failed error
+	for _, file := range people {
+		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
+			failed = errors.Join(failed, err)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(cacheDir, faceCropDir)); err != nil {
+		failed = errors.Join(failed, err)
+	}
+	if failed != nil {
+		return fmt.Errorf("failed to remove the pictures of faces: %w", failed)
+	}
+	return nil
 }
 
 // largestFaces returns the faces worth showing, the largest first. Equal ones keep

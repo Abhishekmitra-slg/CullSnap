@@ -19,16 +19,17 @@ interface FaceDetection {
     clusterId?: number;
 }
 
-/** A face to show at 100%. n tells a new request from one already followed. */
+/** A face to show at 100%. */
 export interface FaceRequest {
     path: string;
     x: number;
     y: number;
-    n: number;
 }
 
 interface ViewerProps {
     goTo?: FaceRequest | null;
+    /** Called once the face of goTo is shown, so that it is not shown again. */
+    onWent?: () => void;
     photo: model.Photo | null;
     onTrimChange?: (path: string, start: number, end: number) => void;
     isSelected?: boolean;
@@ -49,7 +50,7 @@ const NO_SIZES: ReadonlyMap<string, Size> = new Map();
 // Thumbnail width used by ThumbCache for coordinate mapping
 const THUMB_WIDTH = 300;
 
-export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES, goTo }: ViewerProps) {
+export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES, goTo, onWent }: ViewerProps) {
     const [showFaceOverlay, setShowFaceOverlay] = useState(false);
     const [hoveredFace, setHoveredFace] = useState<number | null>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
@@ -71,14 +72,13 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         zoomed: zoom.zoomed,
         edge: zoom.box ? Math.max(zoom.box.width, zoom.box.height) * window.devicePixelRatio : 0,
     });
-    const followed = useRef(0);
     const { ready, zoomToFace } = zoom;
     const path = photo?.Path;
     useEffect(() => {
-        if (!goTo || goTo.n === followed.current || goTo.path !== path || !ready) return;
-        followed.current = goTo.n;
+        if (!goTo || goTo.path !== path || !ready) return;
         zoomToFace(goTo);
-    }, [goTo, path, ready, zoomToFace]);
+        onWent?.();
+    }, [goTo, path, ready, zoomToFace, onWent]);
     // A held arrow key passes photos on which no video is worth opening.
     const rested = useRested(photo?.Path ?? '', REST_MS);
 

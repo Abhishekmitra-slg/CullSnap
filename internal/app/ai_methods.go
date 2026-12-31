@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/raw"
@@ -307,7 +308,7 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 			logger.Log.Error("app: failed to clear AI data", "error", err)
 			return fmt.Errorf("clear AI data: %w", err)
 		}
-		return nil
+		return a.clearFacePictures()
 	}
 
 	// The scores stay until they are replaced, because a photo that cannot be
@@ -316,7 +317,23 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 		logger.Log.Error("app: failed to mark AI data as outdated", "error", err)
 		return fmt.Errorf("clear AI data: %w", err)
 	}
-	return a.forgetMissingPhotos(folderPath)
+	if err := a.forgetMissingPhotos(folderPath); err != nil {
+		return err
+	}
+	return a.clearFacePictures()
+}
+
+// clearFacePictures removes the cached pictures of faces, which would otherwise stay
+// after what they were made from is gone.
+func (a *App) clearFacePictures() error {
+	if a.thumbCache == nil {
+		return nil
+	}
+	if err := cullImage.ClearFacePictures(a.thumbCache.CacheDir()); err != nil {
+		logger.Log.Error("app: pictures of faces not removed", "error", err)
+		return fmt.Errorf("clear AI data: %w", err)
+	}
+	return nil
 }
 
 // forgetMissingPhotos removes the AI data of photos that are no longer in a folder,

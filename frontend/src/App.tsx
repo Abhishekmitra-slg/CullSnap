@@ -134,6 +134,9 @@ function App() {
     }
     const keep = held.belonged && held.filters === filters ? held.path : '';
     const filtered = useMemo(() => applyFilters(shoot.photos, filters, facts, keep), [shoot.photos, filters, facts, keep]);
+    // A face asked for is forgotten when its photo is left before it was shown.
+    if (faceRequest && (layout.view !== 'cull' || faceRequest.path !== activePhotoPath)) setFaceRequest(null);
+    const faceShown = useCallback(() => setFaceRequest(null), []);
     const takenAt = dates.dir === folder.photosDir ? dates.takenAt : null;
     const displayPhotos = useMemo(
         () => sortPhotos(filtered.shown, order, { ratings: orderRatings, scores: orderScores, takenAt }),
@@ -526,6 +529,7 @@ function App() {
                         isSelected={pickedPhotos.has(activePhotoPath || '')}
                         faceDetections={results.faces}
                         goTo={faceRequest}
+                        onWent={faceShown}
                         aiPanelVisible={aiPanelVisible}
                         onFaceClick={(clusterId) => {
                             photoFilters.setPeople([clusterId]);
@@ -592,7 +596,7 @@ function App() {
                                 names={personNames}
                                 onShowFace={face => {
                                     if (layout.view !== 'cull') setView('cull');
-                                    setFaceRequest(last => ({ path: activePhotoPath, x: face.x, y: face.y, n: (last?.n ?? 0) + 1 }));
+                                    setFaceRequest({ path: activePhotoPath, x: face.x, y: face.y });
                                 }}
                                 onShowPeople={openPeople}
                             />
