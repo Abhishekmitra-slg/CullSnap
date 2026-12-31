@@ -248,6 +248,9 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                         {...zoom.photoHandlers}
                     >
                         <img
+                            // A new element for each photo: a reused one keeps showing the last
+                            // photo, under the new one's name and keys, until the new one loads.
+                            key={photo.Path}
                             src={picture.url}
                             // Drawn in the same frame as the rest of the change.
                             decoding="sync"

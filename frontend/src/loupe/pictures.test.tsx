@@ -70,6 +70,14 @@ describe('the large view', () => {
         expect(drawn(11)).toContain('size=screen');
     });
 
+    it('never leaves the last photo on screen under the next one', () => {
+        const { rerender } = render(view(0));
+        const first = screen.getByAltText('0.jpg');
+        rerender(view(1));
+        expect(screen.getByAltText('1.jpg')).not.toBe(first);
+        expect(first.isConnected).toBe(false);
+    });
+
     it('draws the photo at its own proportions before any picture has loaded', () => {
         render(view(0));
         const { width, height } = screen.getByAltText('0.jpg').parentElement!.style;
