@@ -30,6 +30,7 @@
 .sidebar,
 .grid,
 .photo,
+.page,
 .inspector,
 .divider {
   grid-row: 2;
@@ -40,6 +41,7 @@
 .sidebar,
 .grid,
 .photo,
+.page,
 .inspector {
   display: flex;
   flex-direction: column;
@@ -48,6 +50,11 @@
 
 .shell [hidden] {
   display: none;
+}
+
+/* Under a page: keeps its size and scroll position, but can't be seen or reached. */
+.covered {
+  visibility: hidden;
 }
 
 .sidebar {
@@ -59,6 +66,10 @@
 }
 
 .gridView .grid {
+  grid-column: 3 / 6;
+}
+
+.page {
   grid-column: 3 / 6;
 }
 

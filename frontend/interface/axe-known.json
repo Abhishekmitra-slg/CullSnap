@@ -1,10 +1,7 @@
 {
   "empty-dark": {},
   "photos-dark": {},
-  "settings-dark": {
-    "button-name": 1,
-    "label": 3
-  },
+  "settings-dark": {},
   "help-dark": {
     "button-name": 1
   },
@@ -15,10 +12,7 @@
   "imports-move-dark": {},
   "empty-light": {},
   "photos-light": {},
-  "settings-light": {
-    "button-name": 1,
-    "label": 3
-  },
+  "settings-light": {},
   "help-light": {
     "button-name": 1
   },
@@ -54,5 +48,7 @@
   "add-device-dark": {},
   "add-device-light": {},
   "export-dark": {},
-  "export-light": {}
+  "export-light": {},
+  "settings-search-dark": {},
+  "settings-search-light": {}
 }

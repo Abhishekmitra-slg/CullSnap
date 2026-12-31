@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { WatchMetrics } from '../../wailsjs/go/app/App';
 import { useBackendEvent } from '../hooks/useBackendEvent';
+import styles from './settings.module.css';
 
 interface SysMetrics {
     cpu: number;
@@ -35,7 +36,7 @@ export function Diagnostics() {
     const figure = (value: number | undefined, unit: string) => `${(value || 0).toFixed(1)} ${unit}`;
 
     return (
-        <div className="settings-info-grid">
+        <div className={styles.facts}>
             <span>CPU</span><span>{metrics ? figure(metrics.cpu, '%') : '—'}</span>
             <span>Engine memory</span><span>{metrics ? figure(metrics.ram, 'MB') : '—'}</span>
             <span>Disk read / write</span>

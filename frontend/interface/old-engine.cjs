@@ -72,7 +72,7 @@ async function check(browser, name, root, page_, prepare, use, ready = 'text=Ope
         const after = await width();
         if (after !== before + 76) throw new Error(`the divider moved from ${before} to ${after}`);
         await page.click('text=Settings');
-        await page.waitForSelector('[role=dialog]', {timeout: 10000});
+        await page.waitForSelector('[aria-label="Settings"][data-takes-keys]', {timeout: 10000});
     });
     const worked = await check(browser, 'the base components work', gallery, 'gallery.html?scene=components', null, async page => {
         const shown = selector => page.waitForSelector(selector, {timeout: 5000});

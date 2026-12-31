@@ -482,7 +482,9 @@ describe('menu', () => {
         send('menu:ai-panel');
         expect(panel().contains('collapsed')).toBe(true);
         send('menu:settings');
-        expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeTruthy();
+        expect(await screen.findByRole('region', { name: 'Settings' })).toBeTruthy();
+        send('menu:grid');
+        expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull();
     });
 });
 

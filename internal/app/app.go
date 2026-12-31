@@ -588,6 +588,7 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 	}
 	a.settings.current.Store(&cfg)
 	a.keepEngineRunning(cfg.KeepAIEngineRunning)
+	a.forgetAIPreferences()
 	result := cfg
 	return &result, nil
 }

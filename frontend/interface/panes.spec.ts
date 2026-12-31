@@ -60,3 +60,43 @@ test('leaves out the EXIF card where it would cover the zoom buttons', async ({p
 
     await expect(page.getByText('EXIF metadata')).toBeHidden();
 });
+
+const settings = (page: Page) => page.getByRole('region', {name: 'Settings', exact: true});
+const openSettings = async (page: Page) => {
+    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    await expect(settings(page)).toBeVisible();
+};
+
+test('Escape closes the settings and leaves the photos behind them as they were', async ({page}) => {
+    await open(page, 1280, 800);
+    await page.keyboard.press('e');
+    await page.keyboard.press('ControlOrMeta+a');
+    const selected = page.locator('[aria-selected="true"]');
+    await expect.poll(() => selected.count()).toBeGreaterThan(1);
+    const before = await selected.count();
+
+    await openSettings(page);
+    // The search box has the focus at first, which the photo keys leave alone anyway.
+    await settings(page).getByRole('button', {name: 'Appearance'}).click();
+    await page.keyboard.press('Escape');
+
+    await expect(settings(page)).toBeHidden();
+    await expect(page.locator('.viewer-panel')).toBeVisible();
+    expect(await selected.count()).toBe(before);
+});
+
+test('the grid keeps its place while the settings are open', async ({page}) => {
+    await open(page, 1280, 800);
+    const list = page.locator('.grid-panel');
+    const scroll = () => list.evaluate(element => element.scrollTop);
+    await list.evaluate(element => { element.scrollTop = 600; });
+    await expect.poll(scroll).toBe(600);
+
+    await openSettings(page);
+    await page.getByRole('button', {name: 'Close settings'}).click();
+
+    await expect(settings(page)).toBeHidden();
+    // Time for a grid that measures itself again to move.
+    await page.waitForTimeout(300);
+    expect(await scroll()).toBe(600);
+});

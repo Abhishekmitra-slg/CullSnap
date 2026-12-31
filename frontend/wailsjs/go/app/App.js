@@ -154,6 +154,10 @@ export function GetAppConfig() {
   return window['go']['app']['App']['GetAppConfig']();
 }
 
+export function GetCacheSizes() {
+  return window['go']['app']['App']['GetCacheSizes']();
+}
+
 export function GetCacheStats() {
   return window['go']['app']['App']['GetCacheStats']();
 }
