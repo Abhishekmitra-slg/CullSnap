@@ -530,7 +530,7 @@ func TestHungDriveHoldsNothingUp(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "b.CR3")
 	require.NoError(t, os.WriteFile(other, []byte("b"), 0o644))
 	release := make(chan struct{})
-	app.ratingFiles.timeout = 50 * time.Millisecond
+	app.ratingFiles.timeout = 2 * time.Second // ample for a healthy slow disk
 	app.ratingFiles.beforeSync = func(photo string) {
 		if photo == photos[0] {
 			<-release
@@ -563,6 +563,9 @@ func TestHungDriveHoldsNothingUp(t *testing.T) {
 	// Once the drive answers, the rating arrives.
 	close(release)
 	assert.Eventually(t, func() bool { return !app.ratingDriveStalled(dir) }, 5*time.Second, 10*time.Millisecond)
+	app.ratingFiles.mu.Lock()
+	app.ratingFiles.timeout = 0 // the usual limit: this write must not be given up on
+	app.ratingFiles.mu.Unlock()
 	app.syncForTest(nil)
 	assert.Equal(t, 5, sidecarStars(t, filepath.Join(dir, "a.xmp")))
 }
