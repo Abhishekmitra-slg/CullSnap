@@ -24,6 +24,7 @@ type fakeDescriber struct {
 	starts   int
 	ranks    int
 	rankErr  error
+	onRank   func()
 	stopped  bool
 }
 
@@ -58,8 +59,14 @@ func (d *fakeDescriber) ScorePhoto(ctx context.Context, _ vlm.ScoreRequest) (*vl
 	return &vlm.VLMScore{Aesthetic: 0.8, Explanation: "A photo"}, nil
 }
 
-func (d *fakeDescriber) RankPhotos(_ context.Context, req vlm.RankRequest) (*vlm.RankingResult, error) {
+func (d *fakeDescriber) RankPhotos(ctx context.Context, req vlm.RankRequest) (*vlm.RankingResult, error) {
 	d.ranks++
+	if d.onRank != nil {
+		d.onRank()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if d.rankErr != nil {
 		return nil, d.rankErr
 	}

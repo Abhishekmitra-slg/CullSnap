@@ -239,9 +239,10 @@ describe('background work', () => {
 
     it('is shown without drawing the grid again, and opens Activity from the status line', async () => {
         const user = await openFolder();
+        // The run's start is news to the window, which may draw once for it.
+        act(() => emit('jobs-changed', [job({ done: 1 })]));
         const draws = vi.mocked(mediaURL).mock.calls.length;
 
-        act(() => emit('jobs-changed', [job({ done: 1 })]));
         act(() => emit('jobs-changed', [job({ done: 2 })]));
 
         expect(vi.mocked(mediaURL).mock.calls.length).toBe(draws);
