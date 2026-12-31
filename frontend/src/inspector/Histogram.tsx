@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GetHistogram } from '../../wailsjs/go/app/App';
 import { reportError } from '../errorLog';
+import styles from './InfoTab.module.css';
 
 const STEPS = 64;
 const HEIGHT = 48;
@@ -15,7 +16,7 @@ function points(counts: number[], top: number): string {
 
 /**
  * How the brightness and the colours of a photo are spread. It is mounted only
- * while the photo's details are open, so that nothing is counted unseen.
+ * while the Info tab is on screen, so that nothing is counted unseen.
  */
 export function Histogram({ path, raw }: { path: string; raw: boolean }) {
     const [counted, setCounted] = useState<{ path: string; counts: number[] } | null>(null);
@@ -40,7 +41,7 @@ export function Histogram({ path, raw }: { path: string; raw: boolean }) {
     const top = Math.max(1, ...[0, 1, 2, 3].flatMap(i => curve(i).slice(1, -1)));
 
     return (
-        <figure className="exif-histogram">
+        <figure className={styles.histogram}>
             <svg
                 viewBox={`0 0 ${STEPS - 1} ${HEIGHT}`}
                 preserveAspectRatio="none"

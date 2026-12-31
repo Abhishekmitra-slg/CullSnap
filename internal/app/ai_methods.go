@@ -1453,11 +1453,6 @@ func (a *App) StopVLMEngine() (err error) {
 	return a.vlmManager.Stop(ctx)
 }
 
-// GetVLMScoresForPhoto returns VLM scores for a specific photo.
-func (a *App) GetVLMScoresForPhoto(photoPath string) (*storage.VLMScoreRow, error) {
-	return a.store.GetVLMScore(photoPath)
-}
-
 // GetVLMRankingsForFolder returns all VLM ranking groups for a folder.
 //
 // Rankings of people who were hidden or merged into someone else are left out.

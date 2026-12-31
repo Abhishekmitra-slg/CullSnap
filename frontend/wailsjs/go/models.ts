@@ -642,27 +642,91 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class PhotoEXIF {
+	export class PhotoOpinion {
+	    overall: number;
+	    aesthetic: number;
+	    composition: number;
+	    sharpness: number;
+	    face: number;
+	    faces: number;
+	    scene: string;
+	    description: string;
+	    issues: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PhotoOpinion(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.overall = source["overall"];
+	        this.aesthetic = source["aesthetic"];
+	        this.composition = source["composition"];
+	        this.sharpness = source["sharpness"];
+	        this.face = source["face"];
+	        this.faces = source["faces"];
+	        this.scene = source["scene"];
+	        this.description = source["description"];
+	        this.issues = source["issues"];
+	    }
+	}
+	export class PhotoDetails {
+	    path: string;
+	    name: string;
+	    folder: string;
+	    size: number;
+	    width: number;
+	    height: number;
+	    takenAt: string;
+	    dateFromFile: boolean;
 	    camera: string;
 	    lens: string;
 	    iso: string;
 	    aperture: string;
 	    shutter: string;
-	    dateTaken: string;
+	    ratingFile: string;
+	    ai?: PhotoOpinion;
 	
 	    static createFrom(source: any = {}) {
-	        return new PhotoEXIF(source);
+	        return new PhotoDetails(source);
 	    }
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.name = source["name"];
+	        this.folder = source["folder"];
+	        this.size = source["size"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	        this.takenAt = source["takenAt"];
+	        this.dateFromFile = source["dateFromFile"];
 	        this.camera = source["camera"];
 	        this.lens = source["lens"];
 	        this.iso = source["iso"];
 	        this.aperture = source["aperture"];
 	        this.shutter = source["shutter"];
-	        this.dateTaken = source["dateTaken"];
+	        this.ratingFile = source["ratingFile"];
+	        this.ai = this.convertValues(source["ai"], PhotoOpinion);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class PhotoInfo {
 	    path: string;
@@ -686,6 +750,7 @@ export namespace app {
 	        this.orientation = source["orientation"];
 	    }
 	}
+	
 	export class RatingFiles {
 	    saved: number;
 	    waiting: number;
@@ -1608,49 +1673,6 @@ export namespace storage {
 		    }
 		    return a;
 		}
-	}
-	
-	export class VLMScoreRow {
-	    photoPath: string;
-	    folderPath: string;
-	    aesthetic: number;
-	    composition: number;
-	    expression: number;
-	    technicalQuality: number;
-	    sceneType: string;
-	    issues: string;
-	    explanation: string;
-	    tokensUsed: number;
-	    modelName: string;
-	    modelVariant: string;
-	    backend: string;
-	    promptVersion: number;
-	    customInstructionsHash: string;
-	    scoredAt: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new VLMScoreRow(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.photoPath = source["photoPath"];
-	        this.folderPath = source["folderPath"];
-	        this.aesthetic = source["aesthetic"];
-	        this.composition = source["composition"];
-	        this.expression = source["expression"];
-	        this.technicalQuality = source["technicalQuality"];
-	        this.sceneType = source["sceneType"];
-	        this.issues = source["issues"];
-	        this.explanation = source["explanation"];
-	        this.tokensUsed = source["tokensUsed"];
-	        this.modelName = source["modelName"];
-	        this.modelVariant = source["modelVariant"];
-	        this.backend = source["backend"];
-	        this.promptVersion = source["promptVersion"];
-	        this.customInstructionsHash = source["customInstructionsHash"];
-	        this.scoredAt = source["scoredAt"];
-	    }
 	}
 
 }

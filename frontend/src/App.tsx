@@ -18,6 +18,7 @@ import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
 import AIPanel from './components/AIPanel';
+import { InfoTab } from './inspector/InfoTab';
 import { DeviceToast } from './components/DeviceToast';
 import { toast } from './ui/Toast/toast';
 import { ToastRegion } from './ui/Toast/ToastRegion';
@@ -69,7 +70,7 @@ import { Layers, Sparkles, Undo2 } from 'lucide-react';
 function App() {
     const { choice: themeChoice, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
-    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels, toggleDetails, setPairs } = useLayout();
+    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, togglePanels, setPairs } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
@@ -93,7 +94,7 @@ function App() {
     const ai = useAIRun(currentDir, results.clear);
     const modelCheck = useModelCheck();
     const [settingsSection, setSettingsSection] = useState<SectionId>('general');
-    const [inspectorTab, setInspectorTab] = useState('ai');
+    const [inspectorTab, setInspectorTab] = useState('info');
     const { order } = layout;
     // While this folder is analyzed, the order by score is the one from when it was
     // chosen. The order by stars holds, too: a star must not move the photo it is on.
@@ -482,8 +483,6 @@ function App() {
                     <Viewer
                         photo={active.photo}
                         photos={displayPhotos}
-                        detailsShown={layout.details}
-                        onToggleDetails={toggleDetails}
                         sizes={dates.dir === folder.photosDir ? dates.sizes : undefined}
                         // One message about an empty result is enough, and the grid has it.
                         blank={photos.length > 0 && displayPhotos.length === 0}
@@ -493,6 +492,7 @@ function App() {
                         aiPanelVisible={aiPanelVisible}
                         onFaceClick={(clusterId) => {
                             photoFilters.setPeople([clusterId]);
+                            setInspectorTab('people');
                             showInspector();
                         }}
                     />
@@ -516,25 +516,31 @@ function App() {
                 )}
                 inspector={(
                     <Tabs label="Inspector" value={inspectorTab} onChange={setInspectorTab} tabs={[
-                        { value: 'ai', label: 'AI', content: (
-                    <AIPanel
-                        visible={aiPanelVisible}
-                        onClose={hideInspector}
-                        activePhotoPath={activePhotoPath}
-                        currentDir={currentDir}
-                        analysisProgress={null}
-                        isAnalyzing={ai.isAnalyzing}
-                        clusters={results.people.map(toPanelPerson)}
-                        hiddenPeople={results.hiddenPeople.map(toPanelPerson)}
-                        aiScores={results.scores}
-                        faceFilter={filters.people}
-                        onFilterByFace={photoFilters.setPeople}
-                        onPeopleChanged={results.reload}
-                        providerName={ai.providerName}
-                        providerReady={ai.providerReady}
-                        onOpenSettings={() => openSettings('ai')}
-                        onReanalyze={confirmReanalyze}
-                    />
+                        { value: 'info', label: 'Info', content: (
+                            <InfoTab
+                                path={activePhotoPath || ''}
+                                isRAW={!!active.photo?.isRAW}
+                                isVideo={!!active.photo?.IsVideo}
+                                open={aiPanelVisible && inspectorTab === 'info'}
+                                revision={[results.scores[activePhotoPath]?.score, ratings[activePhotoPath], ai.analyzingDir].join('|')}
+                                aiAvailable={probe?.OS !== 'windows'}
+                                aiEnabled={ai.enabled}
+                                onReanalyze={confirmReanalyze}
+                                onOpenAISettings={() => openSettings('ai')}
+                            />
+                        ) },
+                        { value: 'people', label: 'People', content: (
+                            <AIPanel
+                                visible={aiPanelVisible && inspectorTab === 'people'}
+                                currentDir={currentDir}
+                                isAnalyzing={ai.isAnalyzing}
+                                clusters={results.people.map(toPanelPerson)}
+                                hiddenPeople={results.hiddenPeople.map(toPanelPerson)}
+                                aiScores={results.scores}
+                                faceFilter={filters.people}
+                                onFilterByFace={photoFilters.setPeople}
+                                onPeopleChanged={results.reload}
+                            />
                         ) },
                         // Only while it is on screen, so that what finishes unseen stays unseen.
                         { value: 'activity', label: 'Activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} /> },
@@ -544,7 +550,7 @@ function App() {
 
             <StatusLine
                 onOpenActivity={openActivity}
-                extras={<SystemStatus vlmStatus={ai.vlmStatus} onVLMClick={() => { setInspectorTab('ai'); showInspector(); }} />}
+                extras={<SystemStatus vlmStatus={ai.vlmStatus} onVLMClick={() => openSettings('ai')} />}
             >
                 {one(photos).length} photos • {pickedPhotos.size} picked
                 {folder.thumbProgress?.heicCount ? (

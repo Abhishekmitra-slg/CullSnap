@@ -156,7 +156,7 @@ describe('filters and order', () => {
     it('keeps the photos of a person, also together with the other filters, and clears them', async () => {
         const user = await openScored();
         press('a');
-        await user.click(screen.getByRole('button', { name: /^faces/i }));
+        await user.click(screen.getByRole('tab', { name: 'People' }));
         await user.click(document.querySelector<HTMLElement>('[data-person="1"]')!);
         expect(shown()).toEqual(['b.jpg', 'e.jpg']);
 
@@ -473,14 +473,14 @@ describe('analysis', () => {
 });
 
 describe('menu', () => {
-    it('opens Settings and toggles the AI panel', async () => {
+    it('opens Settings and toggles the inspector', async () => {
         render(<App />);
-        const panel = () => document.querySelector('.ai-panel')!.classList;
+        const hidden = () => document.querySelector<HTMLElement>('aside[aria-label="Inspector"]')!.hidden;
 
         send('menu:ai-panel');
-        expect(panel().contains('collapsed')).toBe(false);
+        expect(hidden()).toBe(false);
         send('menu:ai-panel');
-        expect(panel().contains('collapsed')).toBe(true);
+        expect(hidden()).toBe(true);
         send('menu:settings');
         expect(await screen.findByRole('region', { name: 'Settings' })).toBeTruthy();
         send('menu:grid');

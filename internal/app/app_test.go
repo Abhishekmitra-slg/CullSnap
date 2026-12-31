@@ -427,21 +427,6 @@ func TestCancelDeduplicate_NoPanic(t *testing.T) {
 	a.CancelDeduplicate()
 }
 
-func TestGetPhotoEXIF_NonExistentFile(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatalf("failed to create test store: %v", err)
-	}
-	defer func() { _ = store.Close() }()
-
-	a := NewApp(store)
-
-	_, err = a.GetPhotoEXIF("/nonexistent/file/that/does/not/exist.jpg")
-	if err == nil {
-		t.Error("expected error for non-existent file")
-	}
-}
-
 func TestDeriveDefaults(t *testing.T) {
 	tests := []struct {
 		name  string

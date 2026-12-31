@@ -47,7 +47,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
     - **SD Cards / USB Drives**: Direct file copy from mounted DCIM folder on all platforms
     - Photos are saved to **CullSnap Imports** in your Pictures folder, or a folder you choose in Settings. CullSnap never deletes them. If that folder is synced, for example by OneDrive or iCloud, the photos are uploaded there.
 -   **JPEG & PNG Processing**: High-performance embedded thumbnail extraction with EXIF-aware orientation and parallel goroutine generation.
--   **EXIF Metadata**: Frosted-glass overlay card displaying Camera, Lens, ISO, Aperture, Shutter Speed, and Date Taken.
+-   **EXIF Metadata**: The Info tab of the inspector shows Camera, Lens, ISO, Aperture, Shutter Speed, and Date Taken, beside the histogram and file details.
 -   **Stable Media Architecture**: Dedicated high-speed server, reachable only from the app itself, with panic recovery, connection semaphore, structured shutdown, and MIME-correct headers for all video formats.
 -   **Custom Export Pathing**: One sheet chooses the photos, the destination and the files that come along. Photos stay picked after an export and get a mark of their own that says they were exported.
 -   **Star Ratings**: 1–5 stars for each photo and video, also saved in `.xmp` files beside them, which Lightroom reads for RAW photos (it ignores them for JPEG and HEIC). Stars changed in another program are picked up, and CullSnap asks when both sides changed. Only the rating inside an existing `.xmp` file is changed, and the photos themselves never. Ratings given with an earlier version are written only when you choose to. Settings turns this off.
@@ -160,7 +160,7 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 8.  **Cull**: Press `S` or `P` to toggle keeping the photo (Blue Checkmark).
 9.  **Trim Videos**: Select a video, set trim start/end in the viewer. Only the trimmed segment is exported (lossless fast-seek).
 10. **Review**: The grid provides instant visual feedback — a green check for picks and a separate arrow mark for exported files.
-11. **EXIF**: Select any asset to view its metadata in the frosted-glass overlay.
+11. **EXIF**: Select any asset to view its metadata in the Info tab of the inspector (Cmd+I).
 12. **Export**: Click **Export (N)**. Choose a destination, name the folder in the inline dialog, and CullSnap copies all full-resolution originals and trimmed videos to the new folder, each with its `.xmp` edit files and Live Photo video. The files of one shot arrive together or not at all, and nothing in the folder is overwritten.
 13. **Settings**: Click the gear icon to view system info, adjust performance sliders, configure HEIC decoder, and manage cloud storage cache.
 

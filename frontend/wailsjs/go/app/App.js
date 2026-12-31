@@ -222,8 +222,8 @@ export function GetPhotoAIScore(arg1) {
   return window['go']['app']['App']['GetPhotoAIScore'](arg1);
 }
 
-export function GetPhotoEXIF(arg1) {
-  return window['go']['app']['App']['GetPhotoEXIF'](arg1);
+export function GetPhotoDetails(arg1) {
+  return window['go']['app']['App']['GetPhotoDetails'](arg1);
 }
 
 export function GetPhotoInfo(arg1) {
@@ -280,10 +280,6 @@ export function GetVLMDetailedStatus() {
 
 export function GetVLMRankingsForFolder(arg1) {
   return window['go']['app']['App']['GetVLMRankingsForFolder'](arg1);
-}
-
-export function GetVLMScoresForPhoto(arg1) {
-  return window['go']['app']['App']['GetVLMScoresForPhoto'](arg1);
 }
 
 export function GetVLMStatus() {
