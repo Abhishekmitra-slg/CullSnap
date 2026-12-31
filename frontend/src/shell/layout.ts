@@ -23,6 +23,8 @@ export interface Layout {
     order: Order;
     /** Whether a RAW and its JPEG or HEIC are shown as one photo. */
     pairs: boolean;
+    /** Whether a mark moves on to the next photo. */
+    advance: boolean;
 }
 
 export const DEFAULT_LAYOUT: Layout = {
@@ -34,6 +36,7 @@ export const DEFAULT_LAYOUT: Layout = {
     cell: CELL.default,
     order: 'time',
     pairs: true,
+    advance: false,
 };
 
 export const SIDEBAR = { min: 180, max: 320 };
@@ -114,6 +117,7 @@ export function parseLayout(json: string): Layout {
         cell: typeof saved.cell === 'number' ? clampCell(saved.cell) : DEFAULT_LAYOUT.cell,
         order: ORDERS.find(order => order === saved.order) ?? DEFAULT_LAYOUT.order,
         pairs: typeof saved.pairs === 'boolean' ? saved.pairs : DEFAULT_LAYOUT.pairs,
+        advance: typeof saved.advance === 'boolean' ? saved.advance : DEFAULT_LAYOUT.advance,
     };
 }
 

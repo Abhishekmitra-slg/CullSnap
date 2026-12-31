@@ -4,6 +4,8 @@ import { applyFilters, filterNames, passes, sortPhotos, type FlagFilter } from '
 import { PhotoGrid } from './grid/PhotoGrid';
 import { SizeSlider } from './grid/SizeSlider';
 import { Viewer } from './loupe/Viewer';
+import { ActionBar } from './loupe/ActionBar';
+import actionBarStyles from './loupe/ActionBar.module.css';
 import { SettingsView } from './settings/SettingsView';
 import type { SectionId } from './settings/settings';
 import { AddSheet, type AddRequest, type AddTab } from './add/AddSheet';
@@ -75,7 +77,7 @@ import { Ban, Layers, Sparkles, Undo2 } from 'lucide-react';
 function App() {
     const { choice: themeChoice, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
-    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, togglePanels, setPairs } = useLayout();
+    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, togglePanels, setPairs, setAdvance } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
@@ -181,10 +183,33 @@ function App() {
     const targets = selection.targets.filter(path => !movingPaths.has(path));
     // Also a single photo that is not the current one, so that what a key marks is seen.
     const several = targets.length > 1 || (targets.length === 1 && targets[0] !== activePhotoPath);
-    const pickTargets = () => { if (targets.length > 0) pairs.togglePick(targets); };
-    const rateTargets = (stars: number) => { if (targets.length > 0) pairs.rate(targets, stars); };
+    // After a mark the next photo, if that is asked for. Never with several, which
+    // would leave all but one of them behind, and not after a mark was taken away.
+    const advance = (marked: boolean, asked = layout.advance) => {
+        if (!asked || !marked || several) return;
+        const next = active.step(displayPhotos, 'ArrowRight', gridColumns);
+        if (next) selection.select(next.Path);
+    };
+    const allPicked = targets.length > 0 && targets.every(path => pickedPhotos.has(path));
+    const allRejected = targets.length > 0 && targets.every(path => rejectedPhotos.has(path));
+    const commonStars = targets.length > 0 && targets.every(path => photoRatings[path] === photoRatings[targets[0]])
+        ? photoRatings[targets[0]] ?? 0 : 0;
+    const pickTargets = (next?: boolean) => {
+        if (targets.length === 0) return;
+        pairs.togglePick(targets);
+        advance(!allPicked, next);
+    };
+    const rateTargets = (stars: number, next?: boolean) => {
+        if (targets.length === 0) return;
+        pairs.rate(targets, stars);
+        advance(commonStars !== stars, next);
+    };
     const unrateTargets = () => { if (targets.length > 0) pairs.setRating(targets, 0); };
-    const rejectTargets = () => { if (targets.length > 0) pairs.reject(targets); };
+    const rejectTargets = (next?: boolean) => {
+        if (targets.length === 0) return;
+        pairs.reject(targets);
+        advance(true, next);
+    };
     const unflagTargets = () => { if (targets.length > 0) pairs.unflag(targets); };
 
     // What went wrong, or what happened, and has no job of its own to show it.
@@ -282,10 +307,13 @@ function App() {
 
     useShortcuts({
         toggleAIPanel,
-        togglePick: pickTargets,
-        reject: rejectTargets,
+        togglePick: () => pickTargets(),
+        reject: () => rejectTargets(),
         unflag: unflagTargets,
-        rate: rateTargets,
+        rate: stars => rateTargets(stars),
+        pickAndNext: () => pickTargets(true),
+        rejectAndNext: () => rejectTargets(true),
+        rateAndNext: stars => rateTargets(stars, true),
         clearRating: unrateTargets,
         move: direction => {
             const next = active.step(displayPhotos, direction, gridColumns);
@@ -531,9 +559,9 @@ function App() {
                             <SelectionBar
                                 count={targets.length}
                                 allPicked={targets.every(path => pickedPhotos.has(path))}
-                                onPick={pickTargets}
-                                onReject={rejectTargets}
-                                onRate={rateTargets}
+                                onPick={() => pickTargets()}
+                                onReject={() => rejectTargets()}
+                                onRate={stars => rateTargets(stars)}
                                 onClearRating={unrateTargets}
                                 onClear={selection.collapse}
                             />
@@ -544,24 +572,39 @@ function App() {
                     )}
                 </>)}
                 photo={currentDir && (
-                    <Viewer
-                        photo={active.photo}
-                        photos={displayPhotos}
-                        sizes={dates.dir === folder.photosDir ? dates.sizes : undefined}
-                        // One message about an empty result is enough, and the grid has it.
-                        blank={photos.length > 0 && displayPhotos.length === 0}
-                        onTrimChange={trim}
-                        isSelected={pickedPhotos.has(activePhotoPath || '')}
-                        faceDetections={results.faces}
-                        goTo={faceRequest}
-                        onWent={faceShown}
-                        aiPanelVisible={aiPanelVisible}
-                        onFaceClick={(clusterId) => {
-                            photoFilters.setPeople([clusterId]);
-                            setInspectorTab('people');
-                            showInspector();
-                        }}
-                    />
+                    <div className={actionBarStyles.stage}>
+                        <Viewer
+                            photo={active.photo}
+                            photos={displayPhotos}
+                            sizes={dates.dir === folder.photosDir ? dates.sizes : undefined}
+                            // One message about an empty result is enough, and the grid has it.
+                            blank={photos.length > 0 && displayPhotos.length === 0}
+                            onTrimChange={trim}
+                            isSelected={pickedPhotos.has(activePhotoPath || '')}
+                            faceDetections={results.faces}
+                            goTo={faceRequest}
+                            onWent={faceShown}
+                            aiPanelVisible={aiPanelVisible}
+                            onFaceClick={(clusterId) => {
+                                photoFilters.setPeople([clusterId]);
+                                setInspectorTab('people');
+                                showInspector();
+                            }}
+                        />
+                        {active.photo && (
+                            <ActionBar
+                                count={targets.length}
+                                picked={allPicked}
+                                rejected={allRejected}
+                                stars={commonStars}
+                                advance={layout.advance}
+                                onAdvance={setAdvance}
+                                onPick={() => pickTargets()}
+                                onReject={() => rejectTargets()}
+                                onRate={stars => rateTargets(stars)}
+                            />
+                        )}
+                    </div>
                 )}
                 page={dialogs.isOpen('people') ? (
                     <PeopleView
@@ -585,6 +628,8 @@ function App() {
                         onThemeChange={setTheme}
                         pairs={layout.pairs}
                         onPairs={setPairs}
+                        advance={layout.advance}
+                        onAdvance={setAdvance}
                         cellSize={layout.cell}
                         onCellSize={setCell}
                         onOpenAbout={() => showDialog('about')}

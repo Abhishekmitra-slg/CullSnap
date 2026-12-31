@@ -102,6 +102,40 @@ describe('rating', () => {
     });
 });
 
+describe('advance after marking', () => {
+    it('moves on only when asked to, and not after a mark is taken away', async () => {
+        await openFolder();
+        press('x');
+        expect(highlighted()).toBe('a.jpg');
+        press('#', { shiftKey: true, code: 'Digit3' });
+        expect(highlighted()).toBe('b.jpg');
+        press('P', { shiftKey: true });
+        expect(highlighted()).toBe('c.jpg');
+        press('ArrowLeft');
+        press('P', { shiftKey: true }); // takes the pick of b.jpg away
+        expect(highlighted()).toBe('b.jpg');
+    });
+
+    it('moves on after each mark once it is switched on', async () => {
+        vi.mocked(backend.GetLayout).mockResolvedValue('{"cell":160,"advance":true}');
+        await openFolder();
+        press('p');
+        expect(highlighted()).toBe('b.jpg');
+        press('x');
+        expect(highlighted()).toBe('c.jpg');
+        press('u');
+        expect(highlighted()).toBe('c.jpg');
+    });
+
+    it('stays when several photos are selected', async () => {
+        vi.mocked(backend.GetLayout).mockResolvedValue('{"cell":160,"advance":true}');
+        await openFolder();
+        press('ArrowRight', { shiftKey: true });
+        press('x');
+        expect(highlighted()).toBe('b.jpg');
+    });
+});
+
 describe('filters and order', () => {
     const scores: Record<string, [number, number]> = {
         'a.jpg': [0.3, 0], 'b.jpg': [0.9, 1], 'c.jpg': [0.6, 0], 'd.jpg': [0.8, 2], 'e.jpg': [0.5, 1],

@@ -142,6 +142,8 @@ function ShortcutsTab() {
                 />
                 <ShortcutRow keys={<Kbd>X</Kbd>} description="Reject. Rejected in the filters offers to move the rejects aside" />
                 <ShortcutRow keys={<Kbd>U</Kbd>} description="Take pick and reject away" />
+                <ShortcutRow keys={<><Kbd>Shift</Kbd><Kbd>P</Kbd><Kbd>X</Kbd><Kbd>1–5</Kbd></>} description="Mark, and move on to the next photo" />
+                <ShortcutRow keys={<><Kbd>Shift</Kbd><Kbd>P</Kbd><Kbd>X</Kbd><Kbd>1–5</Kbd></>} description="Mark, and move on to the next photo" />
                 <ShortcutRow
                     keys={<><Kbd>1</Kbd> <span style={{ color: 'var(--text-muted)', fontSize: 'var(--font-11)' }}>to</span> <Kbd>5</Kbd></>}
                     description="Set star rating (press again to clear)"

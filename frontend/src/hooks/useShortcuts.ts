@@ -11,6 +11,10 @@ export interface ShortcutActions {
     unflag: () => void;
     rate: (stars: number) => void;
     clearRating: () => void;
+    /** Shift with P, X or 1 to 5: marks and moves on to the next photo. */
+    pickAndNext: () => void;
+    rejectAndNext: () => void;
+    rateAndNext: (stars: number) => void;
     move: (direction: Direction) => void;
     /** Shift and an arrow: moves and selects everything on the way. */
     extend: (direction: Direction) => void;
@@ -56,7 +60,15 @@ export function useShortcuts(actions: ShortcutActions): void {
             return;
         }
         const key = e.key.toLowerCase();
-        if (key === 'a' || key === 'i') {
+        // With Shift a digit key types a sign that depends on the keyboard.
+        const shiftedStar = e.shiftKey ? /^Digit([1-5])$/.exec(e.code)?.[1] : undefined;
+        if (shiftedStar) {
+            actions.rateAndNext(parseInt(shiftedStar, 10));
+        } else if (e.shiftKey && (key === 's' || key === 'p')) {
+            actions.pickAndNext();
+        } else if (e.shiftKey && key === 'x') {
+            actions.rejectAndNext();
+        } else if (key === 'a' || key === 'i') {
             actions.toggleAIPanel();
         } else if (key === 's' || key === 'p') {
             actions.togglePick();

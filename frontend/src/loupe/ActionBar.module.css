@@ -1,0 +1,76 @@
+/* The view that holds the photo and, below it, the bar. */
+.stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  overflow: hidden;
+  white-space: nowrap;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-line);
+  color: var(--color-text);
+}
+
+.picked {
+  color: var(--color-pick);
+  border-color: var(--color-pick);
+}
+
+.rejected {
+  color: var(--color-reject);
+  border-color: var(--color-reject);
+}
+
+.stars {
+  display: flex;
+}
+
+.star {
+  display: flex;
+  padding: var(--space-1);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.star:hover {
+  background: var(--color-hover);
+}
+
+.star:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.given {
+  color: var(--color-star);
+}
+
+.given svg {
+  fill: currentColor;
+}
+
+.count {
+  font-size: var(--font-13);
+}
+
+/* Still read by screen readers, where the pane is too narrow to show it. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

@@ -1,5 +1,6 @@
 import {useMemo, useRef, type FocusEvent, type ReactElement, type ReactNode} from 'react';
 import {Menu as Base} from '@base-ui/react/menu';
+import {Check} from 'lucide-react';
 import {Kbd} from '../Kbd/Kbd';
 import styles from './Menu.module.css';
 
@@ -11,6 +12,8 @@ export interface MenuItem {
     onSelect: () => void;
     disabled?: boolean;
     danger?: boolean;
+    /** Makes the line a switch and says which way it is. */
+    checked?: boolean;
 }
 
 type MenuProps = {
@@ -46,9 +49,9 @@ export function Menu({trigger, at, onClose, label, items}: MenuProps) {
     const enter = (event: FocusEvent<HTMLElement>) => {
         if (entered.current || event.target !== event.currentTarget) return;
         entered.current = true;
-        event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+        event.currentTarget.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
     };
-    const hasIcons = items.some(item => item.icon);
+    const hasIcons = items.some(item => item.icon || item.checked !== undefined);
     return (
         <Base.Root {...(point && {open: true, modal: false, onOpenChange: (open: boolean) => { if (!open) onClose?.(); }})}>
             {trigger && <Base.Trigger render={trigger} />}
@@ -62,19 +65,21 @@ export function Menu({trigger, at, onClose, label, items}: MenuProps) {
                         : {sideOffset: 4})}
                 >
                     <Base.Popup className={styles.popup} aria-label={label} {...(point && {finalFocus: false, onFocus: enter})}>
-                        {items.map(item => (
-                            <Base.Item
-                                key={item.label}
-                                className={`${styles.item} ${item.danger ? styles.danger : ''}`}
-                                disabled={item.disabled}
-                                onClick={item.onSelect}
-                                label={item.label}
-                            >
-                                {hasIcons && <span className={styles.icon}>{item.icon}</span>}
+                        {items.map(item => {
+                            const content = <>
+                                {hasIcons && <span className={styles.icon}>{item.checked ? <Check size={14} strokeWidth={1.5} aria-hidden="true" /> : item.icon}</span>}
                                 <span className={styles.label}>{item.label}</span>
                                 {item.shortcut && <Kbd keys={item.shortcut} />}
-                            </Base.Item>
-                        ))}
+                            </>;
+                            const line = {
+                                className: `${styles.item} ${item.danger ? styles.danger : ''}`,
+                                disabled: item.disabled,
+                                label: item.label,
+                            };
+                            return item.checked === undefined
+                                ? <Base.Item key={item.label} {...line} onClick={item.onSelect}>{content}</Base.Item>
+                                : <Base.CheckboxItem key={item.label} {...line} closeOnClick checked={item.checked} onCheckedChange={item.onSelect}>{content}</Base.CheckboxItem>;
+                        })}
                     </Base.Popup>
                 </Base.Positioner>
             </Base.Portal>
