@@ -32,7 +32,7 @@ scripts/interface-tests.sh --update   # after a visible change: renew frontend/s
 # Formatting — ALWAYS use golangci-lint, never standalone gofumpt
 golangci-lint fmt ./internal/...
 
-# Release — fully automated
+# Release — fully automated. To rehearse without publishing: run the "Wails Build" workflow by hand (Actions tab)
 git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 

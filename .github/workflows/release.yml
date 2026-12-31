@@ -1,15 +1,25 @@
 name: Wails Build
 
+# A pushed tag publishes a release. A run started by hand is a rehearsal: it builds
+# and signs the same files and keeps them with the run, and publishes nothing.
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to stamp into the rehearsal build'
+        required: true
+        default: 'v0.0.0-rehearsal'
 
 # Default: no permissions. Each job grants only what it needs.
 permissions: {}
 
 env:
   NODE_OPTIONS: "--max-old-space-size=4096"
+  # The tag of a release, or what was typed for a rehearsal.
+  VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
 
 jobs:
   generate-changelog:
@@ -82,10 +92,14 @@ jobs:
       - name: Build Wails App
         shell: bash
         env:
-          VERSION: ${{ github.ref_name }}
           GD_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
           GD_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
         run: |
+          # The version goes into the linker flags, where a space would start another flag.
+          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]]; then
+            echo "The version must look like v1.2.3, got: $VERSION" >&2
+            exit 1
+          fi
           LDFLAGS="-X main.version=$VERSION -X main.googleDriveClientID=$GD_CLIENT_ID -X main.googleDriveClientSecret=$GD_CLIENT_SECRET"
           if [ "${{ matrix.os }}" = "ubuntu-latest" ]; then
             bash scripts/wails.sh build -platform ${{ matrix.platform }} -clean -m -tags webkit2_41 -ldflags "$LDFLAGS"
@@ -132,16 +146,16 @@ jobs:
             build/bin/CullSnap-windows-amd64.exe
             build/bin/CullSnap-linux-amd64
 
-  release:
+  sign:
     needs: build
+    # The signing key is only used for a tag, or for a rehearsal of what is on main.
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-        with:
-          fetch-depth: 0
 
       - name: Download Artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
@@ -164,6 +178,37 @@ jobs:
           openssl dgst -sha256 -sign /tmp/signing.pem -out release_assets/checksums.txt.sig release_assets/checksums.txt
           rm /tmp/signing.pem
 
+      # Installed apps refuse an update whose signature does not match this key.
+      - name: Check the signature with the key the app carries
+        run: |
+          openssl dgst -sha256 -verify keys/update_signing.pub \
+            -signature release_assets/checksums.txt.sig release_assets/checksums.txt
+
+      - name: Upload signed checksums
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: signed-checksums
+          path: |
+            release_assets/checksums.txt
+            release_assets/checksums.txt.sig
+
+  release:
+    needs: sign
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 0
+
+      - name: Download Artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          path: artifacts
+
       - name: Generate release changelog
         id: changelog
         uses: orhun/git-cliff-action@f50e11560dce63f7c33227798f90b924471a88b5 # v4
@@ -177,13 +222,14 @@ jobs:
           body: ${{ steps.changelog.outputs.content }}
           files: |
             artifacts/**/*CullSnap-*
-            release_assets/checksums.txt
-            release_assets/checksums.txt.sig
+            artifacts/signed-checksums/checksums.txt
+            artifacts/signed-checksums/checksums.txt.sig
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   update-docs:
     needs: release
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -253,6 +299,7 @@ jobs:
 
   update-homebrew:
     needs: release
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
