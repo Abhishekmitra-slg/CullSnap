@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -154,6 +155,15 @@ func removeEmptyFolder(dir, folder string) {
 	if err != nil && logger.Log != nil {
 		logger.Log.Debug("filemove: folder kept", "path", dir, "reason", err)
 	}
+}
+
+// Place moves finished files from their OriginalPath to their MovedPath, which may
+// be in any folder, together or not at all. Like Together it never replaces a file:
+// if a name is taken, all of them get the same number. The result says where each
+// file is. Nothing is recorded, so it is meant for files that can be made again,
+// such as the copies of an export.
+func Place(files []Move) ([]Move, error) {
+	return moveTogether(files, nil, false)
 }
 
 // pendingMove is a move whose target name is reserved.
@@ -555,6 +565,11 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 			name = fmt.Sprintf("%s_%d%s", stem, number, ext)
 		}
 		if err := reserve(name, request.OriginalPath); err != nil {
+			if errors.Is(err, os.ErrExist) && sameAsOneOf(name, names) {
+				// A number would not help: both names get it. This happens when two names
+				// differ only in case and the drive ignores case.
+				err = fmt.Errorf("two files of one shot would get the name %s", filepath.Base(name))
+			}
 			err = fmt.Errorf("failed to reserve %s: %w", name, err)
 			for j, reserved := range names {
 				if !IsReservation(reserved, requests[j].OriginalPath) {
@@ -570,6 +585,18 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 		names = append(names, name)
 	}
 	return names, nil
+}
+
+// sameAsOneOf reports whether path is one of the files in others.
+func sameAsOneOf(path string, others []string) bool {
+	info, err := identify(path)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(others, func(other string) bool {
+		otherInfo, err := identify(other)
+		return err == nil && os.SameFile(info, otherInfo)
+	})
 }
 
 // reserve creates the reservation of path for src, or takes over one that a crash

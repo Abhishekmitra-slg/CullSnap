@@ -1,7 +1,29 @@
 import js from '@eslint/js';
+import jsxA11y from 'eslint-plugin-jsx-a11y-x';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+
+// Screens written before the accessibility rules, which still break them. New
+// files are checked. Take a file off this list when it passes; never add one.
+const notYetAccessible = [
+    'src/components/AIPanel.tsx',
+    'src/components/AIProgressModal.tsx',
+    'src/components/AboutModal.tsx',
+    'src/components/CloudSourceModal.tsx',
+    'src/components/DeviceImportModal.tsx',
+    'src/components/DuplicateReviewModal.tsx',
+    'src/components/ExportFailuresModal.tsx',
+    'src/components/Grid.tsx',
+    'src/components/HelpModal.tsx',
+    'src/components/MergePeopleModal.tsx',
+    'src/components/PersonMenu.tsx',
+    'src/components/ReanalyzeModal.tsx',
+    'src/components/SettingsModal.tsx',
+    'src/components/Sidebar.tsx',
+    'src/components/Viewer.tsx',
+    'src/components/WhatsNewModal.tsx',
+];
 
 export default tseslint.config(
     { ignores: ['dist', 'wailsjs'] },
@@ -39,5 +61,10 @@ export default tseslint.config(
                 }],
             }],
         },
+    },
+    {
+        files: ['src/**/*.tsx'],
+        ignores: notYetAccessible,
+        extends: [jsxA11y.configs.recommended],
     },
 );

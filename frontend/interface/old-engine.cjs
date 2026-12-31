@@ -1,0 +1,70 @@
+// Starts the built app in the WebKit that macOS 12 came with, and fails on any
+// script error. Runs in an old Playwright image with Node 14, without network:
+//   node old-engine.cjs <folder of playwright-core> <dist> <dist-gallery>
+'use strict';
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+
+const [core, app, gallery] = process.argv.slice(2);
+const {webkit} = require(path.resolve(core));
+const types = {'.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.woff2': 'font/woff2'};
+
+function serve(root) {
+    const server = http.createServer((request, response) => {
+        const name = path.join(root, path.normalize(request.url.split('?')[0]));
+        if (!fs.existsSync(name) || fs.statSync(name).isDirectory()) {
+            response.writeHead(404);
+            response.end();
+            return;
+        }
+        response.writeHead(200, {'Content-Type': types[path.extname(name)] || 'application/octet-stream'});
+        response.end(fs.readFileSync(name));
+    });
+    return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+// The app's own build has no stand-in backend, so a silent one is put in.
+function silentBackend() {
+    window.go = {app: {App: new Proxy({}, {get: () => () => Promise.resolve(null)})}};
+    window.runtime = new Proxy({}, {
+        get: (_, name) => (String(name).startsWith('EventsOn') ? () => () => {} : () => Promise.resolve(null)),
+    });
+}
+
+async function check(browser, name, root, page_, prepare, use) {
+    const server = await serve(root);
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    try {
+        if (prepare) await page.addInitScript(prepare);
+        await page.goto(`http://127.0.0.1:${server.address().port}/${page_}`);
+        await page.waitForSelector('text=Open Folder', {timeout: 10000});
+        if (use) await use(page);
+    } catch (error) {
+        errors.push(error.message);
+    } finally {
+        await page.close();
+        server.close();
+    }
+    console.log(`${errors.length ? 'FAIL' : 'ok  '} WebKit ${browser.version()}: ${name}`);
+    errors.forEach(error => console.log(`     ${error}`));
+    return errors.length === 0;
+}
+
+(async () => {
+    const browser = await webkit.launch();
+    const started = await check(browser, 'the app starts', app, 'index.html', silentBackend);
+    const opened = await check(browser, 'a folder opens', gallery, 'gallery.html?scene=default', null, async page => {
+        await page.click('text=Open Folder');
+        await page.waitForSelector('text=Export (2)', {timeout: 10000});
+        await page.click('text=Settings');
+        await page.waitForSelector('[role=dialog]', {timeout: 10000});
+    });
+    await browser.close();
+    process.exit(started && opened ? 0 : 1);
+})().catch(error => {
+    console.error(error);
+    process.exit(1);
+});

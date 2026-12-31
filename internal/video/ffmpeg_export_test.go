@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func TestExportSelections_RealVideo(t *testing.T) {
+func TestShots_RealVideo(t *testing.T) {
 	video.UseRealFFmpeg(t)
 	src, dest := t.TempDir(), t.TempDir()
 	good := filepath.Join(src, "good.mp4")
@@ -31,12 +31,12 @@ func TestExportSelections_RealVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := export.ExportSelections(t.Context(), []model.Photo{
+	result, err := export.Shots(t.Context(), []model.Photo{
 		{Path: corrupt, IsVideo: true, TrimStart: 10, TrimEnd: 15},
 		{Path: good, IsVideo: true, TrimStart: 10, TrimEnd: 15},
-	}, dest)
+	}, dest, export.DefaultOptions())
 	if err != nil {
-		t.Fatalf("ExportSelections failed: %v", err)
+		t.Fatalf("export failed: %v", err)
 	}
 	if len(result.Failures) != 1 || result.Failures[0].Path != corrupt {
 		t.Errorf("Failures = %+v, want only %s", result.Failures, corrupt)
