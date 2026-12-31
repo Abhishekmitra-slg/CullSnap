@@ -23,6 +23,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "remember what the rating files said", apply: createRatingSidecars},
 	{name: "remember groups of similar shots", apply: createSimilarGroups},
 	{name: "remember what recent folders hold", apply: createRecentShoots},
+	{name: "add the AI providers and what they were used for", apply: createAIProviders},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -332,4 +333,57 @@ func createRecentShoots(tx *sql.Tx) error {
 		cover_modified INTEGER NOT NULL DEFAULT 0
 	)`)
 	return err
+}
+
+// createAIProviders adds the providers that the person has a key for, and the
+// record of what was spent on them. The record stays when a provider is removed.
+// Times are Unix seconds. Costs and prices are billionths of a US dollar.
+func createAIProviders(tx *sql.Tx) error {
+	queries := []string{
+		`CREATE TABLE IF NOT EXISTS ai_providers (
+			id TEXT PRIMARY KEY,
+			profile TEXT NOT NULL,
+			name TEXT NOT NULL,
+			base_url TEXT NOT NULL,
+			plain_http INTEGER NOT NULL DEFAULT 0,
+			auth TEXT NOT NULL DEFAULT '',
+			model TEXT NOT NULL DEFAULT '',
+			key_hint TEXT NOT NULL DEFAULT '',
+			price_in INTEGER NOT NULL DEFAULT -1,
+			price_out INTEGER NOT NULL DEFAULT -1,
+			price_source TEXT NOT NULL DEFAULT '',
+			price_date TEXT NOT NULL DEFAULT '',
+			limit_cost INTEGER NOT NULL DEFAULT 5000000000,
+			limit_tokens INTEGER NOT NULL DEFAULT 2000000,
+			probe TEXT NOT NULL DEFAULT '',
+			consent TEXT NOT NULL DEFAULT '',
+			revision INTEGER NOT NULL DEFAULT 1,
+			created_at INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS ai_usage (
+			run_id TEXT NOT NULL,
+			stage TEXT NOT NULL,
+			month TEXT NOT NULL,
+			provider_id TEXT NOT NULL,
+			provider_name TEXT NOT NULL,
+			model TEXT NOT NULL,
+			priced INTEGER NOT NULL,
+			requests INTEGER NOT NULL DEFAULT 0,
+			photos INTEGER NOT NULL DEFAULT 0,
+			input_tokens INTEGER NOT NULL DEFAULT 0,
+			output_tokens INTEGER NOT NULL DEFAULT 0,
+			cost INTEGER NOT NULL DEFAULT 0,
+			reserved_cost INTEGER NOT NULL DEFAULT 0,
+			reserved_tokens INTEGER NOT NULL DEFAULT 0,
+			updated_at INTEGER NOT NULL,
+			PRIMARY KEY (run_id, stage, month)
+		)`,
+		`CREATE INDEX IF NOT EXISTS ai_usage_month ON ai_usage (provider_id, month)`,
+	}
+	for _, query := range queries {
+		if _, err := tx.Exec(query); err != nil {
+			return fmt.Errorf("failed to create the AI provider tables: %w", err)
+		}
+	}
+	return nil
 }

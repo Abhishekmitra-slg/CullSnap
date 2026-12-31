@@ -656,7 +656,6 @@ function App() {
                                 isVideo={!!active.photo?.IsVideo}
                                 open={aiPanelVisible && inspectorTab === 'info'}
                                 revision={[results.scores[activePhotoPath]?.score, ratings[activePhotoPath], ai.analyzingDir].join('|')}
-                                aiAvailable={probe?.OS !== 'windows'}
                                 aiEnabled={ai.enabled}
                                 onReanalyze={confirmReanalyze}
                                 onOpenAISettings={() => openSettings('ai')}

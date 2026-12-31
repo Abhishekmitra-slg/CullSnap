@@ -71,7 +71,7 @@ Pre-built binaries for all platforms are available on the [Releases](https://git
 | Platform | File | Notes |
 |----------|------|-------|
 | **macOS** (Intel & Apple Silicon) | `CullSnap-macos-universal.zip` | Universal binary, works on all Macs |
-| **Windows** (64-bit) | `CullSnap-windows-amd64.exe` | Standalone executable |
+| **Windows** (64-bit) | `CullSnap-windows-amd64.exe` | Standalone executable. AI scoring also needs the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) |
 | **Linux** (64-bit) | `CullSnap-linux-amd64` | Requires GTK3 + WebKit2GTK |
 
 ### 🍎 macOS via Homebrew (Recommended)
