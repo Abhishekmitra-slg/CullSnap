@@ -137,18 +137,31 @@ describe('SettingsView', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
+    const loaded = (recognizer: boolean) => [{ name: 'detector', available: true }, { name: 'recognizer', available: recognizer }];
+
     it.each([
-        [{ hasModels: true, ready: true }, 0],
-        // Files that don't load are replaced by downloading again.
-        [{ hasModels: true, ready: false }, 1],
-        [{ hasModels: false, ready: false }, 1],
-    ])('offers the model download for %o %i times', async (found, offered) => {
+        ['every model loads', { hasModels: true, ready: true, plugins: loaded(true) }, 0],
+        // Photos can still be scored, but the download replaces the damaged file.
+        ['one model is damaged', { hasModels: true, ready: true, plugins: loaded(false) }, 1],
+        ['there are no models', { hasModels: false, ready: false, plugins: loaded(false) }, 1],
+    ])('offers the model download when needed: %s', async (_, found, offered) => {
         vi.mocked(backend.GetAIScoringStatus).mockResolvedValue(found as never);
         stored = { ...stored, aiScoringEnabled: true };
         show('ai');
 
         await screen.findByRole('heading', { name: 'Face and sharpness models' });
         await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Download models' })).toHaveLength(offered));
+    });
+
+    it('keeps the download offered when a downloaded model does not load', async () => {
+        vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ hasModels: true, ready: true, plugins: loaded(false) } as never);
+        stored = { ...stored, aiScoringEnabled: true };
+        const { user } = show('ai');
+
+        await user.click(await screen.findByRole('button', { name: 'Download models' }));
+
+        expect(await screen.findByText(/could not be loaded/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Download models' })).toBeTruthy();
     });
 
     it('asks before the settings are reset, and Escape answers no', async () => {

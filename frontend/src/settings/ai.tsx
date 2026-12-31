@@ -13,24 +13,33 @@ import styles from './settings.module.css';
 
 type Report = (id: string, change: () => Promise<unknown>) => Promise<boolean>;
 
+// Every model has to load: one damaged model is enough to need the download again,
+// although the others can still score photos.
+const modelsInstalled = () => GetAIScoringStatus()
+    .then(status => Boolean(status?.hasModels) && (status.plugins ?? []).every(plugin => plugin.available))
+    .catch(e => {
+        console.warn('[settings] failed to load the model status:', e);
+        return false;
+    });
+
 export function ModelDownload() {
     const [state, setState] = useState<'idle' | 'busy' | 'ready'>('idle');
     const [problem, setProblem] = useState<string | null>(null);
     useEffect(() => {
-        // Only models that load count as installed. Otherwise the button stays,
-        // because downloading again replaces damaged files.
-        GetAIScoringStatus().then(status => { if (status?.hasModels && status.ready) setState('ready'); })
-            .catch(e => console.error('[settings] failed to load the model status:', e));
+        void modelsInstalled().then(installed => { if (installed) setState('ready'); });
     }, []);
     const download = async () => {
         setState('busy');
         setProblem(null);
         try {
             await DownloadAIModels();
-            setState('ready');
+            // A download can succeed and a model still fail to load.
+            const installed = await modelsInstalled();
+            setState(installed ? 'ready' : 'idle');
+            if (!installed) setProblem('A model was downloaded but could not be loaded. The log says why.');
         } catch (e) {
             console.warn('[settings] model download failed:', e);
-            setProblem(messageOf(e));
+            setProblem(`The download failed: ${messageOf(e)}`);
             setState('idle');
         }
     };
@@ -40,7 +49,7 @@ export function ModelDownload() {
                 {state !== 'ready' && <Button size="small" busy={state === 'busy'} onClick={() => void download()}>Download models</Button>}
                 {state === 'ready' && <span role="status" className={styles.muted}>Models ready</span>}
             </div>
-            {problem && <div role="alert" className={styles.failed}>The download failed: {problem}</div>}
+            {problem && <div role="alert" className={styles.failed}>{problem}</div>}
         </div>
     );
 }

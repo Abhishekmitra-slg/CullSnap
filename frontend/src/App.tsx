@@ -450,10 +450,7 @@ function App() {
                 <>
                     <p>{summary.scored} photos analyzed, {summary.faces} faces, {summary.clusters} people.</p>
                     {summary.described > 0 && <p>{summary.described} photos described.</p>}
-                    {summary.undescribed > 0 && (
-                        // A run that was paused has its own Continue button right here.
-                        <p>{summary.undescribed} without a description yet.{!summary.cancelled && ` Click “${analyzeLabel}” to continue.`}</p>
-                    )}
+                    {summary.undescribed > 0 && <p>{summary.undescribed} without a description yet. Click “{analyzeLabel}” to continue.</p>}
                     {summary.undescribable > 0 && <p>{summary.undescribable} without a description because the AI failed on them several times.</p>}
                 </>
             ),

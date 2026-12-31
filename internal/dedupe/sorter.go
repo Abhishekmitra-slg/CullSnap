@@ -33,7 +33,8 @@ func isTIFFBasedRAW(ext string) bool {
 	return false
 }
 
-// readEXIF reads the EXIF data of a photo without loading the whole file.
+// readEXIF reads the EXIF data of a photo. Only a HEIC file is loaded whole, up to
+// the size limit of the heic package.
 func readEXIF(path string) (*exif.Data, error) {
 	ext := strings.ToLower(filepath.Ext(path))
 
