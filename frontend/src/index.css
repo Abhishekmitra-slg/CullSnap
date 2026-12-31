@@ -191,11 +191,9 @@ h1 {
 }
 
 h2 {
-  font-size: 0.75rem;
+  font-size: var(--font-15);
   font-weight: 600;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  color: var(--color-text);
   margin-bottom: 8px;
 }
 
@@ -867,7 +865,7 @@ h2 {
 
 .settings-header h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--font-15);
   color: var(--text-primary);
 }
 
@@ -879,10 +877,8 @@ h2 {
 
 .settings-section h3 {
   margin: 0 0 4px 0;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--accent);
+  font-size: var(--font-13);
+  color: var(--color-text);
 }
 
 .settings-info-grid {

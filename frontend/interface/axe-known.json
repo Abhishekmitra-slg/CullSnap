@@ -12,10 +12,7 @@
     "button-name": 1,
     "scrollable-region-focusable": 1
   },
-  "about-dark": {
-    "button-name": 1,
-    "scrollable-region-focusable": 1
-  },
+  "about-dark": {},
   "cloud-dark": {
     "button-name": 1,
     "scrollable-region-focusable": 1
@@ -39,10 +36,7 @@
     "button-name": 1,
     "scrollable-region-focusable": 1
   },
-  "about-light": {
-    "button-name": 1,
-    "scrollable-region-focusable": 1
-  },
+  "about-light": {},
   "cloud-light": {
     "button-name": 1,
     "scrollable-region-focusable": 1
@@ -53,12 +47,8 @@
     "scrollable-region-focusable": 1
   },
   "imports-move-light": {},
-  "whats-new-dark": {
-    "button-name": 1
-  },
-  "whats-new-light": {
-    "button-name": 1
-  },
+  "whats-new-dark": {},
+  "whats-new-light": {},
   "view-grid-dark": {
     "scrollable-region-focusable": 1
   },
