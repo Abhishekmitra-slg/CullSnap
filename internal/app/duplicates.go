@@ -159,6 +159,9 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesR
 	}
 	defer a.photoFiles.Unlock()
 	a.writeWaitingRatings(ctx)
+	if a.ratingDriveStalled(dirPath) {
+		return nil, errDriveNotAnswering
+	}
 	res, err := a.moveDuplicates(ctx, dirPath, paths, progress)
 	if res != nil && len(res.Errors) > 0 {
 		reportFailures(ctx, job, len(res.Moved), "Some photos could not be moved. Details are in the log.")
@@ -225,6 +228,9 @@ func (a *App) UndoDuplicateMove(dirPath string) (_ *UndoDuplicatesResult, err er
 	}
 	defer a.photoFiles.Unlock()
 	a.writeWaitingRatings(ctx)
+	if a.ratingDriveStalled(dirPath) {
+		return nil, errDriveNotAnswering
+	}
 	res, err := a.undoDuplicateMove(ctx, dirPath, progress)
 	if res != nil && len(res.Errors) > 0 {
 		reportFailures(ctx, job, res.Restored, "Some photos could not be restored. Details are in the log.")

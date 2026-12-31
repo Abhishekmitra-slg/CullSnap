@@ -406,6 +406,10 @@ export function ShouldShowWhatsNew() {
   return window['go']['app']['App']['ShouldShowWhatsNew']();
 }
 
+export function ShownRatingQuestion(arg1) {
+  return window['go']['app']['App']['ShownRatingQuestion'](arg1);
+}
+
 export function Shutdown() {
   return window['go']['app']['App']['Shutdown']();
 }

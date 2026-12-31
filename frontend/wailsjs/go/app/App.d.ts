@@ -210,6 +210,8 @@ export function SetVLMCustomInstructions(arg1:string):Promise<string>;
 
 export function ShouldShowWhatsNew():Promise<boolean>;
 
+export function ShownRatingQuestion(arg1:string):Promise<void>;
+
 export function Shutdown():Promise<void>;
 
 export function StartVLMEngine():Promise<void>;

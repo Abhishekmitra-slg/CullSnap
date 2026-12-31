@@ -129,7 +129,7 @@ func TestWriteCreatesAndChanges(t *testing.T) {
 	dir, f := folder(t, "IMG_1.CR3")
 	photo, side := filepath.Join(dir, "IMG_1.CR3"), filepath.Join(dir, "IMG_1.xmp")
 
-	got, err := f.Write(photo, 0, 3)
+	got, err := f.Write(context.Background(), photo, 0, 3)
 	require.NoError(t, err)
 	assert.True(t, got.Exists)
 	assert.Equal(t, side, got.Path)
@@ -138,7 +138,7 @@ func TestWriteCreatesAndChanges(t *testing.T) {
 	assert.Equal(t, 3, stars(t, side))
 
 	before := got.Data
-	got, err = f.Write(photo, 3, 5)
+	got, err = f.Write(context.Background(), photo, 3, 5)
 	require.NoError(t, err)
 	want, err := xmp.WithRating(before, 5)
 	require.NoError(t, err)
@@ -153,7 +153,7 @@ func TestWriteCreatesAndChanges(t *testing.T) {
 func TestWriteLeavesAlone(t *testing.T) {
 	t.Run("no file to say 0", func(t *testing.T) {
 		dir, f := folder(t, "IMG_1.CR3")
-		got, err := f.Write(filepath.Join(dir, "IMG_1.CR3"), 0, 0)
+		got, err := f.Write(context.Background(), filepath.Join(dir, "IMG_1.CR3"), 0, 0)
 		require.NoError(t, err)
 		assert.False(t, got.Exists)
 		assert.Equal(t, []string{"IMG_1.CR3"}, names(t, dir))
@@ -172,7 +172,7 @@ func TestWriteLeavesAlone(t *testing.T) {
 			put(t, photo, nil)
 			put(t, side, content.data)
 
-			_, err := list(t, dir).Write(photo, content.stars, content.stars)
+			_, err := list(t, dir).Write(context.Background(), photo, content.stars, content.stars)
 			require.NoError(t, err)
 			data, err := os.ReadFile(side)
 			require.NoError(t, err)
@@ -185,7 +185,7 @@ func TestWriteLeavesAlone(t *testing.T) {
 func refused(t *testing.T, dir string, f *Folder, base int, want error) {
 	t.Helper()
 	before := contents(t, dir)
-	_, err := f.Write(filepath.Join(dir, "IMG_1.CR3"), base, 5)
+	_, err := f.Write(context.Background(), filepath.Join(dir, "IMG_1.CR3"), base, 5)
 	require.ErrorIs(t, err, want)
 	assert.Equal(t, before, contents(t, dir))
 }
@@ -284,7 +284,7 @@ func TestFileThatAppearsBeforeTheRename(t *testing.T) {
 	put(t, side, theirs)
 
 	// What was read says that there was no file.
-	_, err := replace(&File{Path: side}, rated(t, 5))
+	_, err := replace(&File{Path: side}, rated(t, 5), func() error { return nil })
 
 	require.ErrorIs(t, err, ErrChanged)
 	assert.Equal(t, map[string]string{"IMG_1.xmp": string(theirs)}, contents(t, dir))
@@ -297,7 +297,7 @@ func TestFileThatChangesBeforeTheRename(t *testing.T) {
 	put(t, side, theirs)
 
 	// What was read is not what is there.
-	_, err := replace(&File{Path: side, Exists: true, Data: rated(t, 2)}, rated(t, 5))
+	_, err := replace(&File{Path: side, Exists: true, Data: rated(t, 2)}, rated(t, 5), func() error { return nil })
 
 	require.ErrorIs(t, err, ErrChanged)
 	assert.Equal(t, map[string]string{"IMG_1.xmp": string(theirs)}, contents(t, dir))
@@ -314,7 +314,7 @@ func TestLeftoverReservation(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, got.Exists)
 
-	_, err = f.Write(photo, 0, 4)
+	_, err = f.Write(context.Background(), photo, 0, 4)
 	require.NoError(t, err)
 	assert.Equal(t, 4, stars(t, side))
 	assert.Equal(t, []string{"IMG_1.CR3", "IMG_1.xmp"}, names(t, dir))
@@ -330,7 +330,7 @@ func TestReservationIsKnownInARenamedFolder(t *testing.T) {
 	after := before + " 2027"
 	require.NoError(t, os.Rename(before, after))
 
-	_, err := list(t, after).Write(filepath.Join(after, "IMG_1.CR3"), 0, 4)
+	_, err := list(t, after).Write(context.Background(), filepath.Join(after, "IMG_1.CR3"), 0, 4)
 
 	require.NoError(t, err)
 	assert.Equal(t, 4, stars(t, filepath.Join(after, "IMG_1.xmp")))
@@ -338,7 +338,7 @@ func TestReservationIsKnownInARenamedFolder(t *testing.T) {
 
 func TestWriteReturnsWhatIsOnDisk(t *testing.T) {
 	dir, f := folder(t, "IMG_1.CR3")
-	got, err := f.Write(filepath.Join(dir, "IMG_1.CR3"), 0, 3)
+	got, err := f.Write(context.Background(), filepath.Join(dir, "IMG_1.CR3"), 0, 3)
 	require.NoError(t, err)
 
 	now, err := f.Read(filepath.Join(dir, "IMG_1.CR3"))
@@ -358,7 +358,7 @@ func TestPermissionsStay(t *testing.T) {
 	put(t, side, rated(t, 2))
 	require.NoError(t, os.Chmod(side, 0o640))
 
-	_, err := list(t, dir).Write(photo, 2, 3)
+	_, err := list(t, dir).Write(context.Background(), photo, 2, 3)
 	require.NoError(t, err)
 	info, err := os.Stat(side)
 	require.NoError(t, err)
@@ -393,11 +393,11 @@ func TestUnfinishedReservation(t *testing.T) {
 			put(t, side, []byte(content))
 
 			// It can still be another program's file that is about to be filled.
-			_, err := list(t, dir).Write(photo, 0, 4)
+			_, err := list(t, dir).Write(context.Background(), photo, 0, 4)
 			require.ErrorIs(t, err, xmp.ErrUnsupported)
 
 			age(t, side, 2*unfinishedAge)
-			_, err = list(t, dir).Write(photo, 0, 4)
+			_, err = list(t, dir).Write(context.Background(), photo, 0, 4)
 			require.NoError(t, err)
 			assert.Equal(t, 4, stars(t, side))
 		})

@@ -289,10 +289,12 @@ func read(path string) (File, error) {
 // wanted stars is not touched, and none is created to say 0.
 //
 // The new content is complete on the disk before it takes the file's name. The
-// file is compared once more right before that. Another program that saves the
+// file is compared once more right before that, and it is left as it is if the
+// photo has gone or ctx has ended meanwhile: a caller that gave up on a slow disk
+// no longer keeps the files from being moved. Another program that saves the
 // same sidecar between this comparison and the rename loses that save. The gap is
 // far below a millisecond and exists only for the photo being rated.
-func (f *Folder) Write(photo string, base, stars int) (File, error) {
+func (f *Folder) Write(ctx context.Context, photo string, base, stars int) (File, error) {
 	if info, err := os.Stat(photo); errors.Is(err, fs.ErrNotExist) || (err == nil && info.IsDir()) {
 		return File{}, fmt.Errorf("failed to rate %s: %w", photo, ErrNoPhoto)
 	} else if err != nil {
@@ -323,7 +325,17 @@ func (f *Folder) Write(photo string, base, stars int) (File, error) {
 	if err != nil {
 		return old, fmt.Errorf("failed to prepare %s: %w", old.Path, err)
 	}
-	saved, err := replace(&old, data)
+	saved, err := replace(&old, data, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if _, err := os.Stat(photo); errors.Is(err, fs.ErrNotExist) {
+			return ErrNoPhoto
+		} else if err != nil {
+			return fmt.Errorf("failed to inspect %s: %w", photo, err)
+		}
+		return nil
+	})
 	if err != nil {
 		return old, err
 	}
@@ -402,7 +414,7 @@ func reservedFor(path string) string {
 // what it wrote, with the size and date the file had before it took the name.
 // Reading the name again could return what another program saved since, which
 // the caller would then take for its own rating.
-func replace(old *File, data []byte) (saved File, err error) {
+func replace(old *File, data []byte, stillWanted func() error) (saved File, err error) {
 	var info fs.FileInfo
 	if old.Exists {
 		if info, err = writable(old.Path); err != nil {
@@ -464,6 +476,9 @@ func replace(old *File, data []byte) (saved File, err error) {
 	err = filemove.RetryWhileBusy(func() error {
 		// Time passes between tries, so every one looks again.
 		if err := unchanged(old); err != nil {
+			return err
+		}
+		if err := stillWanted(); err != nil {
 			return err
 		}
 		return os.Rename(tmp.Name(), old.Path)

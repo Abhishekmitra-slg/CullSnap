@@ -97,6 +97,13 @@ func stateOf(t *testing.T, a *App, dir string) *RatingFiles {
 	return state
 }
 
+// seeQuestion is the window reading the state and putting the question on screen.
+func seeQuestion(t *testing.T, a *App, dir string) {
+	t.Helper()
+	stateOf(t, a, dir)
+	require.NoError(t, a.ShownRatingQuestion(dir))
+}
+
 func starsOf(t *testing.T, a *App, photo string) int {
 	t.Helper()
 	stars, err := a.store.GetRating(photo)
@@ -135,6 +142,7 @@ func TestRatingsThatDifferAreAskedAbout(t *testing.T) {
 			assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
 			assert.Equal(t, 4, sidecarStars(t, side), "nothing is written")
 			assert.Equal(t, 2, starsOf(t, app, photos[0]), "nothing is taken")
+			seeQuestion(t, app, dir)
 
 			require.NoError(t, app.ResolveRatings(dir, useFiles))
 			want := 2
@@ -154,7 +162,7 @@ func TestRatingAgainByHandDecides(t *testing.T) {
 	require.NoError(t, app.store.SaveRating(photos[0], 2))
 	writeSidecar(t, side, 4)
 	app.syncForTest(photos)
-	stateOf(t, app, dir) // the window asks
+	seeQuestion(t, app, dir)
 
 	require.NoError(t, app.SetPhotoRating(photos[0], 1))
 	app.syncForTest(nil)
@@ -419,7 +427,7 @@ func TestAnswerDoesNotCoverLaterStarsOfTheFile(t *testing.T) {
 			require.NoError(t, app.store.SaveRating(photos[0], 2))
 			writeSidecar(t, side, 4)
 			app.syncForTest(photos)
-			assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+			seeQuestion(t, app, dir)
 
 			writeSidecar(t, side, 5)
 			require.NoError(t, app.ResolveRatings(dir, useFiles))
@@ -427,7 +435,7 @@ func TestAnswerDoesNotCoverLaterStarsOfTheFile(t *testing.T) {
 			assert.Equal(t, 2, starsOf(t, app, photos[0]))
 			assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
 
-			// Now the window has been asked about these.
+			seeQuestion(t, app, dir)
 			require.NoError(t, app.ResolveRatings(dir, useFiles))
 			want := 2
 			if useFiles {
@@ -456,7 +464,7 @@ func TestRatingFilesAreOnUnlessSwitchedOff(t *testing.T) {
 func TestKeyPressDoesNotDecideWhatWasNotAsked(t *testing.T) {
 	cases := map[string]func(t *testing.T, app *App, dir, side string) (file string, stars int){
 		"the file changed": func(t *testing.T, app *App, dir, side string) (string, int) {
-			stateOf(t, app, dir)
+			seeQuestion(t, app, dir)
 			writeSidecar(t, side, 5)
 			return side, 5
 		},
@@ -465,7 +473,7 @@ func TestKeyPressDoesNotDecideWhatWasNotAsked(t *testing.T) {
 			return side, 4
 		},
 		"another file now": func(t *testing.T, app *App, dir, side string) (string, int) {
-			stateOf(t, app, dir)
+			seeQuestion(t, app, dir)
 			other := filepath.Join(dir, "a.CR3.xmp")
 			writeSidecar(t, other, 4)
 			require.NoError(t, os.Remove(side))
@@ -533,7 +541,18 @@ func TestHungDriveHoldsNothingUp(t *testing.T) {
 
 	app.syncForTest(nil)
 	assert.Equal(t, 3, sidecarStars(t, filepath.Join(filepath.Dir(other), "b.xmp")))
-	assert.Equal(t, 1, stateOf(t, app, dir).Failed)
+	// Not saved, and still queued, also with stars given while it hangs.
+	require.NoError(t, app.SetPhotoRating(photos[0], 5))
+	app.syncForTest(nil)
+	assert.Equal(t, 1, stateOf(t, app, dir).Waiting)
+	assert.Equal(t, 0, stateOf(t, app, dir).Saved)
+	// Nothing of that folder moves while a call for it is out.
+	require.NoError(t, app.SetPhotoFlags(photos[:1], dir, "reject"))
+	plan, err := app.PlanRejects(dir, false)
+	require.NoError(t, err)
+	_, err = app.MoveRejects(dir, plan.ID)
+	require.ErrorIs(t, err, errDriveNotAnswering)
+	assert.FileExists(t, photos[0])
 
 	ctx, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer stop()
@@ -543,10 +562,9 @@ func TestHungDriveHoldsNothingUp(t *testing.T) {
 
 	// Once the drive answers, the rating arrives.
 	close(release)
-	assert.Eventually(t, func() bool {
-		_, err := os.Stat(filepath.Join(dir, "a.xmp"))
-		return err == nil
-	}, 5*time.Second, 10*time.Millisecond)
+	assert.Eventually(t, func() bool { return !app.ratingDriveStalled(dir) }, 5*time.Second, 10*time.Millisecond)
+	app.syncForTest(nil)
+	assert.Equal(t, 5, sidecarStars(t, filepath.Join(dir, "a.xmp")))
 }
 
 func TestResetKeepsTheChoiceAboutRatingFiles(t *testing.T) {
@@ -564,4 +582,43 @@ func TestResetKeepsTheChoiceAboutRatingFiles(t *testing.T) {
 	cfg.RatingsInXMP = true
 	require.NoError(t, app.SaveAppConfig(cfg))
 	assert.False(t, stateOf(t, app, dir).Announce)
+}
+
+// Reading the state is not seeing the question, and a key press answers what was
+// on screen when it was pressed, not what has been shown by the time of writing.
+func TestOnlyTheQuestionOnScreenIsAnswered(t *testing.T) {
+	for name, later := range map[string]bool{"never on screen": false, "shown after the press": true} {
+		t.Run(name, func(t *testing.T) {
+			app, dir, photos := ratingApp(t, "a.CR3")
+			side := filepath.Join(dir, "a.xmp")
+			require.NoError(t, app.store.SaveRating(photos[0], 2))
+			writeSidecar(t, side, 4)
+			app.syncForTest(photos)
+			stateOf(t, app, dir)
+
+			require.NoError(t, app.SetPhotoRating(photos[0], 3))
+			if later {
+				require.NoError(t, app.ShownRatingQuestion(dir))
+			}
+			app.syncForTest(nil)
+
+			assert.Equal(t, 4, sidecarStars(t, side))
+			assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+		})
+	}
+}
+
+// A call that was given up on between reading and replacing leaves the file alone.
+func TestAbandonedWriteDoesNotReplace(t *testing.T) {
+	app, dir, photos := ratingApp(t, "a.CR3")
+	side := filepath.Join(dir, "a.xmp")
+	release := make(chan struct{})
+	app.ratingFiles.timeout = 50 * time.Millisecond
+	app.ratingFiles.beforeWrite = func() { <-release }
+	require.NoError(t, app.SetPhotoRating(photos[0], 4))
+	app.syncForTest(nil)
+
+	close(release)
+	assert.Eventually(t, func() bool { return !app.ratingDriveStalled(dir) }, 5*time.Second, 10*time.Millisecond)
+	assert.NoFileExists(t, side)
 }

@@ -3,6 +3,7 @@
 package sidecar
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -37,7 +38,7 @@ func TestGroupStays(t *testing.T) {
 	gid := otherGroup(t)
 	require.NoError(t, os.Lchown(side, -1, gid))
 
-	_, err := list(t, dir).Write(photo, 2, 3)
+	_, err := list(t, dir).Write(context.Background(), photo, 2, 3)
 	require.NoError(t, err)
 
 	info, err := os.Stat(side)

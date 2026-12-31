@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     AnnouncedRatingFiles, CheckRatingFiles, GetRatingFiles, ResolveRatings, SaveOlderRatings,
+    ShownRatingQuestion,
 } from '../../wailsjs/go/app/App';
 import type { app } from '../../wailsjs/go/models';
 import { useBackendEvent } from './useBackendEvent';
@@ -25,6 +26,8 @@ export interface RatingFiles {
     keepOwnStars: () => void;
     saveEarlier: () => void;
     dismiss: () => void;
+    /** To be called when the question about differing stars is on screen. */
+    onScreen: () => void;
 }
 
 interface State {
@@ -109,6 +112,10 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
         setDismissed(prev => new Set(prev).add(question.key));
     };
 
+    const onScreen = useCallback(() => {
+        ShownRatingQuestion(dir).catch(e => console.error('[ratings] failed to note that the question is shown:', e));
+    }, [dir]);
+
     const answer = async (carryOut: () => Promise<void>) => {
         setBusy(true);
         try {
@@ -127,5 +134,6 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
         keepOwnStars: () => void answer(() => ResolveRatings(dir, false)),
         saveEarlier: () => void answer(() => SaveOlderRatings(dir)),
         dismiss,
+        onScreen,
     };
 }

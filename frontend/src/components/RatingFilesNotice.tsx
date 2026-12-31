@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { RatingFiles } from '../hooks/useRatingFiles';
 import { Notice } from './Notice';
 
@@ -14,7 +15,12 @@ const TEXT = {
 
 /** The one message about the .xmp files of the open folder, with its answers. */
 export function RatingFilesNotice({ files, onOpenSettings }: { files: RatingFiles; onOpenSettings: () => void }) {
-    const { question, busy } = files;
+    const { question, busy, onScreen } = files;
+    // Only here is the question really in front of the person: another message can
+    // take this place. Again for each new reading of the state.
+    useEffect(() => {
+        if (question?.kind === 'differ') onScreen();
+    }, [question, onScreen]);
     if (!question) return null;
     return (
         <Notice onDismiss={files.dismiss} actions={(

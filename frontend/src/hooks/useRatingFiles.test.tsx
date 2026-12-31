@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     AnnouncedRatingFiles, CheckRatingFiles, GetRatingFiles, GetRatingsForDirectory, ResolveRatings, SaveOlderRatings, SetPhotoRating,
+    ShownRatingQuestion,
 } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 import { RatingFilesNotice } from '../components/RatingFilesNotice';
@@ -12,6 +13,7 @@ import { useRatingFiles } from './useRatingFiles';
 
 vi.mock('../../wailsjs/go/app/App', () => ({
     CheckRatingFiles: vi.fn(async () => {}),
+    ShownRatingQuestion: vi.fn(async () => {}),
     AnnouncedRatingFiles: vi.fn(async () => {}),
     GetRatingFiles: vi.fn(),
     ResolveRatings: vi.fn(async () => {}),
@@ -43,6 +45,7 @@ describe('the message about .xmp files', () => {
         vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 2, unsaved: 1 }));
         render(<Harness reload={reload} />);
         expect(await screen.findByText(/2 photos have other stars in their \.xmp files\. Keeping CullSnap’s stars writes them over/)).toBeTruthy();
+        expect(ShownRatingQuestion).toHaveBeenCalledWith('/shoot');
 
         vi.mocked(GetRatingFiles).mockResolvedValue(counts({ unsaved: 1 }));
         await userEvent.click(screen.getByRole('button', { name: 'Use the files’ stars' }));
@@ -68,6 +71,7 @@ describe('the message about .xmp files', () => {
         vi.mocked(GetRatingFiles).mockResolvedValue(counts({ announce: true, unsaved: 1 }));
         render(<Harness reload={reload} />);
         expect(await screen.findByText(/CullSnap now also saves star ratings/)).toBeTruthy();
+        expect(ShownRatingQuestion).not.toHaveBeenCalled();
         await userEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
         expect(openSettings).toHaveBeenCalled();
         expect(AnnouncedRatingFiles).toHaveBeenCalled();

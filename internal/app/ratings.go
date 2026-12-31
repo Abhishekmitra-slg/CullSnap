@@ -40,6 +40,9 @@ const (
 	// on without them: a network drive that hangs must not hold up everything else.
 	ratingTimeout = 10 * time.Second
 	ratingHold    = time.Second // after which a comparison lets others at the files
+	// ratingStopGrace is what a running write gets to finish when a wait is stopped.
+	ratingStopGrace   = 500 * time.Millisecond
+	ratingStalledWait = 5 * time.Second // before a folder that hangs is tried again
 
 	// ratingsAnnouncedKey is set once the person has seen that files are written.
 	ratingsAnnouncedKey = "ratingsInXMPAnnounced"
@@ -48,6 +51,8 @@ const (
 	// this soon after it changed can change again without a new size or date.
 	untrustedAge = 3 * time.Second
 )
+
+var errDriveNotAnswering = userError("The drive of this folder is not answering. Try again in a moment.")
 
 // ratingFiles is the state of the worker.
 type ratingFiles struct {
@@ -62,10 +67,11 @@ type ratingFiles struct {
 	wake    chan struct{}            // nil until the worker runs
 	delay   time.Duration            // 0 means ratingDelay; tests set it
 	// seen is what the files of photos with a question said when they were last
-	// compared, and shown what they said when the window last asked how many
-	// questions there are: an answer covers only what the person was asked about.
-	seen, shown map[string]fileStars
-	stalled     map[string]bool // folders with a disk call that has not returned
+	// compared, offered what that was when the window last read the state, and
+	// shown what it was when the window put the question on screen: an answer
+	// covers only that.
+	seen, offered, shown map[string]fileStars
+	stalled              map[string]bool // folders with a disk call that has not returned
 
 	// Set by tests only.
 	timeout     time.Duration      // 0 means ratingTimeout
@@ -82,9 +88,15 @@ type fileStars struct {
 type waitingRating struct {
 	due   time.Time
 	tries int
-	// asked is the problem the person had been shown for this photo when they
-	// rated it, or "". A question that arose since cannot have been answered.
-	asked string
+	// asked is what the person had been asked about this photo when they rated
+	// it. A question that arose since cannot have been answered.
+	asked askedRating
+}
+
+// askedRating is the question about a photo at the moment the person answered.
+type askedRating struct {
+	problem string    // "" if there was none
+	file    fileStars // what was on screen; zero if the question was not
 }
 
 // ratingAction is what makes a photo and its file agree.
@@ -169,8 +181,8 @@ func (a *App) ratingsOn(photo string) bool {
 
 // askedAbout returns the photos whose stars the person has been asked about. It
 // is read before new stars are saved, so that no later question counts.
-func (a *App) askedAbout(paths []string) map[string]string {
-	asked := make(map[string]string)
+func (a *App) askedAbout(paths []string) map[string]askedRating {
+	asked := make(map[string]askedRating)
 	for _, path := range paths {
 		if !a.ratingsOn(path) {
 			continue
@@ -181,14 +193,14 @@ func (a *App) askedAbout(paths []string) map[string]string {
 			continue
 		}
 		if known && (row.Problem == storage.SidecarConflict || row.Problem == storage.SidecarUnsaved) {
-			asked[path] = row.Problem
+			asked[path] = askedRating{row.Problem, a.shownRating(path)}
 		}
 	}
 	return asked
 }
 
 // ratedByHand queues the files of photos whose stars the person has changed.
-func (a *App) ratedByHand(paths []string, asked map[string]string) {
+func (a *App) ratedByHand(paths []string, asked map[string]askedRating) {
 	r := &a.ratingFiles
 	r.mu.Lock()
 	delay := r.delay
@@ -472,11 +484,15 @@ func (a *App) writeRatings(ctx context.Context, waiting map[string]waitingRating
 			a.putBack(photo, w)
 			continue
 		}
-		updated, again := a.syncBounded(ctx, folders, photo, byHand(w))
+		updated, again, waits := a.syncBounded(ctx, folders, photo, byHand(w), w.asked.file)
 		if updated {
 			changed = append(changed, photo)
 		}
 		switch {
+		case waits:
+			// The newest stars stay queued until the folder answers again.
+			w.due = time.Now().Add(ratingStalledWait)
+			a.putBack(photo, w)
 		case again && ctx.Err() != nil:
 			a.putBack(photo, w)
 		case again && w.tries+1 < ratingTries:
@@ -512,9 +528,9 @@ func (a *App) markRatingFailed(photo string) bool {
 // syncBounded is syncRating, given up on when the disk does not answer in time or
 // ctx ends. The call goes on by itself, and its folder is left alone until it has
 // returned. The caller holds photoFiles.
-func (a *App) syncBounded(ctx context.Context, folders *ratingFolders, photo string, how ratingSync) (changed, again bool) {
+func (a *App) syncBounded(ctx context.Context, folders *ratingFolders, photo string, how ratingSync, answered fileStars) (changed, again, waits bool) {
 	if !a.ratingsOn(photo) {
-		return false, false
+		return false, false, false
 	}
 	r := &a.ratingFiles
 	dir := filepath.Dir(photo)
@@ -522,7 +538,7 @@ func (a *App) syncBounded(ctx context.Context, folders *ratingFolders, photo str
 	stalled, timeout, before := r.stalled[dir], r.timeout, r.beforeSync
 	r.mu.Unlock()
 	if stalled {
-		return how != syncCompare && a.markRatingFailed(photo), false
+		return how != syncCompare && a.markRatingFailed(photo), false, true
 	}
 	if timeout == 0 {
 		timeout = ratingTimeout
@@ -540,7 +556,7 @@ func (a *App) syncBounded(ctx context.Context, folders *ratingFolders, photo str
 			if before != nil {
 				before(photo)
 			}
-			res.changed, res.again = a.syncRating(callCtx, folders, photo, how)
+			res.changed, res.again = a.syncRating(callCtx, folders, photo, how, answered)
 			return nil
 		})
 		r.mu.Lock()
@@ -561,8 +577,13 @@ func (a *App) syncBounded(ctx context.Context, folders *ratingFolders, photo str
 	gaveUp := false
 	select {
 	case res := <-finished:
-		return res.changed, res.again
+		return res.changed, res.again, false
 	case <-ctx.Done():
+		select {
+		case res := <-finished:
+			return res.changed, res.again, false
+		case <-time.After(ratingStopGrace):
+		}
 	case <-timer.C:
 		gaveUp = true
 	}
@@ -570,7 +591,7 @@ func (a *App) syncBounded(ctx context.Context, folders *ratingFolders, photo str
 	if done {
 		r.mu.Unlock()
 		res := <-finished
-		return res.changed, res.again
+		return res.changed, res.again, false
 	}
 	abandoned = true
 	if r.stalled == nil {
@@ -580,10 +601,25 @@ func (a *App) syncBounded(ctx context.Context, folders *ratingFolders, photo str
 	r.mu.Unlock()
 	cancel()
 	if !gaveUp {
-		return false, true
+		return false, true, false
 	}
 	logger.Log.Warn("ratings: the disk does not answer", "photo", photo, "after", timeout)
-	return how != syncCompare && a.markRatingFailed(photo), false
+	return how != syncCompare && a.markRatingFailed(photo), false, true
+}
+
+// ratingDriveStalled says whether a call for a folder below dir has not returned.
+// Its files must not move until it has.
+func (a *App) ratingDriveStalled(dir string) bool {
+	r := &a.ratingFiles
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	dir = filepath.Clean(dir)
+	for stalled := range r.stalled {
+		if stalled == dir || isWithin(stalled, dir) {
+			return true
+		}
+	}
+	return false
 }
 
 // putBack queues a rating again, unless the photo has been rated since.
@@ -600,7 +636,7 @@ func (a *App) putBack(photo string, w waitingRating) {
 }
 
 func byHand(w waitingRating) ratingSync {
-	switch w.asked {
+	switch w.asked.problem {
 	case storage.SidecarConflict:
 		return syncDecided
 	case storage.SidecarUnsaved:
@@ -621,7 +657,7 @@ func (a *App) compareRatings(ctx context.Context, folders *ratingFolders, photos
 		if i > 0 && time.Since(start) > ratingHold {
 			return changed, photos[i:]
 		}
-		if updated, _ := a.syncBounded(ctx, folders, photo, syncCompare); updated {
+		if updated, _, _ := a.syncBounded(ctx, folders, photo, syncCompare, fileStars{}); updated {
 			changed = append(changed, photo)
 		}
 	}
@@ -631,7 +667,7 @@ func (a *App) compareRatings(ctx context.Context, folders *ratingFolders, photos
 // syncRating makes one photo and its file agree. The caller holds photoFiles. It
 // reports whether the window has something new to show, and whether to try again
 // because the file changed while it was handled.
-func (a *App) syncRating(ctx context.Context, folders *ratingFolders, photo string, how ratingSync) (changed, again bool) {
+func (a *App) syncRating(ctx context.Context, folders *ratingFolders, photo string, how ratingSync, answered fileStars) (changed, again bool) {
 	if !a.ratingsOn(photo) {
 		return false, false
 	}
@@ -700,8 +736,12 @@ func (a *App) syncRating(ctx context.Context, folders *ratingFolders, photo stri
 	// answer was not about them.
 	// A key press that decides a question is such an answer too.
 	outdated := (how == syncUseFile || how == syncSave || how == syncDecided) &&
-		old.Problem == storage.SidecarConflict && d != f && f != 0 && !a.ratingShown(photo, current)
+		old.Problem == storage.SidecarConflict && d != f && f != 0 && current != answered
 
+	// Given up on: whoever did may have moved the files since.
+	if ctx.Err() != nil {
+		return false, true
+	}
 	hand := how == syncByHand || how == syncDecided || how == syncOffered
 	var action ratingAction
 	switch {
@@ -773,9 +813,9 @@ func (a *App) syncRating(ctx context.Context, folders *ratingFolders, photo stri
 	if beforeWrite != nil {
 		beforeWrite()
 	}
-	written, err := folder.Write(photo, f, d)
+	written, err := folder.Write(ctx, photo, f, d)
 	switch {
-	case errors.Is(err, sidecar.ErrChanged):
+	case errors.Is(err, sidecar.ErrChanged), errors.Is(err, context.Canceled):
 		return false, true
 	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
 		a.blockRatingFolder(photo)
@@ -806,13 +846,36 @@ func (a *App) sawRating(photo string, file fileStars) bool {
 	return !ok || earlier != file
 }
 
-// ratingShown reports whether the question the window showed was about this.
-func (a *App) ratingShown(photo string, file fileStars) bool {
+// shownRating is what the file of a photo said in the question on screen.
+func (a *App) shownRating(photo string) fileStars {
 	r := &a.ratingFiles
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	shown, ok := r.shown[photo]
-	return ok && shown == file
+	return r.shown[photo]
+}
+
+// ShownRatingQuestion records that the window has put the question about the
+// differing stars of a folder on screen. Reading the state is not that: another
+// message can be in its place.
+func (a *App) ShownRatingQuestion(dirPath string) (err error) {
+	_, end, err := a.begin("rating question shown")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	r := &a.ratingFiles
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.shown == nil {
+		r.shown = make(map[string]fileStars)
+	}
+	dir := filepath.Clean(dirPath)
+	for photo, file := range r.offered {
+		if isWithin(photo, dir) {
+			r.shown[photo] = file
+		}
+	}
+	return nil
 }
 
 // remembered is the row for a file that says stars.
@@ -932,10 +995,10 @@ func (a *App) GetRatingFiles(dirPath string) (_ *RatingFiles, err error) {
 	r.mu.Lock()
 	for photo, state := range result.Photos {
 		if seen, ok := r.seen[photo]; ok && state == storage.SidecarConflict {
-			if r.shown == nil {
-				r.shown = make(map[string]fileStars)
+			if r.offered == nil {
+				r.offered = make(map[string]fileStars)
 			}
-			r.shown[photo] = seen
+			r.offered[photo] = seen
 		}
 	}
 	for photo := range r.waiting {
@@ -1005,6 +1068,11 @@ func (a *App) settleRatings(dirPath, problem string, how ratingSync) error {
 	if err != nil {
 		return fmt.Errorf("failed to find the photos to settle: %w", err)
 	}
+	// What was on screen when the person answered, before any wait.
+	answered := make(map[string]fileStars, len(rows))
+	for _, row := range rows {
+		answered[row.PhotoPath] = a.shownRating(row.PhotoPath)
+	}
 	ctx := a.appContext()
 	if err := a.photoFiles.LockContext(ctx); err != nil {
 		return fmt.Errorf("failed to wait for the files: %w", err)
@@ -1022,7 +1090,7 @@ func (a *App) settleRatings(dirPath, problem string, how ratingSync) error {
 		if err != nil || !known || now.Problem != problem {
 			continue
 		}
-		a.syncBounded(ctx, folders, row.PhotoPath, how)
+		a.syncBounded(ctx, folders, row.PhotoPath, how, answered[row.PhotoPath])
 		// Also a photo that is asked about again: the window has to read the new
 		// question before an answer can cover it.
 		changed = append(changed, row.PhotoPath)
