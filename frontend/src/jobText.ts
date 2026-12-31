@@ -1,4 +1,5 @@
 // How the window names and orders background work.
+import { formatCount } from './numbers';
 
 const NAMES: Record<string, string> = {
     analysis: 'AI analysis',
@@ -61,5 +62,5 @@ export function timeLeftText(seconds: number): string {
 export function amountText(done: number, total: number, unit: string): string {
     if (total <= 0) return '';
     if (unit === 'bytes') return `${Math.round(done / 1e6)} of ${Math.round(total / 1e6)} MB`;
-    return `${done} of ${total}`;
+    return `${formatCount(done)} of ${formatCount(total)}`;
 }

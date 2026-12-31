@@ -326,6 +326,10 @@ export function OpenLog() {
   return window['go']['app']['App']['OpenLog']();
 }
 
+export function PauseJob(arg1) {
+  return window['go']['app']['App']['PauseJob'](arg1);
+}
+
 export function PlanRejects(arg1, arg2) {
   return window['go']['app']['App']['PlanRejects'](arg1, arg2);
 }

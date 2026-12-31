@@ -1,0 +1,36 @@
+.slider {
+  width: 120px;
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.track {
+  width: 100%;
+  height: 4px;
+  background: var(--color-press);
+  border-radius: 2px;
+}
+
+.indicator {
+  background: var(--color-control-line);
+  border-radius: 2px;
+}
+
+.thumb {
+  width: 12px;
+  height: 12px;
+  background: var(--color-text);
+  border-radius: 50%;
+}
+
+.thumb:has(:focus-visible),
+.thumb:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

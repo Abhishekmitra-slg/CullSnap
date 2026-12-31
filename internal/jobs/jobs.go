@@ -18,10 +18,12 @@ import (
 // State says how far a job is, or how it ended.
 type State string
 
-// The states of a job. The first two are running ones.
+// The states of a job. The first three are running ones.
 const (
 	Running   State = "running"
 	Stopping  State = "stopping"
+	Pausing   State = "pausing"
+	Paused    State = "paused" // ended on request, to be started again
 	Done      State = "done"
 	Partial   State = "partial" // reached its end, but a part of it failed
 	Failed    State = "failed"  // did not finish
@@ -56,8 +58,10 @@ type Job struct {
 	State   State  `json:"state"`
 	Message string `json:"message"` // what failed
 	CanStop bool   `json:"canStop"`
-	Started int64  `json:"started"` // Unix milliseconds
-	Ended   int64  `json:"ended"`   // Unix milliseconds, 0 while running
+	// CanPause is only set for work that skips what it has done when started again.
+	CanPause bool  `json:"canPause"`
+	Started  int64 `json:"started"` // Unix milliseconds
+	Ended    int64 `json:"ended"`   // Unix milliseconds, 0 while running
 }
 
 // List holds the running jobs and the last finished ones. The zero value is ready
@@ -115,21 +119,49 @@ func (l *List) Jobs() []Job {
 	return l.snapshotLocked()
 }
 
+// AllowPause says that the work keeps its results when it is cut short and skips
+// them when started again, so that stopping it loses nothing. There is no second kind
+// of waiting: a paused job has ended and holds no memory.
+func (h *Handle) AllowPause() {
+	if h == nil {
+		return
+	}
+	h.list.mu.Lock()
+	defer h.list.mu.Unlock()
+	if h.ended || h.stop == nil {
+		return
+	}
+	h.job.CanPause = true
+	h.list.scheduleLocked()
+}
+
+// Pause stops a running job that allows it, which then ends as paused. Like Stop, it
+// does nothing for other jobs.
+func (l *List) Pause(id int64) {
+	l.end(id, Pausing, func(j Job) bool { return j.CanPause && j.State == Running })
+}
+
 // Stop asks a running job to stop. It is no error if it has ended or can't be
 // stopped, because the window may act on an older list.
 func (l *List) Stop(id int64) {
+	// A job that is pausing can still be stopped for good.
+	l.end(id, Stopping, func(j Job) bool { return j.State == Running || j.State == Pausing })
+}
+
+// end cancels a running job that may be cancelled, and puts it into state meanwhile.
+func (l *List) end(id int64, state State, may func(Job) bool) {
 	l.mu.Lock()
 	var stop context.CancelFunc
 	for _, h := range l.running {
-		if h.job.ID == id && h.stop != nil && h.job.State == Running {
-			h.job.State = Stopping
+		if h.job.ID == id && h.stop != nil && may(h.job) {
+			h.job.State = state
 			stop = h.stop
 			l.scheduleLocked()
 		}
 	}
 	l.mu.Unlock()
 	if stop != nil {
-		logger.Log.Info("jobs: stop requested", "id", id)
+		logger.Log.Info("jobs: cancel requested", "id", id, "state", state)
 		stop() // without the lock, because it may report back
 	}
 }
@@ -205,6 +237,8 @@ func (h *Handle) End(err error) {
 
 	var shown userMessage
 	switch {
+	case h.job.State == Pausing && err != nil:
+		h.job.State = Paused
 	case errors.Is(err, context.Canceled), err != nil && h.job.State == Stopping:
 		h.job.State = Cancelled
 	case errors.As(err, &shown):
@@ -217,7 +251,7 @@ func (h *Handle) End(err error) {
 	default:
 		h.job.State = Done
 	}
-	h.job.CanStop = false
+	h.job.CanStop, h.job.CanPause = false, false
 	h.job.Ended = time.Now().UnixMilli()
 	logger.Log.Debug("jobs: ended", "id", h.job.ID, "kind", h.job.Kind, "state", h.job.State)
 

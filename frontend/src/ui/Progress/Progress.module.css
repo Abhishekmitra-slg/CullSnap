@@ -33,6 +33,11 @@
   background: var(--color-ai);
 }
 
+/* Only the bar: the words above it stay as readable as before. */
+.paused .indicator {
+  opacity: 0.5;
+}
+
 /* With reduced motion the bar stands still, and the label says what runs. */
 @media (prefers-reduced-motion: no-preference) {
   .moving {
