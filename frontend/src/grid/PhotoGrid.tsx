@@ -33,6 +33,8 @@ export interface PhotoGridProps {
     onColumnsChange?: (columns: number) => void;
     /** Why there is nothing to show, if a folder is open. */
     emptyText?: string;
+    /** What can be done about an empty list. */
+    emptyAction?: { label: string; onClick: () => void };
     /** Offered while there is no folder. */
     onOpenFolder?: () => void;
     /** Stays below the photos. */
@@ -158,6 +160,7 @@ export function PhotoGrid(props: PhotoGridProps) {
                             <p>Open a folder to begin culling</p>
                         </>
                     )}
+                    {props.emptyAction && <Button onClick={props.emptyAction.onClick}>{props.emptyAction.label}</Button>}
                     {props.onOpenFolder && <Button kind="primary" onClick={props.onOpenFolder}>Open Folder</Button>}
                 </div>
             </div>

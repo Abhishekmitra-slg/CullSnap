@@ -104,6 +104,12 @@
   margin-top: var(--space-2);
 }
 
+.actions p {
+  padding: 0 var(--space-2);
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
 .foot {
   display: flex;
   flex-direction: column;

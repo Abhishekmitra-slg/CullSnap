@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FolderExists, GetRecentShoots, RemoveRecentFolder } from '../../wailsjs/go/app/App';
 import type { app } from '../../wailsjs/go/models';
+import { newChoice } from '../hooks/latestChoice';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 
 /** How long a drive may take to say whether a folder is there. */
@@ -48,11 +49,15 @@ export function useRecentShoots(open: (dir: string) => void) {
     useBackendEvent('app-ready', load);
     useBackendEvent('imports-moved', load);
 
+    // Once the welcome view is gone, another folder is open.
+    useEffect(() => () => { newChoice(); }, []);
+
     // A folder that is clearly gone is not opened, since its drive may come back.
     const choose = async (dir: string) => {
+        const stillWanted = newChoice();
         const state = await lookFor(dir);
         setState(dir, state);
-        if (state !== 'missing') open(dir);
+        if (state !== 'missing' && stillWanted()) open(dir);
     };
     const remove = async (dir: string) => {
         try {

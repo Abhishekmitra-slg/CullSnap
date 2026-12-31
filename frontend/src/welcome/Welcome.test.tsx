@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
+import { newChoice } from '../hooks/latestChoice';
 import { CHECK_LIMIT_MS } from './useRecentShoots';
 import { Welcome } from './Welcome';
 
@@ -64,6 +65,24 @@ describe('Welcome', () => {
         fireEvent.click(await card(/Harbour/));
 
         await waitFor(() => expect(actions.onOpenDir).toHaveBeenCalledWith('/shoots/Harbour'));
+    });
+
+    it.each([
+        ['another card', () => fireEvent.click(screen.getByRole('button', { name: /Studio/ }))],
+        ['another choice elsewhere', () => { newChoice(); }],
+        ['leaving the view', () => cleanup()],
+    ])('drops a card whose drive answers late, after %s', async (_name, newer) => {
+        const { actions } = show();
+        await card(/Harbour/);
+        await act(async () => {});
+        let answer: (exists: boolean) => void = () => {};
+        vi.mocked(backend.FolderExists).mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }) as never);
+
+        fireEvent.click(screen.getByRole('button', { name: /Harbour/ }));
+        newer();
+        await act(async () => answer(true));
+
+        expect(actions.onOpenDir).not.toHaveBeenCalledWith('/shoots/Harbour');
     });
 
     it('does not open a folder that is gone, and offers to take it off the list', async () => {

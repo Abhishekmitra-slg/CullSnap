@@ -29,11 +29,37 @@ func (a *App) DroppedFolder(paths []string) (dir string, err error) {
 			continue
 		}
 		if info.IsDir() {
-			return filepath.Clean(path), nil
+			if folder := folderToOpen(path); folder != "" {
+				return folder, nil
+			}
+			continue
 		}
 		if ofPhoto == "" && scanner.IsSupportedExt(filepath.Ext(path)) {
-			ofPhoto = filepath.Dir(path)
+			ofPhoto = folderToOpen(filepath.Dir(path))
 		}
 	}
 	return ofPhoto, nil
+}
+
+// folderToOpen returns the folder that a dropped folder stands for, or "" for one
+// that is not opened.
+func folderToOpen(dir string) string {
+	dir = filepath.Clean(dir)
+	// A scan does not follow a link it starts at, and would find the folder empty.
+	if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		target, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			logger.Log.Debug("app: cannot follow a dropped link", "path", dir, "error", err)
+			return ""
+		}
+		dir = target
+	}
+	// A dropped web link can arrive as "/" on a Mac, and opening that would read the
+	// whole disk and let the media server serve it. A Windows drive such as E:\ is a
+	// memory card, and stays.
+	if dir == "/" {
+		logger.Log.Debug("app: the root of the disk is not opened from a drop")
+		return ""
+	}
+	return dir
 }
