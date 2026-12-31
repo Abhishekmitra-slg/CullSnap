@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"cullsnap/internal/agent/bridge"
 	"cullsnap/internal/app"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/media"
@@ -52,9 +51,6 @@ var (
 )
 
 func main() {
-	if code, ran := bridge.Main(os.Args); ran {
-		os.Exit(code)
-	}
 	// Register video MIME types explicitly.
 	// mime.AddExtensionType overrides whatever the OS registry/database has,
 	// ensuring correct Content-Type on all platforms (Windows registry is missing
