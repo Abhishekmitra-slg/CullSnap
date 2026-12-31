@@ -92,7 +92,7 @@ export function ImportsMoveModal({ onShowFolder, onMoved }: ImportsMoveModalProp
                         Imported Photos
                     </h2>
                 </div>
-                <div style={{ padding: 16, fontSize: '0.85rem', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                <div style={{ padding: 16, fontSize: 'var(--font-13)', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
                     {view === 'notice' && (
                         <p>Your imported photos are now in {status.targetDir}, with their ratings and selections.</p>
                     )}
@@ -103,7 +103,7 @@ export function ImportsMoveModal({ onShowFolder, onMoved }: ImportsMoveModalProp
                         </p>
                     )}
                     {view === 'pending' && status.syncProvider && (
-                        <p style={{ color: '#d4a017' }}>
+                        <p style={{ color: 'var(--color-star)' }}>
                             That folder syncs to {status.syncProvider}, which will upload the photos. You can choose another folder in Settings first.
                         </p>
                     )}
@@ -123,7 +123,7 @@ export function ImportsMoveModal({ onShowFolder, onMoved }: ImportsMoveModalProp
                         </>
                     )}
                     {!running && problems.length > 0 && (
-                        <div role="alert" style={{ color: '#f87171', fontSize: '0.75rem', marginTop: 8, maxHeight: 160, overflowY: 'auto' }}>
+                        <div role="alert" style={{ color: 'var(--color-reject)', fontSize: 'var(--font-12)', marginTop: 8, maxHeight: 160, overflowY: 'auto' }}>
                             {problems.map((problem, i) => <div key={i}>{problem}</div>)}
                         </div>
                     )}

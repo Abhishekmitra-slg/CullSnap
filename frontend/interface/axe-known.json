@@ -10,7 +10,7 @@
   },
   "help-dark": {
     "button-name": 1,
-    "scrollable-region-focusable": 2
+    "scrollable-region-focusable": 1
   },
   "about-dark": {
     "button-name": 1,
@@ -22,7 +22,6 @@
   },
   "export-name-dark": {},
   "ai-panel-dark": {
-    "color-contrast": 2,
     "label": 3,
     "scrollable-region-focusable": 1
   },
@@ -38,7 +37,7 @@
   },
   "help-light": {
     "button-name": 1,
-    "scrollable-region-focusable": 2
+    "scrollable-region-focusable": 1
   },
   "about-light": {
     "button-name": 1,
@@ -50,7 +49,6 @@
   },
   "export-name-light": {},
   "ai-panel-light": {
-    "color-contrast": 2,
     "label": 3,
     "scrollable-region-focusable": 1
   },
@@ -71,7 +69,6 @@
     "scrollable-region-focusable": 1
   },
   "all-panes-small-dark": {
-    "color-contrast": 2,
     "label": 3,
     "scrollable-region-focusable": 1
   },
@@ -91,7 +88,6 @@
     "scrollable-region-focusable": 1
   },
   "all-panes-small-light": {
-    "color-contrast": 2,
     "label": 3,
     "scrollable-region-focusable": 1
   },

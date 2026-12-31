@@ -40,7 +40,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             >
                 <h2>Something went wrong</h2>
                 <p>Reload to continue. Your photos have not been changed by this error.</p>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', maxWidth: 560 }}>{error.message}</p>
+                <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)', maxWidth: 560 }}>{error.message}</p>
                 <div style={{ display: 'flex', gap: 8 }}>
                     <button className="btn btn-gradient" onClick={() => window.location.reload()}>Reload</button>
                     <button className="btn" onClick={() => { void OpenLog(); }}>Open log</button>

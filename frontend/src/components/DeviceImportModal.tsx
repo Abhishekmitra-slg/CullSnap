@@ -227,11 +227,11 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                     <div style={{
                         padding: '8px 12px',
                         marginBottom: 12,
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
+                        background: 'var(--color-surface)',
+                        border: '1px solid var(--color-reject)',
                         borderRadius: 8,
-                        fontSize: '0.8rem',
-                        color: '#f87171',
+                        fontSize: 'var(--font-13)',
+                        color: 'var(--color-reject)',
                     }}>
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
                             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
@@ -241,13 +241,13 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                 )}
 
                 {!importing && !importResult && imports && (
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: 12 }}>
+                    <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', marginBottom: 12 }}>
                         <div style={{ wordBreak: 'break-all' }}>Photos are saved to {imports.dir}</div>
                         {imports.syncProvider && (
-                            <div style={{ color: '#d4a017', marginTop: 4 }}>This folder syncs to {imports.syncProvider}</div>
+                            <div style={{ color: 'var(--color-star)', marginTop: 4 }}>This folder syncs to {imports.syncProvider}</div>
                         )}
                         {imports.problem && (
-                            <div role="alert" style={{ color: '#f87171', marginTop: 4 }}>{imports.problem}</div>
+                            <div role="alert" style={{ color: 'var(--color-reject)', marginTop: 4 }}>{imports.problem}</div>
                         )}
                     </div>
                 )}
@@ -262,10 +262,10 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                         gap: 12,
                     }}>
                         <Loader size={24} className="spin" style={{ color: 'var(--accent)' }} />
-                        <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        <div style={{ fontSize: 'var(--font-15)', fontWeight: 600, color: 'var(--text-primary)' }}>
                             Importing photos...
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
+                        <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', textAlign: 'center' }}>
                             {probe?.OS === 'darwin'
                                 ? <>Importing photos from your device.<br />This may take a moment.</>
                                 : <>Copying photos from your device.<br />This may take a moment.</>
@@ -288,12 +288,12 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                     }}>
                         <div style={{
                             width: 48, height: 48, borderRadius: '50%',
-                            background: 'rgba(34, 197, 94, 0.15)',
+                            background: 'var(--color-hover)',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}>
-                            <FolderOpen size={24} style={{ color: '#22c55e' }} />
+                            <FolderOpen size={24} style={{ color: 'var(--color-text-2)' }} />
                         </div>
-                        <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        <div style={{ fontSize: 'var(--font-15)', fontWeight: 600, color: 'var(--text-primary)' }}>
                             {importResult.count} file{importResult.count !== 1 ? 's' : ''} imported
                         </div>
                         <button
@@ -316,9 +316,9 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 12,
-                        background: 'rgba(255, 255, 255, 0.05)',
+                        background: 'var(--color-hover)',
                         borderRadius: 8,
-                        fontSize: '0.8rem',
+                        fontSize: 'var(--font-13)',
                         color: 'var(--text-primary)',
                     }}>
                         <div role="status">
@@ -344,7 +344,7 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                             <Terminal size={16} style={{ color: 'var(--accent)' }} />
                             <h3 style={{ margin: 0 }}>Device Import Setup</h3>
                         </div>
-                        <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '0 0 12px 0' }}>
+                        <p style={{ fontSize: 'var(--font-13)', color: 'var(--text-secondary)', margin: '0 0 12px 0' }}>
                             CullSnap needs a few system packages to communicate with your device.
                         </p>
 
@@ -354,10 +354,10 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                                 alignItems: 'center',
                                 gap: 8,
                                 padding: '10px 12px',
-                                background: 'rgba(0, 0, 0, 0.2)',
+                                background: 'var(--color-base)',
                                 borderRadius: 8,
                                 fontFamily: 'monospace',
-                                fontSize: '0.75rem',
+                                fontSize: 'var(--font-12)',
                                 color: 'var(--text-primary)',
                                 marginBottom: 8,
                             }}>
@@ -370,7 +370,7 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                                     title="Copy to clipboard"
                                     style={{ padding: 4, flexShrink: 0 }}
                                 >
-                                    <Copy size={14} style={{ color: copied ? '#22c55e' : 'var(--text-secondary)' }} />
+                                    <Copy size={14} style={{ color: copied ? 'var(--color-text)' : 'var(--text-secondary)' }} />
                                 </button>
                             </div>
                         ) : (
@@ -378,9 +378,9 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                                 {allInstallCommands.map(({ label, cmd }) => (
                                     <div key={label} style={{
                                         padding: '8px 10px',
-                                        background: 'rgba(0, 0, 0, 0.2)',
+                                        background: 'var(--color-base)',
                                         borderRadius: 6,
-                                        fontSize: '0.72rem',
+                                        fontSize: 'var(--font-12)',
                                         display: 'flex',
                                         alignItems: 'center',
                                         gap: 6,
@@ -403,7 +403,7 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                         )}
 
                         {depStatus!.distroName && (
-                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 8 }}>
+                            <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-muted)', marginBottom: 8 }}>
                                 Detected: {depStatus!.distroName}
                             </div>
                         )}
@@ -436,16 +436,16 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                         </div>
 
                         {loading ? (
-                            <div style={{ padding: '12px 0', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                            <div style={{ padding: '12px 0', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 'var(--font-13)' }}>
                                 Scanning for devices...
                             </div>
                         ) : devices.length === 0 ? (
                             <div style={{ padding: '16px 0', textAlign: 'center' }}>
                                 <Smartphone size={32} style={{ color: 'var(--text-muted)', marginBottom: 8 }} />
-                                <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: 8 }}>
+                                <div style={{ color: 'var(--text-muted)', fontSize: 'var(--font-13)', marginBottom: 8 }}>
                                     No devices detected
                                 </div>
-                                <div style={{ color: 'var(--text-secondary)', fontSize: '0.72rem', lineHeight: 1.6 }}>
+                                <div style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-12)', lineHeight: 1.6 }}>
                                     Connect your device via USB and unlock it.
                                     <br />
                                     If prompted, tap "Trust This Computer" on your device.
@@ -474,24 +474,24 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                                             justifyContent: 'space-between',
                                             padding: '10px 12px',
                                             borderRadius: 8,
-                                            background: 'rgba(255, 255, 255, 0.05)',
+                                            background: 'var(--color-hover)',
                                             border: '1px solid transparent',
                                         }}
                                     >
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                             {deviceIcon(dev.type || '')}
                                             <div>
-                                                <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                                                <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)' }}>
                                                     {dev.name}
                                                 </div>
-                                                <div style={{ fontSize: '0.68rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                                                <div style={{ fontSize: 'var(--font-11)', color: 'var(--text-secondary)', marginTop: 2 }}>
                                                     {dev.serial.substring(0, 12)}{dev.serial.length > 12 ? '...' : ''}
                                                 </div>
                                             </div>
                                         </div>
                                         <button
                                             className="btn btn-gradient"
-                                            style={{ fontSize: '0.75rem', padding: '6px 14px' }}
+                                            style={{ fontSize: 'var(--font-12)', padding: '6px 14px' }}
                                             onClick={() => handleImport(dev.serial)}
                                         >
                                             Import Photos
@@ -507,9 +507,9 @@ export function DeviceImportModal({ onClose, onLoadDir, probe }: DeviceImportMod
                 {!importing && !importResult && (
                     <div style={{
                         padding: '10px 12px',
-                        background: 'rgba(255, 255, 255, 0.03)',
+                        background: 'var(--color-surface)',
                         borderRadius: 8,
-                        fontSize: '0.72rem',
+                        fontSize: 'var(--font-12)',
                         color: 'var(--text-secondary)',
                         lineHeight: 1.6,
                     }}>

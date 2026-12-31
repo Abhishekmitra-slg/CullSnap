@@ -338,7 +338,7 @@ export default function AIPanel({
     void Sparkles; void Users; void Eye; void EyeOff;
 
     return (
-        <div className={`ai-panel ${visible ? '' : 'collapsed'}`} data-theme="dark">
+        <div className={`ai-panel ${visible ? '' : 'collapsed'}`}>
             {/* Header */}
             <div className="ai-panel-header">
                 <h3>AI Analysis</h3>
@@ -359,7 +359,7 @@ export default function AIPanel({
                         aria-expanded={statusOpen}
                     >
                         <span className="ai-section-title">Status</span>
-                        {statusOpen ? <ChevronDown size={14} color="#8b8ba7" /> : <ChevronRight size={14} color="#8b8ba7" />}
+                        {statusOpen ? <ChevronDown size={14} style={{ color: 'var(--color-text-3)' }} /> : <ChevronRight size={14} style={{ color: 'var(--color-text-3)' }} />}
                     </div>
                     <div className="ai-section-body" style={{ maxHeight: statusOpen ? '200px' : '0px' }}>
                         <div className="ai-section-body-inner">
@@ -367,9 +367,9 @@ export default function AIPanel({
                                 <div className="ai-status-card">
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                                         <span className="ai-status-dot ready" />
-                                        <span style={{ color: '#ccc', fontSize: '0.75rem' }}>{providerName}</span>
+                                        <span style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)' }}>{providerName}</span>
                                     </div>
-                                    <div style={{ color: '#888', fontSize: '0.7rem' }}>
+                                    <div style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)' }}>
                                         {analysisProgress.scored} / {analysisProgress.total} photos
                                         {' · '}{analysisProgress.phase}
                                     </div>
@@ -380,10 +380,10 @@ export default function AIPanel({
                                         />
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                                        <span style={{ color: '#666', fontSize: '0.65rem' }}>Elapsed: {formatElapsed(elapsed)}</span>
+                                        <span style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)' }}>Elapsed: {formatElapsed(elapsed)}</span>
                                         <button
                                             onClick={handleCancel}
-                                            style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '0.65rem', cursor: 'pointer' }}
+                                            style={{ background: 'none', border: 'none', color: 'var(--color-reject)', fontSize: 'var(--font-11)', cursor: 'pointer' }}
                                         >
                                             Cancel
                                         </button>
@@ -394,15 +394,15 @@ export default function AIPanel({
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                         <span className={`ai-status-dot ${providerReady ? 'ready' : 'warning'}`} />
                                         {providerReady ? (
-                                            <span style={{ color: '#ccc', fontSize: '0.75rem' }}>
+                                            <span style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)' }}>
                                                 {providerName} — Ready
                                             </span>
                                         ) : (
                                             <button
                                                 onClick={onOpenSettings}
                                                 style={{
-                                                    background: 'none', border: 'none', color: '#6c63ff',
-                                                    fontSize: '0.75rem', cursor: 'pointer', padding: 0,
+                                                    background: 'none', border: 'none', color: 'var(--color-ai)',
+                                                    fontSize: 'var(--font-12)', cursor: 'pointer', padding: 0,
                                                     textDecoration: 'underline',
                                                 }}
                                             >
@@ -418,7 +418,7 @@ export default function AIPanel({
 
                 {/* Tab bar */}
                 <div style={{
-                    display: 'flex', borderBottom: '1px solid #2a2a3a',
+                    display: 'flex', borderBottom: '1px solid var(--color-line)',
                     margin: '4px 0 0',
                 }}>
                     {(['scores', 'rankings', 'faces'] as TabId[]).map(tab => (
@@ -429,9 +429,9 @@ export default function AIPanel({
                                 flex: 1,
                                 background: 'none',
                                 border: 'none',
-                                borderBottom: activeTab === tab ? '2px solid #818cf8' : '2px solid transparent',
-                                color: activeTab === tab ? '#c7d2fe' : '#888',
-                                fontSize: '0.7rem',
+                                borderBottom: activeTab === tab ? '2px solid var(--color-primary)' : '2px solid transparent',
+                                color: activeTab === tab ? 'var(--color-text)' : 'var(--color-text-3)',
+                                fontSize: 'var(--font-11)',
                                 fontWeight: activeTab === tab ? 600 : 400,
                                 padding: '6px 4px',
                                 cursor: 'pointer',
@@ -452,11 +452,11 @@ export default function AIPanel({
                         {/* Stale VLM banner */}
                         {staleVLM && (
                             <div style={{
-                                background: '#422006', border: '1px solid #f59e0b',
+                                background: 'var(--color-surface)', border: '1px solid var(--color-star)',
                                 borderRadius: 6, padding: '8px 12px', margin: '8px 0',
                                 display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                             }}>
-                                <span style={{ color: '#fbbf24', fontSize: 12 }}>
+                                <span style={{ color: 'var(--color-star)', fontSize: 'var(--font-12)' }}>
                                     AI scores are outdated. Re-analyze for improved results.
                                 </span>
                                 <button
@@ -466,7 +466,7 @@ export default function AIPanel({
                                         }
                                         // TODO: trigger re-analysis if onReanalyze not provided
                                     }}
-                                    style={{ color: '#818cf8', background: 'none', border: 'none', cursor: 'pointer', fontSize: 12 }}
+                                    style={{ color: 'var(--color-primary)', background: 'none', border: 'none', cursor: 'pointer', fontSize: 'var(--font-12)' }}
                                 >
                                     Re-analyze
                                 </button>
@@ -478,13 +478,13 @@ export default function AIPanel({
                             <div className="ai-section-body" style={{ maxHeight: 'none' }}>
                                 <div className="ai-section-body-inner">
                                     {!photoData ? (
-                                        <span style={{ color: '#555', fontSize: '0.7rem' }}>
+                                        <span style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)' }}>
                                             {activePhotoPath ? 'Not analyzed' : 'No photo selected'}
                                         </span>
                                     ) : (
                                         <div className="ai-status-card">
                                             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                                                <span style={{ color: '#ccc', fontSize: '0.8rem', fontWeight: 500 }}>AI Score</span>
+                                                <span style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-13)', fontWeight: 500 }}>AI Score</span>
                                                 <span className={`ai-overall-score score-${scoreColor(photoData.overallScore * 100)}`}>
                                                     {Math.round(photoData.overallScore * 100)} / 100
                                                 </span>
@@ -495,26 +495,26 @@ export default function AIPanel({
                                                 <SubScoreBar
                                                     label="Aesthetic"
                                                     value={photoData.aestheticScore}
-                                                    color="#a78bfa"
+                                                    color="var(--color-ai)"
                                                 />
                                             )}
                                             {photoData.compositionScore > 0 && (
                                                 <SubScoreBar
                                                     label="Composition"
                                                     value={photoData.compositionScore}
-                                                    color="#818cf8"
+                                                    color="var(--color-primary)"
                                                 />
                                             )}
                                             <SubScoreBar
                                                 label="Sharpness"
                                                 value={photoData.sharpnessScore ?? 0}
-                                                color="#4ade80"
+                                                color="var(--color-text-2)"
                                             />
                                             {photoData.faceCount > 0 && (
                                                 <SubScoreBar
                                                     label="Face Quality"
                                                     value={photoData.bestFaceSharpness ?? 0}
-                                                    color="#fbbf24"
+                                                    color="var(--color-star)"
                                                 />
                                             )}
 
@@ -548,20 +548,20 @@ export default function AIPanel({
 
                                             <div className="ai-score-bar-container" style={{ marginTop: 6 }}>
                                                 <span className="ai-score-label">Faces</span>
-                                                <span className="ai-score-value" style={{ color: '#aaa' }}>
+                                                <span className="ai-score-value" style={{ color: 'var(--color-text-2)' }}>
                                                     {photoData.faceCount} detected
                                                 </span>
                                             </div>
 
                                             {/* VLM section */}
                                             {vlmScore && (
-                                                <div style={{ marginTop: 10, borderTop: '1px solid #333', paddingTop: 8 }}>
+                                                <div style={{ marginTop: 10, borderTop: '1px solid var(--color-line)', paddingTop: 8 }}>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                                                        <span style={{ color: '#ccc', fontSize: '0.75rem', fontWeight: 500 }}>AI Analysis</span>
+                                                        <span style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)', fontWeight: 500 }}>AI Analysis</span>
                                                         {vlmScore.sceneType && (
                                                             <span style={{
-                                                                background: '#3b2d6e', color: '#c4b5fd',
-                                                                fontSize: '0.6rem', padding: '1px 6px',
+                                                                background: 'var(--color-raised)', color: 'var(--color-ai)',
+                                                                fontSize: 'var(--font-11)', padding: '1px 6px',
                                                                 borderRadius: 10, fontWeight: 500,
                                                             }}>
                                                                 {vlmScore.sceneType}
@@ -569,7 +569,7 @@ export default function AIPanel({
                                                         )}
                                                     </div>
                                                     {vlmScore.explanation && (
-                                                        <p style={{ color: '#888', fontSize: '0.65rem', margin: '6px 0 0', lineHeight: 1.4 }}>
+                                                        <p style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)', margin: '6px 0 0', lineHeight: 1.4 }}>
                                                             {vlmScore.explanation}
                                                         </p>
                                                     )}
@@ -585,7 +585,7 @@ export default function AIPanel({
                                                         return parsed.length > 0 ? (
                                                             <ul style={{ margin: '4px 0 0', padding: '0 0 0 14px' }}>
                                                                 {parsed.map((issue, i) => (
-                                                                    <li key={i} style={{ color: '#f59e0b', fontSize: '0.63rem', marginBottom: 2 }}>
+                                                                    <li key={i} style={{ color: 'var(--color-star)', fontSize: 'var(--font-11)', marginBottom: 2 }}>
                                                                         {issue}
                                                                     </li>
                                                                 ))}
@@ -613,7 +613,7 @@ export default function AIPanel({
                                 <span className="ai-section-title">
                                     Sort & Filter{activeFilterCount > 0 ? ` (${activeFilterCount} active)` : ''}
                                 </span>
-                                {filterOpen ? <ChevronDown size={14} color="#8b8ba7" /> : <ChevronRight size={14} color="#8b8ba7" />}
+                                {filterOpen ? <ChevronDown size={14} style={{ color: 'var(--color-text-3)' }} /> : <ChevronRight size={14} style={{ color: 'var(--color-text-3)' }} />}
                             </div>
                             <div className="ai-section-body" style={{ maxHeight: filterOpen ? '300px' : '0px' }}>
                                 <div className="ai-section-body-inner">
@@ -630,12 +630,12 @@ export default function AIPanel({
                                                 />
                                                 <span style={{
                                                     position: 'absolute', cursor: 'pointer', top: 0, left: 0, right: 0, bottom: 0,
-                                                    backgroundColor: sortByScore ? '#6c63ff' : '#555', borderRadius: 10, transition: 'background-color 0.2s',
+                                                    backgroundColor: sortByScore ? 'var(--color-primary)' : 'var(--color-control-line)', borderRadius: 10, transition: 'background-color 0.2s',
                                                 }} />
                                                 <span style={{
                                                     position: 'absolute', height: 16, width: 16,
                                                     left: sortByScore ? 18 : 2, top: 2,
-                                                    backgroundColor: sortByScore ? 'white' : '#999',
+                                                    backgroundColor: sortByScore ? 'var(--color-on-primary)' : 'var(--color-text)',
                                                     borderRadius: '50%', transition: 'left 0.2s, background-color 0.2s',
                                                 }} />
                                             </label>
@@ -645,7 +645,7 @@ export default function AIPanel({
                                         <div style={{ marginTop: 8 }}>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                                                 <span className="ai-filter-label">Min quality</span>
-                                                <span style={{ color: '#aaa', fontSize: '0.7rem' }}>{minQuality}%</span>
+                                                <span style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-11)' }}>{minQuality}%</span>
                                             </div>
                                             <input
                                                 type="range" min={0} max={100} value={minQuality}
@@ -672,7 +672,7 @@ export default function AIPanel({
                                                     setHasFaces(false); onHasFacesFilter(false);
                                                     onFilterByFace([]);
                                                 }}
-                                                style={{ background: 'none', border: 'none', color: '#6c63ff', fontSize: '0.7rem', cursor: 'pointer', marginTop: 6 }}
+                                                style={{ background: 'none', border: 'none', color: 'var(--color-ai)', fontSize: 'var(--font-11)', cursor: 'pointer', marginTop: 6 }}
                                             >
                                                 Reset all filters
                                             </button>
@@ -690,17 +690,17 @@ export default function AIPanel({
                         <div className="ai-section-body" style={{ maxHeight: 'none' }}>
                             <div className="ai-section-body-inner">
                                 {rankings.length === 0 ? (
-                                    <span style={{ color: '#555', fontSize: '0.7rem' }}>
+                                    <span style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)' }}>
                                         No rankings yet. Run AI analysis to compare photos.
                                     </span>
                                 ) : (
                                     rankings.map((group, gi) => (
                                         <div key={gi} style={{ marginBottom: 12 }}>
-                                            <div style={{ color: '#ccc', fontSize: '0.72rem', fontWeight: 500, marginBottom: 2 }}>
+                                            <div style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)', fontWeight: 500, marginBottom: 2 }}>
                                                 {group.groupLabel}
                                             </div>
                                             {group.explanation && (
-                                                <p style={{ color: '#666', fontSize: '0.63rem', margin: '0 0 6px', lineHeight: 1.4 }}>
+                                                <p style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)', margin: '0 0 6px', lineHeight: 1.4 }}>
                                                     {group.explanation}
                                                 </p>
                                             )}
@@ -710,32 +710,32 @@ export default function AIPanel({
                                                     ? baseName(item.photoPath)
                                                     : '';
                                                 const medalColor =
-                                                    item.rank === 1 ? '#f59e0b' :
-                                                    item.rank === 2 ? '#94a3b8' :
-                                                    item.rank === 3 ? '#78716c' : '#444';
+                                                    item.rank === 1 ? 'var(--color-star)' :
+                                                    item.rank === 2 ? 'var(--color-text-2)' :
+                                                    item.rank === 3 ? 'var(--color-text-3)' : 'var(--color-control-line)';
                                                 return (
                                                     <div key={ri} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                                                         <span style={{
                                                             width: 20, height: 20, borderRadius: '50%',
-                                                            background: medalColor, color: '#fff',
-                                                            fontSize: '0.6rem', fontWeight: 700,
+                                                            background: medalColor, color: 'var(--color-on-primary)',
+                                                            fontSize: 'var(--font-11)', fontWeight: 700,
                                                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                                                             flexShrink: 0,
                                                         }}>
                                                             {item.rank}
                                                         </span>
                                                         <div style={{ flex: 1, overflow: 'hidden' }}>
-                                                            <div style={{ color: '#bbb', fontSize: '0.68rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                            <div style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-11)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                                                 {filename}
                                                             </div>
                                                             {item.notes && (
-                                                                <div style={{ color: '#666', fontSize: '0.6rem', marginTop: 1 }}>
+                                                                <div style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)', marginTop: 1 }}>
                                                                     {item.notes}
                                                                 </div>
                                                             )}
                                                         </div>
                                                         {item.relativeScore != null && (
-                                                            <span style={{ color: '#888', fontSize: '0.6rem', flexShrink: 0 }}>
+                                                            <span style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)', flexShrink: 0 }}>
                                                                 {Math.round(item.relativeScore * 100)}
                                                             </span>
                                                         )}
@@ -774,7 +774,7 @@ export default function AIPanel({
                                         ))}
                                     </div>
                                 ) : clusters.length === 0 ? (
-                                    <span style={{ color: '#555', fontSize: '0.7rem' }}>
+                                    <span style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)' }}>
                                         {hiddenPeople.length > 0 ? 'Everyone found is hidden' : 'No people detected'}
                                     </span>
                                 ) : (

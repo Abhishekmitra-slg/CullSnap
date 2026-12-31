@@ -17,7 +17,7 @@ function Kbd({ children }: { children: React.ReactNode }) {
                 padding: '2px 8px',
                 borderRadius: 4,
                 border: '1px solid var(--border-color)',
-                fontSize: '0.7rem',
+                fontSize: 'var(--font-11)',
                 fontFamily: 'inherit',
                 fontWeight: 600,
                 minWidth: 24,
@@ -34,7 +34,7 @@ function ShortcutRow({ keys, description }: { keys: React.ReactNode; description
     return (
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 0' }}>
             <div style={{ minWidth: 100, display: 'flex', gap: 4, flexShrink: 0 }}>{keys}</div>
-            <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>{description}</span>
+            <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)' }}>{description}</span>
         </div>
     );
 }
@@ -65,15 +65,15 @@ function GettingStartedTab() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: 0, lineHeight: 1.6 }}>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)', margin: 0, lineHeight: 1.6 }}>
                 CullSnap helps you quickly sort through large photo collections. Here's the typical workflow:
             </p>
             {steps.map((step) => (
                 <div key={step.title}>
-                    <div style={{ fontWeight: 600, fontSize: '0.825rem', color: 'var(--text-primary)', marginBottom: 4 }}>
+                    <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', marginBottom: 4 }}>
                         {step.title}
                     </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                         {step.text}
                     </div>
                 </div>
@@ -86,7 +86,7 @@ function ShortcutsTab() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div>
-                <h4 style={{ margin: '0 0 8px', fontSize: '0.78rem', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <h4 style={{ margin: '0 0 8px', fontSize: 'var(--font-12)', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Navigation
                 </h4>
                 <ShortcutRow
@@ -99,7 +99,7 @@ function ShortcutsTab() {
                 />
             </div>
             <div>
-                <h4 style={{ margin: '0 0 8px', fontSize: '0.78rem', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <h4 style={{ margin: '0 0 8px', fontSize: 'var(--font-12)', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Window
                 </h4>
                 <ShortcutRow keys={<><Kbd>G</Kbd><Kbd>E</Kbd></>} description="Grid view, or Cull view with one large photo" />
@@ -109,7 +109,7 @@ function ShortcutsTab() {
                 <ShortcutRow keys={<Kbd>H</Kbd>} description="Hide both side panels, or bring them back" />
             </div>
             <div>
-                <h4 style={{ margin: '0 0 8px', fontSize: '0.78rem', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <h4 style={{ margin: '0 0 8px', fontSize: 'var(--font-12)', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Zoom
                 </h4>
                 <ShortcutRow
@@ -130,7 +130,7 @@ function ShortcutsTab() {
                 />
             </div>
             <div>
-                <h4 style={{ margin: '0 0 8px', fontSize: '0.78rem', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <h4 style={{ margin: '0 0 8px', fontSize: 'var(--font-12)', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Selection & Rating
                 </h4>
                 <ShortcutRow
@@ -138,7 +138,7 @@ function ShortcutsTab() {
                     description="Toggle selection on active photo"
                 />
                 <ShortcutRow
-                    keys={<><Kbd>1</Kbd> <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>to</span> <Kbd>5</Kbd></>}
+                    keys={<><Kbd>1</Kbd> <span style={{ color: 'var(--text-muted)', fontSize: 'var(--font-11)' }}>to</span> <Kbd>5</Kbd></>}
                     description="Set star rating (press again to clear)"
                 />
                 <ShortcutRow keys={<Kbd>0</Kbd>} description="Clear the star rating" />
@@ -191,10 +191,10 @@ function FeaturesTab() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {features.map((f) => (
                 <div key={f.title}>
-                    <div style={{ fontWeight: 600, fontSize: '0.825rem', color: 'var(--text-primary)', marginBottom: 4 }}>
+                    <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', marginBottom: 4 }}>
                         {f.title}
                     </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                         {f.text}
                     </div>
                 </div>
@@ -206,15 +206,15 @@ function FeaturesTab() {
 function ExportingTab() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: 0, lineHeight: 1.6 }}>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)', margin: 0, lineHeight: 1.6 }}>
                 Export copies your selected photos, RAW files, and videos to a new folder, keeping originals untouched. Each photo brings its .xmp edit files and, for a Live Photo, its video. RAW+JPEG companions are exported independently — select each file you want to keep.
             </p>
 
             <div>
-                <div style={{ fontWeight: 600, fontSize: '0.825rem', color: 'var(--text-primary)', marginBottom: 4 }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', marginBottom: 4 }}>
                     How to export
                 </div>
-                <ol style={{ margin: 0, paddingLeft: 20, fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.8 }}>
+                <ol style={{ margin: 0, paddingLeft: 20, fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.8 }}>
                     <li>Select the photos you want to keep (press <strong>S</strong> or click checkmarks)</li>
                     <li>Click the <strong>Export</strong> button in the sidebar</li>
                     <li>Choose a destination folder</li>
@@ -223,19 +223,19 @@ function ExportingTab() {
             </div>
 
             <div>
-                <div style={{ fontWeight: 600, fontSize: '0.825rem', color: 'var(--text-primary)', marginBottom: 4 }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', marginBottom: 4 }}>
                     Video trimming
                 </div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                     If you set trim points on a video in the viewer, the exported file will contain only the trimmed segment. This requires FFmpeg to be installed on your system.
                 </div>
             </div>
 
             <div>
-                <div style={{ fontWeight: 600, fontSize: '0.825rem', color: 'var(--text-primary)', marginBottom: 4 }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', marginBottom: 4 }}>
                     Supported formats
                 </div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                     Images: JPG, JPEG, PNG, HEIC, HEIF, CR2, CR3, ARW, NEF, DNG, RAF, RW2, ORF, NRW, PEF, SRW. Videos: MP4, MOV, AVI, MKV, WEBM (when FFmpeg is available).
                 </div>
             </div>
@@ -249,11 +249,11 @@ function WhatsNewTab() {
         GetChangelog().then(setChangelog).catch(console.error);
     }, []);
     if (!changelog) {
-        return <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Loading changelog...</p>;
+        return <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-12)' }}>Loading changelog...</p>;
     }
     const blocks = changelog.split(/\n(?=## \[v)/);
     return (
-        <div style={{ fontSize: '0.75rem', lineHeight: 1.6 }}>
+        <div style={{ fontSize: 'var(--font-12)', lineHeight: 1.6 }}>
             {blocks.map((block, i) => {
                 const lines = block.split('\n');
                 const headerLine = lines.find(l => l.startsWith('## ['));
@@ -273,7 +273,7 @@ function WhatsNewTab() {
                         <div style={{ paddingLeft: 12, color: 'var(--text-secondary)' }}>
                             {content.split('\n').map((line, j) => {
                                 if (line.startsWith('### ')) {
-                                    return <h4 key={j} style={{ fontSize: '0.75rem', fontWeight: 600, margin: '8px 0 4px', color: 'var(--text-primary)' }}>{line.slice(4)}</h4>;
+                                    return <h4 key={j} style={{ fontSize: 'var(--font-12)', fontWeight: 600, margin: '8px 0 4px', color: 'var(--text-primary)' }}>{line.slice(4)}</h4>;
                                 }
                                 if (line.startsWith('- ')) {
                                     const text = line.slice(2).replace(/\*\(([^)]+)\)\*\s*/, '[$1] ');
@@ -319,7 +319,7 @@ export function HelpModal({ onClose }: HelpModalProps) {
                                 border: 'none',
                                 borderBottom: activeTab === tab ? '2px solid var(--accent)' : '2px solid transparent',
                                 padding: '8px 14px',
-                                fontSize: '0.75rem',
+                                fontSize: 'var(--font-12)',
                                 fontWeight: activeTab === tab ? 600 : 400,
                                 color: activeTab === tab ? 'var(--text-primary)' : 'var(--text-secondary)',
                                 cursor: 'pointer',
