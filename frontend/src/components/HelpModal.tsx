@@ -171,7 +171,7 @@ function FeaturesTab() {
         },
         {
             title: 'System Metrics',
-            text: 'The status bar shows real-time CPU, RAM, disk I/O, and network usage so you can monitor performance during large scans.',
+            text: 'Settings, under Diagnostics, shows real-time CPU, memory, disk and network usage while it is open.',
         },
         {
             title: 'HEIC/HEIF Support',

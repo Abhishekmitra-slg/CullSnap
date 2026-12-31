@@ -143,13 +143,13 @@ function App() {
     // Menu bar event listeners
     useBackendEvent('menu:settings', openSettings);
     useBackendEvent('menu:ai-panel', toggleAIPanel);
-    useBackendEvent('menu:help', () => showDialog('help'));
-    useBackendEvent('menu:about', () => showDialog('about'));
     useBackendEvent('menu:logs', () => { void OpenLog(); });
     // Like the keys of the page, these leave what is behind a dialog alone.
     const behindNoDialog = (act: () => void) => () => {
         if (!document.querySelector('[aria-modal="true"]')) act();
     };
+    useBackendEvent('menu:help', behindNoDialog(() => showDialog('help')));
+    useBackendEvent('menu:about', behindNoDialog(() => showDialog('about')));
     useBackendEvent('menu:open-folder', behindNoDialog(() => void chooseFolder()));
     useBackendEvent('menu:grid', behindNoDialog(() => changeView('grid')));
     useBackendEvent('menu:cull', behindNoDialog(() => changeView('cull')));
@@ -398,7 +398,7 @@ function App() {
             {dialogs.isOpen('settings') && (
                 <SettingsModal
                     theme={themeChoice}
-                    onOpenAbout={() => { dialogs.close('settings'); showDialog('about'); }}
+                    onOpenAbout={() => showDialog('about')}
                     onThemeChange={setTheme}
                     onClose={() => { dialogs.close('settings'); ai.refreshStatus(); results.reload(); }}
                     setShowAIOnboarding={open => open ? showDialog('aiOnboarding') : dialogs.close('aiOnboarding')}
