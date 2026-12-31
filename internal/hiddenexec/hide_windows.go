@@ -17,3 +17,12 @@ const createNoWindow = 0x08000000
 func hideConsole(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow}
 }
+
+// createSuspended is the Win32 CREATE_SUSPENDED process creation flag.
+const createSuspended = 0x00000004
+
+// suspend keeps the program from running until its main thread is resumed. It
+// adds to the flags that hideConsole set.
+func suspend(cmd *exec.Cmd) {
+	cmd.SysProcAttr.CreationFlags |= createSuspended
+}
