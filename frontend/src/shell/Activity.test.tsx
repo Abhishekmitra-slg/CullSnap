@@ -115,7 +115,7 @@ describe('Activity', () => {
 
         const paused = job(7, 'analysis', { dir: '/photos', state: 'paused', done: 796, total: 1284, ended: Date.now() });
         send(paused);
-        expect(screen.getByText('Paused at 796 of 1284')).toBeTruthy();
+        expect(screen.getByRole('progressbar', { name: 'Paused at 796 of 1,284' }).getAttribute('aria-valuenow')).toBe('796');
         vi.mocked(backend.RunAIAnalysis).mockRejectedValueOnce('AI scoring is disabled');
         await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
         expect(backend.RunAIAnalysis).toHaveBeenCalledWith('/photos');
@@ -124,6 +124,7 @@ describe('Activity', () => {
         // Another folder's analysis has to end first.
         send(paused, job(8, 'analysis', { dir: '/other', canPause: true }));
         expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true);
+        expect(screen.getByText('Available when the running analysis ends')).toBeTruthy();
 
         // Once the folder has a newer run, the old pause has nothing to continue.
         send(paused, job(9, 'analysis', { dir: '/photos', state: 'done', ended: Date.now() }));

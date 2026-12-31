@@ -40,12 +40,14 @@ function Continue({ dir, waiting }: { dir: string; waiting: boolean }) {
             .finally(() => setAsked(false));
     };
     return (
-        <>
-            <Button size="small" busy={asked} disabled={waiting} title={waiting ? 'One analysis runs at a time' : undefined} onClick={start}>
+        <div className={styles.resume}>
+            {/* A disabled button gets no focus or tooltip, so the reason is written out. */}
+            {waiting && <div className={styles.detail}>Available when the running analysis ends</div>}
+            <Button size="small" busy={asked} disabled={waiting} onClick={start}>
                 Continue
             </Button>
             {problem && <div className={styles.failed} role="alert">{problem}</div>}
-        </>
+        </div>
     );
 }
 
@@ -60,6 +62,7 @@ function Entry({ job, note, resume }: EntryProps) {
     const running = job.ended === 0;
     const name = jobName(job.kind);
     const amount = amountText(job.done, job.total, job.unit);
+    const pausedAt = ['Paused', amount && `at ${amount}`].filter(Boolean).join(' ');
     return (
         <li className={styles.entry}>
             <div className={styles.title}>
@@ -79,9 +82,11 @@ function Entry({ job, note, resume }: EntryProps) {
                     />
                     {job.timeLeft !== null && <div className={styles.detail}>{timeLeftText(job.timeLeft)}</div>}
                 </>
+            ) : job.state === 'paused' && job.total > 0 ? (
+                <Progress ai={job.kind === 'analysis'} paused label={pausedAt} value={job.done} max={job.total} />
             ) : (
                 <div className={job.state === 'failed' ? styles.failed : styles.detail}>
-                    {job.state === 'paused' ? ['Paused', amount && `at ${amount}`].filter(Boolean).join(' ') : job.message || RESULTS[job.state]}
+                    {job.state === 'paused' ? pausedAt : job.message || RESULTS[job.state]}
                 </div>
             )}
             {note?.detail && <div className={styles.detail}>{note.detail}</div>}

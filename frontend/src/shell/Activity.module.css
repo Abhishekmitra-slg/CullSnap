@@ -59,6 +59,13 @@
   display: none;
 }
 
+.resume {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
 .none {
   padding: var(--space-3);
   color: var(--color-text-2);
