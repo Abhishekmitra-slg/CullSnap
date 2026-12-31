@@ -206,6 +206,8 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (_ string
 		"failed":     result.Failed,
 		"total":      result.Succeeded + result.Skipped + result.Failed,
 		"errors":     errorList,
+		// A stopped download returns no error, so the window has to be told.
+		"stopped": ctx.Err() != nil,
 	})
 
 	if result.Failed == 0 {

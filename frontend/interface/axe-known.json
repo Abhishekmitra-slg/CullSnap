@@ -9,9 +9,7 @@
     "button-name": 1
   },
   "about-dark": {},
-  "cloud-dark": {
-    "button-name": 1
-  },
+  "cloud-dark": {},
   "export-name-dark": {},
   "ai-panel-dark": {},
   "imports-move-dark": {},
@@ -25,9 +23,7 @@
     "button-name": 1
   },
   "about-light": {},
-  "cloud-light": {
-    "button-name": 1
-  },
+  "cloud-light": {},
   "export-name-light": {},
   "ai-panel-light": {},
   "imports-move-light": {},
@@ -54,5 +50,7 @@
   "filter-menu-light": {},
   "filter-empty-light": {},
   "keys-hint-dark": {},
-  "keys-hint-light": {}
+  "keys-hint-light": {},
+  "add-device-dark": {},
+  "add-device-light": {}
 }
