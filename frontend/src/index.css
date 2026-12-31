@@ -426,6 +426,22 @@ h2 {
   margin-bottom: 12px;
 }
 
+.exif-histogram {
+  margin: 0 0 12px;
+}
+
+.exif-histogram svg {
+  display: block;
+  width: 100%;
+  height: 48px;
+}
+
+.exif-histogram figcaption {
+  margin-top: 4px;
+  font-size: 0.7rem;
+  color: var(--color-on-overlay-2);
+}
+
 .exif-grid {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
