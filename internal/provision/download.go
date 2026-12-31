@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // Download describes one file to fetch whole and check.
@@ -23,6 +24,9 @@ type Download struct {
 	// Limit bounds the size, so that a hostile server cannot fill the disk before
 	// the digest is known.
 	Limit int64
+	// Timeout bounds the whole download; zero means the ten minutes of Ensure. A
+	// download that stops receiving is ended after a minute in any case.
+	Timeout time.Duration
 	// Received, if set, is told the number of bytes as they arrive.
 	Received func(n int)
 }
@@ -34,7 +38,11 @@ func ToFile(ctx context.Context, client *http.Client, path string, d Download) (
 	if d.Hash == nil || len(d.Digest) != hex.EncodedLen(d.Hash().Size()) {
 		return fmt.Errorf("no valid digest pinned for %s", d.URL)
 	}
-	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
+	timeout := d.Timeout
+	if timeout == 0 {
+		timeout = downloadTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.URL, http.NoBody)

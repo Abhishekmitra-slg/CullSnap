@@ -30,6 +30,9 @@ jobs:
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
           go-version: '1.26.12'
+          # Saved by default, and other people's programs run in this job: a
+          # release could restore what they left in the cache.
+          cache: false
 
       - name: Install the pinned agents and ask them to initialize
         env:

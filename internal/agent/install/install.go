@@ -26,8 +26,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/shirou/gopsutil/v3/disk"
 	"golang.org/x/sync/errgroup"
@@ -61,6 +63,9 @@ const (
 	// maxDownload bounds one package or archive.
 	maxDownload = 600 << 20
 	megabyte    = 1 << 20
+	// packageTimeout lets a large agent arrive over a slow line. A download that
+	// stops receiving is ended far sooner, and the person can stop the install.
+	packageTimeout = time.Hour
 )
 
 // Installer installs agents below the runtime folder. Its methods can be called
@@ -194,7 +199,7 @@ func (in *Installer) fill(ctx context.Context, staging string, kind catalog.Kind
 				digest, newHash = pkg.SHA512, sha512.New
 			}
 			return provision.ToFile(groupCtx, in.client, filepath.Join(downloads, fmt.Sprint(i)), provision.Download{
-				URL: pkg.URL, Digest: digest, Hash: newHash, Limit: maxDownload, Received: received,
+				URL: pkg.URL, Digest: digest, Hash: newHash, Limit: maxDownload, Received: received, Timeout: packageTimeout,
 			})
 		})
 	}
@@ -259,7 +264,8 @@ func (in *Installer) Verify(ctx context.Context, id string) (Program, error) {
 		return Program{}, err
 	}
 	entry := filepath.Join(dir, filepath.FromSlash(agent.Launch.Entry))
-	program := Program{Path: entry, Args: agent.Launch.Args, Dir: dir, Version: agent.Install.Version}
+	// A copy, so that a caller can't change the catalog's arguments.
+	program := Program{Path: entry, Args: slices.Clone(agent.Launch.Args), Dir: dir, Version: agent.Install.Version}
 	if agent.Install.Kind == catalog.KindNPM {
 		node, file, err := in.node(agent.Install.Node)
 		if err != nil {
@@ -364,9 +370,9 @@ func (in *Installer) Remove(id string) error {
 	return nil
 }
 
-// CleanUp removes what unfinished installs left behind, and versions of agents
-// that the catalog no longer pins once the pinned one is in place. It must not be
-// called while an agent runs.
+// CleanUp removes what unfinished installs left behind, versions of agents that
+// the catalog no longer pins once the pinned one is in place, and Node versions
+// it no longer names. It must not be called while an agent runs.
 func (in *Installer) CleanUp() error {
 	in.mu.Lock()
 	defer in.mu.Unlock()
@@ -393,6 +399,31 @@ func (in *Installer) CleanUp() error {
 			if err := os.RemoveAll(dir); err != nil {
 				errs = append(errs, fmt.Errorf("failed to remove %s: %w", dir, err))
 			}
+		}
+	}
+	errs = append(errs, in.removeOldNodes())
+	return errors.Join(errs...)
+}
+
+// removeOldNodes deletes the Node versions that no entry of the catalog uses. An
+// agent still installed for an earlier pin is replaced with its new Node.
+func (in *Installer) removeOldNodes() error {
+	entries, err := os.ReadDir(filepath.Join(in.runtimeDir, nodeDir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("failed to list the installed Node versions: %w", err)
+	}
+	var errs []error
+	for _, entry := range entries {
+		if _, named := in.catalog.Nodes[entry.Name()]; named {
+			continue
+		}
+		dir := filepath.Join(in.runtimeDir, nodeDir, entry.Name())
+		logger.Log.Debug("agent: removing an old Node", slog.String("path", dir))
+		if err := os.RemoveAll(dir); err != nil {
+			errs = append(errs, fmt.Errorf("failed to remove %s: %w", dir, err))
 		}
 	}
 	return errors.Join(errs...)

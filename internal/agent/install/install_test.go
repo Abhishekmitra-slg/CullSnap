@@ -190,6 +190,14 @@ func TestInstallAndVerify(t *testing.T) {
 	assert.Equal(t, node, program.Path)
 	assert.Equal(t, []string{filepath.Join(program.Dir, "node_modules", "a", "index.js"), "--acp"}, program.Args)
 
+	// An archive agent's arguments are a copy of the catalog's.
+	f.catalog.Agents[0].Install.Kind = catalog.KindArchive
+	archive, err := f.Verify(ctx, "codex")
+	require.NoError(t, err)
+	archive.Args[0] = "changed"
+	assert.Equal(t, "--acp", f.catalog.Agents[0].Launch.Args[0])
+	f.catalog.Agents[0].Install.Kind = catalog.KindNPM
+
 	// A second install finds it there and downloads nothing.
 	f.server.files = nil
 	require.NoError(t, f.Install(ctx, "codex", "1", nil))
@@ -318,6 +326,12 @@ func TestRemoveAndCleanUp(t *testing.T) {
 	require.NoError(t, f.Install(context.Background(), "codex", "1", nil))
 	require.NoError(t, f.CleanUp())
 	assert.Equal(t, []string{"2.0.0"}, f.leftovers(t))
+
+	unused := filepath.Join(f.runtimeDir, nodeDir, "1.0.0")
+	require.NoError(t, os.MkdirAll(unused, 0o755))
+	require.NoError(t, f.CleanUp())
+	assert.NoDirExists(t, unused)
+	assert.DirExists(t, filepath.Join(f.runtimeDir, nodeDir, "26.0.0"))
 
 	require.Error(t, f.Remove(".."))
 	require.NoError(t, f.Remove("codex"))
