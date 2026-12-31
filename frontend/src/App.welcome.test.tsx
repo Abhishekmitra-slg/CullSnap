@@ -53,11 +53,11 @@ describe('dropping on the window', () => {
         expect(backend.ScanDirectory).not.toHaveBeenCalled();
     });
 
-    it('is ignored while a dialog is open', async () => {
+    it('is ignored while the settings are open', async () => {
         const user = userEvent.setup();
         render(<App />);
         await user.click(screen.getByRole('button', { name: 'Settings' }));
-        await screen.findByRole('dialog');
+        await screen.findByRole('region', { name: 'Settings' });
 
         await dropFiles(['/photos']);
 

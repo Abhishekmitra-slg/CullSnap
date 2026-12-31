@@ -52,7 +52,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
 -   **Stable Media Architecture**: Dedicated high-speed server, reachable only from the app itself, with panic recovery, connection semaphore, structured shutdown, and MIME-correct headers for all video formats.
 -   **Custom Export Pathing**: Inline dialog for naming export folders on-the-fly. Post-export, selections auto-clear (blue ticks) and exported files show green ticks on reload.
 -   **Star Ratings**: 1–5 star rating system persisted to SQLite for each photo and video.
--   **Auto-Tuned Performance**: System probe detects CPU cores, RAM, storage type (SSD/HDD), and file descriptor limits. Settings modal exposes MaxConnections, ThumbnailWorkers, and ScannerWorkers sliders.
+-   **Auto-Tuned Performance**: System probe detects CPU cores, RAM, storage type (SSD/HDD), and file descriptor limits. Settings exposes MaxConnections, ThumbnailWorkers, and ScannerWorkers sliders.
 -   **Resource Monitoring**: Real-time CPU, memory, disk and network figures in Settings, under Diagnostics.
 
 ## Architecture
@@ -210,12 +210,12 @@ CullSnap/
 └── frontend/src/
     ├── App.tsx                      # 2-phase loading, event listeners, state
     ├── add/                         # The one sheet to add photos: folder, device, cloud
+    ├── settings/                    # The settings view, with search
     ├── export/                      # The export sheet
     ├── components/
     │   ├── Grid.tsx                 # Virtualized grid (TanStack Virtual)
     │   ├── Viewer.tsx               # Image/Video viewer + trim controls
     │   ├── Sidebar.tsx              # Folder nav, cloud, device import, export, dedup
-    │   ├── SettingsModal.tsx        # System info, performance, HEIC decoder, cloud cache
     │   ├── AIProgressModal.tsx     # AI analysis progress overlay
     │   └── AIPanel.tsx             # AI results sidebar panel
     └── index.css                    # Navy/violet theme, glassmorphism, animations

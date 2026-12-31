@@ -26,10 +26,18 @@ export const scenes: Scene[] = [
     {name: 'photos', folder: true},
     {name: 'keys-hint', backend: 'keys-hint', folder: true},
     {name: 'rating-question', backend: 'rating-question', folder: true},
-    {name: 'settings', folder: true, open: press('Settings')},
+    {name: 'settings', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Settings', exact: true}).click();
+        await expect(page.getByRole('checkbox', {name: 'Save star ratings beside the photos'})).toBeVisible();
+    }},
+    {name: 'settings-search', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Settings', exact: true}).click();
+        await page.getByRole('searchbox', {name: 'Search settings'}).fill('cloud');
+        await expect(page.getByText(/512\.0 MB|500\.0 MB/)).toBeVisible();
+    }},
     {name: 'help', folder: true, open: press('Shortcuts')},
     {name: 'about', folder: true, open: async page => {
-        await page.getByRole('button', {name: 'Settings'}).click();
+        await page.getByRole('button', {name: 'Settings', exact: true}).click();
         await page.getByRole('button', {name: 'About CullSnap'}).click();
         await dialog(page);
     }},

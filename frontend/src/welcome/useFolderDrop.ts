@@ -7,7 +7,7 @@ import { newChoice } from '../hooks/latestChoice';
 export function useFolderDrop(open: (dir: string) => void): void {
     const onDrop = useEffectEvent((paths: string[]) => {
         // A dialog is about the folder that is open, so it keeps it.
-        if (document.querySelector('[aria-modal="true"]')) return;
+        if (document.querySelector('[aria-modal="true"], [data-takes-keys]')) return;
         const stillWanted = newChoice();
         DroppedFolder(paths)
             .then(dir => { if (dir && stillWanted()) open(dir); })

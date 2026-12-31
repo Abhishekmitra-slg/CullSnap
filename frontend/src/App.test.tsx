@@ -65,15 +65,20 @@ describe('photo shortcuts', () => {
         expect(backend.SetPhotoRatings).not.toHaveBeenCalled();
     });
 
-    it('do nothing while a dialog is open', async () => {
+    it('do nothing while the settings cover the photos, until Escape closes them', async () => {
         const user = await openFolder();
         await user.click(screen.getByRole('button', { name: 'Settings' }));
-        await screen.findByRole('dialog', { name: 'Settings' });
+        await screen.findByRole('region', { name: 'Settings' });
         press('s');
         press('5');
 
         expect(backend.SetPhotoFlags).not.toHaveBeenCalled();
         expect(backend.SetPhotoRatings).not.toHaveBeenCalled();
+
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull();
+        press('5');
+        await waitFor(() => expect(backend.SetPhotoRatings).toHaveBeenCalledWith(['/photos/a.jpg'], 5));
     });
 
     it('ignore combinations that belong to the system', async () => {

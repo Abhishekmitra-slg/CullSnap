@@ -1,0 +1,101 @@
+import type { app } from '../../wailsjs/go/models';
+
+export type SectionId = 'general' | 'appearance' | 'import' | 'export' | 'ai' | 'storage' | 'diagnostics';
+
+export const SECTIONS: { id: SectionId; title: string }[] = [
+    { id: 'general', title: 'General' },
+    { id: 'appearance', title: 'Appearance' },
+    { id: 'import', title: 'Import' },
+    { id: 'export', title: 'Export' },
+    { id: 'ai', title: 'AI' },
+    { id: 'storage', title: 'Storage' },
+    { id: 'diagnostics', title: 'Diagnostics' },
+];
+
+/** A name of AppConfig, the settings that the backend keeps. */
+export type ConfigKey = Exclude<keyof app.AppConfig, 'convertValues'>;
+
+/** One setting as the view lists it. Its control is in controls.tsx, under the same id. */
+export interface Setting {
+    id: string;
+    section: SectionId;
+    title: string;
+    help?: string;
+    /** Words that find it besides those of its title and help. */
+    words?: string;
+    /** The value of AppConfig that it changes. */
+    key?: ConfigKey;
+    /** Only on a Mac. */
+    macOnly?: boolean;
+    /** Has no effect while AI scoring is off. */
+    needsAI?: boolean;
+}
+
+export const SETTINGS = [
+    { id: 'ratingsInXMP', section: 'general', key: 'ratingsInXMP', title: 'Save star ratings beside the photos',
+        help: 'Saved in .xmp files. Lightroom reads them for RAW photos. It ignores them for JPEG and HEIC, where darktable and digiKam can use them. CullSnap never changes the photos themselves.',
+        words: 'xmp lightroom stars sidecar' },
+    { id: 'autoUpdate', section: 'general', key: 'autoUpdate', title: 'Updates',
+        help: 'Off: no checks and no network calls. Notify only: tells you when a new version is there. Auto-update: downloads and installs it. Changes take effect after a restart.',
+        words: 'version upgrade automatic' },
+    { id: 'about', section: 'general', title: 'About CullSnap', words: 'version license contributors' },
+    { id: 'whatsNew', section: 'general', title: 'What’s new', words: 'changelog release notes' },
+    { id: 'logs', section: 'general', title: 'Logs', help: 'The record of what CullSnap did, for a report of a problem.', words: 'log file debug' },
+
+    { id: 'theme', section: 'appearance', title: 'Theme', words: 'dark light system colours' },
+    { id: 'photoSize', section: 'appearance', title: 'Photo size in the grid', words: 'cell thumbnail bigger smaller zoom' },
+
+    { id: 'importsDir', section: 'import', key: 'importsDir', title: 'Imports folder',
+        help: 'New imports go here. Photos you already imported stay where they are.', words: 'phone camera device' },
+
+    { id: 'exportSidecars', section: 'export', key: 'exportSidecars', title: 'Export .xmp files', words: 'ratings sidecar' },
+    { id: 'exportLiveVideo', section: 'export', key: 'exportLiveVideo', title: 'Export the video of a Live Photo', words: 'movie mov iphone' },
+    { id: 'exportRAW', section: 'export', key: 'exportRAW', title: 'Export the RAW file of a picked JPEG or HEIC', words: 'raw pair' },
+
+    { id: 'aiScoringEnabled', section: 'ai', key: 'aiScoringEnabled', title: 'AI scoring',
+        help: 'Scores and describes photos on this computer. Your photos are not sent anywhere.', words: 'artificial intelligence analyze' },
+    { id: 'aiModels', section: 'ai', title: 'Face and sharpness models', help: 'About 270 MB, downloaded once.', words: 'onnx download', needsAI: true },
+    { id: 'aiEngine', section: 'ai', title: 'Photo description engine', words: 'vlm model gemma start stop', needsAI: true },
+    { id: 'keepAIEngineRunning', section: 'ai', key: 'keepAIEngineRunning', title: 'Keep AI Engine Running',
+        help: 'Starts the next analysis faster, but holds gigabytes of memory while idle.', words: 'memory idle', needsAI: true },
+    { id: 'aiWeights', section: 'ai', title: 'Score weights',
+        help: 'Weights are brought to 100% in total. The score only counts what was measured.', words: 'aesthetic sharpness face composition', needsAI: true },
+    { id: 'aiInstructions', section: 'ai', title: 'Custom instructions',
+        help: 'Added to every description request. Changes apply to new analyses only.', words: 'prompt', needsAI: true },
+    { id: 'aiTokens', section: 'ai', title: 'Token use', words: 'tokens usage', needsAI: true },
+    { id: 'aiData', section: 'ai', title: 'AI scores and model', help: 'Delete what the analysis made, or the model itself.', words: 'clear delete remove' },
+
+    { id: 'maxCloudCacheMB', section: 'storage', key: 'maxCloudCacheMB', title: 'Cloud cache limit', words: 'google drive icloud size gb' },
+    { id: 'cloudAlbums', section: 'storage', title: 'Cached cloud albums', words: 'google drive icloud clear' },
+    { id: 'cacheSizes', section: 'storage', title: 'Thumbnails and prepared pictures', words: 'cache disk space size' },
+    { id: 'aiStorage', section: 'storage', title: 'AI files', words: 'model runtime disk space size' },
+
+    { id: 'useNativeSips', section: 'diagnostics', key: 'useNativeSips', title: 'Use native macOS HEIC decoder',
+        help: 'Uses sips. FFmpeg, the other way, is 3 to 5 times slower.', words: 'heic decoder ffmpeg iphone', macOnly: true },
+    { id: 'maxConnections', section: 'diagnostics', key: 'maxConnections', title: 'Max connections', help: 'Requests the media server answers at once.', words: 'performance' },
+    { id: 'thumbnailWorkers', section: 'diagnostics', key: 'thumbnailWorkers', title: 'Thumbnail workers', help: 'Thumbnails made at once.', words: 'performance speed' },
+    { id: 'scannerWorkers', section: 'diagnostics', key: 'scannerWorkers', title: 'Scanner workers', help: 'Video lengths read at once.', words: 'performance speed' },
+    { id: 'systemInfo', section: 'diagnostics', title: 'System', words: 'os cpu ram ffmpeg memory storage' },
+    { id: 'metrics', section: 'diagnostics', title: 'Load right now', words: 'cpu disk network metrics performance' },
+    { id: 'reset', section: 'diagnostics', title: 'Reset to defaults', words: 'restore factory' },
+] as const satisfies readonly Setting[];
+
+export type SettingId = (typeof SETTINGS)[number]['id'];
+
+/** Values of AppConfig that are not offered, and why. */
+export const NOT_OFFERED: Partial<Record<ConfigKey, string>> = {
+    serverIdleTimeoutSec: 'an internal limit',
+    cacheDir: 'follows the data folder',
+    aiProvider: 'there is only one provider',
+    probe: 'measured, shown under System',
+};
+
+/** The settings that the words of a search all occur in. */
+export function search(settings: readonly Setting[], query: string): Setting[] {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const sectionTitle = (id: SectionId) => SECTIONS.find(section => section.id === id)?.title ?? '';
+    return settings.filter(setting => {
+        const text = [setting.title, setting.help, setting.words, sectionTitle(setting.section)].join(' ').toLowerCase();
+        return words.every(word => text.includes(word));
+    });
+}

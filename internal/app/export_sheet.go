@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 
 	"github.com/shirou/gopsutil/v3/disk"
 )
@@ -71,38 +70,4 @@ func (a *App) rememberExportDestination(destDir string) {
 	if err := a.store.SetConfig(exportDestinationKey, destDir); err != nil {
 		logger.Log.Warn("export: failed to remember the destination", "error", err)
 	}
-}
-
-// SetSetting changes one setting and saves it. Only the named value changes, so that
-// two quick changes, or a window with an old copy of the settings, undo nothing.
-func (a *App) SetSetting(key, value string) (err error) {
-	_, end, err := a.begin("saving a setting")
-	if err != nil {
-		return err
-	}
-	defer end(&err)
-
-	a.settings.mu.Lock()
-	defer a.settings.mu.Unlock()
-	cfg := *a.config()
-	var target *bool
-	switch key {
-	case "exportSidecars":
-		target = &cfg.ExportSidecars
-	case "exportLiveVideo":
-		target = &cfg.ExportLiveVideo
-	case "exportRAW":
-		target = &cfg.ExportRAW
-	default:
-		return fmt.Errorf("unknown setting %q", key)
-	}
-	if *target, err = strconv.ParseBool(value); err != nil {
-		return fmt.Errorf("setting %s is on or off, not %q: %w", key, value, err)
-	}
-	if err := a.store.SetConfig(key, strconv.FormatBool(*target)); err != nil {
-		return fmt.Errorf("failed to save %s: %w", key, err)
-	}
-	a.settings.current.Store(&cfg)
-	logger.Log.Debug("app: setting saved", "key", key, "value", value)
-	return nil
 }

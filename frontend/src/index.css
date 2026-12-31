@@ -761,64 +761,6 @@ h2 {
   color: var(--color-text);
 }
 
-.settings-info-grid {
-  display: grid;
-  grid-template-columns: 120px 1fr;
-  gap: 6px 12px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  padding: 12px;
-}
-
-.settings-info-grid span:nth-child(odd) {
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-}
-
-.settings-info-grid span:nth-child(even) {
-  color: var(--text-primary);
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
-.settings-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.8125rem;
-  color: var(--text-primary);
-  cursor: default;
-}
-
-.settings-label input[type='range'] {
-  width: 100%;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
-.settings-label > span:last-child {
-  font-size: 0.75rem;
-  color: var(--accent);
-  font-weight: 600;
-  text-align: right;
-}
-
-.settings-hint {
-  font-size: 0.7rem;
-  color: var(--text-muted);
-  font-style: italic;
-}
-
-.settings-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border-color);
-}
-
 /* Export name dialog (inline, replaces window.prompt) */
 .export-name-dialog {
   position: fixed;
@@ -958,21 +900,3 @@ h2 {
 }
 
 /* Small secondary action inside a settings card */
-.settings-btn {
-  padding: 5px 12px;
-  font-size: 0.75rem;
-  color: var(--text-primary);
-  background: var(--color-raised);
-  border: 1px solid var(--color-control-line);
-  border-radius: var(--radius-control);
-  cursor: pointer;
-}
-
-.settings-btn:hover:not(:disabled) {
-  background: var(--color-hover);
-}
-
-.settings-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}

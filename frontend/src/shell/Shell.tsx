@@ -17,10 +17,12 @@ interface ShellProps {
     /** Left out in view Grid, where the grid fills the middle. */
     photo: ReactNode;
     inspector: ReactNode;
+    /** A view in place of the grid and the photo, which keep what was in them. */
+    page?: ReactNode;
 }
 
 /** Places the panes of the window. It knows nothing about what is in them. */
-export function Shell({ layout, onResize, toolbar, sidebar, grid, photo, inspector }: ShellProps) {
+export function Shell({ layout, onResize, toolbar, sidebar, grid, photo, inspector, page }: ShellProps) {
     const ref = useRef<HTMLDivElement>(null);
     const windowWidth = useWindowWidth();
     const widths = fitPanes(windowWidth, layout);
@@ -63,9 +65,11 @@ export function Shell({ layout, onResize, toolbar, sidebar, grid, photo, inspect
             {/* Hidden, not removed, so that a panel keeps what was open in it. */}
             <div className={styles.sidebar} hidden={layout.hidden.sidebar}>{sidebar}</div>
             {!layout.hidden.sidebar && divider('sidebar', 'Sidebar width', 1, styles.sidebarDivider)}
-            <main className={styles.grid}>{grid}</main>
-            {cull && divider('grid', 'Grid width', 1, styles.gridDivider)}
-            {cull && <div className={styles.photo}>{photo}</div>}
+            {/* Covered, not hidden: display: none would lose where the grid was scrolled to. */}
+            <main className={`${styles.grid} ${page ? styles.covered : ''}`}>{grid}</main>
+            {cull && !page && divider('grid', 'Grid width', 1, styles.gridDivider)}
+            {cull && <div className={`${styles.photo} ${page ? styles.covered : ''}`}>{photo}</div>}
+            {page && <main className={styles.page}>{page}</main>}
             {!layout.hidden.inspector && divider('inspector', 'Inspector width', -1, styles.inspectorDivider)}
             <aside className={styles.inspector} aria-label="Inspector" hidden={layout.hidden.inspector}>{inspector}</aside>
         </div>
