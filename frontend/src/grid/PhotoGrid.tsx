@@ -19,6 +19,8 @@ export interface PhotoGridProps {
     rejected: ReadonlySet<string>;
     exported: ReadonlySet<string>;
     ratings: Record<string, number>;
+    /** The RAW file of each photo that stands for two, by path. */
+    raws?: ReadonlyMap<string, string>;
     scores?: Record<string, { score: number }>;
     currentPath: string;
     /** Set while two or more photos are selected. */
@@ -210,6 +212,7 @@ export function PhotoGrid(props: PhotoGridProps) {
                                         exported={props.exported.has(photo.Path)}
                                         rating={props.ratings[photo.Path] || 0}
                                         score={props.scores?.[photo.Path]?.score}
+                                        pairedWith={props.raws?.has(photo.Path) ? (/\.hei[cf]$/i.test(photo.Path) ? 'HEIC' : 'JPEG') : undefined}
                                         scrolling={virtualizer.isScrolling}
                                         {...handlers}
                                     />

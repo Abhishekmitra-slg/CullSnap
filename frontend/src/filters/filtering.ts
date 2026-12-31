@@ -35,6 +35,8 @@ export interface Facts {
     ratings: Record<string, number>;
     scores: Scores;
     people: storage.FaceCluster[];
+    /** The photos that stand for a RAW file as well, by path. */
+    withRAW?: ReadonlyMap<string, unknown>;
 }
 
 export type Group = keyof Filters;
@@ -86,7 +88,8 @@ function failed(photo: model.Photo, filters: Filters, facts: Facts, chosenPeople
     const result: Group[] = [];
     if (!starsPass(facts.ratings[path] || 0, filters.stars)) result.push('stars');
     if (!flagPasses(path, filters.flag, facts)) result.push('flag');
-    if (filters.type !== 'any' && typeOf(photo) !== filters.type) result.push('type');
+    // A pair is both a RAW and a JPEG.
+    if (filters.type !== 'any' && typeOf(photo) !== filters.type && !(filters.type === 'raw' && facts.withRAW?.has(path))) result.push('type');
     if (filters.exported && !facts.exported.has(path)) result.push('exported');
     if (filters.hasFaces && !score?.faceCount) result.push('hasFaces');
     if (filters.people.length > 0 && !chosenPeople.has(path)) result.push('people');
@@ -159,6 +162,7 @@ export function applyFilters(photos: model.Photo[], filters: Filters, facts: Fac
         if (countsFor('type')) {
             counts.type.any++;
             counts.type[typeOf(photo)]++;
+            if (typeOf(photo) !== 'raw' && facts.withRAW?.has(path)) counts.type.raw++;
         }
         if (countsFor('exported') && facts.exported.has(path)) counts.exported++;
         if (countsFor('hasFaces') && facts.scores[path]?.faceCount) counts.hasFaces++;

@@ -53,6 +53,10 @@ type ExportOptions struct {
 	Sidecars  bool `json:"sidecars"`  // edit files such as .xmp, each with the file it belongs to
 	LiveVideo bool `json:"liveVideo"` // the video of a Live Photo
 	RAW       bool `json:"raw"`       // the RAW file of a picked JPEG or HEIC
+	// PickedWith names, for a photo that the window shows as one with its RAW file,
+	// that file. Exporting the photo ends the pick of both, also if the RAW stays
+	// behind.
+	PickedWith map[string]string `json:"pickedWith,omitempty"`
 }
 
 // ExportCount is a number of files and their size.

@@ -162,7 +162,7 @@ function FeaturesTab() {
         },
         {
             title: 'RAW Image Support',
-            text: 'Native Pure Go support for 11 camera RAW formats: CR2, CR3, ARW, NEF, DNG, RAF, RW2, ORF, NRW, PEF, SRW. All formats are handled natively with zero external dependencies. RAW files show format badges in the grid and viewer. RAW+JPEG pairs shot simultaneously are automatically linked.',
+            text: 'Native Pure Go support for 11 camera RAW formats: CR2, CR3, ARW, NEF, DNG, RAF, RW2, ORF, NRW, PEF, SRW. All formats are handled natively with zero external dependencies. RAW files show format badges in the grid and viewer. A RAW and the JPEG or HEIC of the same name are shown as one photo, marked RAW+JPEG, and a pick or a star goes to both. You can switch this off in the Type filter or in Settings.',
         },
         {
             title: 'Video Support',
@@ -210,7 +210,7 @@ function ExportingTab() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)', margin: 0, lineHeight: 1.6 }}>
-                Export copies your picked photos, RAW files, and videos to a new folder, keeping originals untouched. Each photo brings its .xmp edit files and, for a Live Photo, its video. RAW+JPEG companions are exported independently — pick each file you want to keep.
+                Export copies your picked photos, RAW files, and videos to a new folder, keeping originals untouched. Each photo brings its .xmp edit files and, for a Live Photo, its video. A RAW and its JPEG or HEIC shown as one photo are picked together: the JPEG or HEIC is exported, and the RAW too if you switch that on in the export. With the two shown separately, pick each file you want.
             </p>
 
             <div>

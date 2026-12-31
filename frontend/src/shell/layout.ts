@@ -21,6 +21,8 @@ export interface Layout {
     cell: number;
     /** The order of the photos. */
     order: Order;
+    /** Whether a RAW and its JPEG or HEIC are shown as one photo. */
+    pairs: boolean;
 }
 
 export const DEFAULT_LAYOUT: Layout = {
@@ -31,6 +33,7 @@ export const DEFAULT_LAYOUT: Layout = {
     view: 'cull',
     cell: CELL.default,
     order: 'time',
+    pairs: true,
 };
 
 export const SIDEBAR = { min: 180, max: 320 };
@@ -110,6 +113,7 @@ export function parseLayout(json: string): Layout {
         view: saved.view === 'grid' || saved.view === 'cull' ? saved.view : DEFAULT_LAYOUT.view,
         cell: typeof saved.cell === 'number' ? clampCell(saved.cell) : DEFAULT_LAYOUT.cell,
         order: ORDERS.find(order => order === saved.order) ?? DEFAULT_LAYOUT.order,
+        pairs: typeof saved.pairs === 'boolean' ? saved.pairs : DEFAULT_LAYOUT.pairs,
     };
 }
 

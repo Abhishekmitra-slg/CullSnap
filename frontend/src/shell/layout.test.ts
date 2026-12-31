@@ -33,7 +33,7 @@ describe('paneRange', () => {
 
 describe('parseLayout', () => {
     it('reads what was saved', () => {
-        const saved: Layout = { sidebar: 200, grid: 400, inspector: 320, hidden: { sidebar: true, inspector: false }, view: 'grid', cell: 240, order: 'stars' };
+        const saved: Layout = { sidebar: 200, grid: 400, inspector: 320, hidden: { sidebar: true, inspector: false }, view: 'grid', cell: 240, order: 'stars', pairs: false };
         expect(parseLayout(JSON.stringify(saved))).toEqual(saved);
     });
 

@@ -69,6 +69,8 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 
 	// Also for an export that was cut short: these files are already on disk.
 	markExported(a.store, result.Exported)
+	// Here, so that quitting cannot leave the RAW of an exported photo picked.
+	endPicksWith(a.store, photos, result.Exported, options.PickedWith)
 
 	if errors.Is(exportErr, context.Canceled) && appCtx.Err() == nil {
 		logger.Log.Info("export: stopped by the user", "dest", sessionDir, "exported", len(result.Exported))
@@ -107,6 +109,24 @@ func markExported(store *storage.SQLiteStore, paths []string) {
 		}
 		if err := store.SaveSelection(path, filepath.Dir(path), false); err != nil {
 			logger.Log.Warn("export: failed to clear selection", "path", path, "error", err)
+		}
+	}
+}
+
+// endPicksWith ends the pick of the file that each exported photo was picked with. A
+// file that the export was asked for keeps its pick until it has arrived itself.
+func endPicksWith(store *storage.SQLiteStore, asked []model.Photo, exported []string, pickedWith map[string]string) {
+	requested := make(map[string]bool, len(asked))
+	for i := range asked {
+		requested[asked[i].Path] = true
+	}
+	for _, path := range exported {
+		other := pickedWith[path]
+		if other == "" || requested[other] {
+			continue
+		}
+		if err := store.ClearPick(other); err != nil {
+			logger.Log.Warn("export: failed to clear the pick of the RAW file", "path", other, "error", err)
 		}
 	}
 }
