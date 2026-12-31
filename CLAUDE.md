@@ -81,9 +81,10 @@ frontend/src/
   loupe/             — The large view. usePictures draws the sharpest picture that is already decoded (screen size, the original only for 100%) and keeps at most five ready; zoom goes by the size in photo_info, not by the loaded picture
   add/               — The one sheet to add photos (folder, device, cloud). useImports outlives it: it starts imports and downloads and reports their end
   inspector/         — The Info tab of the inspector: histogram, camera, file and the AI's opinion with a reason (reason.ts holds every phrase and its limit). One GetPhotoDetails call for the photo rested on, none while the tab is closed
+  people/            — The People view (rename, merge, hide, "best first" per person) in the place of the photos, and the faces of the current photo at 100% in the inspector (GetFaceCrops)
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts
   settings/          — The settings view in the place of the photos, with search. settings.ts lists every setting; each saves at once through SetSetting
-  components/        — AboutModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
+  components/        — AboutModal, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
   filters/           — Which photos the grid shows, and in which order: the chips in the toolbar; filtering.ts is pure
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   theme.ts           — The saved theme choice (dark, light, follow system), read before the first draw

@@ -1,0 +1,313 @@
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, MoreHorizontal, X } from 'lucide-react';
+import {
+    GetVLMRankingsForFolder, HideFaceCluster, MergeFaceClusters, RenameFaceCluster,
+} from '../../wailsjs/go/app/App';
+import type { storage } from '../../wailsjs/go/models';
+import { reportError } from '../errorLog';
+import { formatCount } from '../numbers';
+import { Button } from '../ui/Button/Button';
+import { IconButton } from '../ui/IconButton/IconButton';
+import { BestFirst } from './BestFirst';
+import { MergePeopleModal } from './MergePeopleModal';
+import { isAutoNamed, sortPeople, takeFocus, type Person } from './people';
+import { PersonMenu } from './PersonMenu';
+import { PersonPicture } from './PersonPicture';
+import styles from './PeopleView.module.css';
+
+interface PeopleViewProps {
+    people: Person[];
+    hiddenPeople: Person[];
+    currentDir: string;
+    isAnalyzing: boolean;
+    /** Rankings are read again when the scores change. */
+    scores: object;
+    /** The people the photos are filtered by. */
+    filtered: number[];
+    /** Shows the photos of one person. */
+    onShow: (id: number) => void;
+    /** Shows one photo among those of a person. */
+    onShowPhoto: (id: number, path: string) => void;
+    pictureOf: (path: string) => string;
+    /** Called after renaming, merging or hiding a person. Also after a failure,
+     *  because the list shown is then likely out of date. */
+    onPeopleChanged: () => void;
+    onClose: () => void;
+}
+
+/**
+ * One tile for each person, shown in place of the photos. Render it only while it is
+ * open. data-takes-keys keeps the photo shortcuts off behind it.
+ */
+export function PeopleView(props: PeopleViewProps) {
+    const { people, hiddenPeople, currentDir, isAnalyzing, scores, filtered, onPeopleChanged, onClose } = props;
+    const [editing, setEditing] = useState<number | null>(null);
+    const [editValue, setEditValue] = useState('');
+    // The person whose menu started a merge, and then the one chosen to merge with.
+    const [mergeSource, setMergeSource] = useState<number | null>(null);
+    const [mergeWith, setMergeWith] = useState<number | null>(null);
+    const [menu, setMenu] = useState<{ x: number; y: number; id: number } | null>(null);
+    const [showHidden, setShowHidden] = useState(false);
+    const [rankings, setRankings] = useState<storage.VLMRankingGroupRow[]>([]);
+    const [ranked, setRanked] = useState<number | null>(null);
+    const view = useRef<HTMLElement>(null);
+
+    // Rankings carry the names of the people, so they change along with them.
+    const names = people.map(p => `${p.id}:${p.label}`).join('\n');
+    useEffect(() => {
+        if (!currentDir) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const result = await GetVLMRankingsForFolder(currentDir);
+                if (!cancelled) setRankings(Array.isArray(result) ? result : []);
+            } catch (e) {
+                reportError('rankings', e);
+                if (!cancelled) setRankings([]);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [currentDir, scores, names]);
+    const rankingOf = (person: Person) => rankings.find(r => r.groupLabel === person.label && r.rankings?.length > 0);
+
+    // A new analysis can remove either person while the user is choosing.
+    const mergePerson = people.find(p => p.id === mergeSource);
+    const mergePartner = mergePerson && people.find(p => p.id === mergeWith);
+    const merging = mergePerson !== undefined;
+    const menuPerson = people.find(p => p.id === menu?.id);
+    const rankedPerson = people.find(p => p.id === ranked);
+    const ranking = rankedPerson && rankingOf(rankedPerson);
+
+    // Merging can't be undone, so a name that the user typed is only dropped when they say so.
+    const mergeChoices = (() => {
+        if (!mergePerson || !mergePartner) return [];
+        const named = [mergePerson, mergePartner].filter(p => !isAutoNamed(p.label));
+        if (named.length === 0) return [mergePartner];
+        return named.length === 2 && named[0].label === named[1].label ? [mergePartner] : named;
+    })();
+
+    const tile = (id: number | null) => view.current?.querySelector<HTMLElement>(`[data-person="${id}"]`);
+
+    const endMerge = useCallback((focusId: number | null) => {
+        setMergeSource(null);
+        setMergeWith(null);
+        // The button that had the focus goes away. Keyboard users continue at the person.
+        view.current?.querySelector<HTMLElement>(`[data-person="${focusId}"]`)?.focus();
+    }, []);
+
+    // The menu button is gone while merging, so move the focus to the person beside it.
+    // Without scrolling, which would put someone else under the pointer.
+    useEffect(() => {
+        if (!merging) return;
+        const source = view.current?.querySelector(`[data-person="${mergeSource}"]`)?.closest('li');
+        const beside = source?.nextElementSibling ?? source?.previousElementSibling;
+        (beside?.querySelector<HTMLElement>('[data-person]')
+            ?? view.current?.querySelector<HTMLElement>('[data-notice] button'))?.focus({ preventScroll: true });
+    }, [merging, mergeSource]);
+
+    // The focus comes into the view and goes back to where it was when it closes.
+    useEffect(() => {
+        const before = document.activeElement;
+        view.current?.focus();
+        return () => { if (before instanceof HTMLElement && before.isConnected) before.focus(); };
+    }, []);
+
+    const onEscape = useEffectEvent((e: KeyboardEvent) => {
+        // A dialog or menu above the view takes Escape itself, and so does a name being typed.
+        if (e.key !== 'Escape' || document.querySelector('[aria-modal="true"], [role="menu"]')) return;
+        if (e.target instanceof HTMLInputElement) return;
+        // The key ends here: it means something to the photo shortcuts, too.
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (mergeSource !== null) endMerge(mergeSource);
+        else if (ranked !== null) setRanked(null);
+        else onClose();
+    });
+    useEffect(() => {
+        const handler = (e: KeyboardEvent) => onEscape(e);
+        window.addEventListener('keydown', handler, true);
+        return () => window.removeEventListener('keydown', handler, true);
+    }, []);
+
+    const merge = (keptId: number) => {
+        if (!mergePerson || !mergePartner) return;
+        const goneId = keptId === mergePerson.id ? mergePartner.id : mergePerson.id;
+        console.debug('[people] merging person', goneId, 'into', keptId);
+        MergeFaceClusters(goneId, keptId)
+            .catch((e: unknown) => reportError('merge people', e))
+            .finally(onPeopleChanged);
+        endMerge(keptId);
+    };
+    const rename = (id: number, label: string) => {
+        if (label.trim()) {
+            RenameFaceCluster(id, label.trim())
+                .catch((e: unknown) => reportError('rename a person', e))
+                .finally(onPeopleChanged);
+        }
+        setEditing(null);
+    };
+    const hide = (id: number, hidden: boolean) => {
+        HideFaceCluster(id, hidden)
+            .catch((e: unknown) => reportError('hide a person', e))
+            .finally(onPeopleChanged);
+    };
+    const startRename = (person: Person) => { setEditing(person.id); setEditValue(person.label); };
+    const choose = (id: number) => {
+        if (!merging) props.onShow(id);
+        else if (id === mergeSource) endMerge(mergeSource);
+        else setMergeWith(id);
+    };
+    const closeMenu = useCallback(() => setMenu(null), []);
+
+    return (
+        <section ref={view} className={styles.view} aria-label="People" data-takes-keys tabIndex={-1}>
+            <header className={styles.header}>
+                <h2>People</h2>
+                <IconButton label="Close people" shortcut="escape" icon={<X size={16} strokeWidth={1.5} />} onClick={onClose} />
+            </header>
+            {ranking && rankedPerson ? (
+                <BestFirst
+                    name={rankedPerson.label}
+                    ranking={ranking}
+                    pictureOf={props.pictureOf}
+                    onShowPhoto={path => props.onShowPhoto(rankedPerson.id, path)}
+                    onBack={() => { setRanked(null); requestAnimationFrame(() => tile(rankedPerson.id)?.focus()); }}
+                />
+            ) : (
+                <>
+                    {/* One row of a fixed height, so that the people below never move from
+                        under the pointer when a merge starts. */}
+                    <div className={styles.notice} data-notice>
+                        {mergePerson && (
+                            <>
+                                <span role="status">Choose who to merge with {mergePerson.label}</span>
+                                <Button kind="quiet" size="small" onClick={() => endMerge(mergePerson.id)}>Cancel</Button>
+                            </>
+                        )}
+                    </div>
+                    {people.length === 0 ? (
+                        <p className={styles.quiet}>
+                            {isAnalyzing ? 'Looking for people…' : hiddenPeople.length > 0 ? 'Everyone found is hidden' : 'No people detected'}
+                        </p>
+                    ) : (
+                        <ul className={styles.tiles}>
+                            {sortPeople(people).map(person => (
+                                <li
+                                    key={person.id}
+                                    className={`${styles.tile} ${merging && mergeSource !== person.id ? styles.target : ''}`}
+                                    onContextMenu={e => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, id: person.id }); }}
+                                >
+                                    <button
+                                        type="button"
+                                        className={styles.face}
+                                        data-person={person.id}
+                                        aria-label={merging && mergeSource !== person.id ? `Merge with ${person.label}` : `Filter by ${person.label}`}
+                                        aria-pressed={merging ? undefined : filtered.includes(person.id)}
+                                        onClick={() => choose(person.id)}
+                                    >
+                                        <PersonPicture person={person} />
+                                    </button>
+                                    {editing === person.id ? (
+                                        <input
+                                            className={styles.nameInput}
+                                            aria-label={`Name of ${person.label}`}
+                                            value={editValue}
+                                            onChange={e => setEditValue(e.target.value)}
+                                            onKeyDown={e => {
+                                                if (e.key === 'Enter') rename(person.id, editValue);
+                                                if (e.key === 'Escape') setEditing(null);
+                                            }}
+                                            onBlur={() => rename(person.id, editValue)}
+                                            ref={takeFocus}
+                                        />
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            className={styles.name}
+                                            title={merging ? undefined : 'Rename'}
+                                            onClick={() => (merging ? choose(person.id) : startRename(person))}
+                                        >
+                                            {person.label}
+                                        </button>
+                                    )}
+                                    <span className={styles.quiet}>{formatCount(person.count)} {person.count === 1 ? 'photo' : 'photos'}</span>
+                                    {!merging && (
+                                        <>
+                                            {rankingOf(person) && (
+                                                <Button kind="quiet" size="small" aria-label={`Best first: ${person.label}`} onClick={() => setRanked(person.id)}>
+                                                    Best first
+                                                </Button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                className={styles.more}
+                                                title="Rename, merge or hide"
+                                                aria-label={`Rename, merge or hide ${person.label}`}
+                                                aria-haspopup="menu"
+                                                onClick={e => {
+                                                    const button = e.currentTarget.getBoundingClientRect();
+                                                    setMenu({ x: button.left, y: button.bottom + 4, id: person.id });
+                                                }}
+                                            >
+                                                <MoreHorizontal size={14} />
+                                            </button>
+                                        </>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {hiddenPeople.length > 0 && (
+                        <div className={styles.hidden}>
+                            <Button
+                                kind="quiet"
+                                size="small"
+                                aria-expanded={showHidden}
+                                icon={showHidden ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                onClick={() => setShowHidden(!showHidden)}
+                            >
+                                Hidden people ({hiddenPeople.length})
+                            </Button>
+                            {showHidden && (
+                                <ul>
+                                    {hiddenPeople.map(person => (
+                                        <li key={person.id}>
+                                            <span className={styles.small}><PersonPicture person={person} /></span>
+                                            <span>{person.label}</span>
+                                            <Button size="small" aria-label={`Show ${person.label} again`} onClick={() => hide(person.id, false)}>
+                                                Show again
+                                            </Button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    )}
+                </>
+            )}
+
+            {menuPerson && menu && (
+                <PersonMenu
+                    key={menuPerson.id}
+                    x={menu.x}
+                    y={menu.y}
+                    label={menuPerson.label}
+                    onRename={() => startRename(menuPerson)}
+                    onMerge={() => { setMergeSource(menuPerson.id); setMergeWith(null); }}
+                    onHide={() => hide(menuPerson.id, true)}
+                    onClose={closeMenu}
+                />
+            )}
+
+            {mergePerson && mergePartner && (
+                <MergePeopleModal
+                    first={mergePerson}
+                    second={mergePartner}
+                    choices={mergeChoices}
+                    onMerge={merge}
+                    onCancel={() => endMerge(mergePerson.id)}
+                />
+            )}
+        </section>
+    );
+}

@@ -155,8 +155,7 @@ describe('filters and order', () => {
 
     it('keeps the photos of a person, also together with the other filters, and clears them', async () => {
         const user = await openScored();
-        press('a');
-        await user.click(screen.getByRole('tab', { name: 'People' }));
+        await user.click(screen.getByRole('button', { name: 'All people' }));
         await user.click(document.querySelector<HTMLElement>('[data-person="1"]')!);
         expect(shown()).toEqual(['b.jpg', 'e.jpg']);
 
@@ -191,10 +190,10 @@ describe('filters and order', () => {
         await user.click(entry(/^Picked/));
         expect(chip().getAttribute('aria-pressed')).toBe('true');
         await user.click(chip());
-        expect(entry(/^All/).getAttribute('aria-current')).toBeTruthy();
+        expect(entry(/^All(?! people)/).getAttribute('aria-current')).toBeTruthy();
         await user.click(chip());
         expect(entry(/^Picked/).getAttribute('aria-current')).toBeTruthy();
-        await user.click(entry(/^All/));
+        await user.click(entry(/^All(?! people)/));
         expect(chip().getAttribute('aria-pressed')).toBe('false');
         expect(shown()).toEqual(names);
     });

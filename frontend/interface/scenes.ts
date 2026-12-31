@@ -4,7 +4,7 @@ import {expect, type Page} from '@playwright/test';
 export interface Scene {
     name: string;
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
-    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device';
+    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'people';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -64,7 +64,18 @@ export const scenes: Scene[] = [
     {name: 'inspector-people', folder: true, open: async page => {
         await page.getByRole('button', {name: 'Inspector', exact: true}).click();
         await page.getByRole('tab', {name: 'People'}).click();
-        await expect(page.getByText('No people detected')).toBeVisible();
+        await expect(page.getByText('Not analyzed')).toBeVisible();
+    }},
+    {name: 'inspector-faces', backend: 'people', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Inspector', exact: true}).click();
+        await page.getByRole('tab', {name: 'People'}).click();
+        await expect(page.getByRole('button', {name: 'Show Mira at 100%'})).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    {name: 'people', backend: 'people', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'All people'}).click();
+        await expect(page.getByRole('button', {name: 'Filter by Mira'})).toBeVisible();
+        await page.mouse.move(0, 0);
     }},
     {name: 'view-grid', folder: true, open: page => page.getByRole('button', {name: /^Grid/}).click()},
     {name: 'no-sidebar', folder: true, open: page => page.getByRole('button', {name: 'Sidebar', exact: true}).click()},

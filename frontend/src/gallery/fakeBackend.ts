@@ -100,7 +100,18 @@ function answers(scene: string): Answers {
         ShownRatingQuestion: () => undefined,
         CheckRatingFiles: () => undefined,
         GetRatingsForDirectory: () => ({[photos[1].Path]: 4, [photos[4].Path]: 2}),
-        GetAIResults: () => ({scores: [], clusters: [], hiddenClusters: []}),
+        GetAIResults: () => scene === 'people' ? {
+            // Without a score, which the grid would draw into the cell.
+            scores: [],
+            clusters: ['Mira', 'Noah', 'Person 3', 'Person 4'].map((label, i) => ({
+                id: i + 1, label, photoCount: 12 - i, representativePath: photos[i].Path, photoPaths: [photos[i].Path],
+            })),
+            hiddenClusters: [{id: 9, label: 'Person 9', photoCount: 1, representativePath: photos[9].Path, photoPaths: []}],
+        } : {scores: [], clusters: [], hiddenClusters: []},
+        GetPersonPicture: () => '',
+        GetFaceCrops: () => scene === 'people'
+            ? [{picture: photos[1].Path, clusterId: 1, x: 0.3, y: 0.3}, {picture: photos[2].Path, clusterId: 0, x: 0.6, y: 0.4}]
+            : [],
         GetPhotoAIScore: () => ({detections: []}),
         GetPhotoDetails: path => ({
             path, name: path.slice(path.lastIndexOf('/') + 1), folder, size: 4_200_000, width: 6000, height: 4000,

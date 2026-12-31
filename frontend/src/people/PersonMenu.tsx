@@ -12,7 +12,7 @@ interface Props {
     onClose: () => void;
 }
 
-/** Menu for one person in the AI panel. */
+/** Menu for one person in the People view. */
 export function PersonMenu({ x, y, label, onRename, onMerge, onHide, onClose }: Props) {
     // Taken while rendering, before the menu takes the focus.
     const [opener] = useState(() => document.activeElement as HTMLElement | null);

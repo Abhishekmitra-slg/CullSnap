@@ -89,15 +89,19 @@ type App struct {
 	preloadCancel context.CancelFunc // stops the thumbnails of the previous folder
 	infoMu        sync.Mutex
 	infoCancel    context.CancelFunc // ends ReadPhotoInfo
-	enrichMu      sync.Mutex
-	enrichCancel  context.CancelFunc
-	enrichPaths   []string // videos of the open folder, guarded by enrichMu
-	scanMu        sync.Mutex
-	scanCancel    context.CancelFunc // stops the newest folder scan, guarded by scanMu
-	MediaURL      string             // address of the media server with its secret, set from main
-	OnAllowDir    func(dir string)   // called to register a directory with the media server allowlist
+	// faceCancel ends the cutting of faces of the photo looked at before; under infoMu.
+	faceCancel   context.CancelFunc
+	enrichMu     sync.Mutex
+	enrichCancel context.CancelFunc
+	enrichPaths  []string // videos of the open folder, guarded by enrichMu
+	scanMu       sync.Mutex
+	scanCancel   context.CancelFunc // stops the newest folder scan, guarded by scanMu
+	MediaURL     string             // address of the media server with its secret, set from main
+	OnAllowDir   func(dir string)   // called to register a directory with the media server allowlist
 	// PathAllowed reports whether a file is in a folder that is open, set from main.
 	PathAllowed func(path string) bool
+	// FullPicture opens a photo at its real size to cut faces from, set from main.
+	FullPicture func(path string) (io.ReadSeekCloser, error)
 	// LargePicture opens a small enough picture to measure a photo by, set from main.
 	LargePicture            func(ctx context.Context, path string) (io.ReadSeekCloser, error)
 	Version                 string           // set from main.version (build-time ldflags)

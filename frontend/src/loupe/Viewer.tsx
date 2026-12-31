@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Check, Eye, EyeOff } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { mediaURL } from '../mediaURL';
@@ -19,7 +19,17 @@ interface FaceDetection {
     clusterId?: number;
 }
 
+/** A face to show at 100%. */
+export interface FaceRequest {
+    path: string;
+    x: number;
+    y: number;
+}
+
 interface ViewerProps {
+    goTo?: FaceRequest | null;
+    /** Called once the face of goTo is shown, so that it is not shown again. */
+    onWent?: () => void;
     photo: model.Photo | null;
     onTrimChange?: (path: string, start: number, end: number) => void;
     isSelected?: boolean;
@@ -40,7 +50,7 @@ const NO_SIZES: ReadonlyMap<string, Size> = new Map();
 // Thumbnail width used by ThumbCache for coordinate mapping
 const THUMB_WIDTH = 300;
 
-export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES }: ViewerProps) {
+export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES, goTo, onWent }: ViewerProps) {
     const [showFaceOverlay, setShowFaceOverlay] = useState(false);
     const [hoveredFace, setHoveredFace] = useState<number | null>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
@@ -62,6 +72,13 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         zoomed: zoom.zoomed,
         edge: zoom.box ? Math.max(zoom.box.width, zoom.box.height) * window.devicePixelRatio : 0,
     });
+    const { ready, zoomToFace } = zoom;
+    const path = photo?.Path;
+    useEffect(() => {
+        if (!goTo || goTo.path !== path || !ready) return;
+        zoomToFace(goTo);
+        onWent?.();
+    }, [goTo, path, ready, zoomToFace, onWent]);
     // A held arrow key passes photos on which no video is worth opening.
     const rested = useRested(photo?.Path ?? '', REST_MS);
 
@@ -278,7 +295,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 )}
             </div>
 
-            {/* Face overlay toggle — top-left of viewer, only shown when AI panel visible and faces present */}
+            {/* Face overlay toggle — top-left of viewer, only shown when the inspector is open and faces are present */}
             {hasFaces && aiPanelVisible && (
                 <button
                     onClick={() => setShowFaceOverlay(v => !v)}

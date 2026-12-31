@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
 	"errors"
@@ -554,8 +555,20 @@ func TestClearAIData(t *testing.T) {
 				}
 				photos = photos[:1]
 			}
+			cache, err := cullImage.NewThumbCache(t.TempDir(), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.thumbCache = cache
+			picture := filepath.Join(cache.CacheDir(), "face-ab.jpg")
+			if err := os.WriteFile(picture, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			if err := a.ClearAIData(folder, tt.forget); err != nil {
 				t.Fatal(err)
+			}
+			if _, err := os.Stat(picture); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("picture of a face after clearing: %v", err)
 			}
 			if score, err := a.store.GetVLMScore(photos[0]); err != nil || score != nil {
 				t.Errorf("description after clearing = %v, error %v", score, err)

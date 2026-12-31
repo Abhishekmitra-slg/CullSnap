@@ -7,6 +7,8 @@ import { baseName } from '../paths';
 import { formatCount } from '../numbers';
 import { Button } from '../ui/Button/Button';
 import { Menu, type MenuItem } from '../ui/Menu/Menu';
+import { sortPeople, type Person } from '../people/people';
+import { PersonPicture } from '../people/PersonPicture';
 import styles from './SourceList.module.css';
 
 /** A line of the list of what to look at in the open shoot. */
@@ -27,6 +29,11 @@ interface SourceListProps {
     /** Left out where devices can't be read. */
     onOpenDevice?: () => void;
     entries: SourceEntry[];
+    /** The people of the open shoot; the first few are listed. */
+    people: Person[];
+    filteredPeople: number[];
+    onShowPerson: (id: number) => void;
+    onShowPeople: () => void;
     /** What can be done with the open shoot. */
     actions?: ReactNode;
     onOpenHelp: () => void;
@@ -34,6 +41,7 @@ interface SourceListProps {
 }
 
 const icon = { size: 16, strokeWidth: 1.5 };
+const LISTED_PEOPLE = 6;
 
 // The folders opened before, and the one of them that turned out to be gone.
 function useRecentFolders(currentDir: string, open: (dir: string) => void) {
@@ -137,6 +145,32 @@ export function SourceList(props: SourceListProps) {
                             </li>
                         ))}
                     </ul>
+                    {props.people.length > 0 && (
+                        <>
+                            <h2 className={styles.heading}>People</h2>
+                            <ul>
+                                {sortPeople(props.people).slice(0, LISTED_PEOPLE).map(person => (
+                                    <li key={person.id}>
+                                        <button
+                                            type="button"
+                                            className={styles.entry}
+                                            aria-pressed={props.filteredPeople.includes(person.id)}
+                                            onClick={() => props.onShowPerson(person.id)}
+                                        >
+                                            <span className={styles.picture}><PersonPicture person={person} /></span>
+                                            <span className={styles.label}>{person.label}</span>
+                                            <span className={styles.count}>{formatCount(person.count)}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                                <li>
+                                    <button type="button" className={styles.entry} onClick={props.onShowPeople}>
+                                        <span className={styles.label}>All people</span>
+                                    </button>
+                                </li>
+                            </ul>
+                        </>
+                    )}
                     <div className={styles.actions}>{props.actions}</div>
                 </>
             )}

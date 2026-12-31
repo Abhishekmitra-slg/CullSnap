@@ -1,0 +1,221 @@
+.view {
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-base);
+  color: var(--color-text);
+  font-size: var(--font-13);
+}
+
+/* It only takes the focus so that the keyboard starts here. */
+.view:focus {
+  outline: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Set out in full, because the old screens style every h2. */
+.header h2 {
+  margin: 0;
+  font-size: var(--font-15);
+  color: var(--color-text);
+}
+
+.quiet {
+  color: var(--color-text-3);
+  font-size: var(--font-12);
+}
+
+.notice {
+  position: sticky; /* stays in sight in a long list */
+  top: calc(-1 * var(--space-4));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  background: var(--color-base);
+  color: var(--color-text-2);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.face,
+.small {
+  display: block;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+
+.face {
+  width: 80px;
+  height: 80px;
+  padding: 0;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.face[aria-pressed='true'] {
+  border-color: var(--color-ai);
+}
+
+.target .face {
+  border: 2px dashed var(--color-ai);
+}
+
+.small {
+  width: 28px;
+  height: 28px;
+}
+
+.face img,
+.small img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.name,
+.nameInput {
+  max-width: 100%;
+  font-family: inherit;
+  font-size: var(--font-13);
+  text-align: center;
+  color: var(--color-text);
+  border-radius: var(--radius-control);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px var(--space-2);
+  background: transparent;
+  border: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.name:hover {
+  background: var(--color-hover);
+}
+
+.nameInput {
+  width: 100%;
+  padding: 1px var(--space-1);
+  background: var(--color-raised);
+  border: 1px solid var(--color-control-line);
+}
+
+.more {
+  display: flex;
+  padding: 2px var(--space-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--color-text-2);
+  cursor: pointer;
+}
+
+.more:hover {
+  background: var(--color-hover);
+}
+
+.hidden {
+  margin-top: var(--space-5);
+}
+
+.hidden ul {
+  max-width: 320px;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hidden li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 3px 0;
+}
+
+.hidden li > span:nth-child(2) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.view .rankTitle {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--font-15);
+}
+
+.ranks {
+  max-width: 640px;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rank {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-13);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rank:hover {
+  background: var(--color-hover);
+}
+
+.position {
+  width: 2em;
+  text-align: right;
+  color: var(--color-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.rank img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  border-radius: var(--radius-photo);
+}
+
+.rankText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

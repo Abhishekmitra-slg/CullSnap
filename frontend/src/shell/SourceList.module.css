@@ -65,6 +65,26 @@
   outline-offset: -2px;
 }
 
+.entry[aria-pressed='true'] {
+  background: var(--color-press);
+}
+
+.picture {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--color-raised);
+}
+
+.picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .label {
   flex: 1;
   min-width: 0;

@@ -17,8 +17,10 @@ import { DuplicateReviewModal } from './components/DuplicateReviewModal';
 import { UpdateToast } from './components/UpdateToast';
 import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
-import AIPanel from './components/AIPanel';
 import { InfoTab } from './inspector/InfoTab';
+import { FacesTab } from './people/FacesTab';
+import { PeopleView } from './people/PeopleView';
+import type { FaceRequest } from './loupe/Viewer';
 import { DeviceToast } from './components/DeviceToast';
 import { toast } from './ui/Toast/toast';
 import { ToastRegion } from './ui/Toast/ToastRegion';
@@ -37,6 +39,7 @@ import { OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
+import { shownAs } from './shots';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
 import { useRatingFiles } from './hooks/useRatingFiles';
@@ -83,7 +86,8 @@ function App() {
     const ratingFiles = useRatingFiles(folder.photosDir, marks.reloadRatings);
     useFolderDrop(dir => void openFolder(dir));
     const keysHint = useKeysHint();
-    const imports = useImports(dir => { closeSettings(); void openFolder(dir); });
+    const imports = useImports(dir => { closePage(); void openFolder(dir); });
+    const [faceRequest, setFaceRequest] = useState<FaceRequest | null>(null);
     const [addRequest, setAddRequest] = useState<AddRequest>({ tab: 'folder' });
     // Adding from elsewhere is a choice too: a folder still being looked for must not open over it.
     const addPhotos = (tab: AddTab) => { newChoice(); setAddRequest({ tab }); showDialog('addPhotos'); };
@@ -130,6 +134,9 @@ function App() {
     }
     const keep = held.belonged && held.filters === filters ? held.path : '';
     const filtered = useMemo(() => applyFilters(shoot.photos, filters, facts, keep), [shoot.photos, filters, facts, keep]);
+    // A face asked for is forgotten when its photo is left before it was shown.
+    if (faceRequest && (layout.view !== 'cull' || faceRequest.path !== activePhotoPath)) setFaceRequest(null);
+    const faceShown = useCallback(() => setFaceRequest(null), []);
     const takenAt = dates.dir === folder.photosDir ? dates.takenAt : null;
     const displayPhotos = useMemo(
         () => sortPhotos(filtered.shown, order, { ratings: orderRatings, scores: orderScores, takenAt }),
@@ -189,18 +196,25 @@ function App() {
 
     // Escape goes back to the grid only if the photo was opened from there.
     const cameFromGrid = useRef(false);
-    const closeSettings = () => {
+    // Settings and People both lie over the photos.
+    const closePage = () => {
+        dialogs.close('people');
         if (!dialogs.isOpen('settings')) return;
         dialogs.close('settings');
         ai.refreshStatus();
         results.reload();
     };
+    const openPeople = () => {
+        closePage();
+        showDialog('people');
+    };
     const openSettings = (section: SectionId = 'general') => {
+        dialogs.close('people');
         setSettingsSection(section);
         showDialog('settings');
     };
     const changeView = (view: View) => {
-        closeSettings();
+        closePage();
         cameFromGrid.current = false;
         setView(view);
     };
@@ -210,14 +224,31 @@ function App() {
         setView('cull');
     };
 
-    const toPanelPerson = (c: storage.FaceCluster) => ({
+    const toPerson = (c: storage.FaceCluster) => ({
         id: c.id,
         label: c.label,
         count: c.photoCount,
         thumbnail: mediaURL(photos.find(p => p.Path === c.representativePath)?.ThumbnailPath || c.representativePath),
     });
 
-    // Left out where devices can't be read.
+    const people = results.people.map(toPerson);
+    const personNames = new Map([...results.people, ...results.hiddenPeople].map(c => [c.id, c.label]));
+    const pictureOf = (path: string) => mediaURL(photos.find(p => p.Path === path)?.ThumbnailPath || path);
+    const showPerson = (id: number) => {
+        photoFilters.setPeople([id]);
+        closePage();
+    };
+    const showPersonPhoto = (id: number, path: string) => {
+        // A ranked RAW is not in the list while it is shown as part of its JPEG.
+        const shownPath = shownAs(path, raws);
+        const photo = photos.find(p => p.Path === shownPath);
+        showPerson(id);
+        if (!photo) return;
+        selection.select(shownPath);
+        active.show(photo);
+        setView('cull');
+    };
+
     const openDevice = ['darwin', 'windows', 'linux'].includes(probe?.OS ?? '') ? () => addPhotos('device') : undefined;
 
     const toggleAIPanel = toggleInspector;
@@ -233,7 +264,7 @@ function App() {
     };
     useBackendEvent('menu:help', behindNoDialog(() => showDialog('help')));
     useBackendEvent('menu:about', behindNoDialog(() => showDialog('about')));
-    useBackendEvent('menu:open-folder', behindNoDialog(() => { closeSettings(); void chooseFolder(); }));
+    useBackendEvent('menu:open-folder', behindNoDialog(() => { closePage(); void chooseFolder(); }));
     useBackendEvent('menu:grid', behindNoDialog(() => changeView('grid')));
     useBackendEvent('menu:cull', behindNoDialog(() => changeView('cull')));
     useBackendEvent('menu:sidebar', behindNoDialog(toggleSidebar));
@@ -283,7 +314,7 @@ function App() {
         shown: displayPhotos.filter(p => !movingPaths.has(p.Path)),
     });
 
-    const entry = (id: ShootEntry, label: string, onSelect = () => { closeSettings(); shoot.select(id); }) =>
+    const entry = (id: ShootEntry, label: string, onSelect = () => { closePage(); shoot.select(id); }) =>
         ({
             id, label, current: shoot.entry === id, onSelect,
             // No search has been made yet, so "0" would claim there are none.
@@ -295,7 +326,7 @@ function App() {
         entry('unreviewed', 'Unreviewed'),
         // Without a result there is nothing to show yet, so this starts the search.
         entry('similar', 'Similar shots', () => {
-            closeSettings();
+            closePage();
             if (duplicates.completed) shoot.select('similar');
             else if (!duplicates.isRunning && photos.length > 0) void duplicates.find();
         }),
@@ -367,7 +398,7 @@ function App() {
         },
         duplicates: duplicates.waiting ? {
             detail: `${duplicates.waiting.groups} groups in ${baseName(duplicates.waiting.dir)}`,
-            action: { label: 'Review', onClick: () => { if (duplicates.waiting) { closeSettings(); void openFolder(duplicates.waiting.dir); } } },
+            action: { label: 'Review', onClick: () => { if (duplicates.waiting) { closePage(); void openFolder(duplicates.waiting.dir); } } },
         } : undefined,
         import: imports.deviceAction && { action: imports.deviceAction },
         'cloud-download': imports.cloudAction && { action: imports.cloudAction },
@@ -392,6 +423,8 @@ function App() {
                         onShowFolder={() => showInFileManager(currentDir)}
                         view={layout.view}
                         onView={changeView}
+                        peopleShown={dialogs.isOpen('people')}
+                        onPeople={openPeople}
                         sidebarShown={!layout.hidden.sidebar}
                         onToggleSidebar={toggleSidebar}
                         inspectorShown={aiPanelVisible}
@@ -420,11 +453,17 @@ function App() {
                 sidebar={(
                     <SourceList
                         currentDir={currentDir}
-                        onOpenDir={dir => { closeSettings(); void openFolder(dir); }}
-                        onChooseFolder={() => { closeSettings(); void chooseFolder(); }}
+                        onOpenDir={dir => { closePage(); void openFolder(dir); }}
+                        onChooseFolder={() => { closePage(); void chooseFolder(); }}
                         onOpenCloud={() => addPhotos('cloud')}
                         onOpenDevice={openDevice}
                         entries={entries}
+                        people={people}
+                        filteredPeople={filters.people}
+                        // Pressed again, the person who is the only filter is let go.
+                        onShowPerson={id => (filters.people.length === 1 && filters.people[0] === id
+                            ? photoFilters.setPeople([]) : showPerson(id))}
+                        onShowPeople={openPeople}
                         actions={actions}
                         onOpenHelp={() => showDialog('help')}
                         onOpenSettings={() => openSettings()}
@@ -489,6 +528,8 @@ function App() {
                         onTrimChange={trim}
                         isSelected={pickedPhotos.has(activePhotoPath || '')}
                         faceDetections={results.faces}
+                        goTo={faceRequest}
+                        onWent={faceShown}
                         aiPanelVisible={aiPanelVisible}
                         onFaceClick={(clusterId) => {
                             photoFilters.setPeople([clusterId]);
@@ -497,7 +538,21 @@ function App() {
                         }}
                     />
                 )}
-                page={dialogs.isOpen('settings') && (
+                page={dialogs.isOpen('people') ? (
+                    <PeopleView
+                        people={people}
+                        hiddenPeople={results.hiddenPeople.map(toPerson)}
+                        currentDir={currentDir}
+                        isAnalyzing={ai.isAnalyzing}
+                        scores={results.scores}
+                        filtered={filters.people}
+                        onShow={showPerson}
+                        onShowPhoto={showPersonPhoto}
+                        pictureOf={pictureOf}
+                        onPeopleChanged={results.reload}
+                        onClose={closePage}
+                    />
+                ) : dialogs.isOpen('settings') && (
                     <SettingsView
                         key={settingsSection}
                         initialSection={settingsSection}
@@ -511,7 +566,7 @@ function App() {
                         onOpenWhatsNew={() => showDialog('whatsNew')}
                         setupAIOpen={dialogs.isOpen('aiOnboarding')}
                         onSetUpAI={() => showDialog('aiOnboarding')}
-                        onClose={closeSettings}
+                        onClose={closePage}
                     />
                 )}
                 inspector={(
@@ -530,16 +585,20 @@ function App() {
                             />
                         ) },
                         { value: 'people', label: 'People', content: (
-                            <AIPanel
-                                visible={aiPanelVisible && inspectorTab === 'people'}
-                                currentDir={currentDir}
-                                isAnalyzing={ai.isAnalyzing}
-                                clusters={results.people.map(toPanelPerson)}
-                                hiddenPeople={results.hiddenPeople.map(toPanelPerson)}
-                                aiScores={results.scores}
-                                faceFilter={filters.people}
-                                onFilterByFace={photoFilters.setPeople}
-                                onPeopleChanged={results.reload}
+                            <FacesTab
+                                path={activePhotoPath || ''}
+                                isRAW={!!active.photo?.isRAW}
+                                isVideo={!!active.photo?.IsVideo}
+                                open={aiPanelVisible && inspectorTab === 'people'}
+                                // Merging gives faces another person.
+                                revision={[results.scores[activePhotoPath]?.score, ai.analyzingDir, results.people.map(c => c.id)].join('|')}
+                                analyzed={!!results.scores[activePhotoPath]}
+                                names={personNames}
+                                onShowFace={face => {
+                                    if (layout.view !== 'cull') setView('cull');
+                                    setFaceRequest({ path: activePhotoPath, x: face.x, y: face.y });
+                                }}
+                                onShowPeople={openPeople}
                             />
                         ) },
                         // Only while it is on screen, so that what finishes unseen stays unseen.
@@ -609,7 +668,7 @@ function App() {
             {imports.shownResult && (
                 <CloudResultDialog
                     result={imports.shownResult}
-                    onOpen={dir => { imports.closeResult(); closeSettings(); void openFolder(dir); }}
+                    onOpen={dir => { imports.closeResult(); closePage(); void openFolder(dir); }}
                     onRetry={() => imports.retry(imports.shownResult!)}
                     onClose={imports.closeResult}
                 />
