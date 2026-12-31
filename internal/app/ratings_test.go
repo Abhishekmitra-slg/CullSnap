@@ -625,3 +625,27 @@ func TestAbandonedWriteDoesNotReplace(t *testing.T) {
 	assert.Eventually(t, func() bool { return !app.ratingDriveStalled(dir) }, 5*time.Second, 10*time.Millisecond)
 	assert.NoFileExists(t, side)
 }
+
+// An answer to one question does not cover a later one about the same stars.
+func TestSettledQuestionIsNotAnsweredAgain(t *testing.T) {
+	app, dir, photos := ratingApp(t, "a.CR3")
+	side := filepath.Join(dir, "a.xmp")
+	require.NoError(t, app.store.SaveRating(photos[0], 2))
+	writeSidecar(t, side, 4)
+	app.syncForTest(photos)
+	seeQuestion(t, app, dir)
+	require.NoError(t, app.ResolveRatings(dir, false))
+	require.Equal(t, 2, sidecarStars(t, side))
+
+	// Another program saves the same stars as before while the photo is rated.
+	require.NoError(t, app.SetPhotoRating(photos[0], 3))
+	writeSidecar(t, side, 4)
+	app.syncForTest(nil)
+	require.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+
+	require.NoError(t, app.SetPhotoRating(photos[0], 5))
+	app.syncForTest(nil)
+
+	assert.Equal(t, 4, sidecarStars(t, side))
+	assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+}
