@@ -8,19 +8,12 @@ import tseslint from 'typescript-eslint';
 // files are checked. Take a file off this list when it passes; never add one.
 const notYetAccessible = [
     'src/components/AIPanel.tsx',
-    'src/components/AboutModal.tsx',
     'src/components/CloudSourceModal.tsx',
     'src/components/DeviceImportModal.tsx',
-    'src/components/DuplicateReviewModal.tsx',
-    'src/components/ExportFailuresModal.tsx',
     'src/components/Grid.tsx',
     'src/components/HelpModal.tsx',
-    'src/components/MergePeopleModal.tsx',
-    'src/components/PersonMenu.tsx',
-    'src/components/ReanalyzeModal.tsx',
     'src/components/SettingsModal.tsx',
     'src/components/Viewer.tsx',
-    'src/components/WhatsNewModal.tsx',
 ];
 
 const eventsOff = {

@@ -401,7 +401,7 @@ export default function AIPanel({
                                             <button
                                                 onClick={onOpenSettings}
                                                 style={{
-                                                    background: 'none', border: 'none', color: 'var(--color-ai)',
+                                                    background: 'none', border: 'none', color: 'var(--color-text)',
                                                     fontSize: 'var(--font-12)', cursor: 'pointer', padding: 0,
                                                     textDecoration: 'underline',
                                                 }}

@@ -1,0 +1,29 @@
+.content {
+  overflow-wrap: anywhere;
+}
+
+.sync {
+  color: var(--color-star);
+}
+
+.track {
+  height: 6px;
+  margin-top: var(--space-4);
+  overflow: hidden;
+  background: var(--color-press);
+  border-radius: 3px;
+}
+
+.fill {
+  height: 100%;
+  background: var(--color-primary);
+  transition: width var(--slow) var(--ease);
+}
+
+.problems {
+  max-height: 160px;
+  margin-top: var(--space-2);
+  overflow-y: auto;
+  font-size: var(--font-12);
+  color: var(--color-reject);
+}

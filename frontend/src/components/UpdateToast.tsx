@@ -38,7 +38,7 @@ export function UpdateToast() {
                 position: 'fixed',
                 bottom: 40,
                 right: 16,
-                zIndex: 1000,
+                zIndex: 'var(--layer-panel)',
                 background: 'var(--color-raised)',
                 border: `1px solid ${borderColor}`,
                 borderRadius: 10,

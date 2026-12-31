@@ -229,6 +229,40 @@ describe('duplicates', () => {
         expect(shown()).toEqual(['a.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
     });
 
+    it('marks nothing that an undo is taking back', async () => {
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
+            { moved: moved('b.jpg', 'c.jpg'), errors: [], cancelled: false }));
+        vi.mocked(backend.UndoDuplicateMove).mockReturnValue(new Promise(() => {}) as never);
+        const { user, dialog } = await find();
+        await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
+        await user.click(screen.getByRole('button', { name: /^similar shots/i }));
+        expect(highlighted()).toBe('b.jpg');
+
+        await user.click(screen.getByRole('button', { name: 'Undo Last Move' }));
+        press('p');
+        press('3');
+
+        expect(shown()).toEqual([]);
+        expect(backend.ToggleSelection).not.toHaveBeenCalled();
+        expect(backend.SetPhotoRating).not.toHaveBeenCalled();
+    });
+
+    it('moves on from a photo that is moving when the folder is read again', async () => {
+        vi.mocked(backend.MoveDuplicates).mockReturnValue(new Promise(() => {}) as never);
+        vi.mocked(backend.GetRecentFolders).mockResolvedValue(['/photos']);
+        const { user, dialog } = await find();
+        await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
+        // The new list starts with a photo that is still being moved.
+        vi.mocked(backend.ScanDirectory).mockResolvedValue(['b.jpg', 'd.jpg'].map(name => photo(name)));
+        await user.click(screen.getByTitle('/photos'));
+        await waitFor(() => expect(shown()).toEqual(['d.jpg']));
+
+        expect(highlighted()).toBe('d.jpg');
+        press('p');
+        await waitFor(() => expect(backend.ToggleSelection).toHaveBeenCalledWith('/photos/d.jpg', '/photos', true));
+        expect(backend.ToggleSelection).toHaveBeenCalledOnce();
+    });
+
     it('says which files could not be moved', async () => {
         vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
             { moved: moved('b.jpg'), errors: ['c.jpg: permission denied'], cancelled: false }));

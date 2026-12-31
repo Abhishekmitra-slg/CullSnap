@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { Grid } from './components/Grid';
 import { Viewer } from './components/Viewer';
 import { SettingsModal } from './components/SettingsModal';
@@ -83,6 +83,17 @@ function App() {
     const shoot = useShootEntry(folder.photosDir, staying, moved, shootMarks, activePhotoPath);
     const displayPhotos = filterPhotos(shoot.photos, results.scores, results.people, filters, orderScores);
 
+    // The current photo can be on its way somewhere, by an undo of what is shown or
+    // because the folder was read again during a move. A mark would then be saved
+    // for a path that is about to be empty, so the highlight moves on.
+    const firstShown = displayPhotos[0] ?? null;
+    const activeIsMoving = movingPaths.has(activePhotoPath);
+    const showActive = active.show;
+    useLayoutEffect(() => {
+        if (activeIsMoving) showActive(firstShown);
+    }, [activeIsMoving, firstShown, showActive]);
+    const markable = activePhotoPath !== '' && !activeIsMoving;
+
     // Escape goes back to the grid only if the photo was opened from there.
     const cameFromGrid = useRef(false);
     const changeView = (view: View) => {
@@ -118,9 +129,9 @@ function App() {
     useShortcuts({
         openSettings,
         toggleAIPanel,
-        togglePick: () => { if (activePhotoPath) void marks.togglePick(activePhotoPath); },
-        rate: stars => { if (activePhotoPath) void marks.rate(activePhotoPath, stars); },
-        clearRating: () => { if (activePhotoPath) void marks.setRating(activePhotoPath, 0); },
+        togglePick: () => { if (markable) void marks.togglePick(activePhotoPath); },
+        rate: stars => { if (markable) void marks.rate(activePhotoPath, stars); },
+        clearRating: () => { if (markable) void marks.setRating(activePhotoPath, 0); },
         move: direction => active.step(displayPhotos, direction, gridColumns),
         toggleSidebar,
         togglePanels,

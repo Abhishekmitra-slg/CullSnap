@@ -151,7 +151,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
             // Read again since the move started, the list may hold files from before
             // and after it, so it is read once more.
             if (open && restores.current !== before) {
-                void reload(dir);
+                await reload(dir);
             } else if (open) {
                 if (result.moved.length > 0) setUndoCount(result.moved.length);
                 if (movedPhotos.length > 0) {
@@ -175,8 +175,8 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
         const returning = new Set(groups.flat().map(p => p.Path));
         return run('Undo failed', () => whileMoving(returning, async () => {
             const result = await UndoDuplicateMove(dir);
-            // Not awaited: the reload also builds thumbnails, which undo need not wait for.
-            if (now.current.folder.dir === dir) void reload(dir);
+            // Waited for, so that the photos stay out of reach until the new list is there.
+            if (now.current.folder.dir === dir) await reload(dir);
 
             const parts = [`Restored ${result.restored} file${result.restored !== 1 ? 's' : ''}.`];
             if (result.renamed.length > 0) parts.push(`${result.renamed.length} got a new name because the original name was taken.`);
