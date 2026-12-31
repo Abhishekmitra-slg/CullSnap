@@ -424,6 +424,8 @@ function App() {
                         initialSection={settingsSection}
                         theme={themeChoice}
                         onThemeChange={setTheme}
+                        cellSize={layout.cell}
+                        onCellSize={setCell}
                         onOpenAbout={() => showDialog('about')}
                         onOpenWhatsNew={() => showDialog('whatsNew')}
                         setupAIOpen={dialogs.isOpen('aiOnboarding')}

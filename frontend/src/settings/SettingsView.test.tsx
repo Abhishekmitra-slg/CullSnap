@@ -37,7 +37,7 @@ afterEach(cleanup);
 
 function show(section: SectionId = 'general') {
     const props = {
-        theme: 'dark' as const, onThemeChange: vi.fn(), onOpenAbout: vi.fn(), onOpenWhatsNew: vi.fn(),
+        theme: 'dark' as const, onThemeChange: vi.fn(), cellSize: 172, onCellSize: vi.fn(), onOpenAbout: vi.fn(), onOpenWhatsNew: vi.fn(),
         setupAIOpen: false, onSetUpAI: vi.fn(), onClose: vi.fn(),
     };
     render(<SettingsView initialSection={section} {...props} />);
@@ -174,6 +174,14 @@ describe('SettingsView', () => {
         cleanup();
 
         expect(backend.SetVLMCustomInstructions).toHaveBeenCalledWith('No blur');
+    });
+
+    it('changes the size of the photos in the grid', async () => {
+        const { user, onCellSize } = show('appearance');
+        (await screen.findByRole('slider', { name: 'Photo size' })).focus();
+        await user.keyboard('{ArrowRight}');
+        expect(onCellSize).toHaveBeenCalledOnce();
+        expect(backend.SetSetting).not.toHaveBeenCalled();
     });
 
     it('offers the themes and reports the choice at once', async () => {

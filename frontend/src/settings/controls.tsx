@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { GetCacheSizes, OpenLog, ResetAppConfig } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
+import { CELL } from '../grid/gridLayout';
 import { themeChoices, type ThemeChoice } from '../theme';
 import { AlertDialog } from '../ui/AlertDialog/AlertDialog';
 import { Button } from '../ui/Button/Button';
 import { Select } from '../ui/Select/Select';
+import { Slider as SizeControl } from '../ui/Slider/Slider';
 import { AIData, AIStorage, Engine, Instructions, ModelDownload, TokenUse, Weights } from './ai';
 import { CloudAlbums } from './CloudAlbums';
 import { Diagnostics } from './Diagnostics';
@@ -25,6 +27,8 @@ export interface Context {
     version: number;
     theme: ThemeChoice;
     onThemeChange: (theme: ThemeChoice) => void;
+    cellSize: number;
+    onCellSize: (size: number) => void;
     onOpenAbout: () => void;
     onOpenWhatsNew: () => void;
     setupAIOpen: boolean;
@@ -137,6 +141,9 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
     whatsNew: ({ onOpenWhatsNew }) => <Button size="small" onClick={onOpenWhatsNew}>Show what’s new</Button>,
     logs: () => <Button size="small" onClick={() => void OpenLog()}>Open logs</Button>,
     theme: ({ theme, onThemeChange }) => <Select label="Theme" options={themeChoices} value={theme} onChange={onThemeChange} />,
+    // Part of the layout of the window, which saves it.
+    photoSize: ({ cellSize, onCellSize }) =>
+        <SizeControl label="Photo size" min={CELL.min} max={CELL.max} step={CELL.step} value={cellSize} onChange={onCellSize} />,
     importsDir: () => <ImportsFolder />,
     exportSidecars: toggle('exportSidecars'),
     exportLiveVideo: toggle('exportLiveVideo'),
