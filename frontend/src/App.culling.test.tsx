@@ -197,7 +197,8 @@ describe('duplicates', () => {
         expect(backend.MoveDuplicates).toHaveBeenCalledWith('/photos', ['/photos/b.jpg', '/photos/c.jpg']);
         expect(await screen.findByText(/Moved 2 of 2 files\. Use Undo Last Move/)).toBeTruthy();
         expect(shown()).toEqual(['a.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
-        expect(highlighted()).toBe('a.jpg');
+        // The next photo that is still there, not the first one.
+        expect(highlighted()).toBe('d.jpg');
         expect(screen.getByText('Hidden Duplicates (2)')).toBeTruthy();
 
         vi.mocked(backend.UndoDuplicateMove).mockResolvedValue(app.UndoDuplicatesResult.createFrom(
@@ -208,6 +209,58 @@ describe('duplicates', () => {
         expect(await screen.findByText('Restored 2 files.')).toBeTruthy();
         expect(backend.ScanDirectory).toHaveBeenCalledWith('/photos', expect.any(String));
         await waitFor(() => expect(shown()).toEqual(names));
+    });
+
+    it('takes the photos out of reach while they move, and can\'t export them meanwhile', async () => {
+        let finish: (result: unknown) => void = () => {};
+        vi.mocked(backend.MoveDuplicates).mockReturnValue(new Promise(resolve => { finish = resolve; }) as never);
+        const { user, dialog } = await find();
+        fireEvent.click(cards()[1]); // b.jpg, which is about to move
+        press('p');
+        await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
+
+        expect(shown()).toEqual(['a.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
+        expect(highlighted()).toBe('d.jpg');
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Export/ }).disabled).toBe(true);
+
+        await act(async () => finish(app.MoveDuplicatesResult.createFrom(
+            { moved: moved('b.jpg'), errors: ['c.jpg: busy'], cancelled: false })));
+        // What could not be moved is back.
+        expect(shown()).toEqual(['a.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
+    });
+
+    it('marks nothing that an undo is taking back', async () => {
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
+            { moved: moved('b.jpg', 'c.jpg'), errors: [], cancelled: false }));
+        vi.mocked(backend.UndoDuplicateMove).mockReturnValue(new Promise(() => {}) as never);
+        const { user, dialog } = await find();
+        await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
+        await user.click(screen.getByRole('button', { name: /^similar shots/i }));
+        expect(highlighted()).toBe('b.jpg');
+
+        await user.click(screen.getByRole('button', { name: 'Undo Last Move' }));
+        press('p');
+        press('3');
+
+        expect(shown()).toEqual([]);
+        expect(backend.ToggleSelection).not.toHaveBeenCalled();
+        expect(backend.SetPhotoRating).not.toHaveBeenCalled();
+    });
+
+    it('moves on from a photo that is moving when the folder is read again', async () => {
+        vi.mocked(backend.MoveDuplicates).mockReturnValue(new Promise(() => {}) as never);
+        vi.mocked(backend.GetRecentFolders).mockResolvedValue(['/photos']);
+        const { user, dialog } = await find();
+        await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
+        // The new list starts with a photo that is still being moved.
+        vi.mocked(backend.ScanDirectory).mockResolvedValue(['b.jpg', 'd.jpg'].map(name => photo(name)));
+        await user.click(screen.getByTitle('/photos'));
+        await waitFor(() => expect(shown()).toEqual(['d.jpg']));
+
+        expect(highlighted()).toBe('d.jpg');
+        press('p');
+        await waitFor(() => expect(backend.ToggleSelection).toHaveBeenCalledWith('/photos/d.jpg', '/photos', true));
+        expect(backend.ToggleSelection).toHaveBeenCalledOnce();
     });
 
     it('says which files could not be moved', async () => {
@@ -229,22 +282,22 @@ describe('duplicates', () => {
         expect(shown()).toEqual(names);
     });
 
-    it('can be cancelled while it runs, without a message', async () => {
+    it('leaves the window usable while it searches, and says nothing when stopped', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         let fail: (reason: Error) => void = () => {};
         vi.mocked(backend.FindDuplicates).mockReturnValue(new Promise((_, reject) => { fail = reject; }) as never);
         const user = await openFolder();
         await user.click(screen.getByRole('button', { name: /similar shots/i }));
-        send('dedupe-progress', { current: 2, total: 6, message: 'Comparing photos' });
-        const overlay = screen.getByRole('dialog', { name: 'Finding duplicates' });
-        expect(overlay.textContent).toContain('Comparing photos');
-        expect(overlay.textContent).toContain('2 / 6');
-
-        await user.click(within(overlay).getByRole('button', { name: 'Cancel' }));
-        expect(backend.CancelDeduplicate).toHaveBeenCalled();
-        await act(async () => fail(new Error('context canceled')));
 
         expect(screen.queryByRole('dialog')).toBeNull();
+        press('ArrowRight');
+        press('p');
+        press('4');
+        expect(highlighted()).toBe('b.jpg');
+        await waitFor(() => expect(backend.ToggleSelection).toHaveBeenCalledWith('/photos/b.jpg', '/photos', true));
+        expect(backend.SetPhotoRating).toHaveBeenCalledWith('/photos/b.jpg', 4);
+
+        await act(async () => fail(new Error('context canceled')));
         // Buttons have an empty status of their own, for when they are busy.
         expect(screen.queryAllByRole('status').filter(status => status.textContent)).toEqual([]);
     });

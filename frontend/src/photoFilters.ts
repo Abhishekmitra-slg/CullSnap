@@ -16,6 +16,8 @@ export interface PhotoFilters {
 /** Applies the filters and the order. The given list is not changed. */
 export function filterPhotos(
     photos: model.Photo[], scores: Scores, people: storage.FaceCluster[], filters: PhotoFilters,
+    // Given while scores still arrive, so that photos don't jump about under the pointer.
+    orderScores: Scores = scores,
 ): model.Photo[] {
     let result = photos;
     if (filters.minQuality > 0) {
@@ -34,7 +36,7 @@ export function filterPhotos(
         result = result.filter(p => shown.has(p.Path));
     }
     if (filters.sortByScore) {
-        result = [...result].sort((a, b) => (scores[b.Path]?.score ?? 0) - (scores[a.Path]?.score ?? 0));
+        result = [...result].sort((a, b) => (orderScores[b.Path]?.score ?? 0) - (orderScores[a.Path]?.score ?? 0));
     }
     return result;
 }

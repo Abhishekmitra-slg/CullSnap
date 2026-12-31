@@ -1,9 +1,9 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { model } from '../wailsjs/go/models';
 import * as App from '../wailsjs/go/app/App';
 import AIPanel from './components/AIPanel';
-import { AIProgressModal } from './components/AIProgressModal';
+import { Activity } from './shell/Activity';
 import { Grid } from './components/Grid';
 import { SourceList } from './shell/SourceList';
 
@@ -80,13 +80,12 @@ describe('Windows paths', () => {
         expect(await screen.findByText('Wedding')).toBeTruthy();
     });
 
-    it('shows the file name of the photo being described', () => {
-        render(<AIProgressModal visible startError="" onClose={vi.fn()} onComplete={vi.fn()} />);
-        act(() => {
-            events.get('ai:step-started')?.({ step: 'describe', total: 1 });
-            events.get('ai:photo-described')?.({ photoPath: file, explanation: 'A beach' });
-        });
-        expect(screen.getByText('IMG_1.jpg')).toBeTruthy();
+    it('shows the folder of a job by its name', async () => {
+        vi.mocked(App.GetJobs).mockResolvedValue([
+            { id: 1, kind: 'export', dir: folder, done: 1, total: 1, unit: 'photos', step: '', state: 'done', message: '', canStop: false, started: 1, ended: 2 },
+        ] as never);
+        render(<Activity notes={{}} />);
+        expect(await screen.findByText('Trip')).toBeTruthy();
     });
 
     it('loads rankings for the open folder and shows file names', async () => {

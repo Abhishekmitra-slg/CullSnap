@@ -22,7 +22,8 @@ export function useShoot() {
             if (load.isStale()) return;
             await duplicates.restore(load);
             if (load.isStale()) return;
-            await folder.finish(load);
+            // Not waited for: whoever opened the folder needs its list, not its thumbnails.
+            void folder.finish(load).catch((e: unknown) => folder.fail(load, e));
         } catch (e) {
             folder.fail(load, e);
         }

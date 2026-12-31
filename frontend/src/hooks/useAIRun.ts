@@ -10,6 +10,27 @@ export interface VLMStatus {
     backend: string;
 }
 
+/** What the last analysis found, in numbers. */
+export interface AnalysisSummary {
+    scored: number;
+    faces: number;
+    clusters: number;
+    topScore: number;
+    cancelled: boolean;
+    /** Photos that got a description in this run. */
+    described: number;
+    /** Photos without a description that the next analysis tries. */
+    undescribed: number;
+    /** Photos that the description model failed on too often to try again. */
+    undescribable: number;
+}
+
+/** The latest photo that the description model wrote about. */
+export interface Description {
+    photoPath: string;
+    explanation: string;
+}
+
 /** Whether photos can be analyzed, and the current run. */
 export interface AIRun {
     enabled: boolean;
@@ -17,12 +38,13 @@ export interface AIRun {
     providerReady: boolean;
     vlmStatus: VLMStatus | null;
     isAnalyzing: boolean;
-    /** Why the last run could not start. */
-    startError: string | null;
-    /** Changes with every run, to remount what shows its progress. */
-    runId: number;
-    progressVisible: boolean;
-    closeProgress: () => void;
+    /** The folder of the running analysis, or ''. */
+    analyzingDir: string;
+    /** Why an analysis could not start. */
+    problem: string | null;
+    dismissProblem: () => void;
+    summary: AnalysisSummary | null;
+    description: Description | null;
     refreshStatus: () => void;
     start: () => void;
     /** Drops the results of the folder and analyzes it again. */
@@ -30,19 +52,19 @@ export interface AIRun {
 }
 
 /**
- * Starts analyses of the folder. onStart is called when one begins and onCleared
- * once earlier results are gone.
+ * Starts analyses of the folder. onCleared is called once earlier results are
+ * gone. How far a run is comes with the list of jobs.
  */
-export function useAIRun(dir: string, onStart: () => void, onCleared: () => void): AIRun {
+export function useAIRun(dir: string, onCleared: () => void): AIRun {
     const [enabled, setEnabled] = useState(false);
     const [providerName, setProviderName] = useState('');
     const [providerReady, setProviderReady] = useState(false);
     const [vlmStatus, setVlmStatus] = useState<VLMStatus | null>(null);
-    const [isAnalyzing, setIsAnalyzing] = useState(false);
-    const [startError, setStartError] = useState<string | null>(null);
-    // A new id per run, so a finished run never hides the next one.
-    const [runId, setRunId] = useState(0);
-    const [progressVisible, setProgressVisible] = useState(false);
+    const [analyzingDir, setAnalyzingDir] = useState('');
+    const [problem, setProblem] = useState<string | null>(null);
+    const [summary, setSummary] = useState<AnalysisSummary | null>(null);
+    const [description, setDescription] = useState<Description | null>(null);
+    const isAnalyzing = analyzingDir !== '';
 
     const refreshStatus = useCallback(() => {
         GetAIScoringStatus().then((status: app.AIScoringStatus) => {
@@ -65,45 +87,56 @@ export function useAIRun(dir: string, onStart: () => void, onCleared: () => void
     useBackendEvent('app-ready', refreshStatus);
     useEffect(() => { refreshStatus(); }, [refreshStatus]);
 
-    useBackendEvent('ai:complete', (data: any) => {
-        console.log('[ai] complete, clusters:', data?.clusters);
-        setIsAnalyzing(false);
+    useBackendEvent('ai:complete', (data: Partial<AnalysisSummary> | undefined) => {
+        console.log('[ai] complete:', data);
+        setSummary({
+            scored: 0, faces: 0, clusters: 0, topScore: 0, cancelled: false,
+            described: 0, undescribed: 0, undescribable: 0, ...data,
+        });
+        setDescription(null);
+        setAnalyzingDir('');
+        refreshStatus();
     });
     useBackendEvent('ai:error', (data: any) => {
         console.error('[ai] error:', data?.error || data?.message);
-        setIsAnalyzing(false);
+        setDescription(null);
+        setAnalyzingDir('');
+    });
+    useBackendEvent('ai:photo-described', (data: any) => {
+        setDescription({ photoPath: data?.photoPath ?? '', explanation: data?.explanation ?? '' });
     });
     useBackendEvent('vlm:state-change', (evt: any) => {
         console.log('[vlm] state-change:', evt?.state, evt?.modelName);
         setVlmStatus({ state: evt.state, modelName: evt.modelName || '', backend: evt.backend || '' });
     });
 
-    // The backend rejects before emitting any event when analysis cannot start,
-    // so the progress dialog has to be told or it would wait forever.
+    // The backend rejects before the run is listed as a job when it cannot start.
     const failStart = (err: unknown) => {
         console.error('[ai] analysis failed to start:', err);
-        setStartError(err instanceof Error ? err.message : String(err));
-        setIsAnalyzing(false);
+        setProblem(`The analysis could not start: ${err instanceof Error ? err.message : String(err)}`);
+        setAnalyzingDir('');
     };
 
-    const begin = () => {
-        setStartError(null);
-        setRunId(id => id + 1);
-        setIsAnalyzing(true);
-        setProgressVisible(true);
-        onStart();
+    // A second run would stop the first one, so it is refused.
+    const begin = (): boolean => {
+        if (!dir) return false;
+        if (isAnalyzing) {
+            if (dir !== analyzingDir) setProblem('One analysis runs at a time. Wait for it to end, or stop it in Activity.');
+            return false;
+        }
+        setProblem(null);
+        setSummary(null);
+        setAnalyzingDir(dir);
+        return true;
     };
 
     const start = () => {
-        if (!dir) return;
-        begin();
-        RunAIAnalysis(dir).catch(failStart);
+        if (begin()) RunAIAnalysis(dir).catch(failStart);
     };
 
     const startFromScratch = (forgetPeople: boolean) => {
-        if (!dir) return;
+        if (!begin()) return;
         console.debug('[ai] analyzing from scratch', { forgetPeople });
-        begin();
         ClearAIData(dir, forgetPeople).then(() => {
             // Only now, because everything is still there if clearing failed.
             onCleared();
@@ -112,7 +145,7 @@ export function useAIRun(dir: string, onStart: () => void, onCleared: () => void
     };
 
     return {
-        enabled, providerName, providerReady, vlmStatus, isAnalyzing, startError, runId,
-        progressVisible, closeProgress: () => setProgressVisible(false), refreshStatus, start, startFromScratch,
+        enabled, providerName, providerReady, vlmStatus, isAnalyzing, analyzingDir,
+        problem, dismissProblem: () => setProblem(null), summary, description, refreshStatus, start, startFromScratch,
     };
 }
