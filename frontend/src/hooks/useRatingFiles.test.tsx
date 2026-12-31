@@ -2,7 +2,7 @@ import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-libr
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    CheckRatingFiles, GetRatingFiles, GetRatingsForDirectory, ResolveRatings, SaveOlderRatings, SetPhotoRating,
+    AnnouncedRatingFiles, CheckRatingFiles, GetRatingFiles, GetRatingsForDirectory, ResolveRatings, SaveOlderRatings, SetPhotoRating,
 } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 import { RatingFilesNotice } from '../components/RatingFilesNotice';
@@ -12,6 +12,7 @@ import { useRatingFiles } from './useRatingFiles';
 
 vi.mock('../../wailsjs/go/app/App', () => ({
     CheckRatingFiles: vi.fn(async () => {}),
+    AnnouncedRatingFiles: vi.fn(async () => {}),
     GetRatingFiles: vi.fn(),
     ResolveRatings: vi.fn(async () => {}),
     SaveOlderRatings: vi.fn(async () => {}),
@@ -24,12 +25,14 @@ vi.mock('../../wailsjs/go/app/App', () => ({
 vi.mock('../../wailsjs/runtime/runtime', () => import('./fakeRuntime'));
 
 const counts = (some: Partial<app.RatingFiles>) => app.RatingFiles.createFrom(
-    { saved: 0, waiting: 0, failed: 0, toDecide: 0, unsaved: 0, photos: {}, ...some });
+    { saved: 0, waiting: 0, failed: 0, toDecide: 0, unsaved: 0, photos: {}, announce: false, ...some });
 
 afterEach(() => { cleanup(); reset(); vi.clearAllMocks(); });
 
+const openSettings = vi.fn();
+
 function Harness({ reload }: { reload: (dir: string) => Promise<void> }) {
-    return <RatingFilesNotice files={useRatingFiles('/shoot', reload)} />;
+    return <RatingFilesNotice files={useRatingFiles('/shoot', reload)} onOpenSettings={openSettings} />;
 }
 
 describe('the message about .xmp files', () => {
@@ -39,7 +42,7 @@ describe('the message about .xmp files', () => {
     it('asks which stars count, then offers to save earlier ratings', async () => {
         vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 2, unsaved: 1 }));
         render(<Harness reload={reload} />);
-        expect(await screen.findByText('2 photos have other stars in their .xmp files.')).toBeTruthy();
+        expect(await screen.findByText(/2 photos have other stars in their \.xmp files\. Keeping CullSnap’s stars writes them over/)).toBeTruthy();
 
         vi.mocked(GetRatingFiles).mockResolvedValue(counts({ unsaved: 1 }));
         await userEvent.click(screen.getByRole('button', { name: 'Use the files’ stars' }));
@@ -59,6 +62,25 @@ describe('the message about .xmp files', () => {
         expect(ResolveRatings).toHaveBeenCalledWith('/shoot', false);
         await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
         expect(screen.queryByRole('status')).toBeNull();
+    });
+
+    it('tells once that files are written, with a way to Settings', async () => {
+        vi.mocked(GetRatingFiles).mockResolvedValue(counts({ announce: true, unsaved: 1 }));
+        render(<Harness reload={reload} />);
+        expect(await screen.findByText(/CullSnap now also saves star ratings/)).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: 'Open Settings' }));
+        expect(openSettings).toHaveBeenCalled();
+        expect(AnnouncedRatingFiles).toHaveBeenCalled();
+        expect(screen.getByText('1 rating from earlier is only in CullSnap.')).toBeTruthy();
+    });
+
+    it('shows a dismissed question again when it is about other photos', async () => {
+        vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 1, photos: { '/shoot/a.jpg': 'conflict' } }));
+        render(<Harness reload={reload} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+        vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 1, photos: { '/shoot/b.jpg': 'conflict' } }));
+        act(() => emit('ratings-changed', '/shoot'));
+        expect(await screen.findByText(/1 photo has other stars/)).toBeTruthy();
     });
 
     it('reads again on an event for this folder only, and checks the files on focus', async () => {

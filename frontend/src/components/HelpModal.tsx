@@ -167,7 +167,7 @@ function FeaturesTab() {
         },
         {
             title: 'Themes',
-            text: 'Toggle between dark and light mode using the sun/moon icon at the foot of the sidebar.',
+            text: 'Switch between dark and light with the sun or moon icon at the foot of the sidebar, or choose Dark, Light or Follow system in Settings, under Appearance. CullSnap remembers the choice.',
         },
         {
             title: 'System Metrics',

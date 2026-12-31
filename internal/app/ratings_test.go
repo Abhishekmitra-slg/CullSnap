@@ -86,8 +86,8 @@ func sidecarStars(t *testing.T, path string) int {
 func (a *App) syncForTest(photos []string) {
 	a.photoFiles.Lock()
 	defer a.photoFiles.Unlock()
-	a.writeWaitingRatings()
-	a.compareRatings(context.Background(), make(ratingFolders), photos)
+	a.writeWaitingRatings(context.Background())
+	a.compareRatings(context.Background(), &ratingFolders{}, photos)
 }
 
 func stateOf(t *testing.T, a *App, dir string) *RatingFiles {
@@ -154,6 +154,7 @@ func TestRatingAgainByHandDecides(t *testing.T) {
 	require.NoError(t, app.store.SaveRating(photos[0], 2))
 	writeSidecar(t, side, 4)
 	app.syncForTest(photos)
+	stateOf(t, app, dir) // the window asks
 
 	require.NoError(t, app.SetPhotoRating(photos[0], 1))
 	app.syncForTest(nil)
@@ -264,8 +265,8 @@ func TestWaitingRatingsAreSavedOnQuit(t *testing.T) {
 func TestMovedPhotoKeepsWhatIsRemembered(t *testing.T) {
 	app, dir, photos := ratingApp(t, "a.CR3")
 	require.NoError(t, app.SetPhotoRating(photos[0], 4))
-	listings := make(ratingFolders)
-	app.writeWaitingRatings()
+	listings := &ratingFolders{}
+	app.writeWaitingRatings(context.Background())
 	app.compareRatings(context.Background(), listings, photos)
 
 	// Moved with its file, after the folder was listed.
@@ -314,7 +315,7 @@ func TestAKeyPressDoesNotAnswerALaterQuestion(t *testing.T) {
 	require.NoError(t, app.SetPhotoRating(photos[0], 2))
 
 	// The folder is compared before the rating is written.
-	app.compareRatings(context.Background(), make(ratingFolders), photos)
+	app.compareRatings(context.Background(), &ratingFolders{}, photos)
 	app.syncForTest(nil)
 
 	assert.Equal(t, 5, sidecarStars(t, side))
@@ -387,7 +388,7 @@ func TestAnsweringAnOfferDoesNotAnswerAConflict(t *testing.T) {
 	app.syncForTest(photos) // offered
 	require.NoError(t, app.SetPhotoRating(photos[0], 2))
 	writeSidecar(t, side, 5) // and compared before the rating is written
-	app.compareRatings(context.Background(), make(ratingFolders), photos)
+	app.compareRatings(context.Background(), &ratingFolders{}, photos)
 
 	app.syncForTest(nil)
 
@@ -399,7 +400,7 @@ func TestACorrectionDoesNotAnswerALaterQuestion(t *testing.T) {
 	side := filepath.Join(dir, "a.xmp")
 	writeSidecar(t, side, 5)
 	require.NoError(t, app.SetPhotoRating(photos[0], 2))
-	app.compareRatings(context.Background(), make(ratingFolders), photos)
+	app.compareRatings(context.Background(), &ratingFolders{}, photos)
 
 	require.NoError(t, app.SetPhotoRating(photos[0], 3))
 	app.syncForTest(nil)
@@ -448,8 +449,119 @@ func TestRatingFilesAreOnUnlessSwitchedOff(t *testing.T) {
 	cfg.RatingsInXMP = false
 	require.NoError(t, app.SaveAppConfig(cfg))
 	assert.False(t, app.loadOrInitConfig("").RatingsInXMP)
+}
+
+// A star key decides a question only about what the window was asked: stars the
+// file got since, also from another file or before a restart, are asked about.
+func TestKeyPressDoesNotDecideWhatWasNotAsked(t *testing.T) {
+	cases := map[string]func(t *testing.T, app *App, dir, side string) (file string, stars int){
+		"the file changed": func(t *testing.T, app *App, dir, side string) (string, int) {
+			stateOf(t, app, dir)
+			writeSidecar(t, side, 5)
+			return side, 5
+		},
+		"after a restart": func(t *testing.T, app *App, _, side string) (string, int) {
+			app.ratingFiles.seen = nil
+			return side, 4
+		},
+		"another file now": func(t *testing.T, app *App, dir, side string) (string, int) {
+			stateOf(t, app, dir)
+			other := filepath.Join(dir, "a.CR3.xmp")
+			writeSidecar(t, other, 4)
+			require.NoError(t, os.Remove(side))
+			return other, 4
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			app, dir, photos := ratingApp(t, "a.CR3")
+			side := filepath.Join(dir, "a.xmp")
+			require.NoError(t, app.store.SaveRating(photos[0], 2))
+			writeSidecar(t, side, 4)
+			app.syncForTest(photos)
+			file, stars := change(t, app, dir, side)
+
+			require.NoError(t, app.SetPhotoRating(photos[0], 3))
+			app.syncForTest(nil)
+
+			assert.Equal(t, stars, sidecarStars(t, file))
+			assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+		})
+	}
+}
+
+// A file that changes during every try must not read as saved.
+func TestFileThatKeepsChangingIsNotSaved(t *testing.T) {
+	app, dir, photos := ratingApp(t, "a.CR3")
+	side := filepath.Join(dir, "a.xmp")
+	writeSidecar(t, side, 1)
+	require.NoError(t, app.store.SaveRating(photos[0], 1))
+	app.syncForTest(photos)
+
+	writes := 0
+	// Another program saves between each read and write.
+	app.ratingFiles.beforeSync = func(string) { writeSidecar(t, side, 1) }
+	app.ratingFiles.beforeWrite = func() {
+		writes++
+		writeSidecar(t, side, 2)
+	}
+	require.NoError(t, app.SetPhotoRating(photos[0], 4))
+	for range ratingTries {
+		app.syncForTest(nil)
+	}
+
+	assert.Equal(t, ratingTries, writes)
+	assert.Equal(t, 1, stateOf(t, app, dir).Failed)
+	assert.Equal(t, 0, stateOf(t, app, dir).Saved)
+}
+
+// A drive that hangs holds up neither the other folders nor whoever waits for the
+// files, and Stop ends a wait.
+func TestHungDriveHoldsNothingUp(t *testing.T) {
+	app, dir, photos := ratingApp(t, "a.CR3")
+	other := filepath.Join(t.TempDir(), "b.CR3")
+	require.NoError(t, os.WriteFile(other, []byte("b"), 0o644))
+	release := make(chan struct{})
+	app.ratingFiles.timeout = 50 * time.Millisecond
+	app.ratingFiles.beforeSync = func(photo string) {
+		if photo == photos[0] {
+			<-release
+		}
+	}
+	require.NoError(t, app.SetPhotoRating(photos[0], 4))
+	require.NoError(t, app.SetPhotoRating(other, 3))
+
+	app.syncForTest(nil)
+	assert.Equal(t, 3, sidecarStars(t, filepath.Join(filepath.Dir(other), "b.xmp")))
+	assert.Equal(t, 1, stateOf(t, app, dir).Failed)
+
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer stop()
+	app.photoFiles.Lock()
+	require.ErrorIs(t, app.photoFiles.LockContext(ctx), context.DeadlineExceeded)
+	app.photoFiles.Unlock()
+
+	// Once the drive answers, the rating arrives.
+	close(release)
+	assert.Eventually(t, func() bool {
+		_, err := os.Stat(filepath.Join(dir, "a.xmp"))
+		return err == nil
+	}, 5*time.Second, 10*time.Millisecond)
+}
+
+func TestResetKeepsTheChoiceAboutRatingFiles(t *testing.T) {
+	app, dir, _ := ratingApp(t, "a.CR3")
+	assert.True(t, stateOf(t, app, dir).Announce)
+	require.NoError(t, app.AnnouncedRatingFiles())
+	cfg := *app.config()
+	cfg.RatingsInXMP = false
+	require.NoError(t, app.SaveAppConfig(cfg))
 
 	reset, err := app.ResetAppConfig()
 	require.NoError(t, err)
-	assert.True(t, reset.RatingsInXMP)
+	assert.False(t, reset.RatingsInXMP)
+	cfg = *reset
+	cfg.RatingsInXMP = true
+	require.NoError(t, app.SaveAppConfig(cfg))
+	assert.False(t, stateOf(t, app, dir).Announce)
 }

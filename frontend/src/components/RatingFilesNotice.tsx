@@ -2,9 +2,10 @@ import type { RatingFiles } from '../hooks/useRatingFiles';
 import { Notice } from './Notice';
 
 const TEXT = {
+    announce: () => 'CullSnap now also saves star ratings in .xmp files beside the photos.',
     differ: (n: number) => n === 1
-        ? '1 photo has other stars in its .xmp file.'
-        : `${n} photos have other stars in their .xmp files.`,
+        ? '1 photo has other stars in its .xmp file. Keeping CullSnap’s stars writes them over the file’s.'
+        : `${n} photos have other stars in their .xmp files. Keeping CullSnap’s stars writes them over the files’.`,
     failed: (n: number) => `The stars of ${n === 1 ? '1 photo' : `${n} photos`} could not be saved beside ${n === 1 ? 'it' : 'them'}. They are kept in CullSnap.`,
     earlier: (n: number) => n === 1
         ? '1 rating from earlier is only in CullSnap.'
@@ -12,12 +13,15 @@ const TEXT = {
 };
 
 /** The one message about the .xmp files of the open folder, with its answers. */
-export function RatingFilesNotice({ files }: { files: RatingFiles }) {
+export function RatingFilesNotice({ files, onOpenSettings }: { files: RatingFiles; onOpenSettings: () => void }) {
     const { question, busy } = files;
     if (!question) return null;
     return (
         <Notice onDismiss={files.dismiss} actions={(
             <>
+                {question.kind === 'announce' && (
+                    <button className="btn" onClick={() => { files.dismiss(); onOpenSettings(); }}>Open Settings</button>
+                )}
                 {question.kind === 'differ' && (
                     <>
                         <button className="btn" disabled={busy} onClick={files.useFileStars}>Use the files’ stars</button>

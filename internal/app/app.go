@@ -78,7 +78,7 @@ type App struct {
 	thumbCache              *cullImage.ThumbCache
 	settings                settings
 	importsMu               sync.Mutex // held during an import or a change of imports folder
-	photoFiles              sync.Mutex // held while the files of shots are read or changed together
+	photoFiles              fileLock   // held while the files of shots are read or changed together
 	ratingFiles             ratingFiles
 	importsMove             importsMoveState
 	deviceImport            deviceImportState
@@ -561,18 +561,31 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 	cfg := DeriveDefaults(RunSystemProbe(video.FFmpegPath()), layout)
 	// A reset must not send new imports somewhere else.
 	cfg.ImportsDir = a.config().ImportsDir
+	// Nor start writing files beside the photos again.
+	cfg.RatingsInXMP = a.config().RatingsInXMP
+	announced, err := a.store.GetConfig(ratingsAnnouncedKey)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the settings: %w", err)
+	}
+	// The theme is not one of the settings on that screen, so it stays.
+	theme, err := a.readTheme()
+	if err != nil {
+		return nil, err
+	}
 	if err := a.store.DeleteAllConfig(); err != nil {
 		return nil, fmt.Errorf("failed to delete the settings: %w", err)
+	}
+	if err := a.writeTheme(theme); err != nil {
+		return nil, err
+	}
+	if err := a.store.SetConfig(ratingsAnnouncedKey, announced); err != nil {
+		return nil, fmt.Errorf("failed to keep that the notice was seen: %w", err)
 	}
 	if err := a.persistConfig(&cfg); err != nil {
 		return nil, fmt.Errorf("failed to save the default settings: %w", err)
 	}
-	ratingsWere := a.config().RatingsInXMP
 	a.settings.current.Store(&cfg)
 	a.keepEngineRunning(cfg.KeepAIEngineRunning)
-	if cfg.RatingsInXMP != ratingsWere {
-		a.ratingFilesSwitched()
-	}
 	result := cfg
 	return &result, nil
 }

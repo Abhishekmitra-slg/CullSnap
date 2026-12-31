@@ -6,6 +6,10 @@ export function AcknowledgeWhatsNew() {
   return window['go']['app']['App']['AcknowledgeWhatsNew']();
 }
 
+export function AnnouncedRatingFiles() {
+  return window['go']['app']['App']['AnnouncedRatingFiles']();
+}
+
 export function AuthenticateCloudSource(arg1) {
   return window['go']['app']['App']['AuthenticateCloudSource'](arg1);
 }
@@ -230,6 +234,10 @@ export function GetStaleVLMStatus() {
   return window['go']['app']['App']['GetStaleVLMStatus']();
 }
 
+export function GetTheme() {
+  return window['go']['app']['App']['GetTheme']();
+}
+
 export function GetTokenUsageSummary() {
   return window['go']['app']['App']['GetTokenUsageSummary']();
 }
@@ -352,6 +360,10 @@ export function SaveLayout(arg1) {
 
 export function SaveOlderRatings(arg1) {
   return window['go']['app']['App']['SaveOlderRatings'](arg1);
+}
+
+export function SaveTheme(arg1, arg2) {
+  return window['go']['app']['App']['SaveTheme'](arg1, arg2);
 }
 
 export function ScanDirectory(arg1, arg2) {

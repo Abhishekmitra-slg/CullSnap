@@ -51,7 +51,7 @@ import { Tabs } from './ui/Tabs/Tabs';
 import { Layers, Sparkles, Undo2 } from 'lucide-react';
 
 function App() {
-    const [theme, setTheme] = useTheme();
+    const { choice: themeChoice, theme, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
     const { layout, setView, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
@@ -375,7 +375,7 @@ function App() {
             ) : duplicates.notice ? (
                 <Notice onDismiss={duplicates.dismissNotice}>{duplicates.notice}</Notice>
             ) : ratingFiles.question ? (
-                <RatingFilesNotice files={ratingFiles} />
+                <RatingFilesNotice files={ratingFiles} onOpenSettings={openSettings} />
             ) : folder.unreadable > 0 ? (
                 <Notice onDismiss={folder.dismissUnreadable}>
                     {folder.unreadable} {folder.unreadable === 1 ? 'folder or file' : 'folders or files'} could not be read and {folder.unreadable === 1 ? 'is' : 'are'} not shown.
@@ -399,6 +399,8 @@ function App() {
 
             {dialogs.isOpen('settings') && (
                 <SettingsModal
+                    theme={themeChoice}
+                    onThemeChange={setTheme}
                     onClose={() => { dialogs.close('settings'); ai.refreshStatus(); results.reload(); }}
                     setShowAIOnboarding={open => open ? showDialog('aiOnboarding') : dialogs.close('aiOnboarding')}
                     aiOnboardingOpen={dialogs.isOpen('aiOnboarding')}

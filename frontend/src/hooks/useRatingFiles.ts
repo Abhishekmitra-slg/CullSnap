@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    CheckRatingFiles, GetRatingFiles, ResolveRatings, SaveOlderRatings,
+    AnnouncedRatingFiles, CheckRatingFiles, GetRatingFiles, ResolveRatings, SaveOlderRatings,
 } from '../../wailsjs/go/app/App';
+import type { app } from '../../wailsjs/go/models';
 import { useBackendEvent } from './useBackendEvent';
 
 /** What the user has to know or decide about the .xmp files of a folder. */
 export interface RatingQuestion {
-    /** Stars that differ, stars that could not be saved, or earlier ratings without a file. */
-    kind: 'differ' | 'failed' | 'earlier';
+    /**
+     * That files are written at all (told once), stars that differ, stars that could
+     * not be saved, or earlier ratings without a file.
+     */
+    kind: 'announce' | 'differ' | 'failed' | 'earlier';
     count: number;
+    /** Tells this question apart from one about other photos. */
+    key: string;
 }
 
 export interface RatingFiles {
@@ -21,19 +27,22 @@ export interface RatingFiles {
     dismiss: () => void;
 }
 
-interface Counts {
+interface State {
     dir: string;
-    toDecide: number;
-    failed: number;
-    unsaved: number;
+    announce: boolean;
+    questions: RatingQuestion[];
 }
 
-// One question at a time, the one that needs an answer first.
-function questions(counts: Counts): RatingQuestion[] {
-    const all: RatingQuestion[] = [
-        { kind: 'differ', count: counts.toDecide },
-        { kind: 'failed', count: counts.failed },
-        { kind: 'earlier', count: counts.unsaved },
+// One question at a time: what is new first, then what needs an answer.
+function questions(dir: string, files: app.RatingFiles): RatingQuestion[] {
+    const about = (kind: RatingQuestion['kind'], state: string, count: number): RatingQuestion => {
+        const photos = Object.keys(files.photos ?? {}).filter(path => files.photos[path] === state).sort();
+        return { kind, count, key: [dir, kind, count, ...photos].join('\n') };
+    };
+    const all = [
+        about('differ', 'conflict', files.toDecide),
+        about('failed', 'failed', files.failed),
+        about('earlier', 'unsaved', files.unsaved),
     ];
     return all.filter(q => q.count > 0);
 }
@@ -43,7 +52,8 @@ function questions(counts: Counts): RatingQuestion[] {
  * the ratings again, because the backend may have taken some from the files.
  */
 export function useRatingFiles(dir: string, reload: (dir: string) => Promise<void>): RatingFiles {
-    const [counts, setCounts] = useState<Counts | null>(null);
+    const [state, setState] = useState<State | null>(null);
+    const [announced, setAnnounced] = useState(false);
     const [busy, setBusy] = useState(false);
     const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
     const dirRef = useRef(dir);
@@ -55,7 +65,7 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
         try {
             const files = await GetRatingFiles(folder);
             if (files && seq === readRef.current && folder === dirRef.current) {
-                setCounts({ dir: folder, toDecide: files.toDecide, failed: files.failed, unsaved: files.unsaved });
+                setState({ dir: folder, announce: files.announce, questions: questions(folder, files) });
             }
         } catch (e) {
             console.error('[ratings] failed to read the state of the .xmp files:', e);
@@ -83,8 +93,21 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
         return () => window.removeEventListener('focus', check);
     }, [dir]);
 
-    const key = (q: RatingQuestion) => `${dir}\n${q.kind}\n${q.count}`;
-    const question = counts?.dir === dir ? questions(counts).find(q => !dismissed.has(key(q))) ?? null : null;
+    const current = state?.dir === dir ? state : null;
+    const announcement: RatingQuestion | null = current?.announce && !announced
+        ? { kind: 'announce', count: 0, key: 'announce' }
+        : null;
+    const question = announcement ?? current?.questions.find(q => !dismissed.has(q.key)) ?? null;
+
+    const dismiss = () => {
+        if (!question) return;
+        if (question.kind === 'announce') {
+            setAnnounced(true);
+            AnnouncedRatingFiles().catch(e => console.error('[ratings] failed to save that the notice was seen:', e));
+            return;
+        }
+        setDismissed(prev => new Set(prev).add(question.key));
+    };
 
     const answer = async (carryOut: () => Promise<void>) => {
         setBusy(true);
@@ -103,6 +126,6 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
         useFileStars: () => void answer(() => ResolveRatings(dir, true)),
         keepOwnStars: () => void answer(() => ResolveRatings(dir, false)),
         saveEarlier: () => void answer(() => SaveOlderRatings(dir)),
-        dismiss: () => { if (question) setDismissed(prev => new Set(prev).add(key(question))); },
+        dismiss,
     };
 }

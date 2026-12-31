@@ -63,6 +63,8 @@ function answers(scene: string): Answers {
         SelectDirectory: () => folder,
         GetLayout: () => '',
         SaveLayout: () => undefined,
+        GetTheme: () => 'dark',
+        SaveTheme: () => undefined,
         GetJobs: () => scene === 'work' ? [
             {id: 1, kind: 'export', dir: folder, done: 12, total: 12, unit: 'photos', step: '', state: 'partial', message: 'Exported, 1 photo failed', canStop: false, started: 1, ended: 2},
             {id: 2, kind: 'analysis', dir: folder, done: 24, total: 60, unit: 'photos', step: 'scoring', state: 'running', message: '', canStop: true, started: 1, ended: 0},
@@ -74,7 +76,7 @@ function answers(scene: string): Answers {
         PreloadThumbnailsForPhotos: list => list,
         GetExportedStatus: () => ({[photos[3].Path]: true}),
         GetSelections: () => ({[photos[1].Path]: true, [photos[2].Path]: true}),
-        GetRatingFiles: () => ({saved: 0, waiting: 0, failed: 0, toDecide: 0, unsaved: 0, photos: {}}),
+        GetRatingFiles: () => ({saved: 0, waiting: 0, failed: 0, toDecide: 0, unsaved: 0, photos: {}, announce: false}),
         GetRatingsForDirectory: () => ({[photos[1].Path]: 4, [photos[4].Path]: 2}),
         GetAIResults: () => ({scores: [], clusters: [], hiddenClusters: []}),
         GetPhotoAIScore: () => ({detections: []}),

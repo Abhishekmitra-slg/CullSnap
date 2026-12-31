@@ -76,3 +76,17 @@ test('the time of a toast stops while the window is in the background', async ({
     await page.clock.runFor(6_000);
     await expect(page.getByText('Saved')).toBeHidden();
 });
+
+test('a select is worked with the keyboard and gives the focus back', async ({page}) => {
+    await components(page);
+    const box = page.getByRole('combobox', {name: 'Theme'});
+    await box.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await expect.poll(() => focusedText(page)).toBe('Dark');
+
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('combobox');
+});

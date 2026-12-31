@@ -3,14 +3,19 @@ import { X, RotateCcw, Cloud, Trash2, Smartphone, FolderOpen, Check, AlertTriang
 import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportsStatus, ChooseImportsFolder, UseDefaultImportsFolder, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 import { useModelCheck } from '../hooks/useModelCheck';
+import { themeChoices, type ThemeChoice } from '../theme';
+import { Select } from '../ui/Select/Select';
 
 interface SettingsModalProps {
     onClose: () => void;
+    theme: ThemeChoice;
+    /** The theme applies and is saved at once, unlike the settings below. */
+    onThemeChange: (theme: ThemeChoice) => void;
     setShowAIOnboarding?: (v: boolean) => void;
     aiOnboardingOpen?: boolean;
 }
 
-export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }: SettingsModalProps) {
+export function SettingsModal({ onClose, theme, onThemeChange, setShowAIOnboarding, aiOnboardingOpen }: SettingsModalProps) {
     const [config, setConfig] = useState<app.AppConfig | null>(null);
     const [saving, setSaving] = useState(false);
     const [mirrorStats, setMirrorStats] = useState<any>(null);
@@ -267,6 +272,11 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                         </div>
                     </div>
                 )}
+
+                <section className="settings-section">
+                    <h3>Appearance</h3>
+                    <Select label="Theme" options={themeChoices} value={theme} onChange={onThemeChange} />
+                </section>
 
                 <section className="settings-section">
                     <h3>System Info</h3>
