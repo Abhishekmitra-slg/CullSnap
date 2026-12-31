@@ -51,7 +51,7 @@ import { Tabs } from './ui/Tabs/Tabs';
 import { Layers, Sparkles, Undo2 } from 'lucide-react';
 
 function App() {
-    const [theme, setTheme] = useTheme();
+    const { choice: themeChoice, theme, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
     const { layout, setView, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
@@ -99,7 +99,8 @@ function App() {
     const selection = useSelection(activePhotoPath, shown);
     // What the next mark applies to.
     const targets = selection.targets.filter(path => !movingPaths.has(path));
-    const several = targets.length > 1;
+    // Also a single photo that is not the current one, so that what a key marks is seen.
+    const several = targets.length > 1 || (targets.length === 1 && targets[0] !== activePhotoPath);
     const pickTargets = () => { if (targets.length > 0) void marks.togglePick(targets); };
     const rateTargets = (stars: number) => { if (targets.length > 0) void marks.rate(targets, stars); };
     const unrateTargets = () => { if (targets.length > 0) void marks.setRating(targets, 0); };
@@ -433,6 +434,8 @@ function App() {
 
             {dialogs.isOpen('settings') && (
                 <SettingsModal
+                    theme={themeChoice}
+                    onThemeChange={setTheme}
                     onClose={() => { dialogs.close('settings'); ai.refreshStatus(); results.reload(); }}
                     setShowAIOnboarding={open => open ? showDialog('aiOnboarding') : dialogs.close('aiOnboarding')}
                     aiOnboardingOpen={dialogs.isOpen('aiOnboarding')}

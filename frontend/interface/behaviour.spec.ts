@@ -78,6 +78,20 @@ test('the time of a toast stops while the window is in the background', async ({
     await expect(page.getByText('Saved')).toBeHidden();
 });
 
+test('a select is worked with the keyboard and gives the focus back', async ({page}) => {
+    await components(page);
+    const box = page.getByRole('combobox', {name: 'Theme'});
+    await box.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await expect.poll(() => focusedText(page)).toBe('Dark');
+
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('combobox');
+});
+
 // The grid draws its rows only where there is a layout, which jsdom has not.
 test('Shift and Ctrl clicks select several photos, and a plain click one', async ({page}) => {
     await show(page, {name: 'selection', folder: true}, 'dark');

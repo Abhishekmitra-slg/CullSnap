@@ -51,8 +51,9 @@ export function selectionReducer(state: Selection, action: SelectionAction): Sel
     case 'retain': {
         // A photo that is no longer shown must not be marked by the next key.
         const shown = new Set(action.order);
-        // The current photo stays, shown or not: what it becomes is up to the view.
-        const selected = new Set([...state.selected].filter(path => path === state.current || shown.has(path)));
+        const selected = new Set([...state.selected].filter(path => shown.has(path)));
+        // With nothing else left, the current photo stays even when it is hidden:
+        // the large view still shows it, and a second key must still reach it.
         if (selected.size === 0 && state.current) selected.add(state.current);
         return { ...state, anchor: shown.has(state.anchor) ? state.anchor : state.current, selected };
     }
@@ -79,15 +80,17 @@ export function useSelection(current: string, shown: string[]) {
     // which a key applies to the old selection.
     if (state.current !== current) {
         dispatch({ type: 'select', path: current });
-    } else if (state.selected.size > 1) {
+    } else if (state.selected.size > 1 || (state.selected.size === 1 && !state.selected.has(current))) {
         const visible = new Set(shown);
-        if ([...state.selected].some(path => path !== current && !visible.has(path))) {
+        if ([...state.selected].some(path => !visible.has(path))) {
             dispatch({ type: 'retain', order: shown });
         }
     }
+    // A current photo that a filter took out of a selection leaves it to the rest.
+    const dropped = state.selected.size > 0 && !state.selected.has(state.current) && !shown.includes(state.current);
     return {
         selected: state.selected,
-        targets: selectionTargets(state),
+        targets: dropped ? [...state.selected] : selectionTargets(state),
         select: useCallback((path: string) => dispatch({ type: 'select', path }), []),
         extend: useCallback((path: string, order: string[]) => dispatch({ type: 'extend', path, order }), []),
         toggle: useCallback((path: string) => dispatch({ type: 'toggle', path }), []),
