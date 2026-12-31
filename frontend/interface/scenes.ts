@@ -4,7 +4,7 @@ import {expect, type Page} from '@playwright/test';
 export interface Scene {
     name: string;
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
-    backend?: 'whats-new' | 'imports-move' | 'work';
+    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -24,6 +24,7 @@ const press = (name: string) => async (page: Page) => {
 export const scenes: Scene[] = [
     {name: 'empty'},
     {name: 'photos', folder: true},
+    {name: 'rating-question', backend: 'rating-question', folder: true},
     {name: 'settings', folder: true, open: press('Settings')},
     {name: 'help', folder: true, open: press('Shortcuts')},
     {name: 'about', folder: true, open: async page => {

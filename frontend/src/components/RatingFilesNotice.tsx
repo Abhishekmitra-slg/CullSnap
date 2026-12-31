@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import type { RatingFiles } from '../hooks/useRatingFiles';
 import type { ToastMessage } from '../ui/Toast/toast';
 import { useToast } from '../ui/Toast/useToast';
@@ -16,12 +15,7 @@ const TEXT = {
 
 /** The one message about the .xmp files of the open folder, with its answers. */
 export function RatingFilesNotice({ files, onOpenSettings }: { files: RatingFiles; onOpenSettings: () => void }) {
-    const { question, onScreen } = files;
-    // Only here is the question really in front of the person. Again for each new
-    // reading of the state.
-    useEffect(() => {
-        if (question?.kind === 'differ') onScreen();
-    }, [question, onScreen]);
+    const { question, busy, onScreen } = files;
 
     const answers = (): Pick<ToastMessage, 'action' | 'otherAction'> => {
         switch (question?.kind) {
@@ -29,14 +23,15 @@ export function RatingFilesNotice({ files, onOpenSettings }: { files: RatingFile
             return { action: { label: 'Open Settings', onClick: () => { files.dismiss(); onOpenSettings(); } } };
         case 'differ':
             return {
-                action: { label: 'Use the files’ stars', onClick: files.useFileStars },
-                otherAction: { label: 'Keep CullSnap’s stars', onClick: files.keepOwnStars },
+                action: { label: 'Use the files’ stars', onClick: files.useFileStars, disabled: busy },
+                otherAction: { label: 'Keep CullSnap’s stars', onClick: files.keepOwnStars, disabled: busy },
             };
         case 'earlier':
             return {
                 action: {
                     label: question.count === 1 ? 'Save it beside the photo' : 'Save them beside the photos',
                     onClick: files.saveEarlier,
+                    disabled: busy,
                 },
             };
         default:
@@ -50,6 +45,9 @@ export function RatingFilesNotice({ files, onOpenSettings }: { files: RatingFile
         kind: question.kind === 'failed' ? 'error' : 'info',
         // A question waits for its answer.
         duration: 0,
+        about: question.key,
+        // The backend takes a star key as an answer only to what was on screen.
+        shown: question.kind === 'differ' ? { on: question.reading, tell: onScreen } : undefined,
         ...answers(),
     }, files.dismiss);
 

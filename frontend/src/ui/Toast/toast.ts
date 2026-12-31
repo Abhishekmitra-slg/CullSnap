@@ -4,6 +4,7 @@ import {Toast as Base} from '@base-ui/react/toast';
 export interface ToastAction {
     label: string;
     onClick: () => void;
+    disabled?: boolean;
 }
 
 /** What a toast says. */
@@ -11,6 +12,13 @@ export interface ToastMessage {
     title: string;
     detail?: string;
     kind?: 'info' | 'success' | 'error';
+    /** What the toast is about. With another value it comes to the front again, also with the same words. */
+    about?: string;
+    /**
+     * tell is called while the toast is really on screen, not one of those waiting
+     * for room: when it gets there, and again when on has another value.
+     */
+    shown?: {on: number; tell: () => void};
     action?: ToastAction;
     /** Only for a question with two answers: the other one. */
     otherAction?: ToastAction;
@@ -20,17 +28,19 @@ export interface ToastMessage {
     onClose?: () => void;
 }
 
+/** What ToastRegion needs beyond the words. */
+export type ToastData = Pick<ToastMessage, 'action' | 'otherAction' | 'shown'>;
+
 /** The queue that ToastRegion shows. */
 export const toastManager = Base.createToastManager();
 
-const options = ({title, detail, kind = 'info', action, otherAction, duration, onClose}: ToastMessage) => ({
+const options = ({title, detail, kind = 'info', action, otherAction, shown, duration, onClose}: ToastMessage) => ({
     title,
     description: detail,
     type: kind,
     // 0 means until closed.
     timeout: duration ?? (kind === 'error' ? 0 : 5000),
-    actionProps: action && {children: action.label, onClick: action.onClick},
-    data: {otherAction},
+    data: {action, otherAction, shown} satisfies ToastData,
     onClose,
 });
 

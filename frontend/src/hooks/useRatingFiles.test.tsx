@@ -11,6 +11,7 @@ import { emit, reset } from './fakeRuntime';
 import { useMarks } from './useMarks';
 import { useRatingFiles } from './useRatingFiles';
 import { ToastRegion } from '../ui/Toast/ToastRegion';
+import { toast } from '../ui/Toast/toast';
 
 vi.mock('../../wailsjs/go/app/App', () => ({
     CheckRatingFiles: vi.fn(async () => {}),
@@ -91,6 +92,29 @@ describe('the message about .xmp files', () => {
         vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 1, photos: { '/shoot/b.jpg': 'conflict' } }));
         act(() => emit('ratings-changed', '/shoot'));
         expect(await screen.findByText(/1 photo has other stars/)).toBeTruthy();
+    });
+
+    it('counts as shown only while it is on screen, not while it waits for room', async () => {
+        vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 1, photos: { '/shoot/a.jpg': 'conflict' } }));
+        render(<Harness reload={reload} />);
+        await waitFor(() => expect(ShownRatingQuestion).toHaveBeenCalledTimes(1));
+
+        let newer: string[] = [];
+        act(() => { newer = [1, 2, 3].map(n => toast.show({ title: `Newer ${n}`, duration: 0 })); });
+        act(() => emit('ratings-changed', '/shoot'));
+        await act(async () => {});
+        expect(ShownRatingQuestion).toHaveBeenCalledTimes(1);
+
+        // With room again it is back on screen, with what was read since.
+        act(() => toast.close(newer[0]));
+        await waitFor(() => expect(ShownRatingQuestion).toHaveBeenCalledTimes(2));
+
+        // About other photos it comes to the front, though the words are the same.
+        act(() => { toast.show({ title: 'Newer 4', duration: 0 }); });
+        vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 1, photos: { '/shoot/b.jpg': 'conflict' } }));
+        act(() => emit('ratings-changed', '/shoot'));
+        await waitFor(() => expect(ShownRatingQuestion).toHaveBeenCalledTimes(3));
+        act(() => newer.forEach(id => toast.close(id)));
     });
 
     it('reads again on an event for this folder only, and checks the files on focus', async () => {

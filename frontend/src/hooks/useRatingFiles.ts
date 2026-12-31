@@ -16,10 +16,14 @@ export interface RatingQuestion {
     count: number;
     /** Tells this question apart from one about other photos. */
     key: string;
+    /** Which reading of the folder it comes from. */
+    reading: number;
 }
 
 export interface RatingFiles {
     question: RatingQuestion | null;
+    /** An answer is being carried out. */
+    busy: boolean;
     useFileStars: () => void;
     keepOwnStars: () => void;
     saveEarlier: () => void;
@@ -35,10 +39,10 @@ interface State {
 }
 
 // One question at a time: what is new first, then what needs an answer.
-function questions(dir: string, files: app.RatingFiles): RatingQuestion[] {
+function questions(dir: string, files: app.RatingFiles, reading: number): RatingQuestion[] {
     const about = (kind: RatingQuestion['kind'], state: string, count: number): RatingQuestion => {
         const photos = Object.keys(files.photos ?? {}).filter(path => files.photos[path] === state).sort();
-        return { kind, count, key: [dir, kind, count, ...photos].join('\n') };
+        return { kind, count, reading, key: [dir, kind, count, ...photos].join('\n') };
     };
     const all = [
         about('differ', 'conflict', files.toDecide),
@@ -55,8 +59,7 @@ function questions(dir: string, files: app.RatingFiles): RatingQuestion[] {
 export function useRatingFiles(dir: string, reload: (dir: string) => Promise<void>): RatingFiles {
     const [state, setState] = useState<State | null>(null);
     const [announced, setAnnounced] = useState(false);
-    // An answer is being carried out, so another one has to wait.
-    const busyRef = useRef(false);
+    const [busy, setBusy] = useState(false);
     const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
     const dirRef = useRef(dir);
     // Only the newest answer counts: an older one can arrive after it.
@@ -67,7 +70,7 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
         try {
             const files = await GetRatingFiles(folder);
             if (files && seq === readRef.current && folder === dirRef.current) {
-                setState({ dir: folder, announce: files.announce, questions: questions(folder, files) });
+                setState({ dir: folder, announce: files.announce, questions: questions(folder, files, seq) });
             }
         } catch (e) {
             console.error('[ratings] failed to read the state of the .xmp files:', e);
@@ -97,7 +100,7 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
 
     const current = state?.dir === dir ? state : null;
     const announcement: RatingQuestion | null = current?.announce && !announced
-        ? { kind: 'announce', count: 0, key: 'announce' }
+        ? { kind: 'announce', count: 0, key: 'announce', reading: 0 }
         : null;
     const question = announcement ?? current?.questions.find(q => !dismissed.has(q.key)) ?? null;
 
@@ -116,19 +119,19 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
     }, [dir]);
 
     const answer = async (carryOut: () => Promise<void>) => {
-        if (busyRef.current) return;
-        busyRef.current = true;
+        setBusy(true);
         try {
             await carryOut();
         } catch (e) {
             console.error('[ratings] failed to answer:', e);
         }
         await read(dir);
-        busyRef.current = false;
+        setBusy(false);
     };
 
     return {
         question,
+        busy,
         useFileStars: () => void answer(() => ResolveRatings(dir, true)),
         keepOwnStars: () => void answer(() => ResolveRatings(dir, false)),
         saveEarlier: () => void answer(() => SaveOlderRatings(dir)),
