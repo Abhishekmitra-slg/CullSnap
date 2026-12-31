@@ -43,7 +43,7 @@ func (s *SQLiteStore) SetFlags(paths []string, sessionID string, flag Flag) erro
 	default:
 		return fmt.Errorf("unknown flag %q", flag)
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	err := s.inTransaction(func(tx *sql.Tx) error {
 		for _, path := range paths {
 			for _, statement := range statements {
@@ -67,7 +67,7 @@ func (s *SQLiteStore) SaveRatings(paths []string, rating int) error {
 	if rating <= 0 {
 		statement = `DELETE FROM ratings WHERE path = ?1`
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	err := s.inTransaction(func(tx *sql.Tx) error {
 		for _, path := range paths {
 			if _, err := tx.Exec(statement, path, rating, now); err != nil {
@@ -115,6 +115,32 @@ func (s *SQLiteStore) GetRejectedInDirectory(dirPath string) (paths []string, er
 		return nil, fmt.Errorf("failed to read rejected photos: %w", err)
 	}
 	return paths, nil
+}
+
+// FlagsOf returns the flag of each path. A photo that an older version picked
+// after it was rejected counts as picked.
+func (s *SQLiteStore) FlagsOf(paths []string) (map[string]Flag, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	flags := make(map[string]Flag, len(paths))
+	for _, path := range paths {
+		var picked, rejected bool
+		err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM selections WHERE path = ?1),
+			EXISTS(SELECT 1 FROM rejected WHERE path = ?1)`, path).Scan(&picked, &rejected)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read the flag of %s: %w", path, err)
+		}
+		switch {
+		case picked:
+			flags[path] = FlagPick
+		case rejected:
+			flags[path] = FlagReject
+		default:
+			flags[path] = FlagNone
+		}
+	}
+	return flags, nil
 }
 
 // inTransaction runs change in one transaction under the write lock.

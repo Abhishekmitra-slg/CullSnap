@@ -25,7 +25,7 @@ import (
 )
 
 // DuplicatesDirName is the subfolder that receives moved duplicates.
-const DuplicatesDirName = "duplicates"
+const DuplicatesDirName = filemove.DuplicatesFolder
 
 // IsDuplicatesDir reports whether a folder name refers to the duplicates folder.
 func IsDuplicatesDir(name string) bool {
@@ -203,9 +203,10 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 		}
 		// Photos moved by an earlier run are already dealt with. Including them would
 		// move them one folder deeper each time.
-		if d.IsDir() && IsDuplicatesDir(d.Name()) {
+		// Rejected photos are left out too, unless the user opened their folder.
+		if d.IsDir() && (IsDuplicatesDir(d.Name()) || path != dirPath && filemove.IsOwnFolder(d.Name())) {
 			if logger.Log != nil {
-				logger.Log.Debug("dedupe: skipping duplicates folder", "path", path)
+				logger.Log.Debug("dedupe: skipping folder of moved photos", "path", path)
 			}
 			return filepath.SkipDir
 		}

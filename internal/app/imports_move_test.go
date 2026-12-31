@@ -133,11 +133,11 @@ func TestMoveKeepsDuplicateMoves(t *testing.T) {
 		run func(t *testing.T, a *App, dir, photo string)
 	}{
 		{name: "finished move", run: func(t *testing.T, a *App, dir, photo string) {
-			_, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
+			_, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &moveJournal{store: a.store, kind: storage.MoveDuplicate, batchID: 1, dir: dir})
 			require.NoError(t, err)
 		}},
 		{name: "interrupted move", run: func(t *testing.T, a *App, dir, photo string) {
-			journal := &duplicateJournal{store: a.store, batchID: 1, dir: dir}
+			journal := &moveJournal{store: a.store, kind: storage.MoveDuplicate, batchID: 1, dir: dir}
 			assert.Panics(t, func() {
 				_, _ = filemove.Together([]string{photo}, dedupe.DuplicatesDirName, crashJournal{func(original, moved string) {
 					_, err := journal.RecordMove(original, moved, 7)
@@ -146,12 +146,12 @@ func TestMoveKeepsDuplicateMoves(t *testing.T) {
 			})
 		}},
 		{name: "undo interrupted before it saved its name", run: func(t *testing.T, a *App, dir, photo string) {
-			moves, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
+			moves, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &moveJournal{store: a.store, kind: storage.MoveDuplicate, batchID: 1, dir: dir})
 			require.NoError(t, err)
 			assert.Panics(t, func() { _, _ = filemove.Restore(moves, dedupe.DuplicatesDirName, crashJournal{}) })
 		}},
 		{name: "undo interrupted after it saved its name", run: func(t *testing.T, a *App, dir, photo string) {
-			moves, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &duplicateJournal{store: a.store, batchID: 1, dir: dir})
+			moves, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &moveJournal{store: a.store, kind: storage.MoveDuplicate, batchID: 1, dir: dir})
 			require.NoError(t, err)
 			saved, err := a.store.GetLastDuplicateMoves(dir)
 			require.NoError(t, err)
