@@ -68,19 +68,25 @@ func Read(path string) (info Info, err error) {
 
 // TakenAt returns when the photo at path was taken, as "2026-05-01T14:03:09.25" in
 // the camera's time, or "" if the file does not say. Unlike Read it leaves the size
-// alone, which for a RAW file would mean reading its whole preview.
-func TakenAt(path string) (string, error) {
-	switch ext := strings.ToLower(filepath.Ext(path)); {
-	case ext == ".cr3":
-		data, err := raw.CR3Exif(path)
-		if err != nil {
-			return "", fmt.Errorf("failed to read CR3: %w", err)
+// alone, which for a RAW file would mean reading its whole preview. That is only
+// done where the file itself holds no date, as with RAF and RW2.
+func TakenAt(path string) (date string, err error) {
+	// Files are untrusted and callers run in goroutines, where a panic ends the app.
+	defer func() {
+		if r := recover(); r != nil {
+			date, err = "", fmt.Errorf("reading %s panicked: %v", filepath.Base(path), r)
 		}
-		return fromExif(bytes.NewReader(data), int64(len(data))).TakenAt, nil
-	case ext == ".raf": // only its preview has the date
-		preview, err := raw.ReadFullPreview(path)
+	}()
+
+	ext := strings.ToLower(filepath.Ext(path))
+	switch {
+	case raw.IsRAWExt(ext):
+		if date, err = rawFileDate(path, ext); err != nil || date != "" {
+			return date, err
+		}
+		preview, err := rawPreview(path)
 		if err != nil {
-			return "", fmt.Errorf("failed to read the preview: %w", err)
+			return "", err
 		}
 		return fromExif(bytes.NewReader(preview), int64(len(preview))).TakenAt, nil
 	case raw.IsHEICExt(ext):
@@ -90,6 +96,11 @@ func TakenAt(path string) (string, error) {
 		}
 		// A JPEG under this name is read below.
 	}
+	return fileDate(path)
+}
+
+// fileDate reads the date from the EXIF data of the file itself.
+func fileDate(path string) (string, error) {
 	f, size, err := open(path)
 	if err != nil {
 		return "", err
@@ -100,6 +111,40 @@ func TakenAt(path string) (string, error) {
 		return "", fmt.Errorf("failed to read: %w", f.err)
 	}
 	return date, nil
+}
+
+// rawFileDate reads the date that a RAW file holds outside of its preview. It is ""
+// for the makers that only put it into the preview.
+func rawFileDate(path, ext string) (string, error) {
+	switch ext {
+	case ".cr3":
+		data, err := raw.CR3Exif(path)
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			return "", fmt.Errorf("failed to read CR3: %w", err)
+		}
+		if err != nil {
+			return "", nil // the preview may still have it
+		}
+		return fromExif(bytes.NewReader(data), int64(len(data))).TakenAt, nil
+	case ".raf": // only its preview has the date
+		return "", nil
+	}
+	return fileDate(path)
+}
+
+// rawPreview returns the preview of a RAW file. It is taken from the cache of the
+// viewer if it is there. It is not put there, because that cache has no limit, and a
+// folder of RAW files would fill gigabytes of it.
+func rawPreview(path string) ([]byte, error) {
+	preview, err := raw.GetCachedPreview(path)
+	if err == nil {
+		return preview, nil
+	}
+	if preview, err = raw.ReadFullPreview(path); err != nil {
+		return nil, fmt.Errorf("failed to read the preview: %w", err)
+	}
+	return preview, nil
 }
 
 // fromExif reads the date and orientation of the EXIF data in r, if there is any.
@@ -191,40 +236,15 @@ func readPicture(path string) (Info, error) {
 // readRAW takes the size from the preview that the viewer shows. The date is in the RAW
 // file itself for most makers, and else in the preview.
 func readRAW(path, ext string) (Info, error) {
-	var date string
-	switch ext {
-	case ".cr3":
-		data, err := raw.CR3Exif(path)
-		var pathErr *fs.PathError
-		if errors.As(err, &pathErr) {
-			return Info{}, err
-		}
-		if err == nil {
-			date = fromExif(bytes.NewReader(data), int64(len(data))).TakenAt
-		}
-	case ".raf": // its preview has the date
-	default:
-		f, size, err := open(path)
-		if err != nil {
-			return Info{}, err
-		}
-		date = fromExif(f, size).TakenAt
-		_ = f.Close() // read-only
-		if f.err != nil {
-			return Info{}, fmt.Errorf("failed to read: %w", f.err)
-		}
-	}
-
-	// The preview is taken from the cache of the viewer if it is there. It is not put
-	// there, because that cache has no limit, and a folder of RAW files would fill
-	// gigabytes of it.
-	preview, err := raw.GetCachedPreview(path)
+	date, err := rawFileDate(path, ext)
 	if err != nil {
-		// Nothing is kept of a file without a preview: the extractors do not all say
-		// whether the file is damaged or could not be read just now.
-		if preview, err = raw.ReadFullPreview(path); err != nil {
-			return Info{}, fmt.Errorf("failed to read the preview: %w", err)
-		}
+		return Info{}, err
+	}
+	// Nothing is kept of a file without a preview: the extractors do not all say
+	// whether the file is damaged or could not be read just now.
+	preview, err := rawPreview(path)
+	if err != nil {
+		return Info{}, err
 	}
 	info := fromExif(bytes.NewReader(preview), int64(len(preview)))
 	if date != "" {

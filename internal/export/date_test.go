@@ -2,6 +2,7 @@ package export
 
 import (
 	"bytes"
+	"cullsnap/internal/shots/shotstest"
 	"encoding/binary"
 	"image"
 	"image/jpeg"
@@ -67,6 +68,36 @@ func TestShots_DatePrefix(t *testing.T) {
 
 		assert.ElementsMatch(t, []string{day + "plain.jpg", day + "clip.MP4"}, destNames(t, dest))
 	})
+
+	// The video's own file is of another day than the camera recorded for the still.
+	putDatedLive := func(t *testing.T, src string) {
+		t.Helper()
+		still := append(datedJPEG(t, "2026:05:01 14:03:09"), shotstest.AppleMakerNote(binary.BigEndian, shotstest.LiveID)...)
+		require.NoError(t, os.WriteFile(filepath.Join(src, "live.JPG"), still, 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(src, "live.MOV"), shotstest.LiveMOV(shotstest.LiveID, nil), 0o600))
+		require.NoError(t, os.Chtimes(filepath.Join(src, "live.MOV"), taken, taken))
+	}
+
+	for name, tt := range map[string]struct {
+		liveVideo bool
+		picked    []string
+		want      []string
+	}{
+		"a Live Photo":                             {true, []string{"live.JPG"}, []string{"2026-05-01_live.JPG", "2026-05-01_live.MOV"}},
+		"a video exported on its own":              {false, []string{"live.JPG", "live.MOV"}, []string{"2026-05-01_live.JPG", "2026-05-01_live.MOV"}},
+		"a Live Photo's video without its picture": {true, []string{"live.MOV"}, []string{"2026-05-01_live.MOV"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := t.TempDir()
+			putDatedLive(t, src)
+			dest := t.TempDir()
+
+			result := export(t, src, picks(src, tt.picked...), dest, Options{LiveVideo: tt.liveVideo, DatePrefix: true})
+
+			assert.Empty(t, result.Failures)
+			assert.ElementsMatch(t, tt.want, destNames(t, dest))
+		})
+	}
 
 	t.Run("a name that has the date keeps it once", func(t *testing.T) {
 		src := t.TempDir()

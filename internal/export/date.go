@@ -14,14 +14,15 @@ import (
 // their photo.
 //
 // The camera's date is used. Without one, as with most videos, the date of the file
-// stands in, which is also what the app sorts such a photo by.
+// stands in, which is also what the app sorts such a photo by. A Live Photo's video
+// takes the date of its still.
 func (u *unit) datePrefix() string {
 	// The picked photos first, then the files that came along.
-	var photos []string
-	for i := range u.picked {
-		photos = append(photos, u.picked[i].Path)
+	candidates := u.still
+	if len(candidates) == 0 {
+		candidates = slices.Concat(u.pickedPaths(), u.files)
 	}
-	for _, path := range slices.Concat(photos, u.files) {
+	for _, path := range candidates {
 		if raw.IsSidecar(path) || isVideo(path) {
 			continue
 		}
@@ -38,10 +39,10 @@ func (u *unit) datePrefix() string {
 			return day.Format(time.DateOnly) + "_"
 		}
 	}
-	info, err := os.Stat(u.picked[0].Path)
+	info, err := os.Stat(candidates[0])
 	if err != nil {
 		// The export of the file fails too, and says why.
-		logger.Log.Debug("export: no date for the name", "path", u.picked[0].Path, "error", err)
+		logger.Log.Debug("export: no date for the name", "path", candidates[0], "error", err)
 		return ""
 	}
 	return info.ModTime().Format(time.DateOnly) + "_"
