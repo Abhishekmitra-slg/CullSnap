@@ -54,5 +54,7 @@
   "photos-laptop-light": {},
   "photos-large-light": {},
   "activity-dark": {},
-  "activity-light": {}
+  "activity-light": {},
+  "rating-question-dark": {},
+  "rating-question-light": {}
 }

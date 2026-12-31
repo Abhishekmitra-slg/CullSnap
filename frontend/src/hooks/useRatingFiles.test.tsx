@@ -10,6 +10,8 @@ import { RatingFilesNotice } from '../components/RatingFilesNotice';
 import { emit, reset } from './fakeRuntime';
 import { useMarks } from './useMarks';
 import { useRatingFiles } from './useRatingFiles';
+import { ToastRegion } from '../ui/Toast/ToastRegion';
+import { toast } from '../ui/Toast/toast';
 
 vi.mock('../../wailsjs/go/app/App', () => ({
     CheckRatingFiles: vi.fn(async () => {}),
@@ -34,7 +36,12 @@ afterEach(() => { cleanup(); reset(); vi.clearAllMocks(); });
 const openSettings = vi.fn();
 
 function Harness({ reload }: { reload: (dir: string) => Promise<void> }) {
-    return <RatingFilesNotice files={useRatingFiles('/shoot', reload)} onOpenSettings={openSettings} />;
+    return (
+        <>
+            <RatingFilesNotice files={useRatingFiles('/shoot', reload)} onOpenSettings={openSettings} />
+            <ToastRegion />
+        </>
+    );
 }
 
 describe('the message about .xmp files', () => {
@@ -55,7 +62,7 @@ describe('the message about .xmp files', () => {
         vi.mocked(GetRatingFiles).mockResolvedValue(counts({}));
         await userEvent.click(screen.getByRole('button', { name: 'Save it beside the photo' }));
         expect(SaveOlderRatings).toHaveBeenCalledWith('/shoot');
-        await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+        await waitFor(() => expect(screen.queryByText('Star ratings')).toBeNull());
     });
 
     it('keeps the stars of CullSnap when asked to, and stays dismissed', async () => {
@@ -63,8 +70,8 @@ describe('the message about .xmp files', () => {
         render(<Harness reload={reload} />);
         await userEvent.click(await screen.findByRole('button', { name: 'Keep CullSnap’s stars' }));
         expect(ResolveRatings).toHaveBeenCalledWith('/shoot', false);
-        await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-        expect(screen.queryByRole('status')).toBeNull();
+        await userEvent.click(screen.getByLabelText('Dismiss'));
+        expect(screen.queryByText('Star ratings')).toBeNull();
     });
 
     it('tells once that files are written, with a way to Settings', async () => {
@@ -81,10 +88,33 @@ describe('the message about .xmp files', () => {
     it('shows a dismissed question again when it is about other photos', async () => {
         vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 1, photos: { '/shoot/a.jpg': 'conflict' } }));
         render(<Harness reload={reload} />);
-        await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+        await userEvent.click(await screen.findByLabelText('Dismiss'));
         vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 1, photos: { '/shoot/b.jpg': 'conflict' } }));
         act(() => emit('ratings-changed', '/shoot'));
         expect(await screen.findByText(/1 photo has other stars/)).toBeTruthy();
+    });
+
+    it('counts as shown only while it is on screen, not while it waits for room', async () => {
+        vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 1, photos: { '/shoot/a.jpg': 'conflict' } }));
+        render(<Harness reload={reload} />);
+        await waitFor(() => expect(ShownRatingQuestion).toHaveBeenCalledTimes(1));
+
+        let newer: string[] = [];
+        act(() => { newer = [1, 2, 3].map(n => toast.show({ title: `Newer ${n}`, duration: 0 })); });
+        act(() => emit('ratings-changed', '/shoot'));
+        await act(async () => {});
+        expect(ShownRatingQuestion).toHaveBeenCalledTimes(1);
+
+        // With room again it is back on screen, with what was read since.
+        act(() => toast.close(newer[0]));
+        await waitFor(() => expect(ShownRatingQuestion).toHaveBeenCalledTimes(2));
+
+        // About other photos it comes to the front, though the words are the same.
+        act(() => { toast.show({ title: 'Newer 4', duration: 0 }); });
+        vi.mocked(GetRatingFiles).mockResolvedValue(counts({ toDecide: 1, photos: { '/shoot/b.jpg': 'conflict' } }));
+        act(() => emit('ratings-changed', '/shoot'));
+        await waitFor(() => expect(ShownRatingQuestion).toHaveBeenCalledTimes(3));
+        act(() => newer.forEach(id => toast.close(id)));
     });
 
     it('reads again on an event for this folder only, and checks the files on focus', async () => {

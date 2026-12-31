@@ -445,3 +445,7 @@ export function UndoRejectMove(arg1) {
 export function UseDefaultImportsFolder() {
   return window['go']['app']['App']['UseDefaultImportsFolder']();
 }
+
+export function WatchMetrics(arg1) {
+  return window['go']['app']['App']['WatchMetrics'](arg1);
+}

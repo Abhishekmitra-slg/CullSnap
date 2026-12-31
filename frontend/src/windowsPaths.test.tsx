@@ -73,10 +73,7 @@ describe('Windows paths', () => {
                 onChooseFolder={vi.fn()}
                 onOpenCloud={vi.fn()}
                 entries={[]}
-                theme="dark"
-                onToggleTheme={vi.fn()}
                 onOpenHelp={vi.fn()}
-                onOpenAbout={vi.fn()}
                 onOpenSettings={vi.fn()}
             />,
         );

@@ -889,6 +889,9 @@ func remembered(photo string, file *sidecar.File, stars int) storage.RatingSidec
 
 // remember saves a row and reports whether what the window shows changed.
 func (a *App) remember(old storage.RatingSidecar, known bool, row storage.RatingSidecar) bool {
+	if row.Problem != storage.SidecarConflict {
+		a.closeRatingQuestion(row.PhotoPath)
+	}
 	if known && row == old {
 		return false
 	}
@@ -899,7 +902,18 @@ func (a *App) remember(old storage.RatingSidecar, known bool, row storage.Rating
 	return !known || row.Problem != old.Problem
 }
 
+// closeRatingQuestion drops what was on screen about a photo once there is no
+// question. The same stars in a later conflict have not been seen.
+func (a *App) closeRatingQuestion(photo string) {
+	r := &a.ratingFiles
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.offered, photo)
+	delete(r.shown, photo)
+}
+
 func (a *App) forget(old storage.RatingSidecar, known bool) bool {
+	a.closeRatingQuestion(old.PhotoPath)
 	if !known {
 		return false
 	}

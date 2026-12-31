@@ -16,6 +16,8 @@ export interface RatingQuestion {
     count: number;
     /** Tells this question apart from one about other photos. */
     key: string;
+    /** Which reading of the folder it comes from. */
+    reading: number;
 }
 
 export interface RatingFiles {
@@ -37,10 +39,10 @@ interface State {
 }
 
 // One question at a time: what is new first, then what needs an answer.
-function questions(dir: string, files: app.RatingFiles): RatingQuestion[] {
+function questions(dir: string, files: app.RatingFiles, reading: number): RatingQuestion[] {
     const about = (kind: RatingQuestion['kind'], state: string, count: number): RatingQuestion => {
         const photos = Object.keys(files.photos ?? {}).filter(path => files.photos[path] === state).sort();
-        return { kind, count, key: [dir, kind, count, ...photos].join('\n') };
+        return { kind, count, reading, key: [dir, kind, count, ...photos].join('\n') };
     };
     const all = [
         about('differ', 'conflict', files.toDecide),
@@ -68,7 +70,7 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
         try {
             const files = await GetRatingFiles(folder);
             if (files && seq === readRef.current && folder === dirRef.current) {
-                setState({ dir: folder, announce: files.announce, questions: questions(folder, files) });
+                setState({ dir: folder, announce: files.announce, questions: questions(folder, files, seq) });
             }
         } catch (e) {
             console.error('[ratings] failed to read the state of the .xmp files:', e);
@@ -98,7 +100,7 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
 
     const current = state?.dir === dir ? state : null;
     const announcement: RatingQuestion | null = current?.announce && !announced
-        ? { kind: 'announce', count: 0, key: 'announce' }
+        ? { kind: 'announce', count: 0, key: 'announce', reading: 0 }
         : null;
     const question = announcement ?? current?.questions.find(q => !dismissed.has(q.key)) ?? null;
 

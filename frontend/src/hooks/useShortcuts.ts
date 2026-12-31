@@ -4,7 +4,6 @@ import type { Direction } from './useActivePhoto';
 
 /** What the keys of the main screen do. */
 export interface ShortcutActions {
-    openSettings: () => void;
     toggleAIPanel: () => void;
     togglePick: () => void;
     rate: (stars: number) => void;
@@ -17,7 +16,6 @@ export interface ShortcutActions {
     resizeCells: (steps: number) => void;
     /** Selects only the current photo again. */
     collapseSelection: () => void;
-    toggleSidebar: () => void;
     togglePanels: () => void;
     showGrid: () => void;
     showCull: () => void;
@@ -29,27 +27,12 @@ export interface ShortcutActions {
 
 const ARROWS = new Set<string>(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 
-/** Listens for the shortcuts of the main screen. */
+/**
+ * Listens for the shortcuts of the main screen. The application menu (main.go) owns the
+ * Cmd/Ctrl keys of its own entries, so none of those is listened for here.
+ */
 export function useShortcuts(actions: ShortcutActions): void {
     const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
-        // Cmd+, or Ctrl+, → Settings
-        if ((e.metaKey || e.ctrlKey) && e.key === ',') {
-            e.preventDefault();
-            actions.openSettings();
-            return;
-        }
-        // Cmd+I or Ctrl+I → Toggle AI Panel
-        if ((e.metaKey || e.ctrlKey) && (e.key === 'i' || e.key === 'I')) {
-            e.preventDefault();
-            actions.toggleAIPanel();
-            return;
-        }
-        // Cmd+B or Ctrl+B → Toggle sidebar
-        if ((e.metaKey || e.ctrlKey) && (e.key === 'b' || e.key === 'B')) {
-            e.preventDefault();
-            actions.toggleSidebar();
-            return;
-        }
         // Cmd+A and Cmd+D select all and only the current photo. In a text box
         // or behind a dialog they stay what they are there.
         const chord = (e.metaKey || e.ctrlKey) && !e.altKey ? e.key.toLowerCase() : '';

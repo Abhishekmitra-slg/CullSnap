@@ -647,56 +647,6 @@ h2 {
   margin-top: 8px;
 }
 
-/* ═══════════════════════════════════════════════
-   EXPORT TOAST
-   ═══════════════════════════════════════════════ */
-
-.export-toast {
-  position: fixed;
-  bottom: 52px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--color-raised);
-  color: var(--color-text);
-  border: 1px solid var(--color-control-line);
-  padding: 10px 20px;
-  border-radius: var(--radius-panel);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  box-shadow: var(--shadow-float);
-  z-index: var(--layer-panel);
-  animation: toast-in 0.3s ease-out;
-}
-
-.dedupe-notice {
-  position: fixed;
-  bottom: 52px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: 560px;
-  background: var(--bg-panel);
-  color: var(--text-primary);
-  border: 1px solid var(--color-control-line);
-  padding: 10px 16px;
-  border-radius: var(--radius-panel);
-  font-size: 0.8125rem;
-  box-shadow: var(--shadow-float);
-  z-index: var(--layer-panel);
-}
-
-/* A button keeps its words on one line; the message beside it wraps instead. */
-.dedupe-notice .btn {
-  white-space: nowrap;
-}
-
-@keyframes toast-in {
-  0% { opacity: 0; transform: translateX(-50%) translateY(10px); }
-  100% { opacity: 1; transform: translateX(-50%) translateY(0); }
-}
-
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }

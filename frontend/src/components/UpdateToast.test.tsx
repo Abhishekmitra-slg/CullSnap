@@ -1,37 +1,45 @@
-import { render, screen, act, cleanup } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DownloadUpdate } from '../../wailsjs/go/app/App';
+import { ClipboardSetText } from '../../wailsjs/runtime/runtime';
+import { emit, reset } from '../hooks/fakeRuntime';
+import { ToastRegion } from '../ui/Toast/ToastRegion';
 import { UpdateToast } from './UpdateToast';
 
-const handlers = new Map<string, (data: unknown) => void>();
-
-vi.mock('../../wailsjs/runtime/runtime', () => ({
-    EventsOn: (name: string, handler: (data: unknown) => void) => { handlers.set(name, handler); },
-    EventsOff: (name: string) => { handlers.delete(name); },
-}));
+vi.mock('../../wailsjs/runtime/runtime', async () => {
+    const fake = await import('../hooks/fakeRuntime');
+    return { ...fake, ClipboardSetText: vi.fn(() => Promise.resolve(true)) };
+});
 vi.mock('../../wailsjs/go/app/App', () => ({
-    DownloadUpdate: vi.fn(),
-    RestartForUpdate: vi.fn(),
+    DownloadUpdate: vi.fn(() => Promise.resolve()),
+    RestartForUpdate: vi.fn(() => Promise.resolve()),
 }));
 
-const announce = (homebrew: boolean) => act(() => {
-    handlers.get('update:available')?.({ version: '9.0.0', releaseURL: '', homebrew });
+afterEach(() => {
+    cleanup();
+    reset();
 });
 
-describe('UpdateToast', () => {
-    beforeEach(() => handlers.clear());
-    afterEach(cleanup);
+const announce = (homebrew: boolean) => {
+    render(<><UpdateToast /><ToastRegion /></>);
+    act(() => emit('update:available', { version: '9.0.0', releaseURL: '', homebrew }));
+};
 
-    it('gives a Homebrew install the upgrade command and no download', () => {
-        render(<UpdateToast />);
+describe('UpdateToast', () => {
+    it('gives a Homebrew install the upgrade command and no download', async () => {
         announce(true);
-        expect(screen.getByText('brew update && brew upgrade --cask cullsnap')).toBeTruthy();
+        expect(await screen.findByText('brew update && brew upgrade --cask cullsnap')).toBeTruthy();
         expect(screen.queryByRole('button', { name: /download/i })).toBeNull();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Copy command' }));
+        expect(ClipboardSetText).toHaveBeenCalledWith('brew update && brew upgrade --cask cullsnap');
     });
 
-    it('offers other installs a download', () => {
-        render(<UpdateToast />);
+    it('offers other installs a download', async () => {
         announce(false);
-        expect(screen.getByRole('button', { name: /download/i })).toBeTruthy();
+        await userEvent.click(await screen.findByRole('button', { name: /download/i }));
+        expect(DownloadUpdate).toHaveBeenCalled();
         expect(screen.queryByText(/brew/)).toBeNull();
     });
 });

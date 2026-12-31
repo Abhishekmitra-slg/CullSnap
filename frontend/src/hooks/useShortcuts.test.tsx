@@ -6,14 +6,12 @@ afterEach(cleanup);
 
 const actions = (): ShortcutActions =>
     ({
-        openSettings: vi.fn(), toggleAIPanel: vi.fn(), togglePick: vi.fn(), rate: vi.fn(), clearRating: vi.fn(), move: vi.fn(),
+        toggleAIPanel: vi.fn(), togglePick: vi.fn(), rate: vi.fn(), clearRating: vi.fn(), move: vi.fn(),
         extend: vi.fn(), selectAll: vi.fn(), resizeCells: vi.fn(), collapseSelection: vi.fn(),
-        toggleSidebar: vi.fn(), togglePanels: vi.fn(), showGrid: vi.fn(), showCull: vi.fn(), open: vi.fn(), back: vi.fn(),
+        togglePanels: vi.fn(), showGrid: vi.fn(), showCull: vi.fn(), open: vi.fn(), back: vi.fn(),
     });
 
 it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
-    [',', { metaKey: true }, 'openSettings', []],
-    ['i', { ctrlKey: true }, 'toggleAIPanel', []],
     ['a', {}, 'toggleAIPanel', []],
     ['S', {}, 'togglePick', []],
     ['5', {}, 'rate', [5]],
@@ -21,7 +19,6 @@ it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
     ['I', {}, 'toggleAIPanel', []],
     ['p', {}, 'togglePick', []],
     ['0', {}, 'clearRating', []],
-    ['b', { metaKey: true }, 'toggleSidebar', []],
     ['h', {}, 'togglePanels', []],
     ['g', {}, 'showGrid', []],
     ['e', {}, 'showCull', []],
@@ -38,6 +35,14 @@ it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
     fireEvent.keyDown(window, { key, ...init });
 
     expect(given[action]).toHaveBeenCalledExactlyOnceWith(...args);
+});
+
+it.each([[',', 'metaKey'], ['i', 'ctrlKey'], ['b', 'metaKey']] as const)('leaves %s with %s to the menu', (key, modifier) => {
+    const given = actions();
+    renderHook(() => useShortcuts(given));
+    fireEvent.keyDown(window, { key, [modifier]: true });
+
+    Object.values(given).forEach(action => expect(action).not.toHaveBeenCalled());
 });
 
 it('stops listening when the screen goes away', () => {

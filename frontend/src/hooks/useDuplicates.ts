@@ -18,6 +18,8 @@ export interface Duplicates {
     plan: app.DuplicateGroup[] | null;
     notComparedNote: string;
     notice: string | null;
+    /** The notice is about something that went wrong, so it should not leave by itself. */
+    noticeIsProblem: boolean;
     isRunning: boolean;
     /** The result of a search of a folder that is no longer open. It shows when the folder is opened. */
     waiting: { dir: string; groups: number } | null;
@@ -50,6 +52,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
     const [found, setFound] = useState<{ dir: string; groups: app.DuplicateGroup[]; note: string } | null>(null);
     const [movingPaths, setMovingPaths] = useState(NOTHING);
     const [notice, setNotice] = useState<string | null>(null);
+    const [noticeIsProblem, setNoticeIsProblem] = useState(false);
     const [isRunning, setIsRunning] = useState(false);
     // Work ends long after it started, when another folder may be open and the
     // person has moved on, so it asks for what is current then.
@@ -86,11 +89,13 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
     const run = async (failureLabel: string, operation: () => Promise<void>) => {
         setIsRunning(true);
         setNotice(null);
+        setNoticeIsProblem(false);
         try {
             await operation();
         } catch (e) {
             console.error(`[duplicates] ${failureLabel}:`, e);
             if (!String(e).includes('context canceled')) {
+                setNoticeIsProblem(true);
                 setNotice(`${failureLabel}: ${e}`);
             }
         } finally {
@@ -165,6 +170,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
             if (result.cancelled) parts.push('You cancelled the rest.');
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be moved: ${result.errors[0]}`);
             if (result.moved.length > 0) parts.push('Use Undo Last Move in the sidebar to put them back.');
+            setNoticeIsProblem(result.errors.length > 0);
             setNotice(parts.join(' '));
         }));
     };
@@ -183,12 +189,13 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
             if (result.missing.length > 0) parts.push(`${result.missing.length} were no longer in the duplicates folder.`);
             if (result.cancelled) parts.push('You cancelled the rest.');
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be restored: ${result.errors[0]}`);
+            setNoticeIsProblem(result.errors.length > 0 || result.missing.length > 0);
             setNotice(parts.join(' '));
         }));
     };
 
     return {
-        groups, completed, undoCount, plan, notice, isRunning, movingPaths,
+        groups, completed, undoCount, plan, notice, noticeIsProblem, isRunning, movingPaths,
         notComparedNote: here?.note ?? '',
         waiting: found && !here ? { dir: found.dir, groups: found.groups.length } : null,
         dismissNotice: () => setNotice(null),

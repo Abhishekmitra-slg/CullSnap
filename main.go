@@ -154,22 +154,14 @@ func main() {
 	application.GoogleDriveClientID = gdID
 	application.GoogleDriveClientSecret = gdSecret
 
-	// Build application menu (macOS menu bar / Windows menu)
-	appMenu := buildAppMenu()
-
 	// So that the window does not open dark for someone with the light theme.
 	red, green, blue := app.WindowBackground(store)
 
 	// Create application with options
 	var appCtx context.Context
 
-	// Wire menu item callbacks to emit events after context is available.
-	appMenu.Items[1].SubMenu.Items[0].Click = func(_ *menu.CallbackData) { wailsRuntime.EventsEmit(appCtx, "menu:open-folder") }
-	appMenu.Items[2].SubMenu.Items[0].Click = func(_ *menu.CallbackData) { wailsRuntime.EventsEmit(appCtx, "menu:settings") }
-	appMenu.Items[2].SubMenu.Items[2].Click = func(_ *menu.CallbackData) { wailsRuntime.EventsEmit(appCtx, "menu:ai-panel") }
-
 	err = wails.Run(&options.App{
-		Menu:             appMenu,
+		Menu:             buildAppMenu(func() context.Context { return appCtx }),
 		Title:            "CullSnap",
 		Width:            1200,
 		Height:           800,
@@ -211,37 +203,54 @@ func main() {
 	}
 }
 
-// buildAppMenu creates the macOS/Windows application menu bar.
-// Menu item Click callbacks are wired after construction (they need appCtx).
-func buildAppMenu() *menu.Menu {
+// buildAppMenu creates the macOS/Windows application menu bar. The entries that act on
+// the page send it an event, and own their Cmd/Ctrl keys: the page must not act on those
+// as well. Single letters are no accelerators here, because they would act while text is
+// typed, so the page keeps them. appContext returns nil until the window is there.
+func buildAppMenu(appContext func() context.Context) *menu.Menu {
+	withContext := func(act func(ctx context.Context)) menu.Callback {
+		return func(_ *menu.CallbackData) {
+			if ctx := appContext(); ctx != nil {
+				act(ctx)
+			}
+		}
+	}
+	send := func(event string) menu.Callback {
+		return withContext(func(ctx context.Context) { wailsRuntime.EventsEmit(ctx, event) })
+	}
+
 	appMenu := menu.NewMenu()
 
 	// App menu (macOS only — auto-mapped by Wails)
 	appMenu.Append(menu.AppMenu())
 
-	// File menu
 	fileMenu := appMenu.AddSubmenu("File")
-	fileMenu.AddText("Open Folder...", keys.CmdOrCtrl("o"), nil) // [0] — wired later
-	fileMenu.AddSeparator()                                      // [1]
-	fileMenu.AddText("Close Window", keys.CmdOrCtrl("w"), func(_ *menu.CallbackData) {})
+	fileMenu.AddText("Open Folder...", keys.CmdOrCtrl("o"), send("menu:open-folder"))
+	fileMenu.AddSeparator()
+	// The app has one window, so closing it ends the app, as its close button does.
+	fileMenu.AddText("Close Window", keys.CmdOrCtrl("w"), withContext(wailsRuntime.Quit))
 
-	// View menu
 	viewMenu := appMenu.AddSubmenu("View")
-	viewMenu.AddText("Settings", keys.CmdOrCtrl(","), nil)        // [0] — wired later
-	viewMenu.AddSeparator()                                       // [1]
-	viewMenu.AddText("Toggle AI Panel", keys.CmdOrCtrl("i"), nil) // [2] — wired later
+	viewMenu.AddText("Settings", keys.CmdOrCtrl(","), send("menu:settings"))
+	viewMenu.AddSeparator()
+	viewMenu.AddText("Grid (G)", nil, send("menu:grid"))
+	viewMenu.AddText("Cull (E)", nil, send("menu:cull"))
+	viewMenu.AddSeparator()
+	viewMenu.AddText("Sidebar", keys.CmdOrCtrl("b"), send("menu:sidebar"))
+	viewMenu.AddText("Inspector", keys.CmdOrCtrl("i"), send("menu:ai-panel"))
+	viewMenu.AddText("Hide Panels (H)", nil, send("menu:panels"))
 
 	// Edit menu
 	appMenu.Append(menu.EditMenu())
 
-	// Window menu
 	windowMenu := appMenu.AddSubmenu("Window")
-	windowMenu.AddText("Minimize", keys.CmdOrCtrl("m"), func(_ *menu.CallbackData) {})
-	windowMenu.AddText("Zoom", nil, func(_ *menu.CallbackData) {})
+	windowMenu.AddText("Minimize", keys.CmdOrCtrl("m"), withContext(wailsRuntime.WindowMinimise))
+	windowMenu.AddText("Zoom", nil, withContext(wailsRuntime.WindowToggleMaximise))
 
-	// Help menu
 	helpMenu := appMenu.AddSubmenu("Help")
-	helpMenu.AddText("CullSnap Help", nil, nil)
+	helpMenu.AddText("CullSnap Help", nil, send("menu:help"))
+	helpMenu.AddText("About CullSnap", nil, send("menu:about"))
+	helpMenu.AddText("Open Logs", nil, send("menu:logs"))
 
 	return appMenu
 }

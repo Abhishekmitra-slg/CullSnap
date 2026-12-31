@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { X, RotateCcw, Cloud, Trash2, Smartphone, FolderOpen, Check, AlertTriangle } from 'lucide-react';
-import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportsStatus, ChooseImportsFolder, UseDefaultImportsFolder, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
+import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, OpenLog, GetImportsStatus, ChooseImportsFolder, UseDefaultImportsFolder, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
+import { Diagnostics } from './Diagnostics';
 import { useModelCheck } from '../hooks/useModelCheck';
 import { themeChoices, type ThemeChoice } from '../theme';
 import { Select } from '../ui/Select/Select';
@@ -9,13 +10,14 @@ import { Select } from '../ui/Select/Select';
 interface SettingsModalProps {
     onClose: () => void;
     theme: ThemeChoice;
+    onOpenAbout: () => void;
     /** The theme applies and is saved at once, unlike the settings below. */
     onThemeChange: (theme: ThemeChoice) => void;
     setShowAIOnboarding?: (v: boolean) => void;
     aiOnboardingOpen?: boolean;
 }
 
-export function SettingsModal({ onClose, theme, onThemeChange, setShowAIOnboarding, aiOnboardingOpen }: SettingsModalProps) {
+export function SettingsModal({ onClose, onOpenAbout, theme, onThemeChange, setShowAIOnboarding, aiOnboardingOpen }: SettingsModalProps) {
     const [config, setConfig] = useState<app.AppConfig | null>(null);
     const [saving, setSaving] = useState(false);
     const [mirrorStats, setMirrorStats] = useState<any>(null);
@@ -279,41 +281,11 @@ export function SettingsModal({ onClose, theme, onThemeChange, setShowAIOnboardi
                 </section>
 
                 <section className="settings-section">
-                    <h3>System Info</h3>
-                    <div className="settings-info-grid">
-                        <span>OS</span><span>{config.probe.OS} / {config.probe.Arch}</span>
-                        <span>CPU Cores</span><span>{config.probe.CPUs}</span>
-                        <span>RAM</span><span>{config.probe.RAMMB} MB</span>
-                        <span>FFmpeg</span><span>{config.probe.FFmpegReady
-                            ? <><Check size={14} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--color-text-2)', verticalAlign: 'middle' }} /> Available</>
-                            : <><X size={14} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--color-reject)', verticalAlign: 'middle' }} /> Not found</>}</span>
-                        <span>Storage</span><span>{config.probe.StorageHint}</span>
+                    <h3>General</h3>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button className="btn outline" type="button" onClick={onOpenAbout}>About CullSnap</button>
+                        <button className="btn outline" type="button" onClick={() => void OpenLog()}>Open logs</button>
                     </div>
-                </section>
-
-                <section className="settings-section">
-                    <h3>Performance Tuning</h3>
-                    <label className="settings-label">
-                        Max Connections
-                        <span className="settings-hint">(media server concurrent requests, 10–50)</span>
-                        <input type="range" min={10} max={50} value={config.maxConnections}
-                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, maxConnections: +e.target.value }))} />
-                        <span>{config.maxConnections}</span>
-                    </label>
-                    <label className="settings-label">
-                        Thumbnail Workers
-                        <span className="settings-hint">(parallel thumbnail generation, 2–8)</span>
-                        <input type="range" min={2} max={8} value={config.thumbnailWorkers}
-                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, thumbnailWorkers: +e.target.value }))} />
-                        <span>{config.thumbnailWorkers}</span>
-                    </label>
-                    <label className="settings-label">
-                        Scanner Workers
-                        <span className="settings-hint">(parallel video duration probing, 1–4)</span>
-                        <input type="range" min={1} max={4} value={config.scannerWorkers}
-                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, scannerWorkers: +e.target.value }))} />
-                        <span>{config.scannerWorkers}</span>
-                    </label>
                 </section>
 
                 <section className="settings-section">
@@ -1082,6 +1054,49 @@ export function SettingsModal({ onClose, theme, onThemeChange, setShowAIOnboardi
                             </div>
                         </div>
                     )}
+                </section>
+
+                <section className="settings-section">
+                    <h3>System Info</h3>
+                    <div className="settings-info-grid">
+                        <span>OS</span><span>{config.probe.OS} / {config.probe.Arch}</span>
+                        <span>CPU Cores</span><span>{config.probe.CPUs}</span>
+                        <span>RAM</span><span>{config.probe.RAMMB} MB</span>
+                        <span>FFmpeg</span><span>{config.probe.FFmpegReady
+                            ? <><Check size={14} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--color-text-2)', verticalAlign: 'middle' }} /> Available</>
+                            : <><X size={14} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--color-reject)', verticalAlign: 'middle' }} /> Not found</>}</span>
+                        <span>Storage</span><span>{config.probe.StorageHint}</span>
+                    </div>
+                </section>
+
+                <section className="settings-section">
+                    <h3>Performance Tuning</h3>
+                    <label className="settings-label">
+                        Max Connections
+                        <span className="settings-hint">(media server concurrent requests, 10–50)</span>
+                        <input type="range" min={10} max={50} value={config.maxConnections}
+                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, maxConnections: +e.target.value }))} />
+                        <span>{config.maxConnections}</span>
+                    </label>
+                    <label className="settings-label">
+                        Thumbnail Workers
+                        <span className="settings-hint">(parallel thumbnail generation, 2–8)</span>
+                        <input type="range" min={2} max={8} value={config.thumbnailWorkers}
+                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, thumbnailWorkers: +e.target.value }))} />
+                        <span>{config.thumbnailWorkers}</span>
+                    </label>
+                    <label className="settings-label">
+                        Scanner Workers
+                        <span className="settings-hint">(parallel video duration probing, 1–4)</span>
+                        <input type="range" min={1} max={4} value={config.scannerWorkers}
+                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, scannerWorkers: +e.target.value }))} />
+                        <span>{config.scannerWorkers}</span>
+                    </label>
+                </section>
+
+                <section className="settings-section">
+                    <h3>Diagnostics</h3>
+                    <Diagnostics />
                 </section>
 
                 {saveError && (

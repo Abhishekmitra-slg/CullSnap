@@ -4,7 +4,7 @@ import {expect, type Page} from '@playwright/test';
 export interface Scene {
     name: string;
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
-    backend?: 'whats-new' | 'imports-move' | 'work';
+    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -24,9 +24,14 @@ const press = (name: string) => async (page: Page) => {
 export const scenes: Scene[] = [
     {name: 'empty'},
     {name: 'photos', folder: true},
+    {name: 'rating-question', backend: 'rating-question', folder: true},
     {name: 'settings', folder: true, open: press('Settings')},
-    {name: 'help', folder: true, open: press('Help')},
-    {name: 'about', folder: true, open: press('About')},
+    {name: 'help', folder: true, open: press('Shortcuts')},
+    {name: 'about', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Settings'}).click();
+        await page.getByRole('button', {name: 'About CullSnap'}).click();
+        await dialog(page);
+    }},
     {name: 'cloud', folder: true, open: async page => {
         await page.getByRole('button', {name: 'Add photos'}).click();
         await page.getByRole('menuitem', {name: 'Cloud albums…'}).click();
@@ -108,9 +113,7 @@ export async function show(page: Page, scene: Scene, theme: Theme): Promise<stri
     if (scene.components) {
         await page.goto(`/gallery.html?scene=components&theme=${theme}`);
     } else {
-        await page.goto(`/gallery.html?scene=${scene.backend ?? 'default'}`);
-        // The sidebar's button is behind any dialog that opens at start.
-        if (theme === 'light') await page.getByRole('button', {name: 'Switch to light mode', includeHidden: true}).dispatchEvent('click');
+        await page.goto(`/gallery.html?scene=${scene.backend ?? 'default'}&theme=${theme}`);
     }
     if (scene.folder) {
         await page.getByRole('button', {name: 'Open Folder'}).click();

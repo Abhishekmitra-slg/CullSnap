@@ -60,6 +60,13 @@
   font-size: var(--font-12);
 }
 
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
 .action,
 .close {
   flex-shrink: 0;
@@ -82,7 +89,12 @@
   padding: 2px;
 }
 
-.action:hover,
+.action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.action:hover:not(:disabled),
 .close:hover {
   background: var(--color-hover);
 }
