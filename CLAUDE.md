@@ -42,7 +42,9 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 main.go              — Entry point, wires the parts together
 internal/
   app/               — Core Wails-bound methods (app.go, ai_methods.go, cloud.go, device.go)
-  agent/             — AI agents (not yet used by the app): bridge/ (the `--agent-bridge` process an agent starts; standard library only, and main() calls it first), toolserver/ (private Unix socket with a secret per listener), proc/ (starts an agent's program with a built-up environment and ends everything it started), catalog/ (the known agents with their pins, embedded `catalog.json`, written only by `go run ./tools/agentcatalog`), install/ (downloads an agent against the pins and checks the whole folder before every start; `heldInstalls` lists those CullSnap may not install)
+  actions/           — The one list of what callers (agents, the person's own programs) can do. **Every exported method of `App` needs an entry in `list.go`** (open or `Closed`), or a test fails. `List.Invoke` is the only way a handler runs; setting keys also go into `AskableSettings`
+  permission/        — What the person allows each caller, and the pure gate `Decide`. No session or connection in it
+  agent/             — AI agents (not yet used by the app): bridge/ (the `--agent-bridge` process an agent starts; standard library only, and main() calls it first), toolserver/ (private Unix socket with a secret per listener, and the MCP server over it, the only code that knows the MCP SDK), proc/ (starts an agent's program with a built-up environment and ends everything it started), catalog/ (the known agents with their pins, embedded `catalog.json`, written only by `go run ./tools/agentcatalog`), install/ (downloads an agent against the pins and checks the whole folder before every start; `heldInstalls` lists those CullSnap may not install)
   cloudsource/       — Cloud framework: OAuth2 PKCE, token store (keychain + AES-256-GCM), mirror manager
     providers/       — googledrive/ (REST API), icloud/ (osascript + Photos.app)
   device/            — USB detection + Image Capture import (macOS), platform build tags

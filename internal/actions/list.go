@@ -1,0 +1,137 @@
+package actions
+
+import "cullsnap/internal/permission"
+
+// The ranges that occur. They are the columns of design-external-tools.md,
+// section 3; permission.Limits holds what a group allows at most.
+var (
+	reads  = Open(ForAssistants(permission.Allow, permission.Allow), ForConnections(permission.Allow, permission.Allow))
+	asks   = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Ask, permission.Ask))
+	marks  = Open(ForAssistants(permission.Ask, permission.Allow), ForConnections(permission.Ask, permission.Allow))
+	onDisk = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Ask, permission.Allow))
+)
+
+// Default returns CullSnap's list.
+func Default() (*List, error) {
+	all := append(open(), closed()...)
+	return NewList(all...)
+}
+
+// open lists what callers may be allowed to do. An entry is Planned until a
+// later change gives it its handler with Define.
+func open() []Action {
+	read := func(id, title, description string, group permission.Group, folder Folder, methods ...string) Action {
+		return Planned(Spec{
+			ID: id, Title: title, Description: description, Effect: Read, Group: group,
+			Folder: folder, Undo: UndoNone, Methods: methods, Exposure: reads,
+		})
+	}
+	planned := func(id, title, description string, effect Effect, group permission.Group, folder Folder, undo Undo, exposure Exposure, methods ...string) Action {
+		return Planned(Spec{
+			ID: id, Title: title, Description: description, Effect: effect, Group: group,
+			Folder: folder, Undo: undo, Methods: methods, Exposure: exposure,
+		})
+	}
+	return []Action{
+		read("photos.list", "List photos", "Lists photos with their marks, score and group.", permission.Lists, AnyFolder,
+			"GetPhotoInfo", "GetSelections", "GetRatingsForDirectory", "GetRejected", "GetExportedStatus"),
+		read("photo.details", "Read photo details", "Size, exposure facts, scores and description of photos.", permission.Lists, AnyFolder,
+			"GetPhotoDetails", "GetPhotoAIScore", "GetAIResults", "GetHistogram"),
+		read("faces.view", "Look at faces", "The faces of one photo, cut at real pixels.", permission.Faces, AnyFolder,
+			"GetFaceCrops"),
+		read("people.list", "List people", "People with the number of their photos, without names.", permission.Faces, AnyFolder,
+			"GetPersonPicture"),
+		read("similar.list", "List similar shots", "Groups of similar shots with the one meant to stay.", permission.Lists, AnyFolder,
+			"GetSimilarGroups", "CheckDedupStatus"),
+		read("rankings.list", "Read rankings", "The local AI's order within each group or person.", permission.Lists, AnyFolder,
+			"GetVLMRankingsForFolder"),
+		read("jobs.list", "List jobs", "What runs in the folder now.", permission.Lists, AnyFolder,
+			"GetJobs"),
+		read("rating_conflicts.list", "List rating conflicts", "Photos whose stars differ between CullSnap and their .xmp file.", permission.Lists, AnyFolder,
+			"GetRatingFiles"),
+		read("instructions.read", "Read the person's instructions", "The person's own text about how they judge photos.", permission.Lists, NoFolder,
+			"GetVLMCustomInstructions"),
+		read("shoots.list", "List recent folders", "Recent folders with dates and counts, without names.", permission.Lists, NoFolder,
+			"GetRecentFolders", "GetRecentShoots"),
+		read("settings.list", "Read settings", "The settings that may be asked for, with their values.", permission.Lists, NoFolder,
+			"GetAppConfig", "GetTheme", "GetAIWeights"),
+
+		planned("marks.set", "Set marks", "Sets flag or stars of photos, each with a reason.", Mark, permission.Marks, AnyFolder, UndoHistory, marks,
+			"SetMarks", "SetPhotoFlags", "SetPhotoRating", "SetPhotoRatings", "ToggleSelection"),
+		planned("similar.keep_set", "Choose the shot to keep", "Chooses which shot of a group of similar shots stays.", Mark, permission.Marks, AnyFolder, UndoHistory, marks,
+			"SetSimilarKeep"),
+		planned("rating_conflict.set", "Settle a rating conflict", "Says which of two differing star ratings to keep.", Mark, permission.Marks, AnyFolder, UndoHistory, marks,
+			"ResolveRatings"),
+		planned("people.set", "Name or hide a person", "Names a person with a name that the person wrote, or hides one.", Mark, permission.People, AnyFolder, UndoHistory, asks,
+			"RenameFaceCluster", "HideFaceCluster"),
+		planned("people.merge", "Merge two people", "Says that two people are the same.", Mark, permission.People, AnyFolder, UndoHistory, asks,
+			"MergeFaceClusters"),
+
+		planned("similar.find", "Find similar shots", "Searches the folder for similar shots, as a job.", Analyze, permission.Analysis, AnyFolder, UndoNone, reads,
+			"FindDuplicates"),
+		planned("analysis.start", "Analyze photos", "Analyzes on this computer what is not analyzed yet, as a job.", Analyze, permission.Analysis, AnyFolder, UndoNone, reads,
+			"RunAIAnalysis"),
+		planned("analysis.stop", "Stop the analysis", "Stops an analysis or search that this caller started.", Analyze, permission.Analysis, AnyFolder, UndoNone, reads,
+			"CancelAIAnalysis", "CancelDeduplicate"),
+
+		planned("rejects.move_request", "Move rejects aside", "Moves the rejected photos into their rejects folder.", Move, permission.Move, AnyFolder, UndoMove, onDisk,
+			"PlanRejects", "MoveRejects"),
+		planned("similar.move_request", "Move similar shots aside", "Moves the similar shots that are not kept into their folder.", Move, permission.Move, AnyFolder, UndoMove, onDisk,
+			"MoveDuplicates"),
+		planned("export.request", "Export photos", "Copies photos to a folder that the person permits.", Export, permission.Export, AnyFolder, UndoNone, onDisk,
+			"ExportPhotos", "EstimateExport"),
+		planned("folder_open.request", "Open a folder", "Opens a recent folder to go on there.", Bring, permission.Open, NoFolder, UndoNone, onDisk),
+		planned("import.request", "Add photos from a device", "Opens the sheet to add photos from a camera or card.", Bring, permission.Bring, NoFolder, UndoNone, asks,
+			"ImportFromDevice", "GetConnectedDevices"),
+		planned("cloud_download.request", "Add photos from the cloud", "Opens the sheet to add photos at a linked cloud account.", Bring, permission.Bring, NoFolder, UndoNone, asks,
+			"MirrorCloudAlbum"),
+		planned("setting_change.request", "Change a setting", "Asks to change one setting of a fixed list.", Setting, permission.Settings, NoFolder, UndoNone, asks,
+			"SetSetting", "SaveTheme", "SetAIWeights", "SetAIScoringEnabled"),
+		planned("install.request", "Install a model", "Asks to open the sheet that installs the local AI models.", Install, permission.Settings, NoFolder, UndoNone, asks,
+			"DownloadAIModels", "DownloadVLMModel"),
+		planned("settings_show.request", "Show Settings", "Asks to open Settings at a section.", View, permission.Settings, NoFolder, UndoNone, asks),
+	}
+}
+
+// closed lists what no caller ever gets, with the reason.
+func closed() []Action {
+	return []Action{
+		Closed("app.lifecycle", "Starting and ending the app belongs to the system",
+			"Startup", "Shutdown"),
+		Closed("window.data", "Feeds the window itself; callers have their own tools for it",
+			"GetMediaURL", "ScanDirectory", "ReadPhotoInfo", "PreloadThumbnails", "PreloadThumbnailsForPhotos",
+			"GetLayout", "SaveLayout", "WatchMetrics", "LogFrontendError", "GetAboutInfo",
+			"GetChangelog", "GetChangelogForCurrentVersion"),
+		Closed("window.notices", "Notes what the person has seen; a caller must not answer for them",
+			"AcknowledgeWhatsNew", "ShouldShowWhatsNew", "ShouldShowKeysHint", "CloseKeysHint",
+			"ShownRatingQuestion", "AnnouncedRatingFiles", "DismissImportsMoveNotice"),
+		Closed("window.dialogs", "Opens the system's dialogs and other programs, which are the person's to use",
+			"SelectDirectory", "SelectExportDirectory", "GetExportPlace", "DroppedFolder", "FolderExists",
+			"OpenFolderInFinder", "OpenImageCapture", "OpenLog"),
+		Closed("status.read", "Says what the computer and the engines can do; shoot_summary tells callers what they need",
+			"CheckDeviceDependencies", "GetAIScoringStatus", "GetAIStorageInfo", "GetCacheSizes",
+			"GetStaleVLMStatus", "GetTokenUsageSummary", "GetVLMDetailedStatus", "GetVLMStatus"),
+		Closed("engine.control", "The engine takes the computer's memory; analysis starts it when needed",
+			"StartVLMEngine", "StopVLMEngine"),
+		Closed("rating_files.check", "Compares the files and can change stars, so it is no read",
+			"CheckRatingFiles"),
+		Closed("jobs.control", "Would stop what the person started",
+			"PauseJob", "StopJob", "CancelImport", "CancelMirror", "CancelRejects"),
+		Closed("undo.person", "Takes back work that the caller did not do, or writes the person's files",
+			"UndoDuplicateMove", "UndoRejectMove", "GetRejectUndoCount", "SaveOlderRatings"),
+		Closed("cloud.accounts", "Signing in belongs to the person and the provider",
+			"AuthenticateCloudSource", "DisconnectCloudSource"),
+		Closed("cloud.read", "Lists the person's accounts and downloaded albums, with their names",
+			"GetCloudSources", "ListCloudAlbums", "ListCachedAlbums", "GetMirrorStats", "GetCacheStats"),
+		Closed("data.clear", "Lost work can take hours to compute again",
+			"ClearAIData", "ClearAllCache", "ClearAllVLMData", "ClearCloudMirror", "ClearVLMData",
+			"DeleteCachedAlbum", "DeleteVLMModel", "RemoveRecentFolder"),
+		Closed("settings.own", "Changes all settings at once, or text that steers every later analysis",
+			"SaveAppConfig", "ResetAppConfig", "SetVLMCustomInstructions"),
+		Closed("imports.folder", "The folder that holds the person's originals is theirs to choose",
+			"ChooseImportsFolder", "UseDefaultImportsFolder", "MoveImports", "CancelImportsMove",
+			"GetImportsMove", "GetImportsStatus"),
+		Closed("app.update", "Replaces the program that guards its callers",
+			"CheckForUpdate", "DownloadUpdate", "RestartForUpdate"),
+	}
+}

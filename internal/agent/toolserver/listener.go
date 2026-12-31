@@ -1,7 +1,7 @@
-// Package toolserver offers CullSnap's tools to an agent. It listens on a socket
-// that only this user can reach, for the bridge processes agents start. The
-// listener checks the secret and hands the connection on; it knows nothing about
-// who started the caller or what is said over the connection.
+// Package toolserver offers CullSnap's tools to a caller. A Listener takes the
+// bridge processes agents start, on a socket that only this user can reach; it
+// checks the secret and knows nothing else. A Server speaks the Model Context
+// Protocol over any such connection, for one scope of the action list.
 package toolserver
 
 import (
