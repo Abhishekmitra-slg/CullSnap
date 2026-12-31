@@ -451,6 +451,28 @@ describe('analysis', () => {
         await user.click(screen.getByRole('button', { name: 'Analyze with AI' }));
         expect(backend.RunAIAnalysis).toHaveBeenCalledTimes(2);
     });
+
+    // As after a restart: no job is listed, only the saved results say how far it got.
+    const cases = [
+        { name: 'says what is left of a partly analyzed folder', scored: 1, left: `${names.length - 1} photos not analyzed` },
+        { name: 'offers a first analysis of a folder without results', scored: 0, left: null },
+        { name: 'has nothing to continue once every photo has a score', scored: names.length, left: null },
+    ];
+    for (const { name, scored, left } of cases) {
+        it(name, async () => {
+            vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ enabled: true, plugins: [] } as never);
+            vi.mocked(backend.GetAIResults).mockResolvedValue({
+                scores: names.slice(0, scored).map(n => ({ photoPath: `/photos/${n}`, overallScore: 1, faceCount: 0 })),
+                clusters: [], hiddenClusters: [],
+            } as never);
+            const user = await openFolder();
+
+            expect(screen.queryByText(/not analyzed/)?.textContent ?? null).toBe(left);
+            await user.click(screen.getByRole('button', { name: left ? 'Continue analysis' : 'Analyze with AI' }));
+            expect(backend.RunAIAnalysis).toHaveBeenCalledWith('/photos');
+            expect(screen.queryByText(/not analyzed/)).toBeNull();
+        });
+    }
 });
 
 describe('menu', () => {
