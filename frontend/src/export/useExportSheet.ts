@@ -116,6 +116,8 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
         photos: model.Photo[]; destDir: string; folderName: string; options: model.ExportOptions;
     } | null>(null);
     const opening = useRef(0);
+    // The RAW file that each shown photo of a pair stands for too.
+    const pickedWith = useRef<Record<string, string>>({});
 
     const what = sheet?.what || undefined;
     const photos = what ? sheet?.choices[what] : undefined;
@@ -123,7 +125,8 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
     const place = usePlace(sheet);
     const destination = sheet?.destDir || place?.destination || '';
 
-    const open = async (choices: ExportChoices) => {
+    const open = async (choices: ExportChoices, raws: ReadonlyMap<string, string> = new Map()) => {
+        pickedWith.current = Object.fromEntries(raws);
         const mine = ++opening.current;
         let options = model.ExportOptions.createFrom({ sidecars: true, liveVideo: true, raw: false });
         try {
@@ -184,7 +187,8 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
     const confirm = () => {
         if (!sheet || !photos || !ready) return;
         setSheet(null);
-        void run(photos, destination, sheet.folderName, sheet.options);
+        void run(photos, destination, sheet.folderName,
+            model.ExportOptions.createFrom({ ...sheet.options, pickedWith: pickedWith.current }));
     };
     const retry = () => {
         if (!last.current || !problem) return;

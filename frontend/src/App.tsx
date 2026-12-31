@@ -280,7 +280,7 @@ function App() {
         picked: pairs.picks(photos.filter(p => !movingPaths.has(p.Path))),
         selected: several ? staying.filter(p => targets.includes(p.Path)) : [],
         shown: displayPhotos.filter(p => !movingPaths.has(p.Path)),
-    });
+    }, raws);
 
     const entry = (id: ShootEntry, label: string, onSelect = () => { closeSettings(); shoot.select(id); }) =>
         ({

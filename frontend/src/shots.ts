@@ -16,10 +16,14 @@ const RAW = /^(cr2|cr3|arw|nef|dng|raf|rw2|orf|nrw|pef|srw)$/;
 const JPEG = /^(jpe?g)$/;
 const HEIC = /^(heic|heif)$/;
 
-// The path without its ending, and the ending, both in one case.
+// The path without its ending, and the ending. The case of the file's name does not
+// count, but that of its folders does: on some disks Trip and trip are two folders.
 function split(path: string): [string, string] {
+    const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
     const dot = path.lastIndexOf('.');
-    return dot < 0 ? [path.toLowerCase(), ''] : [path.slice(0, dot).toLowerCase(), path.slice(dot + 1).toLowerCase()];
+    const end = dot > slash ? dot : path.length;
+    const name = path.slice(0, slash + 1) + path.slice(slash + 1, end).toLowerCase();
+    return [name, path.slice(end + 1).toLowerCase()];
 }
 
 /**

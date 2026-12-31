@@ -10,6 +10,7 @@ describe('pairShots', () => {
         ['whatever the case', ['/a/IMG_1.arw', '/a/img_1.JPEG'], ['/a/img_1.JPEG'], [['/a/img_1.JPEG', '/a/IMG_1.arw']]],
         ['a HEIC when there is no JPEG', ['/a/1.dng', '/a/1.HEIC'], ['/a/1.HEIC'], [['/a/1.HEIC', '/a/1.dng']]],
         ['the JPEG before the HEIC', ['/a/1.dng', '/a/1.heic', '/a/1.jpg'], ['/a/1.heic', '/a/1.jpg'], [['/a/1.jpg', '/a/1.dng']]],
+        ['not across folders that differ in case', ['/Trip/1.nef', '/trip/1.jpg'], ['/Trip/1.nef', '/trip/1.jpg'], []],
         ['not across folders', ['/a/1.nef', '/b/1.jpg'], ['/a/1.nef', '/b/1.jpg'], []],
         ['not with two RAW files', ['/a/1.nef', '/a/1.dng', '/a/1.jpg'], ['/a/1.nef', '/a/1.dng', '/a/1.jpg'], []],
         ['not with two JPEGs', ['/a/1.nef', '/a/1.jpg', '/a/1.jpeg'], ['/a/1.nef', '/a/1.jpg', '/a/1.jpeg'], []],
