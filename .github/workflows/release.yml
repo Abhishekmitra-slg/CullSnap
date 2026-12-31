@@ -42,6 +42,8 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: changelog
+          # A rehearsal's files are only looked at, and they carry real signatures.
+          retention-days: ${{ github.event_name == 'push' && 90 || 3 }}
           path: CHANGELOG.md
 
   build:
@@ -140,6 +142,8 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: Wails Builds (${{ matrix.build }})
+          # A rehearsal's files are only looked at, and they carry real signatures.
+          retention-days: ${{ github.event_name == 'push' && 90 || 3 }}
           path: |
             build/bin/CullSnap-macos-universal.zip
             build/bin/CullSnap-darwin-universal
@@ -188,6 +192,8 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: signed-checksums
+          # A rehearsal's files are only looked at, and they carry real signatures.
+          retention-days: ${{ github.event_name == 'push' && 90 || 3 }}
           path: |
             release_assets/checksums.txt
             release_assets/checksums.txt.sig

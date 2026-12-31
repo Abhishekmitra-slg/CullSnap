@@ -676,8 +676,8 @@ func TestMoveRejectsAcceptsTheShownPlanWhenAnotherEndsLater(t *testing.T) {
 	f.flag("reject", "a.jpg")
 
 	shown := f.plan(false)
-	time.Sleep(time.Millisecond)
-	f.plan(true)
+	later := f.plan(true)
+	require.NotEqual(t, shown.ID, later.ID)
 
 	res := f.move(shown)
 	require.Len(t, res.Moved, 1)

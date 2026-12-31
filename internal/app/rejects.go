@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -95,6 +96,10 @@ type MoveRejectsResult struct {
 // the next, and the one that ends last is not always the one it shows.
 const keptPlans = 4
 
+// rejectsPlanIDs numbers the plans. The clock would not do: two plans can end in the
+// same tick, and MoveRejects takes the first plan with the ID it is given.
+var rejectsPlanIDs atomic.Uint64
+
 // rejectsPlan is one plan. MoveRejects accepts only what a plan lists, because
 // Wails exposes it to the whole frontend.
 type rejectsPlan struct {
@@ -148,7 +153,7 @@ func (a *App) planRejects(ctx context.Context, dirPath string, withPartners bool
 	}
 
 	plan := &RejectPlan{
-		ID:           strconv.FormatInt(time.Now().UnixNano(), 36),
+		ID:           strconv.FormatUint(rejectsPlanIDs.Add(1), 36),
 		Shots:        make([]RejectShot, 0, len(found.shots)),
 		PartnersStay: found.partnersStay,
 		NotFound:     append([]string{}, found.notFound...),
