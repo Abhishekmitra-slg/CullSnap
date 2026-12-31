@@ -102,7 +102,7 @@ describe('opening a second folder during a scan', () => {
         await waitFor(() => expect(backend.ScanDirectory).toHaveBeenCalledTimes(2));
         fireEvent.keyDown(window, { key: 's' });
 
-        expect(backend.ToggleSelection).toHaveBeenCalledWith('/first/a.jpg', '/first', true);
+        expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/first/a.jpg'], '/first', 'pick');
     });
 
     it('picks a photo of the new list while its marks still load', async () => {
@@ -121,8 +121,8 @@ describe('opening a second folder during a scan', () => {
         await waitFor(() => expect(backend.GetSelections).toHaveBeenCalledWith('/second'));
         fireEvent.keyDown(window, { key: 's' });
 
-        expect(backend.ToggleSelection).toHaveBeenCalledTimes(1);
-        expect(backend.ToggleSelection).toHaveBeenCalledWith('/second/b.jpg', '/second', true);
+        expect(backend.SetPhotoFlags).toHaveBeenCalledTimes(1);
+        expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/second/b.jpg'], '/second', 'pick');
     });
 
     it('says how much of a folder could not be read', async () => {
