@@ -43,7 +43,11 @@ func TestRealModelsAreLoadedAgain(t *testing.T) {
 	}
 
 	a, events := newRunningApp(t)
-	a.Paths = paths.Layout{Runtime: t.TempDir()}
+	// Not t.TempDir: Windows cannot delete a loaded library, which would fail the test.
+	runtimeDir, err := os.MkdirTemp("", "cullsnap-models-*")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(runtimeDir) })
+	a.Paths = paths.Layout{Runtime: runtimeDir}
 	a.settings.current.Store(&AppConfig{AIScoringEnabled: true})
 	detector, err := scoring.NewFaceDetectorPlugin(a.Paths.Runtime)
 	require.NoError(t, err)
