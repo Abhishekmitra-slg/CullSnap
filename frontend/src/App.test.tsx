@@ -138,7 +138,8 @@ describe('export results', () => {
         await exportSelected();
 
         expect((await screen.findByRole('alertdialog')).textContent).toContain('disk full');
-        expect(screen.getByRole('button', { name: 'Export (1)' })).toBeTruthy();
+        // Behind the dialog, so hidden from the accessibility tree.
+        expect(screen.getByRole('button', { name: 'Export (1)', hidden: true })).toBeTruthy();
     });
 });
 

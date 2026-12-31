@@ -1,3 +1,4 @@
+import { expectFocusReturn } from '../focusReturn.testing';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -35,5 +36,14 @@ describe('ExportFailuresModal', () => {
         render(<ExportFailuresModal exportedCount={0} failures={[]} fatalError="x" onClose={onClose} />);
         await userEvent.keyboard('{Escape}');
         expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('stays on a click outside and gives the focus back', async () => {
+        const onClose = vi.fn();
+        render(<ExportFailuresModal exportedCount={0} failures={[]} fatalError="x" onClose={onClose} />);
+        await userEvent.click(document.body);
+        expect(onClose).not.toHaveBeenCalled();
+        cleanup();
+        await expectFocusReturn(close => <ExportFailuresModal exportedCount={0} failures={[]} fatalError="x" onClose={close} />, 'Close', 'alertdialog');
     });
 });

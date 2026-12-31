@@ -12,7 +12,7 @@ export function DuplicateProgress({ progress, elapsed, timeLeft, onCancel }: Dup
     return (
         <div className="dedupe-progress-overlay glass-panel flex flex-col items-center justify-center p-4 rounded-none border-0"
              role="dialog" aria-modal="true" aria-label="Finding duplicates"
-             style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 9999 }}>
+             style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 'var(--layer-dialog)' }}>
 
             {/* Animated scanner */}
             <div className="scanner-animation">

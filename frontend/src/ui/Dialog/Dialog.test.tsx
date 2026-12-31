@@ -82,4 +82,17 @@ describe('Dialog', () => {
         expect(upper).toHaveBeenCalledTimes(1);
         expect(lower).not.toHaveBeenCalled();
     });
+
+    it('as an alert, closes with Escape but not with a click outside', async () => {
+        const onClose = vi.fn();
+        render(<Dialog alert title="Failed" icon={<svg />} onClose={onClose} />);
+        await screen.findByRole('alertdialog', {name: 'Failed'});
+        const user = userEvent.setup();
+
+        await user.click(document.body);
+        expect(onClose).not.toHaveBeenCalled();
+        await user.keyboard('{Escape}');
+        expect(onClose).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('button', {name: 'Close'})).toBeNull();
+    });
 });

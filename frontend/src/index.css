@@ -750,32 +750,6 @@ h2 {
 }
 
 /* ═══════════════════════════════════════════════
-   HELP MODAL
-   ═══════════════════════════════════════════════ */
-
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: var(--color-scrim);
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.modal-content {
-  background: var(--bg-panel);
-  padding: 28px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-color);
-  min-width: 400px;
-  max-width: 560px;
-  max-height: 80vh;
-  overflow-y: auto;
-  box-shadow: var(--shadow-float);
-}
-
-/* ═══════════════════════════════════════════════
    EXPORT TOAST
    ═══════════════════════════════════════════════ */
 
@@ -792,7 +766,7 @@ h2 {
   font-size: 0.8125rem;
   font-weight: 600;
   box-shadow: var(--shadow-float);
-  z-index: 1000;
+  z-index: var(--layer-panel);
   animation: toast-in 0.3s ease-out;
 }
 
@@ -812,83 +786,7 @@ h2 {
   border-radius: var(--radius-panel);
   font-size: 0.8125rem;
   box-shadow: var(--shadow-float);
-  z-index: 1000;
-}
-
-.duplicate-review {
-  width: min(760px, 90vw);
-  max-height: 85vh;
-  display: flex;
-  flex-direction: column;
-}
-
-.duplicate-review-warning,
-.duplicate-review-mark {
-  color: var(--warning);
-  font-weight: 600;
-}
-
-.duplicate-review-warning {
-  margin: 10px 0 0;
-  font-size: 0.8125rem;
-}
-
-.duplicate-review-groups {
-  overflow-y: auto;
-  margin: 16px 0;
-}
-
-.duplicate-review-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.duplicate-review-shot {
-  display: grid;
-  grid-template-columns: 120px;
-  align-content: start;
-  gap: 6px;
-}
-
-.duplicate-review-shot.pair {
-  grid-template-columns: repeat(2, 120px);
-  padding: 6px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-panel);
-  background: var(--color-surface);
-}
-
-.duplicate-review-shot-note {
-  overflow-wrap: anywhere;
-  grid-column: 1 / -1;
-  font-size: 0.7rem;
-  color: var(--text-secondary);
-}
-
-.duplicate-review-photo {
-  width: 120px;
-  margin: 0;
-  font-size: 0.7rem;
-  color: var(--text-secondary);
-}
-
-.duplicate-review-photo img {
-  width: 120px;
-  height: 90px;
-  object-fit: cover;
-  border-radius: var(--radius-photo);
-  border: 2px solid transparent;
-}
-
-.duplicate-review-photo.keep img {
-  border-color: var(--success);
-}
-
-.duplicate-review-photo figcaption {
-  overflow-wrap: anywhere;
+  z-index: var(--layer-panel);
 }
 
 @keyframes toast-in {
@@ -940,7 +838,7 @@ h2 {
   position: fixed;
   inset: 0;
   background: var(--color-scrim);
-  z-index: 9999;
+  z-index: var(--layer-dialog);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1050,7 +948,7 @@ h2 {
   position: fixed;
   inset: 0;
   background: var(--color-scrim);
-  z-index: 10000;
+  z-index: var(--layer-dialog);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1095,71 +993,6 @@ h2 {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-
-.export-failures-box {
-  width: 520px;
-}
-
-.export-failures-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.export-failures-summary {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
-.export-failures-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 45vh;
-  overflow-y: auto;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-}
-
-.export-failures-list li {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 12px;
-  font-size: 0.8125rem;
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-}
-
-.reanalyze-box {
-  width: 420px;
-}
-
-.reanalyze-forget {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 0.8125rem;
-  color: var(--text-primary);
-  cursor: pointer;
-}
-
-.reanalyze-forget small {
-  display: block;
-  margin-top: 2px;
-  color: var(--text-secondary);
-}
-
-.export-failures-list li + li {
-  border-top: 1px solid var(--border-color);
-}
-
-.export-failures-list span {
-  font-size: 0.75rem;
-  color: var(--text-secondary);
 }
 
 /* ═══════════════════════════════════════════════
