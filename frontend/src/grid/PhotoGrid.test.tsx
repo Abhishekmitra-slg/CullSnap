@@ -135,6 +135,35 @@ describe('cells', () => {
         expect(scrollTo).toHaveBeenCalled();
     });
 
+    // The calls that a change of the props makes to scroll the list.
+    const scrollsFor = (first: Parameters<typeof grid>[0], then: Parameters<typeof grid>[0]) => {
+        const scrollTo = vi.fn();
+        Element.prototype.scrollTo = scrollTo;
+        const { rerender } = render(grid(first));
+        scrollTo.mockClear();
+        rerender(grid(then));
+        return scrollTo;
+    };
+
+    it('stays where it is when a Hidden Duplicate becomes current', () => {
+        const duplicateGroups = [[model.Photo.createFrom({ Path: '/photos/duplicates/d.jpg' })]];
+        const scrollTo = scrollsFor({ duplicateGroups }, { duplicateGroups, currentPath: '/photos/duplicates/d.jpg' });
+
+        expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it('stays where it is when a scan adds photos at the end', () => {
+        const scrollTo = scrollsFor({ photos: photos.slice(0, 2) }, { photos });
+
+        expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it('brings the current photo into view when it moves within its row', () => {
+        const scrollTo = scrollsFor({}, { currentPath: '/photos/c.jpg' });
+
+        expect(scrollTo).toHaveBeenCalled();
+    });
+
     it('keeps the focus on the current photo when the cells are arranged anew', async () => {
         Element.prototype.scrollTo = vi.fn();
         const { rerender } = render(grid());

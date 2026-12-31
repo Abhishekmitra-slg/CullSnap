@@ -105,16 +105,22 @@ export function PhotoGrid(props: PhotoGridProps) {
     useEffect(() => virtualizer.measure(), [rowHeight, virtualizer]);
 
     // Brings the current photo on screen when it moves or what is shown changes,
-    // so that no key marks a photo that can't be seen. A mark alone changes
-    // neither, and leaves the scroll where the person put it.
-    const scrolled = useRef<{ paths: string[]; row: number; columns: number; rowHeight: number }>(null);
+    // so that no key marks a photo that can't be seen. A mark changes neither, and
+    // photos that a scan adds at the end move nothing: both leave the scroll where
+    // the person put it.
+    const scrolled = useRef<{ paths: string[]; current: string; row: number; columns: number; rowHeight: number }>(null);
     useEffect(() => {
         const last = scrolled.current;
-        if (last && last.row === currentRow && last.columns === columns && last.rowHeight === rowHeight
-            && last.paths.length === photos.length && photos.every((p, i) => p.Path === last.paths[i])) return;
-        scrolled.current = { paths: photos.map(p => p.Path), row: currentRow, columns, rowHeight };
+        const changed = !last || last.paths.some((path, i) => photos[i]?.Path !== path);
+        if (!changed && last.paths.length === photos.length && last.current === currentPath
+            && last.row === currentRow && last.columns === columns && last.rowHeight === rowHeight) return;
+        const onlyAdded = !changed && last.paths.length < photos.length && last.current === currentPath
+            && last.row === currentRow && last.columns === columns && last.rowHeight === rowHeight;
+        scrolled.current = { paths: photos.map(p => p.Path), current: currentPath ?? '', row: currentRow, columns, rowHeight };
+        if (onlyAdded) return;
         if (currentRow >= 0) virtualizer.scrollToIndex(currentRow, { align: 'auto' });
-        else if (last) virtualizer.scrollToOffset(0);
+        // The current photo may be among the Hidden Duplicates, below the grid.
+        else if (last && changed) virtualizer.scrollToOffset(0);
     });
 
     // The focus follows the current photo, if the grid has it. A cell that is
