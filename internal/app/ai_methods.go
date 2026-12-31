@@ -232,6 +232,7 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 
 	logger.Log.Info("app: starting AI analysis", "folder", folderPath)
 	job := a.jobs.Start(jobAnalysis, folderPath, unitPhotos, cancel)
+	job.AllowPause() // scores and descriptions are kept, and a new run skips them
 	ctx = context.WithValue(ctx, analysisJobKey{}, job)
 
 	started := a.runInBackground("AI analysis", func(context.Context) {

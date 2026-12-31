@@ -105,6 +105,31 @@ describe('Activity', () => {
         expect(screen.getByText('Scoring photos · 2 of 4')).toBeTruthy();
     });
 
+    it('pauses an analysis, and continues the last paused run of a folder', async () => {
+        render(<Activity notes={{}} />);
+        await act(async () => {});
+        send(job(7, 'analysis', { dir: '/photos', canPause: true }));
+        expect(screen.getByText('Starting')).toBeTruthy();
+        await userEvent.click(screen.getByRole('button', { name: 'Pause AI analysis' }));
+        expect(backend.PauseJob).toHaveBeenCalledWith(7);
+
+        const paused = job(7, 'analysis', { dir: '/photos', state: 'paused', done: 796, total: 1284, ended: Date.now() });
+        send(paused);
+        expect(screen.getByText('Paused at 796 of 1284')).toBeTruthy();
+        vi.mocked(backend.RunAIAnalysis).mockRejectedValueOnce('AI scoring is disabled');
+        await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(backend.RunAIAnalysis).toHaveBeenCalledWith('/photos');
+        expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'The analysis could not continue: AI scoring is disabled');
+
+        // Another folder's analysis has to end first.
+        send(paused, job(8, 'analysis', { dir: '/other', canPause: true }));
+        expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true);
+
+        // Once the folder has a newer run, the old pause has nothing to continue.
+        send(paused, job(9, 'analysis', { dir: '/photos', state: 'done', ended: Date.now() }));
+        expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    });
+
     it('works out the time left after five seconds', async () => {
         vi.useFakeTimers();
         render(<Activity notes={{}} />);
