@@ -51,7 +51,7 @@ function ImageCaptureSteps({ folder }: { folder: string }) {
     return (
         <div className={styles.note}>
             <p>CullSnap cannot copy these photos itself. Copy them with Image Capture:</p>
-            <ol>
+            <ol className={styles.steps}>
                 <li>Unlock the device. If asked, tap “Trust This Computer”.</li>
                 <li>Press “Open Image Capture” and select the device in its sidebar.</li>
                 <li>Under “Import To” at the bottom, choose “Other” and pick {folder || 'a folder on this Mac'}.</li>
