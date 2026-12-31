@@ -1,0 +1,53 @@
+.positioner {
+  z-index: var(--layer-menu);
+}
+
+.popup {
+  min-width: 180px;
+  padding: var(--space-1);
+  background: var(--color-raised);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+  color: var(--color-text);
+  font-size: var(--font-13);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  /* The highlight shows which line has the focus. */
+  outline: none;
+}
+
+.item[data-highlighted] {
+  background: var(--color-hover);
+}
+
+/* From the keyboard the highlight alone is too faint. */
+.item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.item[data-disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.danger {
+  color: var(--color-reject);
+}
+
+.icon {
+  display: flex;
+  width: 16px;
+}
+
+.label {
+  flex: 1;
+}

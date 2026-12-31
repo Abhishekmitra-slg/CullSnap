@@ -16,7 +16,7 @@ export default defineConfig({
     use: {baseURL: 'http://127.0.0.1:4173', viewport: {width: 1280, height: 800}, trace: 'off'},
     projects: [
         {name: 'chromium', use: {...devices['Desktop Chrome'], viewport: {width: 1280, height: 800}}},
-        {name: 'webkit', testMatch: 'idle.spec.ts', use: {...devices['Desktop Safari'], viewport: {width: 1280, height: 800}}},
+        {name: 'webkit', testMatch: ['idle.spec.ts', 'behaviour.spec.ts'], use: {...devices['Desktop Safari'], viewport: {width: 1280, height: 800}}},
     ],
     webServer: {
         command: 'npx --no-install vite preview --config vite.gallery.config.ts --host 127.0.0.1 --port 4173 --strictPort',

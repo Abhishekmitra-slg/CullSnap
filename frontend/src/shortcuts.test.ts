@@ -30,6 +30,7 @@ describe('isShortcutBlocked', () => {
         ['a text area', '<textarea data-target></textarea>', 'a', true],
         ['a list box', '<select data-target></select>', 'ArrowDown', true],
         ['the page behind an open dialog', '<div role="dialog" aria-modal="true"></div>', 's', true],
+        ['the page behind an open menu', '<div role="menu"></div>', 'ArrowLeft', true],
     ])('on %s', (_name, html, key, want) => {
         expect(pressOn(html, { key })).toBe(want);
     });

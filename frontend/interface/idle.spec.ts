@@ -2,9 +2,11 @@ import {expect, test, type Page} from '@playwright/test';
 import {scenes, show} from './scenes';
 
 // An animation that never ends makes the web view draw without pause, and on
-// macOS its memory then grows. Nothing may move while nothing happens.
+// macOS its memory then grows. Nothing may move while nothing happens: only what
+// says that it is working (a busy button, progress of unknown length) may.
 const running = (page: Page) => page.evaluate(() => document.getAnimations()
-    .filter(animation => animation.playState === 'running')
+    .filter(animation => animation.playState === 'running'
+        && !(animation.effect as KeyframeEffect | null)?.target?.closest('[aria-busy], [role=progressbar]:not([aria-valuenow])'))
     .map(animation => {
         const target = (animation.effect as KeyframeEffect | null)?.target;
         return target ? `${target.tagName} ${target.getAttribute('class') ?? ''}` : 'unknown';
