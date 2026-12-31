@@ -100,5 +100,7 @@
     "scrollable-region-focusable": 1
   },
   "add-device-dark": {},
-  "add-device-light": {}
+  "add-device-light": {},
+  "export-dark": {},
+  "export-light": {}
 }

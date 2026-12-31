@@ -11,12 +11,14 @@ interface ExportFailuresModalProps {
     failures: model.ExportFailure[];
     /** Set when the export could not run at all, so there is no per-file list. */
     fatalError?: string;
+    /** Exports the files of the list again, to the same folder. */
+    onRetry: () => void;
     onClose: () => void;
 }
 
 
 /** Lists every file that failed to export. alert() cannot be used: it does nothing in the Wails webview. */
-export function ExportFailuresModal({ exportedCount, failures, fatalError, onClose }: ExportFailuresModalProps) {
+export function ExportFailuresModal({ exportedCount, failures, fatalError, onRetry, onClose }: ExportFailuresModalProps) {
     const total = exportedCount + failures.length;
     const close = useRef<HTMLButtonElement>(null);
     return (
@@ -27,7 +29,12 @@ export function ExportFailuresModal({ exportedCount, failures, fatalError, onClo
             description={<span className={styles.summary}>{fatalError ?? 'The files below are still picked, so you can export them again.'}</span>}
             onClose={onClose}
             initialFocus={close}
-            footer={<Button ref={close} kind="primary" onClick={onClose}>Close</Button>}
+            footer={(
+                <>
+                    {failures.length > 0 && <Button onClick={onRetry}>Try these again</Button>}
+                    <Button ref={close} kind="primary" onClick={onClose}>Close</Button>
+                </>
+            )}
         >
             {failures.length > 0 && (
                 <ul className={styles.list}>

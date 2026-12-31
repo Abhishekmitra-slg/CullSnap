@@ -38,6 +38,7 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 		folderName = fmt.Sprintf("Session_%s", timestamp)
 	}
 	sessionDir := filepath.Join(destDir, folderName)
+	a.rememberExportDestination(destDir)
 
 	ctx, stop := context.WithCancel(appCtx)
 	defer stop()

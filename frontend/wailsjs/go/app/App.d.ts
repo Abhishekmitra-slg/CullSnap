@@ -94,6 +94,8 @@ export function GetCloudSources():Promise<Array<cloudsource.CloudSourceStatus>>;
 
 export function GetConnectedDevices():Promise<Array<device.Device>>;
 
+export function GetExportPlace(arg1:string,arg2:string):Promise<app.ExportPlace>;
+
 export function GetExportedStatus(arg1:string):Promise<Record<string, boolean>>;
 
 export function GetImportsMove():Promise<app.ImportsMoveStatus>;
@@ -211,6 +213,8 @@ export function SetPhotoFlags(arg1:Array<string>,arg2:string,arg3:string):Promis
 export function SetPhotoRating(arg1:string,arg2:number):Promise<void>;
 
 export function SetPhotoRatings(arg1:Array<string>,arg2:number):Promise<void>;
+
+export function SetSetting(arg1:string,arg2:string):Promise<void>;
 
 export function SetVLMCustomInstructions(arg1:string):Promise<string>;
 

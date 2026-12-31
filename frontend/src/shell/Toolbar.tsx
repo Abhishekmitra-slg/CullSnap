@@ -22,6 +22,8 @@ interface ToolbarProps {
     exporting: boolean;
     /** Similar shots are being moved, which an export would cut in half. */
     moving: boolean;
+    /** There is something on screen that an export could take. */
+    canExport: boolean;
     onExport: () => void;
 }
 
@@ -83,7 +85,7 @@ export function Toolbar(props: ToolbarProps) {
             <IconButton label="Inspector" shortcut="i" pressed={props.inspectorShown} icon={<PanelRight {...icon} />} onClick={props.onToggleInspector} />
             <Button
                 kind={props.picked > 0 ? 'primary' : 'plain'}
-                disabled={props.picked === 0 || props.exporting || props.moving}
+                disabled={(props.picked === 0 && !props.canExport) || props.exporting || props.moving}
                 icon={<Download {...icon} />}
                 onClick={props.onExport}
             >

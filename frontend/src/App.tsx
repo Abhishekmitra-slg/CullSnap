@@ -21,15 +21,16 @@ import { useToast } from './ui/Toast/useToast';
 import { RatingFilesNotice } from './components/RatingFilesNotice';
 import { SelectionBar } from './components/SelectionBar';
 import { ExportFailuresModal } from './components/ExportFailuresModal';
-import { ExportNameDialog } from './components/ExportNameDialog';
 import { SystemStatus } from './components/SystemStatus';
-import type { storage } from '../wailsjs/go/models';
+import type { model, storage } from '../wailsjs/go/models';
+import { alongText } from './export/alongText';
 import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
 import { useBackendEvent } from './hooks/useBackendEvent';
 import { useDialogs } from './hooks/useDialogs';
 import { OpenLog } from '../wailsjs/go/app/App';
-import { useExport } from './hooks/useExport';
+import { ExportSheet } from './export/ExportSheet';
+import { useExportSheet } from './export/useExportSheet';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
 import { useRatingFiles } from './hooks/useRatingFiles';
@@ -211,12 +212,20 @@ function App() {
 
     // Update state in place instead of reloading the folder: a reload drops the trim
     // points of files that failed, so a retry would export the untrimmed video.
-    const handleExportComplete = (paths: string[]) => {
-        if (paths.length === 0) return;
-        marks.markExported(paths);
-        toast.show({ title: `Exported ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`, kind: 'success' });
+    const handleExportComplete = ({ exported, contents, stopped }: model.ExportResult) => {
+        if (exported.length > 0) marks.markExported(exported);
+        const items = `${exported.length} ${exported.length === 1 ? 'item' : 'items'}`;
+        const along = alongText(contents);
+        if (stopped) toast.show({ title: 'Export stopped', detail: `${items} exported.`, kind: 'info' });
+        else if (exported.length > 0) toast.show({ title: `Exported ${items}`, detail: along, kind: 'success' });
     };
-    const exporting = useExport(() => photos.filter(p => selectedPaths.has(p.Path)), handleExportComplete);
+    const exporting = useExportSheet(handleExportComplete);
+    // Photos on their way out of the folder can't be exported.
+    const startExport = () => void exporting.open({
+        picked: staying.filter(p => selectedPaths.has(p.Path)),
+        selected: several ? staying.filter(p => targets.includes(p.Path)) : [],
+        shown: displayPhotos.filter(p => !movingPaths.has(p.Path)),
+    });
 
     const entry = (id: ShootEntry, label: string, onSelect = () => selectEntry(id)) =>
         ({
@@ -319,7 +328,8 @@ function App() {
                         picked={selectedPaths.size}
                         exporting={exporting.exporting}
                         moving={movingPaths.size > 0}
-                        onExport={() => void exporting.start()}
+                        canExport={displayPhotos.length > 0}
+                        onExport={startExport}
                     />
                 )}
                 sidebar={(
@@ -432,15 +442,20 @@ function App() {
                 ) : null}
             </StatusLine>
 
-            {exporting.target && (
-                <ExportNameDialog
-                    folderName={exporting.target.folderName}
-                    onChange={exporting.rename}
-                    onConfirm={() => void exporting.confirm()}
-                    onClose={exporting.cancel}
+            {exporting.sheet && (
+                <ExportSheet
+                    sheet={exporting.sheet}
+                    onChoose={exporting.choose}
+                    onRename={exporting.rename}
+                    onChooseDestination={() => void exporting.chooseDestination()}
+                    onSwitch={exporting.setSwitch}
+                    onConfirm={exporting.confirm}
+                    onClose={exporting.close}
                 />
             )}
-            {exporting.problem && <ExportFailuresModal {...exporting.problem} onClose={exporting.dismissProblem} />}
+            {exporting.problem && (
+                <ExportFailuresModal {...exporting.problem} onRetry={exporting.retry} onClose={exporting.dismissProblem} />
+            )}
 
             {dialogs.isOpen('reanalyze') && (
                 <ReanalyzeModal

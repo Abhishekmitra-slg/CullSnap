@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
-import { model } from '../wailsjs/go/models';
+import { app, model } from '../wailsjs/go/models';
 import App from './App';
 import { emit, reset } from './hooks/fakeRuntime';
 import { resetJobs } from './jobsStore';
@@ -251,13 +251,16 @@ describe('background work', () => {
     });
 
     it('can show again from Activity what an export could not copy', async () => {
-        vi.mocked(backend.SelectExportDirectory).mockResolvedValue('/out');
+        vi.mocked(backend.GetExportPlace).mockResolvedValue(
+            app.ExportPlace.createFrom({ destination: '/out', folderExists: false, freeBytes: -1 }));
         vi.mocked(backend.ExportPhotos).mockResolvedValue(
             model.ExportResult.createFrom({ exported: [], failures: [{ path: '/photos/a.jpg', reason: 'disk full' }] }));
         const user = await openFolder();
         press('s');
         await user.click(screen.getByRole('button', { name: 'Export (1)' }));
-        await user.click(await screen.findByRole('button', { name: 'Export' }));
+        const confirm = await screen.findByRole('button', { name: 'Export' }) as HTMLButtonElement;
+        await waitFor(() => expect(confirm.disabled).toBe(false));
+        await user.click(confirm);
         await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /close|ok/i }));
         act(() => emit('jobs-changed', [job({ kind: 'export', state: 'failed', message: 'No photo was exported', ended: Date.now() })]));
         press('i');
