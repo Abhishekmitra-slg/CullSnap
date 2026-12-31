@@ -386,7 +386,6 @@ func (a *App) MoveImports() (err error) {
 	})
 	// Folders that were committed before an error or a cancel still get cleared.
 	cleared, clearErr := mover.ClearSources(appCtx)
-	a.setDuplicatePlan(duplicatePlan{}) // it may name old paths
 	a.setImportsMoveProblems(append(res.Problems, cleared.Problems...))
 	if len(res.Problems)+len(cleared.Problems) > 0 {
 		reportFailures(ctx, job, len(res.Moved), "Some imported photos could not be moved.")

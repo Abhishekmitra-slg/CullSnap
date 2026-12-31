@@ -26,6 +26,8 @@ var movedPathColumns = []struct{ table, column string }{
 	{"rating_sidecars", "sidecar_path"},
 	{"ai_scores", "photo_path"},
 	{"photo_info", "photo_path"},
+	{"similar_groups", "folder_path"},
+	{"similar_groups", "photo_path"},
 	{"scoring_plugins", "photo_path"},
 	{"face_clusters", "folder_path"},
 	{"face_clusters", "representative_path"},
@@ -199,6 +201,9 @@ func (s *SQLiteStore) Commit(id int64) error {
 			imports.StateRecorded, id, imports.StateRecorded); err != nil {
 			return err
 		}
+		if err := forgetSimilarGroups(tx, target); err != nil {
+			return err
+		}
 		for _, c := range movedPathColumns {
 			// Not LIKE, which treats _ as a wildcard and ignores case. The table
 			// and column names come from the list above.
@@ -266,6 +271,12 @@ func (s *SQLiteStore) Uses(folder string) (bool, error) {
 // ReplaceFolder changes the stored paths that are exactly oldDir to newDir.
 func (s *SQLiteStore) ReplaceFolder(oldDir, newDir string) error {
 	err := s.durable(func(tx *sql.Tx) error {
+		// Both folders number their groups from the start, so they can't be joined.
+		for _, dir := range []string{oldDir, newDir} {
+			if err := forgetSimilarGroups(tx, dir); err != nil {
+				return err
+			}
+		}
 		for _, c := range movedPathColumns {
 			query := fmt.Sprintf(`UPDATE OR REPLACE %s SET %s = ? WHERE %s = ?`, c.table, c.column, c.column) //nolint:gosec // fixed list
 			if _, err := tx.Exec(query, newDir, oldDir); err != nil {
