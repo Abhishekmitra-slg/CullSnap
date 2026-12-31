@@ -38,3 +38,83 @@ it('clears a rating with the same stars, but sets it as given', async () => {
 
     expect(result.current.ratings['/p/a.jpg']).toBe(0);
 });
+
+it('puts back a rating that could not be saved, and says so', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(backend.GetRatingsForDirectory).mockResolvedValue({ '/p/a.jpg': 2 });
+    vi.mocked(backend.SetPhotoRating).mockRejectedValue(new Error('disk full'));
+    const { result } = renderHook(() => useMarks('/p'));
+    await act(() => result.current.restore(load));
+    await act(() => result.current.rate('/p/a.jpg', 5));
+
+    expect(result.current.ratings['/p/a.jpg']).toBe(2);
+    expect(result.current.problem).toBe('Could not save the rating of a.jpg: Error: disk full');
+});
+
+it('takes back only the pick that could not be saved', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let fail: (reason: Error) => void = () => {};
+    vi.mocked(backend.ToggleSelection)
+        .mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }))
+        .mockResolvedValue(undefined);
+    const { result } = renderHook(() => useMarks('/p'));
+    let first: Promise<void> = Promise.resolve();
+    act(() => { first = result.current.togglePick('/p/a.jpg'); });
+    await act(() => result.current.togglePick('/p/b.jpg'));
+    await act(async () => { fail(new Error('database is busy')); await first; });
+
+    expect([...result.current.picked]).toEqual(['/p/b.jpg']);
+});
+
+it('keeps both picks when two arrive before the screen is drawn again', async () => {
+    vi.mocked(backend.ToggleSelection).mockResolvedValue(undefined);
+    const { result } = renderHook(() => useMarks('/p'));
+    await act(async () => {
+        await Promise.all([result.current.togglePick('/p/a.jpg'), result.current.togglePick('/p/b.jpg')]);
+    });
+
+    expect(result.current.picked.size).toBe(2);
+});
+
+it('keeps a later rating when an earlier save of the same stars fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let fail: (reason: Error) => void = () => {};
+    vi.mocked(backend.SetPhotoRating)
+        .mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }))
+        .mockResolvedValue(undefined);
+    const { result } = renderHook(() => useMarks('/p'));
+    let first: Promise<void> = Promise.resolve();
+    act(() => { first = result.current.setRating('/p/a.jpg', 3); });
+    await act(() => result.current.setRating('/p/a.jpg', 4));
+    await act(() => result.current.setRating('/p/a.jpg', 3));
+    await act(async () => { fail(new Error('database is busy')); await first; });
+
+    expect(result.current.ratings['/p/a.jpg']).toBe(3);
+    expect(result.current.problem).toBeNull();
+});
+
+it('shows the last saved rating when the newest save fails before an older one ends', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let finish: () => void = () => {};
+    vi.mocked(backend.SetPhotoRating)
+        .mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }))
+        .mockRejectedValue(new Error('disk full'));
+    const { result } = renderHook(() => useMarks('/p'));
+    let first: Promise<void> = Promise.resolve();
+    act(() => { first = result.current.setRating('/p/a.jpg', 3); });
+    await act(() => result.current.setRating('/p/a.jpg', 4));
+    await act(async () => { finish(); await first; });
+
+    expect(result.current.ratings['/p/a.jpg']).toBe(3);
+    expect(result.current.problem).toBe('Could not save the rating of a.jpg: Error: disk full');
+});
+
+it('keeps the notice of a failed save when the next folder loads', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(backend.SetPhotoRating).mockRejectedValue(new Error('disk full'));
+    const { result } = renderHook(() => useMarks('/p'));
+    await act(() => result.current.setRating('/p/a.jpg', 4));
+    await act(() => result.current.restore({ ...load, dir: '/q' }));
+
+    expect(result.current.problem).not.toBeNull();
+});

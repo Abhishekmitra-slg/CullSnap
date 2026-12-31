@@ -20,10 +20,15 @@ const notYetAccessible = [
     'src/components/PersonMenu.tsx',
     'src/components/ReanalyzeModal.tsx',
     'src/components/SettingsModal.tsx',
-    'src/components/Sidebar.tsx',
     'src/components/Viewer.tsx',
     'src/components/WhatsNewModal.tsx',
 ];
+
+const eventsOff = {
+    group: ['**/wailsjs/runtime/runtime'],
+    importNames: ['EventsOff', 'EventsOffAll'],
+    message: 'Use useBackendEvent, or the function that EventsOn returns.',
+};
 
 export default tseslint.config(
     { ignores: ['dist', 'wailsjs'] },
@@ -54,12 +59,19 @@ export default tseslint.config(
                 })),
             ],
             'no-restricted-imports': ['error', {
-                patterns: [{
-                    group: ['**/wailsjs/runtime/runtime'],
-                    importNames: ['EventsOff', 'EventsOffAll'],
-                    message: 'Use useBackendEvent, or the function that EventsOn returns.',
+                patterns: [eventsOff, {
+                    group: ['@base-ui/*'],
+                    message: 'Use the components in src/ui, so that the library can be replaced in one place.',
                 }],
             }],
+        },
+    },
+    {
+        // The one place that may use the component library.
+        files: ['src/ui/**/*.{ts,tsx}'],
+        ignores: ['src/**/*.test.{ts,tsx}'],
+        rules: {
+            'no-restricted-imports': ['error', {patterns: [eventsOff]}],
         },
     },
     {

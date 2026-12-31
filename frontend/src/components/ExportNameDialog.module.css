@@ -1,0 +1,10 @@
+.name {
+  width: 100%;
+  padding: var(--space-2);
+  background: var(--color-base);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-13);
+}

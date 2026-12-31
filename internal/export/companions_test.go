@@ -75,7 +75,7 @@ func picks(dir string, names ...string) []model.Photo {
 func export(t *testing.T, src string, photos []model.Photo, dest string, options Options) model.ExportResult {
 	t.Helper()
 	before := snapshot(t, src)
-	result, err := Shots(t.Context(), photos, dest, options)
+	result, err := Shots(t.Context(), photos, dest, options, nil)
 	require.NoError(t, err)
 	assert.Equal(t, before, snapshot(t, src), "the source files changed")
 	return result
@@ -222,7 +222,7 @@ func TestShots_AllOrNone(t *testing.T) {
 			t.Skip("links cannot be created here:", err)
 		}
 
-		result, err := Shots(t.Context(), picks(src, "a.jpg", "b.jpg"), dest, DefaultOptions())
+		result, err := Shots(t.Context(), picks(src, "a.jpg", "b.jpg"), dest, DefaultOptions(), nil)
 
 		require.NoError(t, err)
 		require.Len(t, result.Failures, 1)
@@ -232,7 +232,7 @@ func TestShots_AllOrNone(t *testing.T) {
 
 	t.Run("folder that cannot be listed", func(t *testing.T) {
 		src, dest := t.TempDir(), t.TempDir()
-		result, err := Shots(t.Context(), picks(src, "unplugged/a.jpg"), dest, DefaultOptions())
+		result, err := Shots(t.Context(), picks(src, "unplugged/a.jpg"), dest, DefaultOptions(), nil)
 		require.NoError(t, err)
 		require.Len(t, result.Failures, 1)
 		assert.Contains(t, result.Failures[0].Reason, "failed to look for the files")
@@ -241,24 +241,40 @@ func TestShots_AllOrNone(t *testing.T) {
 }
 
 func TestShots_Cancelled(t *testing.T) {
-	src, dest := t.TempDir(), t.TempDir()
-	put(t, src, "a.jpg", "a.xmp", "b.jpg")
-	ctx, cancel := context.WithCancel(t.Context())
-	copyData = func(dst io.Writer, r io.Reader) (int64, error) {
-		cancel() // during the first shot, which still arrives whole
-		return io.Copy(dst, r)
+	tests := []struct {
+		name   string
+		during int // the copy during which the export is stopped
+		want   []string
+	}{
+		{name: "in the middle of a shot, which then does not arrive", during: 1, want: []string{}},
+		{name: "on the last file of a shot, which arrives whole", during: 2, want: []string{"a.jpg", "a.xmp"}},
 	}
-	t.Cleanup(func() { copyData = io.Copy })
-	before := snapshot(t, src)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src, dest := t.TempDir(), t.TempDir()
+			put(t, src, "a.jpg", "a.xmp", "b.jpg")
+			ctx, cancel := context.WithCancel(t.Context())
+			calls := 0
+			copyData = func(dst io.Writer, r io.Reader) (int64, error) {
+				if calls++; calls == tt.during {
+					cancel()
+				}
+				return io.Copy(dst, r)
+			}
+			t.Cleanup(func() { copyData = io.Copy })
+			before := snapshot(t, src)
 
-	result, err := Shots(ctx, picks(src, "a.jpg", "b.jpg"), dest, DefaultOptions())
+			result, err := Shots(ctx, picks(src, "a.jpg", "b.jpg"), dest, DefaultOptions(), nil)
 
-	assert.True(t, errors.Is(err, context.Canceled), err)
-	assert.Equal(t, picks(src, "a.jpg")[0].Path, strings.Join(result.Exported, ","))
-	got := destNames(t, dest)
-	slices.Sort(got)
-	assert.Equal(t, []string{"a.jpg", "a.xmp"}, got)
-	assert.Equal(t, before, snapshot(t, src))
+			assert.True(t, errors.Is(err, context.Canceled), err)
+			assert.Empty(t, result.Failures)
+			assert.Len(t, result.Exported, len(tt.want)/2)
+			got := destNames(t, dest)
+			slices.Sort(got)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, before, snapshot(t, src))
+		})
+	}
 }
 
 // An .xmp file applies to every photo of its name, so shots with the same name must

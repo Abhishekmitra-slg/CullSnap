@@ -1,0 +1,97 @@
+/*
+ * sidebar | divider | grid | divider | photo | divider | inspector
+ * A hidden pane and its divider have a track of no width.
+ */
+.shell {
+  --toolbar-height: 44px;
+  display: grid;
+  grid-template-columns:
+    var(--sidebar-width) auto
+    var(--grid-width) auto
+    minmax(0, 1fr)
+    auto var(--inspector-width);
+  grid-template-rows: var(--toolbar-height) minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  background: var(--color-base);
+}
+
+/* At this height the window buttons sit in the middle of the toolbar. */
+.mac {
+  --toolbar-height: 52px;
+}
+
+.toolbar {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.sidebar,
+.grid,
+.photo,
+.inspector,
+.divider {
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sidebar,
+.grid,
+.photo,
+.inspector {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.shell [hidden] {
+  display: none;
+}
+
+.sidebar {
+  grid-column: 1;
+}
+
+.grid {
+  grid-column: 3;
+}
+
+.gridView .grid {
+  grid-column: 3 / 6;
+}
+
+.photo {
+  grid-column: 5;
+  position: relative;
+}
+
+.inspector {
+  grid-column: 7;
+}
+
+.sidebarDivider {
+  grid-column: 2;
+}
+
+.gridDivider {
+  grid-column: 4;
+}
+
+.inspectorDivider {
+  grid-column: 6;
+}
+
+/* 5 px to get hold of, 1 px to see. */
+.divider {
+  width: 5px;
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(to right, transparent 2px, var(--color-line) 2px, var(--color-line) 3px, transparent 3px);
+}
+
+.divider:hover,
+.divider:active {
+  background: linear-gradient(to right, transparent 1px, var(--color-control-line) 1px, var(--color-control-line) 4px, transparent 4px);
+}

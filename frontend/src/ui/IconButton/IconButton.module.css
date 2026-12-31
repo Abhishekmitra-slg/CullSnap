@@ -1,0 +1,31 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease);
+}
+
+.button:hover {
+  background: var(--color-hover);
+}
+
+.button:active,
+.button[aria-pressed='true'] {
+  background: var(--color-press);
+}
+
+.button[aria-pressed='true'] {
+  border-color: var(--color-control-line);
+}
+
+.button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

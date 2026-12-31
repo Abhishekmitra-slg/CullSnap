@@ -33,7 +33,8 @@ describe('a closed dialog', () => {
     it('leaves the "device connected" message working', async () => {
         const user = userEvent.setup();
         render(<App />);
-        await user.click(await screen.findByRole('button', { name: 'Import from Device' }));
+        await user.click(await screen.findByRole('button', { name: 'Add photos' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Device…' }));
         fireEvent.click(screen.getByRole('dialog', { name: 'Import from device' }).parentElement!);
         expect(screen.queryByRole('dialog')).toBeNull();
 

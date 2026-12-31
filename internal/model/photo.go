@@ -43,4 +43,38 @@ type ExportFailure struct {
 type ExportResult struct {
 	Exported []string        `json:"exported"` // Source paths exported successfully
 	Failures []ExportFailure `json:"failures"` // Files that could not be exported
+	Contents ExportContents  `json:"contents"` // What arrived, by kind
+	Stopped  bool            `json:"stopped"`  // The user stopped the export
+}
+
+// ExportOptions choose which files of a shot come along with a picked photo in an
+// export. A picked file is always exported, whatever they say.
+type ExportOptions struct {
+	Sidecars  bool `json:"sidecars"`  // edit files such as .xmp, each with the file it belongs to
+	LiveVideo bool `json:"liveVideo"` // the video of a Live Photo
+	RAW       bool `json:"raw"`       // the RAW file of a picked JPEG or HEIC
+}
+
+// ExportCount is a number of files and their size.
+type ExportCount struct {
+	Files int   `json:"files"`
+	Bytes int64 `json:"bytes"`
+}
+
+// ExportContents counts the files of an export by what they are, so that the window
+// can say what comes along with the picked photos.
+type ExportContents struct {
+	Picked     ExportCount `json:"picked"`
+	Sidecars   ExportCount `json:"sidecars"`
+	LiveVideos ExportCount `json:"liveVideos"`
+	RAWs       ExportCount `json:"raws"` // RAW files that were not picked themselves
+}
+
+// ExportProgress says how far a running export is.
+type ExportProgress struct {
+	Photos     int   `json:"photos"` // picked files that are done, failed ones included
+	Files      int   `json:"files"`
+	TotalFiles int   `json:"totalFiles"`
+	Bytes      int64 `json:"bytes"` // sizes of the sources, so trimmed videos count in full
+	TotalBytes int64 `json:"totalBytes"`
 }

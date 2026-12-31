@@ -1,0 +1,78 @@
+// What the base components do in real engines, which jsdom can't show.
+import {expect, test, type Page} from '@playwright/test';
+
+async function components(page: Page) {
+    await page.goto('/gallery.html?scene=components');
+}
+
+const focusedText = (page: Page) => page.evaluate(() => document.activeElement?.textContent);
+
+test('a dialog takes the focus, keeps it, and gives it back after Escape', async ({page}) => {
+    await components(page);
+    await page.getByRole('button', {name: 'Open dialog'}).focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))).toBe(true);
+
+    for (let i = 0; i < 6; i++) {
+        await page.keyboard.press('Tab');
+        expect(await page.evaluate(() => !!document.activeElement?.closest('[role=dialog]')
+            || !!document.activeElement?.hasAttribute('data-base-ui-focus-guard'))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => focusedText(page)).toBe('Open dialog');
+});
+
+test('a menu is worked with the keyboard and its keys stay in it', async ({page}) => {
+    await components(page);
+    await page.evaluate(() => window.addEventListener('keydown', event => {
+        if ('s3'.includes(event.key)) document.body.dataset.leaked = event.key;
+    }));
+    await page.getByRole('button', {name: 'Open menu'}).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+
+    await page.keyboard.press('s');
+    await page.keyboard.press('3');
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect.poll(() => focusedText(page)).toBe('Open menu');
+    expect(await page.evaluate(() => document.body.dataset.leaked)).toBeUndefined();
+});
+
+test('the keys of an open menu are not photo shortcuts, also before the menu sees them', async ({page}) => {
+    await components(page);
+    await page.getByRole('button', {name: 'Open menu'}).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', {name: /Open folder/})).toBeFocused();
+    // Listens in the capture phase, as the zoom does, and asks what the app asks.
+    await page.evaluate(() => window.addEventListener('keydown', () => {
+        if (!document.querySelector('[aria-modal="true"], [role="menu"]')) document.body.dataset.leaked = 'yes';
+    }, true));
+
+    for (const key of ['ArrowLeft', 'ArrowRight', 'z', 'f', 'Shift+ArrowRight', 'Escape']) {
+        await page.keyboard.press(key);
+    }
+
+    await expect(page.getByRole('menu')).toBeHidden();
+    expect(await page.evaluate(() => document.body.dataset.leaked)).toBeUndefined();
+});
+
+test('the time of a toast stops while the window is in the background', async ({page}) => {
+    await page.clock.install();
+    await components(page);
+    await page.getByRole('button', {name: 'Show a short toast'}).click();
+    await expect(page.getByText('Saved')).toBeVisible();
+
+    await page.evaluate(() => window.dispatchEvent(new FocusEvent('blur')));
+    await page.clock.fastForward(20_000);
+    await expect(page.getByText('Saved')).toBeVisible();
+
+    await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
+    await page.clock.runFor(6_000);
+    await expect(page.getByText('Saved')).toBeHidden();
+});
