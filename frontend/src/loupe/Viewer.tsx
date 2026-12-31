@@ -11,7 +11,7 @@ import { ZoomControls } from './ZoomControls';
 
 /** The smallest room for the photo in which the EXIF card is shown. */
 const EXIF_MIN_WIDTH = 480;
-const EXIF_MIN_HEIGHT = 526;
+const EXIF_MIN_HEIGHT = 456;
 
 interface PhotoEXIF {
     camera: string;
