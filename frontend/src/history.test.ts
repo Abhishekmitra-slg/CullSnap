@@ -61,6 +61,18 @@ describe('History', () => {
         expect(history.next('undo')).toBeUndefined();
     });
 
+    // A move that could be put back only in part leaves the rest to the sidebar,
+    // and that press drops the step of the batch before it: better no step than
+    // one that puts back a batch nobody asked for.
+    it('keeps no step for a batch that a second press of the button may reach', () => {
+        const history = new History();
+        history.recordMove('', 'rejects', 'first');
+        history.recordMove('', 'rejects', 'second');
+        history.dropMove('', 'rejects');
+        history.dropMove('', 'rejects');
+        expect(history.next('undo')).toBeUndefined();
+    });
+
     it('drops the newest move of a kind and what could be redone', () => {
         const history = new History();
         history.recordMove('', 'rejects', 'first');

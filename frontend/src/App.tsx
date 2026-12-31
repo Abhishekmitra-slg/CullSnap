@@ -337,6 +337,7 @@ function App() {
     useBackendEvent('menu:panels', behindNoDialog(togglePanels));
 
     const inFolder = useMemo(() => new Set(photos.map(p => p.Path)), [photos]);
+    const similarBusy = duplicates.isRunning || duplicates.movingPaths.size > 0;
     const history = useHistory(marks, {
         count: paths => new Set(paths.map(path => shownAs(path, raws))).size,
         present: path => inFolder.has(path) && !movingPaths.has(path),
@@ -351,7 +352,7 @@ function App() {
         },
         moves: {
             rejects: { busy: rejects.busy, undo: rejects.undo },
-            similar: { busy: duplicates.isRunning, undo: async () => duplicates.undo(openFolder) },
+            similar: { busy: similarBusy, undo: async () => duplicates.undo(openFolder) },
         },
     });
 
@@ -458,7 +459,7 @@ function App() {
             )}
             {rejects.undoCount > 0 && (
                 <Button kind="quiet" size="small" icon={<Undo2 {...actionIcon} />} busy={rejects.busy}
-                    disabled={duplicates.isRunning} onClick={() => void rejects.undo()}>
+                    disabled={similarBusy} onClick={() => void rejects.undo()}>
                     Put back {formatCount(rejects.undoCount)} {rejects.undoCount === 1 ? 'file' : 'files'}
                 </Button>
             )}
