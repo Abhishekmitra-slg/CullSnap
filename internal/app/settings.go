@@ -21,7 +21,7 @@ func (a *App) config() *AppConfig {
 		return cfg
 	}
 	layout, _ := a.layout() // logged there
-	cfg := AppConfig{}
+	cfg := AppConfig{ExportSidecars: true, ExportLiveVideo: true}
 	cfg.keepUsable(layout)
 	return &cfg
 }

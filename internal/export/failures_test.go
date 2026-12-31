@@ -52,7 +52,7 @@ func TestShots_BadFileDoesNotStopTheRest(t *testing.T) {
 
 	result, err := Shots(t.Context(), []model.Photo{
 		{Path: first}, {Path: missing}, {Path: unreadable}, {Path: last},
-	}, dest, DefaultOptions())
+	}, dest, DefaultOptions(), nil)
 	if err != nil {
 		t.Fatalf("export failed: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestShots_KeepsModTime(t *testing.T) {
 			// An existing file of the same name makes the export pick another one.
 			writeFile(t, filepath.Join(dest, "a.jpg"), "already there")
 
-			result, err := Shots(context.Background(), []model.Photo{tt.photo}, dest, DefaultOptions())
+			result, err := Shots(context.Background(), []model.Photo{tt.photo}, dest, DefaultOptions(), nil)
 			if err != nil || len(result.Failures) != 0 {
 				t.Fatalf("export failed: %v %+v", err, result.Failures)
 			}
@@ -131,7 +131,7 @@ func TestShots_UnusableDestination(t *testing.T) {
 	blocker := filepath.Join(dir, "file")
 	writeFile(t, blocker, "not a directory")
 
-	if _, err := Shots(t.Context(), nil, filepath.Join(blocker, "session"), DefaultOptions()); err == nil {
+	if _, err := Shots(t.Context(), nil, filepath.Join(blocker, "session"), DefaultOptions(), nil); err == nil {
 		t.Error("expected an error when the destination cannot be created")
 	}
 }
