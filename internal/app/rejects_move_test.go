@@ -602,3 +602,47 @@ func TestUndoForgetsMarksOfMissingPhoto(t *testing.T) {
 		})
 	}
 }
+
+// The marks of a photo that is still moved away survive when a later photo of its
+// name goes missing.
+func TestUndoKeepsMarksOfAnEarlierMove(t *testing.T) {
+	later := map[string]func(f *rejectsFolder){
+		"moved as a duplicate": func(f *rejectsFolder) {
+			moves, err := filemove.Together([]string{f.path("a.jpg")}, filemove.DuplicatesFolder,
+				&moveJournal{store: f.a.store, kind: storage.MoveDuplicate, batchID: time.Now().UnixNano(), dir: f.dir})
+			require.NoError(t, err)
+			require.Len(t, moves, 1)
+			require.NoError(t, os.RemoveAll(f.path("duplicates")))
+			res, err := f.a.UndoDuplicateMove(f.dir)
+			require.NoError(t, err)
+			assert.Len(t, res.Missing, 1)
+		},
+		"moved as a reject": func(f *rejectsFolder) {
+			f.flag("reject", "a.jpg")
+			res := f.move(f.plan(false))
+			require.Len(t, res.Moved, 1)
+			require.NoError(t, os.Remove(res.Moved[0].MovedPath))
+			assert.Len(t, f.undo().Missing, 1)
+		},
+	}
+	for name, loseLaterPhoto := range later {
+		t.Run(name, func(t *testing.T) {
+			f := newRejectsFolder(t, map[string][]byte{"a.jpg": []byte("mine")})
+			f.flag("reject", "a.jpg")
+			require.NoError(t, f.a.SetPhotoRating(f.path("a.jpg"), 3))
+			f.move(f.plan(false))
+			// The clock of Windows is coarse.
+			time.Sleep(20 * time.Millisecond)
+			f.write("a.jpg", []byte("a later photo"))
+			loseLaterPhoto(f)
+
+			assert.Equal(t, 1, f.undo().Restored)
+			ratings, err := f.a.GetRatingsForDirectory(f.dir)
+			require.NoError(t, err)
+			assert.Equal(t, map[string]int{f.path("a.jpg"): 3}, ratings)
+			rejected, err := f.a.GetRejected(f.dir)
+			require.NoError(t, err)
+			assert.Equal(t, f.paths("a.jpg"), rejected)
+		})
+	}
+}

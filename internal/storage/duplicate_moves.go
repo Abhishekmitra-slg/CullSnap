@@ -304,10 +304,23 @@ func (s *SQLiteStore) CarryMarks(movedPath, path, sessionID string, since time.T
 	return nil
 }
 
-// ClearMarks drops the marks made on path until the time until, for a photo that
-// is gone. Later marks are about another file that has the name now.
-func (s *SQLiteStore) ClearMarks(path string, until time.Time) error {
+// ClearMarks drops the marks made on path for the photo of one batch, which is
+// gone. Marks made after batchID are about a file that has the name now. So are
+// those made until an earlier move from path that can still be undone: they belong
+// to the photo moved then, which gets its reject flag back if it was moved as one.
+func (s *SQLiteStore) ClearMarks(path string, batchID int64) error {
+	until := time.Unix(0, batchID)
 	err := s.inTransaction(func(tx *sql.Tx) error {
+		var earlier, earlierReject sql.NullInt64
+		err := tx.QueryRow(`SELECT MAX(batch_id), MAX(CASE WHEN kind = ?3 THEN batch_id END) FROM duplicate_moves
+			WHERE original_path = ?1 AND batch_id < ?2`, path, batchID, MoveReject).Scan(&earlier, &earlierReject)
+		if err != nil {
+			return fmt.Errorf("failed to look for an earlier move: %w", err)
+		}
+		var after time.Time
+		if earlier.Valid {
+			after = time.Unix(0, earlier.Int64)
+		}
 		for _, c := range photoPathColumns {
 			if c.markedAt == "" {
 				continue
@@ -320,13 +333,21 @@ func (s *SQLiteStore) ClearMarks(path string, until time.Time) error {
 				continue
 			case err != nil:
 				return fmt.Errorf("failed to read %s.%s: %w", c.table, c.markedAt, err)
-			case marked.After(until):
+			case marked.After(until), earlier.Valid && !marked.After(after):
 				continue
 			}
 			//nolint:gosec // G201: the names come from a fixed list
 			query = fmt.Sprintf(`DELETE FROM %s WHERE %s = ?`, c.table, c.column)
 			if _, err := tx.Exec(query, path); err != nil {
 				return fmt.Errorf("failed to clear %s: %w", c.table, err)
+			}
+		}
+		if earlierReject.Valid {
+			// A flag that is left is about a file that has the name now.
+			_, err := tx.Exec(`INSERT OR IGNORE INTO rejected (path, rejected_at) VALUES (?, ?)`,
+				path, time.Unix(0, earlierReject.Int64).UTC())
+			if err != nil {
+				return fmt.Errorf("failed to restore the reject flag: %w", err)
 			}
 		}
 		return nil

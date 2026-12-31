@@ -382,7 +382,7 @@ func (a *App) checkRestorable(m storage.DuplicateMove, folder, sessionID string,
 	case errors.Is(err, os.ErrNotExist):
 		res.Missing = append(res.Missing, m.MovedPath)
 		// Or a later file under the old name would be taken for a rejected one.
-		if err := a.store.ClearMarks(m.OriginalPath, time.Unix(0, m.BatchID)); err != nil {
+		if err := a.store.ClearMarks(m.OriginalPath, m.BatchID); err != nil {
 			return false, err
 		}
 		return false, a.store.DeleteDuplicateMove(m.ID)
