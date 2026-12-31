@@ -49,6 +49,22 @@ func (a *App) GetRejected(dirPath string) (_ []string, err error) {
 	return paths, nil
 }
 
+// GetRejectUndoCount returns how many files UndoRejectMove would put back. Unlike
+// PlanRejects it reads no disk and leaves the last plan valid, so the window can
+// ask after every move and undo.
+func (a *App) GetRejectUndoCount(dirPath string) (_ int, err error) {
+	_, end, err := a.begin("counting moved rejects")
+	if err != nil {
+		return 0, err
+	}
+	defer end(&err)
+	moves, err := a.store.GetLastMoves(storage.MoveReject, filepath.Clean(dirPath))
+	if err != nil {
+		return 0, fmt.Errorf("failed to check for undoable moves in %s: %w", dirPath, err)
+	}
+	return len(moves), nil
+}
+
 // RejectShot is what moves for one rejected photo.
 type RejectShot struct {
 	Photo string   `json:"photo"` // the photo file that stands for the shot
@@ -80,6 +96,7 @@ type rejectsPlan struct {
 	id           string
 	dir          string
 	withPartners bool
+	leave        []string // rejected files that are not to move
 	shots        []plannedShot
 }
 
@@ -103,19 +120,20 @@ type rejectsFound struct {
 
 // PlanRejects lists what moving the rejected photos below dirPath would do. With
 // withPartners the RAW or JPEG partner of a rejected photo moves too, unless it
-// is picked.
-func (a *App) PlanRejects(dirPath string, withPartners bool) (_ *RejectPlan, err error) {
+// is picked. The rejected files in leave stay: the window shows a RAW and its JPEG
+// as one photo, which is not rejected while only one of the two is.
+func (a *App) PlanRejects(dirPath string, withPartners bool, leave []string) (_ *RejectPlan, err error) {
 	ctx, end, err := a.begin("planning the move of rejects")
 	if err != nil {
 		return nil, err
 	}
 	defer end(&err)
-	return a.planRejects(ctx, dirPath, withPartners)
+	return a.planRejects(ctx, dirPath, withPartners, leave)
 }
 
-func (a *App) planRejects(ctx context.Context, dirPath string, withPartners bool) (*RejectPlan, error) {
+func (a *App) planRejects(ctx context.Context, dirPath string, withPartners bool, leave []string) (*RejectPlan, error) {
 	dir := filepath.Clean(dirPath)
-	found, err := a.findRejects(ctx, dir, withPartners)
+	found, err := a.findRejects(ctx, dir, withPartners, leave)
 	if err != nil {
 		return nil, err
 	}
@@ -144,17 +162,18 @@ func (a *App) planRejects(ctx context.Context, dirPath string, withPartners bool
 
 	a.dedupeMutex.Lock()
 	defer a.dedupeMutex.Unlock()
-	a.rejectsPlan = rejectsPlan{id: plan.ID, dir: dir, withPartners: withPartners, shots: found.shots}
+	a.rejectsPlan = rejectsPlan{id: plan.ID, dir: dir, withPartners: withPartners, leave: leave, shots: found.shots}
 	logger.Log.Debug("rejects: planned", "path", dir, "shots", len(plan.Shots), "files", plan.Files, "notFound", len(plan.NotFound))
 	return plan, nil
 }
 
 // findRejects matches the rejected photos below dir with what is on disk.
-func (a *App) findRejects(ctx context.Context, dir string, withPartners bool) (*rejectsFound, error) {
+func (a *App) findRejects(ctx context.Context, dir string, withPartners bool, leave []string) (*rejectsFound, error) {
 	rejected, err := a.store.GetRejectedInDirectory(dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list rejected photos: %w", err)
 	}
+	rejected = slices.DeleteFunc(rejected, func(path string) bool { return slices.Contains(leave, path) })
 	// A rejected photo that was moved already keeps its flag, so that an undo
 	// brings it back. It is not missing.
 	movedBefore, err := a.store.MovedFrom(dir)
@@ -416,7 +435,7 @@ func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress 
 
 	// Files can have changed since the plan was shown. An edit file that is new
 	// since then moves along, but no other photo than the user confirmed.
-	current, err := a.findRejects(ctx, dir, plan.withPartners)
+	current, err := a.findRejects(ctx, dir, plan.withPartners, plan.leave)
 	if err != nil {
 		return nil, err
 	}

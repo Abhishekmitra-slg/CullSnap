@@ -116,7 +116,7 @@ function App() {
         dir: folder.photosDir,
         remove: gone => folder.update(list => list.filter(p => !gone.has(p.Path))),
         reload: openFolder,
-    }, marks.loadedDir, marks.rejected.size);
+    }, pairs.halfRejected);
     // Photos on their way out of the folder, or back into it, can't be marked or exported.
     const movingPaths = useMemo(
         () => new Set([...duplicates.movingPaths, ...rejects.movingPaths]), [duplicates.movingPaths, rejects.movingPaths]);
@@ -669,6 +669,7 @@ function App() {
                 <RejectsDialog
                     plan={rejects.asked.plan}
                     partners={rejects.asked.partners}
+                    loading={rejects.planning}
                     onPartners={rejects.setPartners}
                     onConfirm={rejects.confirm}
                     onClose={rejects.cancel}

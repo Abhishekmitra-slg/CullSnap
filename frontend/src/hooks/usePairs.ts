@@ -17,6 +17,9 @@ export function usePairs(on: boolean, files: model.Photo[], marks: Marks) {
     const { picked, rejected, exported, ratings } = marks;
     const shown = useMemo(
         () => pairMarks({ picked, rejected, exported, ratings }, raws), [picked, rejected, exported, ratings, raws]);
+    // Rejected files of a photo that is not shown as rejected: a move leaves them.
+    const halfRejected = useMemo(() => [...raws].flatMap(([shownPath, raw]) =>
+        rejected.has(shownPath) === rejected.has(raw) ? [] : [rejected.has(raw) ? raw : shownPath]), [raws, rejected]);
     const one = useMemo(
         () => (photos: model.Photo[]) => hidden.size === 0 ? photos : photos.filter(p => !hidden.has(p.Path)),
         [hidden]);
@@ -30,6 +33,7 @@ export function usePairs(on: boolean, files: model.Photo[], marks: Marks) {
 
     return {
         raws,
+        halfRejected,
         marks: shown,
         /** The list without the files that are shown as part of another. */
         one,

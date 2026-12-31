@@ -548,7 +548,7 @@ func TestHungDriveHoldsNothingUp(t *testing.T) {
 	assert.Equal(t, 0, stateOf(t, app, dir).Saved)
 	// Nothing of that folder moves while a call for it is out.
 	require.NoError(t, app.SetPhotoFlags(photos[:1], dir, "reject"))
-	plan, err := app.PlanRejects(dir, false)
+	plan, err := app.PlanRejects(dir, false, nil)
 	require.NoError(t, err)
 	_, err = app.MoveRejects(dir, plan.ID)
 	require.ErrorIs(t, err, errDriveNotAnswering)

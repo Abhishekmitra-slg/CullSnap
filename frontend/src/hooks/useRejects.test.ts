@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MoveRejects, PlanRejects, UndoRejectMove } from '../../wailsjs/go/app/App';
+import { GetRejectUndoCount, MoveRejects, PlanRejects, UndoRejectMove } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 import { useRejects } from './useRejects';
 
@@ -11,9 +11,11 @@ const plan = (of: Partial<app.RejectPlan> = {}) => app.RejectPlan.createFrom({
     notFound: [], undoCount: 0, ...of,
 });
 
-function setup(rejects = 1) {
+const NONE: string[] = [];
+
+function setup(leave = NONE) {
     const folder = { dir: '/a', remove: vi.fn(), reload: vi.fn().mockResolvedValue(undefined) };
-    const view = renderHook(() => useRejects(folder, '/a', rejects));
+    const view = renderHook((dir: string) => useRejects({ ...folder, dir }, leave), { initialProps: '/a' });
     return { folder, ...view };
 }
 
@@ -24,13 +26,9 @@ describe('useRejects', () => {
     });
 
     it('offers to put back what an earlier visit moved', async () => {
-        vi.mocked(PlanRejects).mockResolvedValue(plan({ shots: [], undoCount: 3 }));
+        vi.mocked(GetRejectUndoCount).mockResolvedValue(3);
         const { result } = setup();
         await waitFor(() => expect(result.current.undoCount).toBe(3));
-    });
-
-    it('does not read the disk for a folder without rejects', () => {
-        setup(0);
         expect(PlanRejects).not.toHaveBeenCalled();
     });
 
@@ -41,6 +39,7 @@ describe('useRejects', () => {
         const { result, folder } = setup();
         await act(async () => result.current.ask());
         await waitFor(() => expect(result.current.asked?.plan.id).toBe('p1'));
+        vi.mocked(GetRejectUndoCount).mockResolvedValue(1);
 
         await act(async () => result.current.confirm());
 
@@ -63,5 +62,44 @@ describe('useRejects', () => {
         act(() => result.current.cancel());
         expect(result.current.asked).toBeNull();
         expect(MoveRejects).not.toHaveBeenCalled();
+    });
+
+    it('keeps offering it while an earlier move is left to undo', async () => {
+        vi.mocked(UndoRejectMove).mockResolvedValue({ restored: 1, renamed: [], missing: [], errors: [], cancelled: false } as never);
+        vi.mocked(GetRejectUndoCount).mockResolvedValue(2);
+        const { result } = setup();
+        await act(async () => result.current.undo());
+        expect(result.current.undoCount).toBe(2);
+    });
+
+    it('does not move the old plan while the one for the partners is on its way', async () => {
+        const { result } = setup();
+        await act(async () => result.current.ask());
+        let arrive: (p: app.RejectPlan) => void = () => undefined;
+        vi.mocked(PlanRejects).mockReturnValue(new Promise(resolve => { arrive = resolve; }));
+
+        await act(async () => result.current.setPartners(true));
+        expect(result.current.planning).toBe(true);
+        expect(result.current.asked?.partners).toBe(true);
+        await act(async () => result.current.confirm());
+        expect(MoveRejects).not.toHaveBeenCalled();
+
+        await act(async () => arrive(plan({ id: 'p2' })));
+        expect(result.current.planning).toBe(false);
+        expect(result.current.asked?.plan.id).toBe('p2');
+    });
+
+    it('drops the question when another folder is opened, also on the way back', async () => {
+        const { result, rerender } = setup();
+        await act(async () => result.current.ask());
+        await act(async () => rerender('/b'));
+        await act(async () => rerender('/a'));
+        expect(result.current.asked).toBeNull();
+    });
+
+    it('plans without the files that are to stay', async () => {
+        const { result } = setup(['/a/1.cr3']);
+        await act(async () => result.current.ask());
+        expect(PlanRejects).toHaveBeenCalledWith('/a', false, ['/a/1.cr3']);
     });
 });

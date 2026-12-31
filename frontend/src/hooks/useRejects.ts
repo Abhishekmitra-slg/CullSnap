@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MoveRejects, PlanRejects, UndoRejectMove } from '../../wailsjs/go/app/App';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { GetRejectUndoCount, MoveRejects, PlanRejects, UndoRejectMove } from '../../wailsjs/go/app/App';
 import type { app } from '../../wailsjs/go/models';
 import { reportError } from '../errorLog';
 import { toast } from '../ui/Toast/toast';
@@ -21,30 +21,50 @@ const files = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'file' : 
 /**
  * Moves the rejected photos of the open folder into their own folder and back. The
  * backend moves only what its last plan lists, so the plan that is on screen is
- * the one that is confirmed. markedDir is the folder whose marks have been read.
+ * the one that is confirmed. leave is the rejected files that stay because the
+ * photo they are part of is not shown as rejected.
  */
-export function useRejects(folder: RejectsFolder, markedDir: string, rejects: number) {
+export function useRejects(folder: RejectsFolder, leave: string[]) {
     const [asked, setAsked] = useState<{ dir: string; plan: app.RejectPlan; partners: boolean } | null>(null);
+    const [planning, setPlanning] = useState(false);
     const [undoable, setUndoable] = useState({ dir: '', files: 0 });
     const [movingPaths, setMovingPaths] = useState(NOTHING);
     const [busy, setBusy] = useState(false);
     // Work ends after another folder may have been opened.
-    const now = useRef(folder);
-    useLayoutEffect(() => { now.current = folder; });
+    const now = useRef({ folder, leave });
+    useLayoutEffect(() => { now.current = { folder, leave }; });
     const planned = useRef(0);
+    const waiting = useRef(false);
+    // Plans run one after another: the backend keeps the one that ended last.
+    const queue = useRef<Promise<unknown>>(Promise.resolve());
+    const counted = useRef(0);
 
-    // What an earlier visit moved can still be put back. Only a folder with rejects
-    // is asked, since planning reads the disk.
-    const rejected = useRef(rejects);
-    useLayoutEffect(() => { rejected.current = rejects; });
+    // Asked from the backend, never worked out here: after one of two moves is
+    // undone, or part of one, files are still in the rejects folder.
+    const count = useCallback(async () => {
+        const mine = ++counted.current;
+        const { dir } = now.current.folder;
+        if (!dir) return;
+        try {
+            const files = await GetRejectUndoCount(dir);
+            if (mine === counted.current) setUndoable({ dir, files });
+        } catch (e) {
+            reportError('rejects', e);
+        }
+    }, []);
+
+    // A question about another folder is not asked again on the way back.
+    const [shownDir, setShownDir] = useState(folder.dir);
+    if (shownDir !== folder.dir) {
+        setShownDir(folder.dir);
+        setAsked(null);
+    }
     useEffect(() => {
-        if (!markedDir || rejected.current === 0) return;
-        let overtaken = false;
-        PlanRejects(markedDir, false)
-            .then(plan => { if (!overtaken) setUndoable({ dir: markedDir, files: plan.undoCount }); })
-            .catch((e: unknown) => reportError('rejects', e));
-        return () => { overtaken = true; };
-    }, [markedDir]);
+        planned.current++;
+        waiting.current = false;
+        setPlanning(false);
+        void count();
+    }, [folder.dir, count]);
 
     const failed = (what: string, e: unknown) => {
         reportError('rejects', e);
@@ -53,9 +73,14 @@ export function useRejects(folder: RejectsFolder, markedDir: string, rejects: nu
 
     const plan = async (dir: string, partners: boolean) => {
         const mine = ++planned.current;
+        waiting.current = true;
+        setPlanning(true);
+        const turn = queue.current.then(() => mine === planned.current
+            ? PlanRejects(dir, partners, now.current.leave) : null);
+        queue.current = turn.catch(() => undefined);
         try {
-            const next = await PlanRejects(dir, partners);
-            if (mine !== planned.current || now.current.dir !== dir) return;
+            const next = await turn;
+            if (!next || mine !== planned.current || now.current.folder.dir !== dir) return;
             if (next.shots.length === 0) {
                 setAsked(null);
                 toast.show({ title: 'Nothing to move', detail: 'No rejected photo of this folder is on the disk.' });
@@ -63,7 +88,15 @@ export function useRejects(folder: RejectsFolder, markedDir: string, rejects: nu
             }
             setAsked({ dir, plan: next, partners });
         } catch (e) {
+            if (mine !== planned.current) return;
+            // What is on screen no longer matches its switch.
+            setAsked(null);
             failed('Could not list the rejects', e);
+        } finally {
+            if (mine === planned.current) {
+                waiting.current = false;
+                setPlanning(false);
+            }
         }
     };
 
@@ -71,8 +104,7 @@ export function useRejects(folder: RejectsFolder, markedDir: string, rejects: nu
         setBusy(true);
         try {
             const result = await UndoRejectMove(dir);
-            setUndoable({ dir, files: 0 });
-            if (now.current.dir === dir) await now.current.reload(dir);
+            if (now.current.folder.dir === dir) await now.current.folder.reload(dir);
             const parts = [`Put back ${files(result.restored)}.`];
             if (result.renamed.length > 0) parts.push(`${result.renamed.length} got a new name because the original name was taken.`);
             if (result.missing.length > 0) parts.push(`${result.missing.length} were no longer in the rejects folder.`);
@@ -83,12 +115,14 @@ export function useRejects(folder: RejectsFolder, markedDir: string, rejects: nu
         } catch (e) {
             failed('Could not put the rejects back', e);
         } finally {
+            await count();
             setBusy(false);
         }
     };
 
     const confirm = async () => {
-        if (!asked) return;
+        if (!asked || waiting.current) return;
+        planned.current++;
         const { dir, plan: { id, shots } } = asked;
         setAsked(null);
         setBusy(true);
@@ -97,8 +131,7 @@ export function useRejects(folder: RejectsFolder, markedDir: string, rejects: nu
         try {
             const result = await MoveRejects(dir, id);
             const gone = new Set(result.moved.map(m => m.originalPath));
-            if (now.current.dir === dir) now.current.remove(gone);
-            if (result.moved.length > 0) setUndoable({ dir, files: result.moved.length });
+            if (now.current.folder.dir === dir) now.current.folder.remove(gone);
             const parts = [`Moved ${files(result.moved.length)} to CullSnap Rejects.`];
             if (result.skipped.length > 0) parts.push(`${result.skipped.length} had changed and stayed.`);
             if (result.cancelled) parts.push('You cancelled the rest.');
@@ -112,6 +145,7 @@ export function useRejects(folder: RejectsFolder, markedDir: string, rejects: nu
             failed('Could not move the rejects', e);
         } finally {
             setMovingPaths(NOTHING);
+            await count();
             setBusy(false);
         }
     };
@@ -124,8 +158,14 @@ export function useRejects(folder: RejectsFolder, markedDir: string, rejects: nu
         movingPaths,
         busy,
         ask: () => void plan(folder.dir, false),
-        setPartners: (partners: boolean) => { if (asked) void plan(asked.dir, partners); },
-        cancel: () => { planned.current++; setAsked(null); },
+        /** The plan of the latest choice is not here yet. */
+        planning,
+        setPartners: (partners: boolean) => {
+            if (!asked) return;
+            setAsked({ ...asked, partners });
+            void plan(asked.dir, partners);
+        },
+        cancel: () => { planned.current++; waiting.current = false; setPlanning(false); setAsked(null); },
         confirm: () => void confirm(),
         undo: () => void undo(folder.dir),
     };

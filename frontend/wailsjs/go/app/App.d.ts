@@ -132,6 +132,8 @@ export function GetRecentFolders():Promise<Array<string>>;
 
 export function GetRecentShoots():Promise<Array<app.RecentShoot>>;
 
+export function GetRejectUndoCount(arg1:string):Promise<number>;
+
 export function GetRejected(arg1:string):Promise<Array<string>>;
 
 export function GetSelections(arg1:string):Promise<Record<string, boolean>>;
@@ -178,7 +180,7 @@ export function OpenLog():Promise<void>;
 
 export function PauseJob(arg1:number):Promise<void>;
 
-export function PlanRejects(arg1:string,arg2:boolean):Promise<app.RejectPlan>;
+export function PlanRejects(arg1:string,arg2:boolean,arg3:Array<string>):Promise<app.RejectPlan>;
 
 export function PreloadThumbnails(arg1:string):Promise<Array<model.Photo>>;
 

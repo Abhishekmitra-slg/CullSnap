@@ -12,6 +12,8 @@ interface AlertDialogProps {
      * undone is not one: red would cry wolf.
      */
     danger?: boolean;
+    /** While what would be confirmed is not on screen yet. */
+    confirmDisabled?: boolean;
     onConfirm: () => void;
     /** Other ways to say yes, such as which of two names to keep. */
     moreChoices?: {label: string; onConfirm: () => void}[];
@@ -24,7 +26,7 @@ interface AlertDialogProps {
  * A question before something is done. Escape cancels, a click outside does nothing,
  * and Cancel has the focus, so that Enter alone never confirms.
  */
-export function AlertDialog({title, description, confirmLabel, danger, onConfirm, moreChoices = [], children, onClose}: AlertDialogProps) {
+export function AlertDialog({title, description, confirmLabel, danger, confirmDisabled, onConfirm, moreChoices = [], children, onClose}: AlertDialogProps) {
     const cancel = useRef<HTMLButtonElement>(null);
     return (
         <Base.Root open onOpenChange={open => { if (!open) onClose(); }}>
@@ -37,7 +39,7 @@ export function AlertDialog({title, description, confirmLabel, danger, onConfirm
                     <div className={styles.footer}>
                         <Button ref={cancel} onClick={onClose}>Cancel</Button>
                         {[{label: confirmLabel, onConfirm}, ...moreChoices].map((choice, i) => (
-                            <Button key={i} kind={danger ? 'danger' : 'primary'} onClick={choice.onConfirm}>{choice.label}</Button>
+                            <Button key={i} kind={danger ? 'danger' : 'primary'} disabled={confirmDisabled} onClick={choice.onConfirm}>{choice.label}</Button>
                         ))}
                     </div>
                 </Base.Popup>
