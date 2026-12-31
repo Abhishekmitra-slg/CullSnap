@@ -14,7 +14,7 @@ var (
 	LogPath string
 
 	// logFile is the open handle behind Log, kept so Init can release it.
-	logFile *os.File
+	logFile *rotatingFile
 )
 
 // Init initializes the global logger to write to the specified file.
@@ -29,7 +29,7 @@ func Init(filename string) error {
 		LogPath = filepath.Join(wd, filename)
 	}
 
-	file, err := os.OpenFile(LogPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o666)
+	file, err := openRotating(LogPath, maxLogBytes, keptLogs)
 	if err != nil {
 		return err
 	}

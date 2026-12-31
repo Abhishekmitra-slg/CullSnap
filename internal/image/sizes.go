@@ -126,7 +126,7 @@ func (s *Sizes) Get(ctx context.Context, size Size, key string, open func() (io.
 	}
 	sum := sha256.Sum256([]byte(sizedVersion + "\x00" + key))
 	target := filepath.Join(s.dir, string(size), fmt.Sprintf("cullsnap-%x.jpg", sum[:16]))
-	if touch(target) {
+	if Touch(target) {
 		return target, nil
 	}
 
@@ -210,7 +210,7 @@ func (s *Sizes) startDecode(ctx context.Context, f *flight) error {
 
 // makeCopy writes a smaller copy of the JPEG that open returns to target.
 func makeCopy(ctx context.Context, longEdge int, target string, open func() (io.ReadSeekCloser, error), start func() error) error {
-	if touch(target) {
+	if Touch(target) {
 		return nil // made by an earlier flight that everyone had given up
 	}
 	begun := time.Now()
@@ -384,7 +384,7 @@ func storeCopy(img image.Image, profile []byte, target string) error {
 	}
 	if err := os.Rename(f.Name(), target); err != nil {
 		// Windows does not replace a file that is being read, which is then as good.
-		if touch(target) {
+		if Touch(target) {
 			return nil
 		}
 		return fmt.Errorf("failed to store the picture copy: %w", err)
@@ -392,9 +392,9 @@ func storeCopy(img image.Image, profile []byte, target string) error {
 	return nil
 }
 
-// touch reports whether the file is there, and notes that it was used. An empty file
+// Touch reports whether the file is there, and notes that it was used. An empty file
 // counts as missing: a power cut can leave one, which would show as a blank photo.
-func touch(path string) bool {
+func Touch(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 		return false
@@ -424,6 +424,12 @@ func TrimSizes(ctx context.Context, cacheDir string) error {
 }
 
 func trimFolder(ctx context.Context, dir string, limit int64) error {
+	return trimMatching(ctx, dir, limit, sizedName, tempName)
+}
+
+// trimMatching is trimFolder for files with other names. Only regular files directly
+// in dir whose name matches copyName or leftoverName are ever removed.
+func trimMatching(ctx context.Context, dir string, limit int64, copyName, leftoverName *regexp.Regexp) error {
 	// A link could lead anywhere, so it is left alone.
 	info, err := os.Lstat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -444,8 +450,8 @@ func trimFolder(ctx context.Context, dir string, limit int64) error {
 	var copies []fs.FileInfo
 	var total int64
 	for _, entry := range entries {
-		ours := sizedName.MatchString(entry.Name())
-		temp := tempName.MatchString(entry.Name())
+		ours := copyName.MatchString(entry.Name())
+		temp := leftoverName != nil && leftoverName.MatchString(entry.Name())
 		if !entry.Type().IsRegular() || (!ours && !temp) {
 			continue
 		}

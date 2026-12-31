@@ -342,9 +342,9 @@ func TestTrimSizes_NoFolders(t *testing.T) {
 
 func TestTouch(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "file")
-	assert.False(t, touch(path))
+	assert.False(t, Touch(path))
 	fileAged(t, path, 48*time.Hour)
-	require.True(t, touch(path))
+	require.True(t, Touch(path))
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now(), info.ModTime(), time.Minute)

@@ -14,8 +14,9 @@ export interface JobNote {
     action?: { label: string; onClick: () => void };
 }
 
-// Ended without trouble, these say nothing worth keeping.
-const forgettable = (job: Job) => isRoutine(job.kind) && job.state === 'done';
+// Ended without trouble, these say nothing worth keeping. Opening another folder
+// cancels them, and nothing else does, so "Stopped" is no trouble either.
+const forgettable = (job: Job) => isRoutine(job.kind) && (job.state === 'done' || job.state === 'cancelled');
 
 const RESULTS: Record<string, string> = { done: 'Done', partial: 'Done, with problems', failed: 'Failed', cancelled: 'Stopped' };
 

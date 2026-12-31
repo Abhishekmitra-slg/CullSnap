@@ -89,6 +89,15 @@ describe('useRejects', () => {
         expect(result.current.asked?.plan.id).toBe('p2');
     });
 
+    it('asks about another folder although an earlier plan never arrives', async () => {
+        vi.mocked(PlanRejects).mockReturnValueOnce(new Promise(() => undefined));
+        const { result, rerender } = setup();
+        await act(async () => result.current.ask());
+        await act(async () => rerender('/b'));
+        await act(async () => result.current.ask());
+        await waitFor(() => expect(result.current.asked?.dir).toBe('/b'));
+    });
+
     it('drops the question when another folder is opened, also on the way back', async () => {
         const { result, rerender } = setup();
         await act(async () => result.current.ask());
