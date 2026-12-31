@@ -66,7 +66,7 @@ func TestSimilarGroupsDropWhatChanged(t *testing.T) {
 
 	before := snapshot(t, dir)
 	_, err = a.moveDuplicates(context.Background(), dir, proposedPaths(res), noProgress)
-	require.ErrorContains(t, err, "has to stay", "the changed keeper does not count")
+	require.ErrorContains(t, err, "meant to stay", "the changed keeper does not count")
 	_, err = a.moveDuplicates(context.Background(), dir, []string{keeper}, noProgress)
 	require.ErrorContains(t, err, "changed since")
 	require.Equal(t, before, snapshot(t, dir))
@@ -116,6 +116,10 @@ func TestSetSimilarKeep(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]bool{filepath.Base(keeper): false, filepath.Base(res.DuplicateGroups[0].Duplicates[0].Files[0].Path): true}, kept(groups[0]))
 	require.Error(t, a.SetSimilarKeep(dir, filepath.Join(dir, "none.jpg"), true))
+
+	// What the search proposed now holds a photo that is to stay.
+	_, err = a.moveDuplicates(context.Background(), dir, proposedPaths(res), noProgress)
+	require.ErrorContains(t, err, "meant to stay")
 
 	// The photo the search would have kept can now be moved.
 	paths := []string{keeper, res.DuplicateGroups[0].Keep.Files[1].Path}

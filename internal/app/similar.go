@@ -229,8 +229,9 @@ func describeSimilar(photo model.Photo, files []string) model.Photo {
 
 // selectSimilar turns the files that the person confirmed into the photos to move,
 // each with all its files. It takes only files of the stored groups that are still
-// as the search saw them, and leaves one photo of every group behind: Wails
-// exposes the move to the whole page, so it checks this itself.
+// as the search saw them, and none that is meant to stay. One photo of every
+// group always is, so a group can never be emptied: Wails exposes the move to the
+// whole page, so this is checked here.
 func (a *App) selectSimilar(ctx context.Context, dir string, paths []string) ([][]string, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("no photos were chosen to move")
@@ -266,15 +267,16 @@ func (a *App) selectSimilar(ctx context.Context, dir string, paths []string) ([]
 
 	var selected [][]string
 	moving := map[place]bool{}
-	leaving := make([]int, len(groups))
 	for _, path := range paths {
 		at := placeOf[path]
 		if moving[at] {
 			continue
 		}
 		moving[at] = true
-		leaving[at.group]++
 		shot := &groups[at.group].Shots[at.shot]
+		if shot.Keep {
+			return nil, fmt.Errorf("failed to move %s: it is meant to stay, one photo of every group has to stay", path)
+		}
 		files := make([]string, 0, len(shot.Files)+len(shot.Sidecars))
 		for i := range shot.Files {
 			if !requested[shot.Files[i].Path] {
@@ -283,11 +285,6 @@ func (a *App) selectSimilar(ctx context.Context, dir string, paths []string) ([]
 			files = append(files, shot.Files[i].Path)
 		}
 		selected = append(selected, append(files, shot.Sidecars...))
-	}
-	for g := range groups {
-		if leaving[g] == len(groups[g].Shots) {
-			return nil, fmt.Errorf("failed to move: one photo of each group has to stay, and all of the group of %s were chosen", groups[g].Shots[0].Files[0].Path)
-		}
 	}
 	return selected, nil
 }

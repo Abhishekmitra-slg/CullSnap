@@ -201,6 +201,9 @@ func (s *SQLiteStore) Commit(id int64) error {
 			imports.StateRecorded, id, imports.StateRecorded); err != nil {
 			return err
 		}
+		if err := forgetSimilarGroups(tx, target); err != nil {
+			return err
+		}
 		for _, c := range movedPathColumns {
 			// Not LIKE, which treats _ as a wildcard and ignores case. The table
 			// and column names come from the list above.
@@ -268,6 +271,12 @@ func (s *SQLiteStore) Uses(folder string) (bool, error) {
 // ReplaceFolder changes the stored paths that are exactly oldDir to newDir.
 func (s *SQLiteStore) ReplaceFolder(oldDir, newDir string) error {
 	err := s.durable(func(tx *sql.Tx) error {
+		// Both folders number their groups from the start, so they can't be joined.
+		for _, dir := range []string{oldDir, newDir} {
+			if err := forgetSimilarGroups(tx, dir); err != nil {
+				return err
+			}
+		}
 		for _, c := range movedPathColumns {
 			query := fmt.Sprintf(`UPDATE OR REPLACE %s SET %s = ? WHERE %s = ?`, c.table, c.column, c.column) //nolint:gosec // fixed list
 			if _, err := tx.Exec(query, newDir, oldDir); err != nil {

@@ -82,3 +82,13 @@ func (s *SQLiteStore) SetSimilarKeep(folder string, keep map[string]bool) error 
 	}
 	return nil
 }
+
+// forgetSimilarGroups drops the stored groups of exactly this folder, before the
+// paths of another one are rewritten to it: two groups with one number would
+// become one. A search brings them back.
+func forgetSimilarGroups(tx *sql.Tx, folder string) error {
+	if _, err := tx.Exec(`DELETE FROM similar_groups WHERE folder_path = ?`, folder); err != nil {
+		return fmt.Errorf("failed to forget the groups of similar shots: %w", err)
+	}
+	return nil
+}

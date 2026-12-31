@@ -38,3 +38,18 @@ func TestSimilarGroups(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got, 1)
 }
+
+func TestReplaceFolderNeverJoinsGroups(t *testing.T) {
+	store, err := NewSQLiteStore(filepath.Join(t.TempDir(), "test.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	require.NoError(t, store.ReplaceSimilarGroups("/old", []SimilarFile{{Path: "/old/a.jpg"}}))
+	require.NoError(t, store.ReplaceSimilarGroups("/new", []SimilarFile{{Path: "/new/b.jpg"}}))
+
+	require.NoError(t, store.ReplaceFolder("/old", "/new"))
+	for _, dir := range []string{"/old", "/new"} {
+		got, err := store.SimilarFiles(dir)
+		require.NoError(t, err)
+		assert.Empty(t, got, dir)
+	}
+}

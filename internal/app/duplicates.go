@@ -97,7 +97,7 @@ func (a *App) startDedupeJob(parent context.Context, kind, dir string) (context.
 
 // MoveDuplicates moves photos that the user confirmed into "duplicates" folders.
 // Every path must be in one of the groups that GetSimilarGroups returns for
-// dirPath, and at least one photo of each group has to stay.
+// dirPath and belong to a photo that is not meant to stay.
 func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesResult, err error) {
 	appCtx, end, err := a.begin("duplicate move")
 	if err != nil {
