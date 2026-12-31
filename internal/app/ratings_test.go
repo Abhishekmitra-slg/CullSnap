@@ -407,3 +407,49 @@ func TestACorrectionDoesNotAnswerALaterQuestion(t *testing.T) {
 	assert.Equal(t, 5, sidecarStars(t, side))
 	assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
 }
+
+// An answer covers what was asked about: stars another program has saved since
+// are asked about again, not overwritten.
+func TestAnswerDoesNotCoverLaterStarsOfTheFile(t *testing.T) {
+	for name, useFiles := range map[string]bool{"the files": true, "CullSnap": false} {
+		t.Run(name, func(t *testing.T) {
+			app, dir, photos := ratingApp(t, "a.CR3")
+			side := filepath.Join(dir, "a.xmp")
+			require.NoError(t, app.store.SaveRating(photos[0], 2))
+			writeSidecar(t, side, 4)
+			app.syncForTest(photos)
+			assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+
+			writeSidecar(t, side, 5)
+			require.NoError(t, app.ResolveRatings(dir, useFiles))
+			assert.Equal(t, 5, sidecarStars(t, side))
+			assert.Equal(t, 2, starsOf(t, app, photos[0]))
+			assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+
+			// Now the window has been asked about these.
+			require.NoError(t, app.ResolveRatings(dir, useFiles))
+			want := 2
+			if useFiles {
+				want = 5
+			}
+			assert.Equal(t, want, sidecarStars(t, side))
+			assert.Equal(t, want, starsOf(t, app, photos[0]))
+		})
+	}
+}
+
+// The step before the switch stored "false" for everyone, so that does not count.
+func TestRatingFilesAreOnUnlessSwitchedOff(t *testing.T) {
+	app, _ := newDuplicatesApp(t)
+	require.NoError(t, app.store.SetConfig("ratingsInXMP", "false"))
+	assert.True(t, app.loadOrInitConfig("").RatingsInXMP)
+
+	cfg := *app.config()
+	cfg.RatingsInXMP = false
+	require.NoError(t, app.SaveAppConfig(cfg))
+	assert.False(t, app.loadOrInitConfig("").RatingsInXMP)
+
+	reset, err := app.ResetAppConfig()
+	require.NoError(t, err)
+	assert.True(t, reset.RatingsInXMP)
+}

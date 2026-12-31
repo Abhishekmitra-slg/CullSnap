@@ -16,6 +16,8 @@ export interface Marks {
     setRating: (path: string, stars: number) => Promise<void>;
     /** Sets a star rating, or clears it if the photo already has that one. */
     rate: (path: string, stars: number) => Promise<void>;
+    /** Loads the ratings again, after the backend took some from .xmp files. */
+    reloadRatings: (dir: string) => Promise<void>;
     /** Exported photos are no longer picked. */
     markExported: (paths: string[]) => void;
     /** Says which change could not be saved and was taken back. */
@@ -74,6 +76,9 @@ export function useMarks(dir: string): Marks {
     const ratingSavesRef = useRef(new Map<string, Saves>());
     // Counts loads of saved marks: after one, the screen already shows the database.
     const restoreSeqRef = useRef(0);
+    // The rating saves that have not ended, and how many were ever asked for.
+    const ratingWritesRef = useRef(new Set<Promise<void>>());
+    const ratingChangesRef = useRef(0);
 
     const showPicked = useCallback((next: Set<string>) => {
         pickedRef.current = next;
@@ -149,11 +154,37 @@ export function useMarks(dir: string): Marks {
 
     const setRating = useCallback((path: string, stars: number) => {
         showRatings({ ...ratingsRef.current, [path]: stars });
-        return save(ratingSavesRef.current, path, 'rating',
+        ratingChangesRef.current++;
+        const write = save(ratingSavesRef.current, path, 'rating',
             () => SetPhotoRating(path, stars),
             () => { savedRatingsRef.current = { ...savedRatingsRef.current, [path]: stars }; },
             () => showRatings({ ...ratingsRef.current, [path]: savedRatingsRef.current[path] || 0 }));
+        ratingWritesRef.current.add(write);
+        void write.finally(() => ratingWritesRef.current.delete(write));
+        return write;
     }, [save, showRatings]);
+
+    // An answer that was read before a key press must not replace it, so this
+    // waits for the saves and reads again if another was asked for meanwhile.
+    const reloadRatings = useCallback(async (folder: string) => {
+        const restored = restoreSeqRef.current;
+        for (;;) {
+            await Promise.all(ratingWritesRef.current);
+            const changes = ratingChangesRef.current;
+            let saved: Record<string, number>;
+            try {
+                saved = await GetRatingsForDirectory(folder) || {};
+            } catch (e) {
+                console.warn('[marks] failed to load ratings again:', e);
+                return;
+            }
+            if (restored !== restoreSeqRef.current) return;
+            if (changes !== ratingChangesRef.current) continue;
+            savedRatingsRef.current = saved;
+            showRatings(saved);
+            return;
+        }
+    }, [showRatings]);
 
     const rate = (path: string, stars: number) =>
         setRating(path, (ratingsRef.current[path] || 0) === stars ? 0 : stars);
@@ -172,7 +203,7 @@ export function useMarks(dir: string): Marks {
     };
 
     return {
-        picked, exported, ratings, restore, togglePick, setRating, rate, markExported,
+        picked, exported, ratings, restore, togglePick, setRating, rate, reloadRatings, markExported,
         problem, dismissProblem: () => setProblem(null),
     };
 }

@@ -307,6 +307,19 @@ export function SettingsModal({ onClose, setShowAIOnboarding, aiOnboardingOpen }
                 </section>
 
                 <section className="settings-section">
+                    <h3>Star Ratings</h3>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 'var(--font-13)' }}>
+                        <input type="checkbox" checked={config.ratingsInXMP || false} aria-describedby="ratings-in-xmp-hint"
+                            onChange={e => setConfig(app.AppConfig.createFrom({ ...config, ratingsInXMP: e.target.checked }))} />
+                        Save star ratings beside the photos
+                    </label>
+                    <div id="ratings-in-xmp-hint" style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', marginTop: 4 }}>
+                        Saved in .xmp files. Lightroom reads them for RAW photos. It ignores them for JPEG and HEIC,
+                        where darktable and digiKam can use them. CullSnap never changes the photos themselves.
+                    </div>
+                </section>
+
+                <section className="settings-section">
                     <h3>Updates</h3>
                     <label className="settings-label">
                         Auto-Update
