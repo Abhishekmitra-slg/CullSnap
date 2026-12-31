@@ -35,9 +35,9 @@ describe('DuplicateReviewModal', () => {
         expect(screen.getByRole('dialog').textContent).toContain('Move edits: IMG_2.xmp');
     });
 
-    it('warns when only the video of a photo to move is selected or starred', () => {
+    it('warns when only the video of a photo to move is picked or starred', () => {
         renderModal(['/p/IMG_2.MOV']);
-        expect(screen.getByRole('alert').textContent).toContain('1 of the photos to move is selected or starred');
+        expect(screen.getByRole('alert').textContent).toContain('1 of the photos to move is picked or starred');
         cleanup();
         renderModal([], { '/p/IMG_2.MOV': 3 });
         expect(screen.getByRole('alert')).toBeTruthy();

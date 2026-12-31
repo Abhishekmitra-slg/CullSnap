@@ -229,3 +229,5 @@ export function UndoDuplicateMove(arg1:string):Promise<app.UndoDuplicatesResult>
 export function UndoRejectMove(arg1:string):Promise<app.UndoDuplicatesResult>;
 
 export function UseDefaultImportsFolder():Promise<app.ImportsStatus>;
+
+export function WatchMetrics(arg1:boolean):Promise<void>;

@@ -46,7 +46,7 @@ describe('a closed dialog', () => {
     it('leaves the update message working after "Check for updates"', async () => {
         const user = userEvent.setup();
         render(<App />);
-        await user.click(screen.getByRole('button', { name: /about/i }));
+        send('menu:about');
         await user.click(await screen.findByRole('button', { name: /check for updates/i }));
         send('update:available', update);
         fireEvent.click(screen.getByRole('dialog', { name: 'About CullSnap' }).parentElement!);
@@ -59,11 +59,11 @@ describe('a closed dialog', () => {
     it('shows an update that is found while About is open', async () => {
         const user = userEvent.setup();
         render(<App />);
-        await user.click(screen.getByRole('button', { name: /about/i }));
+        send('menu:about');
         await user.click(await screen.findByRole('button', { name: /check for updates/i }));
 
         send('update:available', update);
 
-        expect(screen.getByText('Update Available')).toBeTruthy();
+        expect(screen.getByText('Update available')).toBeTruthy();
     });
 });

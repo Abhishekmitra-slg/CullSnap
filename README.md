@@ -52,7 +52,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
 -   **Custom Export Pathing**: Inline dialog for naming export folders on-the-fly. Post-export, selections auto-clear (blue ticks) and exported files show green ticks on reload.
 -   **Star Ratings**: 1–5 stars for each photo and video, also saved in `.xmp` files beside them, which Lightroom reads for RAW photos (it ignores them for JPEG and HEIC). Stars changed in another program are picked up, and CullSnap asks when both sides changed. Only the rating inside an existing `.xmp` file is changed, and the photos themselves never. Ratings given with an earlier version are written only when you choose to. Settings turns this off.
 -   **Auto-Tuned Performance**: System probe detects CPU cores, RAM, storage type (SSD/HDD), and file descriptor limits. Settings modal exposes MaxConnections, ThumbnailWorkers, and ScannerWorkers sliders.
--   **Resource Monitoring**: Real-time CPU, RAM, Disk I/O, and Network tracking in the status bar.
+-   **Resource Monitoring**: Real-time CPU, memory, disk and network figures in Settings, under Diagnostics.
 
 ## 🏗️ Architecture
 
@@ -144,7 +144,7 @@ Tune how different factors contribute to the overall score:
 | Sharpness | 20% | Technical quality, detail |
 | Face Quality | 20% | Portraits and group photos |
 
-The overall score is a weighted average of only what was measured for each photo: sharpness is always measured, and face quality counts only when a face was found. Aesthetic and composition come from the optional photo description model (Gemma 4, set up in Settings) and count only for photos it has described, so described and undescribed photos in one folder are not fully comparable. Find Duplicates only uses these two when every scored photo in a group was described.
+The overall score is a weighted average of only what was measured for each photo: sharpness is always measured, and face quality counts only when a face was found. Aesthetic and composition come from the optional photo description model (Gemma 4, set up in Settings) and count only for photos it has described, so described and undescribed photos in one folder are not fully comparable. The search for similar shots only uses these two when every scored photo in a group was described.
 
 Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the weights updates existing scores at once, without analyzing again.
 

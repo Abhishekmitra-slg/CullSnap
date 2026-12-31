@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
 import type { RatingFiles } from '../hooks/useRatingFiles';
-import { Notice } from './Notice';
+import type { ToastMessage } from '../ui/Toast/toast';
+import { useToast } from '../ui/Toast/useToast';
 
 const TEXT = {
     announce: () => 'CullSnap now also saves star ratings in .xmp files beside the photos.',
@@ -16,32 +16,40 @@ const TEXT = {
 /** The one message about the .xmp files of the open folder, with its answers. */
 export function RatingFilesNotice({ files, onOpenSettings }: { files: RatingFiles; onOpenSettings: () => void }) {
     const { question, busy, onScreen } = files;
-    // Only here is the question really in front of the person: another message can
-    // take this place. Again for each new reading of the state.
-    useEffect(() => {
-        if (question?.kind === 'differ') onScreen();
-    }, [question, onScreen]);
-    if (!question) return null;
-    return (
-        <Notice onDismiss={files.dismiss} actions={(
-            <>
-                {question.kind === 'announce' && (
-                    <button className="btn" onClick={() => { files.dismiss(); onOpenSettings(); }}>Open Settings</button>
-                )}
-                {question.kind === 'differ' && (
-                    <>
-                        <button className="btn" disabled={busy} onClick={files.useFileStars}>Use the files’ stars</button>
-                        <button className="btn" disabled={busy} onClick={files.keepOwnStars}>Keep CullSnap’s stars</button>
-                    </>
-                )}
-                {question.kind === 'earlier' && (
-                    <button className="btn" disabled={busy} onClick={files.saveEarlier}>
-                        {question.count === 1 ? 'Save it beside the photo' : 'Save them beside the photos'}
-                    </button>
-                )}
-            </>
-        )}>
-            {TEXT[question.kind](question.count)}
-        </Notice>
-    );
+
+    const answers = (): Pick<ToastMessage, 'action' | 'otherAction'> => {
+        switch (question?.kind) {
+        case 'announce':
+            return { action: { label: 'Open Settings', onClick: () => { files.dismiss(); onOpenSettings(); } } };
+        case 'differ':
+            return {
+                action: { label: 'Use the files’ stars', onClick: files.useFileStars, disabled: busy },
+                otherAction: { label: 'Keep CullSnap’s stars', onClick: files.keepOwnStars, disabled: busy },
+            };
+        case 'earlier':
+            return {
+                action: {
+                    label: question.count === 1 ? 'Save it beside the photo' : 'Save them beside the photos',
+                    onClick: files.saveEarlier,
+                    disabled: busy,
+                },
+            };
+        default:
+            return {};
+        }
+    };
+
+    useToast(question && {
+        title: 'Star ratings',
+        detail: TEXT[question.kind](question.count),
+        kind: question.kind === 'failed' ? 'error' : 'info',
+        // A question waits for its answer.
+        duration: 0,
+        about: question.key,
+        // The backend takes a star key as an answer only to what was on screen.
+        shown: question.kind === 'differ' ? { on: question.reading, tell: onScreen } : undefined,
+        ...answers(),
+    }, files.dismiss);
+
+    return null;
 }

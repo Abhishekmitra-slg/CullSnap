@@ -53,7 +53,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
 -   **Custom Export Pathing**: Inline dialog for naming export folders on-the-fly. Post-export, selections auto-clear (blue ticks) and exported files show green ticks on reload.
 -   **Star Ratings**: 1–5 star rating system persisted to SQLite for each photo and video.
 -   **Auto-Tuned Performance**: System probe detects CPU cores, RAM, storage type (SSD/HDD), and file descriptor limits. Settings modal exposes MaxConnections, ThumbnailWorkers, and ScannerWorkers sliders.
--   **Resource Monitoring**: Real-time CPU, RAM, Disk I/O, and Network tracking in the status bar.
+-   **Resource Monitoring**: Real-time CPU, memory, disk and network figures in Settings, under Diagnostics.
 
 ## Architecture
 

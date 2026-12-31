@@ -1,10 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Cloud, FileText, FolderOpen, HelpCircle, Info, Moon, Plus, Settings, Smartphone, Sun } from 'lucide-react';
-import { FolderExists, GetRecentFolders, OpenLog, RemoveRecentFolder } from '../../wailsjs/go/app/App';
+import { Cloud, FolderOpen, Plus, Settings, Smartphone, Keyboard } from 'lucide-react';
+import { FolderExists, GetRecentFolders, RemoveRecentFolder } from '../../wailsjs/go/app/App';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 import { baseName } from '../paths';
 import { Button } from '../ui/Button/Button';
-import { IconButton } from '../ui/IconButton/IconButton';
 import { Menu, type MenuItem } from '../ui/Menu/Menu';
 import styles from './SourceList.module.css';
 
@@ -28,10 +27,7 @@ interface SourceListProps {
     entries: SourceEntry[];
     /** What can be done with the open shoot. */
     actions?: ReactNode;
-    theme: string;
-    onToggleTheme: () => void;
     onOpenHelp: () => void;
-    onOpenAbout: () => void;
     onOpenSettings: () => void;
 }
 
@@ -143,16 +139,7 @@ export function SourceList(props: SourceListProps) {
 
             <div className={styles.foot}>
                 <Button kind="quiet" size="small" icon={<Settings {...icon} />} onClick={props.onOpenSettings}>Settings</Button>
-                <div className={styles.icons}>
-                    <IconButton
-                        label={`Switch to ${props.theme === 'dark' ? 'light' : 'dark'} mode`}
-                        icon={props.theme === 'dark' ? <Sun {...icon} /> : <Moon {...icon} />}
-                        onClick={props.onToggleTheme}
-                    />
-                    <IconButton label="Help" icon={<HelpCircle {...icon} />} onClick={props.onOpenHelp} />
-                    <IconButton label="About" icon={<Info {...icon} />} onClick={props.onOpenAbout} />
-                    <IconButton label="Open logs" icon={<FileText {...icon} />} onClick={() => void OpenLog()} />
-                </div>
+                <Button kind="quiet" size="small" icon={<Keyboard {...icon} />} onClick={props.onOpenHelp}>Shortcuts</Button>
             </div>
         </nav>
     );

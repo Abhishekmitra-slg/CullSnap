@@ -63,7 +63,9 @@ function answers(scene: string): Answers {
         SelectDirectory: () => folder,
         GetLayout: () => '',
         SaveLayout: () => undefined,
-        GetTheme: () => 'dark',
+        // The pictures of the light theme start the page with ?theme=light.
+        GetTheme: () => new URLSearchParams(window.location.search).get('theme') ?? 'dark',
+        WatchMetrics: () => undefined,
         SaveTheme: () => undefined,
         GetJobs: () => scene === 'work' ? [
             {id: 1, kind: 'export', dir: folder, done: 12, total: 12, unit: 'photos', step: '', state: 'partial', message: 'Exported, 1 photo failed', canStop: false, started: 1, ended: 2},
@@ -77,7 +79,11 @@ function answers(scene: string): Answers {
         GetExportedStatus: () => ({[photos[3].Path]: true}),
         GetRejected: () => [],
         GetSelections: () => ({[photos[1].Path]: true, [photos[2].Path]: true}),
-        GetRatingFiles: () => ({saved: 0, waiting: 0, failed: 0, toDecide: 0, unsaved: 0, photos: {}, announce: false}),
+        GetRatingFiles: () => ({
+            saved: 0, waiting: 0, failed: 0, toDecide: scene === 'rating-question' ? 2 : 0, unsaved: 0, photos: {}, announce: false,
+        }),
+        ShownRatingQuestion: () => undefined,
+        CheckRatingFiles: () => undefined,
         GetRatingsForDirectory: () => ({[photos[1].Path]: 4, [photos[4].Path]: 2}),
         GetAIResults: () => ({scores: [], clusters: [], hiddenClusters: []}),
         GetPhotoAIScore: () => ({detections: []}),
