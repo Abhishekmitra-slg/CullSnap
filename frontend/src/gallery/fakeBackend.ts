@@ -32,6 +32,7 @@ const config = {
     cacheDir: '/Users/sam/.cullsnap',
     autoUpdate: 'notify',
     ratingsInXMP: true, useNativeSips: true,
+    exportSidecars: true, exportLiveVideo: true, exportRAW: false,
     maxCloudCacheMB: 10240,
     aiScoringEnabled: false,
     aiProvider: '',
@@ -113,6 +114,13 @@ function answers(scene: string): Answers {
         GetVLMRankingsForFolder: () => [],
         GetVLMScoresForPhoto: () => null,
         SelectExportDirectory: () => '/Users/sam/Desktop',
+        GetExportPlace: () => ({destination: '/Users/sam/Desktop', folderExists: false, missing: false, freeBytes: 214_000_000_000}),
+        EstimateExport: (paths, options) => ({
+            picked: {files: paths.length, bytes: paths.length * 4_200_000},
+            sidecars: {files: options.sidecars ? 2 : 0, bytes: options.sidecars ? 12_000 : 0},
+            liveVideos: {files: 0, bytes: 0},
+            raws: {files: options.raw ? 1 : 0, bytes: options.raw ? 28_000_000 : 0},
+        }),
         GetAboutInfo: () => ({
             version: 'v2.4.0',
             goVersion: 'go1.26',

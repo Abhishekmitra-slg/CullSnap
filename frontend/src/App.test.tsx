@@ -21,7 +21,8 @@ beforeEach(() => {
     // Every backend call answers with nothing unless a test needs a value.
     for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockResolvedValue(undefined);
     vi.mocked(backend.SelectDirectory).mockResolvedValue('/photos');
-    vi.mocked(backend.SelectExportDirectory).mockResolvedValue('/exports');
+    vi.mocked(backend.GetExportPlace).mockResolvedValue(
+        app.ExportPlace.createFrom({ destination: '/exports', folderExists: false, freeBytes: -1 }));
     vi.mocked(backend.ScanDirectory).mockResolvedValue([photo]);
     vi.mocked(runtime.EventsOn).mockReturnValue(() => {});
 });
@@ -148,12 +149,13 @@ describe('several photos', () => {
 
 describe('export results', () => {
     // exportSelected selects the active photo and exports it under the suggested name.
+    const confirmButton = () => screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement;
     async function exportSelected() {
         const user = await openFolder();
         press('s');
         await user.click(screen.getByRole('button', { name: 'Export (1)' }));
-        await screen.findByRole('textbox');
-        await user.click(screen.getByRole('button', { name: 'Export' }));
+        await waitFor(() => expect(confirmButton().disabled).toBe(false));
+        await user.click(confirmButton());
     }
 
     it('unselects what was exported and says how many', async () => {

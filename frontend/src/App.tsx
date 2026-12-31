@@ -5,7 +5,7 @@ import { PhotoGrid } from './grid/PhotoGrid';
 import { SizeSlider } from './grid/SizeSlider';
 import { Viewer } from './loupe/Viewer';
 import { SettingsModal } from './components/SettingsModal';
-import { AddSheet, type AddTab } from './add/AddSheet';
+import { AddSheet, type AddRequest, type AddTab } from './add/AddSheet';
 import { CloudResultDialog } from './add/CloudResultDialog';
 import { useImports } from './add/useImports';
 import { AboutModal } from './components/AboutModal';
@@ -24,15 +24,16 @@ import { useToast } from './ui/Toast/useToast';
 import { RatingFilesNotice } from './components/RatingFilesNotice';
 import { SelectionBar } from './components/SelectionBar';
 import { ExportFailuresModal } from './components/ExportFailuresModal';
-import { ExportNameDialog } from './components/ExportNameDialog';
 import { SystemStatus } from './components/SystemStatus';
-import type { storage } from '../wailsjs/go/models';
+import type { model, storage } from '../wailsjs/go/models';
+import { alongText } from './export/alongText';
 import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
 import { useBackendEvent } from './hooks/useBackendEvent';
 import { useDialogs } from './hooks/useDialogs';
 import { OpenLog } from '../wailsjs/go/app/App';
-import { useExport } from './hooks/useExport';
+import { ExportSheet } from './export/ExportSheet';
+import { useExportSheet } from './export/useExportSheet';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
 import { useRatingFiles } from './hooks/useRatingFiles';
@@ -80,9 +81,9 @@ function App() {
     useFolderDrop(dir => void openFolder(dir));
     const keysHint = useKeysHint();
     const imports = useImports(dir => void openFolder(dir));
-    const [addTab, setAddTab] = useState<AddTab>('folder');
+    const [addRequest, setAddRequest] = useState<AddRequest>({ tab: 'folder' });
     // Adding from elsewhere is a choice too: a folder still being looked for must not open over it.
-    const addPhotos = (tab: AddTab) => { newChoice(); setAddTab(tab); showDialog('addPhotos'); };
+    const addPhotos = (tab: AddTab) => { newChoice(); setAddRequest({ tab }); showDialog('addPhotos'); };
 
     const photoFilters = usePhotoFilters(folder.photosDir);
     const { filters } = photoFilters;
@@ -246,12 +247,20 @@ function App() {
 
     // Update state in place instead of reloading the folder: a reload drops the trim
     // points of files that failed, so a retry would export the untrimmed video.
-    const handleExportComplete = (paths: string[]) => {
-        if (paths.length === 0) return;
-        marks.markExported(paths);
-        toast.show({ title: `Exported ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`, kind: 'success' });
+    const handleExportComplete = ({ exported, contents, stopped }: model.ExportResult) => {
+        if (exported.length > 0) marks.markExported(exported);
+        const items = `${exported.length} ${exported.length === 1 ? 'item' : 'items'}`;
+        const along = alongText(contents);
+        if (stopped) toast.show({ title: 'Export stopped', detail: `${items} exported.`, kind: 'info' });
+        else if (exported.length > 0) toast.show({ title: `Exported ${items}`, detail: along, kind: 'success' });
     };
-    const exporting = useExport(() => photos.filter(p => selectedPaths.has(p.Path)), handleExportComplete);
+    const exporting = useExportSheet(handleExportComplete);
+    // Photos on their way out of the folder can't be exported.
+    const startExport = () => void exporting.open({
+        picked: staying.filter(p => selectedPaths.has(p.Path)),
+        selected: several ? staying.filter(p => targets.includes(p.Path)) : [],
+        shown: displayPhotos.filter(p => !movingPaths.has(p.Path)),
+    });
 
     const entry = (id: ShootEntry, label: string, onSelect = () => shoot.select(id)) =>
         ({
@@ -368,7 +377,8 @@ function App() {
                         picked={selectedPaths.size}
                         exporting={exporting.exporting}
                         moving={movingPaths.size > 0}
-                        onExport={() => void exporting.start()}
+                        canExport={displayPhotos.length > 0}
+                        onExport={startExport}
                         filters={currentDir && (
                             <FilterBar
                                 filters={filters}
@@ -501,15 +511,20 @@ function App() {
                 ) : null}
             </StatusLine>
 
-            {exporting.target && (
-                <ExportNameDialog
-                    folderName={exporting.target.folderName}
-                    onChange={exporting.rename}
-                    onConfirm={() => void exporting.confirm()}
-                    onClose={exporting.cancel}
+            {exporting.sheet && (
+                <ExportSheet
+                    sheet={exporting.sheet}
+                    onChoose={exporting.choose}
+                    onRename={exporting.rename}
+                    onChooseDestination={() => void exporting.chooseDestination()}
+                    onSwitch={exporting.setSwitch}
+                    onConfirm={exporting.confirm}
+                    onClose={exporting.close}
                 />
             )}
-            {exporting.problem && <ExportFailuresModal {...exporting.problem} onClose={exporting.dismissProblem} />}
+            {exporting.problem && (
+                <ExportFailuresModal {...exporting.problem} onRetry={exporting.retry} onClose={exporting.dismissProblem} />
+            )}
 
             {dialogs.isOpen('reanalyze') && (
                 <ReanalyzeModal
@@ -544,7 +559,7 @@ function App() {
             {dialogs.isOpen('help') && <HelpModal onClose={() => dialogs.close('help')} />}
             {dialogs.isOpen('addPhotos') && (
                 <AddSheet
-                    initialTab={addTab}
+                    asked={addRequest}
                     os={probe?.OS ?? ''}
                     importing={imports.importing}
                     downloading={imports.downloading}
@@ -558,6 +573,7 @@ function App() {
                 <CloudResultDialog
                     result={imports.shownResult}
                     onOpen={dir => { imports.closeResult(); void openFolder(dir); }}
+                    onRetry={() => imports.retry(imports.shownResult!)}
                     onClose={imports.closeResult}
                 />
             )}

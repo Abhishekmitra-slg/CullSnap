@@ -52,5 +52,7 @@
   "keys-hint-dark": {},
   "keys-hint-light": {},
   "add-device-dark": {},
-  "add-device-light": {}
+  "add-device-light": {},
+  "export-dark": {},
+  "export-light": {}
 }

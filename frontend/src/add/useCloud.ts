@@ -13,6 +13,8 @@ export function useCloud() {
     const [permissionDenied, setPermissionDenied] = useState(false);
     // Only the albums asked for last are shown.
     const request = useRef(0);
+    // How many choices had been made when the last sign-in started.
+    const beforeSignIn = useRef(0);
 
     const loadProviders = useCallback(() => {
         setProblem('');
@@ -47,11 +49,13 @@ export function useCloud() {
         setConnecting('');
         loadProviders();
         const providerID = data?.provider || data?.providerID;
-        if (providerID) browse(providerID);
+        // Albums chosen since the sign-in started stay.
+        if (providerID && request.current === beforeSignIn.current) browse(providerID);
     });
 
     const connect = (providerID: string) => {
         setConnecting(providerID);
+        beforeSignIn.current = request.current;
         setProblem('');
         AuthenticateCloudSource(providerID).catch(e => {
             console.error('[add] sign-in failed:', e);
