@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GetLayout, SaveLayout } from '../../wailsjs/go/app/App';
+import type { Order } from '../filters/filtering';
 import { CELL, clampCell } from '../grid/gridLayout';
 import { DEFAULT_LAYOUT, Layout, Pane, parseLayout, View } from './layout';
 
@@ -9,6 +10,7 @@ const SAVE_DELAY_MS = 500;
 export interface LayoutState {
     layout: Layout;
     setView: (view: View) => void;
+    setOrder: (order: Order) => void;
     /** Sets the width of the grid's cells, or changes it by a number of steps. */
     setCell: (size: number) => void;
     stepCell: (steps: number) => void;
@@ -20,6 +22,7 @@ export interface LayoutState {
     hideInspector: () => void;
     /** Hides both side panels, or brings back the ones it hid. */
     togglePanels: () => void;
+    toggleDetails: () => void;
 }
 
 /** Holds the layout and keeps it between starts. */
@@ -56,6 +59,8 @@ export function useLayout(): LayoutState {
     return {
         layout,
         setView: view => change(l => ({ ...l, view })),
+        setOrder: order => change(l => ({ ...l, order })),
+        toggleDetails: () => change(l => ({ ...l, details: !l.details })),
         setCell: size => change(l => ({ ...l, cell: clampCell(size) })),
         stepCell: steps => change(l => ({ ...l, cell: clampCell(l.cell + steps * CELL.step) })),
         resize: (pane, width) => change(l => ({ ...l, [pane]: width ?? DEFAULT_LAYOUT[pane] })),

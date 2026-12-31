@@ -51,7 +51,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
 -   **Stable Media Architecture**: Dedicated high-speed server, reachable only from the app itself, with panic recovery, connection semaphore, structured shutdown, and MIME-correct headers for all video formats.
 -   **Custom Export Pathing**: Inline dialog for naming export folders on-the-fly. Post-export, selections auto-clear (blue ticks) and exported files show green ticks on reload.
 -   **Star Ratings**: 1–5 stars for each photo and video, also saved in `.xmp` files beside them, which Lightroom reads for RAW photos (it ignores them for JPEG and HEIC). Stars changed in another program are picked up, and CullSnap asks when both sides changed. Only the rating inside an existing `.xmp` file is changed, and the photos themselves never. Ratings given with an earlier version are written only when you choose to. Settings turns this off.
--   **Auto-Tuned Performance**: System probe detects CPU cores, RAM, storage type (SSD/HDD), and file descriptor limits. Settings modal exposes MaxConnections, ThumbnailWorkers, and ScannerWorkers sliders.
+-   **Auto-Tuned Performance**: System probe detects CPU cores, RAM, storage type (SSD/HDD), and file descriptor limits. Settings exposes MaxConnections, ThumbnailWorkers, and ScannerWorkers sliders.
 -   **Resource Monitoring**: Real-time CPU, memory, disk and network figures in Settings, under Diagnostics.
 
 ## 🏗️ Architecture
@@ -219,12 +219,12 @@ CullSnap/
 └── frontend/src/
     ├── App.tsx                      # Puts hooks, shell and components together
     ├── shell/                       # Toolbar, sidebar, resizable panes
+    ├── add/                         # The one sheet to add photos: folder, device, cloud
+    ├── settings/                    # The settings view, with search
+    ├── export/                      # The export sheet
     ├── components/
     │   ├── Grid.tsx                 # Virtualized grid (TanStack Virtual)
     │   ├── Viewer.tsx               # Image/Video viewer + trim controls
-    │   ├── CloudSourceModal.tsx    # Google Drive + iCloud album browser
-    │   ├── DeviceImportModal.tsx   # USB iPhone/iPad import
-    │   ├── SettingsModal.tsx        # System info, performance, HEIC decoder, cloud cache
     │   ├── AIProgressModal.tsx     # AI analysis progress overlay
     │   └── AIPanel.tsx             # AI results sidebar panel
     └── index.css                    # Navy/violet theme, glassmorphism, animations

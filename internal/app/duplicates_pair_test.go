@@ -142,14 +142,9 @@ func TestDuplicates_EditFilesFollowTheirPhoto(t *testing.T) {
 	paths := proposedPaths(res)
 	require.Len(t, paths, 4)
 
-	// Leaving the edits behind is not possible, even if the frontend asks for it.
-	_, err = a.moveDuplicates(ctx, dir, paths[:2], noProgress)
-	require.ErrorContains(t, err, "belongs together")
-	require.Equal(t, before, snapshot(t, dir))
-
-	_, err = a.findDuplicates(ctx, dir, 8, noProgress)
-	require.NoError(t, err)
-	moved, err := a.moveDuplicates(ctx, dir, paths, noProgress)
+	// Leaving the edits behind is not possible: asked for the photo files only, the
+	// move takes the edits too.
+	moved, err := a.moveDuplicates(ctx, dir, paths[:2], noProgress)
 	require.NoError(t, err)
 	require.Len(t, moved.Moved, 4)
 	after := snapshot(t, dir)

@@ -10,7 +10,7 @@ const notYetAccessible = [
     'src/components/AIPanel.tsx',
     'src/components/Grid.tsx',
     'src/components/HelpModal.tsx',
-    'src/components/Viewer.tsx',
+    'src/loupe/Viewer.tsx',
 ];
 
 const eventsOff = {

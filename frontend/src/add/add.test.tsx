@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,10 +19,11 @@ const onClose = vi.fn();
 // The sheet and what outlives it, as the main screen puts them together.
 function Screen({ tab, os = 'darwin' }: { tab: AddTab; os?: string }) {
     const imports = useImports(openDir);
+    const [asked, setAsked] = useState({ tab });
     return (
         <>
             <AddSheet
-                initialTab={tab}
+                asked={asked}
                 os={os}
                 importing={imports.importing}
                 downloading={imports.downloading}
@@ -31,8 +33,12 @@ function Screen({ tab, os = 'darwin' }: { tab: AddTab; os?: string }) {
                 onClose={onClose}
             />
             {imports.shownResult && (
-                <CloudResultDialog result={imports.shownResult} onOpen={openDir} onClose={imports.closeResult} />
+                <CloudResultDialog
+                    result={imports.shownResult} onOpen={openDir}
+                    onRetry={() => imports.retry(imports.shownResult!)} onClose={imports.closeResult}
+                />
             )}
+            <button onClick={() => setAsked({ tab: 'device' })}>ask for the device tab</button>
             <ToastRegion />
         </>
     );
@@ -123,6 +129,21 @@ describe('device imports', () => {
         expect(screen.queryByRole('tab', { name: 'Device' })).toBeNull();
     });
 
+    it('shows the device tab that was asked for before the system is known', async () => {
+        render(<Screen tab="device" os="" />);
+        expect(screen.getByRole('tab', { name: 'Device', selected: true })).toBeTruthy();
+        await waitFor(() => expect(backend.GetConnectedDevices).toHaveBeenCalled());
+    });
+
+    it('goes to a tab that is asked for while it is open', async () => {
+        const user = userEvent.setup();
+        render(<Screen tab="folder" />);
+
+        await user.click(screen.getByRole('button', { name: 'ask for the device tab', hidden: true }));
+
+        expect(screen.getByRole('tab', { name: 'Device', selected: true })).toBeTruthy();
+    });
+
     it('loads a tab only when it is shown', async () => {
         const user = userEvent.setup();
         render(<Screen tab="folder" />);
@@ -143,7 +164,7 @@ describe('cloud downloads', () => {
         return user;
     };
     const result = (more: object) => ({
-        albumTitle: 'Harbour', path: '/cloud/harbour', succeeded: 3, failed: 0, total: 3, errors: [], ...more,
+        provider: 'icloud', albumID: 'a1', albumTitle: 'Harbour', path: '/cloud/harbour', succeeded: 3, skipped: 0, stopped: false, failed: 0, total: 3, errors: [], ...more,
     });
 
     it('closes the sheet once the download has started, and offers the photos at the end', async () => {
@@ -155,6 +176,60 @@ describe('cloud downloads', () => {
         await screen.findByText('Downloaded 3 photos from “Harbour”');
         await user.click(screen.getByRole('button', { name: 'Open' }));
         expect(openDir).toHaveBeenCalledWith('/cloud/harbour');
+    });
+
+    it.each([
+        [{ succeeded: 2, skipped: 1, failed: 4 }, '3 photos from “Harbour” are here.', true],
+        [{ succeeded: 1, skipped: 0 }, '1 photo from “Harbour” is here.', true],
+        [{ succeeded: 0, skipped: 0 }, 'No photos were saved.', false],
+    ])('says that a download was stopped halfway, with %o', async (counts, detail, canOpen) => {
+        await startDownload();
+        await send('cloud-download-result', result({ total: 100, stopped: true, ...counts }));
+
+        await screen.findByText('Download stopped');
+        expect(screen.getByText(detail)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Open' }) !== null).toBe(canOpen);
+        expect(screen.queryByRole('button', { name: 'Show what failed' })).toBeNull();
+    });
+
+    it('counts photos that were already there, and opens them when others fail', async () => {
+        const user = await startDownload();
+        await send('cloud-download-result', result({
+            succeeded: 0, skipped: 97, failed: 3, total: 100, errors: [{ filename: 'IMG_9.HEIC', reason: 'timeout' }],
+        }));
+
+        await user.click(await screen.findByRole('button', { name: 'Show what failed' }));
+        const dialog = await screen.findByRole('dialog', { name: '3 of 100 files not downloaded' });
+        expect(dialog.textContent).toContain('97 came through');
+        expect(dialog.textContent).not.toContain('Restarting Photos');
+        await user.click(screen.getByRole('button', { name: 'Open the others' }));
+        expect(openDir).toHaveBeenCalledWith('/cloud/harbour');
+    });
+
+    it('keeps the warning of a failed import when a download ends', async () => {
+        await startDownload();
+        await send('device-import-error', { serial: 'S1', error: 'the cable was pulled', count: 0 });
+        await screen.findByText('Import failed');
+
+        await send('cloud-download-result', result({}));
+
+        await screen.findByText('Downloaded 3 photos from “Harbour”');
+        expect(screen.getByText('Import failed')).toBeTruthy();
+    });
+
+    it('tries a failed download again, from the list and from the notice', async () => {
+        const user = await startDownload();
+        await send('cloud-download-result', result({
+            succeeded: 2, failed: 1, errors: [{ filename: 'IMG_9.HEIC', reason: 'timeout' }],
+        }));
+        await user.click(await screen.findByRole('button', { name: 'Show what failed' }));
+        vi.mocked(backend.MirrorCloudAlbum).mockRejectedValueOnce('the disk is full');
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+        await screen.findByText('Could not download “Harbour”');
+        await user.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(backend.MirrorCloudAlbum).toHaveBeenCalledTimes(3);
+        expect(backend.MirrorCloudAlbum).toHaveBeenLastCalledWith('icloud', 'a1', 'Harbour');
     });
 
     it('lists what failed and what helps', async () => {

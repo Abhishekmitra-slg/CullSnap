@@ -1,6 +1,7 @@
 // The sizes of the window's panes. Pure functions, so that they can be tested
 // without a window.
 
+import type { Order } from '../filters/filtering';
 import { CELL, clampCell } from '../grid/gridLayout';
 
 export type Pane = 'sidebar' | 'grid' | 'inspector';
@@ -18,6 +19,10 @@ export interface Layout {
     view: View;
     /** The width of a cell of the grid. */
     cell: number;
+    /** The order of the photos. */
+    order: Order;
+    /** Whether the card with the photo's details lies open over the large view. */
+    details: boolean;
 }
 
 export const DEFAULT_LAYOUT: Layout = {
@@ -27,6 +32,8 @@ export const DEFAULT_LAYOUT: Layout = {
     hidden: { sidebar: false, inspector: true },
     view: 'cull',
     cell: CELL.default,
+    order: 'time',
+    details: false,
 };
 
 export const SIDEBAR = { min: 180, max: 320 };
@@ -36,6 +43,7 @@ export const PHOTO_MIN = 300;
 /** The width of the track a divider has to itself. */
 export const DIVIDER = 5;
 
+const ORDERS: Order[] = ['time', 'name', 'stars', 'score'];
 const GRID_DEFAULT_SHARE = 0.3;
 const GRID_MAX_SHARE = 0.6;
 
@@ -104,6 +112,8 @@ export function parseLayout(json: string): Layout {
         },
         view: saved.view === 'grid' || saved.view === 'cull' ? saved.view : DEFAULT_LAYOUT.view,
         cell: typeof saved.cell === 'number' ? clampCell(saved.cell) : DEFAULT_LAYOUT.cell,
+        order: ORDERS.find(order => order === saved.order) ?? DEFAULT_LAYOUT.order,
+        details: typeof saved.details === 'boolean' ? saved.details : DEFAULT_LAYOUT.details,
     };
 }
 

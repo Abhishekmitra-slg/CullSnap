@@ -414,6 +414,7 @@ export namespace app {
 	export class ExportPlace {
 	    destination: string;
 	    folderExists: boolean;
+	    missing: boolean;
 	    freeBytes: number;
 	
 	    static createFrom(source: any = {}) {
@@ -424,6 +425,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.destination = source["destination"];
 	        this.folderExists = source["folderExists"];
+	        this.missing = source["missing"];
 	        this.freeBytes = source["freeBytes"];
 	    }
 	}
@@ -762,6 +764,71 @@ export namespace app {
 	        this.partnersStay = source["partnersStay"];
 	        this.notFound = source["notFound"];
 	        this.undoCount = source["undoCount"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class SimilarShot {
+	    files: model.Photo[];
+	    sidecars: string[];
+	    keep: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SimilarShot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.files = this.convertValues(source["files"], model.Photo);
+	        this.sidecars = source["sidecars"];
+	        this.keep = source["keep"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SimilarGroup {
+	    shots: SimilarShot[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SimilarGroup(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.shots = this.convertValues(source["shots"], SimilarShot);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

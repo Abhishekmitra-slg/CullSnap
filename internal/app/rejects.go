@@ -442,8 +442,6 @@ func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress 
 		a.moveRejectedShot(shot, now, journal, res)
 		progress(i+1, len(plan.shots), "Moving rejected photos...")
 	}
-	// The duplicate plan may name files that are no longer there.
-	a.setDuplicatePlan(duplicatePlan{})
 	return res, nil
 }
 

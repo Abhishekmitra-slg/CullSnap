@@ -366,7 +366,8 @@ h2 {
   z-index: 10;
 }
 
-.viewer-zoom-controls button {
+.viewer-zoom-controls button,
+.viewer-details-toggle {
   padding: 5px 10px;
   font-size: 0.75rem;
   color: var(--color-text);
@@ -387,6 +388,13 @@ h2 {
   color: var(--color-on-primary);
 }
 
+.viewer-details-toggle {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 10;
+}
+
 .viewer-zoom-note {
   padding: 5px 10px;
   font-size: 0.75rem;
@@ -401,7 +409,8 @@ h2 {
   border: 1px solid var(--color-overlay-line);
   padding: 18px 22px;
   position: absolute;
-  bottom: 12px;
+  /* Above the button that opens it. */
+  bottom: 48px;
   right: 12px;
   width: 420px;
   /* The photo's pane can be narrower than this. */

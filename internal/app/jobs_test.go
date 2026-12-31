@@ -54,7 +54,7 @@ func TestJobsOfAFolder(t *testing.T) {
 	assert.Equal(t, jobs.Done, thumbs.State)
 	assert.Equal(t, folder, thumbs.Dir)
 
-	result, err := a.ExportPhotos(photos, t.TempDir(), "picks")
+	result, err := a.ExportPhotos(photos, t.TempDir(), "picks", testExportOptions)
 	require.NoError(t, err)
 	require.Empty(t, result.Failures)
 	export := lastJob(t, a, jobExport)
@@ -65,7 +65,7 @@ func TestJobsOfAFolder(t *testing.T) {
 
 	// A file that is gone fails the job, although the export itself worked.
 	require.NoError(t, os.Remove(photos[0].Path))
-	result, err = a.ExportPhotos(photos, t.TempDir(), "again")
+	result, err = a.ExportPhotos(photos, t.TempDir(), "again", testExportOptions)
 	require.NoError(t, err)
 	require.Len(t, result.Failures, 1)
 	export = lastJob(t, a, jobExport)
@@ -73,7 +73,7 @@ func TestJobsOfAFolder(t *testing.T) {
 	assert.Equal(t, "1 photo could not be exported.", export.Message)
 
 	// With nothing exported, the job has failed.
-	result, err = a.ExportPhotos(photos[:1], t.TempDir(), "none")
+	result, err = a.ExportPhotos(photos[:1], t.TempDir(), "none", testExportOptions)
 	require.NoError(t, err)
 	require.Len(t, result.Failures, 1)
 	assert.Equal(t, jobs.Failed, lastJob(t, a, jobExport).State)
@@ -199,7 +199,7 @@ func TestJobsAfterQuitting(t *testing.T) {
 	assert.Equal(t, jobs.Cancelled, lastJob(t, a, jobScan).State)
 	_, _ = a.PreloadThumbnails(folder)
 	assert.Equal(t, jobs.Cancelled, lastJob(t, a, jobThumbnails).State)
-	_, _ = a.ExportPhotos([]model.Photo{{Path: filepath.Join(folder, "000.jpg")}}, t.TempDir(), "picks")
+	_, _ = a.ExportPhotos([]model.Photo{{Path: filepath.Join(folder, "000.jpg")}}, t.TempDir(), "picks", testExportOptions)
 	assert.Equal(t, jobs.Cancelled, lastJob(t, a, jobExport).State)
 	_, _ = a.FindDuplicates(folder, 8)
 	assert.Equal(t, jobs.Cancelled, lastJob(t, a, jobDuplicates).State)
@@ -310,8 +310,6 @@ func TestJobsOfModelDownloadsCutShort(t *testing.T) {
 // the companions off.
 func TestExportOptions(t *testing.T) {
 	a, _ := newRunningApp(t)
-	assert.Equal(t, export.Options{Sidecars: true, LiveVideo: true}, a.exportOptions(), "before the settings are loaded")
-
 	require.NoError(t, a.store.SetConfig("maxConnections", "10"))
 	cfg := a.loadOrInitConfig("")
 	assert.True(t, cfg.ExportSidecars)
@@ -343,10 +341,46 @@ func TestEstimateExport(t *testing.T) {
 		RAWs:     model.ExportCount{Files: 1, Bytes: 5},
 	}, estimate)
 
-	cfg := *a.config()
-	cfg.ExportRAW = true
-	a.settings.current.Store(&cfg)
-	result, err := a.ExportPhotos(photos, t.TempDir(), "out")
+	result, err := a.ExportPhotos(photos, t.TempDir(), "out", export.Options{Sidecars: true, RAW: true})
 	require.NoError(t, err)
 	assert.Equal(t, estimate, result.Contents)
+}
+
+// A stopped download returns no error, and counts only what is really there.
+func TestCloudDownloadResultSaysStoppedAndCounts(t *testing.T) {
+	a, _ := newRunningApp(t)
+	var sent map[string]interface{}
+	a.emitEvent = func(name string, data ...any) {
+		if name == "cloud-download-result" {
+			sent, _ = data[0].(map[string]interface{})
+		}
+	}
+	a.cloudRegistry = cloudsource.NewRegistry()
+	stop := true
+	a.cloudRegistry.Register(fakeCloud{download: func(ctx context.Context, path string) error {
+		if stop {
+			a.StopJob(a.GetJobs()[0].ID)
+			return ctx.Err()
+		}
+		return os.WriteFile(path, []byte("x"), 0o600)
+	}})
+	a.mirrorManager = cloudsource.NewMirrorManager(t.TempDir(), a.store, 100, 1)
+	a.mirrorCancels = make(map[string]context.CancelFunc)
+	a.OnAllowDir = func(string) {}
+
+	result := func() map[string]interface{} {
+		t.Helper()
+		_, err := a.MirrorCloudAlbum("fake", "album", "Album")
+		require.NoError(t, err)
+		return sent
+	}
+
+	assert.Equal(t, true, result()["stopped"])
+	stop = false
+	first := result()
+	assert.Equal(t, false, first["stopped"])
+	assert.Equal(t, first["total"], first["succeeded"])
+	again := result()
+	assert.Equal(t, 0, again["succeeded"])
+	assert.Equal(t, again["total"], again["skipped"])
 }

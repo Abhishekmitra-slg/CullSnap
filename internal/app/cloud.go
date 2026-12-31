@@ -143,7 +143,7 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (_ string
 	result, err := a.mirrorManager.MirrorAlbum(ctx, source, album, func(downloaded, total int, currentFile string) {
 		logger.Log.Debug("cloud: mirror progress", "providerID", providerID, "albumID", albumID,
 			"downloaded", downloaded, "total", total, "file", currentFile)
-		job.Progress(int64(downloaded), int64(total), "")
+		job.Progress(int64(downloaded), int64(total), currentFile)
 		a.emit("cloud-download-progress", map[string]interface{}{
 			"provider":    providerID,
 			"albumID":     albumID,
@@ -206,6 +206,8 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (_ string
 		"failed":     result.Failed,
 		"total":      result.Succeeded + result.Skipped + result.Failed,
 		"errors":     errorList,
+		// A stopped download returns no error, so the window has to be told.
+		"stopped": ctx.Err() != nil,
 	})
 
 	if result.Failed == 0 {

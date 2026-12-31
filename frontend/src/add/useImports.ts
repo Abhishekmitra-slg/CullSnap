@@ -5,9 +5,15 @@ import { useToast } from '../ui/Toast/useToast';
 
 /** What came of a download from the cloud. */
 export interface CloudResult {
+    provider: string;
+    albumID: string;
     albumTitle: string;
     path: string;
     succeeded: number;
+    /** Photos that an earlier download had already brought. */
+    skipped: number;
+    /** It was stopped before the end of the album. */
+    stopped: boolean;
     failed: number;
     total: number;
     errors: Array<{ filename: string; reason: string }>;
@@ -27,6 +33,8 @@ interface Notice {
 }
 
 const photos = (count: number) => `${count} ${count === 1 ? 'photo' : 'photos'}`;
+/** The photos of the album that are on this computer: new ones and earlier ones. */
+export const photosHere = (result: CloudResult) => result.succeeded + result.skipped;
 const KEEP = 'Do not delete photos from the device until an import has finished.';
 const PERMISSION = 'CullSnap needs permission to control Photos. Turn it on in System Settings, ' +
     'Privacy & Security, Automation, then download the album again.';
@@ -38,19 +46,23 @@ const PERMISSION = 'CullSnap needs permission to control Photos. Turn it on in S
 export function useImports(openDir: (dir: string) => void) {
     const [importing, setImporting] = useState(false);
     const [downloading, setDownloading] = useState(false);
-    const [notice, setNotice] = useState<Notice | null>(null);
+    // Each has a notice of its own: the end of a download must not take away
+    // the warning that a failed import leaves.
+    const [importNotice, setImportNotice] = useState<Notice | null>(null);
+    const [downloadNotice, setDownloadNotice] = useState<Notice | null>(null);
     const [deviceFolder, setDeviceFolder] = useState('');
     const [cloudResult, setCloudResult] = useState<CloudResult | null>(null);
     const [shownResult, setShownResult] = useState<CloudResult | null>(null);
     // Whether an event has already said why the running import ended.
     const reported = useRef(false);
 
-    const open = (path: string): ImportsAction => ({ label: 'Open', onClick: () => { setNotice(null); openDir(path); } });
+    const open = (path: string, dismiss: (none: null) => void): ImportsAction =>
+        ({ label: 'Open', onClick: () => { dismiss(null); openDir(path); } });
     const endImport = (next: Notice, path: string) => {
         reported.current = true;
         setImporting(false);
         setDeviceFolder(path);
-        setNotice(path ? { ...next, action: open(path) } : next);
+        setImportNotice(path ? { ...next, action: open(path, setImportNotice) } : next);
     };
 
     useBackendEvent('device-import-complete', (data: any) => {
@@ -78,15 +90,17 @@ export function useImports(openDir: (dir: string) => void) {
         setDownloading(false);
         setCloudResult(result);
         const from = `from “${result.albumTitle}”`;
-        if (result.failed === 0) {
-            setNotice({
-                title: `Downloaded ${photos(result.succeeded)} ${from}`, kind: 'success',
-                action: result.path ? open(result.path) : undefined,
-            });
+        const here = photosHere(result);
+        const action = here > 0 && result.path ? open(result.path, setDownloadNotice) : undefined;
+        if (result.stopped) {
+            const detail = here === 0 ? 'No photos were saved.' : `${photos(here)} ${from} ${here === 1 ? 'is' : 'are'} here.`;
+            setDownloadNotice({ title: 'Download stopped', detail, kind: 'info', action });
+        } else if (result.failed === 0) {
+            setDownloadNotice({ title: `Downloaded ${photos(here)} ${from}`, kind: 'success', action });
         } else {
-            setNotice({
+            setDownloadNotice({
                 title: `${result.failed} of ${photos(result.total)} ${from} not downloaded`, kind: 'error',
-                action: { label: 'Show what failed', onClick: () => { setNotice(null); setShownResult(result); } },
+                action: { label: 'Show what failed', onClick: () => { setDownloadNotice(null); setShownResult(result); } },
             });
         }
     });
@@ -96,12 +110,12 @@ export function useImports(openDir: (dir: string) => void) {
         reported.current = false;
         setImporting(true);
         setDeviceFolder('');
-        setNotice(null);
+        setImportNotice(null);
         ImportFromDevice(serial).catch((e: unknown) => {
             console.error('[add] the import failed:', e);
             if (reported.current) return;
             setImporting(false);
-            setNotice({ title: 'Import failed', detail: String(e), kind: 'error' });
+            setImportNotice({ title: 'Import failed', detail: String(e), kind: 'error' });
         });
     };
 
@@ -109,30 +123,39 @@ export function useImports(openDir: (dir: string) => void) {
         if (downloading) return;
         setDownloading(true);
         setCloudResult(null);
-        setNotice(null);
+        setDownloadNotice(null);
         MirrorCloudAlbum(providerID, albumID, albumTitle)
             .catch((e: unknown) => {
                 const why = String(e);
                 console.error('[add] the download failed:', e);
                 if (why.includes('context canceled')) {
-                    setNotice({ title: 'Download stopped', kind: 'info' });
+                    setDownloadNotice({ title: 'Download stopped', kind: 'info' });
                 } else {
                     const detail = why.includes('PERMISSION_DENIED:') ? PERMISSION : why;
-                    setNotice({ title: `Could not download “${albumTitle}”`, detail, kind: 'error' });
+                    const again = { label: 'Try again', onClick: () => startDownload(providerID, albumID, albumTitle) };
+                    setDownloadNotice({ title: `Could not download “${albumTitle}”`, detail, kind: 'error', action: again });
                 }
             })
             .finally(() => setDownloading(false));
     };
 
-    useToast(notice && { ...notice, duration: notice.action ? 0 : undefined }, () => setNotice(null));
+    // A notice with a button waits to be answered.
+    const stays = (notice: Notice | null) => notice && { ...notice, duration: notice.action ? 0 : undefined };
+    useToast(stays(importNotice), () => setImportNotice(null));
+    useToast(stays(downloadNotice), () => setDownloadNotice(null));
 
     const deviceAction = deviceFolder ? { label: 'Open', onClick: () => openDir(deviceFolder) } : undefined;
     const cloudAction = !cloudResult ? undefined
-        : cloudResult.failed > 0 ? { label: 'Show what failed', onClick: () => setShownResult(cloudResult) }
-            : cloudResult.path ? { label: 'Open', onClick: () => openDir(cloudResult.path) } : undefined;
+        : cloudResult.failed > 0 && !cloudResult.stopped ? { label: 'Show what failed', onClick: () => setShownResult(cloudResult) }
+            : cloudResult.path && photosHere(cloudResult) > 0 ? { label: 'Open', onClick: () => openDir(cloudResult.path) } : undefined;
 
     return {
         importing, downloading, startImport, startDownload, deviceAction, cloudAction,
+        /** Downloads the album again: what is already here is not fetched twice. */
+        retry: (result: CloudResult) => {
+            setShownResult(null);
+            startDownload(result.provider, result.albumID, result.albumTitle);
+        },
         shownResult, closeResult: () => setShownResult(null),
     };
 }

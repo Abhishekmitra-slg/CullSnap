@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -114,4 +115,36 @@ func TestKeysHintStaysClosed(t *testing.T) {
 	shown, err = a.ShouldShowKeysHint()
 	require.NoError(t, err)
 	assert.False(t, shown)
+}
+
+func TestDroppedFolderFollowsALinkAndRefusesTheRootOfTheDisk(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need a privilege there, and \"/\" is no folder")
+	}
+	a := newShootsApp(t)
+	target, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	writeFileAt(t, filepath.Join(target, "a.jpg"), time.Now())
+	links := t.TempDir()
+	link := filepath.Join(links, "link")
+	require.NoError(t, os.Symlink(target, link))
+	rootLink := filepath.Join(links, "disk")
+	require.NoError(t, os.Symlink("/", rootLink))
+
+	for name, test := range map[string]struct {
+		dropped []string
+		want    string
+	}{
+		"a link to a folder":          {[]string{link}, target},
+		"a photo seen through a link": {[]string{filepath.Join(link, "a.jpg")}, target},
+		"the root":                    {[]string{"/"}, ""},
+		"a link to the root":          {[]string{rootLink}, ""},
+		"a folder after the root":     {[]string{"/", target}, target},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := a.DroppedFolder(test.dropped)
+			require.NoError(t, err)
+			assert.Equal(t, test.want, got)
+		})
+	}
 }

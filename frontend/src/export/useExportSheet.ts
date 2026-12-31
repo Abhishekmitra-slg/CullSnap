@@ -28,6 +28,8 @@ export interface Estimate {
 }
 
 interface Sheet {
+    /** Which opening of the sheet this is. */
+    id: number;
     choices: ExportChoices;
     what: ExportWhat | '';
     folderName: string;
@@ -52,8 +54,8 @@ const kindOf = (contents: model.ExportContents, which: Switch): number =>
 
 // The estimate for the chosen photos and switches. An answer that a newer question
 // has overtaken is dropped.
-function useEstimate(photos: model.Photo[] | undefined, options: model.ExportOptions | undefined): Estimate | null {
-    const [found, setFound] = useState<{ photos: model.Photo[]; key: string; estimate: Estimate } | null>(null);
+function useEstimate(photos: model.Photo[] | undefined, options: model.ExportOptions | undefined): { estimate: Estimate | null; failed: boolean } {
+    const [found, setFound] = useState<{ photos: model.Photo[]; key: string; estimate: Estimate | null } | null>(null);
     const key = options ? `${options.sidecars} ${options.liveVideo} ${options.raw}` : '';
     useEffect(() => {
         if (!photos || photos.length === 0 || !options) return;
@@ -71,26 +73,34 @@ function useEstimate(photos: model.Photo[] | undefined, options: model.ExportOpt
         };
         estimate()
             .then(next => { if (!overtaken) setFound({ photos, key, estimate: next }); })
-            .catch(e => console.error('[export] failed to estimate:', e));
+            .catch(e => {
+                console.error('[export] failed to estimate:', e);
+                if (!overtaken) setFound({ photos, key, estimate: null });
+            });
         return () => { overtaken = true; };
         // key stands for the three switches in options.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [photos, key]);
-    return found && found.photos === photos && found.key === key ? found.estimate : null;
+    const current = found && found.photos === photos && found.key === key ? found : null;
+    return { estimate: current?.estimate ?? null, failed: !!current && !current.estimate };
 }
 
-// Where the files would go. Asked again when the folder or its name changes.
-function usePlace(destDir: string | undefined, folderName: string): app.ExportPlace | null {
-    const [place, setPlace] = useState<app.ExportPlace | null>(null);
+// Where the files would go. Asked again when the folder or its name changes. An
+// answer counts only for the sheet and the destination it was asked for.
+function usePlace(sheet: Sheet | null): app.ExportPlace | null {
+    const [found, setFound] = useState<{ id: number; destDir: string; place: app.ExportPlace | null } | null>(null);
+    const id = sheet?.id;
+    const destDir = sheet?.destDir;
+    const folderName = sheet?.folderName ?? '';
     useEffect(() => {
-        if (destDir === undefined) return;
+        if (id === undefined || destDir === undefined) return;
         let overtaken = false;
         GetExportPlace(destDir, folderName)
-            .then(next => { if (!overtaken) setPlace(next ?? null); })
+            .then(place => { if (!overtaken) setFound({ id, destDir, place: place ?? null }); })
             .catch(e => console.error('[export] failed to look at the destination:', e));
         return () => { overtaken = true; };
-    }, [destDir, folderName]);
-    return destDir === undefined ? null : place;
+    }, [id, destDir, folderName]);
+    return found && found.id === id && found.destDir === destDir ? found.place : null;
 }
 
 /** The export sheet and the export it starts. */
@@ -102,13 +112,15 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
     const [problem, setProblem] = useState<ExportProblem | null>(null);
     const [exporting, setExporting] = useState(false);
     // What "Try these again" repeats.
-    const last = useRef<{ photos: model.Photo[]; destDir: string; folderName: string } | null>(null);
+    const last = useRef<{
+        photos: model.Photo[]; destDir: string; folderName: string; options: model.ExportOptions;
+    } | null>(null);
     const opening = useRef(0);
 
     const what = sheet?.what || undefined;
     const photos = what ? sheet?.choices[what] : undefined;
-    const estimate = useEstimate(photos, sheet?.options);
-    const place = usePlace(sheet?.destDir, sheet?.folderName ?? '');
+    const { estimate, failed: countFailed } = useEstimate(photos, sheet?.options);
+    const place = usePlace(sheet);
     const destination = sheet?.destDir || place?.destination || '';
 
     const open = async (choices: ExportChoices) => {
@@ -124,7 +136,7 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
         }
         if (mine !== opening.current) return;
         // Without picks the person says what to export; the sheet does not guess.
-        setSheet({ choices, what: choices.picked.length > 0 ? 'picked' : '', folderName: sessionName(), destDir: '', options });
+        setSheet({ id: mine, choices, what: choices.picked.length > 0 ? 'picked' : '', folderName: sessionName(), destDir: '', options });
     };
 
     const update = (change: Partial<Sheet>) => setSheet(s => s && { ...s, ...change });
@@ -144,8 +156,8 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
         SetSetting(SETTINGS[which], String(on)).catch(e => console.error('[export] failed to save the choice:', e));
     };
 
-    const run = async (chosen: model.Photo[], destDir: string, folderName: string) => {
-        last.current = { photos: chosen, destDir, folderName };
+    const run = async (chosen: model.Photo[], destDir: string, folderName: string, options: model.ExportOptions) => {
+        last.current = { photos: chosen, destDir, folderName, options };
         setExporting(true);
         setLastTarget('');
         setLastProblem(null);
@@ -155,7 +167,7 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
             setProblem(found);
         };
         try {
-            const result = await ExportPhotos(chosen, destDir, folderName);
+            const result = await ExportPhotos(chosen, destDir, folderName, options);
             onComplete(result);
             const separator = destDir.includes('\\') ? '\\' : '/';
             if (result.exported.length > 0) setLastTarget(folderName ? `${destDir}${separator}${folderName}` : destDir);
@@ -168,21 +180,22 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
         }
     };
 
-    const ready = !!sheet && !!photos?.length && !!destination && sheet.folderName.trim() !== '' && !exporting;
+    const ready = !!sheet && !!photos?.length && !!destination && !place?.missing && sheet.folderName.trim() !== '' && !exporting;
     const confirm = () => {
         if (!sheet || !photos || !ready) return;
         setSheet(null);
-        void run(photos, destination, sheet.folderName);
+        void run(photos, destination, sheet.folderName, sheet.options);
     };
     const retry = () => {
         if (!last.current || !problem) return;
         const failed = new Set(problem.failures.map(f => f.path));
-        void run(last.current.photos.filter(p => failed.has(p.Path)), last.current.destDir, last.current.folderName);
+        const { photos: before, destDir, folderName, options } = last.current;
+        void run(before.filter(p => failed.has(p.Path)), destDir, folderName, options);
     };
 
     return {
         exporting,
-        sheet: sheet && { ...sheet, destination, estimate, place, ready },
+        sheet: sheet && { ...sheet, destination, estimate, countFailed, place, ready },
         open,
         close: () => { opening.current++; setSheet(null); },
         choose: (next: ExportWhat) => update({ what: next }),

@@ -16,6 +16,8 @@ export interface Marks {
     ratings: Record<string, number>;
     /** Loads the saved marks of a folder. */
     restore: (load: FolderLoad) => Promise<void>;
+    /** The folder whose saved marks are there, '' before the first. */
+    loadedDir: string;
     /** Gives all the photos one flag, with one call to the backend. */
     setFlag: (paths: string[], flag: Flag) => Promise<void>;
     /** Picks all the photos, or takes the picks away if all are picked. */
@@ -82,6 +84,7 @@ export function useMarks(dir: string): Marks {
     const [rejected, setRejected] = useState<Set<string>>(new Set());
     const [exported, setExported] = useState<Set<string>>(new Set());
     const [ratings, setRatings] = useState<Record<string, number>>({});
+    const [loadedDir, setLoadedDir] = useState('');
     const [problem, setProblem] = useState<string | null>(null);
     // What is shown, readable at once: two keys can arrive before React has drawn.
     const pickedRef = useRef(picked);
@@ -146,6 +149,7 @@ export function useMarks(dir: string): Marks {
         if (load.isStale()) return;
         savedRatingsRef.current = saved;
         showRatings(saved);
+        setLoadedDir(load.dir);
     };
 
     // Saves one change of one or more photos, and takes it back for those whose
@@ -255,7 +259,7 @@ export function useMarks(dir: string): Marks {
     };
 
     return {
-        picked, rejected, exported, ratings, restore, setFlag, togglePick, setRating, rate, reloadRatings, markExported,
+        picked, rejected, exported, ratings, restore, loadedDir, setFlag, togglePick, setRating, rate, reloadRatings, markExported,
         problem, dismissProblem: () => setProblem(null),
     };
 }

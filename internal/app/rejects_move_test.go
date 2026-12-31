@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/filemove"
 	"cullsnap/internal/jobs"
+	"cullsnap/internal/model"
 	"cullsnap/internal/shots/shotstest"
 	"cullsnap/internal/storage"
 	"fmt"
@@ -345,10 +346,13 @@ func TestMoveRejectsNeverReplacesAFile(t *testing.T) {
 
 // Undoing duplicates must never bring rejects back, and the other way round.
 func TestUndoKeepsDuplicatesAndRejectsApart(t *testing.T) {
-	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil, "b.jpg": nil})
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil, "b.jpg": nil, "c.jpg": nil})
 	f.flag("reject", "a.jpg")
 	f.move(f.plan(false))
-	f.a.setDuplicatePlan(duplicatePlan{dir: f.dir, shots: [][]string{f.paths("b.jpg")}, shotOf: map[string]int{f.path("b.jpg"): 0}})
+	require.NoError(t, f.a.saveSimilarGroups(f.dir, []DuplicateGroup{{
+		Keep:       DuplicateShot{Files: []model.Photo{{Path: f.path("c.jpg")}}},
+		Duplicates: []DuplicateShot{{Files: []model.Photo{{Path: f.path("b.jpg")}}}},
+	}}))
 	_, err := f.a.MoveDuplicates(f.dir, f.paths("b.jpg"))
 	require.NoError(t, err)
 

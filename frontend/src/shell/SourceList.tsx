@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Cloud, FolderOpen, Plus, Settings, Smartphone, Keyboard } from 'lucide-react';
 import { FolderExists, GetRecentFolders, RemoveRecentFolder } from '../../wailsjs/go/app/App';
+import { newChoice } from '../hooks/latestChoice';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 import { baseName } from '../paths';
 import { formatCount } from '../numbers';
@@ -50,6 +51,8 @@ function useRecentFolders(currentDir: string, open: (dir: string) => void) {
     useBackendEvent('imports-moved', load);
 
     const choose = async (dir: string) => {
+        // Looking can take long on a sleeping drive, and a newer choice wins.
+        const stillWanted = newChoice();
         setGone('');
         try {
             // Only a clear "no": the scan itself reports every other trouble.
@@ -60,7 +63,7 @@ function useRecentFolders(currentDir: string, open: (dir: string) => void) {
         } catch (e) {
             console.error('[sources] failed to look for the folder:', e);
         }
-        open(dir);
+        if (stillWanted()) open(dir);
     };
     const remove = async (dir: string) => {
         try {

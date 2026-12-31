@@ -92,18 +92,20 @@ func TestDuplicates_LivePhotosStayTogetherThroughMoveRerunAndUndo(t *testing.T) 
 	require.Equal(t, before, snapshot(t, dir))
 }
 
-func TestMoveDuplicates_RejectsALivePhotoWithoutItsVideo(t *testing.T) {
+// The page need not know of every file of a photo: a move takes them all.
+func TestMoveDuplicates_TakesTheVideoOfALivePhotoAlong(t *testing.T) {
 	a, _ := newDuplicatesApp(t)
 	dir := newLiveFolder(t, "IMG_1", "IMG_2")
-	before := snapshot(t, dir)
 	res, err := a.findDuplicates(context.Background(), dir, 8, noProgress)
 	require.NoError(t, err)
 	paths := proposedPaths(res)
 	require.Len(t, paths, 2)
 
-	_, err = a.moveDuplicates(context.Background(), dir, paths[:1], noProgress)
-	require.ErrorContains(t, err, "belongs together")
-	require.Equal(t, before, snapshot(t, dir))
+	moved, err := a.moveDuplicates(context.Background(), dir, paths[:1], noProgress)
+	require.NoError(t, err)
+	require.Empty(t, moved.Errors)
+	require.Len(t, moved.Moved, 2)
+	require.NoFileExists(t, paths[1])
 }
 
 // A taken name numbers every file of the photo, the edits of its video included, so
