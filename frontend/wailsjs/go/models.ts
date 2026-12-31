@@ -1610,6 +1610,30 @@ export namespace storage {
 	        this.embedding = source["embedding"];
 	    }
 	}
+	export class MarkChange {
+	    path: string;
+	    setFlag: boolean;
+	    flagFrom: string;
+	    flagTo: string;
+	    setStars: boolean;
+	    starsFrom: number;
+	    starsTo: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new MarkChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.setFlag = source["setFlag"];
+	        this.flagFrom = source["flagFrom"];
+	        this.flagTo = source["flagTo"];
+	        this.setStars = source["setStars"];
+	        this.starsFrom = source["starsFrom"];
+	        this.starsTo = source["starsTo"];
+	    }
+	}
 	export class TokenUsageSummary {
 	    provider: string;
 	    totalInput: number;
