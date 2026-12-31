@@ -79,7 +79,7 @@ frontend/src/
   welcome/           — The view without an open folder (recent shoots), folder drop, the line with the main keys
   add/               — The one sheet to add photos (folder, device, cloud). useImports outlives it: it starts imports and downloads and reports their end
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts
-  components/        — Grid, Viewer, SettingsModal, AboutModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
+  components/        — Grid, Viewer, AboutModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
   photoFilters.ts    — Which photos the grid shows, and in which order
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   theme.ts           — The saved theme choice (dark, light, follow system), read before the first draw
@@ -130,7 +130,8 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Dropped files** arrive through Wails' `OnFileDrop`, not HTML5 events (`src/welcome/useFolderDrop.ts`). `DisableWebViewDrop` stays off on Windows, where it keeps drops from reaching the page
 - **`GetRecentShoots` never touches a recent folder** (its drive can hang): what a card shows is recorded when a folder is scanned (`recent_shoots`)
 - **Cmd/Ctrl keys of menu entries** belong to the application menu (`buildAppMenu` in `main.go`), which sends the page a `menu:*` event. Don't listen for those in the page too (Cmd+A and Cmd+D have no entry of their own and stay in `useShortcuts`)
-- **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`)
+- **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`). A view that covers the photos sets `data-takes-keys`
+- **A new setting** needs an entry in `appSettings` (Go), in `settings.ts` and in `controls.tsx`; a test fails for a value of AppConfig that the list lacks
 - **Wails' `EventsOff(name)`** removes the listeners of every component for that event. Subscribe with `useBackendEvent` (`frontend/src/hooks/`), or keep the function `EventsOn` returns. ESLint forbids `EventsOff`
 - **Interface errors** reach `cullsnap.log` through `reportError` (`frontend/src/errorLog.ts`); `console.error` alone is invisible to users
 - **SanitizeID** must reject "." and ".." to prevent path traversal via public Wails endpoints

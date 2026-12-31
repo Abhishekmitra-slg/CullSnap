@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { Grid } from './components/Grid';
 import { Viewer } from './components/Viewer';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsView } from './settings/SettingsView';
+import type { SectionId } from './settings/settings';
 import { AddSheet, type AddTab } from './add/AddSheet';
 import { CloudResultDialog } from './add/CloudResultDialog';
 import { useImports } from './add/useImports';
@@ -76,7 +77,7 @@ function App() {
     const ratingFiles = useRatingFiles(folder.photosDir, marks.reloadRatings);
     useFolderDrop(dir => void openFolder(dir));
     const keysHint = useKeysHint();
-    const imports = useImports(dir => void openFolder(dir));
+    const imports = useImports(dir => { closeSettings(); void openFolder(dir); });
     const [addTab, setAddTab] = useState<AddTab>('folder');
     const addPhotos = (tab: AddTab) => { setAddTab(tab); showDialog('addPhotos'); };
 
@@ -85,6 +86,7 @@ function App() {
     const results = useAIResults(currentDir, activePhotoPath, photoFilters.keepPeople);
     const ai = useAIRun(currentDir, results.clear);
     const modelCheck = useModelCheck();
+    const [settingsSection, setSettingsSection] = useState<SectionId>('general');
     const [inspectorTab, setInspectorTab] = useState('ai');
     // While this folder is analyzed, the order by score is the one from when it was chosen.
     const orderScores = useScoreOrder(
@@ -139,7 +141,18 @@ function App() {
 
     // Escape goes back to the grid only if the photo was opened from there.
     const cameFromGrid = useRef(false);
+    const closeSettings = () => {
+        if (!dialogs.isOpen('settings')) return;
+        dialogs.close('settings');
+        ai.refreshStatus();
+        results.reload();
+    };
+    const openSettings = (section: SectionId = 'general') => {
+        setSettingsSection(section);
+        showDialog('settings');
+    };
     const changeView = (view: View) => {
+        closeSettings();
         cameFromGrid.current = false;
         setView(view);
     };
@@ -150,6 +163,7 @@ function App() {
     };
 
     const selectEntry = (entry: ShootEntry) => {
+        closeSettings();
         const list = shoot.select(entry);
         if (list.length > 0 && !list.some(p => p.Path === activePhotoPath)) active.show(list[0]);
     };
@@ -165,11 +179,10 @@ function App() {
     const openDevice = ['darwin', 'windows', 'linux'].includes(probe?.OS ?? '') ? () => addPhotos('device') : undefined;
 
     const toggleAIPanel = toggleInspector;
-    const openSettings = () => showDialog('settings');
     const confirmReanalyze = () => { if (!ai.isAnalyzing) showDialog('reanalyze'); };
 
     // Menu bar event listeners
-    useBackendEvent('menu:settings', openSettings);
+    useBackendEvent('menu:settings', () => openSettings());
     useBackendEvent('menu:ai-panel', toggleAIPanel);
     useBackendEvent('menu:logs', () => { void OpenLog(); });
     // Like the keys of the page, these leave what is behind a dialog alone.
@@ -178,7 +191,7 @@ function App() {
     };
     useBackendEvent('menu:help', behindNoDialog(() => showDialog('help')));
     useBackendEvent('menu:about', behindNoDialog(() => showDialog('about')));
-    useBackendEvent('menu:open-folder', behindNoDialog(() => void chooseFolder()));
+    useBackendEvent('menu:open-folder', behindNoDialog(() => { closeSettings(); void chooseFolder(); }));
     useBackendEvent('menu:grid', behindNoDialog(() => changeView('grid')));
     useBackendEvent('menu:cull', behindNoDialog(() => changeView('cull')));
     useBackendEvent('menu:sidebar', behindNoDialog(toggleSidebar));
@@ -296,7 +309,7 @@ function App() {
         },
         duplicates: duplicates.waiting ? {
             detail: `${duplicates.waiting.groups} groups in ${baseName(duplicates.waiting.dir)}`,
-            action: { label: 'Review', onClick: () => { if (duplicates.waiting) void openFolder(duplicates.waiting.dir); } },
+            action: { label: 'Review', onClick: () => { if (duplicates.waiting) { closeSettings(); void openFolder(duplicates.waiting.dir); } } },
         } : undefined,
         import: imports.deviceAction && { action: imports.deviceAction },
         'cloud-download': imports.cloudAction && { action: imports.cloudAction },
@@ -335,14 +348,14 @@ function App() {
                 sidebar={(
                     <SourceList
                         currentDir={currentDir}
-                        onOpenDir={dir => void openFolder(dir)}
-                        onChooseFolder={chooseFolder}
+                        onOpenDir={dir => { closeSettings(); void openFolder(dir); }}
+                        onChooseFolder={() => { closeSettings(); void chooseFolder(); }}
                         onOpenCloud={() => addPhotos('cloud')}
                         onOpenDevice={openDevice}
                         entries={entries}
                         actions={actions}
                         onOpenHelp={() => showDialog('help')}
-                        onOpenSettings={openSettings}
+                        onOpenSettings={() => openSettings()}
                     />
                 )}
                 grid={!currentDir ? (
@@ -401,6 +414,19 @@ function App() {
                         }}
                     />
                 )}
+                page={dialogs.isOpen('settings') && (
+                    <SettingsView
+                        key={settingsSection}
+                        initialSection={settingsSection}
+                        theme={themeChoice}
+                        onThemeChange={setTheme}
+                        onOpenAbout={() => showDialog('about')}
+                        onOpenWhatsNew={() => showDialog('whatsNew')}
+                        setupAIOpen={dialogs.isOpen('aiOnboarding')}
+                        onSetUpAI={() => showDialog('aiOnboarding')}
+                        onClose={closeSettings}
+                    />
+                )}
                 inspector={(
                     <Tabs label="Inspector" value={inspectorTab} onChange={setInspectorTab} tabs={[
                         { value: 'ai', label: 'AI', content: (
@@ -422,7 +448,7 @@ function App() {
                         onHasFacesFilter={photoFilters.setHasFaces}
                         providerName={ai.providerName}
                         providerReady={ai.providerReady}
-                        onOpenSettings={openSettings}
+                        onOpenSettings={() => openSettings('ai')}
                         onReanalyze={confirmReanalyze}
                     />
                         ) },
@@ -476,16 +502,6 @@ function App() {
                 />
             )}
 
-            {dialogs.isOpen('settings') && (
-                <SettingsModal
-                    theme={themeChoice}
-                    onOpenAbout={() => showDialog('about')}
-                    onThemeChange={setTheme}
-                    onClose={() => { dialogs.close('settings'); ai.refreshStatus(); results.reload(); }}
-                    setShowAIOnboarding={open => open ? showDialog('aiOnboarding') : dialogs.close('aiOnboarding')}
-                    aiOnboardingOpen={dialogs.isOpen('aiOnboarding')}
-                />
-            )}
             {dialogs.isOpen('about') && <AboutModal onClose={() => dialogs.close('about')} />}
             {dialogs.isOpen('help') && <HelpModal onClose={() => dialogs.close('help')} />}
             {dialogs.isOpen('addPhotos') && (
@@ -503,14 +519,14 @@ function App() {
             {imports.shownResult && (
                 <CloudResultDialog
                     result={imports.shownResult}
-                    onOpen={dir => { imports.closeResult(); void openFolder(dir); }}
+                    onOpen={dir => { imports.closeResult(); closeSettings(); void openFolder(dir); }}
                     onClose={imports.closeResult}
                 />
             )}
             <ImportsMoveModal onShowFolder={showInFileManager} onMoved={followMoves} />
             {dialogs.isOpen('whatsNew') && <WhatsNewModal onClose={() => dialogs.close('whatsNew')} />}
 
-            <RatingFilesNotice files={ratingFiles} onOpenSettings={openSettings} />
+            <RatingFilesNotice files={ratingFiles} onOpenSettings={() => openSettings()} />
             <DeviceToast onImport={() => addPhotos('device')} />
 
             <AIOnboardingModal visible={dialogs.isOpen('aiOnboarding')} onClose={() => dialogs.close('aiOnboarding')} />

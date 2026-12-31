@@ -1,0 +1,241 @@
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as backend from '../../wailsjs/go/app/App';
+import { app } from '../../wailsjs/go/models';
+import { NOT_OFFERED, search, SECTIONS, SETTINGS, type SectionId } from './settings';
+import { SettingsView } from './SettingsView';
+
+vi.mock('../../wailsjs/go/app/App');
+vi.mock('../../wailsjs/runtime/runtime', () => ({ EventsOn: vi.fn(() => () => {}) }));
+
+const status = (overrides: Partial<app.ImportsStatus> = {}) => app.ImportsStatus.createFrom({
+    dir: '/pictures/CullSnap Imports', isDefault: true, exists: true, syncProvider: '', problem: '', totalBytes: 2048,
+    deviceStats: { 'device-serial-1': 2048 },
+    devicePaths: { 'device-serial-1': '/pictures/CullSnap Imports/device-serial-1' },
+    ...overrides,
+});
+
+// What the backend holds; SetSetting changes it, as the real one does.
+let stored: Record<string, unknown>;
+
+beforeEach(() => {
+    stored = { autoUpdate: 'notify', ratingsInXMP: true, useNativeSips: true, maxCloudCacheMB: 10240, maxConnections: 20,
+        thumbnailWorkers: 4, scannerWorkers: 2, exportSidecars: true, probe: { OS: 'windows' } };
+    for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockReset().mockResolvedValue(undefined);
+    vi.mocked(backend.GetAppConfig).mockImplementation(async () => app.AppConfig.createFrom(stored));
+    vi.mocked(backend.SetSetting).mockImplementation(async (key, value) => {
+        const parsed = typeof stored[key] === 'number' ? Number(value) : typeof stored[key] === 'string' ? value : value === 'true';
+        stored = { ...stored, [key]: parsed };
+    });
+    vi.mocked(backend.GetImportsStatus).mockResolvedValue(status());
+    vi.mocked(backend.GetCacheStats).mockResolvedValue({ totalBytes: 0, albumCount: 0, limitBytes: 0 } as never);
+    vi.mocked(backend.ListCachedAlbums).mockResolvedValue([]);
+});
+
+afterEach(cleanup);
+
+function show(section: SectionId = 'general') {
+    const props = {
+        theme: 'dark' as const, onThemeChange: vi.fn(), onOpenAbout: vi.fn(), onOpenWhatsNew: vi.fn(),
+        setupAIOpen: false, onSetUpAI: vi.fn(), onClose: vi.fn(),
+    };
+    render(<SettingsView initialSection={section} {...props} />);
+    return { ...props, user: userEvent.setup() };
+}
+
+describe('the list of settings', () => {
+    it('has every value of AppConfig exactly once', () => {
+        const listed = SETTINGS.flatMap(setting => 'key' in setting ? [setting.key] : []);
+        const all = [...listed, ...Object.keys(NOT_OFFERED)].sort();
+        expect(new Set(all).size).toBe(all.length);
+        expect(all).toEqual(Object.keys(app.AppConfig.createFrom({ probe: {} })).sort());
+    });
+
+    it('has ids and sections that exist', () => {
+        const ids = SETTINGS.map(setting => setting.id);
+        expect(new Set(ids).size).toBe(ids.length);
+        const sections = new Set(SECTIONS.map(section => section.id));
+        expect(SETTINGS.filter(setting => !sections.has(setting.section))).toEqual([]);
+    });
+
+    it.each([
+        ['ratings lightroom', ['ratingsInXMP']],
+        ['CHANGELOG', ['whatsNew']],
+        ['export raw', ['exportRAW']],
+        ['nothing like this', []],
+    ])('finds %s', (query, ids) => {
+        expect(search(SETTINGS, query).map(setting => setting.id)).toEqual(ids);
+    });
+});
+
+describe('SettingsView', () => {
+    it('saves a change at once and says so', async () => {
+        const { user } = show();
+        const box = await screen.findByRole('checkbox', { name: 'Save star ratings beside the photos' });
+
+        await user.click(box);
+
+        expect(backend.SetSetting).toHaveBeenCalledWith('ratingsInXMP', 'false');
+        expect(await screen.findByText('Saved')).toBeTruthy();
+        expect(box).toHaveProperty('checked', false);
+    });
+
+    it('goes back to the old value and says why when saving fails', async () => {
+        vi.mocked(backend.SetSetting).mockRejectedValue('the disk is full');
+        const { user } = show();
+        const box = await screen.findByRole('checkbox', { name: 'Save star ratings beside the photos' });
+
+        await user.click(box);
+
+        expect((await screen.findByRole('alert')).textContent).toBe('Not saved: the disk is full');
+        expect(box).toHaveProperty('checked', true);
+    });
+
+    it('searches all sections', async () => {
+        const { user } = show();
+        await screen.findByRole('checkbox', { name: 'Save star ratings beside the photos' });
+
+        await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'workers');
+
+        expect(screen.getByRole('slider', { name: 'Thumbnail workers' })).toBeTruthy();
+        expect(screen.getByRole('slider', { name: 'Scanner workers' })).toBeTruthy();
+        expect(screen.queryByRole('checkbox', { name: 'Save star ratings beside the photos' })).toBeNull();
+    });
+
+    it('clears the search with Escape before it closes', async () => {
+        const { user, onClose } = show();
+        const box = screen.getByRole('searchbox', { name: 'Search settings' });
+        await user.type(box, 'raw{Escape}');
+        expect(box).toHaveProperty('value', '');
+        expect(onClose).not.toHaveBeenCalled();
+        await user.keyboard('{Escape}');
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('asks before the settings are reset, and Escape answers no', async () => {
+        const { user, onClose } = show('diagnostics');
+        await user.click(await screen.findByRole('button', { name: 'Reset settings…' }));
+        expect(screen.getByRole('alertdialog').textContent).toContain('Your photos are not touched.');
+
+        await user.keyboard('{Escape}');
+        expect(onClose).not.toHaveBeenCalled();
+        expect(backend.ResetAppConfig).not.toHaveBeenCalled();
+
+        await user.click(screen.getByRole('button', { name: 'Reset settings…' }));
+        await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reset' }));
+        expect(backend.ResetAppConfig).toHaveBeenCalledOnce();
+    });
+
+    it('offers the HEIC decoder on a Mac only, and asks before switching to the slower one', async () => {
+        stored.probe = { OS: 'darwin' };
+        const { user } = show('diagnostics');
+        const box = await screen.findByRole('checkbox', { name: 'Use native macOS HEIC decoder' });
+
+        await user.click(box);
+        expect(backend.SetSetting).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Use FFmpeg' }));
+        expect(backend.SetSetting).toHaveBeenCalledWith('useNativeSips', 'false');
+    });
+
+    it('shows no HEIC decoder elsewhere', async () => {
+        show('diagnostics');
+        await screen.findByRole('slider', { name: 'Thumbnail workers' });
+        expect(screen.queryByRole('checkbox', { name: 'Use native macOS HEIC decoder' })).toBeNull();
+    });
+
+    it('explains the AI settings that have no effect while AI scoring is off', async () => {
+        const { user } = show('ai');
+        await screen.findByRole('checkbox', { name: 'AI scoring' });
+        expect(screen.queryByRole('checkbox', { name: 'Keep AI Engine Running' })).toBeNull();
+
+        await user.click(screen.getByRole('checkbox', { name: 'AI scoring' }));
+
+        expect(await screen.findByRole('checkbox', { name: 'Keep AI Engine Running' })).toBeTruthy();
+    });
+
+    it.each([
+        ['Clear AI data', 'Clear', 'ClearAllVLMData'],
+        ['Delete model', 'Delete', 'DeleteVLMModel'],
+    ] as const)('asks before "%s"', async (button, confirm, call) => {
+        const { user } = show('ai');
+        await user.click(await screen.findByRole('button', { name: button }));
+        expect(backend[call]).not.toHaveBeenCalled();
+        await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: confirm }));
+        expect(backend[call]).toHaveBeenCalledOnce();
+    });
+
+    it('saves the custom instructions when the view is closed in the middle of typing', async () => {
+        stored.aiScoringEnabled = true;
+        vi.mocked(backend.SetVLMCustomInstructions).mockImplementation(async text => text);
+        const { user } = show('ai');
+        await user.type(await screen.findByRole('textbox', { name: 'Custom instructions' }), 'No blur');
+
+        cleanup();
+
+        expect(backend.SetVLMCustomInstructions).toHaveBeenCalledWith('No blur');
+    });
+
+    it('offers the themes and reports the choice at once', async () => {
+        const { user, onThemeChange } = show('appearance');
+        await user.click(await screen.findByRole('combobox', { name: 'Theme' }));
+        await user.click(await screen.findByRole('option', { name: 'Follow system' }));
+        expect(onThemeChange).toHaveBeenCalledWith('system');
+        expect(backend.SetSetting).not.toHaveBeenCalled();
+    });
+});
+
+describe('SettingsView imported photos', () => {
+    it('opens the folder of a device or all of them and offers no way to delete', async () => {
+        const { user } = show('import');
+        const [all, device] = await screen.findAllByRole('button', { name: 'Show in folder' });
+        await user.click(all);
+        await user.click(device);
+        expect(vi.mocked(backend.OpenFolderInFinder).mock.calls).toEqual([
+            ['/pictures/CullSnap Imports'],
+            ['/pictures/CullSnap Imports/device-serial-1'],
+        ]);
+        expect(screen.queryByRole('button', { name: /Clear|Delete|Use default/ })).toBeNull();
+        expect(screen.queryByText(/syncs to/)).toBeNull();
+    });
+
+    it('changes the folder at once and goes back to the default', async () => {
+        vi.mocked(backend.ChooseImportsFolder).mockResolvedValue(status({ dir: '/drive/photos', isDefault: false }));
+        vi.mocked(backend.UseDefaultImportsFolder).mockResolvedValue(status());
+        const { user } = show('import');
+        await screen.findByText('/pictures/CullSnap Imports');
+
+        await user.click(screen.getByRole('button', { name: 'Change…' }));
+        expect(await screen.findByText('/drive/photos')).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Use default' }));
+        expect(await screen.findByText('/pictures/CullSnap Imports')).toBeTruthy();
+    });
+
+    it('shows the sync note and the problem, without a button for a folder that is missing', async () => {
+        vi.mocked(backend.GetImportsStatus).mockResolvedValue(status({
+            exists: false, syncProvider: 'OneDrive', problem: 'The folder is not available.', deviceStats: {}, devicePaths: {}, totalBytes: 0,
+        }));
+        show('import');
+        expect(await screen.findByText('This folder syncs to OneDrive')).toBeTruthy();
+        expect(screen.getByRole('alert').textContent).toBe('The folder is not available.');
+        expect(screen.queryByRole('button', { name: 'Show in folder' })).toBeNull();
+    });
+
+    it('warns about earlier imports in the cache and opens their folder', async () => {
+        vi.mocked(backend.GetImportsStatus).mockResolvedValue(status({
+            deviceStats: {}, devicePaths: {}, totalBytes: 0, earlierDirs: ['/cache/thumbs/imports'],
+        }));
+        const { user } = show('import');
+        expect(await screen.findByText(/can delete them, so keep a copy elsewhere/)).toBeTruthy();
+        expect(screen.queryByText('No imported photos yet')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Show earlier imports' }));
+        expect(backend.OpenFolderInFinder).toHaveBeenLastCalledWith('/cache/thumbs/imports');
+    });
+
+    it('shows why a folder was refused', async () => {
+        vi.mocked(backend.ChooseImportsFolder).mockRejectedValue('That folder cannot be used');
+        const { user } = show('import');
+        await user.click(await screen.findByRole('button', { name: 'Change…' }));
+        expect((await screen.findByRole('alert')).textContent).toBe('That folder cannot be used');
+    });
+});

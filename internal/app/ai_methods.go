@@ -442,10 +442,19 @@ func (a *App) SetAIWeights(weights AIWeightsConfig) error {
 	}
 
 	// Persist individual weights.
-	_ = a.store.SetConfig("ai_weight_aesthetic", strconv.FormatFloat(sw.Aesthetic, 'f', 4, 64))
-	_ = a.store.SetConfig("ai_weight_sharpness", strconv.FormatFloat(sw.Sharpness, 'f', 4, 64))
-	_ = a.store.SetConfig("ai_weight_face", strconv.FormatFloat(sw.Face, 'f', 4, 64))
-	_ = a.store.SetConfig("ai_weight_composition", strconv.FormatFloat(sw.Composition, 'f', 4, 64))
+	for _, weight := range []struct {
+		key   string
+		value float64
+	}{
+		{"ai_weight_aesthetic", sw.Aesthetic},
+		{"ai_weight_sharpness", sw.Sharpness},
+		{"ai_weight_face", sw.Face},
+		{"ai_weight_composition", sw.Composition},
+	} {
+		if err := a.store.SetConfig(weight.key, strconv.FormatFloat(weight.value, 'f', 4, 64)); err != nil {
+			return fmt.Errorf("failed to save the score weights: %w", err)
+		}
+	}
 	return nil
 }
 

@@ -84,6 +84,8 @@ export function GetAboutInfo():Promise<app.AboutInfo>;
 
 export function GetAppConfig():Promise<app.AppConfig>;
 
+export function GetCacheSizes():Promise<app.CacheSizes>;
+
 export function GetCacheStats():Promise<cloudsource.CacheStats>;
 
 export function GetChangelog():Promise<string>;

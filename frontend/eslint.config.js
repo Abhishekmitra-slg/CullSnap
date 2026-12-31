@@ -10,7 +10,6 @@ const notYetAccessible = [
     'src/components/AIPanel.tsx',
     'src/components/Grid.tsx',
     'src/components/HelpModal.tsx',
-    'src/components/SettingsModal.tsx',
     'src/components/Viewer.tsx',
 ];
 

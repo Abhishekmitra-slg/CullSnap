@@ -11,12 +11,13 @@ const ARROW_KEY_INPUTS = new Set(['radio', 'range']);
 // Open dialogs and menus are found in the page instead of through React state, because
 // some of them are held by child components. Every dialog therefore has to set
 // aria-modal="true". A menu is found by its role: it takes letters and arrows, and the
-// zoom keys are read before the menu would see them.
+// zoom keys are read before the menu would see them. A view that covers the photos, such
+// as the settings, is marked data-takes-keys.
 export function isShortcutBlocked(event: KeyboardEvent, { withModifier = false } = {}): boolean {
     // Combinations such as Cmd+A or Ctrl+1 belong to the system or the webview.
     // A shortcut that has a modifier itself says so.
     if (!withModifier && (event.metaKey || event.ctrlKey || event.altKey)) return true;
-    if (document.querySelector('[aria-modal="true"], [role="menu"]')) return true;
+    if (document.querySelector('[aria-modal="true"], [role="menu"], [data-takes-keys]')) return true;
 
     const target = event.target;
     // In a row of tabs the arrows move from tab to tab.

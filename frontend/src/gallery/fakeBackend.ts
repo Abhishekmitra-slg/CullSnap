@@ -98,6 +98,9 @@ function answers(scene: string): Answers {
         GetPhotoAIScore: () => ({detections: []}),
         GetPhotoEXIF: () => ({}),
         GetAIStorageInfo: () => ({modelSizeMB: 270, runtimeSizeMB: 40, scoresDBSizeMB: 1, totalMB: 311, modelName: '', runtimeName: ''}),
+        GetCacheSizes: () => ({thumbnailBytes: 188_743_680, previewBytes: 41_943_040}),
+        GetTokenUsageSummary: () => [],
+        SetSetting: () => {},
         GetAIWeights: () => ({aesthetic: 0.25, sharpness: 0.25, face: 0.25, composition: 0.25}),
         GetVLMCustomInstructions: () => '',
         GetVLMDetailedStatus: () => ({

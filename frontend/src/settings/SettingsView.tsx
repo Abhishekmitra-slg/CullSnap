@@ -1,0 +1,123 @@
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Search, X } from 'lucide-react';
+import type { ThemeChoice } from '../theme';
+import { IconButton } from '../ui/IconButton/IconButton';
+import { CONTROLS, type Context } from './controls';
+import { search, SECTIONS, SETTINGS, type SectionId, type Setting, type SettingId } from './settings';
+import { useSaveStates, useSettings } from './useSettings';
+import styles from './settings.module.css';
+
+interface SettingsViewProps {
+    initialSection?: SectionId;
+    theme: ThemeChoice;
+    /** The theme applies and is saved by its owner. */
+    onThemeChange: (theme: ThemeChoice) => void;
+    onOpenAbout: () => void;
+    onOpenWhatsNew: () => void;
+    setupAIOpen: boolean;
+    onSetUpAI: () => void;
+    onClose: () => void;
+}
+
+/**
+ * The settings, shown in place of the photos. A change is saved at once. Render it only
+ * while it is open. data-takes-keys keeps the photo shortcuts off behind it.
+ */
+export function SettingsView({ initialSection = 'general', onClose, ...rest }: SettingsViewProps) {
+    const [section, setSection] = useState<SectionId>(initialSection);
+    const [query, setQuery] = useState('');
+    const [version, setVersion] = useState(0);
+    const { states, report } = useSaveStates();
+    const { config, problem, save, reload } = useSettings(report);
+    const searchBox = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        const before = document.activeElement;
+        searchBox.current?.focus();
+        return () => { if (before instanceof HTMLElement && before.isConnected) before.focus(); };
+    }, []);
+
+    const onEscape = useEffectEvent((e: KeyboardEvent) => {
+        // A dialog, menu or list above the view takes Escape itself.
+        if (e.key !== 'Escape' || document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]')) return;
+        if (query && e.target === searchBox.current) setQuery('');
+        else onClose();
+    });
+    useEffect(() => {
+        const handler = (e: KeyboardEvent) => onEscape(e);
+        // Before the dialog closes, while it can still be seen.
+        window.addEventListener('keydown', handler, true);
+        return () => window.removeEventListener('keydown', handler, true);
+    }, []);
+
+    const searching = query.trim() !== '';
+    const offered = (SETTINGS as readonly Setting[]).filter(setting => !setting.macOnly || config?.probe.OS === 'darwin');
+    const shown = searching ? search(offered, query) : offered.filter(setting => setting.section === section);
+
+    const row = (setting: Setting) => {
+        const id = setting.id as SettingId;
+        const state = states[id];
+        const titleId = `setting-${id}`;
+        const helpId = setting.help ? `${titleId}-help` : undefined;
+        const off = setting.needsAI && !config?.aiScoringEnabled;
+        const context: Context | null = config && {
+            ...rest,
+            config,
+            labels: { 'aria-labelledby': titleId, 'aria-describedby': helpId },
+            save,
+            report,
+            version,
+            refresh: () => { void reload(); setVersion(v => v + 1); },
+        };
+        return (
+            <section key={id} className={styles.row} aria-labelledby={titleId}>
+                <div className={styles.heading}>
+                    <h3 id={titleId}>{setting.title}</h3>
+                    <span role="status" className={styles.muted}>{state?.kind === 'saved' ? 'Saved' : ''}</span>
+                </div>
+                {setting.help && <p id={helpId} className={styles.help}>{setting.help}</p>}
+                {off ? <p className={styles.help}>Turn on AI scoring to use this.</p> : context && CONTROLS[id](context)}
+                {state?.kind === 'failed' && <div role="alert" className={styles.failed}>Not saved: {state.message}</div>}
+            </section>
+        );
+    };
+
+    return (
+        <section className={styles.view} aria-label="Settings" data-takes-keys>
+            <header className={styles.header}>
+                <h2>Settings</h2>
+                <label className={styles.search}>
+                    <Search size={14} strokeWidth={1.5} aria-hidden="true" />
+                    <input ref={searchBox} type="search" aria-label="Search settings" placeholder="Search"
+                        value={query} onChange={e => setQuery(e.target.value)} />
+                </label>
+                <IconButton label="Close settings" shortcut="escape" icon={<X size={16} strokeWidth={1.5} />} onClick={onClose} />
+            </header>
+            <div className={styles.body}>
+                <nav className={styles.nav} aria-label="Sections of the settings">
+                    {SECTIONS.map(({ id, title }) => (
+                        <button key={id} type="button" aria-current={!searching && id === section ? 'page' : undefined}
+                            onClick={() => { setSection(id); setQuery(''); }}>
+                            {title}
+                        </button>
+                    ))}
+                </nav>
+                <div className={styles.content}>
+                    {problem && <div role="alert" className={styles.failed}>The settings could not be loaded: {problem}</div>}
+                    {!config && !problem && <p className={styles.muted}>Loading…</p>}
+                    {config && SECTIONS.map(({ id, title }) => {
+                        const rows = shown.filter(setting => setting.section === id);
+                        if (rows.length === 0) return null;
+                        return (
+                            <Fragment key={id}>
+                                {searching && <div className={styles.group}>{title}</div>}
+                                {rows.map(row)}
+                            </Fragment>
+                        );
+                    })}
+                    {config && shown.length === 0 && <p className={styles.muted}>No setting matches “{query}”.</p>}
+                </div>
+            </div>
+        </section>
+    );
+}

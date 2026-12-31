@@ -260,6 +260,20 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class CacheSizes {
+	    thumbnailBytes: number;
+	    previewBytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CacheSizes(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.thumbnailBytes = source["thumbnailBytes"];
+	        this.previewBytes = source["previewBytes"];
+	    }
+	}
 	
 	export class DedupStatus {
 	    hasDuplicates: boolean;
