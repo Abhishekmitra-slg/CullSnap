@@ -103,6 +103,9 @@ function answers(scene: string): Answers {
         GetAIResults: () => ({scores: [], clusters: [], hiddenClusters: []}),
         GetPhotoAIScore: () => ({detections: []}),
         GetPhotoEXIF: () => ({}),
+        // A hill in the middle for each curve, a little apart.
+        GetHistogram: () => [32, 28, 34, 40].flatMap(peak =>
+            Array.from({length: 64}, (_, i) => Math.round(1000 * Math.exp(-(((i - peak) / 12) ** 2))))),
         GetAIStorageInfo: () => ({modelSizeMB: 270, runtimeSizeMB: 40, scoresDBSizeMB: 1, totalMB: 311, modelName: '', runtimeName: ''}),
         GetCacheSizes: () => ({thumbnailBytes: 188_743_680, previewBytes: 41_943_040}),
         GetTokenUsageSummary: () => [],

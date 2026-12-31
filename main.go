@@ -137,6 +137,7 @@ func main() {
 	app.HoldUntilStarted(application)
 	application.Paths = layout
 	application.OnAllowDir = mediaServer.AllowDirectory
+	application.LargePicture = mediaServer.LargePicture
 	application.MediaURL = mediaURL
 	application.Version = version
 	application.ContributorsRaw = contributorsYML

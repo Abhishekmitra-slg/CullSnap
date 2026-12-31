@@ -186,6 +186,10 @@ export function GetExportedStatus(arg1) {
   return window['go']['app']['App']['GetExportedStatus'](arg1);
 }
 
+export function GetHistogram(arg1) {
+  return window['go']['app']['App']['GetHistogram'](arg1);
+}
+
 export function GetImportsMove() {
   return window['go']['app']['App']['GetImportsMove']();
 }
