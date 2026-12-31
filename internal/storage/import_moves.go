@@ -26,6 +26,8 @@ var movedPathColumns = []struct{ table, column string }{
 	{"rating_sidecars", "sidecar_path"},
 	{"ai_scores", "photo_path"},
 	{"photo_info", "photo_path"},
+	{"similar_groups", "folder_path"},
+	{"similar_groups", "photo_path"},
 	{"scoring_plugins", "photo_path"},
 	{"face_clusters", "folder_path"},
 	{"face_clusters", "representative_path"},

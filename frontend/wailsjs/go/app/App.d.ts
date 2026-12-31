@@ -122,6 +122,8 @@ export function GetRejected(arg1:string):Promise<Array<string>>;
 
 export function GetSelections(arg1:string):Promise<Record<string, boolean>>;
 
+export function GetSimilarGroups(arg1:string):Promise<Array<app.SimilarGroup>>;
+
 export function GetStaleVLMStatus():Promise<app.VLMStaleStatus>;
 
 export function GetTheme():Promise<string>;
@@ -207,6 +209,8 @@ export function SetPhotoFlags(arg1:Array<string>,arg2:string,arg3:string):Promis
 export function SetPhotoRating(arg1:string,arg2:number):Promise<void>;
 
 export function SetPhotoRatings(arg1:Array<string>,arg2:number):Promise<void>;
+
+export function SetSimilarKeep(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function SetVLMCustomInstructions(arg1:string):Promise<string>;
 

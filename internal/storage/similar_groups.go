@@ -1,0 +1,84 @@
+package storage
+
+import (
+	"database/sql"
+	"fmt"
+)
+
+// SimilarFile is one photo file of a group of similar shots. Its size and date are
+// those the search saw, so that a file that has changed since is not taken for it.
+type SimilarFile struct {
+	Group    int
+	Path     string
+	Keep     bool // the person's or the search's choice of a photo that stays
+	Size     int64
+	Modified int64 // nanoseconds since 1970
+}
+
+// ReplaceSimilarGroups stores what a search of folder found, in place of what the
+// search before it found.
+func (s *SQLiteStore) ReplaceSimilarGroups(folder string, files []SimilarFile) error {
+	err := s.inTransaction(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM similar_groups WHERE folder_path = ?`, folder); err != nil {
+			return err
+		}
+		for _, f := range files {
+			if _, err := tx.Exec(`INSERT OR REPLACE INTO similar_groups
+				(folder_path, group_no, photo_path, keep, file_size, file_modified)
+				VALUES (?, ?, ?, ?, ?, ?)`, folder, f.Group, f.Path, f.Keep, f.Size, f.Modified); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to save the groups of similar shots: %w", err)
+	}
+	return nil
+}
+
+// SimilarFiles returns the stored groups of folder, group by group, the files of
+// each in the order in which they were stored.
+func (s *SQLiteStore) SimilarFiles(folder string) (files []SimilarFile, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(`SELECT group_no, photo_path, keep, file_size, file_modified
+		FROM similar_groups WHERE folder_path = ? ORDER BY group_no, rowid`, folder)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the groups of similar shots: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("failed to read the groups of similar shots: %w", closeErr)
+		}
+	}()
+	for rows.Next() {
+		var f SimilarFile
+		if err := rows.Scan(&f.Group, &f.Path, &f.Keep, &f.Size, &f.Modified); err != nil {
+			return nil, fmt.Errorf("failed to read the groups of similar shots: %w", err)
+		}
+		files = append(files, f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read the groups of similar shots: %w", err)
+	}
+	return files, nil
+}
+
+// SetSimilarKeep records for files of the groups of folder whether they stay.
+func (s *SQLiteStore) SetSimilarKeep(folder string, keep map[string]bool) error {
+	err := s.inTransaction(func(tx *sql.Tx) error {
+		for path, stays := range keep {
+			if _, err := tx.Exec(`UPDATE similar_groups SET keep = ? WHERE folder_path = ? AND photo_path = ?`,
+				stays, folder, path); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to save which photos stay: %w", err)
+	}
+	return nil
+}

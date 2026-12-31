@@ -21,6 +21,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "tell moved rejects from moved duplicates", apply: addMoveKind},
 	{name: "remember capture times and sizes", apply: createPhotoInfo},
 	{name: "remember what the rating files said", apply: createRatingSidecars},
+	{name: "remember groups of similar shots", apply: createSimilarGroups},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -298,6 +299,21 @@ func createRatingSidecars(tx *sql.Tx) error {
 		file_size INTEGER NOT NULL DEFAULT 0,
 		file_modified INTEGER NOT NULL DEFAULT 0,
 		problem TEXT NOT NULL DEFAULT ''
+	)`)
+	return err
+}
+
+// createSimilarGroups adds the table that keeps what a search for similar shots
+// found, so that the groups are there again without a new search.
+func createSimilarGroups(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS similar_groups (
+		folder_path TEXT NOT NULL,
+		group_no INTEGER NOT NULL,
+		photo_path TEXT NOT NULL,
+		keep INTEGER NOT NULL DEFAULT 0,
+		file_size INTEGER NOT NULL DEFAULT 0,
+		file_modified INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (folder_path, photo_path)
 	)`)
 	return err
 }
