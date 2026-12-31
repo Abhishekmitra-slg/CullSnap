@@ -360,20 +360,6 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* Sort & Filter */
-
-.ai-filter-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 6px 0;
-}
-
-.ai-filter-label {
-    font-size: var(--font-12);
-    color: var(--color-text-3);
-}
-
 /* Skeleton loading */
 
 .ai-skeleton {

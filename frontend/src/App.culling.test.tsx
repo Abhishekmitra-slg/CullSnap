@@ -33,6 +33,7 @@ beforeEach(() => {
     vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id));
     for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockResolvedValue(undefined);
     vi.mocked(backend.SelectDirectory).mockResolvedValue('/photos');
+    vi.mocked(backend.GetLayout).mockResolvedValue('{"cell":160}');
     vi.mocked(backend.ScanDirectory).mockResolvedValue(names.map(name => photo(name)));
 });
 
@@ -110,60 +111,168 @@ describe('filters and order', () => {
         // f.jpg was not analyzed.
     };
 
-    async function openPanel() {
+    async function openScored() {
         vi.mocked(backend.GetAIResults).mockResolvedValue({
             scores: Object.entries(scores).map(([name, [overallScore, faceCount]]) =>
                 ({ photoPath: `/photos/${name}`, overallScore, faceCount })),
             clusters: [{ id: 1, label: 'Mia', photoCount: 2, representativePath: '/photos/b.jpg', photoPaths: ['/photos/b.jpg', '/photos/e.jpg'] }],
         } as never);
-        const user = await openFolder();
-        press('a');
-        return user;
+        return openFolder();
     }
 
-    const toggle = (user: ReturnType<typeof userEvent.setup>, label: string) =>
-        user.click(screen.getByText(label).parentElement!.querySelector('input')!);
-    const minQuality = (value: number) =>
-        fireEvent.change(document.querySelector('aside input[type="range"]')!, { target: { value: String(value) } });
+    type User = ReturnType<typeof userEvent.setup>;
+    // Opens a chip's menu, takes one of its choices and closes it again.
+    const choose = async (user: User, chip: RegExp, choice: RegExp) => {
+        const bar = screen.getByRole('group', { name: 'Filters and order' });
+        await user.click(within(bar).getByRole('button', { name: chip }));
+        await screen.findByRole('menu');
+        const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"], [role="menuitemcheckbox"]'));
+        const item = items.find(i => choice.test(i.textContent ?? ''));
+        expect(item).toBeDefined();
+        await user.click(item!);
+        await user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+        (document.activeElement as HTMLElement).blur();
+    };
+    const byScore = (user: User) => choose(user, /Capture time|AI score/, /^AI score/);
 
     it('sorts by score, photos without one last', async () => {
-        const user = await openPanel();
-        await toggle(user, 'Sort by AI Score');
+        const user = await openScored();
+        await byScore(user);
         expect(shown()).toEqual(['b.jpg', 'd.jpg', 'c.jpg', 'e.jpg', 'a.jpg', 'f.jpg']);
     });
 
-    it('keeps the photos of at least the minimum quality', async () => {
-        await openPanel();
-        minQuality(60);
-        expect(shown()).toEqual(['b.jpg', 'c.jpg', 'd.jpg']);
+    it('keeps the photos of at least the minimum score', async () => {
+        const user = await openScored();
+        await choose(user, /^More/, /^70 or more/);
+        expect(shown()).toEqual(['b.jpg', 'd.jpg']);
+        // The current photo was hidden, so the highlight moved on to a shown one.
+        expect(highlighted()).toBe('b.jpg');
     });
 
     it('keeps the photos with faces', async () => {
-        const user = await openPanel();
-        await toggle(user, 'Has faces');
+        const user = await openScored();
+        await choose(user, /^More/, /^With faces3/);
         expect(shown()).toEqual(['b.jpg', 'd.jpg', 'e.jpg']);
     });
 
-    it('keeps the photos of a person, also together with the other filters', async () => {
-        const user = await openPanel();
+    it('keeps the photos of a person, also together with the other filters, and clears them', async () => {
+        const user = await openScored();
+        press('a');
         await user.click(screen.getByRole('button', { name: /^faces/i }));
         await user.click(document.querySelector<HTMLElement>('[data-person="1"]')!);
         expect(shown()).toEqual(['b.jpg', 'e.jpg']);
 
-        await user.click(screen.getByRole('button', { name: /^scores/i }));
-        await toggle(user, 'Sort by AI Score');
-        await toggle(user, 'Has faces');
-        minQuality(60);
+        await byScore(user);
+        await choose(user, /^More/, /^70 or more/);
         expect(shown()).toEqual(['b.jpg']);
 
-        await user.click(screen.getByRole('button', { name: 'Reset all filters' }));
+        await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+        expect(shown()).toEqual(['b.jpg', 'd.jpg', 'c.jpg', 'e.jpg', 'a.jpg', 'f.jpg']);
+    });
+
+    it('says which filters hide all the photos, and keeps no hidden photo current', async () => {
+        const user = await openScored();
+        await choose(user, /^Type/, /^RAW/);
+
+        expect(screen.getByText('No photos match: RAW.')).toBeDefined();
+        press('p');
+        expect(backend.SetPhotoFlags).not.toHaveBeenCalled();
+        const panel = document.querySelector<HTMLElement>('.grid-panel')!;
+        await user.click(within(panel).getByRole('button', { name: 'Clear filters' }));
+        expect(shown()).toEqual(names);
+        expect(highlighted()).toBe('a.jpg');
+    });
+
+    it('has one state for Picked, in the sidebar and in its chip', async () => {
+        const user = await openScored();
+        const sidebar = within(screen.getByRole('navigation', { name: 'Sources' }));
+        const bar = within(screen.getByRole('group', { name: 'Filters and order' }));
+        const entry = (name: RegExp) => sidebar.getByRole('button', { name });
+        const chip = () => bar.getByRole('button', { name: /^Picked/ });
+
+        await user.click(entry(/^Picked/));
+        expect(chip().getAttribute('aria-pressed')).toBe('true');
+        await user.click(chip());
+        expect(entry(/^All/).getAttribute('aria-current')).toBeTruthy();
+        await user.click(chip());
+        expect(entry(/^Picked/).getAttribute('aria-current')).toBeTruthy();
+        await user.click(entry(/^All/));
+        expect(chip().getAttribute('aria-pressed')).toBe('false');
         expect(shown()).toEqual(names);
     });
 
+    // However the current photo leaves the screen, the next key must not reach it.
+    it('moves off a photo that the filters hide when the folder is read again', async () => {
+        const user = await openScored();
+        await user.click(within(screen.getByRole('group', { name: 'Filters and order' })).getByRole('button', { name: /^Picked/ }));
+        vi.mocked(backend.GetSelections).mockResolvedValue({ '/photos/c.jpg': true });
+        await user.click(screen.getByRole('button', { name: /^Add photos/ }));
+        await user.click(await screen.findByRole('menuitem', { name: /Folder/ }));
+        await waitFor(() => expect(backend.ScanDirectory).toHaveBeenCalledTimes(2));
+
+        await waitFor(() => expect(shown()).toEqual(['c.jpg']));
+        await waitFor(() => expect(highlighted()).toBe('c.jpg'));
+    });
+
+    it('moves off a photo that another entry leaves out', async () => {
+        vi.mocked(backend.GetSelections).mockResolvedValue({ '/photos/c.jpg': true });
+        const user = await openScored();
+        const sidebar = within(screen.getByRole('navigation', { name: 'Sources' }));
+        await user.click(sidebar.getByRole('button', { name: /^Picked/ }));
+        expect(highlighted()).toBe('c.jpg');
+        await user.click(sidebar.getByRole('button', { name: /^Unreviewed/ }));
+
+        expect(shown()).not.toContain('c.jpg');
+        // Nothing of the list before is left, so it starts at the first.
+        expect(highlighted()).toBe('a.jpg');
+        press('p');
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/photos/a.jpg'], '/photos', 'pick'));
+    });
+
+    it('counts and takes exactly that many stars with the switch, and says one thing when none are left', async () => {
+        const user = await openScored();
+        press('3');
+        await waitFor(() => expect(backend.SetPhotoRatings).toHaveBeenCalled());
+        await choose(user, /^Stars/, /^Exactly this many/);
+        await choose(user, /^Stars/, /^Exactly 2/);
+
+        expect(screen.getByText('No photos match: exactly 2 stars.')).toBeDefined();
+        expect(screen.queryByText('Select a photo to view')).toBeNull();
+        await choose(user, /★/, /^Exactly this many/);
+        expect(shown()).toEqual(['a.jpg']);
+    });
+
+    it('keeps a photo that a mark takes out of the filter until the person moves on', async () => {
+        const user = await openScored();
+        await choose(user, /^Stars/, /^No stars/);
+        press('3');
+        await waitFor(() => expect(backend.SetPhotoRatings).toHaveBeenCalled());
+        expect(shown()).toEqual(names);
+        press('ArrowRight');
+        expect(shown()).toEqual(names.slice(1));
+    });
+
+    it('sorts by the time a photo was taken, once the times have been read', async () => {
+        const times = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']
+            .map((name, i) => ({ path: `/photos/${name}`, takenAt: `2026-09-12T10:0${5 - i}:00.000` }));
+        let read = () => {};
+        vi.mocked(backend.ReadPhotoInfo).mockReturnValue(new Promise<void>(resolve => { read = resolve; }));
+        vi.mocked(backend.GetPhotoInfo).mockResolvedValue([]);
+        await openFolder();
+
+        await waitFor(() => expect(screen.getByRole('button', { name: /Reading dates/ })).toBeDefined());
+        expect(shown()).toEqual(names);
+        vi.mocked(backend.GetPhotoInfo).mockResolvedValue(times as never);
+        await act(async () => read());
+
+        await waitFor(() => expect(shown()).toEqual([...names].reverse()));
+        expect(highlighted()).toBe('a.jpg');
+    });
+
     it('lets the arrow keys follow what is shown', async () => {
-        const user = await openPanel();
-        await toggle(user, 'Sort by AI Score');
-        (document.activeElement as HTMLElement).blur();
+        const user = await openScored();
+        await byScore(user);
         press('ArrowRight'); // from a.jpg, the fifth of the sorted grid
         expect(highlighted()).toBe('f.jpg');
     });
@@ -209,6 +318,24 @@ describe('duplicates', () => {
         expect(await screen.findByText('Restored 2 files.')).toBeTruthy();
         expect(backend.ScanDirectory).toHaveBeenCalledWith('/photos', expect.any(String));
         await waitFor(() => expect(shown()).toEqual(names));
+    });
+
+    it('marks no moved photo that became current through another entry', async () => {
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
+            { moved: moved('b.jpg', 'c.jpg'), errors: [], cancelled: false }));
+        const { user, dialog } = await find();
+        await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
+        await screen.findByText(/Moved 2 of 2 files/);
+        const sidebar = within(screen.getByRole('navigation', { name: 'Sources' }));
+        await user.click(sidebar.getByRole('button', { name: /^Similar shots/ }));
+        expect(shown()).toEqual(['b.jpg', 'c.jpg']);
+        await user.click(sidebar.getByRole('button', { name: /^All/ }));
+        (document.activeElement as HTMLElement).blur();
+        press('p');
+
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalled());
+        const [paths] = vi.mocked(backend.SetPhotoFlags).mock.calls[0];
+        expect(paths).toEqual(['/photos/a.jpg']);
     });
 
     it('takes the photos out of reach while they move, and can\'t export them meanwhile', async () => {

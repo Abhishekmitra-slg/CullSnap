@@ -45,9 +45,6 @@ interface Props {
     /** Called after renaming, merging or hiding a person. Also after a failure,
      *  because the list shown is then likely out of date. */
     onPeopleChanged: () => void;
-    onSortByScore: (enabled: boolean) => void;
-    onMinQuality: (threshold: number) => void;
-    onHasFacesFilter: (enabled: boolean) => void;
     providerName: string;
     providerReady: boolean;
     onOpenSettings: () => void;
@@ -83,12 +80,10 @@ function SubScoreBar({ label, value, color }: { label: string; value: number; co
 
 export default function AIPanel({
     visible, currentDir, onClose, activePhotoPath, analysisProgress, isAnalyzing,
-    clusters, hiddenPeople, aiScores, faceFilter, onFilterByFace, onPeopleChanged, onSortByScore, onMinQuality,
-    onHasFacesFilter, providerName, providerReady, onOpenSettings, onReanalyze,
+    clusters, hiddenPeople, aiScores, faceFilter, onFilterByFace, onPeopleChanged, providerName, providerReady, onOpenSettings, onReanalyze,
 }: Props) {
     // Section collapse state
     const [statusOpen, setStatusOpen] = useState(true);
-    const [filterOpen, setFilterOpen] = useState(false);
 
     // Tab state
     const [activeTab, setActiveTab] = useState<TabId>('scores');
@@ -117,11 +112,6 @@ export default function AIPanel({
 
     // Stale VLM indicator
     const [staleVLM, setStaleVLM] = useState(false);
-
-    // Filter state
-    const [sortByScore, setSortByScore] = useState(false);
-    const [minQuality, setMinQuality] = useState(0);
-    const [hasFaces, setHasFaces] = useState(false);
 
     // Elapsed time for analysis
     const [elapsed, setElapsed] = useState(0);
@@ -326,9 +316,6 @@ export default function AIPanel({
     };
 
     const menuPerson = clusters.find(c => c.id === contextMenu?.clusterId);
-
-    const activeFilterCount = [sortByScore, minQuality > 0, hasFaces].filter(Boolean).length
-        + faceFilter.length;
 
     const photoData = photoScore?.score;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -596,88 +583,6 @@ export default function AIPanel({
                                             )}
                                         </div>
                                     )}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Sort & Filter — remains in Scores tab */}
-                        <div className="ai-section">
-                            <div
-                                className="ai-section-header"
-                                onClick={() => setFilterOpen(!filterOpen)}
-                                tabIndex={0}
-                                onKeyDown={e => e.key === 'Enter' && setFilterOpen(!filterOpen)}
-                                role="button"
-                                aria-expanded={filterOpen}
-                            >
-                                <span className="ai-section-title">
-                                    Sort & Filter{activeFilterCount > 0 ? ` (${activeFilterCount} active)` : ''}
-                                </span>
-                                {filterOpen ? <ChevronDown size={14} style={{ color: 'var(--color-text-3)' }} /> : <ChevronRight size={14} style={{ color: 'var(--color-text-3)' }} />}
-                            </div>
-                            <div className="ai-section-body" style={{ maxHeight: filterOpen ? '300px' : '0px' }}>
-                                <div className="ai-section-body-inner">
-                                    <div className="ai-status-card">
-                                        {/* Sort by AI Score toggle */}
-                                        <div className="ai-filter-row">
-                                            <span className="ai-filter-label">Sort by AI Score</span>
-                                            <label style={{ position: 'relative', display: 'inline-block', width: 36, height: 20, flexShrink: 0 }}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={sortByScore}
-                                                    onChange={e => { setSortByScore(e.target.checked); onSortByScore(e.target.checked); }}
-                                                    style={{ opacity: 0, width: 0, height: 0 }}
-                                                />
-                                                <span style={{
-                                                    position: 'absolute', cursor: 'pointer', top: 0, left: 0, right: 0, bottom: 0,
-                                                    backgroundColor: sortByScore ? 'var(--color-primary)' : 'var(--color-control-line)', borderRadius: 10, transition: 'background-color 0.2s',
-                                                }} />
-                                                <span style={{
-                                                    position: 'absolute', height: 16, width: 16,
-                                                    left: sortByScore ? 18 : 2, top: 2,
-                                                    backgroundColor: sortByScore ? 'var(--color-on-primary)' : 'var(--color-text)',
-                                                    borderRadius: '50%', transition: 'left 0.2s, background-color 0.2s',
-                                                }} />
-                                            </label>
-                                        </div>
-
-                                        {/* Min quality slider */}
-                                        <div style={{ marginTop: 8 }}>
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                                                <span className="ai-filter-label">Min quality</span>
-                                                <span style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-11)' }}>{minQuality}%</span>
-                                            </div>
-                                            <input
-                                                type="range" min={0} max={100} value={minQuality}
-                                                onChange={e => { setMinQuality(+e.target.value); onMinQuality(+e.target.value); }}
-                                                style={{ width: '100%' }}
-                                            />
-                                        </div>
-
-                                        {/* Has faces checkbox */}
-                                        <div className="ai-filter-row" style={{ marginTop: 4 }}>
-                                            <span className="ai-filter-label">Has faces</span>
-                                            <input
-                                                type="checkbox" checked={hasFaces}
-                                                onChange={e => { setHasFaces(e.target.checked); onHasFacesFilter(e.target.checked); }}
-                                            />
-                                        </div>
-
-                                        {/* Reset */}
-                                        {activeFilterCount > 0 && (
-                                            <button
-                                                onClick={() => {
-                                                    setSortByScore(false); onSortByScore(false);
-                                                    setMinQuality(0); onMinQuality(0);
-                                                    setHasFaces(false); onHasFacesFilter(false);
-                                                    onFilterByFace([]);
-                                                }}
-                                                style={{ background: 'none', border: 'none', color: 'var(--color-ai)', fontSize: 'var(--font-11)', cursor: 'pointer', marginTop: 6 }}
-                                            >
-                                                Reset all filters
-                                            </button>
-                                        )}
-                                    </div>
                                 </div>
                             </div>
                         </div>
