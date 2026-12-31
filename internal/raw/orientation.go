@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"cullsnap/internal/logger"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"image/jpeg"
 	"io"
 	"os"
@@ -25,11 +27,11 @@ var cr3MetadataUUID = [16]byte{
 
 // orient returns the preview marked with the orientation of the RAW file at path.
 // A preview with its own Exif block is left as the camera wrote it.
-func orient(path, ext string, preview []byte) []byte {
+func orient(path, ext string, preview []byte, watch *readWatch) []byte {
 	if ext == ".raf" || len(preview) < 2 || hasExif(preview) {
 		return preview // a RAF preview is a complete Exif JPEG
 	}
-	value := readOrientation(path, ext)
+	value := readOrientation(path, ext, watch)
 	if value < 2 || value > 8 {
 		return preview
 	}
@@ -61,7 +63,7 @@ func IsTurned(path string) bool {
 	if !IsRAWExt(ext) || ext == ".raf" {
 		return false
 	}
-	value := readOrientation(path, ext)
+	value := readOrientation(path, ext, nil)
 	return value >= 2 && value <= 8
 }
 
@@ -81,10 +83,11 @@ func hasExif(data []byte) bool {
 }
 
 // readOrientation returns the Exif orientation of a RAW file, or 0 if unknown.
-func readOrientation(path, ext string) int {
+func readOrientation(path, ext string, watch *readWatch) int {
 	f, err := os.Open(path)
 	if err != nil {
 		logger.Log.Debug("preview: cannot read orientation", "path", path, "error", err)
+		watch.note(err)
 		return 0
 	}
 	defer func() { _ = f.Close() }() // read-only
@@ -92,26 +95,65 @@ func readOrientation(path, ext string) int {
 	info, err := f.Stat()
 	if err != nil {
 		logger.Log.Debug("preview: cannot read orientation", "path", path, "error", err)
+		watch.note(err)
 		return 0
 	}
 	size := info.Size()
+	src := watch.reader(f)
 
 	if ext != ".cr3" {
-		return tiffOrientation(f, 0, size)
+		return tiffOrientation(src, 0, size)
 	}
-	for _, moov := range childBoxes(f, 0, size, "moov") {
-		for _, box := range childBoxes(f, moov.offset, moov.offset+moov.size, "uuid") {
+	// CMT1 is a small TIFF file of its own.
+	if cmt, ok := cr3Metadata(src, size, "CMT1"); ok {
+		return tiffOrientation(src, cmt.offset, cmt.size)
+	}
+	return 0
+}
+
+// cr3Metadata finds one of the metadata boxes of a CR3 file.
+func cr3Metadata(r io.ReaderAt, size int64, name string) (sample, bool) {
+	for _, moov := range childBoxes(r, 0, size, "moov") {
+		for _, box := range childBoxes(r, moov.offset, moov.offset+moov.size, "uuid") {
 			var uuid [16]byte
-			if _, err := f.ReadAt(uuid[:], box.offset); err != nil || uuid != cr3MetadataUUID {
+			if _, err := r.ReadAt(uuid[:], box.offset); err != nil || uuid != cr3MetadataUUID {
 				continue
 			}
-			// CMT1 is a small TIFF file of its own.
-			for _, cmt := range childBoxes(f, box.offset+16, box.offset+box.size, "CMT1") {
-				return tiffOrientation(f, cmt.offset, cmt.size)
+			for _, cmt := range childBoxes(r, box.offset+16, box.offset+box.size, name) {
+				return cmt, true
 			}
 		}
 	}
-	return 0
+	return sample{}, false
+}
+
+// CR3Exif returns the Exif directory of a CR3 file, which holds the capture time, as a
+// TIFF structure. Its preview does not carry it.
+func CR3Exif(path string) ([]byte, error) {
+	const maxExif = 1 << 20
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open: %w", err)
+	}
+	defer func() { _ = f.Close() }() // read-only
+	info, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("failed to inspect: %w", err)
+	}
+	watch := &readWatch{}
+	src := watch.reader(f)
+	cmt, ok := cr3Metadata(src, info.Size(), "CMT2")
+	if watch.err != nil {
+		return nil, fmt.Errorf("failed to read the boxes: %w", watch.err)
+	}
+	if !ok || cmt.size > maxExif {
+		return nil, errors.New("no Exif directory")
+	}
+	data := make([]byte, cmt.size)
+	if _, err := src.ReadAt(data, cmt.offset); err != nil {
+		return nil, fmt.Errorf("failed to read the Exif directory: %w", err)
+	}
+	return data, nil
 }
 
 // tiffOrientation reads the orientation from the first directory of the TIFF

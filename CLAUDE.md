@@ -72,11 +72,11 @@ internal/
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
 frontend/src/
   App.tsx            — Main screen: only composes hooks and components
-  shell/             — The frame: Toolbar, SourceList (sidebar), resizable panes (Shell knows nothing about photos), saved through SaveLayout, not localStorage
+  shell/             — The frame: Toolbar, SourceList (sidebar), resizable panes (Shell knows nothing about photos), saved through SaveLayout, not localStorage. Status line and Activity show the backend's jobs through jobsStore.ts, which is not React state, so that progress renders neither grid nor photo
   styles/            — tokens.css (the only file with colour values; contrast is tested) and base.css
   gallery/           — The app with a stand-in backend, for interface tests only (frontend/interface/). A new backend call on a pictured screen needs an answer in fakeBackend.ts
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
-  components/        — Grid, Viewer, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIProgressModal, AIPanel, AIOnboardingModal, BottomBar, DuplicateProgress, DeviceToast, Notice, etc.
+  components/        — Grid, Viewer, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, Notice, etc.
   photoFilters.ts    — Which photos the grid shows, and in which order
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   main.tsx           — React entry point

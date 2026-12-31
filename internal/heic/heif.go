@@ -2,12 +2,14 @@ package heic
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"os"
+	"slices"
 )
 
 // Phones store a HEIC photo as a grid of small HEVC images, usually 512 pixels wide.
@@ -53,6 +55,15 @@ type photo struct {
 
 // readPhoto reads the main photo of a HEIF file.
 func readPhoto(path string) (*photo, error) {
+	data, err := readFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return parsePhoto(data)
+}
+
+// readFile reads a whole HEIF file of a reasonable size.
+func readFile(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open: %w", err)
@@ -73,7 +84,60 @@ func readPhoto(path string) (*photo, error) {
 	if _, err := io.ReadFull(io.NewSectionReader(f, 0, info.Size()), data); err != nil {
 		return nil, fmt.Errorf("failed to read: %w", err)
 	}
-	return parsePhoto(data)
+	return data, nil
+}
+
+// Metadata returns the size of the main photo of a HEIF file as a viewer shows it, and
+// its Exif data as a TIFF structure, which is nil if it has none.
+func Metadata(path string) (width, height int, tiff []byte, err error) {
+	data, err := readFile(path)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	c, err := parseContainer(data)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	p, _, err := c.geometry()
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	return p.width, p.height, c.exif(), nil
+}
+
+// maxExifItems is how many Exif items are tried. A photo has one, and each try can copy
+// as much as the file holds, so a crafted file with thousands would use gigabytes.
+const maxExifItems = 4
+
+// exif returns the TIFF structure of an Exif item, or nil. The one that describes the
+// main photo comes first.
+func (c *container) exif() []byte {
+	var items []uint32
+	for item, kind := range c.types {
+		if kind == "Exif" {
+			items = append(items, item)
+		}
+	}
+	slices.SortFunc(items, func(a, b uint32) int {
+		if first, second := slices.Contains(c.describes[a], c.primary), slices.Contains(c.describes[b], c.primary); first != second {
+			if first {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a, b)
+	})
+	for _, item := range items[:min(len(items), maxExifItems)] {
+		data, err := c.data(item)
+		if err != nil || len(data) < 4 {
+			continue
+		}
+		// The item starts with the number of bytes to skip before the TIFF structure.
+		if skip := uint64(binary.BigEndian.Uint32(data)); skip <= uint64(len(data)-4) {
+			return data[4+skip:]
+		}
+	}
+	return nil
 }
 
 func hasHEIFHeader(f io.ReaderAt) bool {
@@ -87,30 +151,11 @@ func parsePhoto(data []byte) (*photo, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &photo{columns: 1, rows: 1}
-	tiles := []uint32{c.primary}
-	itemType := c.types[c.primary]
-	switch itemType {
-	case "hvc1", "av01", "avc1", "jpeg":
-		p.width, p.height, err = c.size(c.primary)
-		p.tilePixels = decodedPixels(p.width, p.height)
-	case "grid":
-		tiles = c.tiles[c.primary]
-		err = c.readGrid(p, tiles)
-	default:
-		return nil, fmt.Errorf("unsupported photo type %q", itemType)
-	}
+	p, tiles, err := c.geometry()
 	if err != nil {
 		return nil, err
 	}
-	if p.width <= 0 || p.height <= 0 || p.width > maxPixels/p.height {
-		return nil, fmt.Errorf("unsupported photo size %dx%d", p.width, p.height)
-	}
-	// The last tiles can reach beyond the photo.
-	p.crop(0, 0, p.width, p.height)
-	if err := c.addTransforms(p); err != nil {
-		return nil, err
-	}
+	itemType := c.types[c.primary]
 	if p.tilePixels > maxTilePixels {
 		return nil, fmt.Errorf("unsupported tile size: %d pixels", p.tilePixels)
 	}
@@ -127,6 +172,36 @@ func parsePhoto(data []byte) (*photo, error) {
 		}
 	}
 	return p, nil
+}
+
+// geometry reads the size and turning of the main photo, and lists its tiles.
+func (c *container) geometry() (*photo, []uint32, error) {
+	var err error
+	p := &photo{columns: 1, rows: 1}
+	tiles := []uint32{c.primary}
+	itemType := c.types[c.primary]
+	switch itemType {
+	case "hvc1", "av01", "avc1", "jpeg":
+		p.width, p.height, err = c.size(c.primary)
+		p.tilePixels = decodedPixels(p.width, p.height)
+	case "grid":
+		tiles = c.tiles[c.primary]
+		err = c.readGrid(p, tiles)
+	default:
+		return nil, nil, fmt.Errorf("unsupported photo type %q", itemType)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if p.width <= 0 || p.height <= 0 || p.width > maxPixels/p.height {
+		return nil, nil, fmt.Errorf("unsupported photo size %dx%d", p.width, p.height)
+	}
+	// The last tiles can reach beyond the photo.
+	p.crop(0, 0, p.width, p.height)
+	if err := c.addTransforms(p); err != nil {
+		return nil, nil, err
+	}
+	return p, tiles, nil
 }
 
 func checkDecodedSize(pixels, halfBytes int) error {
@@ -170,17 +245,19 @@ type container struct {
 	types      map[uint32]string
 	extents    map[uint32][]extent
 	tiles      map[uint32][]uint32
+	describes  map[uint32][]uint32 // the items that an item says something about
 	properties []property
 	assigned   map[uint32][]int // indexes into properties, in the order to apply them
 }
 
 func parseContainer(data []byte) (*container, error) {
 	c := &container{
-		file:     data,
-		types:    make(map[uint32]string),
-		extents:  make(map[uint32][]extent),
-		tiles:    make(map[uint32][]uint32),
-		assigned: make(map[uint32][]int),
+		file:      data,
+		types:     make(map[uint32]string),
+		extents:   make(map[uint32][]extent),
+		tiles:     make(map[uint32][]uint32),
+		describes: make(map[uint32][]uint32),
+		assigned:  make(map[uint32][]int),
 	}
 	meta, err := findBox(data, "meta")
 	if err != nil {
@@ -286,7 +363,10 @@ func (c *container) parseReferences(r *reader) {
 	version, _ := r.versionAndFlags()
 	wide := version > 0
 	err := eachBox(r.rest(), func(kind string, body []byte) error {
-		if kind != "dimg" { // "derived from these images"
+		into := c.tiles     // "derived from these images"
+		if kind == "cdsc" { // "describes these items"
+			into = c.describes
+		} else if kind != "dimg" {
 			return nil
 		}
 		ref := &reader{data: body}
@@ -295,7 +375,7 @@ func (c *container) parseReferences(r *reader) {
 			if !c.addEntry() {
 				return errTruncated
 			}
-			c.tiles[from] = append(c.tiles[from], ref.id(wide))
+			into[from] = append(into[from], ref.id(wide))
 		}
 		if ref.failed {
 			return errTruncated

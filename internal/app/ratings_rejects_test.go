@@ -74,6 +74,26 @@ func TestUndoNeverTakesStarsFromAnotherPhotosFile(t *testing.T) {
 		app.syncForTest([]string{moved})
 		assert.Equal(t, 2, sidecarStars(t, filepath.Join(rejects, "a.jpg.xmp")))
 	})
+	t.Run("stars cleared while moved", func(t *testing.T) {
+		app, dir, photos := ratingApp(t, "a.jpg")
+		rejects := filepath.Join(dir, "CullSnap Rejects")
+		moved := filepath.Join(rejects, "a.jpg")
+		side := filepath.Join(rejects, "a.jpg.xmp")
+		require.NoError(t, app.SetPhotoRating(photos[0], 4))
+		moveRejected(t, app, dir, photos[0])
+		app.syncForTest([]string{moved}) // as opening the folder of rejects does
+		// A clear that has not reached the file, as when the app quits at once or
+		// the file could not be written.
+		require.NoError(t, app.store.SaveRating(moved, 0))
+		undoRejected(t, app, dir)
+		require.NoError(t, os.MkdirAll(rejects, 0o755))
+
+		require.NoError(t, os.WriteFile(moved, []byte("a newcomer"), 0o644))
+		writeSidecar(t, side, 4)
+		app.syncForTest([]string{moved})
+		assert.Equal(t, 4, sidecarStars(t, side))
+		assert.Equal(t, 4, starsOf(t, app, moved))
+	})
 	t.Run("moved photo deleted", func(t *testing.T) {
 		app, dir, photos := ratingApp(t, "a.jpg")
 		side := filepath.Join(dir, "a.jpg.xmp")

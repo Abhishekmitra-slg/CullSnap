@@ -13,15 +13,17 @@ interface ProgressProps {
     /** Left out while the length is not known. */
     value?: number;
     max?: number;
+    /** Violet, which marks the work of the AI and nothing else. */
+    ai?: boolean;
 }
 
 /** How far some work is. */
-export function Progress({label, value, max = 100}: ProgressProps) {
+export function Progress({label, value, max = 100, ai = false}: ProgressProps) {
     // A moving bar in a hidden window makes the web view draw for nobody.
     const visible = useSyncExternalStore(subscribe, () => document.visibilityState === 'visible');
     const unknown = value === undefined;
     return (
-        <Base.Root className={styles.progress} value={unknown ? null : value} max={max}>
+        <Base.Root className={ai ? `${styles.progress} ${styles.ai}` : styles.progress} value={unknown ? null : value} max={max}>
             <Base.Label className={styles.label}>{label}</Base.Label>
             <Base.Track className={styles.track}>
                 <Base.Indicator className={unknown ? `${styles.unknown} ${visible ? styles.moving : ''}` : styles.indicator} />

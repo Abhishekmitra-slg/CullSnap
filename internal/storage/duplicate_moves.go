@@ -172,8 +172,8 @@ func scanMarkedAt(row *sql.Row, path string) (time.Time, error) {
 	if err := row.Scan(&value); err != nil {
 		return time.Time{}, err
 	}
-	at, ok := value.(time.Time)
-	if !ok {
+	var at time.Time
+	if err := (storedTime{&at}).Scan(value); err != nil {
 		logger.Log.Warn("storage: a mark has no readable date, treating it as old", "path", path, "value", value)
 	}
 	return at, nil
@@ -266,6 +266,11 @@ func (s *SQLiteStore) HasMarks(path string) (bool, error) {
 func (s *SQLiteStore) CarryMarks(movedPath, path, sessionID string, since time.Time) error {
 	opposite := map[string]string{"selections": "rejected", "rejected": "selections"}
 	err := s.inTransaction(func(tx *sql.Tx) error {
+		// Also with no mark to bring back: stars cleared while the photo was away
+		// leave no row, and the next file there must not be held to the old ones.
+		if err := forgetRatingFiles(tx, movedPath); err != nil {
+			return err
+		}
 		for _, c := range photoPathColumns {
 			if c.markedAt == "" {
 				continue
@@ -292,7 +297,7 @@ func (s *SQLiteStore) CarryMarks(movedPath, path, sessionID string, since time.T
 				}
 			}
 			if c.table == "ratings" {
-				if err := forgetRatingFiles(tx, movedPath, path); err != nil {
+				if err := forgetRatingFiles(tx, path); err != nil {
 					return err
 				}
 			}

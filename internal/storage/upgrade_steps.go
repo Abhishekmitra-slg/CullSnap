@@ -19,6 +19,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "add the moves of imported photos", apply: createImportMoves},
 	{name: "add the reject flag", apply: createRejected},
 	{name: "tell moved rejects from moved duplicates", apply: addMoveKind},
+	{name: "remember capture times and sizes", apply: createPhotoInfo},
 	{name: "remember what the rating files said", apply: createRatingSidecars},
 }
 
@@ -254,6 +255,20 @@ func createRejected(tx *sql.Tx) error {
 // covers.
 func addMoveKind(tx *sql.Tx) error {
 	return addColumnIfMissing(tx, "duplicate_moves", "kind", "TEXT NOT NULL DEFAULT 'duplicate'")
+}
+
+// createPhotoInfo creates the table of what was read from photo files.
+func createPhotoInfo(tx *sql.Tx) error {
+	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS photo_info (
+		photo_path TEXT PRIMARY KEY,
+		file_size INTEGER NOT NULL,
+		file_modified INTEGER NOT NULL,
+		taken_at TEXT NOT NULL DEFAULT '',
+		width INTEGER NOT NULL DEFAULT 0,
+		height INTEGER NOT NULL DEFAULT 0,
+		orientation INTEGER NOT NULL DEFAULT 0
+	)`)
+	return err
 }
 
 // addColumnIfMissing adds a column unless the table already has it. SQLite has

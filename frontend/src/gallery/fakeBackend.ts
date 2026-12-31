@@ -63,6 +63,11 @@ function answers(scene: string): Answers {
         SelectDirectory: () => folder,
         GetLayout: () => '',
         SaveLayout: () => undefined,
+        GetJobs: () => scene === 'work' ? [
+            {id: 1, kind: 'export', dir: folder, done: 12, total: 12, unit: 'photos', step: '', state: 'partial', message: 'Exported, 1 photo failed', canStop: false, started: 1, ended: 2},
+            {id: 2, kind: 'analysis', dir: folder, done: 24, total: 60, unit: 'photos', step: 'scoring', state: 'running', message: '', canStop: true, started: 1, ended: 0},
+            {id: 3, kind: 'ai-models-download', dir: '', done: 90_000_000, total: 270_000_000, unit: 'bytes', step: '', state: 'running', message: '', canStop: false, started: 1, ended: 0},
+        ] : [],
         FolderExists: () => true,
         ScanDirectory: () => photos,
         CheckDedupStatus: () => ({hasDuplicates: false, duplicateCount: 0, duplicates: [], undoCount: 0}),

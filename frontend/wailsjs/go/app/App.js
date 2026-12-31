@@ -202,6 +202,10 @@ export function GetPhotoEXIF(arg1) {
   return window['go']['app']['App']['GetPhotoEXIF'](arg1);
 }
 
+export function GetPhotoInfo(arg1) {
+  return window['go']['app']['App']['GetPhotoInfo'](arg1);
+}
+
 export function GetRatingFiles(arg1) {
   return window['go']['app']['App']['GetRatingFiles'](arg1);
 }
@@ -308,6 +312,10 @@ export function PreloadThumbnails(arg1) {
 
 export function PreloadThumbnailsForPhotos(arg1) {
   return window['go']['app']['App']['PreloadThumbnailsForPhotos'](arg1);
+}
+
+export function ReadPhotoInfo(arg1) {
+  return window['go']['app']['App']['ReadPhotoInfo'](arg1);
 }
 
 export function RemoveRecentFolder(arg1) {

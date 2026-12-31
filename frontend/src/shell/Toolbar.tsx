@@ -20,6 +20,8 @@ interface ToolbarProps {
     onToggleInspector: () => void;
     picked: number;
     exporting: boolean;
+    /** Similar shots are being moved, which an export would cut in half. */
+    moving: boolean;
     onExport: () => void;
 }
 
@@ -81,7 +83,7 @@ export function Toolbar(props: ToolbarProps) {
             <IconButton label="Inspector" shortcut="i" pressed={props.inspectorShown} icon={<PanelRight {...icon} />} onClick={props.onToggleInspector} />
             <Button
                 kind={props.picked > 0 ? 'primary' : 'plain'}
-                disabled={props.picked === 0 || props.exporting}
+                disabled={props.picked === 0 || props.exporting || props.moving}
                 icon={<Download {...icon} />}
                 onClick={props.onExport}
             >

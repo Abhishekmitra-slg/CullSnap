@@ -7,6 +7,8 @@ import { useBackendEvent } from './useBackendEvent';
 /** What the analysis of the open folder found. */
 export interface AIResults {
     scores: Scores;
+    /** The folder whose saved results have been loaded, or ''. */
+    loadedDir: string;
     people: storage.FaceCluster[];
     hiddenPeople: storage.FaceCluster[];
     /** The faces of the highlighted photo. */
@@ -26,6 +28,7 @@ export function useAIResults(dir: string, activePath: string, keepPeople: (ids: 
     const [hiddenPeople, setHiddenPeople] = useState<storage.FaceCluster[]>([]);
     const [detections, setDetections] = useState<storage.FaceDetection[]>([]);
     const [version, setVersion] = useState(0);
+    const [loadedDir, setLoadedDir] = useState('');
     // Photos whose score arrived since the saved results were last requested.
     const liveScores = useRef(new Set<string>());
 
@@ -51,6 +54,7 @@ export function useAIResults(dir: string, activePath: string, keepPeople: (ids: 
 
     useEffect(() => {
         clear();
+        setLoadedDir('');
         keepPeople([]);
     }, [dir, clear, keepPeople]);
 
@@ -77,6 +81,7 @@ export function useAIResults(dir: string, activePath: string, keepPeople: (ids: 
             // Merged, hidden and regrouped people are gone. Filtering by them would
             // leave an empty grid.
             keepPeople(found.map(c => c.id));
+            setLoadedDir(dir);
         }).catch(err => console.error('[ai] failed to load saved results:', err));
         return () => { stale = true; };
     }, [dir, version, keepPeople]);
@@ -103,5 +108,5 @@ export function useAIResults(dir: string, activePath: string, keepPeople: (ids: 
         clusterId: people.some(c => c.id === face.clusterId) ? face.clusterId : undefined,
     })), [detections, people]);
 
-    return { scores, people, hiddenPeople, faces, reload, clear };
+    return { scores, loadedDir, people, hiddenPeople, faces, reload, clear };
 }

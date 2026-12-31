@@ -632,6 +632,28 @@ export namespace app {
 	        this.dateTaken = source["dateTaken"];
 	    }
 	}
+	export class PhotoInfo {
+	    path: string;
+	    takenAt: string;
+	    dateFromFile: boolean;
+	    width: number;
+	    height: number;
+	    orientation: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PhotoInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.takenAt = source["takenAt"];
+	        this.dateFromFile = source["dateFromFile"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	        this.orientation = source["orientation"];
+	    }
+	}
 	export class RatingFiles {
 	    saved: number;
 	    waiting: number;

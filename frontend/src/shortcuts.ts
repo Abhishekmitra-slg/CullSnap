@@ -18,6 +18,8 @@ export function isShortcutBlocked(event: KeyboardEvent): boolean {
     if (document.querySelector('[aria-modal="true"], [role="menu"]')) return true;
 
     const target = event.target;
+    // In a row of tabs the arrows move from tab to tab.
+    if (event.key.startsWith('Arrow') && target instanceof Element && target.closest('[role="tablist"]')) return true;
     if (target instanceof HTMLInputElement) {
         if (!NON_TEXT_INPUTS.has(target.type)) return true;
         return ARROW_KEY_INPUTS.has(target.type) && event.key.startsWith('Arrow');

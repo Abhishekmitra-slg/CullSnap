@@ -79,7 +79,7 @@ func TestExtractPreview_Orientation(t *testing.T) {
 // A preview that already has Exif data is returned exactly as the camera wrote it.
 func TestExtractPreview_KeepsOwnExif(t *testing.T) {
 	plain := buildValidJPEG(t, 600, 400)
-	withExif := orient(writeCR3TempFile(t, "a.cr3", orientedCR3(plain, 3)), ".cr3", plain)
+	withExif := orient(writeCR3TempFile(t, "a.cr3", orientedCR3(plain, 3)), ".cr3", plain, nil)
 	if bytes.Equal(withExif, plain) {
 		t.Fatal("expected an Exif block to be added")
 	}
