@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { commandFor } from '../commands';
+import { commandFor, runsOn } from '../commands';
 import { isShortcutBlocked } from '../shortcuts';
 import { displaySize, MIDDLE, panCenter, placePhoto, type Box, type Point, type Size } from '../zoom';
 
@@ -111,6 +111,11 @@ export function useZoom(url: string, faces: Point[], known?: Size) {
                 c.zoom === 'zoomable' ? canZoom : c.zoom === 'zoomed' && (c.id === 'view.zoom.end' ? actualSize : zoomed));
             const arrow = ARROWS[e.key];
             if (!command) return;
+            if (!runsOn(command, e)) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                return;
+            }
             if (command.id.startsWith('view.pan.') && arrow) {
                 pan(arrow.x * view.width * KEY_STEP, arrow.y * view.height * KEY_STEP);
             } else if (command.id === 'view.zoom') {

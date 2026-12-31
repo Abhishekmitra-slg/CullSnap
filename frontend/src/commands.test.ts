@@ -1,11 +1,11 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { COMMANDS, commandFor, readmeTable, type Command, type KeyPress } from './commands';
+import { COMMANDS, commandFor, readmeTable, runsOn, type Command, type KeyPress } from './commands';
 
 const press = (key: string, more: Partial<KeyPress & { repeat: boolean }> = {}) =>
     ({ key, code: '', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
-const onPage = (c: Command) => !c.zoom && !c.menu;
+const onPage = (c: Command) => !c.zoom && !!c.keys;
 const idOf = (e: ReturnType<typeof press>) => commandFor(e, onPage)?.id;
 
 describe('COMMANDS', () => {
@@ -20,8 +20,11 @@ describe('COMMANDS', () => {
             expect(keys).toEqual([...new Set(keys)]);
         });
 
-    it('has no key of the menu that the page runs too', () => {
-        expect(COMMANDS.filter(c => c.menu && c.run)).toEqual([]);
+    it('lists the keys of the application menu, and listens for none of them', () => {
+        const menu = [...readFileSync('../main.go', 'utf8').matchAll(/keys\.CmdOrCtrl\("(.)"\)/g)].map(m => `mod+${m[1]}`);
+        expect(COMMANDS.flatMap(c => c.menuKeys ?? []).sort()).toEqual(menu.sort());
+        const page = COMMANDS.flatMap(c => c.keys ?? []);
+        expect(menu.filter(key => page.includes(key))).toEqual([]);
     });
 
     it('matches the table of keys in the README', () => {
@@ -45,9 +48,15 @@ describe('commandFor', () => {
         ['Command and P', press('p', { metaKey: true }), undefined],
         ['Command, Option and A', press('a', { metaKey: true, altKey: true }), undefined],
         ['the plus key', press('+', { ctrlKey: true, shiftKey: true }), 'view.cells.larger'],
-        ['a mark key held down', press('p', { repeat: true }), undefined],
-        ['an arrow held down', press('ArrowRight', { repeat: true }), 'go.right'],
     ])('reads %s', (_, event, id) => {
         expect(idOf(event)).toBe(id);
+    });
+
+    it.each<[string, ReturnType<typeof press>, boolean]>([
+        ['a held mark key', press('p', { repeat: true }), false],
+        ['held Command and A', press('a', { metaKey: true, repeat: true }), false],
+        ['a held arrow', press('ArrowRight', { repeat: true }), true],
+    ])('runs %s only where wanted', (_, event, runs) => {
+        expect(runsOn(commandFor(event, onPage)!, event as { repeat: boolean })).toBe(runs);
     });
 });

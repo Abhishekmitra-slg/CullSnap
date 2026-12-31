@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react';
-import { commandFor } from '../commands';
+import { commandFor, runsOn } from '../commands';
 import { isShortcutBlocked } from '../shortcuts';
 import type { Direction } from './useActivePhoto';
 
@@ -53,7 +53,7 @@ export function useShortcuts(actions: ShortcutActions): void {
             && e.target.closest('button, a, summary, [role="button"]')) return;
         // Without this the web view would scroll, select the page or zoom the whole window.
         if (chord || e.key.startsWith('Arrow')) e.preventDefault();
-        command.run?.(actions);
+        if (runsOn(command, e)) command.run?.(actions);
     });
 
     useEffect(() => {
