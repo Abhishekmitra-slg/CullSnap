@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GetPhotoEXIF } from '../../wailsjs/go/app/App';
 import { model } from '../../wailsjs/go/models';
@@ -13,13 +13,20 @@ const sizes = new Map(photos.map(p => [p.Path, { width: 6000, height: 4000 }]));
 
 // A server that answers only when the test says so.
 class SlowImage {
+    private fail: () => void = () => {};
     static all: SlowImage[] = [];
     static held = () => SlowImage.all.filter(i => i.src !== '');
     src = '';
     private done: () => void = () => {};
     constructor() { SlowImage.all.push(this); }
-    decode() { return new Promise<void>(resolve => { this.done = resolve; }); }
+    decode() {
+        return new Promise<void>((resolve, reject) => {
+            this.done = resolve;
+            this.fail = () => reject(new Error('no picture'));
+        });
+    }
     async answer() { await act(async () => this.done()); }
+    async refuse() { await act(async () => this.fail()); }
 }
 
 beforeEach(() => {
@@ -106,6 +113,64 @@ describe('the large view', () => {
         expect(originals()).toHaveLength(0);
         rerender(view(1));
         expect(originals()).toHaveLength(0);
+    });
+});
+
+describe('a held arrow key', () => {
+    const originals = () => SlowImage.all.filter(i => !i.src.includes('size=screen') && i.src !== '');
+    const hold = (show: (at: number) => void) => {
+        for (let at = 1; at < 20; at++) {
+            act(() => { vi.advanceTimersByTime(30); });
+            show(at);
+        }
+    };
+
+    it('asks for no originals at 100%', () => {
+        const { rerender } = render(view(0));
+        rest();
+        act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z' })); });
+        SlowImage.all = [];
+        hold(at => rerender(view(at)));
+        expect(SlowImage.all).toHaveLength(0);
+        rest();
+        expect(originals().map(i => i.src)).toEqual([expect.stringContaining('%2Fp%2F19.jpg')]);
+    });
+
+    it('draws thumbnails of photos whose size is not read yet', () => {
+        const unsized = (at: number) => <Viewer photo={photos[at]} photos={photos} />;
+        const { rerender } = render(unsized(0));
+        hold(at => {
+            rerender(unsized(at));
+            expect(drawn(at)).toContain(`/t/${at}.jpg`);
+        });
+        // What a thumbnail measures is not the size of the photo.
+        const img = screen.getByAltText('19.jpg') as HTMLImageElement;
+        Object.defineProperty(img, 'naturalWidth', { value: 300 });
+        Object.defineProperty(img, 'naturalHeight', { value: 200 });
+        fireEvent.load(img);
+        expect(img.parentElement!.style.width).toBe('');
+        rest();
+        expect(drawn(19)).toContain('/p/19.jpg');
+    });
+});
+
+describe('a screen picture that fails', () => {
+    it('leaves the thumbnail until the original is there, and also when that fails', async () => {
+        render(view(0));
+        rest();
+        await SlowImage.held()[0].refuse();
+        expect(drawn(0)).toContain('/t/0.jpg');
+        const original = SlowImage.held().find(i => /%2Fp%2F0\.jpg&v=1-$/.test(i.src))!;
+        await original.refuse();
+        expect(drawn(0)).toContain('/t/0.jpg');
+    });
+
+    it('gives way to the original', async () => {
+        render(view(0));
+        rest();
+        await SlowImage.held()[0].refuse();
+        await SlowImage.held().find(i => /%2Fp%2F0\.jpg&v=1-$/.test(i.src))!.answer();
+        expect(drawn(0)).toContain('/p/0.jpg');
     });
 });
 

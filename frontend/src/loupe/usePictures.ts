@@ -70,9 +70,10 @@ interface Wanted {
 /**
  * Returns the address to draw the photo from: the sharpest picture that is already
  * decoded, so that the pane is never empty, or the thumbnail until there is one.
- * It also keeps the pictures of the photos around it ready.
+ * standIn says that it is the thumbnail, whose size is not the photo's. It also
+ * keeps the pictures of the photos around it ready.
  */
-export function usePictures({ photo, photos, sized, zoomed, edge }: Wanted): string {
+export function usePictures({ photo, photos, sized, zoomed, edge }: Wanted): { url: string; standIn: boolean } {
     const [store] = useState(() => new PictureStore());
     useSyncExternalStore(store.subscribe, store.getVersion);
     const path = photo?.Path ?? '';
@@ -83,8 +84,10 @@ export function usePictures({ photo, photos, sized, zoomed, edge }: Wanted): str
     const known = photo !== null && sized(photo.Path);
     const original = photo ? originalURL(photo) : '';
     const screen = photo && known ? screenURL(photo) : '';
-    // The screen picture can fail where the original works.
-    const wantOriginal = known && (zoomed || (edge > SCREEN_EDGE && shownLong) || store.state(screen) === 'failed');
+    // The screen picture can fail where the original works. No original is asked
+    // for while an arrow key is held, also not at 100%.
+    const wantOriginal = known && rested
+        && (zoomed || (edge > SCREEN_EDGE && shownLong) || store.state(screen) === 'failed');
 
     const around = photo && known
         ? nearby(photos, photo, direction).filter(p => !p.IsVideo && sized(p.Path)).map(screenURL)
@@ -98,12 +101,16 @@ export function usePictures({ photo, photos, sized, zoomed, edge }: Wanted): str
     }, [store, loadKey, aroundKey]);
     useEffect(() => () => store.keep([]), [store]);
 
-    if (!photo) return '';
-    if (!known) return original;
+    if (!photo) return { url: '', standIn: false };
+    const thumbnail = photo.ThumbnailPath ? mediaURL(photo.ThumbnailPath) : '';
+    const sharp = (url: string) => ({ url, standIn: false });
+    const standIn = { url: thumbnail, standIn: true };
+    // Without the size only the original will do, but not for a photo passed by.
+    if (!known) return rested || !thumbnail ? sharp(original) : standIn;
     const ready = (url: string) => store.state(url) === 'ready';
-    if (wantOriginal && ready(original)) return original;
-    if (ready(screen)) return screen;
-    if (ready(original)) return original;
-    if (store.state(screen) === 'failed') return original;
-    return photo.ThumbnailPath ? mediaURL(photo.ThumbnailPath) : screen;
+    if (wantOriginal && ready(original)) return sharp(original);
+    if (ready(screen)) return sharp(screen);
+    if (ready(original)) return sharp(original);
+    if (thumbnail) return standIn;
+    return sharp(store.state(screen) === 'failed' ? original : screen);
 }

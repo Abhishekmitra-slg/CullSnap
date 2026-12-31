@@ -248,14 +248,15 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                         {...zoom.photoHandlers}
                     >
                         <img
-                            src={picture}
+                            src={picture.url}
                             // Drawn in the same frame as the rest of the change.
                             decoding="sync"
                             alt={filename}
                             className="viewer-image"
                             draggable={false}
-                            onLoad={zoom.onLoad}
-                            onError={zoom.onError}
+                            // The thumbnail's size says nothing about the photo's.
+                            onLoad={picture.standIn ? undefined : zoom.onLoad}
+                            onError={picture.standIn ? undefined : zoom.onError}
                         />
                         {/* Face bounding box overlay */}
                         {hasFaces && showFaceOverlay && zoom.ready && zoom.box && (
