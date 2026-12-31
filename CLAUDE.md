@@ -57,6 +57,7 @@ internal/
   shots/             — Which files belong to one shot (RAW + JPEG, .xmp edit files, Live Photo video). Ask here before moving or copying a photo
   filemove/          — Moves the files of a shot into a subfolder and back: never replaces a file, all or none, recorded before each move
   export/            — Copies shots to a folder with their .xmp files and Live Photo video, all or none, video trim
+  sidecar/           — Finds, reads, creates and replaces the .xmp file of a photo on disk
   xmp/               — Star rating inside .xmp bytes: only the rating's bytes change, what is not understood is refused
   storage/           — SQLite (modernc.org/sqlite, pure Go) — config KV, selections, ratings, cloud data, VLM tables (vlm_scores, vlm_rankings, vlm_ranking_groups, vlm_token_usage)
   video/             — FFmpeg provisioning, trim, thumbnails
@@ -84,7 +85,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 ## Key Patterns
 
 - **Media server** bound to 127.0.0.1 with directory allowlist and a secret per start. Build its URLs with `mediaURL()` in the frontend, and never log them or add CORS headers
-- **Imports folder** holds the user's originals: nothing may delete or replace files in it
+- **Imports folder** holds the user's originals: nothing may delete or replace files in it. The one exception is an `.xmp` file whose star rating changes (`internal/sidecar`)
 - **Moved photos**: duplicates and rejects go into `filemove.DuplicatesFolder` / `RejectsFolder` beside them. Walks that list photos skip both (`filemove.IsOwnFolder`), and each kind of move is undone on its own. Their flags and ratings stay at the original path; `store.MovePhotoData` follows a new name
 - **Viewer** uses direct `<img src>` URLs, NOT fetch->blob (WKWebView cross-origin issue)
 - **Version embedding**: `-ldflags "-X main.version=vX.Y.Z"` in Makefile and release.yml

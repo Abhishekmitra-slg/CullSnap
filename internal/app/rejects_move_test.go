@@ -550,3 +550,28 @@ func TestUndoLeavesMarksUnderNumberedName(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 5, ratings[f.path("a_1.jpg")])
 }
+
+// An export reads the files of a shot while it holds photoFiles.
+func TestRejectMoveAndUndoWaitForOtherWorkOnShots(t *testing.T) {
+	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil})
+	f.flag("reject", "a.jpg")
+	plan := f.plan(false)
+
+	waits := func(run func() error, unchanged string) {
+		t.Helper()
+		f.a.photoFiles.Lock()
+		done := make(chan error, 1)
+		go func() { done <- run() }()
+		select {
+		case <-done:
+			t.Error("did not wait")
+		case <-time.After(200 * time.Millisecond):
+		}
+		assert.FileExists(t, f.path(unchanged))
+		f.a.photoFiles.Unlock()
+		require.NoError(t, <-done)
+	}
+	waits(func() error { _, err := f.a.MoveRejects(f.dir, plan.ID); return err }, "a.jpg")
+	waits(func() error { _, err := f.a.UndoRejectMove(f.dir); return err }, "CullSnap Rejects/a.jpg")
+	assert.FileExists(t, f.path("a.jpg"))
+}

@@ -403,6 +403,10 @@ func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress 
 		return nil, errors.New("the list of rejects is out of date, check it again")
 	}
 
+	// So that no export or edit file changes a shot halfway through the move.
+	a.photoFiles.Lock()
+	defer a.photoFiles.Unlock()
+
 	// Files can have changed since the plan was shown. An edit file that is new
 	// since then moves along, but no other photo than the user confirmed.
 	current, err := a.findRejects(ctx, dir, plan.withPartners)
@@ -480,6 +484,8 @@ func (a *App) UndoRejectMove(dirPath string) (_ *UndoDuplicatesResult, err error
 	defer finish()
 	ctx, progress, job := a.startRejectsJob(ctx, jobRejectsUndo, dirPath)
 	defer job.Finish(ctx, &err)
+	a.photoFiles.Lock()
+	defer a.photoFiles.Unlock()
 	res, err := a.undoMoves(ctx, storage.MoveReject, dirPath, progress)
 	if res != nil && len(res.Errors) > 0 {
 		reportFailures(ctx, job, res.Restored, "Some photos could not be restored. Details are in the log.")
