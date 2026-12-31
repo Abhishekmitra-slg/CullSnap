@@ -23,6 +23,27 @@ export interface Marks {
     dismissProblem: () => void;
 }
 
+/** The saves of one value of one photo, numbered in the order they were asked for. */
+interface Saves {
+    latest: number;
+    pending: number;
+    /** The newest save that succeeded, and the newest that failed. */
+    saved: number;
+    failed: number;
+    reason: unknown;
+}
+
+// Starts a save and returns its number.
+function startSave(all: Map<string, Saves>, path: string): [Saves, number] {
+    let saves = all.get(path);
+    if (!saves) {
+        saves = { latest: 0, pending: 0, saved: 0, failed: 0, reason: null };
+        all.set(path, saves);
+    }
+    saves.pending++;
+    return [saves, ++saves.latest];
+}
+
 // A copy of the set with the path in it or not.
 function withPath(set: Set<string>, path: string, present: boolean): Set<string> {
     const next = new Set(set);
@@ -33,7 +54,9 @@ function withPath(set: Set<string>, path: string, present: boolean): Set<string>
 
 /**
  * Holds the picks, exports and ratings, and saves changes to them. A change shows
- * at once. If it can't be saved, only that photo goes back to what was saved last.
+ * at once. Once all saves of a photo have ended and the newest one failed, that
+ * photo goes back to what was saved last. Saves are told apart by number, because
+ * a later change may ask for the same value as an earlier one.
  * dir is the folder of the shown photos.
  */
 export function useMarks(dir: string): Marks {
@@ -47,6 +70,10 @@ export function useMarks(dir: string): Marks {
     // What the database has, as far as known.
     const savedPickedRef = useRef(new Set<string>());
     const savedRatingsRef = useRef<Record<string, number>>({});
+    const pickSavesRef = useRef(new Map<string, Saves>());
+    const ratingSavesRef = useRef(new Map<string, Saves>());
+    // Counts loads of saved marks: after one, the screen already shows the database.
+    const restoreSeqRef = useRef(0);
 
     const showPicked = useCallback((next: Set<string>) => {
         pickedRef.current = next;
@@ -58,7 +85,6 @@ export function useMarks(dir: string): Marks {
     }, []);
 
     const restore = async (load: FolderLoad) => {
-        setProblem(null);
         const exportedStatus = await GetExportedStatus(load.dir);
         if (load.isStale()) return;
         setExported(new Set(Object.keys(exportedStatus || {})));
@@ -71,6 +97,7 @@ export function useMarks(dir: string): Marks {
             console.warn('[marks] failed to load selections:', e);
         }
         if (load.isStale()) return;
+        restoreSeqRef.current++;
         savedPickedRef.current = selections;
         showPicked(selections);
 
@@ -85,35 +112,48 @@ export function useMarks(dir: string): Marks {
         showRatings(saved);
     };
 
-    const togglePick = async (path: string) => {
+    // Saves one change of one photo, and takes it back if it was the newest and failed.
+    const save = useCallback(async (
+        all: Map<string, Saves>, path: string, what: string,
+        write: () => Promise<void>, keep: () => void, takeBack: () => void,
+    ) => {
+        const [saves, seq] = startSave(all, path);
+        const restored = restoreSeqRef.current;
+        try {
+            await write();
+            if (seq > saves.saved) {
+                saves.saved = seq;
+                keep();
+            }
+        } catch (e) {
+            console.error(`[marks] failed to save ${what}:`, e);
+            if (seq > saves.failed) {
+                saves.failed = seq;
+                saves.reason = e;
+            }
+        }
+        if (--saves.pending > 0 || saves.failed <= saves.saved) return;
+        saves.saved = saves.failed; // reported, so it counts as settled
+        setProblem(`Could not save the ${what} of ${baseName(path)}: ${saves.reason}`);
+        if (restored === restoreSeqRef.current) takeBack();
+    }, []);
+
+    const togglePick = (path: string) => {
         const isPicked = !pickedRef.current.has(path);
         showPicked(withPath(pickedRef.current, path, isPicked));
-        try {
-            await ToggleSelection(path, dir, isPicked);
-            savedPickedRef.current = withPath(savedPickedRef.current, path, isPicked);
-        } catch (e) {
-            console.error('[marks] failed to save selection:', e);
-            setProblem(`Could not save the selection of ${baseName(path)}: ${e}`);
-            // A newer change of this photo stands on its own.
-            if (pickedRef.current.has(path) === isPicked) {
-                showPicked(withPath(pickedRef.current, path, savedPickedRef.current.has(path)));
-            }
-        }
+        return save(pickSavesRef.current, path, 'selection',
+            () => ToggleSelection(path, dir, isPicked),
+            () => { savedPickedRef.current = withPath(savedPickedRef.current, path, isPicked); },
+            () => showPicked(withPath(pickedRef.current, path, savedPickedRef.current.has(path))));
     };
 
-    const setRating = useCallback(async (path: string, stars: number) => {
+    const setRating = useCallback((path: string, stars: number) => {
         showRatings({ ...ratingsRef.current, [path]: stars });
-        try {
-            await SetPhotoRating(path, stars);
-            savedRatingsRef.current = { ...savedRatingsRef.current, [path]: stars };
-        } catch (e) {
-            console.error('[marks] failed to save rating:', e);
-            setProblem(`Could not save the rating of ${baseName(path)}: ${e}`);
-            if (ratingsRef.current[path] === stars) {
-                showRatings({ ...ratingsRef.current, [path]: savedRatingsRef.current[path] || 0 });
-            }
-        }
-    }, [showRatings]);
+        return save(ratingSavesRef.current, path, 'rating',
+            () => SetPhotoRating(path, stars),
+            () => { savedRatingsRef.current = { ...savedRatingsRef.current, [path]: stars }; },
+            () => showRatings({ ...ratingsRef.current, [path]: savedRatingsRef.current[path] || 0 }));
+    }, [save, showRatings]);
 
     const rate = (path: string, stars: number) =>
         setRating(path, (ratingsRef.current[path] || 0) === stars ? 0 : stars);
@@ -123,6 +163,9 @@ export function useMarks(dir: string): Marks {
         let next = pickedRef.current;
         for (const path of paths) {
             next = withPath(next, path, false);
+            // A pick that is still being saved must not bring the export back.
+            const saves = pickSavesRef.current.get(path);
+            if (saves) saves.saved = ++saves.latest;
             savedPickedRef.current = withPath(savedPickedRef.current, path, false);
         }
         showPicked(next);

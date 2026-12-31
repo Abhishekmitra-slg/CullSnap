@@ -201,14 +201,6 @@ function App() {
                 </div>
             )}
 
-            {duplicates.notice && (
-                <Notice onDismiss={duplicates.dismissNotice}>{duplicates.notice}</Notice>
-            )}
-
-            {marks.problem && (
-                <Notice onDismiss={marks.dismissProblem}>{marks.problem}</Notice>
-            )}
-
             {dialogs.isOpen('reanalyze') && (
                 <ReanalyzeModal
                     photoCount={photos.filter(p => !p.IsVideo).length}
@@ -217,13 +209,16 @@ function App() {
                 />
             )}
 
-            {folder.unreadable > 0 && (
+            {/* The notices share one place, so they show one at a time. */}
+            {marks.problem ? (
+                <Notice onDismiss={marks.dismissProblem}>{marks.problem}</Notice>
+            ) : duplicates.notice ? (
+                <Notice onDismiss={duplicates.dismissNotice}>{duplicates.notice}</Notice>
+            ) : folder.unreadable > 0 ? (
                 <Notice onDismiss={folder.dismissUnreadable}>
                     {folder.unreadable} {folder.unreadable === 1 ? 'folder or file' : 'folders or files'} could not be read and {folder.unreadable === 1 ? 'is' : 'are'} not shown.
                 </Notice>
-            )}
-
-            {folder.videoToolsMissing && photos.some(p => p.IsVideo) && (
+            ) : folder.videoToolsMissing && photos.some(p => p.IsVideo) && (
                 <Notice onDismiss={folder.dismissVideoToolsMissing}>
                     CullSnap could not set up its video tools, so videos are shown without a picture or length. It tries again at the next start.
                 </Notice>

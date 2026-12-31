@@ -50,8 +50,11 @@ export interface Folder {
  * Holds the open folder. Photos arrive in batches during a scan, and thumbnails
  * and video lengths later still, so they are collected in a ref as well: the
  * steps of a load read them before React has drawn them.
+ *
+ * onSwitch is called when the list changes over to the photos of a new load, in
+ * the same update, so that no key can act on a photo of the previous list.
  */
-export function useFolder(): Folder {
+export function useFolder(onSwitch?: (first: model.Photo | null) => void): Folder {
     const [dir, setDir] = useState('');
     const [photos, setPhotos] = useState<model.Photo[]>([]);
     const [photosDir, setPhotosDir] = useState('');
@@ -65,6 +68,7 @@ export function useFolder(): Folder {
     const scanRafRef = useRef<number>(0);
     // Counts folder loads. A load that is no longer the newest must not touch the state.
     const loadSeqRef = useRef(0);
+    const switchedSeqRef = useRef(0);
     const thumbSeqRef = useRef(0);
     // The listeners that start with a folder load or its thumbnails. Each is removed
     // through the function EventsOn returned, which leaves other listeners alone.
@@ -104,7 +108,12 @@ export function useFolder(): Folder {
     const show = useCallback((from: string) => {
         setPhotosDir(from);
         setPhotos([...scanPhotosRef.current]);
-    }, []);
+        const first = scanPhotosRef.current[0] ?? null;
+        if (switchedSeqRef.current === loadSeqRef.current) return;
+        // An empty list so far: a later batch still has to choose the first photo.
+        if (first) switchedSeqRef.current = loadSeqRef.current;
+        onSwitch?.(first);
+    }, [onSwitch]);
 
     const appendBatch = (batch: model.Photo[], from: string) => {
         if (!batch || batch.length === 0) return;

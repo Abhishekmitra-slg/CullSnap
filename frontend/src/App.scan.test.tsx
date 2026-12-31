@@ -98,6 +98,26 @@ describe('opening a second folder during a scan', () => {
         expect(backend.ToggleSelection).toHaveBeenCalledWith('/first/a.jpg', '/first', true);
     });
 
+    it('picks a photo of the new list while its marks still load', async () => {
+        vi.mocked(backend.ScanDirectory)
+            .mockResolvedValueOnce([photo('/first/a.jpg')])
+            .mockResolvedValue([photo('/second/b.jpg')]);
+        vi.mocked(backend.GetSelections)
+            .mockResolvedValueOnce({})
+            .mockReturnValue(new Promise(() => {}) as never);
+        const user = userEvent.setup();
+        render(<App />);
+
+        await openFolder(user);
+        await waitFor(() => expect(backend.PreloadThumbnailsForPhotos).toHaveBeenCalled());
+        await openFolder(user);
+        await waitFor(() => expect(backend.GetSelections).toHaveBeenCalledWith('/second'));
+        fireEvent.keyDown(window, { key: 's' });
+
+        expect(backend.ToggleSelection).toHaveBeenCalledTimes(1);
+        expect(backend.ToggleSelection).toHaveBeenCalledWith('/second/b.jpg', '/second', true);
+    });
+
     it('says how much of a folder could not be read', async () => {
         vi.mocked(backend.ScanDirectory).mockImplementation(async (_dir, id) => {
             handlers.get('scan-complete')?.({ scanId: id, total: 1, unreadable: 2 });
