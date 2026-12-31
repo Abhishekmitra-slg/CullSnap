@@ -2,7 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { StopJob } from '../../wailsjs/go/app/App';
 import { markJobsSeen, useJobs, type Job } from '../jobsStore';
-import { amountText, jobName, stepText, timeLeftText } from '../jobText';
+import { amountText, isRoutine, jobName, stepText, timeLeftText } from '../jobText';
 import { baseName } from '../paths';
 import { Button } from '../ui/Button/Button';
 import { Progress } from '../ui/Progress/Progress';
@@ -15,7 +15,7 @@ export interface JobNote {
 }
 
 // Ended without trouble, these say nothing worth keeping.
-const forgettable = (job: Job) => (job.kind === 'scan' || job.kind === 'thumbnails') && job.state === 'done';
+const forgettable = (job: Job) => isRoutine(job.kind) && job.state === 'done';
 
 const RESULTS: Record<string, string> = { done: 'Done', partial: 'Done, with problems', failed: 'Failed', cancelled: 'Stopped' };
 

@@ -7,12 +7,15 @@ const NAMES: Record<string, string> = {
     duplicates: 'Similar shots',
     'duplicate-move': 'Moving similar shots',
     'duplicate-undo': 'Putting photos back',
+    rejects: 'Moving rejects',
+    'rejects-undo': 'Putting rejects back',
     'cloud-download': 'Cloud download',
     'ai-models-download': 'AI models download',
     'vlm-model-download': 'Description model download',
     'ffmpeg-download': 'Video tools download',
     'imports-move': 'Moving earlier imports',
     scan: 'Reading folder',
+    dates: 'Reading capture times',
     thumbnails: 'Thumbnails',
 };
 
@@ -40,6 +43,13 @@ const STEPS: Record<string, string> = {
 
 export function stepText(kind: string, step: string): string {
     return kind === 'analysis' ? STEPS[step] ?? '' : '';
+}
+
+// These run at every opening of a folder: too often to be told, or kept once done.
+const ROUTINE = new Set(['scan', 'thumbnails', 'dates']);
+
+export function isRoutine(kind: string): boolean {
+    return ROUTINE.has(kind);
 }
 
 /** "about 40 s left", "about 3 min left". */
