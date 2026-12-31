@@ -32,6 +32,8 @@ export interface GridCellProps {
     exported: boolean;
     rating: number;
     score?: number;
+    /** 'JPEG' or 'HEIC' for a photo that stands for its RAW file too. */
+    pairedWith?: string;
     scrolling: boolean;
     onClick: (photo: model.Photo, how: ClickKind) => void;
     onOpen: (photo: model.Photo) => void;
@@ -47,6 +49,7 @@ function clickKind(e: React.MouseEvent): ClickKind {
 function cellName(p: GridCellProps): string {
     return [
         baseName(p.photo.Path),
+        p.pairedWith && `RAW and ${p.pairedWith}`,
         p.picked && 'picked',
         p.rejected && 'rejected',
         p.rating > 0 && (p.rating === 1 ? '1 star' : `${p.rating} stars`),
@@ -94,7 +97,7 @@ export const GridCell = memo(function GridCell(props: GridCellProps) {
                     rejected={rejected}
                     exported={!picked && props.exported}
                     score={props.score}
-                    rawFormat={photo.isRAW ? photo.rawFormat : undefined}
+                    rawFormat={props.pairedWith ? `RAW+${props.pairedWith}` : photo.isRAW ? photo.rawFormat : undefined}
                     duration={photo.IsVideo ? photo.Duration : undefined}
                 />
             </span>

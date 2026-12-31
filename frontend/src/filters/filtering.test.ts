@@ -104,3 +104,17 @@ describe('the order by time', () => {
         expect(names(sortPhotos(list, 'time', { ratings: {}, scores: {}, takenAt }))).toEqual(['c.jpg', 'a.jpg', 'b.jpg']);
     });
 });
+
+describe('a photo that stands for its RAW file', () => {
+    const photos = [model.Photo.createFrom({ Path: '/a/1.jpg' }), model.Photo.createFrom({ Path: '/a/2.jpg' })];
+    const facts = {
+        picked: new Set<string>(), rejected: new Set<string>(), exported: new Set<string>(), ratings: {}, scores: {}, people: [],
+        withRAW: new Map([['/a/1.jpg', '/a/1.cr3']]),
+    };
+
+    it('is found and counted as a RAW and as a JPEG', () => {
+        const raw = applyFilters(photos, { ...NO_FILTERS, type: 'raw' }, facts);
+        expect(raw.shown.map(p => p.Path)).toEqual(['/a/1.jpg']);
+        expect(raw.counts.type).toEqual({ any: 2, raw: 1, jpeg: 2, video: 0 });
+    });
+});

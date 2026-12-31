@@ -27,6 +27,8 @@ export interface Context {
     version: number;
     theme: ThemeChoice;
     onThemeChange: (theme: ThemeChoice) => void;
+    pairs: boolean;
+    onPairs: (pairs: boolean) => void;
     cellSize: number;
     onCellSize: (size: number) => void;
     onOpenAbout: () => void;
@@ -141,7 +143,8 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
     whatsNew: ({ onOpenWhatsNew }) => <Button size="small" onClick={onOpenWhatsNew}>Show what’s new</Button>,
     logs: () => <Button size="small" onClick={() => void OpenLog()}>Open logs</Button>,
     theme: ({ theme, onThemeChange }) => <Select label="Theme" options={themeChoices} value={theme} onChange={onThemeChange} />,
-    // Part of the layout of the window, which saves it.
+    // Part of the layout of the window, which saves it, as is the size.
+    pairs: ({ labels, pairs, onPairs }) => <Switch labels={labels} checked={pairs} onChange={onPairs} />,
     photoSize: ({ cellSize, onCellSize }) =>
         <SizeControl label="Photo size" min={CELL.min} max={CELL.max} step={CELL.step} value={cellSize} onChange={onCellSize} />,
     importsDir: () => <ImportsFolder />,

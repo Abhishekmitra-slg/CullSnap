@@ -43,6 +43,8 @@ export const SETTINGS = [
     { id: 'logs', section: 'general', title: 'Logs', help: 'The record of what CullSnap did, for a report of a problem.', words: 'log file debug' },
 
     { id: 'theme', section: 'appearance', title: 'Theme', words: 'dark light system colours' },
+    { id: 'pairs', section: 'appearance', title: 'Show RAW and JPEG as one photo',
+        help: 'A RAW file and the JPEG or HEIC of the same name are one photo in the grid. Marks go to both.', words: 'pair heic grid' },
     { id: 'photoSize', section: 'appearance', title: 'Photo size in the grid', words: 'cell thumbnail bigger smaller zoom' },
 
     { id: 'importsDir', section: 'import', key: 'importsDir', title: 'Imports folder',
