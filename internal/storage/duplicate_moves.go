@@ -257,8 +257,10 @@ func (s *SQLiteStore) HasMarks(path string) (bool, error) {
 // CarryMarks brings the marks made on a photo while it was moved away, at
 // movedPath, back with it to path. Only marks made after since count: older rows
 // at movedPath are about another file that had that name. A pick and a reject
-// replace each other, as they do when the person sets them.
-func (s *SQLiteStore) CarryMarks(movedPath, path string, since time.Time) error {
+// replace each other, as they do when the person sets them. sessionID is the folder
+// that was open for the move: picks are listed by it, so one made while the folder
+// moved into was open has to be listed there again.
+func (s *SQLiteStore) CarryMarks(movedPath, path, sessionID string, since time.Time) error {
 	opposite := map[string]string{"selections": "rejected", "rejected": "selections"}
 	err := s.inTransaction(func(tx *sql.Tx) error {
 		for _, c := range photoPathColumns {
@@ -281,6 +283,11 @@ func (s *SQLiteStore) CarryMarks(movedPath, path string, since time.Time) error 
 			if _, err := tx.Exec(query, movedPath, path); err != nil {
 				return fmt.Errorf("failed to rewrite %s.%s: %w", c.table, c.column, err)
 			}
+			if c.table == "selections" {
+				if _, err := tx.Exec(`UPDATE selections SET session_id = ? WHERE path = ?`, sessionID, path); err != nil {
+					return fmt.Errorf("failed to list the pick: %w", err)
+				}
+			}
 			if other := opposite[c.table]; other != "" {
 				//nolint:gosec // G201: the names come from a fixed list
 				query = fmt.Sprintf(`DELETE FROM %s WHERE path = ?`, other)
@@ -293,6 +300,39 @@ func (s *SQLiteStore) CarryMarks(movedPath, path string, since time.Time) error 
 	})
 	if err != nil {
 		return fmt.Errorf("failed to carry the marks of %s: %w", movedPath, err)
+	}
+	return nil
+}
+
+// ClearMarks drops the marks made on path until the time until, for a photo that
+// is gone. Later marks are about another file that has the name now.
+func (s *SQLiteStore) ClearMarks(path string, until time.Time) error {
+	err := s.inTransaction(func(tx *sql.Tx) error {
+		for _, c := range photoPathColumns {
+			if c.markedAt == "" {
+				continue
+			}
+			//nolint:gosec // G201: the names come from a fixed list
+			query := fmt.Sprintf(`SELECT %s FROM %s WHERE %s = ?`, c.markedAt, c.table, c.column)
+			marked, err := scanMarkedAt(tx.QueryRow(query, path), path)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				continue
+			case err != nil:
+				return fmt.Errorf("failed to read %s.%s: %w", c.table, c.markedAt, err)
+			case marked.After(until):
+				continue
+			}
+			//nolint:gosec // G201: the names come from a fixed list
+			query = fmt.Sprintf(`DELETE FROM %s WHERE %s = ?`, c.table, c.column)
+			if _, err := tx.Exec(query, path); err != nil {
+				return fmt.Errorf("failed to clear %s: %w", c.table, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("failed to clear the marks of %s: %w", path, err)
 	}
 	return nil
 }

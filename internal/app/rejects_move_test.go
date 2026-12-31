@@ -520,7 +520,8 @@ func TestUndoKeepsPickMadeInRejectsFolder(t *testing.T) {
 	f.flag("reject", "a.jpg")
 	f.move(f.plan(false))
 	time.Sleep(20 * time.Millisecond)
-	f.flag("pick", "CullSnap Rejects/a.jpg")
+	// As the window does with the folder of rejects open.
+	require.NoError(t, f.a.SetPhotoFlags(f.paths("CullSnap Rejects/a.jpg"), f.path("CullSnap Rejects"), "pick"))
 	require.NoError(t, f.a.SetPhotoRating(f.path("CullSnap Rejects/a.jpg"), 4))
 	f.undo()
 
@@ -574,4 +575,30 @@ func TestRejectMoveAndUndoWaitForOtherWorkOnShots(t *testing.T) {
 	waits(func() error { _, err := f.a.MoveRejects(f.dir, plan.ID); return err }, "a.jpg")
 	waits(func() error { _, err := f.a.UndoRejectMove(f.dir); return err }, "CullSnap Rejects/a.jpg")
 	assert.FileExists(t, f.path("a.jpg"))
+}
+
+// A moved reject that is gone leaves no flag for a later file of its name.
+func TestUndoForgetsMarksOfMissingPhoto(t *testing.T) {
+	for _, newcomerFirst := range []bool{true, false} {
+		t.Run(fmt.Sprintf("newcomer before the undo: %t", newcomerFirst), func(t *testing.T) {
+			f := newRejectsFolder(t, map[string][]byte{"a.jpg": []byte("mine")})
+			f.flag("reject", "a.jpg")
+			require.NoError(t, f.a.SetPhotoRating(f.path("a.jpg"), 3))
+			f.move(f.plan(false))
+			require.NoError(t, os.RemoveAll(f.path("CullSnap Rejects")))
+
+			if newcomerFirst {
+				f.write("a.jpg", []byte("another photo"))
+			}
+			assert.Len(t, f.undo().Missing, 1)
+			if !newcomerFirst {
+				f.write("a.jpg", []byte("another photo"))
+			}
+
+			assert.Empty(t, f.plan(false).Shots)
+			ratings, err := f.a.GetRatingsForDirectory(f.dir)
+			require.NoError(t, err)
+			assert.Empty(t, ratings)
+		})
+	}
 }

@@ -254,7 +254,7 @@ func (a *App) undoMoves(ctx context.Context, kind storage.MoveKind, dirPath stri
 			res.Cancelled = true
 			break
 		}
-		if undoErr := a.undoShot(shot, folder, res); undoErr != nil {
+		if undoErr := a.undoShot(shot, folder, filepath.Clean(dirPath), res); undoErr != nil {
 			logger.Log.Error("dedup: undo failed", "path", shot[0].MovedPath, "error", undoErr)
 			res.Errors = append(res.Errors, undoErr.Error())
 		}
@@ -283,10 +283,10 @@ func groupMovesByShot(moves []storage.DuplicateMove) [][]storage.DuplicateMove {
 
 // undoShot restores the files of one photo and drops their records. When it returns
 // an error from the restore itself, the records stay so that the user can retry.
-func (a *App) undoShot(shot []storage.DuplicateMove, folder string, res *UndoDuplicatesResult) error {
+func (a *App) undoShot(shot []storage.DuplicateMove, folder, sessionID string, res *UndoDuplicatesResult) error {
 	var files []storage.DuplicateMove
 	for _, m := range shot {
-		restorable, err := a.checkRestorable(m, folder, res)
+		restorable, err := a.checkRestorable(m, folder, sessionID, res)
 		if err != nil {
 			return err
 		}
@@ -334,7 +334,7 @@ func (a *App) undoShot(shot []storage.DuplicateMove, folder string, res *UndoDup
 			res.Renamed = append(res.Renamed, file.OriginalPath)
 			err = errors.Join(err, a.movePhotoData(original, file.OriginalPath, batchOf[file.MovedPath]))
 		}
-		err = errors.Join(err, a.store.CarryMarks(file.MovedPath, file.OriginalPath, time.Unix(0, batchOf[file.MovedPath])))
+		err = errors.Join(err, a.store.CarryMarks(file.MovedPath, file.OriginalPath, sessionID, time.Unix(0, batchOf[file.MovedPath])))
 		err = errors.Join(err, a.store.DeleteDuplicateMove(journal.ids[file.MovedPath]))
 	}
 	return err
@@ -342,7 +342,7 @@ func (a *App) undoShot(shot []storage.DuplicateMove, folder string, res *UndoDup
 
 // checkRestorable reports whether a moved file is there to be restored. It drops
 // records that no longer describe a moved file.
-func (a *App) checkRestorable(m storage.DuplicateMove, folder string, res *UndoDuplicatesResult) (bool, error) {
+func (a *App) checkRestorable(m storage.DuplicateMove, folder, sessionID string, res *UndoDuplicatesResult) (bool, error) {
 	// If the original folder is unreachable, the drive is probably unplugged.
 	// Treating the photos as missing would then throw away the undo record.
 	if _, err := os.Stat(filepath.Dir(m.OriginalPath)); err != nil {
@@ -368,19 +368,23 @@ func (a *App) checkRestorable(m storage.DuplicateMove, folder string, res *UndoD
 				return false, err
 			}
 		}
-		if err := a.store.CarryMarks(m.MovedPath, m.RestorePath, time.Unix(0, m.BatchID)); err != nil {
+		if err := a.store.CarryMarks(m.MovedPath, m.RestorePath, sessionID, time.Unix(0, m.BatchID)); err != nil {
 			return false, err
 		}
 		return false, a.store.DeleteDuplicateMove(m.ID)
 	case errors.Is(err, os.ErrNotExist) && isIntact(m):
 		// Somebody else already put the photo back.
 		res.Restored++
-		if err := a.store.CarryMarks(m.MovedPath, m.OriginalPath, time.Unix(0, m.BatchID)); err != nil {
+		if err := a.store.CarryMarks(m.MovedPath, m.OriginalPath, sessionID, time.Unix(0, m.BatchID)); err != nil {
 			return false, err
 		}
 		return false, a.store.DeleteDuplicateMove(m.ID)
 	case errors.Is(err, os.ErrNotExist):
 		res.Missing = append(res.Missing, m.MovedPath)
+		// Or a later file under the old name would be taken for a rejected one.
+		if err := a.store.ClearMarks(m.OriginalPath, time.Unix(0, m.BatchID)); err != nil {
+			return false, err
+		}
 		return false, a.store.DeleteDuplicateMove(m.ID)
 	case err != nil:
 		return false, fmt.Errorf("failed to inspect moved photo: %w", err)
