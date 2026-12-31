@@ -56,8 +56,6 @@ export function useActivePhoto(): ActivePhoto {
         setPath(next.Path);
         if (timerRef.current) clearTimeout(timerRef.current);
         timerRef.current = setTimeout(() => setPhoto(next), VIEWER_DELAY_MS);
-        document.getElementById(`thumb-${next.Path.replace(/[^a-zA-Z0-9]/g, '-')}`)
-            ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         return next;
     };
 

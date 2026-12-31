@@ -3,6 +3,7 @@ import { Cloud, FolderOpen, Plus, Settings, Smartphone, Keyboard } from 'lucide-
 import { FolderExists, GetRecentFolders, RemoveRecentFolder } from '../../wailsjs/go/app/App';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 import { baseName } from '../paths';
+import { formatCount } from '../numbers';
 import { Button } from '../ui/Button/Button';
 import { Menu, type MenuItem } from '../ui/Menu/Menu';
 import styles from './SourceList.module.css';
@@ -128,7 +129,7 @@ export function SourceList(props: SourceListProps) {
                                     onClick={entry.onSelect}
                                 >
                                     <span className={styles.label}>{entry.label}</span>
-                                    <span className={styles.count}>{entry.count}</span>
+                                    <span className={styles.count}>{entry.count !== undefined && formatCount(entry.count)}</span>
                                 </button>
                             </li>
                         ))}

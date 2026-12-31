@@ -46,6 +46,7 @@ function useAnnouncement(list: Job[]): string {
             else if (job.state === 'failed') setText(`${name} failed`);
             else if (job.state === 'partial') setText(`${name} finished with problems`);
             else if (job.state === 'done') setText(`${name} finished`);
+            else if (job.state === 'paused') setText(`${name} paused`);
         }
     }, [list]);
     return text;
