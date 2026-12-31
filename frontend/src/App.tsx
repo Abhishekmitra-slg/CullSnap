@@ -115,15 +115,18 @@ function App() {
     // No key may mark a photo that can't be seen. Whatever takes the current photo
     // off the screen (a filter, another entry, a move, the folder being read again),
     // the next one that was after it takes its place. The one exception is a photo
-    // clicked under Hidden Duplicates, which is on screen there.
+    // clicked under Hidden Duplicates, which is on screen there. A moved photo that
+    // became current in any other way is not.
     const showActive = active.show;
     const before = useRef<string[]>([]);
+    const clickedHidden = useRef('');
     useLayoutEffect(() => {
         const paths = displayPhotos.map(p => p.Path);
         const last = before.current;
         before.current = paths;
+        if (paths.includes(activePhotoPath) || clickedHidden.current !== activePhotoPath) clickedHidden.current = '';
         if (paths.includes(activePhotoPath)) return;
-        if (shoot.entry === 'all' && moved.some(p => p.Path === activePhotoPath)) return;
+        if (clickedHidden.current && shoot.entry === 'all' && moved.some(p => p.Path === activePhotoPath)) return;
         const at = last.indexOf(activePhotoPath);
         const left = new Set(paths);
         const next = at < 0 ? paths[0]
@@ -378,6 +381,8 @@ function App() {
                         currentPath={activePhotoPath}
                         multiSelected={several ? selection.selected : undefined}
                         onPhotoClick={(photo, how) => {
+                            // Not in the list, so it was clicked under Hidden Duplicates.
+                            clickedHidden.current = shown.includes(photo.Path) ? '' : photo.Path;
                             if (how === 'range') selection.extend(photo.Path, shown);
                             else if (how === 'add') selection.toggle(photo.Path);
                             else selection.select(photo.Path);

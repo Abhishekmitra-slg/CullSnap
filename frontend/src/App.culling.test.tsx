@@ -320,6 +320,24 @@ describe('duplicates', () => {
         await waitFor(() => expect(shown()).toEqual(names));
     });
 
+    it('marks no moved photo that became current through another entry', async () => {
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
+            { moved: moved('b.jpg', 'c.jpg'), errors: [], cancelled: false }));
+        const { user, dialog } = await find();
+        await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
+        await screen.findByText(/Moved 2 of 2 files/);
+        const sidebar = within(screen.getByRole('navigation', { name: 'Sources' }));
+        await user.click(sidebar.getByRole('button', { name: /^Similar shots/ }));
+        expect(shown()).toEqual(['b.jpg', 'c.jpg']);
+        await user.click(sidebar.getByRole('button', { name: /^All/ }));
+        (document.activeElement as HTMLElement).blur();
+        press('p');
+
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalled());
+        const [paths] = vi.mocked(backend.SetPhotoFlags).mock.calls[0];
+        expect(paths).toEqual(['/photos/a.jpg']);
+    });
+
     it('takes the photos out of reach while they move, and can\'t export them meanwhile', async () => {
         let finish: (result: unknown) => void = () => {};
         vi.mocked(backend.MoveDuplicates).mockReturnValue(new Promise(resolve => { finish = resolve; }) as never);
