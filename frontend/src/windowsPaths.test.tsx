@@ -4,7 +4,7 @@ import { model } from '../wailsjs/go/models';
 import * as App from '../wailsjs/go/app/App';
 import AIPanel from './components/AIPanel';
 import { Activity } from './shell/Activity';
-import { Grid } from './components/Grid';
+import { PhotoGrid } from './grid/PhotoGrid';
 import { SourceList } from './shell/SourceList';
 
 const events = vi.hoisted(() => new Map<string, (data: unknown) => void>());
@@ -19,6 +19,7 @@ vi.mock('../wailsjs/go/app/App');
 vi.mock('./mediaURL', () => ({ mediaURL: (path: string) => path }));
 // jsdom has no layout, so the real virtualizer renders no rows.
 vi.mock('@tanstack/react-virtual', () => ({
+    defaultRangeExtractor: () => [0],
     useVirtualizer: () => ({
         getTotalSize: () => 176,
         getVirtualItems: () => [{ index: 0, key: 0, start: 0, size: 176 }],
@@ -46,15 +47,17 @@ afterEach(() => {
 describe('Windows paths', () => {
     it('shows file names in the grid, duplicates included', () => {
         render(
-            <Grid
+            <PhotoGrid
                 photos={[photo]}
                 duplicateGroups={[[model.Photo.createFrom({ Path: `${folder}\\IMG_2.jpg` })]]}
-                selectedPaths={new Set()}
-                exportedPaths={new Set()}
-                activePhotoPath=""
+                picked={new Set()}
+                rejected={new Set()}
+                exported={new Set()}
+                currentPath=""
+                cellSize={160}
                 onPhotoClick={vi.fn()}
                 ratings={{}}
-                onRatingChange={vi.fn()}
+                onRate={vi.fn()}
             />,
         );
         expect(screen.getByAltText('IMG_1.jpg')).toBeTruthy();

@@ -76,7 +76,8 @@ frontend/src/
   styles/            — tokens.css (the only file with colour values; contrast is tested) and base.css
   gallery/           — The app with a stand-in backend, for interface tests only (frontend/interface/). A new backend call on a pictured screen needs an answer in fakeBackend.ts
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
-  components/        — Grid, Viewer, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
+  grid/              — The photo grid: virtualised cells with keyboard and screen reader access; gridLayout.ts is pure
+  components/        — Viewer, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
   photoFilters.ts    — Which photos the grid shows, and in which order
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   theme.ts           — The saved theme choice (dark, light, follow system), read before the first draw

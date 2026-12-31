@@ -1,0 +1,200 @@
+.canvas {
+  position: relative;
+  width: 100%;
+}
+
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 100%;
+}
+
+/* One sign for each state: a lighter cell for selected, a ring for current, a
+   mark in the corner for picked. The photo itself is only dimmed when rejected. */
+.cell {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--color-base);
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  /* A Shift click selects photos, not text. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.cell:hover {
+  background: var(--color-hover);
+}
+
+.cell:global(.multi) {
+  background: var(--color-press);
+}
+
+.cell:global(.active),
+.cell:focus-visible {
+  border-color: var(--color-focus);
+  outline: none;
+}
+
+.picture {
+  position: relative;
+  display: block;
+}
+
+.picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cell:global(.rejected):not(:global(.active)) .picture {
+  opacity: 0.4;
+}
+
+.marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.flag {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: var(--color-overlay-ink);
+}
+
+.pick {
+  background: var(--color-pick-on-overlay);
+}
+
+.reject {
+  background: var(--color-reject-on-overlay);
+}
+
+.score,
+.fact {
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  background: var(--color-overlay);
+  border-radius: var(--radius-photo);
+  color: var(--color-on-overlay);
+  font-size: var(--font-11);
+  line-height: 14px;
+}
+
+.score {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  color: var(--color-ai-on-overlay);
+}
+
+.facts {
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  display: flex;
+  gap: 2px;
+}
+
+.fact {
+  min-height: 14px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  height: 22px;
+  min-width: 0;
+}
+
+.stars {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.filled {
+  color: var(--color-star);
+}
+
+/* Empty stars are offered only where they can be wanted. */
+.empty {
+  color: var(--color-text-3);
+  visibility: hidden;
+}
+
+.cell:hover .empty,
+.cell:global(.active) .empty {
+  visibility: visible;
+}
+
+.name {
+  overflow: hidden;
+  color: var(--color-text-2);
+  font-size: var(--font-11);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.moved {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  padding: 0;
+  background: var(--color-base);
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.moved img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.moved:global(.active),
+.moved:focus-visible {
+  border-color: var(--color-focus);
+  outline: none;
+}
+
+.empty_panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.emptyText {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-3);
+  font-size: var(--font-13);
+  text-align: center;
+}
+
+.footer {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  padding: var(--space-1) var(--space-3);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-line);
+}
