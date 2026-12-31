@@ -48,6 +48,8 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	// So that no edit file or move changes a shot halfway through its copy.
 	a.photoFiles.Lock()
 	defer a.photoFiles.Unlock()
+	// The export copies .xmp files, so they must hold the latest stars first.
+	a.writeWaitingRatings()
 	result, exportErr := export.Shots(ctx, photos, sessionDir, a.exportOptions(), func(progress model.ExportProgress) {
 		job.Progress(int64(progress.Photos), int64(len(photos)), "")
 		a.emit(exportProgressEvent, progress)

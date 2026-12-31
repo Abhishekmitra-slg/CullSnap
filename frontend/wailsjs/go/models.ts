@@ -211,6 +211,7 @@ export namespace app {
 	    aiProvider: string;
 	    importsDir: string;
 	    keepAIEngineRunning: boolean;
+	    ratingsInXMP: boolean;
 	    exportSidecars: boolean;
 	    exportLiveVideo: boolean;
 	    exportRAW: boolean;
@@ -234,6 +235,7 @@ export namespace app {
 	        this.aiProvider = source["aiProvider"];
 	        this.importsDir = source["importsDir"];
 	        this.keepAIEngineRunning = source["keepAIEngineRunning"];
+	        this.ratingsInXMP = source["ratingsInXMP"];
 	        this.exportSidecars = source["exportSidecars"];
 	        this.exportLiveVideo = source["exportLiveVideo"];
 	        this.exportRAW = source["exportRAW"];
@@ -650,6 +652,28 @@ export namespace app {
 	        this.width = source["width"];
 	        this.height = source["height"];
 	        this.orientation = source["orientation"];
+	    }
+	}
+	export class RatingFiles {
+	    saved: number;
+	    waiting: number;
+	    failed: number;
+	    toDecide: number;
+	    unsaved: number;
+	    photos: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new RatingFiles(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.saved = source["saved"];
+	        this.waiting = source["waiting"];
+	        this.failed = source["failed"];
+	        this.toDecide = source["toDecide"];
+	        this.unsaved = source["unsaved"];
+	        this.photos = source["photos"];
 	    }
 	}
 	export class RejectShot {

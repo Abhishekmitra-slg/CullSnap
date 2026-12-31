@@ -149,6 +149,12 @@ func (f *Folder) addSidecar(name string) {
 	}
 }
 
+// Locate returns where the sidecar of photo is, or where a new one goes, without
+// reading it.
+func (f *Folder) Locate(photo string) (string, error) {
+	return f.path(photo)
+}
+
 // Read returns the sidecar of photo. Without one, the result says where a new one
 // would go.
 func (f *Folder) Read(photo string) (File, error) {
