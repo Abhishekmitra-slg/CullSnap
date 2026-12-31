@@ -5,6 +5,7 @@ import {
 import { app, model } from '../../wailsjs/go/models';
 import type { ActivePhoto } from './useActivePhoto';
 import type { Folder, FolderLoad } from './useFolder';
+import type { History } from '../history';
 
 /** Finding, moving and restoring the duplicates of the open folder. */
 export interface Duplicates {
@@ -20,6 +21,8 @@ export interface Duplicates {
     notice: string | null;
     /** The notice is about something that went wrong, so it should not leave by itself. */
     noticeIsProblem: boolean;
+    /** The notice is about a move, which can be put back. */
+    noticeCanUndo: boolean;
     isRunning: boolean;
     /** The result of a search of a folder that is no longer open. It shows when the folder is opened. */
     waiting: { dir: string; groups: number } | null;
@@ -44,7 +47,7 @@ function successor(photos: model.Photo[], path: string, gone: { has: (path: stri
 const NOTHING: ReadonlySet<string> = new Set();
 
 /** Holds the state of the duplicate operations. */
-export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
+export function useDuplicates(folder: Folder, active: ActivePhoto, history: History): Duplicates {
     const [groups, setGroups] = useState<model.Photo[][]>([]);
     const [completed, setCompleted] = useState(false);
     const [undoCount, setUndoCount] = useState(0);
@@ -53,6 +56,8 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
     const [movingPaths, setMovingPaths] = useState(NOTHING);
     const [notice, setNotice] = useState<string | null>(null);
     const [noticeIsProblem, setNoticeIsProblem] = useState(false);
+    // The notice is about a move that can be put back.
+    const [noticeCanUndo, setNoticeCanUndo] = useState(false);
     const [isRunning, setIsRunning] = useState(false);
     // Work ends long after it started, when another folder may be open and the
     // person has moved on, so it asks for what is current then.
@@ -90,6 +95,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
         setIsRunning(true);
         setNotice(null);
         setNoticeIsProblem(false);
+        setNoticeCanUndo(false);
         try {
             await operation();
         } catch (e) {
@@ -170,7 +176,11 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
             const parts = [`Moved ${result.moved.length} of ${Math.max(paths.length, result.moved.length)} files.`];
             if (result.cancelled) parts.push('You cancelled the rest.');
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be moved: ${result.errors[0]}`);
-            if (result.moved.length > 0) parts.push('Use Undo Last Move in the sidebar to put them back.');
+            if (result.moved.length > 0) {
+                const n = result.moved.length;
+                history.recordMove(dir, 'similar', `Move ${n} similar ${n === 1 ? 'file' : 'files'}`);
+                setNoticeCanUndo(true);
+            }
             setNoticeIsProblem(result.errors.length > 0);
             setNotice(parts.join(' '));
         }));
@@ -179,6 +189,8 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
     const undo = (reload: (dir: string) => Promise<void>) => {
         const { dir } = folder;
         if (!dir) return;
+        // As for rejects: whichever way it is asked, the step goes.
+        history.dropMove(dir, 'similar');
         const returning = new Set(groups.flat().map(p => p.Path));
         return run('Undo failed', () => whileMoving(returning, async () => {
             const result = await UndoDuplicateMove(dir);
@@ -196,7 +208,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
     };
 
     return {
-        groups, completed, undoCount, plan, notice, noticeIsProblem, isRunning, movingPaths,
+        groups, completed, undoCount, plan, notice, noticeIsProblem, noticeCanUndo, isRunning, movingPaths,
         notComparedNote: here?.note ?? '',
         waiting: found && !here ? { dir: found.dir, groups: found.groups.length } : null,
         dismissNotice: () => setNotice(null),

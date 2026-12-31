@@ -184,6 +184,7 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 | `Z` | Zoom to 100% or fit |
 | `F` | Zoom to the next face |
 | `Shift+←` `Shift+→` `Shift+↑` `Shift+↓` | Move around a zoomed photo |
+| `Ctrl/⌘+Z` `Ctrl/⌘+Shift+Z` `Ctrl/⌘+Y` | Undo, redo |
 | `I` `A` | Inspector |
 | `H` | Both side panels |
 | `Ctrl/⌘+B` | Sidebar |

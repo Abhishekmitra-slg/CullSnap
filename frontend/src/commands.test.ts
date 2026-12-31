@@ -42,6 +42,8 @@ describe('commandFor', () => {
         ['Command and A', press('a', { metaKey: true }), 'go.select.all'],
         ['Command and P', press('p', { metaKey: true }), undefined],
         ['Command, Option and A', press('a', { metaKey: true, altKey: true }), undefined],
+        ['Command and Z', press('z', { metaKey: true }), 'edit.undo'],
+        ['Shift, Command and Z', press('z', { metaKey: true, shiftKey: true }), 'edit.redo'],
         ['the plus key', press('+', { ctrlKey: true, shiftKey: true }), 'view.cells.larger'],
         ['a mark key held down', press('p', { repeat: true }), undefined],
         ['an arrow held down', press('ArrowRight', { repeat: true }), 'go.right'],

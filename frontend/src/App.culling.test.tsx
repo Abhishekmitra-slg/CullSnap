@@ -341,7 +341,9 @@ describe('duplicates', () => {
         await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
 
         expect(backend.MoveDuplicates).toHaveBeenCalledWith('/photos', ['/photos/b.jpg', '/photos/c.jpg']);
-        expect(await screen.findByText(/Moved 2 of 2 files\. Use Undo Last Move/)).toBeTruthy();
+        expect(await screen.findByText('Moved 2 of 2 files.')).toBeTruthy();
+        // The toast offers to put them back, and so do Cmd+Z and the sidebar.
+        expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
         expect(shown()).toEqual(['a.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
         // The next photo that is still there, not the first one.
         expect(highlighted()).toBe('d.jpg');
@@ -559,5 +561,50 @@ describe('a folder load', () => {
 
         expect(shown()).toEqual(names);
         expect(screen.queryByText('Loading...')).toBeNull();
+    });
+});
+
+describe('undo', () => {
+    const counts = () => vi.mocked(backend.UndoDuplicateMove).mock.calls.length
+        + vi.mocked(backend.UndoRejectMove).mock.calls.length;
+
+    it('takes a pick back with Command+Z and does it again with Shift', async () => {
+        vi.mocked(backend.SetMarks).mockResolvedValue([]);
+        await openFolder();
+        press('ArrowRight');
+        press('p');
+        press('ArrowRight');
+
+        await act(async () => { press('z', { metaKey: true }); });
+        expect(backend.SetMarks).toHaveBeenLastCalledWith('/photos', [expect.objectContaining(
+            { path: '/photos/b.jpg', setFlag: true, flagFrom: 'pick', flagTo: 'none', setStars: false })]);
+        // The view goes back to the photo of the step.
+        expect(highlighted()).toBe('b.jpg');
+        expect(await screen.findByText('Undid: Pick b.jpg')).toBeTruthy();
+
+        await act(async () => { press('Z', { metaKey: true, shiftKey: true }); });
+        expect(backend.SetMarks).toHaveBeenLastCalledWith('/photos', [expect.objectContaining(
+            { flagFrom: 'none', flagTo: 'pick' })]);
+    });
+
+    it('puts a move of similar shots back with Command+Z, and only once', async () => {
+        const shot = (name: string) => ({ files: [photo(name)], sidecars: [] });
+        vi.mocked(backend.FindDuplicates).mockResolvedValue(app.DedupeResult.createFrom({
+            uniquePhotos: [], notCompared: 0, duplicateGroups: [{ keep: shot('a.jpg'), duplicates: [shot('b.jpg')] }],
+        }));
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom({
+            moved: [{ originalPath: '/photos/b.jpg', movedPath: '/photos/duplicates/b.jpg' }], errors: [], cancelled: false,
+        }));
+        vi.mocked(backend.UndoDuplicateMove).mockResolvedValue(app.UndoDuplicatesResult.createFrom(
+            { restored: 1, renamed: [], missing: [], errors: [], cancelled: false }));
+        const user = await openFolder();
+        await user.click(within(screen.getByRole('navigation', { name: 'Sources' })).getByRole('button', { name: /Similar shots/ }));
+        await user.click(await screen.findByRole('button', { name: /^Move 1 duplicate/i }));
+        await screen.findByText('Moved 1 of 1 files.');
+
+        await act(async () => { press('z', { metaKey: true }); });
+        expect(await screen.findByText('Restored 1 file.')).toBeTruthy();
+        await act(async () => { press('z', { metaKey: true }); });
+        expect(counts()).toBe(1);
     });
 });

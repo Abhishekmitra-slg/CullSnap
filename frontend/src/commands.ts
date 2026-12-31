@@ -28,6 +28,11 @@ export interface Command {
     run?: (actions: ShortcutActions) => void;
 }
 
+const history: readonly Command[] = [
+    { id: 'edit.undo', title: 'Undo', group: 'Photo', keys: ['mod+z'], words: ['back', 'take back'], run: a => a.undo() },
+    { id: 'edit.redo', title: 'Redo', group: 'Photo', keys: ['mod+shift+z', 'mod+y'], words: ['again'], run: a => a.redo() },
+];
+
 const stars = [1, 2, 3, 4, 5].flatMap((n): Command[] => [
     {
         id: `photo.stars.${n}`, title: n === 1 ? '1 star' : `${n} stars`, group: 'Photo', keys: [`${n}`],
@@ -65,6 +70,7 @@ export const COMMANDS: readonly Command[] = [
     { id: 'photo.reject.next', title: 'Reject and move on', group: 'Photo', keys: ['shift+x'], run: a => a.rejectAndNext() },
     ...stars,
     { id: 'photo.stars.0', title: 'Clear stars', group: 'Photo', keys: ['0'], words: ['rating'], run: a => a.clearRating() },
+    ...history,
 
     ...moves,
     { id: 'go.open', title: 'Look at the photo large', group: 'Go', keys: ['enter'], run: a => a.open() },
@@ -100,7 +106,8 @@ export type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'metaKe
 export function chordsOf(e: KeyPress): string[] {
     const key = e.key.toLowerCase();
     if (e.metaKey || e.ctrlKey || e.altKey) {
-        return (e.metaKey || e.ctrlKey) && !e.altKey ? [`mod+${key}`] : [];
+        if (!(e.metaKey || e.ctrlKey) || e.altKey) return [];
+        return e.shiftKey ? [`mod+shift+${key}`, `mod+${key}`] : [`mod+${key}`];
     }
     if (!e.shiftKey) return [key];
     // With Shift a digit key types a sign that depends on the keyboard. Where it
@@ -139,6 +146,7 @@ const README_ROWS: readonly [string, readonly string[]][] = [
     ['Zoom to 100% or fit', ['view.zoom']],
     ['Zoom to the next face', ['view.face']],
     ['Move around a zoomed photo', moves.filter(c => c.zoom).map(c => c.id)],
+    ['Undo, redo', ['edit.undo', 'edit.redo']],
     ['Inspector', ['view.inspector']],
     ['Both side panels', ['view.panels']],
     ['Sidebar', ['view.sidebar']],

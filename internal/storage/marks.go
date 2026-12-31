@@ -1,0 +1,106 @@
+package storage
+
+import (
+	"database/sql"
+	"fmt"
+	"time"
+)
+
+// MarkChange sets the flag, the stars or both of one file, if they are still what
+// the window last saved. Undo and redo use it: a mark made meanwhile, for
+// example stars taken from an .xmp file, must not be overwritten by an old one.
+// The two switches keep an undo of a pick from touching stars, and the other way
+// round.
+type MarkChange struct {
+	Path      string `json:"path"`
+	SetFlag   bool   `json:"setFlag"`
+	FlagFrom  string `json:"flagFrom"`
+	FlagTo    string `json:"flagTo"`
+	SetStars  bool   `json:"setStars"`
+	StarsFrom int    `json:"starsFrom"`
+	StarsTo   int    `json:"starsTo"`
+}
+
+func (c *MarkChange) check() error {
+	if c.SetFlag {
+		if _, err := flagStatements(Flag(c.FlagTo)); err != nil {
+			return err
+		}
+		if _, err := flagStatements(Flag(c.FlagFrom)); err != nil {
+			return err
+		}
+	}
+	if c.SetStars && (c.StarsFrom < 0 || c.StarsFrom > 5 || c.StarsTo < 0 || c.StarsTo > 5) {
+		return fmt.Errorf("rating must be between 0 and 5")
+	}
+	return nil
+}
+
+// ChangeMarks applies the changes in one transaction and returns the paths it
+// left out because they no longer were what the change expects. One bad value or
+// failed write changes nothing. sessionID is the opened folder, which picks are
+// listed by.
+func (s *SQLiteStore) ChangeMarks(sessionID string, changes []MarkChange) (left []string, err error) {
+	// Checked before anything is written, so that a bad value changes nothing.
+	for i := range changes {
+		if err := changes[i].check(); err != nil {
+			return nil, fmt.Errorf("failed to change the marks of %s: %w", changes[i].Path, err)
+		}
+	}
+	now := time.Now().UTC()
+	err = s.inTransaction(func(tx *sql.Tx) error {
+		for i := range changes {
+			change := &changes[i]
+			unchanged, err := stillAsExpected(tx, change)
+			if err != nil {
+				return err
+			}
+			if !unchanged {
+				left = append(left, change.Path)
+				continue
+			}
+			if change.SetFlag {
+				if err := setFlag(tx, change.Path, sessionID, Flag(change.FlagTo), now); err != nil {
+					return err
+				}
+			}
+			if change.SetStars {
+				if err := setRating(tx, change.Path, change.StarsTo, now); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to change marks: %w", err)
+	}
+	return left, nil
+}
+
+// stillAsExpected reports whether the parts that the change sets still have the
+// values it starts from.
+func stillAsExpected(tx *sql.Tx, change *MarkChange) (bool, error) {
+	if change.SetFlag {
+		var picked, rejected bool
+		err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM selections WHERE path = ?1),
+			EXISTS(SELECT 1 FROM rejected WHERE path = ?1)`, change.Path).Scan(&picked, &rejected)
+		if err != nil {
+			return false, fmt.Errorf("failed to read the flag of %s: %w", change.Path, err)
+		}
+		if flagFor(picked, rejected) != Flag(change.FlagFrom) {
+			return false, nil
+		}
+	}
+	if change.SetStars {
+		var stars int
+		err := tx.QueryRow(`SELECT COALESCE((SELECT rating FROM ratings WHERE path = ?1), 0)`, change.Path).Scan(&stars)
+		if err != nil {
+			return false, fmt.Errorf("failed to read the rating of %s: %w", change.Path, err)
+		}
+		if stars != change.StarsFrom {
+			return false, nil
+		}
+	}
+	return true, nil
+}
