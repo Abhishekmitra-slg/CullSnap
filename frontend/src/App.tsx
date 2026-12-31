@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { FilterBar } from './filters/FilterBar';
-import { applyFilters, filterNames, passes, sortPhotos } from './filters/filtering';
+import { applyFilters, filterNames, passes, sortPhotos, type FlagFilter } from './filters/filtering';
 import { PhotoGrid } from './grid/PhotoGrid';
 import { SizeSlider } from './grid/SizeSlider';
 import { Viewer } from './components/Viewer';
@@ -90,8 +90,9 @@ function App() {
         () => duplicates.groups.map(group => group.filter(p => !movingPaths.has(p.Path))),
         [duplicates.groups, movingPaths]);
     const moved = useMemo(() => movedGroups.flat(), [movedGroups]);
-    const shootMarks = { picked: selectedPaths, ratings, exported: marks.exported };
-    const shoot = useShootEntry(folder.photosDir, staying, moved, shootMarks, activePhotoPath);
+    const shootMarks = { picked: selectedPaths, rejected: marks.rejected, ratings, exported: marks.exported };
+    const setFlagFilter = (flag: FlagFilter) => photoFilters.set({ flag });
+    const shoot = useShootEntry(folder.photosDir, staying, moved, shootMarks, filters.flag, setFlagFilter);
     const facts = useMemo(() => ({
         picked: selectedPaths, rejected: marks.rejected, exported: marks.exported, ratings,
         scores: results.scores, people: results.people,
@@ -111,28 +112,24 @@ function App() {
         () => sortPhotos(filtered.shown, order, { ratings: orderRatings, scores: orderScores, takenAt }),
         [filtered.shown, order, orderRatings, orderScores, takenAt]);
 
-    // The current photo can be on its way somewhere, by an undo of what is shown or
-    // because the folder was read again during a move. A mark would then be saved
-    // for a path that is about to be empty, so the highlight moves on.
-    const firstShown = displayPhotos[0] ?? null;
-    const activeIsMoving = movingPaths.has(activePhotoPath);
+    // No key may mark a photo that can't be seen. Whatever takes the current photo
+    // off the screen (a filter, another entry, a move, the folder being read again),
+    // the next one that was after it takes its place. The one exception is a photo
+    // clicked under Hidden Duplicates, which is on screen there.
     const showActive = active.show;
+    const before = useRef<string[]>([]);
     useLayoutEffect(() => {
-        if (activeIsMoving) showActive(firstShown);
-    }, [activeIsMoving, firstShown, showActive]);
-
-    // A filter that hides the current photo moves on to the next one that is
-    // shown, so that no key marks a photo that can't be seen.
-    const filtersRef = useRef(filters);
-    useLayoutEffect(() => {
-        if (filtersRef.current === filters) return;
-        filtersRef.current = filters;
-        if (displayPhotos.some(p => p.Path === activePhotoPath)) return;
-        const all = sortPhotos(shoot.photos, order, { ratings: orderRatings, scores: orderScores, takenAt });
-        const at = all.findIndex(p => p.Path === activePhotoPath);
-        const left = new Set(displayPhotos.map(p => p.Path));
-        const next = all.slice(at + 1).find(p => left.has(p.Path)) ?? displayPhotos[displayPhotos.length - 1];
-        showActive(next ?? null);
+        const paths = displayPhotos.map(p => p.Path);
+        const last = before.current;
+        before.current = paths;
+        if (paths.includes(activePhotoPath)) return;
+        if (shoot.entry === 'all' && moved.some(p => p.Path === activePhotoPath)) return;
+        const at = last.indexOf(activePhotoPath);
+        const left = new Set(paths);
+        const next = at < 0 ? paths[0]
+            : last.slice(at + 1).find(path => left.has(path)) ?? last.slice(0, at).reverse().find(path => left.has(path)) ?? paths[0];
+        if (next === undefined && !activePhotoPath) return;
+        showActive(displayPhotos.find(p => p.Path === next) ?? null);
     });
 
     const shown = displayPhotos.map(p => p.Path);
@@ -172,11 +169,6 @@ function App() {
         if (layout.view !== 'grid' || !activePhotoPath) return;
         cameFromGrid.current = true;
         setView('cull');
-    };
-
-    const selectEntry = (entry: ShootEntry) => {
-        const list = shoot.select(entry);
-        if (list.length > 0 && !list.some(p => p.Path === activePhotoPath)) active.show(list[0]);
     };
 
     const toPanelPerson = (c: storage.FaceCluster) => ({
@@ -242,7 +234,7 @@ function App() {
     };
     const exporting = useExport(() => photos.filter(p => selectedPaths.has(p.Path)), handleExportComplete);
 
-    const entry = (id: ShootEntry, label: string, onSelect = () => selectEntry(id)) =>
+    const entry = (id: ShootEntry, label: string, onSelect = () => shoot.select(id)) =>
         ({
             id, label, current: shoot.entry === id, onSelect,
             // No search has been made yet, so "0" would claim there are none.
@@ -254,14 +246,16 @@ function App() {
         entry('unreviewed', 'Unreviewed'),
         // Without a result there is nothing to show yet, so this starts the search.
         entry('similar', 'Similar shots', () => {
-            if (duplicates.completed) selectEntry('similar');
+            if (duplicates.completed) shoot.select('similar');
             else if (!duplicates.isRunning && photos.length > 0) void duplicates.find();
         }),
     ];
-    // Which filters hide the photos, if they are why nothing is shown.
-    const hiding = displayPhotos.length === 0 && shoot.photos.length > 0
+    // Which filters hide the photos, if they are why nothing is shown. Picked and
+    // Unreviewed on their own say it in their own words.
+    const names = displayPhotos.length === 0 && shoot.photos.length > 0
         ? filterNames(filters, id => results.people.find(c => c.id === id)?.label || 'a person')
         : [];
+    const hiding = names.length === 1 && names[0] === filters.flag ? [] : names;
     const emptyText = !currentDir || folder.loading ? undefined : hiding.length > 0 ? `No photos match: ${hiding.join(', ')}.` : {
         all: 'No photos in this folder',
         picked: 'No picks yet. Press P on a photo to pick it.',
@@ -413,6 +407,8 @@ function App() {
                 photo={currentDir && (
                     <Viewer
                         photo={active.photo}
+                        // One message about an empty result is enough, and the grid has it.
+                        blank={photos.length > 0 && displayPhotos.length === 0}
                         onTrimChange={trim}
                         isSelected={selectedPaths.has(activePhotoPath || '')}
                         faceDetections={results.faces}

@@ -15,6 +15,7 @@ export interface Choice {
 
 /** Choices that belong together. Of "one" group exactly one choice is checked. */
 export interface ChoiceGroup {
+    /** The heading, '' for none. */
     label: string;
     kind: 'one' | 'many';
     choices: Choice[];
@@ -33,6 +34,8 @@ interface ChoiceMenuProps {
  * reaching the window. It stays open after a choice of a "many" group.
  */
 export function ChoiceMenu({label, trigger, groups}: ChoiceMenuProps) {
+    // A choice that would show nothing is dimmed, and can still be taken.
+    const look = (choice: Choice) => `${menu.item} ${choice.count === 0 && !choice.checked ? styles.none : ''}`;
     const line = (choice: Choice) => (
         <>
             <span className={menu.icon}>{choice.checked && <Check size={14} strokeWidth={2} aria-hidden="true" />}</span>
@@ -47,7 +50,7 @@ export function ChoiceMenu({label, trigger, groups}: ChoiceMenuProps) {
                 <Menu.Positioner className={menu.positioner} align="start" sideOffset={4}>
                     <Menu.Popup className={`${menu.popup} ${styles.popup}`} aria-label={label}>
                         {groups.map(group => {
-                            const heading = <Menu.GroupLabel className={styles.heading}>{group.label}</Menu.GroupLabel>;
+                            const heading = group.label && <Menu.GroupLabel className={styles.heading}>{group.label}</Menu.GroupLabel>;
                             if (group.kind === 'one') {
                                 return (
                                     <Menu.Group key={group.label}>
@@ -58,7 +61,7 @@ export function ChoiceMenu({label, trigger, groups}: ChoiceMenuProps) {
                                             onValueChange={(index: number) => group.choices[index]?.onSelect()}
                                         >
                                             {group.choices.map((choice, index) => (
-                                                <Menu.RadioItem key={choice.label} value={index} className={menu.item} label={choice.label} closeOnClick>
+                                                <Menu.RadioItem key={choice.label} value={index} className={look(choice)} label={choice.label} closeOnClick>
                                                     {line(choice)}
                                                 </Menu.RadioItem>
                                             ))}
@@ -74,7 +77,7 @@ export function ChoiceMenu({label, trigger, groups}: ChoiceMenuProps) {
                                             key={choice.label}
                                             checked={choice.checked}
                                             onCheckedChange={() => choice.onSelect()}
-                                            className={menu.item}
+                                            className={look(choice)}
                                             label={choice.label}
                                         >
                                             {line(choice)}

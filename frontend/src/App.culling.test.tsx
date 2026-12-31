@@ -33,6 +33,7 @@ beforeEach(() => {
     vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id));
     for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockResolvedValue(undefined);
     vi.mocked(backend.SelectDirectory).mockResolvedValue('/photos');
+    vi.mocked(backend.GetLayout).mockResolvedValue('{"cell":160}');
     vi.mocked(backend.ScanDirectory).mockResolvedValue(names.map(name => photo(name)));
 });
 
@@ -181,6 +182,65 @@ describe('filters and order', () => {
         await user.click(within(panel).getByRole('button', { name: 'Clear filters' }));
         expect(shown()).toEqual(names);
         expect(highlighted()).toBe('a.jpg');
+    });
+
+    it('has one state for Picked, in the sidebar and in its chip', async () => {
+        const user = await openScored();
+        const sidebar = within(screen.getByRole('navigation', { name: 'Sources' }));
+        const bar = within(screen.getByRole('group', { name: 'Filters and order' }));
+        const entry = (name: RegExp) => sidebar.getByRole('button', { name });
+        const chip = () => bar.getByRole('button', { name: /^Picked/ });
+
+        await user.click(entry(/^Picked/));
+        expect(chip().getAttribute('aria-pressed')).toBe('true');
+        await user.click(chip());
+        expect(entry(/^All/).getAttribute('aria-current')).toBeTruthy();
+        await user.click(chip());
+        expect(entry(/^Picked/).getAttribute('aria-current')).toBeTruthy();
+        await user.click(entry(/^All/));
+        expect(chip().getAttribute('aria-pressed')).toBe('false');
+        expect(shown()).toEqual(names);
+    });
+
+    // However the current photo leaves the screen, the next key must not reach it.
+    it('moves off a photo that the filters hide when the folder is read again', async () => {
+        const user = await openScored();
+        await user.click(within(screen.getByRole('group', { name: 'Filters and order' })).getByRole('button', { name: /^Picked/ }));
+        vi.mocked(backend.GetSelections).mockResolvedValue({ '/photos/c.jpg': true });
+        await user.click(screen.getByRole('button', { name: /^Add photos/ }));
+        await user.click(await screen.findByRole('menuitem', { name: /Folder/ }));
+        await waitFor(() => expect(backend.ScanDirectory).toHaveBeenCalledTimes(2));
+
+        await waitFor(() => expect(shown()).toEqual(['c.jpg']));
+        await waitFor(() => expect(highlighted()).toBe('c.jpg'));
+    });
+
+    it('moves off a photo that another entry leaves out', async () => {
+        vi.mocked(backend.GetSelections).mockResolvedValue({ '/photos/c.jpg': true });
+        const user = await openScored();
+        const sidebar = within(screen.getByRole('navigation', { name: 'Sources' }));
+        await user.click(sidebar.getByRole('button', { name: /^Picked/ }));
+        expect(highlighted()).toBe('c.jpg');
+        await user.click(sidebar.getByRole('button', { name: /^Unreviewed/ }));
+
+        expect(shown()).not.toContain('c.jpg');
+        // Nothing of the list before is left, so it starts at the first.
+        expect(highlighted()).toBe('a.jpg');
+        press('p');
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/photos/a.jpg'], '/photos', 'pick'));
+    });
+
+    it('counts and takes exactly that many stars with the switch, and says one thing when none are left', async () => {
+        const user = await openScored();
+        press('3');
+        await waitFor(() => expect(backend.SetPhotoRatings).toHaveBeenCalled());
+        await choose(user, /^Stars/, /^Exactly this many/);
+        await choose(user, /^Stars/, /^Exactly 2/);
+
+        expect(screen.getByText('No photos match: exactly 2 stars.')).toBeDefined();
+        expect(screen.queryByText('Select a photo to view')).toBeNull();
+        await choose(user, /★/, /^Exactly this many/);
+        expect(shown()).toEqual(['a.jpg']);
     });
 
     it('keeps a photo that a mark takes out of the filter until the person moves on', async () => {

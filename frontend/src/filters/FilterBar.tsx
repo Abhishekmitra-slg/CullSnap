@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownUp, ChevronDown, ListFilter, X } from 'lucide-react';
 import { Button } from '../ui/Button/Button';
+import { IconButton } from '../ui/IconButton/IconButton';
 import { ChoiceMenu, type ChoiceGroup } from '../ui/ChoiceMenu/ChoiceMenu';
 import type { Counts, Filters, Order } from './filtering';
 import styles from './FilterBar.module.css';
@@ -37,22 +38,32 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
     }, []);
 
     const { stars } = filters;
-    const starMode = (mode: 'atLeast' | 'exactly', n: number) => stars.mode === mode && stars.stars === n;
+    // Whether a number of stars means only that many. Remembered while none is chosen.
+    const [exactlyNext, setExactlyNext] = useState(false);
+    const numbered = stars.mode === 'atLeast' || stars.mode === 'exactly';
+    const exactly = numbered ? stars.mode === 'exactly' : exactlyNext;
+    const mode = exactly ? 'exactly' : 'atLeast';
+    const toggleExactly = () => {
+        setExactlyNext(!exactly);
+        if (numbered) onChange({ stars: { mode: exactly ? 'atLeast' : 'exactly', stars: stars.stars } });
+    };
     const starGroups: ChoiceGroup[] = [{
         label: 'Stars',
         kind: 'one',
         choices: [
             { label: 'Any stars', checked: stars.mode === 'any', onSelect: () => onChange({ stars: { mode: 'any' } }) },
             ...[1, 2, 3, 4, 5].map(n => ({
-                label: `${n} or more`, count: counts.atLeast[n - 1], checked: starMode('atLeast', n),
-                onSelect: () => onChange({ stars: { mode: 'atLeast', stars: n } }),
-            })),
-            ...[1, 2, 3, 4, 5].map(n => ({
-                label: `Exactly ${n}`, count: counts.exactly[n - 1], checked: starMode('exactly', n),
-                onSelect: () => onChange({ stars: { mode: 'exactly', stars: n } }),
+                label: exactly ? `Exactly ${n}` : `${n} or more`,
+                count: (exactly ? counts.exactly : counts.atLeast)[n - 1],
+                checked: numbered && stars.stars === n,
+                onSelect: () => onChange({ stars: { mode, stars: n } }),
             })),
             { label: 'No stars', count: counts.noStars, checked: stars.mode === 'none', onSelect: () => onChange({ stars: { mode: 'none' } }) },
         ],
+    }, {
+        label: '',
+        kind: 'many',
+        choices: [{ label: 'Exactly this many', checked: exactly, onSelect: toggleExactly }],
     }];
     const flags = (['picked', 'unreviewed'] as const).map(flag => ({
         label: flag === 'picked' ? 'Picked' : 'Unreviewed',
@@ -113,8 +124,15 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
         : stars.mode === 'none' ? 'No stars'
             : `${stars.mode === 'atLeast' ? '≥ ' : ''}${stars.stars} ★`;
 
-    const trigger = (label: string, active: boolean, start?: ReactNode) => (
-        <Button kind="quiet" size="small" className={active ? styles.active : undefined} icon={start}>
+    // A chip shows its value, so its name also says what the value is of.
+    const trigger = (label: string, active: boolean, start?: ReactNode, of?: string) => (
+        <Button
+            kind="quiet"
+            size="small"
+            className={active ? styles.active : undefined}
+            icon={start}
+            aria-label={of && !label.startsWith(of) ? `${of}: ${label}` : undefined}
+        >
             {label}
             <ChevronDown {...icon} aria-hidden="true" />
         </Button>
@@ -130,7 +148,7 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
                 />
             ) : (
                 <>
-                    <ChoiceMenu label="Stars" trigger={trigger(starsName, stars.mode !== 'any')} groups={starGroups} />
+                    <ChoiceMenu label="Stars" trigger={trigger(starsName, stars.mode !== 'any', undefined, 'Stars')} groups={starGroups} />
                     {flags.map(flag => (
                         <Button
                             key={flag.label}
@@ -146,19 +164,19 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
                     ))}
                     <ChoiceMenu
                         label="Type"
-                        trigger={trigger(filters.type === 'any' ? 'Type' : typeGroups[0].choices.find(c => c.checked)!.label, filters.type !== 'any')}
+                        trigger={trigger(filters.type === 'any' ? 'Type' : typeGroups[0].choices.find(c => c.checked)!.label, filters.type !== 'any', undefined, 'Type')}
                         groups={typeGroups}
                     />
                     <ChoiceMenu label="More filters" trigger={trigger(moreCount > 0 ? `More (${moreCount})` : 'More', moreCount > 0)} groups={moreGroups} />
                 </>
             )}
             {count > 0 && (
-                <Button kind="quiet" size="small" icon={<X {...icon} />} onClick={() => onClear()} aria-label="Clear filters" title="Clear filters" />
+                <IconButton label="Clear filters" icon={<X {...icon} />} onClick={() => onClear()} />
             )}
             <div className={styles.space} />
             <ChoiceMenu
                 label="Order"
-                trigger={trigger(reading && order === 'time' ? 'Reading dates' : ORDER_NAMES[order], false, <ArrowDownUp {...icon} />)}
+                trigger={trigger(reading && order === 'time' ? 'Reading dates' : ORDER_NAMES[order], false, <ArrowDownUp {...icon} />, 'Order')}
                 groups={orderGroups}
             />
         </div>
