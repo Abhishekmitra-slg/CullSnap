@@ -99,5 +99,8 @@ export async function show(page: Page, scene: Scene, theme: Theme): Promise<stri
     await page.evaluate(() => document.fonts.ready);
     // No photo is still loading.
     await page.waitForFunction(() => [...document.images].every(image => image.complete));
+    // No colour is still fading, such as after the change of theme. What loops never ends.
+    await page.waitForFunction(() => document.getAnimations().every(
+        animation => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
     return errors;
 }
