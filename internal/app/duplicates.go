@@ -173,7 +173,7 @@ func (a *App) moveDuplicates(ctx context.Context, dirPath string, paths []string
 	a.dedupeMutex.Unlock()
 
 	if plan.dir != dir {
-		return nil, errors.New("the duplicate scan is out of date, run Find Duplicates again")
+		return nil, errors.New("the duplicate scan is out of date, search for similar shots again")
 	}
 	shots, err := plan.selectShots(paths)
 	if err != nil {

@@ -340,7 +340,7 @@ func (a *App) MoveImports() (err error) {
 	defer a.importsMu.Unlock()
 	// Find Duplicates must not move files that are being copied.
 	if !a.dedupeRunMu.TryLock() {
-		return userError("Find Duplicates is still running. Try again when it has finished.")
+		return userError("The search for similar shots is still running. Try again when it has finished.")
 	}
 	defer a.dedupeRunMu.Unlock()
 	// The ratings go into their files first, and none is written during the move.

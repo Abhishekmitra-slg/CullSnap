@@ -193,7 +193,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         <div className="viewer-panel" style={{ position: 'relative' }}>
             <div className={`viewer-selected-bar ${isSelected ? 'visible' : ''}`}>
                 <Check size={14} />
-                Selected
+                Picked
             </div>
             {/* Main media */}
             <div

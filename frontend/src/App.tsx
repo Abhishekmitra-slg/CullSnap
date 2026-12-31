@@ -14,7 +14,9 @@ import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
 import AIPanel from './components/AIPanel';
 import { DeviceToast } from './components/DeviceToast';
-import { Notice } from './components/Notice';
+import { toast } from './ui/Toast/toast';
+import { ToastRegion } from './ui/Toast/ToastRegion';
+import { useToast } from './ui/Toast/useToast';
 import { ExportFailuresModal } from './components/ExportFailuresModal';
 import { ExportNameDialog } from './components/ExportNameDialog';
 import { SystemStatus } from './components/SystemStatus';
@@ -23,8 +25,8 @@ import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
 import { useBackendEvent } from './hooks/useBackendEvent';
 import { useDialogs } from './hooks/useDialogs';
+import { OpenLog } from '../wailsjs/go/app/App';
 import { useExport } from './hooks/useExport';
-import { useExportToast } from './hooks/useExportToast';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
 import { useShoot } from './hooks/useShoot';
@@ -49,14 +51,13 @@ import { Tabs } from './ui/Tabs/Tabs';
 import { Layers, Sparkles, Undo2 } from 'lucide-react';
 
 function App() {
-    const { choice: themeChoice, theme, setChoice: setTheme } = useTheme();
+    const { choice: themeChoice, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
     const { layout, setView, resize, toggleSidebar, toggleInspector, showInspector, hideInspector, togglePanels } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
     const { probe } = useStartup(useCallback(() => showDialog('whatsNew'), [showDialog]));
-    const exportToast = useExportToast();
 
     const { folder, marks, active, duplicates, openFolder, chooseFolder, followMoves, showInFileManager, trim } = useShoot();
     const { dir: currentDir, photos } = folder;
@@ -94,6 +95,23 @@ function App() {
     }, [activeIsMoving, firstShown, showActive]);
     const markable = activePhotoPath !== '' && !activeIsMoving;
 
+    // What went wrong, or what happened, and has no job of its own to show it.
+    useToast(ai.problem ? { title: 'AI analysis', detail: ai.problem, kind: 'error' } : null, ai.dismissProblem);
+    useToast(marks.problem ? { title: 'Not saved', detail: marks.problem, kind: 'error' } : null, marks.dismissProblem);
+    useToast(duplicates.notice ? {
+        title: 'Similar shots', detail: duplicates.notice, kind: duplicates.noticeIsProblem ? 'error' : 'info',
+    } : null, duplicates.dismissNotice);
+    useToast(folder.unreadable > 0 ? {
+        title: 'Some files are not shown',
+        detail: `${folder.unreadable} ${folder.unreadable === 1 ? 'folder or file' : 'folders or files'} could not be read and ${folder.unreadable === 1 ? 'is' : 'are'} not shown.`,
+        kind: 'error',
+    } : null, folder.dismissUnreadable);
+    useToast(folder.videoToolsMissing && photos.some(p => p.IsVideo) ? {
+        title: 'Videos have no picture',
+        detail: 'CullSnap could not set up its video tools, so videos are shown without a picture or length. It tries again at the next start.',
+        kind: 'error',
+    } : null, folder.dismissVideoToolsMissing);
+
     // Escape goes back to the grid only if the photo was opened from there.
     const cameFromGrid = useRef(false);
     const changeView = (view: View) => {
@@ -125,15 +143,25 @@ function App() {
     // Menu bar event listeners
     useBackendEvent('menu:settings', openSettings);
     useBackendEvent('menu:ai-panel', toggleAIPanel);
+    useBackendEvent('menu:help', () => showDialog('help'));
+    useBackendEvent('menu:about', () => showDialog('about'));
+    useBackendEvent('menu:logs', () => { void OpenLog(); });
+    // Like the keys of the page, these leave what is behind a dialog alone.
+    const behindNoDialog = (act: () => void) => () => {
+        if (!document.querySelector('[aria-modal="true"]')) act();
+    };
+    useBackendEvent('menu:open-folder', behindNoDialog(() => void chooseFolder()));
+    useBackendEvent('menu:grid', behindNoDialog(() => changeView('grid')));
+    useBackendEvent('menu:cull', behindNoDialog(() => changeView('cull')));
+    useBackendEvent('menu:sidebar', behindNoDialog(toggleSidebar));
+    useBackendEvent('menu:panels', behindNoDialog(togglePanels));
 
     useShortcuts({
-        openSettings,
         toggleAIPanel,
         togglePick: () => { if (markable) void marks.togglePick(activePhotoPath); },
         rate: stars => { if (markable) void marks.rate(activePhotoPath, stars); },
         clearRating: () => { if (markable) void marks.setRating(activePhotoPath, 0); },
         move: direction => active.step(displayPhotos, direction, gridColumns),
-        toggleSidebar,
         togglePanels,
         showGrid: () => changeView('grid'),
         showCull: () => changeView('cull'),
@@ -146,7 +174,7 @@ function App() {
     const handleExportComplete = (paths: string[]) => {
         if (paths.length === 0) return;
         marks.markExported(paths);
-        exportToast.announce(paths.length);
+        toast.show({ title: `Exported ${paths.length} ${paths.length === 1 ? 'item' : 'items'}`, kind: 'success' });
     };
     const exporting = useExport(() => photos.filter(p => selectedPaths.has(p.Path)), handleExportComplete);
 
@@ -261,10 +289,7 @@ function App() {
                         onOpenDevice={['darwin', 'windows', 'linux'].includes(probe?.OS ?? '') ? () => showDialog('deviceImport') : undefined}
                         entries={entries}
                         actions={actions}
-                        theme={theme}
-                        onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
                         onOpenHelp={() => showDialog('help')}
-                        onOpenAbout={() => showDialog('about')}
                         onOpenSettings={openSettings}
                     />
                 )}
@@ -334,17 +359,11 @@ function App() {
                 onOpenActivity={openActivity}
                 extras={<SystemStatus vlmStatus={ai.vlmStatus} onVLMClick={() => { setInspectorTab('ai'); showInspector(); }} />}
             >
-                {photos.length} photos • {selectedPaths.size} selected
+                {photos.length} photos • {selectedPaths.size} picked
                 {folder.thumbProgress?.heicCount ? (
                     <span> • {folder.thumbProgress.heicCount} HEIC via {folder.thumbProgress.heicDecoder === 'sips' ? 'the native decoder' : 'FFmpeg (slower)'}</span>
                 ) : null}
             </StatusLine>
-
-            {exportToast.message && (
-                <div className="export-toast">
-                    {exportToast.message}
-                </div>
-            )}
 
             {exporting.target && (
                 <ExportNameDialog
@@ -365,22 +384,6 @@ function App() {
             )}
 
             {/* The notices share one place, so they show one at a time. */}
-            {ai.problem ? (
-                <Notice onDismiss={ai.dismissProblem}>{ai.problem}</Notice>
-            ) : marks.problem ? (
-                <Notice onDismiss={marks.dismissProblem}>{marks.problem}</Notice>
-            ) : duplicates.notice ? (
-                <Notice onDismiss={duplicates.dismissNotice}>{duplicates.notice}</Notice>
-            ) : folder.unreadable > 0 ? (
-                <Notice onDismiss={folder.dismissUnreadable}>
-                    {folder.unreadable} {folder.unreadable === 1 ? 'folder or file' : 'folders or files'} could not be read and {folder.unreadable === 1 ? 'is' : 'are'} not shown.
-                </Notice>
-            ) : folder.videoToolsMissing && photos.some(p => p.IsVideo) && (
-                <Notice onDismiss={folder.dismissVideoToolsMissing}>
-                    CullSnap could not set up its video tools, so videos are shown without a picture or length. It tries again at the next start.
-                </Notice>
-            )}
-
             {duplicates.plan && (
                 <DuplicateReviewModal
                     groups={duplicates.plan}
@@ -395,6 +398,7 @@ function App() {
             {dialogs.isOpen('settings') && (
                 <SettingsModal
                     theme={themeChoice}
+                    onOpenAbout={() => { dialogs.close('settings'); showDialog('about'); }}
                     onThemeChange={setTheme}
                     onClose={() => { dialogs.close('settings'); ai.refreshStatus(); results.reload(); }}
                     setShowAIOnboarding={open => open ? showDialog('aiOnboarding') : dialogs.close('aiOnboarding')}
@@ -413,6 +417,7 @@ function App() {
             <AIOnboardingModal visible={dialogs.isOpen('aiOnboarding')} onClose={() => dialogs.close('aiOnboarding')} />
 
             <UpdateToast />
+            <ToastRegion />
         </div>
     );
 }

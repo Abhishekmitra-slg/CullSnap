@@ -65,8 +65,8 @@ describe('photo shortcuts', () => {
     });
 
     it('do nothing while a dialog is open', async () => {
-        await openFolder();
-        press(',', { metaKey: true });
+        const user = await openFolder();
+        await user.click(screen.getByRole('button', { name: 'Settings' }));
         await screen.findByRole('dialog', { name: 'Settings' });
         press('s');
         press('5');

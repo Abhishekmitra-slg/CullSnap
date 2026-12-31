@@ -163,7 +163,7 @@ describe('the panes', () => {
         expect(backend.SaveLayout).not.toHaveBeenCalled();
 
         press('g');
-        press('b', { ctrlKey: true });
+        act(() => emit('menu:sidebar'));
 
         await waitFor(() => expect(backend.SaveLayout).toHaveBeenCalledTimes(1));
         expect(savedLayout()).toMatchObject({ view: 'grid', hidden: { sidebar: true, inspector: true } });
@@ -280,5 +280,30 @@ describe('background work', () => {
         expect(screen.getByText('2 photos analyzed, 1 faces, 1 people.')).toBeTruthy();
         expect(screen.getByText(/^7 without a description yet/)).toBeTruthy();
         expect(screen.getByText(/^1 without a description because the AI failed/)).toBeTruthy();
+    });
+});
+
+describe('the application menu', () => {
+    it('opens a folder, changes the view and hides panes', async () => {
+        render(<App />);
+        act(() => emit('menu:open-folder'));
+        await waitFor(() => expect(shown()).toHaveLength(names.length));
+
+        act(() => emit('menu:grid'));
+        expect(viewer()).toBeNull();
+        act(() => emit('menu:cull'));
+        expect(viewer()).not.toBeNull();
+    });
+
+    it('leaves what is behind a dialog alone', async () => {
+        const user = await openFolder();
+        await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
+        await screen.findByRole('dialog', { name: 'Help' });
+
+        act(() => emit('menu:grid'));
+        act(() => emit('menu:open-folder'));
+
+        expect(viewer()).not.toBeNull();
+        expect(backend.SelectDirectory).toHaveBeenCalledOnce();
     });
 });

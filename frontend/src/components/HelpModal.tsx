@@ -50,8 +50,8 @@ function GettingStartedTab() {
             text: 'Use arrow keys or click thumbnails to navigate. The viewer shows the full-resolution image with EXIF details.',
         },
         {
-            title: '3. Select your keepers',
-            text: 'Press S or P to select the photos you want to keep. The sidebar lists what is picked and what is still unreviewed. Use star ratings (1\u20135) to rank quality.',
+            title: '3. Pick your keepers',
+            text: 'Press S or P to pick the photos you want to keep. The sidebar lists what is picked and what is still unreviewed. Use star ratings (1\u20135) to rank quality.',
         },
         {
             title: '4. Find duplicates',
@@ -59,7 +59,7 @@ function GettingStartedTab() {
         },
         {
             title: '5. Export',
-            text: 'Click Export to copy your selected photos to a new folder. Video trim points are preserved during export.',
+            text: 'Click Export to copy your picked photos to a new folder. Video trim points are preserved during export.',
         },
     ];
 
@@ -131,11 +131,11 @@ function ShortcutsTab() {
             </div>
             <div>
                 <h4 style={{ margin: '0 0 8px', fontSize: 'var(--font-12)', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Selection & Rating
+                    Picks & Ratings
                 </h4>
                 <ShortcutRow
                     keys={<><Kbd>S</Kbd><Kbd>P</Kbd></>}
-                    description="Toggle selection on active photo"
+                    description="Pick or unpick the current photo"
                 />
                 <ShortcutRow
                     keys={<><Kbd>1</Kbd> <span style={{ color: 'var(--text-muted)', fontSize: 'var(--font-11)' }}>to</span> <Kbd>5</Kbd></>}
@@ -167,7 +167,7 @@ function FeaturesTab() {
         },
         {
             title: 'Themes',
-            text: 'Switch between dark and light with the sun or moon icon at the foot of the sidebar, or choose Dark, Light or Follow system in Settings, under Appearance. CullSnap remembers the choice.',
+            text: 'Choose Dark, Light or Follow system in Settings, under Appearance. CullSnap remembers the choice.',
         },
         {
             title: 'System Metrics',
@@ -207,7 +207,7 @@ function ExportingTab() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)', margin: 0, lineHeight: 1.6 }}>
-                Export copies your selected photos, RAW files, and videos to a new folder, keeping originals untouched. Each photo brings its .xmp edit files and, for a Live Photo, its video. RAW+JPEG companions are exported independently — select each file you want to keep.
+                Export copies your picked photos, RAW files, and videos to a new folder, keeping originals untouched. Each photo brings its .xmp edit files and, for a Live Photo, its video. RAW+JPEG companions are exported independently — pick each file you want to keep.
             </p>
 
             <div>
@@ -215,7 +215,7 @@ function ExportingTab() {
                     How to export
                 </div>
                 <ol style={{ margin: 0, paddingLeft: 20, fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.8 }}>
-                    <li>Select the photos you want to keep (press <strong>S</strong> or click checkmarks)</li>
+                    <li>Pick the photos you want to keep (press <strong>S</strong> or click checkmarks)</li>
                     <li>Click the <strong>Export</strong> button in the sidebar</li>
                     <li>Choose a destination folder</li>
                     <li>Name your export session (a default timestamp name is provided)</li>

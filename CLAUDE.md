@@ -76,7 +76,7 @@ frontend/src/
   styles/            — tokens.css (the only file with colour values; contrast is tested) and base.css
   gallery/           — The app with a stand-in backend, for interface tests only (frontend/interface/). A new backend call on a pictured screen needs an answer in fakeBackend.ts
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
-  components/        — Grid, Viewer, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, Notice, etc.
+  components/        — Grid, Viewer, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
   photoFilters.ts    — Which photos the grid shows, and in which order
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   theme.ts           — The saved theme choice (dark, light, follow system), read before the first draw
@@ -124,6 +124,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Commit hook**: `commit-msg` hook blocks AI attribution (Co-Authored-By AI lines). Enforced
 - **Wails TS bindings** (`frontend/wailsjs/`) must be committed — CI needs them for `tsc`
 - **Starting console programs**: Use `hiddenexec.CommandContext`, not `os/exec` — otherwise Windows opens a visible console window per launch. Enforced by `TestNoVisibleConsoleLaunches`
+- **Keys with Cmd or Ctrl** belong to the application menu (`buildAppMenu` in `main.go`), which sends the page a `menu:*` event. Don't listen for them in the page too
 - **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`)
 - **Wails' `EventsOff(name)`** removes the listeners of every component for that event. Subscribe with `useBackendEvent` (`frontend/src/hooks/`), or keep the function `EventsOn` returns. ESLint forbids `EventsOff`
 - **Interface errors** reach `cullsnap.log` through `reportError` (`frontend/src/errorLog.ts`); `console.error` alone is invisible to users

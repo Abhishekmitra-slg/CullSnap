@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { X, RotateCcw, Cloud, Trash2, Smartphone, FolderOpen, Check, AlertTriangle } from 'lucide-react';
-import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, GetImportsStatus, ChooseImportsFolder, UseDefaultImportsFolder, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
+import { GetAppConfig, SaveAppConfig, ResetAppConfig, GetCacheStats, ListCachedAlbums, DeleteCachedAlbum, ClearAllCache, OpenLog, GetImportsStatus, ChooseImportsFolder, UseDefaultImportsFolder, OpenFolderInFinder, GetAIWeights, SetAIWeights } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
+import { Diagnostics } from './Diagnostics';
 import { useModelCheck } from '../hooks/useModelCheck';
 import { themeChoices, type ThemeChoice } from '../theme';
 import { Select } from '../ui/Select/Select';
@@ -9,13 +10,14 @@ import { Select } from '../ui/Select/Select';
 interface SettingsModalProps {
     onClose: () => void;
     theme: ThemeChoice;
+    onOpenAbout: () => void;
     /** The theme applies and is saved at once, unlike the settings below. */
     onThemeChange: (theme: ThemeChoice) => void;
     setShowAIOnboarding?: (v: boolean) => void;
     aiOnboardingOpen?: boolean;
 }
 
-export function SettingsModal({ onClose, theme, onThemeChange, setShowAIOnboarding, aiOnboardingOpen }: SettingsModalProps) {
+export function SettingsModal({ onClose, onOpenAbout, theme, onThemeChange, setShowAIOnboarding, aiOnboardingOpen }: SettingsModalProps) {
     const [config, setConfig] = useState<app.AppConfig | null>(null);
     const [saving, setSaving] = useState(false);
     const [mirrorStats, setMirrorStats] = useState<any>(null);
@@ -276,6 +278,19 @@ export function SettingsModal({ onClose, theme, onThemeChange, setShowAIOnboardi
                 <section className="settings-section">
                     <h3>Appearance</h3>
                     <Select label="Theme" options={themeChoices} value={theme} onChange={onThemeChange} />
+                </section>
+
+                <section className="settings-section">
+                    <h3>General</h3>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button className="btn outline" type="button" onClick={onOpenAbout}>About CullSnap</button>
+                        <button className="btn outline" type="button" onClick={() => void OpenLog()}>Open logs</button>
+                    </div>
+                </section>
+
+                <section className="settings-section">
+                    <h3>Diagnostics</h3>
+                    <Diagnostics />
                 </section>
 
                 <section className="settings-section">

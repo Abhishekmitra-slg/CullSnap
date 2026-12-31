@@ -6,7 +6,6 @@ import '@fontsource-variable/inter/wght.css'
 import './index.css'
 import App from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { ToastRegion } from './ui/Toast/ToastRegion'
 import { loadMediaURL } from './mediaURL'
 import { loadTheme } from './theme'
 import { watchForErrors } from './errorLog'
@@ -27,7 +26,6 @@ Promise.all([
         <React.StrictMode>
             <ErrorBoundary>
                 <App />
-                <ToastRegion />
             </ErrorBoundary>
         </React.StrictMode>
     ))

@@ -63,6 +63,8 @@ type AboutInfo struct {
 
 // App struct
 type App struct {
+	metrics metricsWatch // sends the system figures while Settings shows them
+
 	ctx                     context.Context // set by Startup, ends when Shutdown begins
 	cancel                  context.CancelFunc
 	ready                   chan struct{} // closed when Startup is over, see HoldUntilStarted
@@ -200,9 +202,6 @@ func (a *App) startup() {
 			}
 		}, nil)
 	}
-
-	// Start background goroutine to push system metrics every second
-	a.runInBackground("system metrics", a.emitSystemMetrics, nil)
 
 	// The download can take minutes, and photos work without it.
 	if !video.Ready() {
@@ -993,9 +992,9 @@ type SystemResources struct {
 	NetRecv   float64 `json:"netRecv"`
 }
 
-// emitSystemMetrics runs in a background goroutine, pushing metrics to the
-// frontend via Wails events every second. Stops when the app context is cancelled.
-func (a *App) emitSystemMetrics(ctx context.Context) {
+// emitSystemMetrics sends the load on the computer once per interval, until ctx ends or
+// wanted says that nobody looks any more.
+func (a *App) emitSystemMetrics(ctx context.Context, interval time.Duration, wanted func() bool) {
 	var (
 		lastDiskRead  uint64
 		lastDiskWrite uint64
@@ -1005,7 +1004,7 @@ func (a *App) emitSystemMetrics(ctx context.Context) {
 		proc          *process.Process
 	)
 
-	ticker := time.NewTicker(1 * time.Second)
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {
@@ -1013,6 +1012,9 @@ func (a *App) emitSystemMetrics(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		}
+		if !wanted() {
+			return
 		}
 
 		var metrics SystemResources

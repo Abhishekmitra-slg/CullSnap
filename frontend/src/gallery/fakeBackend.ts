@@ -63,7 +63,9 @@ function answers(scene: string): Answers {
         SelectDirectory: () => folder,
         GetLayout: () => '',
         SaveLayout: () => undefined,
-        GetTheme: () => 'dark',
+        // The pictures of the light theme start the page with ?theme=light.
+        GetTheme: () => new URLSearchParams(window.location.search).get('theme') ?? 'dark',
+        WatchMetrics: () => undefined,
         SaveTheme: () => undefined,
         GetJobs: () => scene === 'work' ? [
             {id: 1, kind: 'export', dir: folder, done: 12, total: 12, unit: 'photos', step: '', state: 'partial', message: 'Exported, 1 photo failed', canStop: false, started: 1, ended: 2},

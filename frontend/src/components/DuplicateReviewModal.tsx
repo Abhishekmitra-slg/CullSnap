@@ -25,7 +25,7 @@ function ReviewFile({ file, keep, selected, rating }: { file: model.Photo; keep:
                 <strong>{keep ? 'Keep' : 'Move'}</strong> {name}
                 {(selected || rating > 0) && (
                     <div className={styles.mark}>
-                        {[selected && 'Selected', rating > 0 && `${rating}★`].filter(Boolean).join(' · ')}
+                        {[selected && 'Picked', rating > 0 && `${rating}★`].filter(Boolean).join(' · ')}
                     </div>
                 )}
             </figcaption>
@@ -97,7 +97,7 @@ export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onC
         >
             {markedCount > 0 && (
                 <p className={styles.warning} role="alert">
-                    {markedCount} of the photos to move {markedCount !== 1 ? 'are' : 'is'} selected or starred by you.
+                    {markedCount} of the photos to move {markedCount !== 1 ? 'are' : 'is'} picked or starred by you.
                 </p>
             )}
             <div>

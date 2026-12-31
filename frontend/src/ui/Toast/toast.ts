@@ -8,18 +8,21 @@ export interface ToastMessage {
     action?: {label: string; onClick: () => void};
     /** Milliseconds. Errors stay until closed, others 5 seconds, unless given. */
     duration?: number;
+    /** Called once the toast has gone, however it went. */
+    onClose?: () => void;
 }
 
 /** The queue that ToastRegion shows. */
 export const toastManager = Base.createToastManager();
 
-const options = ({title, detail, kind = 'info', action, duration}: ToastMessage) => ({
+const options = ({title, detail, kind = 'info', action, duration, onClose}: ToastMessage) => ({
     title,
     description: detail,
     type: kind,
     // 0 means until closed.
     timeout: duration ?? (kind === 'error' ? 0 : 5000),
     actionProps: action && {children: action.label, onClick: action.onClick},
+    onClose,
 });
 
 /** Short messages that need no answer. Works outside React components too. */

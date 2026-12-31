@@ -4,13 +4,11 @@ import type { Direction } from './useActivePhoto';
 
 /** What the keys of the main screen do. */
 export interface ShortcutActions {
-    openSettings: () => void;
     toggleAIPanel: () => void;
     togglePick: () => void;
     rate: (stars: number) => void;
     clearRating: () => void;
     move: (direction: Direction) => void;
-    toggleSidebar: () => void;
     togglePanels: () => void;
     showGrid: () => void;
     showCull: () => void;
@@ -22,27 +20,12 @@ export interface ShortcutActions {
 
 const ARROWS = new Set<string>(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 
-/** Listens for the shortcuts of the main screen. */
+/**
+ * Listens for the shortcuts of the main screen. The keys with Cmd or Ctrl belong to the
+ * application menu (main.go), so that none of them acts twice.
+ */
 export function useShortcuts(actions: ShortcutActions): void {
     const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
-        // Cmd+, or Ctrl+, → Settings
-        if ((e.metaKey || e.ctrlKey) && e.key === ',') {
-            e.preventDefault();
-            actions.openSettings();
-            return;
-        }
-        // Cmd+I or Ctrl+I → Toggle AI Panel
-        if ((e.metaKey || e.ctrlKey) && (e.key === 'i' || e.key === 'I')) {
-            e.preventDefault();
-            actions.toggleAIPanel();
-            return;
-        }
-        // Cmd+B or Ctrl+B → Toggle sidebar
-        if ((e.metaKey || e.ctrlKey) && (e.key === 'b' || e.key === 'B')) {
-            e.preventDefault();
-            actions.toggleSidebar();
-            return;
-        }
         if (isShortcutBlocked(e)) {
             console.debug('[shortcuts] ignored: a text box or dialog has the keyboard');
             return;
