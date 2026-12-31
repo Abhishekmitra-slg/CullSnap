@@ -29,14 +29,17 @@ export function sizeText(bytes: number): string {
     return `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 }
 
+// Picks stay after an export, so the others have to be offered beside them: to
+// export something else must not mean taking picks back first.
 function What({ sheet, onChoose }: Pick<ExportSheetProps, 'sheet' | 'onChoose'>) {
     const { picked, selected, shown } = sheet.choices;
-    if (picked.length > 0) return <p>{items(picked.length, 'picked photo')}</p>;
-    const offered: Array<[ExportWhat, number]> = [['selected', selected.length], ['shown', shown.length]];
+    const all: Array<[ExportWhat, number]> = [['picked', picked.length], ['selected', selected.length], ['shown', shown.length]];
+    const offered = all.filter(([, count]) => count > 0);
+    if (picked.length > 0 && offered.length === 1) return <p>{items(picked.length, 'picked photo')}</p>;
     return (
         <>
-            <p>No photos are picked. Export:</p>
-            {offered.filter(([, count]) => count > 0).map(([what, count]) => (
+            <p>{picked.length > 0 ? 'Export:' : 'No photos are picked. Export:'}</p>
+            {offered.map(([what, count]) => (
                 <label key={what} className={styles.choice}>
                     <input type="radio" name="export-what" checked={sheet.what === what} onChange={() => onChoose(what)} />
                     {items(count, `${WHAT[what]} photo`)}

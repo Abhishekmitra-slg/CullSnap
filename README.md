@@ -157,7 +157,7 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 5.  **AI Scoring**: Enable AI in Settings, download models, then click **Analyze with AI** to score all photos. The AI Panel (Cmd+I) shows face clusters, quality breakdowns, and sort/filter controls.
 6.  **Navigate**: Use `← / →` or `↑ / ↓` arrow keys to traverse through photos. `G` shows the grid and `E` one large photo beside it. Panes can be resized by dragging the lines between them, and `H` hides the side panels. The virtualized grid auto-scrolls to keep the active photo visible.
 7.  **Rate**: Click the stars (1–5) on any thumbnail to rate photos.
-8.  **Cull**: Press `S` or `P` to toggle keeping the photo (Blue Checkmark).
+8.  **Cull**: Press `S` or `P` to toggle keeping the photo (a green check).
 9.  **Trim Videos**: Select a video, set trim start/end in the viewer. Only the trimmed segment is exported (lossless fast-seek).
 10. **Review**: The grid provides instant visual feedback — a green check for picks and a separate arrow mark for exported files.
 11. **EXIF**: Select any asset to view its metadata in the Info tab of the inspector (Cmd+I).
