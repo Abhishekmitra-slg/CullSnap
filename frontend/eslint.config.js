@@ -9,19 +9,12 @@ import tseslint from 'typescript-eslint';
 const notYetAccessible = [
     'src/components/AIPanel.tsx',
     'src/components/AIProgressModal.tsx',
-    'src/components/AboutModal.tsx',
     'src/components/CloudSourceModal.tsx',
     'src/components/DeviceImportModal.tsx',
-    'src/components/DuplicateReviewModal.tsx',
-    'src/components/ExportFailuresModal.tsx',
     'src/components/Grid.tsx',
     'src/components/HelpModal.tsx',
-    'src/components/MergePeopleModal.tsx',
-    'src/components/PersonMenu.tsx',
-    'src/components/ReanalyzeModal.tsx',
     'src/components/SettingsModal.tsx',
     'src/components/Viewer.tsx',
-    'src/components/WhatsNewModal.tsx',
 ];
 
 const eventsOff = {
@@ -29,6 +22,10 @@ const eventsOff = {
     importNames: ['EventsOff', 'EventsOffAll'],
     message: 'Use useBackendEvent, or the function that EventsOn returns.',
 };
+
+const colourValue = String.raw`/#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?)\(/`;
+const colourName = '/^(white|black|red|green|blue|yellow|orange|purple|gray|grey)$/';
+const useToken = 'Colour values live in src/styles/tokens.css. Use var(--color-…).';
 
 export default tseslint.config(
     { ignores: ['dist', 'wailsjs'] },
@@ -72,6 +69,18 @@ export default tseslint.config(
         ignores: ['src/**/*.test.{ts,tsx}'],
         rules: {
             'no-restricted-imports': ['error', {patterns: [eventsOff]}],
+        },
+    },
+    {
+        files: ['src/**/*.tsx'],
+        ignores: ['src/**/*.test.tsx'],
+        rules: {
+            'no-restricted-syntax': ['error',
+                {selector: `Literal[value=${colourValue}]`, message: useToken},
+                {selector: `TemplateElement[value.raw=${colourValue}]`, message: useToken},
+                {selector: `Property[key.name=/color|background|fill|stroke/i] Literal[value=${colourName}]`, message: useToken},
+                {selector: `JSXAttribute[name.name=/^(color|fill|stroke)$/] > Literal[value=${colourName}]`, message: useToken},
+            ],
         },
     },
     {

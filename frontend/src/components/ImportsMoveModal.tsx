@@ -3,6 +3,9 @@ import { FolderInput } from 'lucide-react';
 import { CancelImportsMove, DismissImportsMoveNotice, GetImportsMove, MoveImports } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 import { useBackendEvent } from '../hooks/useBackendEvent';
+import { Button } from '../ui/Button/Button';
+import { Dialog } from '../ui/Dialog/Dialog';
+import styles from './ImportsMoveModal.module.css';
 
 interface ImportsMoveModalProps {
     onShowFolder: (dir: string) => void;
@@ -84,67 +87,67 @@ export function ImportsMoveModal({ onShowFolder, onMoved }: ImportsMoveModalProp
     const percent = progress && progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
 
     return (
-        <div className="settings-overlay">
-            <div className="settings-modal glass-panel" role="dialog" aria-modal="true" aria-labelledby="imports-move-title" style={{ maxWidth: 520 }}>
-                <div className="settings-header">
-                    <h2 id="imports-move-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <FolderInput size={18} />
-                        Imported Photos
-                    </h2>
-                </div>
-                <div style={{ padding: 16, fontSize: '0.85rem', color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+        <Dialog
+            title="Imported photos"
+            icon={<FolderInput size={18} />}
+            // Only the buttons of each view answer, and a running copy must not be left.
+            dismissible={false}
+            onClose={() => setLater(true)}
+            footer={
+                <>
                     {view === 'notice' && (
-                        <p>Your imported photos are now in {status.targetDir}, with their ratings and selections.</p>
-                    )}
-                    {view === 'pending' && (
-                        <p>
-                            {pending} {pending === 1 ? 'photo' : 'photos'} ({formatBytes(status.pendingBytes)}) from earlier imports {pending === 1 ? 'is' : 'are'} still
-                            in a cache folder that the system may empty. Move {pending === 1 ? 'it' : 'them'} to {status.targetDir}?
-                        </p>
-                    )}
-                    {view === 'pending' && status.syncProvider && (
-                        <p style={{ color: '#d4a017' }}>
-                            That folder syncs to {status.syncProvider}, which will upload the photos. You can choose another folder in Settings first.
-                        </p>
-                    )}
-                    {view === 'running' && (
                         <>
-                            <p>Moving your photos to {status.targetDir}…</p>
-                            <div
-                                className="progress-bar-container-large"
-                                role="progressbar"
-                                aria-label="Moving photos"
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-valuenow={percent}
-                            >
-                                <div className="progress-bar-fill-large" style={{ width: `${percent}%` }} />
-                            </div>
+                            <Button onClick={() => onShowFolder(status.targetDir)}>Show in folder</Button>
+                            <Button kind="primary" onClick={dismissNotice}>OK</Button>
                         </>
                     )}
-                    {!running && problems.length > 0 && (
-                        <div role="alert" style={{ color: '#f87171', fontSize: '0.75rem', marginTop: 8, maxHeight: 160, overflowY: 'auto' }}>
-                            {problems.map((problem, i) => <div key={i}>{problem}</div>)}
-                        </div>
+                    {view === 'pending' && (
+                        <>
+                            <Button onClick={() => setLater(true)}>Later</Button>
+                            <Button kind="primary" onClick={move}>Move now</Button>
+                        </>
                     )}
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
-                        {view === 'notice' && (
-                            <>
-                                <button className="btn outline" onClick={() => onShowFolder(status.targetDir)}>Show in folder</button>
-                                <button className="btn btn-gradient" onClick={dismissNotice}>OK</button>
-                            </>
-                        )}
-                        {view === 'pending' && (
-                            <>
-                                <button className="btn outline" onClick={() => setLater(true)}>Later</button>
-                                <button className="btn btn-gradient" onClick={move}>Move now</button>
-                            </>
-                        )}
-                        {view === 'running' && <button className="btn outline" onClick={cancel}>Cancel</button>}
-                        {view === 'problems' && <button className="btn btn-gradient" onClick={() => setLater(true)}>Close</button>}
+                    {view === 'running' && <Button onClick={cancel}>Cancel</Button>}
+                    {view === 'problems' && <Button kind="primary" onClick={() => setLater(true)}>Close</Button>}
+                </>
+            }
+        >
+            <div className={styles.content}>
+                {view === 'notice' && (
+                    <p>Your imported photos are now in {status.targetDir}, with their ratings and selections.</p>
+                )}
+                {view === 'pending' && (
+                    <p>
+                        {pending} {pending === 1 ? 'photo' : 'photos'} ({formatBytes(status.pendingBytes)}) from earlier imports {pending === 1 ? 'is' : 'are'} still
+                        in a cache folder that the system may empty. Move {pending === 1 ? 'it' : 'them'} to {status.targetDir}?
+                    </p>
+                )}
+                {view === 'pending' && status.syncProvider && (
+                    <p className={styles.sync}>
+                        That folder syncs to {status.syncProvider}, which will upload the photos. You can choose another folder in Settings first.
+                    </p>
+                )}
+                {view === 'running' && (
+                    <>
+                        <p>Moving your photos to {status.targetDir}…</p>
+                        <div
+                            className={styles.track}
+                            role="progressbar"
+                            aria-label="Moving photos"
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={percent}
+                        >
+                            <div className={styles.fill} style={{ width: `${percent}%` }} />
+                        </div>
+                    </>
+                )}
+                {!running && problems.length > 0 && (
+                    <div role="alert" className={styles.problems}>
+                        {problems.map((problem, i) => <div key={i}>{problem}</div>)}
                     </div>
-                </div>
+                )}
             </div>
-        </div>
+        </Dialog>
     );
 }

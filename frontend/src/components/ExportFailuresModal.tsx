@@ -1,6 +1,10 @@
+import { useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { baseName } from '../paths';
+import { Button } from '../ui/Button/Button';
+import { Dialog } from '../ui/Dialog/Dialog';
+import styles from './ExportFailuresModal.module.css';
 
 interface ExportFailuresModalProps {
     exportedCount: number;
@@ -14,37 +18,27 @@ interface ExportFailuresModalProps {
 /** Lists every file that failed to export. alert() cannot be used: it does nothing in the Wails webview. */
 export function ExportFailuresModal({ exportedCount, failures, fatalError, onClose }: ExportFailuresModalProps) {
     const total = exportedCount + failures.length;
+    const close = useRef<HTMLButtonElement>(null);
     return (
-        <div className="export-name-dialog">
-            <div
-                className="export-name-dialog-box export-failures-box"
-                role="alertdialog"
-                aria-modal="true"
-                aria-labelledby="export-failures-title"
-                aria-describedby="export-failures-summary"
-                onKeyDown={e => { if (e.key === 'Escape') onClose(); }}
-            >
-                <h3 id="export-failures-title" className="export-failures-title">
-                    <AlertTriangle size={16} />
-                    {fatalError ? 'Export failed' : `${failures.length} of ${total} ${total === 1 ? 'file' : 'files'} not exported`}
-                </h3>
-                <p id="export-failures-summary" className="export-failures-summary">
-                    {fatalError ?? 'The files below are still selected, so you can export them again.'}
-                </p>
-                {failures.length > 0 && (
-                    <ul className="export-failures-list">
-                        {failures.map((f, i) => (
-                            <li key={i} title={f.path}>
-                                <strong>{baseName(f.path)}</strong>
-                                <span>{f.reason}</span>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-                <div className="export-name-dialog-actions">
-                    <button className="btn btn-gradient" onClick={onClose} autoFocus>Close</button>
-                </div>
-            </div>
-        </div>
+        <Dialog
+            alert
+            title={fatalError ? 'Export failed' : `${failures.length} of ${total} ${total === 1 ? 'file' : 'files'} not exported`}
+            icon={<AlertTriangle size={16} />}
+            description={<span className={styles.summary}>{fatalError ?? 'The files below are still selected, so you can export them again.'}</span>}
+            onClose={onClose}
+            initialFocus={close}
+            footer={<Button ref={close} kind="primary" onClick={onClose}>Close</Button>}
+        >
+            {failures.length > 0 && (
+                <ul className={styles.list}>
+                    {failures.map((f, i) => (
+                        <li key={i} title={f.path}>
+                            <strong>{baseName(f.path)}</strong>
+                            <span>{f.reason}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </Dialog>
     );
 }

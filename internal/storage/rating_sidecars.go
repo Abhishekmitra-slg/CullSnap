@@ -68,6 +68,20 @@ func (s *SQLiteStore) DeleteRatingSidecar(photo string) error {
 	return nil
 }
 
+// forgetRatingFiles drops what is remembered about the files of photos whose
+// stars change place or are cleared. It is dropped, not moved along: what was
+// agreed for one path, kept beside other stars, would pass for a change made in
+// CullSnap and be written over the file that has the name now. Without it the two
+// are compared afresh, which never replaces stars that a file holds.
+func forgetRatingFiles(tx *sql.Tx, photos ...string) error {
+	for _, photo := range photos {
+		if _, err := tx.Exec(`DELETE FROM rating_sidecars WHERE photo_path = ?`, photo); err != nil {
+			return fmt.Errorf("failed to forget the rating file of %s: %w", photo, err)
+		}
+	}
+	return nil
+}
+
 // GetRatingSidecarsInDirectory returns what is remembered below dirPath, sorted
 // by photo.
 func (s *SQLiteStore) GetRatingSidecarsInDirectory(dirPath string) (found []RatingSidecar, err error) {
@@ -127,7 +141,7 @@ func (s *SQLiteStore) TakeRating(path string, compared, stars int) (bool, error)
 		if stars <= 0 {
 			_, err = tx.Exec(`DELETE FROM ratings WHERE path = ?`, path)
 		} else {
-			_, err = tx.Exec(`INSERT OR REPLACE INTO ratings (path, rating, updated_at) VALUES (?, ?, ?)`, path, stars, time.Now())
+			_, err = tx.Exec(`INSERT OR REPLACE INTO ratings (path, rating, updated_at) VALUES (?, ?, ?)`, path, stars, time.Now().UTC())
 		}
 		taken = err == nil
 		return err

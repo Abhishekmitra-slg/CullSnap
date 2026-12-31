@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Smartphone } from 'lucide-react';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 
 /** Offers the import when a phone or camera is connected. */
@@ -14,49 +15,49 @@ export function DeviceToast({ onImport }: { onImport: () => void }) {
     if (!device) return null;
 
     return (
-        <div data-theme="dark" style={{
+        <div style={{
             position: 'fixed',
             bottom: 40,
             right: 20,
-            zIndex: 10000,
-            background: 'rgba(30, 30, 40, 0.95)',
+            zIndex: 'var(--layer-toast)',
+            background: 'var(--color-raised)',
             backdropFilter: 'blur(12px)',
-            border: '1px solid rgba(129, 140, 248, 0.3)',
+            border: '1px solid var(--color-line)',
             borderRadius: 12,
             padding: '12px 16px',
             display: 'flex',
             alignItems: 'center',
             gap: 12,
-            boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
+            boxShadow: 'var(--shadow-float)',
             maxWidth: 360,
         }}>
             <div style={{
                 width: 36, height: 36, borderRadius: '50%',
-                background: 'rgba(129, 140, 248, 0.15)',
+                background: 'var(--color-hover)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 flexShrink: 0,
             }}>
-                <span style={{ fontSize: '1.1rem' }}>&#128241;</span>
+                <Smartphone size={16} strokeWidth={1.5} aria-hidden="true" />
             </div>
             <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-primary, #fff)' }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--color-text)' }}>
                     {device.name} connected
                 </div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary, #aaa)', marginTop: 2 }}>
+                <div style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-2)', marginTop: 2 }}>
                     Import photos directly to CullSnap
                 </div>
             </div>
             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                 <button
                     className="btn btn-gradient"
-                    style={{ fontSize: '0.72rem', padding: '4px 10px' }}
+                    style={{ fontSize: 'var(--font-12)', padding: '4px 10px' }}
                     onClick={() => { setDevice(null); onImport(); }}
                 >
                     Import
                 </button>
                 <button
                     className="btn"
-                    style={{ fontSize: '0.72rem', padding: '4px 8px' }}
+                    style={{ fontSize: 'var(--font-12)', padding: '4px 8px' }}
                     onClick={() => setDevice(null)}
                 >
                     Dismiss

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"cullsnap/internal/dedupe"
 	"cullsnap/internal/filemove"
 	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
@@ -163,7 +162,7 @@ func (a *App) importsMover() (*imports.Mover, error) {
 }
 
 // discardDuplicatePlaceholders removes the files that hold a name after a crash
-// in Find Duplicates. Their text names the old path, so after a move they would
+// while duplicates or rejects were moved. Their text names the old path, so after a move they would
 // no longer be recognised.
 func (a *App) discardDuplicatePlaceholders(dir string) error {
 	moves, err := a.store.DuplicateMovesBelow(dir)
@@ -181,7 +180,7 @@ func (a *App) discardDuplicatePlaceholders(dir string) error {
 			if pair[0] == "" || pair[1] == "" {
 				continue
 			}
-			if _, err := filemove.DiscardUnfinished(pair[0], pair[1], dedupe.DuplicatesDirName); err != nil {
+			if _, err := filemove.DiscardUnfinished(pair[0], pair[1], filepath.Base(filepath.Dir(m.MovedPath))); err != nil {
 				return err
 			}
 		}

@@ -72,4 +72,17 @@ describe('Menu', () => {
 
         expect(screen.queryByRole('menu')).toBeNull();
     });
+
+    it('opens at a point with the first item focused, and asks to be closed', async () => {
+        const onClose = vi.fn();
+        const select = vi.fn();
+        render(<Menu label="Person" at={{x: 10, y: 20}} onClose={onClose} items={[{label: 'Rename', onSelect: select}]} />);
+        const item = await screen.findByRole('menuitem', {name: 'Rename'});
+        await waitFor(() => expect(document.activeElement).toBe(item));
+
+        await userEvent.setup().keyboard('{Escape}');
+
+        expect(onClose).toHaveBeenCalled();
+        expect(select).not.toHaveBeenCalled();
+    });
 });

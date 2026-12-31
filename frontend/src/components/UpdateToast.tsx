@@ -28,24 +28,23 @@ export function UpdateToast() {
     if (!toast || dismissed) return null;
 
     const borderColor =
-        toast.kind === 'error' ? '#ef4444' :
-        toast.kind === 'downloading' ? '#3b82f6' :
-        '#22c55e';
+        toast.kind === 'error' ? 'var(--color-reject)' :
+        toast.kind === 'downloading' ? 'var(--color-primary)' :
+        'var(--color-text-2)';
 
     return (
         <div
-            data-theme="dark"
             style={{
                 position: 'fixed',
                 bottom: 40,
                 right: 16,
-                zIndex: 1000,
-                background: 'rgb(24, 24, 27)',
+                zIndex: 'var(--layer-panel)',
+                background: 'var(--color-raised)',
                 border: `1px solid ${borderColor}`,
                 borderRadius: 10,
                 padding: '14px 16px',
                 width: 300,
-                boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+                boxShadow: 'var(--shadow-float)',
                 color: 'var(--text-primary)',
             }}
         >
@@ -70,23 +69,23 @@ export function UpdateToast() {
             {toast.kind === 'available' && !toast.homebrew && (
                 <>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                        <Download size={15} color="#22c55e" />
-                        <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>Update Available</span>
+                        <Download size={15} style={{ color: 'var(--color-text-2)' }} />
+                        <span style={{ fontWeight: 600, fontSize: 'var(--font-13)' }}>Update Available</span>
                     </div>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '0 0 12px' }}>
+                    <p style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', margin: '0 0 12px' }}>
                         Version {toast.version} is ready to download.
                     </p>
                     <div style={{ display: 'flex', gap: 8 }}>
                         <button
                             className="btn btn-primary"
-                            style={{ fontSize: '0.75rem', padding: '5px 12px', flex: 1 }}
+                            style={{ fontSize: 'var(--font-12)', padding: '5px 12px', flex: 1 }}
                             onClick={() => DownloadUpdate().catch(console.error)}
                         >
                             Download &amp; Install
                         </button>
                         <button
                             className="btn outline"
-                            style={{ fontSize: '0.75rem', padding: '5px 12px' }}
+                            style={{ fontSize: 'var(--font-12)', padding: '5px 12px' }}
                             onClick={() => setDismissed(true)}
                         >
                             Later
@@ -98,16 +97,16 @@ export function UpdateToast() {
             {toast.kind === 'available' && toast.homebrew && (
                 <>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                        <Download size={15} color="#22c55e" />
-                        <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>Update Available</span>
+                        <Download size={15} style={{ color: 'var(--color-text-2)' }} />
+                        <span style={{ fontWeight: 600, fontSize: 'var(--font-13)' }}>Update Available</span>
                     </div>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '0 0 8px' }}>
+                    <p style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', margin: '0 0 8px' }}>
                         Version {toast.version} is available via Homebrew.
                     </p>
                     <code style={{
                         display: 'block',
-                        fontSize: '0.75rem',
-                        background: 'rgba(255,255,255,0.07)',
+                        fontSize: 'var(--font-12)',
+                        background: 'var(--color-hover)',
                         borderRadius: 5,
                         padding: '5px 8px',
                         color: 'var(--text-primary)',
@@ -119,7 +118,7 @@ export function UpdateToast() {
                     </code>
                     <button
                         className="btn outline"
-                        style={{ fontSize: '0.75rem', padding: '5px 12px' }}
+                        style={{ fontSize: 'var(--font-12)', padding: '5px 12px' }}
                         onClick={() => setDismissed(true)}
                     >
                         Dismiss
@@ -130,10 +129,10 @@ export function UpdateToast() {
             {toast.kind === 'downloading' && (
                 <>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                        <Loader size={15} color="#3b82f6" className="spin" />
-                        <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>Downloading Update</span>
+                        <Loader size={15} className="spin" style={{ color: 'var(--color-primary)' }} />
+                        <span style={{ fontWeight: 600, fontSize: 'var(--font-13)' }}>Downloading Update</span>
                     </div>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: 0 }}>
+                    <p style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', margin: 0 }}>
                         Downloading version {toast.version}…
                     </p>
                 </>
@@ -142,23 +141,23 @@ export function UpdateToast() {
             {toast.kind === 'ready' && (
                 <>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                        <RotateCcw size={15} color="#22c55e" />
-                        <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>Update Ready</span>
+                        <RotateCcw size={15} style={{ color: 'var(--color-text-2)' }} />
+                        <span style={{ fontWeight: 600, fontSize: 'var(--font-13)' }}>Update Ready</span>
                     </div>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '0 0 12px' }}>
+                    <p style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', margin: '0 0 12px' }}>
                         Applied to disk. Restart to use the new version.
                     </p>
                     <div style={{ display: 'flex', gap: 8 }}>
                         <button
                             className="btn btn-primary"
-                            style={{ fontSize: '0.75rem', padding: '5px 12px', flex: 1 }}
+                            style={{ fontSize: 'var(--font-12)', padding: '5px 12px', flex: 1 }}
                             onClick={() => RestartForUpdate().catch(console.error)}
                         >
                             Restart Now
                         </button>
                         <button
                             className="btn outline"
-                            style={{ fontSize: '0.75rem', padding: '5px 12px' }}
+                            style={{ fontSize: 'var(--font-12)', padding: '5px 12px' }}
                             onClick={() => setDismissed(true)}
                         >
                             Later
@@ -170,10 +169,10 @@ export function UpdateToast() {
             {toast.kind === 'error' && (
                 <>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                        <AlertTriangle size={15} color="#ef4444" />
-                        <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>Update Failed</span>
+                        <AlertTriangle size={15} style={{ color: 'var(--color-reject)' }} />
+                        <span style={{ fontWeight: 600, fontSize: 'var(--font-13)' }}>Update Failed</span>
                     </div>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: 0 }}>
+                    <p style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', margin: 0 }}>
                         {toast.message}
                     </p>
                 </>

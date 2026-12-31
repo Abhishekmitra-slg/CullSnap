@@ -541,6 +541,42 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class MoveRejectsResult {
+	    moved: MovedDuplicate[];
+	    skipped: string[];
+	    errors: string[];
+	    cancelled: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new MoveRejectsResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.moved = this.convertValues(source["moved"], MovedDuplicate);
+	        this.skipped = source["skipped"];
+	        this.errors = source["errors"];
+	        this.cancelled = source["cancelled"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	
 	export class PhotoAIScore {
 	    score?: storage.AIScore;
@@ -618,6 +654,63 @@ export namespace app {
 	        this.photos = source["photos"];
 	    }
 	}
+	export class RejectShot {
+	    photo: string;
+	    files: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new RejectShot(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.photo = source["photo"];
+	        this.files = source["files"];
+	    }
+	}
+	export class RejectPlan {
+	    id: string;
+	    shots: RejectShot[];
+	    files: number;
+	    bytes: number;
+	    partnersStay: number;
+	    notFound: string[];
+	    undoCount: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RejectPlan(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.shots = this.convertValues(source["shots"], RejectShot);
+	        this.files = source["files"];
+	        this.bytes = source["bytes"];
+	        this.partnersStay = source["partnersStay"];
+	        this.notFound = source["notFound"];
+	        this.undoCount = source["undoCount"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	
 	export class UndoDuplicatesResult {
 	    restored: number;
