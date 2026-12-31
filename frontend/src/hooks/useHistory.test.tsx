@@ -207,7 +207,7 @@ describe('useHistory', () => {
 
     it('does not put a failed undo into the history of another folder', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
-        const { now, undo } = await setup();
+        const { now } = await setup();
         await act(() => now().marks.setFlag(['/p/a.jpg'], 'pick'));
         let fail: (reason: Error) => void = () => {};
         vi.mocked(backend.SetMarks).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
