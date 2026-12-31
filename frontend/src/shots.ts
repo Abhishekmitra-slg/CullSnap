@@ -50,6 +50,12 @@ export function pairShots(photos: model.Photo[]): Pairs {
     return { photos: hidden.size === 0 ? photos : photos.filter(p => !hidden.has(p.Path)), raws };
 }
 
+/** The photo that a file is shown as: of a pair's RAW, the JPEG or HEIC. */
+export function shownAs(path: string, raws: ReadonlyMap<string, string>): string {
+    for (const [shown, raw] of raws) if (raw === path) return shown;
+    return path;
+}
+
 /** The marks of the files. */
 export interface FileMarks {
     picked: Set<string>;

@@ -39,6 +39,7 @@ import { OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
+import { shownAs } from './shots';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
 import { useRatingFiles } from './hooks/useRatingFiles';
@@ -235,10 +236,12 @@ function App() {
         closePage();
     };
     const showPersonPhoto = (id: number, path: string) => {
-        const photo = photos.find(p => p.Path === path);
+        // A ranked RAW is not in the list while it is shown as part of its JPEG.
+        const shownPath = shownAs(path, raws);
+        const photo = photos.find(p => p.Path === shownPath);
         showPerson(id);
         if (!photo) return;
-        selection.select(path);
+        selection.select(shownPath);
         active.show(photo);
         setView('cull');
     };

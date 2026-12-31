@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { model } from '../wailsjs/go/models';
-import { filesOf, pairMarks, pairShots } from './shots';
+import { filesOf, pairMarks, pairShots, shownAs } from './shots';
 
 const list = (...paths: string[]) => paths.map(Path => model.Photo.createFrom({ Path }));
 
@@ -45,5 +45,17 @@ describe('pairMarks', () => {
 
     it('gives a mark to both files', () => {
         expect(filesOf(['j', 'x'], raws)).toEqual(['j', 'r', 'x']);
+    });
+});
+
+describe('shownAs', () => {
+    const raws = new Map([['/p/a.jpg', '/p/a.cr3']]);
+
+    it.each([
+        ['/p/a.cr3', '/p/a.jpg'],
+        ['/p/a.jpg', '/p/a.jpg'],
+        ['/p/b.cr3', '/p/b.cr3'],
+    ])('shows %s as %s', (file, shown) => {
+        expect(shownAs(file, raws)).toBe(shown);
     });
 });
