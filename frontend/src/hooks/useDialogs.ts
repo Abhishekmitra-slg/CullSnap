@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 
 /** The dialogs of the main screen that it opens and closes itself. */
-export type DialogName = 'settings' | 'about' | 'help' | 'addPhotos' | 'whatsNew' | 'reanalyze' | 'aiOnboarding';
+export type DialogName = 'settings' | 'about' | 'help' | 'addPhotos' | 'whatsNew' | 'reanalyze' | 'aiOnboarding' | 'people';
 
 /** Which dialogs are open. Several can be at once, such as Settings and the setup of AI scoring. */
 export function useDialogs() {

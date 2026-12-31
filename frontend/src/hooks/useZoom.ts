@@ -87,13 +87,18 @@ export function useZoom(url: string, faces: Point[], known?: Size) {
         setActualSize(true);
     }, []);
 
+    // Like the faces, the point is in parts of the photo's width.
+    const zoomToFace = useCallback((point: Point) => {
+        const aspect = loaded ? loaded.width / loaded.height : 1;
+        zoomTo({ x: point.x, y: point.y * aspect });
+    }, [zoomTo, loaded]);
+
     const nextFace = useCallback(() => {
         if (faces.length === 0) return;
         const index = face.url === url ? (face.index + 1) % faces.length : 0;
         setFace({ url, index });
-        const aspect = loaded ? loaded.width / loaded.height : 1;
-        zoomTo({ x: faces[index].x, y: faces[index].y * aspect });
-    }, [faces, face, url, zoomTo, loaded]);
+        zoomToFace(faces[index]);
+    }, [faces, face, url, zoomToFace]);
 
     useEffect(() => {
         if (!url) return;
@@ -185,5 +190,6 @@ export function useZoom(url: string, faces: Point[], known?: Size) {
         fit,
         zoomTo,
         nextFace,
+        zoomToFace,
     };
 }

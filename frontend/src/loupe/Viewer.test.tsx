@@ -204,3 +204,18 @@ describe('zoom', () => {
         expect(screen.getByRole('status').textContent).toBe('RAW preview, 1620 × 1080');
     });
 });
+
+describe('a face to go to', () => {
+    it('is shown at 100% once, when the photo is ready', () => {
+        const goTo = { path: '/p/a.jpg', x: 0.5, y: 0.3, n: 1 };
+        const { rerender } = render(<Viewer photo={photo('/p/a.jpg')} goTo={goTo} />);
+        load('a.jpg', 6000, 4000);
+        expect(document.querySelector('.viewer-photo')!.classList).toContain('zoomed');
+
+        press('z'); // back to fit
+        rerender(<Viewer photo={photo('/p/a.jpg')} goTo={{ ...goTo }} />);
+        expect(document.querySelector('.viewer-photo')!.classList).not.toContain('zoomed');
+        rerender(<Viewer photo={photo('/p/a.jpg')} goTo={{ ...goTo, n: 2 }} />);
+        expect(document.querySelector('.viewer-photo')!.classList).toContain('zoomed');
+    });
+});

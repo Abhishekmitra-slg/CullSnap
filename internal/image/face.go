@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	// facePictureSide is enough for the small circle in the AI panel on a sharp screen.
+	// facePictureSide is enough for the circle of a person on a sharp screen.
 	facePictureSide = 160
 	// facePictureMargin shows some hair and neck. The detector's box ends at the skin.
 	facePictureMargin = 1.5

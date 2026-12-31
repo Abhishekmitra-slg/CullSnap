@@ -1,8 +1,8 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { model } from '../wailsjs/go/models';
 import * as App from '../wailsjs/go/app/App';
-import AIPanel from './components/AIPanel';
+import { PeopleView } from './people/PeopleView';
 import { Activity } from './shell/Activity';
 import { PhotoGrid } from './grid/PhotoGrid';
 import { SourceList } from './shell/SourceList';
@@ -74,6 +74,10 @@ describe('Windows paths', () => {
                 onOpenDir={vi.fn()}
                 onChooseFolder={vi.fn()}
                 onOpenCloud={vi.fn()}
+                people={[]}
+                filteredPeople={[]}
+                onShowPerson={vi.fn()}
+                onShowPeople={vi.fn()}
                 entries={[]}
                 onOpenHelp={vi.fn()}
                 onOpenSettings={vi.fn()}
@@ -91,26 +95,27 @@ describe('Windows paths', () => {
     });
 
     it('loads rankings for the open folder and shows file names', async () => {
-        const sub = `${folder}\\day2\\IMG_9.jpg`;
+        vi.mocked(App.GetPersonPicture).mockResolvedValue('');
         vi.mocked(App.GetVLMRankingsForFolder).mockResolvedValue([
             { id: 1, groupLabel: 'Person 1', photoCount: 1, rankings: [{ photoPath: file, rank: 1, score: 0.9 }] },
         ] as never);
         render(
-            <AIPanel
-                visible
+            <PeopleView
                 currentDir={folder}
                 isAnalyzing={false}
-                clusters={[]}
+                people={[{ id: 1, label: 'Person 1', count: 1, thumbnail: '' }]}
                 hiddenPeople={[]}
-                // The first score is from a subfolder, which is not the open folder.
-                aiScores={{ [sub]: { score: 0.5, faceCount: 0 } }}
-                faceFilter={[]}
-                onFilterByFace={vi.fn()}
+                scores={{}}
+                filtered={[]}
+                onShow={vi.fn()}
+                onShowPhoto={vi.fn()}
+                pictureOf={path => path}
                 onPeopleChanged={vi.fn()}
+                onClose={vi.fn()}
             />,
         );
         await waitFor(() => expect(App.GetVLMRankingsForFolder).toHaveBeenCalledWith(folder));
-        screen.getByRole('button', { name: /rankings/i }).click();
+        fireEvent.click(await screen.findByRole('button', { name: 'Best first: Person 1' }));
         expect(await screen.findByText('IMG_1.jpg')).toBeTruthy();
     });
 });

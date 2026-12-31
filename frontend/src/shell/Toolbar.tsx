@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
-import { Download, Image, LayoutGrid, PanelLeft, PanelRight } from 'lucide-react';
+import { Download, Image, LayoutGrid, PanelLeft, PanelRight, Users } from 'lucide-react';
 import { WindowIsFullscreen, WindowToggleMaximise } from '../../wailsjs/runtime/runtime';
 import { isMac } from '../platform';
 import { formatCount } from '../numbers';
@@ -15,6 +15,9 @@ interface ToolbarProps {
     onShowFolder: () => void;
     view: View;
     onView: (view: View) => void;
+    /** Whether the People view covers the photos. */
+    peopleShown: boolean;
+    onPeople: () => void;
     sidebarShown: boolean;
     onToggleSidebar: () => void;
     inspectorShown: boolean;
@@ -77,11 +80,14 @@ export function Toolbar(props: ToolbarProps) {
                 )}
             </div>
             <div className={styles.views} role="group" aria-label="View">
-                <Button kind="quiet" size="small" shortcut="g" aria-pressed={props.view === 'grid'} icon={<LayoutGrid {...icon} />} onClick={() => props.onView('grid')}>
+                <Button kind="quiet" size="small" shortcut="g" aria-pressed={!props.peopleShown && props.view === 'grid'} icon={<LayoutGrid {...icon} />} onClick={() => props.onView('grid')}>
                     Grid
                 </Button>
-                <Button kind="quiet" size="small" shortcut="e" aria-pressed={props.view === 'cull'} icon={<Image {...icon} />} onClick={() => props.onView('cull')}>
+                <Button kind="quiet" size="small" shortcut="e" aria-pressed={!props.peopleShown && props.view === 'cull'} icon={<Image {...icon} />} onClick={() => props.onView('cull')}>
                     Cull
+                </Button>
+                <Button kind="quiet" size="small" aria-pressed={props.peopleShown} disabled={!props.name} icon={<Users {...icon} />} onClick={props.onPeople}>
+                    People
                 </Button>
             </div>
             <div className={styles.space}>{props.filters}</div>

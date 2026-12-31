@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as App from '../../wailsjs/go/app/App';
 import { isShortcutBlocked } from '../shortcuts';
-import AIPanel from './AIPanel';
+import { PeopleView } from './PeopleView';
 
 vi.mock('../../wailsjs/go/app/App');
 
@@ -18,45 +18,48 @@ beforeEach(() => {
 
 const person = (id: number, label: string) => ({ id, label, count: 2, thumbnail: `/${id}.jpg` });
 
-async function openFaces(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) {
+async function openPeople(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) {
     const onPeopleChanged = vi.fn();
-    const onFilterByFace = vi.fn();
-    const panel = (visible: boolean) => (
-        <AIPanel
-            visible={visible}
+    const onShow = vi.fn();
+    const onClose = vi.fn();
+    const onShowPhoto = vi.fn();
+    const { container } = render(
+        <PeopleView
+            people={clusters}
+            hiddenPeople={[person(3, 'Stranger')]}
             currentDir="/photos"
             isAnalyzing={false}
-            clusters={clusters}
-            hiddenPeople={[person(3, 'Stranger')]}
-            aiScores={{}}
-            faceFilter={[]}
-            onFilterByFace={onFilterByFace}
+            scores={{}}
+            filtered={[]}
+            onShow={onShow}
+            onShowPhoto={onShowPhoto}
+            pictureOf={path => path}
             onPeopleChanged={onPeopleChanged}
-        />
+            onClose={onClose}
+        />,
     );
-    const { container, rerender } = render(panel(true));
     const user = userEvent.setup();
-    return { user, container, onPeopleChanged, onFilterByFace, showPanel: (visible: boolean) => rerender(panel(visible)) };
+    return { user, container, onPeopleChanged, onShow, onShowPhoto, onClose };
 }
 
 const menuButton = (label: string) => screen.getByRole('button', { name: `Rename, merge or hide ${label}` });
 
 const menuTakesFocus = () => waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('menuitem'));
 
-describe('people in the AIPanel', () => {
-    it('opens the menu outside the panel, which would clip it', async () => {
-        const { container } = await openFaces();
+describe('the People view', () => {
+    it('opens the menu outside the view, which would clip it', async () => {
+        const { container } = await openPeople();
         fireEvent.contextMenu(screen.getByText('Mia'));
         expect(container.contains(screen.getByRole('menu', { name: 'Mia' }))).toBe(false);
     });
 
     it('hides a person with the button and does not filter by them', async () => {
-        const { user, onPeopleChanged, onFilterByFace } = await openFaces();
+        const { user, onPeopleChanged, onShow } = await openPeople();
         await user.click(menuButton('Mia'));
         await user.click(screen.getByRole('menuitem', { name: 'Hide from filter' }));
         expect(App.HideFaceCluster).toHaveBeenCalledExactlyOnceWith(1, true);
         await waitFor(() => expect(onPeopleChanged).toHaveBeenCalledOnce());
-        expect(onFilterByFace).not.toHaveBeenCalled();
+        expect(onShow).not.toHaveBeenCalled();
         expect(screen.queryByRole('menu')).toBeNull();
     });
 
@@ -64,24 +67,24 @@ describe('people in the AIPanel', () => {
         ['Mia', 'Person 2'],
         ['Person 2', 'Mia'],
     ])('keeps the name that the user gave when merging %s with %s', async (first, second) => {
-        const { user, onPeopleChanged } = await openFaces();
+        const { user, onPeopleChanged } = await openPeople();
         await user.click(menuButton(first));
         await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
-        expect(screen.getByRole('status').textContent).toContain(first);
+        expect(screen.getByText(/^Choose who to merge with/).textContent).toContain(first);
         await user.click(screen.getByText(second)); // The name works as well as the picture.
         expect(App.MergeFaceClusters).not.toHaveBeenCalled();
         expect(screen.queryByRole('button', { name: 'Merge as Person 2' })).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Merge as Mia' }));
         expect(App.MergeFaceClusters).toHaveBeenCalledExactlyOnceWith(2, 1);
         await waitFor(() => expect(onPeopleChanged).toHaveBeenCalledOnce());
-        expect(screen.queryByRole('status')).toBeNull();
+        expect(screen.queryByText(/^Choose who to merge with/)).toBeNull();
     });
 
     it.each([
         ['Mia', 2, 1],
         ['Noah', 1, 2],
     ])('asks which name to keep when the user gave both, and keeps %s', async (kept, gone, survivor) => {
-        const { user } = await openFaces([person(1, 'Mia'), person(2, 'Noah')]);
+        const { user } = await openPeople([person(1, 'Mia'), person(2, 'Noah')]);
         await user.click(menuButton('Mia'));
         await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
         await user.click(screen.getByText('Noah'));
@@ -91,7 +94,7 @@ describe('people in the AIPanel', () => {
     });
 
     it('merges with the keyboard', async () => {
-        const { user } = await openFaces();
+        const { user } = await openPeople();
         menuButton('Mia').focus();
         await user.keyboard('{Enter}');
         await menuTakesFocus();
@@ -106,49 +109,81 @@ describe('people in the AIPanel', () => {
     });
 
     it('drops the merge on Escape and returns to the person', async () => {
-        const { user } = await openFaces();
+        const { user } = await openPeople();
         await user.click(menuButton('Mia'));
         await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
         await user.click(screen.getByText('Person 2'));
         await user.keyboard('{Escape}');
         expect(screen.queryByRole('alertdialog')).toBeNull();
-        expect(screen.queryByRole('status')).toBeNull();
+        expect(screen.queryByText(/^Choose who to merge with/)).toBeNull();
         expect(App.MergeFaceClusters).not.toHaveBeenCalled();
         expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Filter by Mia' }));
     });
 
-    it('blocks the photo shortcuts while it asks, and does not wait behind a closed panel', async () => {
-        const { user, showPanel } = await openFaces();
-        const key = new KeyboardEvent('keydown', { key: 's' });
+    it('keeps the photo shortcuts off, and closes on Escape once nothing is above it', async () => {
+        const { user, onClose } = await openPeople();
+        expect(isShortcutBlocked(new KeyboardEvent('keydown', { key: 's' }))).toBe(true);
         await user.click(menuButton('Mia'));
-        await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
-        expect(isShortcutBlocked(key)).toBe(false);
-        await user.click(screen.getByText('Person 2'));
-        expect(isShortcutBlocked(key)).toBe(true);
-        showPanel(false);
-        expect(isShortcutBlocked(key)).toBe(false);
-        showPanel(true);
-        expect(screen.queryByRole('alertdialog')).toBeNull();
-        expect(screen.queryByRole('status')).toBeNull();
+        await user.keyboard('{Escape}');
+        expect(onClose).not.toHaveBeenCalled();
+        await user.keyboard('{Escape}');
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it('leaves a name as it was on Escape, and stays open', async () => {
+        const { user, onClose } = await openPeople();
+        await user.click(screen.getByRole('button', { name: 'Mia' }));
+        await user.keyboard('x{Escape}');
+        expect(screen.queryByRole('textbox')).toBeNull();
+        expect(App.RenameFaceCluster).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('shows the photos of the person whose face is pressed', async () => {
+        const { user, onShow } = await openPeople();
+        await user.click(screen.getByRole('button', { name: 'Filter by Mia' }));
+        expect(onShow).toHaveBeenCalledExactlyOnceWith(1);
+    });
+
+    it('lists named people first, then by the number of photos', async () => {
+        const { container } = await openPeople([
+            { ...person(1, 'Person 1'), count: 9 }, person(2, 'Zoe'), { ...person(4, 'Person 4'), count: 20 }, { ...person(5, 'Ana'), count: 5 },
+        ]);
+        expect([...container.querySelectorAll('[data-person]')].map(e => e.getAttribute('data-person'))).toEqual(['5', '2', '4', '1']);
+    });
+
+    it('lists the photos of one person best first, with what the AI noted', async () => {
+        vi.mocked(App.GetVLMRankingsForFolder).mockResolvedValue([{
+            groupLabel: 'Mia', explanation: 'Judged by the eyes.',
+            rankings: [{ photoPath: '/photos/b.jpg', rank: 2, notes: 'Blinks' }, { photoPath: '/photos/a.jpg', rank: 1, notes: '<b>Best</b>' }],
+        }] as never);
+        const { user, onShowPhoto, onClose } = await openPeople();
+        await user.click(await screen.findByRole('button', { name: 'Best first: Mia' }));
+        expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['1a.jpg<b>Best</b>', '2b.jpgBlinks']);
+        await user.click(screen.getByText('a.jpg'));
+        expect(onShowPhoto).toHaveBeenCalledExactlyOnceWith(1, '/photos/a.jpg');
+        await user.keyboard('{Escape}');
+        expect(screen.getByRole('button', { name: 'Filter by Mia' })).toBeTruthy();
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     // The tests have no layout. The row has a fixed height in the stylesheet, so the
     // people below it stay where they are as long as nothing is added above them.
     it('adds nothing above the people when a merge starts', async () => {
-        const { user, container } = await openFaces();
+        const { user, container } = await openPeople();
         const above = () => {
-            const section = container.querySelector('.face-notice')!.parentElement!;
+            const section = container.querySelector('[data-notice]')!.parentElement!;
             return Array.from(section.children).map(child => child.className);
         };
         const before = above();
         await user.click(menuButton('Mia'));
         await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
-        expect(screen.getByRole('status')).toBeTruthy();
+        expect(screen.getByText(/^Choose who to merge with/)).toBeTruthy();
         expect(above()).toEqual(before);
     });
 
     it('can cancel a merge', async () => {
-        const { user } = await openFaces();
+        const { user } = await openPeople();
         await user.click(menuButton('Person 2'));
         await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
         await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -157,7 +192,7 @@ describe('people in the AIPanel', () => {
     });
 
     it('renames a person with the keyboard', async () => {
-        const { user } = await openFaces();
+        const { user } = await openPeople();
         menuButton('Person 2').focus();
         await user.keyboard('{Enter}');
         await menuTakesFocus();
@@ -170,7 +205,7 @@ describe('people in the AIPanel', () => {
     });
 
     it('moves through the menu with the arrow keys, which do not reach the photos', async () => {
-        const { user } = await openFaces();
+        const { user } = await openPeople();
         await user.click(menuButton('Mia'));
         await menuTakesFocus();
         const photoShortcuts = vi.fn();
@@ -182,7 +217,7 @@ describe('people in the AIPanel', () => {
     });
 
     it('closes the menu on Escape and on a click elsewhere', async () => {
-        const { user } = await openFaces();
+        const { user } = await openPeople();
         await user.click(menuButton('Mia'));
         await user.keyboard('{Escape}');
         expect(screen.queryByRole('menu')).toBeNull();
@@ -193,7 +228,7 @@ describe('people in the AIPanel', () => {
     });
 
     it('gives the focus back from the menu of a right click', async () => {
-        const { user } = await openFaces();
+        const { user } = await openPeople();
         const chip = screen.getByRole('button', { name: 'Filter by Mia' });
         chip.focus();
         fireEvent.contextMenu(screen.getByText('Mia'));
@@ -203,7 +238,7 @@ describe('people in the AIPanel', () => {
     });
 
     it('shows a hidden person again', async () => {
-        const { user, onPeopleChanged } = await openFaces();
+        const { user, onPeopleChanged } = await openPeople();
         await user.click(screen.getByRole('button', { name: 'Hidden people (1)' }));
         await user.click(screen.getByRole('button', { name: 'Show Stranger again' }));
         expect(App.HideFaceCluster).toHaveBeenCalledExactlyOnceWith(3, false);

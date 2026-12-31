@@ -54,5 +54,9 @@
   "inspector-dark": {},
   "inspector-people-dark": {},
   "inspector-light": {},
-  "inspector-people-light": {}
+  "inspector-people-light": {},
+  "inspector-faces-dark": {},
+  "people-dark": {},
+  "inspector-faces-light": {},
+  "people-light": {}
 }
