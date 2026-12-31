@@ -100,6 +100,7 @@ func DeriveDefaults(probe SystemProbe, layout paths.Layout) AppConfig {
 	cfg.ExportSidecars = true
 	cfg.ExportLiveVideo = true
 
+	cfg.RatingsInXMP = true
 	return cfg
 }
 

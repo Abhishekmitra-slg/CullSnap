@@ -158,7 +158,7 @@ function FeaturesTab() {
         },
         {
             title: 'Star Ratings',
-            text: 'Rate photos from 1 to 5 stars using keyboard shortcuts or by clicking stars on thumbnails. Ratings persist across sessions.',
+            text: 'Rate photos from 1 to 5 stars using keyboard shortcuts or by clicking stars on thumbnails. Ratings persist across sessions. They are also saved in .xmp files beside the photos, which Lightroom reads for RAW photos (it ignores them for JPEG and HEIC). Stars changed in another program are picked up when you open the folder or come back to the window. If both changed, CullSnap asks which to keep. Ratings from an earlier version are saved beside the photos only when you choose to. You can switch this off in Settings.',
         },
         {
             title: 'RAW Image Support',
