@@ -13,6 +13,7 @@ describe('ExportFailuresModal', () => {
     it('lists each failed file by name with its reason', () => {
         render(
             <ExportFailuresModal
+                onRetry={vi.fn()}
                 exportedCount={1}
                 failures={[failure('/photos/a.jpg', 'disk full'), failure('C:\\photos\\b.jpg', 'denied')]}
                 onClose={vi.fn()}
@@ -26,24 +27,24 @@ describe('ExportFailuresModal', () => {
     });
 
     it('shows the reason when the export could not run at all', () => {
-        render(<ExportFailuresModal exportedCount={0} failures={[]} fatalError="no such folder" onClose={vi.fn()} />);
+        render(<ExportFailuresModal onRetry={vi.fn()} exportedCount={0} failures={[]} fatalError="no such folder" onClose={vi.fn()} />);
         expect(screen.getByRole('alertdialog', { name: 'Export failed' }).textContent).toContain('no such folder');
         expect(screen.queryByRole('list')).toBeNull();
     });
 
     it('closes on Escape', async () => {
         const onClose = vi.fn();
-        render(<ExportFailuresModal exportedCount={0} failures={[]} fatalError="x" onClose={onClose} />);
+        render(<ExportFailuresModal onRetry={vi.fn()} exportedCount={0} failures={[]} fatalError="x" onClose={onClose} />);
         await userEvent.keyboard('{Escape}');
         expect(onClose).toHaveBeenCalledOnce();
     });
 
     it('stays on a click outside and gives the focus back', async () => {
         const onClose = vi.fn();
-        render(<ExportFailuresModal exportedCount={0} failures={[]} fatalError="x" onClose={onClose} />);
+        render(<ExportFailuresModal onRetry={vi.fn()} exportedCount={0} failures={[]} fatalError="x" onClose={onClose} />);
         await userEvent.click(document.body);
         expect(onClose).not.toHaveBeenCalled();
         cleanup();
-        await expectFocusReturn(close => <ExportFailuresModal exportedCount={0} failures={[]} fatalError="x" onClose={close} />, 'Close', 'alertdialog');
+        await expectFocusReturn(close => <ExportFailuresModal onRetry={vi.fn()} exportedCount={0} failures={[]} fatalError="x" onClose={close} />, 'Close', 'alertdialog');
     });
 });

@@ -8,8 +8,13 @@ import styles from './add.module.css';
 
 export type AddTab = 'folder' | 'device' | 'cloud';
 
+/** Which tab was asked for. Every asking is a new object, also for the same tab. */
+export interface AddRequest {
+    tab: AddTab;
+}
+
 interface AddSheetProps {
-    initialTab: AddTab;
+    asked: AddRequest;
     /** The system, as Go names it. */
     os: string;
     importing: boolean;
@@ -22,20 +27,26 @@ interface AddSheetProps {
 
 /** The one place to add photos from. It closes as soon as something has started. */
 export function AddSheet(props: AddSheetProps) {
-    const [tab, setTab] = useState<AddTab>(props.initialTab);
+    const [tab, setTab] = useState<AddTab>(props.asked.tab);
     // A tab loads when it is first shown, and keeps what it has after that.
-    const [seen, setSeen] = useState<ReadonlySet<AddTab>>(new Set([props.initialTab]));
+    const [seen, setSeen] = useState<ReadonlySet<AddTab>>(new Set([props.asked.tab]));
     const select = (value: string) => {
         setTab(value as AddTab);
         setSeen(before => new Set(before).add(value as AddTab));
     };
+    // Asked again while open, by the notice of a connected device for one.
+    const [answered, setAnswered] = useState(props.asked);
+    if (answered !== props.asked) {
+        setAnswered(props.asked);
+        select(props.asked.tab);
+    }
     const started = <A extends unknown[]>(start: (...args: A) => void) => (...args: A) => {
         start(...args);
         props.onClose();
     };
     // The tab that was asked for is always there, also while the system is not
     // known yet or could not be found out.
-    const devices = props.initialTab === 'device' || ['darwin', 'windows', 'linux'].includes(props.os);
+    const devices = props.asked.tab === 'device' || ['darwin', 'windows', 'linux'].includes(props.os);
 
     return (
         <Dialog title="Add photos" onClose={props.onClose}>

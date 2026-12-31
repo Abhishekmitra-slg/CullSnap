@@ -1,0 +1,76 @@
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font-size: var(--font-13);
+}
+
+.sheet section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.choice input {
+  accent-color: var(--color-primary);
+}
+
+.destination {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.path {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.name {
+  padding: var(--space-2);
+  background: var(--color-base);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-13);
+}
+
+.included {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+  border: none;
+}
+
+.included legend {
+  margin-bottom: var(--space-2);
+  color: var(--color-text-2);
+  font-weight: 600;
+}
+
+.note {
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.warning {
+  color: var(--color-star);
+}

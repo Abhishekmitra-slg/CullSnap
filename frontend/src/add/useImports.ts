@@ -5,6 +5,8 @@ import { useToast } from '../ui/Toast/useToast';
 
 /** What came of a download from the cloud. */
 export interface CloudResult {
+    provider: string;
+    albumID: string;
     albumTitle: string;
     path: string;
     succeeded: number;
@@ -130,7 +132,8 @@ export function useImports(openDir: (dir: string) => void) {
                     setDownloadNotice({ title: 'Download stopped', kind: 'info' });
                 } else {
                     const detail = why.includes('PERMISSION_DENIED:') ? PERMISSION : why;
-                    setDownloadNotice({ title: `Could not download “${albumTitle}”`, detail, kind: 'error' });
+                    const again = { label: 'Try again', onClick: () => startDownload(providerID, albumID, albumTitle) };
+                    setDownloadNotice({ title: `Could not download “${albumTitle}”`, detail, kind: 'error', action: again });
                 }
             })
             .finally(() => setDownloading(false));
@@ -148,6 +151,11 @@ export function useImports(openDir: (dir: string) => void) {
 
     return {
         importing, downloading, startImport, startDownload, deviceAction, cloudAction,
+        /** Downloads the album again: what is already here is not fetched twice. */
+        retry: (result: CloudResult) => {
+            setShownResult(null);
+            startDownload(result.provider, result.albumID, result.albumTitle);
+        },
         shownResult, closeResult: () => setShownResult(null),
     };
 }

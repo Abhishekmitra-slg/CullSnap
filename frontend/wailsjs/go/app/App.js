@@ -118,8 +118,8 @@ export function EstimateExport(arg1, arg2) {
   return window['go']['app']['App']['EstimateExport'](arg1, arg2);
 }
 
-export function ExportPhotos(arg1, arg2, arg3) {
-  return window['go']['app']['App']['ExportPhotos'](arg1, arg2, arg3);
+export function ExportPhotos(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['ExportPhotos'](arg1, arg2, arg3, arg4);
 }
 
 export function FindDuplicates(arg1, arg2) {
@@ -172,6 +172,10 @@ export function GetCloudSources() {
 
 export function GetConnectedDevices() {
   return window['go']['app']['App']['GetConnectedDevices']();
+}
+
+export function GetExportPlace(arg1, arg2) {
+  return window['go']['app']['App']['GetExportPlace'](arg1, arg2);
 }
 
 export function GetExportedStatus(arg1) {
@@ -420,6 +424,10 @@ export function SetPhotoRating(arg1, arg2) {
 
 export function SetPhotoRatings(arg1, arg2) {
   return window['go']['app']['App']['SetPhotoRatings'](arg1, arg2);
+}
+
+export function SetSetting(arg1, arg2) {
+  return window['go']['app']['App']['SetSetting'](arg1, arg2);
 }
 
 export function SetSimilarKeep(arg1, arg2, arg3) {

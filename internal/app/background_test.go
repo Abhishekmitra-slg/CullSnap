@@ -297,7 +297,7 @@ func TestShortenedExportIsRecorded(t *testing.T) {
 				}
 			}
 
-			result, err := a.ExportPhotos(photos, t.TempDir(), "out")
+			result, err := a.ExportPhotos(photos, t.TempDir(), "out", testExportOptions)
 
 			assert.ErrorIs(t, err, tt.wantErr)
 			assert.Equal(t, tt.stopped, result.Stopped)

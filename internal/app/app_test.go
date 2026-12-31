@@ -694,7 +694,7 @@ func TestExportPhotos_FailedFileStaysSelected(t *testing.T) {
 		}
 	}
 
-	result, err := a.ExportPhotos([]model.Photo{{Path: missing}, {Path: good}}, t.TempDir(), "session")
+	result, err := a.ExportPhotos([]model.Photo{{Path: missing}, {Path: good}}, t.TempDir(), "session", testExportOptions)
 	if err != nil {
 		t.Fatalf("ExportPhotos failed: %v", err)
 	}

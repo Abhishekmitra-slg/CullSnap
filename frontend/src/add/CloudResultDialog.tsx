@@ -21,9 +21,10 @@ function hint(reason: string): string {
 }
 
 /** Which files of an album did not come, and what helps. */
-export function CloudResultDialog({ result, onOpen, onClose }: {
+export function CloudResultDialog({ result, onOpen, onRetry, onClose }: {
     result: CloudResult;
     onOpen: (path: string) => void;
+    onRetry: () => void;
     onClose: () => void;
 }) {
     const counts = new Map<string, number>();
@@ -39,6 +40,7 @@ export function CloudResultDialog({ result, onOpen, onClose }: {
             onClose={onClose}
             footer={<>
                 {result.path && here > 0 && <Button onClick={() => onOpen(result.path)}>Open the others</Button>}
+                <Button onClick={onRetry}>Try again</Button>
                 <Button kind="primary" onClick={onClose}>Close</Button>
             </>}
         >

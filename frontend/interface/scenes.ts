@@ -44,7 +44,10 @@ export const scenes: Scene[] = [
         await dialog(page);
         await expect(page.getByText('Canon EOS R6')).toBeVisible();
     }},
-    {name: 'export-name', folder: true, open: press('Export (2)')},
+    {name: 'export', folder: true, open: async page => {
+        await press('Export (2)')(page);
+        await expect(page.getByText(/214\.0 GB free/)).toBeVisible();
+    }},
     {name: 'ai-panel', folder: true, open: page => page.getByRole('button', {name: 'Inspector', exact: true}).click()},
     {name: 'view-grid', folder: true, open: page => page.getByRole('button', {name: /^Grid/}).click()},
     {name: 'no-sidebar', folder: true, open: page => page.getByRole('button', {name: 'Sidebar', exact: true}).click()},
