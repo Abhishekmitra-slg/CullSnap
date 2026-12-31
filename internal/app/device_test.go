@@ -341,3 +341,25 @@ func TestUseImportsFolder_LinkToRefusedFolder(t *testing.T) {
 		t.Errorf("ImportsDir = %q, want it unchanged", a.config().ImportsDir)
 	}
 }
+
+func TestOpenImageCaptureMakesTheFolderToPick(t *testing.T) {
+	a, _ := newImportsApp(t)
+	opened := 0
+	original := openImageCapture
+	openImageCapture = func(context.Context) error { opened++; return nil }
+	t.Cleanup(func() { openImageCapture = original })
+	var allowed string
+	a.OnAllowDir = func(dir string) { allowed = dir }
+
+	if err := a.OpenImageCapture("P1"); err != nil {
+		t.Fatalf("OpenImageCapture: %v", err)
+	}
+
+	want := a.Paths.DefaultImports()
+	if info, err := os.Stat(want); err != nil || !info.IsDir() {
+		t.Errorf("imports folder was not made: %v", err)
+	}
+	if opened != 1 || allowed != want {
+		t.Errorf("opened %d times, allowed %q, want once and %q", opened, allowed, want)
+	}
+}

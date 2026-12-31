@@ -8,6 +8,7 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 var previewCacheDir string
@@ -33,8 +34,22 @@ func GetCachedPreview(path string) ([]byte, error) {
 	if _, err := jpeg.DecodeConfig(bytes.NewReader(data)); err != nil {
 		return nil, fmt.Errorf("cached preview does not decode: %w", err)
 	}
+	noteUse(cachePath)
 	logger.Log.Debug("raw: preview cache hit", "path", path)
 	return data, nil
+}
+
+// noteUse sets the time of a cached preview to now, at most once a day. The time
+// says which previews were unused the longest, when the cache is over its limit.
+func noteUse(cachePath string) {
+	info, err := os.Stat(cachePath)
+	if err != nil || time.Since(info.ModTime()) < 24*time.Hour {
+		return
+	}
+	now := time.Now()
+	if err := os.Chtimes(cachePath, now, now); err != nil {
+		logger.Log.Debug("raw: failed to note the use of a preview", "error", err)
+	}
 }
 
 // CachePreview writes a preview JPEG to the disk cache atomically (temp + rename).

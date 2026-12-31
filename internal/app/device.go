@@ -94,6 +94,29 @@ func (a *App) ImportFromDevice(serial string) (_ string, err error) {
 	return importDir, nil
 }
 
+// openImageCapture is replaced in tests, which must not open programs.
+var openImageCapture = device.OpenImageCapture
+
+// OpenImageCapture opens Apple's Image Capture for an iPhone or camera on a Mac,
+// whose photos the person copies there. It makes the imports folder first, so that
+// it can be picked in Image Capture.
+func (a *App) OpenImageCapture(serial string) (err error) {
+	ctx, end, err := a.begin("opening Image Capture")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	dir, err := a.prepareImportsDir(serial)
+	if err != nil {
+		return err
+	}
+	if a.OnAllowDir != nil {
+		a.OnAllowDir(dir)
+	}
+	logger.Log.Info("device: opening Image Capture", "serial", serial, "importsDir", dir)
+	return openImageCapture(ctx)
+}
+
 // importFromDevice holds the imports folder in place while it imports. An error
 // after CancelImport wraps errImportCancelled.
 func (a *App) importFromDevice(ctx context.Context, serial string) (importDir string, count int, err error) {

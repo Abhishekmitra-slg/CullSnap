@@ -104,3 +104,9 @@
   font-size: var(--font-12);
   white-space: nowrap;
 }
+
+/* The base styles take the numbers away, and these steps have an order. */
+.steps {
+    list-style: decimal;
+    padding-left: 1.25rem;
+}

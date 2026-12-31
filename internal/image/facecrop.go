@@ -54,7 +54,7 @@ func FaceCrops(ctx context.Context, cacheDir, key string, boxes []image.Rectangl
 		box := boxes[crops[i].Box]
 		sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%s\x00%v\x00%d", faceCropVersion, key, box, boxWidth))
 		crops[i].File = filepath.Join(cacheDir, faceCropDir, fmt.Sprintf("cullsnap-%x.jpg", sum[:16]))
-		if !touch(crops[i].File) {
+		if !Touch(crops[i].File) {
 			missing = true
 		}
 	}

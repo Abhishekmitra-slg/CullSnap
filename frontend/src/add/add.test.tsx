@@ -52,7 +52,7 @@ const send = (name: string, data: object) => act(async () => { emit(name, data);
 
 beforeEach(() => {
     for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockResolvedValue(undefined);
-    vi.mocked(backend.GetConnectedDevices).mockResolvedValue([device.Device.createFrom({ name: 'Camera', serial: 'S1', type: 'camera' })]);
+    vi.mocked(backend.GetConnectedDevices).mockResolvedValue([device.Device.createFrom({ name: 'Camera', serial: 'S1', type: 'storage' })]);
     vi.mocked(backend.GetImportsStatus).mockResolvedValue(status());
     vi.mocked(backend.ImportFromDevice).mockReturnValue(new Promise(() => {}));
     vi.mocked(backend.GetCloudSources).mockResolvedValue([source(true)]);
@@ -275,5 +275,17 @@ describe('cloud downloads', () => {
 
         await send('cloud-auth-complete', { provider: 'icloud' });
         expect(await screen.findByText('Harbour')).toBeTruthy();
+    });
+
+    it('shows how to use Image Capture for an iPhone on a Mac, and starts no import', async () => {
+        vi.mocked(backend.GetConnectedDevices).mockResolvedValue([device.Device.createFrom({ name: 'iPhone', serial: 'P1', type: 'iphone' })]);
+        vi.mocked(backend.OpenImageCapture).mockResolvedValue();
+        render(<Screen tab="device" />);
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Open Image Capture' }));
+
+        expect(backend.OpenImageCapture).toHaveBeenCalledWith('P1');
+        expect(screen.getByText(/Download All/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Import Photos' })).toBeNull();
     });
 });
