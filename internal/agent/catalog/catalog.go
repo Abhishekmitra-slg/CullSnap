@@ -52,8 +52,9 @@ type Catalog struct {
 // File is one file taken from an archive.
 type File struct {
 	URL string `json:"url"`
-	// Member is the file's path inside the archive.
-	Member string `json:"member"`
+	// Member is the file's path inside the archive, a .tar.gz. It is empty when
+	// the address is the file itself, as for Node on Windows.
+	Member string `json:"member,omitempty"`
 	// SHA256 is the digest of the unpacked file.
 	SHA256 string `json:"sha256"`
 }
@@ -196,7 +197,10 @@ func (c *Catalog) check() error {
 			if !slices.Contains(platforms, platform) {
 				errs = append(errs, fmt.Errorf("node %s: unknown platform %q", version, platform))
 			}
-			errs = append(errs, checkDownload(file.URL), checkDigest(file.SHA256, 32), checkPath(file.Member))
+			errs = append(errs, checkDownload(file.URL), checkDigest(file.SHA256, 32))
+			if file.Member != "" {
+				errs = append(errs, checkPath(file.Member))
+			}
 		}
 	}
 	seen := map[string]bool{}
