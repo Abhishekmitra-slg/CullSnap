@@ -1,0 +1,27 @@
+.bar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  margin-left: var(--space-3);
+  /* Room for the ring of a button with the focus, which the bar would cut off. */
+  padding: 3px;
+}
+
+.active,
+.active:hover {
+  background: var(--color-press);
+  border-color: var(--color-control-line);
+}
+
+.count {
+  color: var(--color-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.space {
+  flex: 1;
+  align-self: stretch;
+}

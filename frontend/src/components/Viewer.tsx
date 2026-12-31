@@ -37,12 +37,14 @@ interface ViewerProps {
     faceDetections?: FaceDetection[];
     aiPanelVisible?: boolean;
     onFaceClick?: (clusterId: number) => void;
+    /** With no photo, say nothing: something else already says why. */
+    blank?: boolean;
 }
 
 // Thumbnail width used by ThumbCache for coordinate mapping
 const THUMB_WIDTH = 300;
 
-export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick }: ViewerProps) {
+export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank }: ViewerProps) {
     const [exif, setExif] = useState<PhotoEXIF | null>(null);
     const [showFaceOverlay, setShowFaceOverlay] = useState(false);
     const [hoveredFace, setHoveredFace] = useState<number | null>(null);
@@ -99,14 +101,16 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         return (
             <div className="viewer-panel">
                 <div className="viewer-image-container">
-                    <div style={{ color: 'var(--color-text-3)', textAlign: 'center' }}>
-                        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.3 }}>
-                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                            <circle cx="8.5" cy="8.5" r="1.5" />
-                            <polyline points="21 15 16 10 5 21" />
-                        </svg>
-                        <p style={{ marginTop: 12, fontSize: 'var(--font-13)' }}>Select a photo to view</p>
-                    </div>
+                    {!blank && (
+                        <div style={{ color: 'var(--color-text-3)', textAlign: 'center' }}>
+                            <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.3 }}>
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                                <circle cx="8.5" cy="8.5" r="1.5" />
+                                <polyline points="21 15 16 10 5 21" />
+                            </svg>
+                            <p style={{ marginTop: 12, fontSize: 'var(--font-13)' }}>Select a photo to view</p>
+                        </div>
+                    )}
                 </div>
             </div>
         );

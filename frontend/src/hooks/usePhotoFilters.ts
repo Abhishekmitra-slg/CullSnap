@@ -1,29 +1,38 @@
-import { useCallback, useMemo, useState } from 'react';
-import type { PhotoFilters } from '../photoFilters';
+import { useCallback, useRef, useState } from 'react';
+import { NO_FILTERS, type Filters } from '../filters/filtering';
 
 /** The chosen filters and how to change them. */
 export interface PhotoFilterState {
-    filters: PhotoFilters;
-    setSortByScore: (enabled: boolean) => void;
-    setMinQuality: (threshold: number) => void;
-    setHasFaces: (enabled: boolean) => void;
+    filters: Filters;
+    set: (change: Partial<Filters>) => void;
     setPeople: (ids: number[]) => void;
     /** Drops the chosen people who are not among the given ones. */
     keepPeople: (ids: number[]) => void;
+    clear: () => void;
 }
 
-/** Holds the filters of the grid. All but the people stay when another folder is opened. */
-export function usePhotoFilters(): PhotoFilterState {
-    const [sortByScore, setSortByScore] = useState(false);
-    const [minQuality, setMinQuality] = useState(0);
-    const [hasFaces, setHasFaces] = useState(false);
-    const [people, setPeople] = useState<number[]>([]);
+/** Holds the filters of the folder that is shown. Another folder starts with none. */
+export function usePhotoFilters(dir: string): PhotoFilterState {
+    const [chosen, setChosen] = useState<{ dir: string; filters: Filters }>({ dir, filters: NO_FILTERS });
+    const filters = chosen.dir === dir ? chosen.filters : NO_FILTERS;
+    // So that the functions stay the same ones: results that arrive later call them.
+    const dirRef = useRef(dir);
+    dirRef.current = dir;
 
-    const keepPeople = useCallback((ids: number[]) => {
-        setPeople(prev => prev.filter(id => ids.includes(id)));
+    const change = useCallback((next: (current: Filters) => Filters) => {
+        setChosen(last => {
+            const current = last.dir === dirRef.current ? last.filters : NO_FILTERS;
+            const filters = next(current);
+            return filters === current && last.dir === dirRef.current ? last : { dir: dirRef.current, filters };
+        });
     }, []);
-    const filters = useMemo(() => ({ sortByScore, minQuality, hasFaces, people }),
-        [sortByScore, minQuality, hasFaces, people]);
+    const set = useCallback((part: Partial<Filters>) => change(f => ({ ...f, ...part })), [change]);
+    const setPeople = useCallback((people: number[]) => set({ people }), [set]);
+    const keepPeople = useCallback((ids: number[]) => change(f => {
+        const people = f.people.filter(id => ids.includes(id));
+        return people.length === f.people.length ? f : { ...f, people };
+    }), [change]);
+    const clear = useCallback(() => change(() => NO_FILTERS), [change]);
 
-    return { filters, setSortByScore, setMinQuality, setHasFaces, setPeople, keepPeople };
+    return { filters, set, setPeople, keepPeople, clear };
 }

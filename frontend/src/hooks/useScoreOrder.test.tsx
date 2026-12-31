@@ -1,6 +1,6 @@
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import type { Scores } from '../photoFilters';
+import type { Scores } from '../filters/filtering';
 import { useScoreOrder } from './useScoreOrder';
 
 afterEach(cleanup);
