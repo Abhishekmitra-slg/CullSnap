@@ -57,12 +57,19 @@ func (tc *ThumbCache) cacheKey(path string, modTime time.Time) string {
 	return ThumbName(path, modTime)
 }
 
+// jpegThumbVersion is part of the name of a JPEG's thumbnail. Earlier thumbnails of
+// photos taken on their side lie on their side, so they are made again.
+const jpegThumbVersion = "_upright"
+
 // ThumbName returns the name under which the thumbnail of a photo or video other
 // than HEIC is cached, for those that read the cache folder themselves.
 func ThumbName(path string, modTime time.Time) string {
 	key := fmt.Sprintf("%s_%d", path, modTime.UnixNano())
 	if raw.IsRAWExt(filepath.Ext(path)) {
 		key += raw.PreviewVersion // the preview a thumbnail is made from can change
+	}
+	if ext := strings.ToLower(filepath.Ext(path)); ext == ".jpg" || ext == ".jpeg" {
+		key += jpegThumbVersion
 	}
 	h := md5.Sum([]byte(key))
 	return fmt.Sprintf("%x.jpg", h)

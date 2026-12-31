@@ -102,21 +102,13 @@ func hashImage(path string) (result *goimagehash.ImageHash, err error) {
 		}
 		img = decoded
 	default:
-		file, openErr := os.Open(path)
-		if openErr != nil {
-			return nil, fmt.Errorf("failed to open image %s: %w", path, openErr)
+		// The same picture as in the thumbnail cache, upright, so that a photo is
+		// hashed alike whether or not its thumbnail is there.
+		thumb, thumbErr := cullImage.GetThumbnail(path)
+		if thumbErr != nil {
+			return nil, fmt.Errorf("failed to decode image %s: %w", path, thumbErr)
 		}
-		defer func() {
-			if cerr := file.Close(); cerr != nil && err == nil {
-				err = cerr
-			}
-		}()
-
-		decoded, decErr := cullImage.Decode(file)
-		if decErr != nil {
-			return nil, fmt.Errorf("failed to decode image %s: %w", path, decErr)
-		}
-		img = decoded
+		img = thumb
 	}
 
 	hash, err := goimagehash.DifferenceHash(img)
