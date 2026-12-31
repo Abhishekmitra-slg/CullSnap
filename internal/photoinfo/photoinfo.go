@@ -66,6 +66,42 @@ func Read(path string) (info Info, err error) {
 	return info, nil
 }
 
+// TakenAt returns when the photo at path was taken, as "2026-05-01T14:03:09.25" in
+// the camera's time, or "" if the file does not say. Unlike Read it leaves the size
+// alone, which for a RAW file would mean reading its whole preview.
+func TakenAt(path string) (string, error) {
+	switch ext := strings.ToLower(filepath.Ext(path)); {
+	case ext == ".cr3":
+		data, err := raw.CR3Exif(path)
+		if err != nil {
+			return "", fmt.Errorf("failed to read CR3: %w", err)
+		}
+		return fromExif(bytes.NewReader(data), int64(len(data))).TakenAt, nil
+	case ext == ".raf": // only its preview has the date
+		preview, err := raw.ReadFullPreview(path)
+		if err != nil {
+			return "", fmt.Errorf("failed to read the preview: %w", err)
+		}
+		return fromExif(bytes.NewReader(preview), int64(len(preview))).TakenAt, nil
+	case raw.IsHEICExt(ext):
+		_, _, tiff, err := heic.Metadata(path)
+		if err == nil {
+			return fromExif(bytes.NewReader(tiff), int64(len(tiff))).TakenAt, nil
+		}
+		// A JPEG under this name is read below.
+	}
+	f, size, err := open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }() // read-only
+	date := fromExif(f, size).TakenAt
+	if f.err != nil {
+		return "", fmt.Errorf("failed to read: %w", f.err)
+	}
+	return date, nil
+}
+
 // fromExif reads the date and orientation of the EXIF data in r, if there is any.
 func fromExif(r io.ReaderAt, size int64) Info {
 	data, err := exif.Decode(r, size)

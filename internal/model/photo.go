@@ -53,6 +53,8 @@ type ExportOptions struct {
 	Sidecars  bool `json:"sidecars"`  // edit files such as .xmp, each with the file it belongs to
 	LiveVideo bool `json:"liveVideo"` // the video of a Live Photo
 	RAW       bool `json:"raw"`       // the RAW file of a picked JPEG or HEIC
+	// DatePrefix puts the day a shot was taken before the names of all its files.
+	DatePrefix bool `json:"datePrefix"`
 }
 
 // ExportCount is a number of files and their size.

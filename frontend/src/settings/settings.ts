@@ -55,6 +55,7 @@ export const SETTINGS = [
     { id: 'exportSidecars', section: 'export', key: 'exportSidecars', title: 'Export .xmp files', words: 'ratings sidecar' },
     { id: 'exportLiveVideo', section: 'export', key: 'exportLiveVideo', title: 'Export the video of a Live Photo', words: 'movie mov iphone' },
     { id: 'exportRAW', section: 'export', key: 'exportRAW', title: 'Export the RAW file of a picked JPEG or HEIC', words: 'raw pair' },
+    { id: 'exportDatePrefix', section: 'export', key: 'exportDatePrefix', title: 'Put the date taken before exported names', words: 'rename file name' },
 
     { id: 'aiScoringEnabled', section: 'ai', key: 'aiScoringEnabled', title: 'AI scoring',
         help: 'Scores and describes photos on this computer. Your photos are not sent anywhere.', words: 'artificial intelligence analyze' },

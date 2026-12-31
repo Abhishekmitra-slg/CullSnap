@@ -192,3 +192,23 @@ func TestRead_FailedReadIsNotAResult(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, Info{}, got)
 }
+
+func TestTakenAt(t *testing.T) {
+	tiff := tiffWith(1, "2026:05:01 14:03:09", "25")
+	for name, data := range map[string][]byte{
+		"a.jpg": jpegWith(t, 60, 40, tiff),
+		"a.cr3": cr3With(jpegWith(t, 60, 40, nil), tiff),
+		"a.nef": tiff,
+	} {
+		got, err := TakenAt(write(t, name, data))
+		require.NoError(t, err, name)
+		assert.Equal(t, "2026-05-01T14:03:09.25", got, name)
+	}
+
+	got, err := TakenAt(write(t, "plain.jpg", jpegWith(t, 60, 40, nil)))
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	_, err = TakenAt(filepath.Join(t.TempDir(), "missing.jpg"))
+	assert.Error(t, err)
+}

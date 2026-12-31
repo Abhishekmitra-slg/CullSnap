@@ -39,7 +39,7 @@ export interface Context {
     onSetUpAI: () => void;
 }
 
-type ConfigSwitch = 'ratingsInXMP' | 'exportSidecars' | 'exportLiveVideo' | 'exportRAW' | 'aiScoringEnabled' | 'keepAIEngineRunning';
+type ConfigSwitch = 'ratingsInXMP' | 'exportSidecars' | 'exportLiveVideo' | 'exportRAW' | 'exportDatePrefix' | 'aiScoringEnabled' | 'keepAIEngineRunning';
 
 const toggle = (key: ConfigSwitch) => ({ config, labels, save }: Context) =>
     <Switch labels={labels} checked={config[key]} onChange={checked => void save(key, checked)} />;
@@ -155,6 +155,7 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
     exportSidecars: toggle('exportSidecars'),
     exportLiveVideo: toggle('exportLiveVideo'),
     exportRAW: toggle('exportRAW'),
+    exportDatePrefix: toggle('exportDatePrefix'),
     aiScoringEnabled: toggle('aiScoringEnabled'),
     aiModels: () => <ModelDownload />,
     aiEngine: ({ setupAIOpen, onSetUpAI }) => <Engine setupOpen={setupAIOpen} onSetUp={onSetUpAI} />,
