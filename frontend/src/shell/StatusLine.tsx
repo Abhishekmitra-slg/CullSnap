@@ -45,7 +45,8 @@ function useAnnouncement(list: Job[]): string {
             const name = jobName(job.kind);
             if (job.state === 'running') setText(`${name} started`);
             else if (job.state === 'failed') setText(`${name} failed`);
-            else if (job.state === 'done' || job.state === 'partial') setText(`${name} finished`);
+            else if (job.state === 'partial') setText(`${name} finished with problems`);
+            else if (job.state === 'done') setText(`${name} finished`);
         }
     }, [list]);
     return text;
@@ -56,15 +57,15 @@ export function StatusLine({ children, extras, onOpenActivity }: StatusLineProps
     const { jobs, seen } = useJobs();
     const shown = useShownJobs(jobs);
     const announcement = useAnnouncement(jobs);
-    const failed = jobs.filter(job => job.state === 'failed' && job.id > seen).pop();
+    const trouble = jobs.filter(job => (job.state === 'failed' || job.state === 'partial') && !seen.has(job.id)).pop();
     const [first] = shown;
 
     return (
         <footer className={`status-bar ${styles.line}`}>
             <div className={styles.counts}>{children}</div>
-            {failed ? (
+            {trouble ? (
                 <button type="button" className={`${styles.job} ${styles.failed}`} onClick={onOpenActivity}>
-                    {jobName(failed.kind)} failed
+                    {jobName(trouble.kind)} {trouble.state === 'failed' ? 'failed' : 'had problems'}
                 </button>
             ) : first && (
                 <button type="button" className={styles.job} onClick={onOpenActivity}>

@@ -43,7 +43,8 @@ export const scenes: Scene[] = [
     {name: 'photos-large', folder: true, viewport: {width: 2560, height: 1440}},
     // Running and finished work, in the status line and in Activity.
     {name: 'activity', backend: 'work', folder: true, open: async page => {
-        await page.getByRole('button', {name: /^AI analysis 24 of 60/}).click();
+        // The export's trouble comes before what runs, until Activity has shown it.
+        await page.getByRole('button', {name: 'Export had problems'}).click();
         await expect(page.getByRole('button', {name: 'Stop AI analysis'})).toBeVisible();
         await page.mouse.move(0, 0);
     }},

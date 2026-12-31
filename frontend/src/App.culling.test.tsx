@@ -211,6 +211,24 @@ describe('duplicates', () => {
         await waitFor(() => expect(shown()).toEqual(names));
     });
 
+    it('takes the photos out of reach while they move, and can\'t export them meanwhile', async () => {
+        let finish: (result: unknown) => void = () => {};
+        vi.mocked(backend.MoveDuplicates).mockReturnValue(new Promise(resolve => { finish = resolve; }) as never);
+        const { user, dialog } = await find();
+        fireEvent.click(cards()[1]); // b.jpg, which is about to move
+        press('p');
+        await user.click(within(dialog).getByRole('button', { name: 'Move 2 duplicates' }));
+
+        expect(shown()).toEqual(['a.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
+        expect(highlighted()).toBe('d.jpg');
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Export/ }).disabled).toBe(true);
+
+        await act(async () => finish(app.MoveDuplicatesResult.createFrom(
+            { moved: moved('b.jpg'), errors: ['c.jpg: busy'], cancelled: false })));
+        // What could not be moved is back.
+        expect(shown()).toEqual(['a.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
+    });
+
     it('says which files could not be moved', async () => {
         vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
             { moved: moved('b.jpg'), errors: ['c.jpg: permission denied'], cancelled: false }));

@@ -90,15 +90,15 @@ export function AboutModal({ onClose }: AboutModalProps) {
                 {/* App Info */}
                 <section className="settings-section">
                     <div style={{ textAlign: 'center', marginBottom: 16 }}>
-                        <h3 style={{ fontSize: '1.25rem', margin: '0 0 4px' }}>CullSnap</h3>
-                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: '0 0 4px', fontStyle: 'italic' }}>Your photos, curated with precision.</p>
-                        <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                        <h3 style={{ fontSize: 'var(--font-20)', margin: '0 0 4px' }}>CullSnap</h3>
+                        <p style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', margin: '0 0 4px', fontStyle: 'italic' }}>Your photos, curated with precision.</p>
+                        <span style={{ fontSize: 'var(--font-13)', color: 'var(--text-secondary)' }}>
                             {about.version}
                         </span>
                         <div style={{ marginTop: 8 }}>
                             <button
                                 className="btn outline"
-                                style={{ fontSize: '0.75rem', padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                style={{ fontSize: 'var(--font-12)', padding: '4px 12px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                                 onClick={handleCheckForUpdate}
                                 disabled={checking}
                             >
@@ -106,7 +106,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
                                 {checking ? 'Checking…' : 'Check for Updates'}
                             </button>
                             {checkResult && (
-                                <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: '6px 0 0' }}>
+                                <p style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', margin: '6px 0 0' }}>
                                     {checkResult}
                                 </p>
                             )}
@@ -118,11 +118,11 @@ export function AboutModal({ onClose }: AboutModalProps) {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="btn outline"
-                            style={{ fontSize: '0.75rem', padding: '4px 12px', display: 'flex', alignItems: 'center', gap: 4 }}
+                            style={{ fontSize: 'var(--font-12)', padding: '4px 12px', display: 'flex', alignItems: 'center', gap: 4 }}
                         >
                             <ExternalLink size={12} /> GitHub
                         </a>
-                        <span className="btn outline" style={{ fontSize: '0.75rem', padding: '4px 12px', cursor: 'default' }}>
+                        <span className="btn outline" style={{ fontSize: 'var(--font-12)', padding: '4px 12px', cursor: 'default' }}>
                             {about.license}
                         </span>
                     </div>
@@ -152,7 +152,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
                                     alignItems: 'flex-start',
                                     padding: 10,
                                     borderRadius: 8,
-                                    background: 'rgba(255,255,255,0.03)',
+                                    background: 'var(--color-surface)',
                                 }}
                             >
                                 <img
@@ -166,21 +166,21 @@ export function AboutModal({ onClose }: AboutModalProps) {
                                             href={`https://github.com/${c.github}`}
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-primary)', textDecoration: 'none' }}
+                                            style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', textDecoration: 'none' }}
                                         >
                                             {c.name}
                                         </a>
                                         <span style={{
-                                            fontSize: '0.65rem',
+                                            fontSize: 'var(--font-11)',
                                             padding: '1px 6px',
                                             borderRadius: 4,
-                                            background: 'rgba(139,92,246,0.15)',
-                                            color: 'rgb(167,139,250)',
+                                            background: 'var(--color-hover)',
+                                            color: 'var(--color-ai)',
                                         }}>
                                             {c.role}
                                         </span>
                                     </div>
-                                    <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: 1.4 }}>
+                                    <p style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', margin: '4px 0 0', lineHeight: 1.4 }}>
                                         {c.bio}
                                     </p>
                                 </div>

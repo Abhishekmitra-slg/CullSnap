@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -263,4 +264,31 @@ func TestFindDuplicates_ComparesReadableHEIC(t *testing.T) {
 	res, err = a.findDuplicates(context.Background(), dir, 8, noProgress)
 	require.NoError(t, err)
 	require.Equal(t, 1, res.NotCompared)
+}
+
+// An export holds photoFiles while it copies; a move in between would split a shot.
+func TestDuplicateMovesWaitForAnExport(t *testing.T) {
+	a, _ := newDuplicatesApp(t)
+	dir := newDuplicatesFolder(t)
+	res, err := a.FindDuplicates(dir, 8)
+	require.NoError(t, err)
+	paths := proposedPaths(res)
+
+	waits := func(operation func() error) {
+		t.Helper()
+		a.photoFiles.Lock()
+		before := snapshot(t, dir)
+		done := make(chan error, 1)
+		go func() { done <- operation() }()
+		select {
+		case <-done:
+			t.Error("did not wait for the files to be free")
+		case <-time.After(200 * time.Millisecond):
+		}
+		require.Equal(t, before, snapshot(t, dir))
+		a.photoFiles.Unlock()
+		require.NoError(t, <-done)
+	}
+	waits(func() error { _, err := a.MoveDuplicates(dir, paths); return err })
+	waits(func() error { _, err := a.UndoDuplicateMove(dir); return err })
 }

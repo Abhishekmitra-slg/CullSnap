@@ -263,15 +263,15 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                     <div style={{
                         padding: '12px 14px',
                         marginBottom: 12,
-                        background: 'rgba(245, 158, 11, 0.08)',
-                        border: '1px solid rgba(245, 158, 11, 0.35)',
+                        background: 'var(--color-surface)',
+                        border: '1px solid var(--color-star)',
                         borderRadius: 8,
-                        fontSize: '0.82rem',
+                        fontSize: 'var(--font-13)',
                         color: 'var(--text-primary)',
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                            <AlertTriangle size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
-                            <span style={{ fontWeight: 600, color: '#fbbf24' }}>Automation permission required</span>
+                            <AlertTriangle size={16} style={{ color: 'var(--color-star)', flexShrink: 0 }} />
+                            <span style={{ fontWeight: 600, color: 'var(--color-star)' }}>Automation permission required</span>
                         </div>
                         <div style={{ color: 'var(--text-secondary)', marginBottom: 10, lineHeight: 1.5 }}>
                             CullSnap needs permission to control Photos.app. Grant access in System Settings:
@@ -281,7 +281,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                             paddingLeft: 20,
                             color: 'var(--text-secondary)',
                             lineHeight: 1.8,
-                            fontSize: '0.8rem',
+                            fontSize: 'var(--font-13)',
                         }}>
                             <li>Open <strong style={{ color: 'var(--text-primary)' }}>System Settings</strong></li>
                             <li>Go to <strong style={{ color: 'var(--text-primary)' }}>Privacy &amp; Security → Automation</strong></li>
@@ -290,7 +290,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                         </ol>
                         <button
                             className="btn"
-                            style={{ fontSize: '0.78rem', padding: '4px 10px' }}
+                            style={{ fontSize: 'var(--font-12)', padding: '4px 10px' }}
                             onClick={() => {
                                 setPermissionDenied(false);
                                 if (selectedProvider) loadAlbums(selectedProvider);
@@ -305,11 +305,11 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                     <div style={{
                         padding: '8px 12px',
                         marginBottom: 12,
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
+                        background: 'var(--color-surface)',
+                        border: '1px solid var(--color-reject)',
                         borderRadius: 8,
-                        fontSize: '0.8rem',
-                        color: '#f87171',
+                        fontSize: 'var(--font-13)',
+                        color: 'var(--color-reject)',
                     }}>
                         {error}
                     </div>
@@ -325,7 +325,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                         gap: 12,
                     }}>
                         <Loader size={24} className="spin" style={{ color: 'var(--accent)' }} />
-                        <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        <div style={{ fontSize: 'var(--font-15)', fontWeight: 600, color: 'var(--text-primary)' }}>
                             {mirrorProgress && mirrorProgress.currentFile
                                 ? `Exporting ${mirrorProgress.currentFile}`
                                 : (mirrorProgress?.phase || 'Preparing export...')}
@@ -346,11 +346,11 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                             transition: 'width 0.3s ease-out',
                                         }} />
                                     </div>
-                                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
+                                    <div style={{ fontSize: 'var(--font-13)', color: 'var(--text-secondary)', textAlign: 'center' }}>
                                         {mirrorProgress.downloaded} / {mirrorProgress.total} files ({Math.round(pct)}%)
                                     </div>
                                     {eta && (
-                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', opacity: 0.7 }}>
+                                        <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', opacity: 0.7 }}>
                                             {eta}
                                         </div>
                                     )}
@@ -383,11 +383,11 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                         </div>
 
                         {loadingProviders ? (
-                            <div style={{ padding: '12px 0', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                            <div style={{ padding: '12px 0', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 'var(--font-13)' }}>
                                 Loading sources...
                             </div>
                         ) : providers.length === 0 ? (
-                            <div style={{ padding: '12px 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                            <div style={{ padding: '12px 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: 'var(--font-13)' }}>
                                 No cloud sources available
                             </div>
                         ) : (
@@ -402,10 +402,10 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                             padding: '10px 12px',
                                             borderRadius: 8,
                                             background: selectedProvider === provider.providerID
-                                                ? 'rgba(129, 140, 248, 0.15)'
-                                                : 'rgba(255, 255, 255, 0.05)',
+                                                ? 'var(--color-press)'
+                                                : 'var(--color-hover)',
                                             border: selectedProvider === provider.providerID
-                                                ? '1px solid rgba(129, 140, 248, 0.3)'
+                                                ? '1px solid var(--color-primary)'
                                                 : '1px solid transparent',
                                             cursor: provider.isConnected ? 'pointer' : 'default',
                                             transition: 'background 0.2s, border 0.2s',
@@ -413,11 +413,11 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                         onClick={() => provider.isConnected && handleSelectProvider(provider.providerID)}
                                     >
                                         <div>
-                                            <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                                            <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)' }}>
                                                 {provider.displayName}
                                             </div>
                                             {!provider.isAvailable && (
-                                                <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                                                <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', marginTop: 2 }}>
                                                     Not available on this platform
                                                 </div>
                                             )}
@@ -427,14 +427,14 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                                 <>
                                                     <button
                                                         className="btn"
-                                                        style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                                                        style={{ fontSize: 'var(--font-12)', padding: '4px 10px' }}
                                                         onClick={(e) => { e.stopPropagation(); handleSelectProvider(provider.providerID); }}
                                                     >
                                                         Browse
                                                     </button>
                                                     <button
                                                         className="btn"
-                                                        style={{ fontSize: '0.75rem', padding: '4px 8px' }}
+                                                        style={{ fontSize: 'var(--font-12)', padding: '4px 8px' }}
                                                         onClick={(e) => { e.stopPropagation(); handleDisconnect(provider.providerID); }}
                                                         title="Disconnect"
                                                     >
@@ -444,7 +444,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                             ) : (
                                                 <button
                                                     className="btn btn-gradient"
-                                                    style={{ fontSize: '0.75rem', padding: '4px 12px' }}
+                                                    style={{ fontSize: 'var(--font-12)', padding: '4px 12px' }}
                                                     onClick={(e) => { e.stopPropagation(); handleConnect(provider.providerID); }}
                                                     disabled={authenticating === provider.providerID}
                                                 >
@@ -475,11 +475,11 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                         </div>
 
                         {loadingAlbums ? (
-                            <div style={{ padding: '12px 0', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                            <div style={{ padding: '12px 0', textAlign: 'center', color: 'var(--text-secondary)', fontSize: 'var(--font-13)' }}>
                                 Loading albums...
                             </div>
                         ) : albums.length === 0 ? (
-                            <div style={{ padding: '12px 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                            <div style={{ padding: '12px 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: 'var(--font-13)' }}>
                                 No albums found
                             </div>
                         ) : (
@@ -499,20 +499,20 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                             justifyContent: 'space-between',
                                             padding: '8px 12px',
                                             borderRadius: 8,
-                                            background: 'rgba(255, 255, 255, 0.05)',
+                                            background: 'var(--color-hover)',
                                         }}
                                     >
                                         <div>
-                                            <div style={{ fontWeight: 500, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                                            <div style={{ fontWeight: 500, fontSize: 'var(--font-13)', color: 'var(--text-primary)' }}>
                                                 {album.title}
                                             </div>
-                                            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                                            <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', marginTop: 2 }}>
                                                 {album.mediaCount > 0 ? `${album.mediaCount} item${album.mediaCount !== 1 ? 's' : ''}` : 'Album'}
                                             </div>
                                         </div>
                                         <button
                                             className="btn btn-gradient"
-                                            style={{ fontSize: '0.75rem', padding: '4px 12px', display: 'flex', alignItems: 'center', gap: 4 }}
+                                            style={{ fontSize: 'var(--font-12)', padding: '4px 12px', display: 'flex', alignItems: 'center', gap: 4 }}
                                             onClick={() => handleMirror(album.id, album.title)}
                                         >
                                             <FolderDown size={12} />
@@ -550,17 +550,12 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
 
                     const hint = getActionableHint(topReason);
 
-                    const bannerBg = isFullSuccess
-                        ? 'rgba(34, 197, 94, 0.1)'
-                        : isPartial
-                            ? 'rgba(245, 158, 11, 0.1)'
-                            : 'rgba(239, 68, 68, 0.1)';
                     const bannerBorder = isFullSuccess
-                        ? '1px solid rgba(34, 197, 94, 0.3)'
+                        ? '1px solid var(--color-text-2)'
                         : isPartial
-                            ? '1px solid rgba(245, 158, 11, 0.3)'
-                            : '1px solid rgba(239, 68, 68, 0.3)';
-                    const bannerColor = isFullSuccess ? '#4ade80' : isPartial ? '#fbbf24' : '#f87171';
+                            ? '1px solid var(--color-star)'
+                            : '1px solid var(--color-reject)';
+                    const bannerColor = isFullSuccess ? 'var(--color-text-2)' : isPartial ? 'var(--color-star)' : 'var(--color-reject)';
                     const BannerIcon = isFullSuccess ? Check : isPartial ? AlertTriangle : XCircle;
 
                     const COLLAPSE_THRESHOLD = 10;
@@ -576,28 +571,28 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                 gap: 10,
                                 padding: '12px 14px',
                                 borderRadius: 8,
-                                background: bannerBg,
+                                background: 'var(--color-surface)',
                                 border: bannerBorder,
                                 marginBottom: 14,
                             }}>
                                 <BannerIcon size={18} style={{ color: bannerColor, flexShrink: 0 }} />
                                 <div>
                                     {isFullSuccess && (
-                                        <div style={{ fontWeight: 600, fontSize: '0.9rem', color: bannerColor }}>
+                                        <div style={{ fontWeight: 600, fontSize: 'var(--font-15)', color: bannerColor }}>
                                             Import complete
                                         </div>
                                     )}
                                     {isPartial && (
-                                        <div style={{ fontWeight: 600, fontSize: '0.9rem', color: bannerColor }}>
+                                        <div style={{ fontWeight: 600, fontSize: 'var(--font-15)', color: bannerColor }}>
                                             Partial import
                                         </div>
                                     )}
                                     {isTotalFailure && (
-                                        <div style={{ fontWeight: 600, fontSize: '0.9rem', color: bannerColor }}>
+                                        <div style={{ fontWeight: 600, fontSize: 'var(--font-15)', color: bannerColor }}>
                                             Import failed
                                         </div>
                                     )}
-                                    <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                                    <div style={{ fontSize: 'var(--font-13)', color: 'var(--text-secondary)', marginTop: 2 }}>
                                         {isFullSuccess && `Imported ${succeeded} photo${succeeded !== 1 ? 's' : ''} from "${albumTitle}"`}
                                         {isPartial && `Imported ${succeeded} of ${total} photos from "${albumTitle}" — ${failed} failed`}
                                         {isTotalFailure && `All ${failed} photo${failed !== 1 ? 's' : ''} failed to import from "${albumTitle}"`}
@@ -611,7 +606,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                     {/* Reason summary */}
                                     {Object.entries(reasonCounts).length > 0 && (
                                         <div style={{
-                                            fontSize: '0.8rem',
+                                            fontSize: 'var(--font-13)',
                                             color: 'var(--text-secondary)',
                                             marginBottom: 8,
                                         }}>
@@ -636,9 +631,9 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                         <div style={{
                                             padding: '8px 12px',
                                             borderRadius: 6,
-                                            background: 'rgba(255, 255, 255, 0.04)',
-                                            border: '1px solid rgba(255, 255, 255, 0.08)',
-                                            fontSize: '0.78rem',
+                                            background: 'var(--color-hover)',
+                                            border: '1px solid var(--color-line)',
+                                            fontSize: 'var(--font-12)',
                                             color: 'var(--text-secondary)',
                                             marginBottom: 8,
                                         }}>
@@ -650,9 +645,9 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                         <div style={{
                                             padding: '8px 12px',
                                             borderRadius: 6,
-                                            background: 'rgba(255, 255, 255, 0.04)',
-                                            border: '1px solid rgba(255, 255, 255, 0.08)',
-                                            fontSize: '0.78rem',
+                                            background: 'var(--color-hover)',
+                                            border: '1px solid var(--color-line)',
+                                            fontSize: 'var(--font-12)',
                                             color: 'var(--text-secondary)',
                                             marginBottom: 8,
                                         }}>
@@ -664,7 +659,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                     <div>
                                         <button
                                             className="btn icon-btn"
-                                            style={{ fontSize: '0.78rem', padding: '3px 8px', gap: 4, display: 'flex', alignItems: 'center', marginBottom: 4 }}
+                                            style={{ fontSize: 'var(--font-12)', padding: '3px 8px', gap: 4, display: 'flex', alignItems: 'center', marginBottom: 4 }}
                                             onClick={() => setErrorsExpanded(prev => !prev)}
                                         >
                                             {errorsExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
@@ -685,8 +680,8 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                                         alignItems: 'center',
                                                         padding: '4px 8px',
                                                         borderRadius: 4,
-                                                        background: 'rgba(255, 255, 255, 0.03)',
-                                                        fontSize: '0.75rem',
+                                                        background: 'var(--color-surface)',
+                                                        fontSize: 'var(--font-12)',
                                                         color: 'var(--text-secondary)',
                                                     }}>
                                                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '70%' }}>
@@ -700,7 +695,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                                 {!errorsExpanded && hiddenCount > 0 && (
                                                     <button
                                                         className="btn icon-btn"
-                                                        style={{ fontSize: '0.75rem', padding: '3px 8px', alignSelf: 'flex-start' }}
+                                                        style={{ fontSize: 'var(--font-12)', padding: '3px 8px', alignSelf: 'flex-start' }}
                                                         onClick={() => setErrorsExpanded(true)}
                                                     >
                                                         Show {hiddenCount} more...
@@ -716,7 +711,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                 <button
                                     className="btn"
-                                    style={{ fontSize: '0.82rem', padding: '5px 12px' }}
+                                    style={{ fontSize: 'var(--font-13)', padding: '5px 12px' }}
                                     onClick={() => {
                                         setMirrorResult(null);
                                         setErrorsExpanded(false);
@@ -727,7 +722,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                 {!isFullSuccess && mirrorResult.albumID && (
                                     <button
                                         className="btn"
-                                        style={{ fontSize: '0.82rem', padding: '5px 12px' }}
+                                        style={{ fontSize: 'var(--font-13)', padding: '5px 12px' }}
                                         onClick={() => {
                                             const { albumID, albumTitle: title } = mirrorResult;
                                             setMirrorResult(null);
@@ -741,7 +736,7 @@ export function CloudSourceModal({ onClose, onLoadDir }: CloudSourceModalProps) 
                                 {path && (isFullSuccess || isPartial) && (
                                     <button
                                         className="btn btn-gradient"
-                                        style={{ fontSize: '0.82rem', padding: '5px 12px' }}
+                                        style={{ fontSize: 'var(--font-13)', padding: '5px 12px' }}
                                         onClick={onClose}
                                     >
                                         {isFullSuccess ? 'Open' : 'Open Imported Photos'}

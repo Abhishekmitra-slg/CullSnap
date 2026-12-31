@@ -60,6 +60,26 @@ describe('StatusLine', () => {
         expect(screen.queryByRole('button', { name: 'Export failed' })).toBeNull();
     });
 
+    it('names a failure of an older job after a newer one has been seen', async () => {
+        line();
+        await act(async () => {});
+        send(job(1, 'export'), job(2, 'import', { state: 'done', ended: Date.now() }));
+        render(<Activity notes={{}} />);
+        cleanup();
+        line();
+        send(job(1, 'export', { state: 'failed', ended: Date.now() }), job(2, 'import', { state: 'done', ended: Date.now() }));
+
+        expect(screen.getByRole('button', { name: 'Export failed' })).toBeTruthy();
+    });
+
+    it('says when work ended with a part of it failed', async () => {
+        line();
+        await act(async () => {});
+        send(job(1, 'analysis', { state: 'partial', ended: Date.now() }));
+
+        expect(screen.getByRole('button', { name: 'AI analysis had problems' })).toBeTruthy();
+    });
+
     it('tells a screen reader of starts and ends, not of the numbers', async () => {
         line();
         await act(async () => {});

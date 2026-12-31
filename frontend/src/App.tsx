@@ -28,6 +28,7 @@ import { useExportToast } from './hooks/useExportToast';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
 import { useShoot } from './hooks/useShoot';
+import { useScoreOrder } from './hooks/useScoreOrder';
 import { useShootEntry } from './hooks/useShootEntry';
 import { useShortcuts } from './hooks/useShortcuts';
 import { useStartup } from './hooks/useStartup';
@@ -69,15 +70,18 @@ function App() {
     const modelCheck = useModelCheck();
     const [inspectorTab, setInspectorTab] = useState('ai');
     // While this folder is analyzed, the order by score is the one from when it was chosen.
-    const [order, setOrder] = useState({ scores: results.scores, live: true });
-    const live = !(ai.analyzingDir === currentDir && filters.sortByScore);
-    if (live ? !order.live || order.scores !== results.scores : order.live) {
-        setOrder({ scores: results.scores, live });
-    }
-    const moved = useMemo(() => duplicates.groups.flat(), [duplicates.groups]);
+    const orderScores = useScoreOrder(
+        currentDir, results.loadedDir, results.scores, ai.analyzingDir === currentDir && filters.sortByScore);
+    // Photos on their way out of the folder, or back into it, can't be marked or exported.
+    const { movingPaths } = duplicates;
+    const staying = useMemo(() => photos.filter(p => !movingPaths.has(p.Path)), [photos, movingPaths]);
+    const movedGroups = useMemo(
+        () => duplicates.groups.map(group => group.filter(p => !movingPaths.has(p.Path))),
+        [duplicates.groups, movingPaths]);
+    const moved = useMemo(() => movedGroups.flat(), [movedGroups]);
     const shootMarks = { picked: selectedPaths, ratings, exported: marks.exported };
-    const shoot = useShootEntry(folder.photosDir, photos, moved, shootMarks, activePhotoPath);
-    const displayPhotos = filterPhotos(shoot.photos, results.scores, results.people, filters, live ? results.scores : order.scores);
+    const shoot = useShootEntry(folder.photosDir, staying, moved, shootMarks, activePhotoPath);
+    const displayPhotos = filterPhotos(shoot.photos, results.scores, results.people, filters, orderScores);
 
     // Escape goes back to the grid only if the photo was opened from there.
     const cameFromGrid = useRef(false);
@@ -233,6 +237,7 @@ function App() {
                         onToggleInspector={toggleInspector}
                         picked={selectedPaths.size}
                         exporting={exporting.exporting}
+                        moving={movingPaths.size > 0}
                         onExport={() => void exporting.start()}
                     />
                 )}
@@ -255,7 +260,7 @@ function App() {
                 grid={(
                     <Grid
                         photos={displayPhotos}
-                        duplicateGroups={shoot.entry === 'all' ? duplicates.groups : []}
+                        duplicateGroups={shoot.entry === 'all' ? movedGroups : []}
                         selectedPaths={selectedPaths}
                         exportedPaths={marks.exported}
                         activePhotoPath={activePhotoPath}
@@ -371,7 +376,7 @@ function App() {
                     selectedPaths={selectedPaths}
                     ratings={ratings}
                     note={duplicates.notComparedNote}
-                    onConfirm={duplicates.confirmMove}
+                    onConfirm={() => void duplicates.confirmMove(openFolder)}
                     onCancel={duplicates.cancelPlan}
                 />
             )}

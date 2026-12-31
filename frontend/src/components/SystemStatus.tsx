@@ -19,7 +19,7 @@ interface VLMStatus {
 function vlmColor(state: string): string {
     switch (state) {
     case 'ready':
-        return 'var(--color-pick)';
+        return 'var(--color-text-2)';
     case 'starting':
     case 'busy':
         return 'var(--color-star)';
@@ -27,7 +27,7 @@ function vlmColor(state: string): string {
     case 'crashed':
         return 'var(--color-reject)';
     default:
-        return 'var(--color-text-2)';
+        return 'var(--color-text-3)';
     }
 }
 

@@ -12,6 +12,8 @@ export interface Duplicates {
     groups: model.Photo[][];
     completed: boolean;
     undoCount: number;
+    /** The photos that a move or an undo is taking somewhere right now. */
+    movingPaths: ReadonlySet<string>;
     /** What was found and waits for the user's confirmation. */
     plan: app.DuplicateGroup[] | null;
     notComparedNote: string;
@@ -23,7 +25,7 @@ export interface Duplicates {
     /** Loads what an earlier visit to the folder left behind. */
     restore: (load: FolderLoad) => Promise<void>;
     find: () => Promise<void> | undefined;
-    confirmMove: () => Promise<void> | undefined;
+    confirmMove: (reload: (dir: string) => Promise<void>) => Promise<void> | undefined;
     cancelPlan: () => void;
     /** Puts the last moved files back, then reads the folder again. */
     undo: (reload: (dir: string) => Promise<void>) => Promise<void> | undefined;
@@ -31,42 +33,40 @@ export interface Duplicates {
 
 // The photo that becomes current when the current one is moved away: the next one
 // that stays, or the one before it.
-function successor(photos: model.Photo[], path: string, gone: Map<string, unknown>): model.Photo | null {
+function successor(photos: model.Photo[], path: string, gone: { has: (path: string) => boolean }): model.Photo | null {
     const at = photos.findIndex(p => p.Path === path);
     const stays = (p: model.Photo) => !gone.has(p.Path);
     return photos.slice(at + 1).find(stays) ?? photos.slice(0, Math.max(at, 0)).reverse().find(stays) ?? null;
 }
+
+const NOTHING: ReadonlySet<string> = new Set();
 
 /** Holds the state of the duplicate operations. */
 export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
     const [groups, setGroups] = useState<model.Photo[][]>([]);
     const [completed, setCompleted] = useState(false);
     const [undoCount, setUndoCount] = useState(0);
-    const [plan, setPlan] = useState<app.DuplicateGroup[] | null>(null);
-    const [notComparedNote, setNotComparedNote] = useState('');
+    // What a search found, kept with its folder and offered only while that one is open.
+    const [found, setFound] = useState<{ dir: string; groups: app.DuplicateGroup[]; note: string } | null>(null);
+    const [movingPaths, setMovingPaths] = useState(NOTHING);
     const [notice, setNotice] = useState<string | null>(null);
     const [isRunning, setIsRunning] = useState(false);
-    const [waiting, setWaiting] = useState<{ dir: string; plan: app.DuplicateGroup[]; note: string } | null>(null);
-    const waitingRef = useRef(waiting);
     // Work ends long after it started, when another folder may be open and the
     // person has moved on, so it asks for what is current then.
     const now = useRef({ folder, active });
     useLayoutEffect(() => {
         now.current = { folder, active };
-        waitingRef.current = waiting;
     });
+    // Counts how often a folder has been read.
+    const restores = useRef(0);
+    const here = found && found.dir === folder.dir ? found : null;
+    const plan = here?.groups ?? null;
 
     const restore = async (load: FolderLoad) => {
+        restores.current++;
         setGroups([]);
         setCompleted(false);
-        setPlan(null);
         setUndoCount(0);
-        const found = waitingRef.current;
-        if (found && found.dir === load.dir) {
-            setWaiting(null);
-            setNotComparedNote(found.note);
-            setPlan(found.plan);
-        }
         try {
             const status = await CheckDedupStatus(load.dir);
             if (load.isStale()) return;
@@ -101,39 +101,44 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
     const find = () => {
         const { dir } = folder;
         if (!dir) return;
-        setWaiting(null);
+        setFound(null);
         return run('Finding duplicates failed', async () => {
             const result = await FindDuplicates(dir, 8);
             const skipped = result.notCompared;
             const note = skipped > 0 ? `${skipped} photo${skipped !== 1 ? 's' : ''} could not be compared.` : '';
             const groups = result.duplicateGroups ?? [];
-            if (now.current.folder.dir !== dir) {
-                if (groups.length > 0) setWaiting({ dir, plan: groups, note });
-                return;
-            }
+            if (groups.length > 0) setFound({ dir, groups, note });
+            if (now.current.folder.dir !== dir) return;
             // Show photos by date taken. Files that were not compared, such as videos, go last.
             const order = new Map((result.uniquePhotos || []).map((p, i) => [p.Path, i]));
             const rank = (p: model.Photo) => order.get(p.Path) ?? order.size;
             folder.update(list => [...list].sort((a, b) => rank(a) - rank(b)));
-
-            setNotComparedNote(note);
-            if (groups.length > 0) {
-                setPlan(groups);
-            } else {
-                setNotice(`No duplicates found. No files were moved. ${note}`.trim());
-            }
+            if (groups.length === 0) setNotice(`No duplicates found. No files were moved. ${note}`.trim());
         });
     };
 
-    const confirmMove = () => {
+    // Shows none of these photos until the operation has ended.
+    const whileMoving = async (paths: Set<string>, operation: () => Promise<void>) => {
+        setMovingPaths(paths);
+        try {
+            await operation();
+        } finally {
+            setMovingPaths(NOTHING);
+        }
+    };
+
+    const confirmMove = (reload: (dir: string) => Promise<void>) => {
         if (!plan) return;
         const shots = plan.flatMap(g => g.duplicates);
         const planned = shots.flatMap(shot => shot.files);
         // Everything the dialog listed, including the edit files that go with a photo.
         const paths = shots.flatMap(shot => [...shot.files.map(f => f.Path), ...shot.sidecars]);
-        setPlan(null);
+        setFound(null);
         const { dir } = folder;
-        return run('Moving duplicates failed', async () => {
+        const leaving = new Set(planned.map(p => p.Path));
+        if (leaving.has(active.path)) active.show(successor(folder.photos, active.path, leaving));
+        const before = restores.current;
+        return run('Moving duplicates failed', () => whileMoving(leaving, async () => {
             const result = await MoveDuplicates(dir, paths);
             const newPaths = new Map(result.moved.map(m => [m.originalPath, m.movedPath]));
             const movedPhotos = planned
@@ -143,14 +148,17 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
             // In another folder by now, there is nothing on screen to change. The
             // folder shows the result when it is opened again.
             const open = now.current.folder.dir === dir;
-            if (open && result.moved.length > 0) setUndoCount(result.moved.length);
-            if (open && movedPhotos.length > 0) {
-                const { folder, active } = now.current;
-                const next = successor(folder.photos, active.path, newPaths);
-                folder.update(list => list.filter(p => !newPaths.has(p.Path)));
-                setGroups(prev => [...prev, movedPhotos]);
-                setCompleted(true);
-                if (newPaths.has(active.path)) active.show(next);
+            // Read again since the move started, the list may hold files from before
+            // and after it, so it is read once more.
+            if (open && restores.current !== before) {
+                void reload(dir);
+            } else if (open) {
+                if (result.moved.length > 0) setUndoCount(result.moved.length);
+                if (movedPhotos.length > 0) {
+                    now.current.folder.update(list => list.filter(p => !newPaths.has(p.Path)));
+                    setGroups(prev => [...prev, movedPhotos]);
+                    setCompleted(true);
+                }
             }
 
             const parts = [`Moved ${result.moved.length} of ${paths.length} files.`];
@@ -158,13 +166,14 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be moved: ${result.errors[0]}`);
             if (result.moved.length > 0) parts.push('Use Undo Last Move in the sidebar to put them back.');
             setNotice(parts.join(' '));
-        });
+        }));
     };
 
     const undo = (reload: (dir: string) => Promise<void>) => {
         const { dir } = folder;
         if (!dir) return;
-        return run('Undo failed', async () => {
+        const returning = new Set(groups.flat().map(p => p.Path));
+        return run('Undo failed', () => whileMoving(returning, async () => {
             const result = await UndoDuplicateMove(dir);
             // Not awaited: the reload also builds thumbnails, which undo need not wait for.
             if (now.current.folder.dir === dir) void reload(dir);
@@ -175,13 +184,14 @@ export function useDuplicates(folder: Folder, active: ActivePhoto): Duplicates {
             if (result.cancelled) parts.push('You cancelled the rest.');
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be restored: ${result.errors[0]}`);
             setNotice(parts.join(' '));
-        });
+        }));
     };
 
     return {
-        groups, completed, undoCount, plan, notComparedNote, notice, isRunning,
-        waiting: waiting && { dir: waiting.dir, groups: waiting.plan.length },
+        groups, completed, undoCount, plan, notice, isRunning, movingPaths,
+        notComparedNote: here?.note ?? '',
+        waiting: found && !here ? { dir: found.dir, groups: found.groups.length } : null,
         dismissNotice: () => setNotice(null),
-        restore, find, confirmMove, cancelPlan: () => setPlan(null), undo,
+        restore, find, confirmMove, cancelPlan: () => setFound(null), undo,
     };
 }

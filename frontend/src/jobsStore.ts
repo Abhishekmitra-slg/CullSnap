@@ -17,11 +17,11 @@ export interface Job extends jobs.Job {
 
 interface State {
     jobs: Job[];
-    /** The newest job that the person has seen in Activity. */
-    seen: number;
+    /** The ended jobs that the person has seen in Activity. An older job can end later. */
+    seen: ReadonlySet<number>;
 }
 
-let state: State = { jobs: [], seen: 0 };
+let state: State = { jobs: [], seen: new Set() };
 const listeners = new Set<() => void>();
 const samples = new Map<number, { at: number; done: number; step: string }[]>();
 let stopListening: (() => void) | null = null;
@@ -83,8 +83,8 @@ export function useJobs(): State {
 
 /** Records that Activity has shown everything that is in the list now. */
 export function markJobsSeen(): void {
-    const newest = Math.max(state.seen, ...state.jobs.filter(job => job.ended > 0).map(job => job.id));
-    if (newest !== state.seen) publish({ ...state, seen: newest });
+    const unseen = state.jobs.filter(job => job.ended > 0 && !state.seen.has(job.id));
+    if (unseen.length > 0) publish({ ...state, seen: new Set([...state.seen, ...unseen.map(job => job.id)]) });
 }
 
 /** Empties the store, between two tests. */
@@ -93,5 +93,5 @@ export function resetJobs(): void {
     stopListening = null;
     listeners.clear();
     samples.clear();
-    state = { jobs: [], seen: 0 };
+    state = { jobs: [], seen: new Set() };
 }
