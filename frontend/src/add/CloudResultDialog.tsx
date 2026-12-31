@@ -1,7 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
 import { Button } from '../ui/Button/Button';
 import { Dialog } from '../ui/Dialog/Dialog';
-import type { CloudResult } from './useImports';
+import { photosHere, type CloudResult } from './useImports';
 import styles from './add.module.css';
 
 // The reasons that the backend gives, in words.
@@ -29,22 +29,23 @@ export function CloudResultDialog({ result, onOpen, onClose }: {
     const counts = new Map<string, number>();
     for (const e of result.errors) counts.set(e.reason, (counts.get(e.reason) ?? 0) + 1);
     const reasons = [...counts].sort((a, b) => b[1] - a[1]);
+    const here = photosHere(result);
     const advice = reasons.length > 0 ? hint(reasons[0][0]) : '';
     return (
         <Dialog
             title={`${result.failed} of ${result.total} files not downloaded`}
             icon={<AlertTriangle size={16} />}
-            description={`From “${result.albumTitle}”. ${result.succeeded} came through.`}
+            description={`From “${result.albumTitle}”. ${here} came through.`}
             onClose={onClose}
             footer={<>
-                {result.path && result.succeeded > 0 && <Button onClick={() => onOpen(result.path)}>Open the others</Button>}
+                {result.path && here > 0 && <Button onClick={() => onOpen(result.path)}>Open the others</Button>}
                 <Button kind="primary" onClick={onClose}>Close</Button>
             </>}
         >
             <div className={styles.tab}>
                 {reasons.map(([reason, count]) => <p key={reason}>{count} {reasonText(reason)}</p>)}
                 {advice && <p className={styles.box}>{advice}</p>}
-                {result.succeeded === 0 && (
+                {here === 0 && (
                     <p className={styles.note}>Restarting Photos may help. With a large album, try a smaller one first.</p>
                 )}
                 <ul className={styles.list}>

@@ -33,7 +33,9 @@ export function AddSheet(props: AddSheetProps) {
         start(...args);
         props.onClose();
     };
-    const devices = ['darwin', 'windows', 'linux'].includes(props.os);
+    // The tab that was asked for is always there, also while the system is not
+    // known yet or could not be found out.
+    const devices = props.initialTab === 'device' || ['darwin', 'windows', 'linux'].includes(props.os);
 
     return (
         <Dialog title="Add photos" onClose={props.onClose}>
