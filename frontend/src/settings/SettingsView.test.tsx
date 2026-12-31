@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
@@ -111,6 +111,57 @@ describe('SettingsView', () => {
         expect(onClose).not.toHaveBeenCalled();
         await user.keyboard('{Escape}');
         expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it.each([['picking from it'], ['Escape']])('closes with Escape after the theme list was closed by %s', async how => {
+        const { user, onClose } = show('appearance');
+        await user.click(await screen.findByRole('combobox', { name: 'Theme' }));
+        await screen.findByRole('listbox');
+        if (how === 'Escape') await user.keyboard('{Escape}');
+        else await user.click(screen.getByRole('option', { name: 'Follow system' }));
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+        expect(onClose).not.toHaveBeenCalled();
+
+        await user.keyboard('{Escape}');
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves Escape to an open theme list', async () => {
+        const { user, onClose } = show('appearance');
+        await user.click(await screen.findByRole('combobox', { name: 'Theme' }));
+        await screen.findByRole('listbox');
+
+        await user.keyboard('{Escape}');
+
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    const loaded = (recognizer: boolean) => [{ name: 'detector', available: true }, { name: 'recognizer', available: recognizer }];
+
+    it.each([
+        ['every model loads', { hasModels: true, ready: true, plugins: loaded(true) }, 0],
+        // Photos can still be scored, but the download replaces the damaged file.
+        ['one model is damaged', { hasModels: true, ready: true, plugins: loaded(false) }, 1],
+        ['there are no models', { hasModels: false, ready: false, plugins: loaded(false) }, 1],
+    ])('offers the model download when needed: %s', async (_, found, offered) => {
+        vi.mocked(backend.GetAIScoringStatus).mockResolvedValue(found as never);
+        stored = { ...stored, aiScoringEnabled: true };
+        show('ai');
+
+        await screen.findByRole('heading', { name: 'Face and sharpness models' });
+        await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Download models' })).toHaveLength(offered));
+    });
+
+    it('keeps the download offered when a downloaded model does not load', async () => {
+        vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ hasModels: true, ready: true, plugins: loaded(false) } as never);
+        stored = { ...stored, aiScoringEnabled: true };
+        const { user } = show('ai');
+
+        await user.click(await screen.findByRole('button', { name: 'Download models' }));
+
+        expect(await screen.findByText(/could not be loaded/)).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Download models' })).toBeTruthy();
     });
 
     it('asks before the settings are reset, and Escape answers no', async () => {

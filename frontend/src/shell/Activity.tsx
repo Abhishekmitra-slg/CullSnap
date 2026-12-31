@@ -80,7 +80,8 @@ function Entry({ job, note, resume }: EntryProps) {
                         value={job.total > 0 ? job.done : undefined}
                         max={job.total > 0 ? job.total : undefined}
                     />
-                    {job.timeLeft !== null && <div className={styles.detail}>{timeLeftText(job.timeLeft)}</div>}
+                    {/* The line is there before the time is known, so the buttons below it don't move. */}
+                    <div className={styles.detail}>{job.timeLeft !== null ? timeLeftText(job.timeLeft) : '\u00a0'}</div>
                 </>
             ) : job.state === 'paused' && job.total > 0 ? (
                 <Progress ai={job.kind === 'analysis'} paused label={pausedAt} value={job.done} max={job.total} />
@@ -89,7 +90,6 @@ function Entry({ job, note, resume }: EntryProps) {
                     {job.state === 'paused' ? pausedAt : job.message || RESULTS[job.state]}
                 </div>
             )}
-            {note?.detail && <div className={styles.detail}>{note.detail}</div>}
             <div className={styles.buttons}>
                 {running && job.canPause && job.state === 'running' && (
                     <Button size="small" aria-label={`Pause ${name}`} onClick={() => void PauseJob(job.id)}>
@@ -104,6 +104,8 @@ function Entry({ job, note, resume }: EntryProps) {
                 )}
                 {note?.action && <Button size="small" onClick={note.action.onClick}>{note.action.label}</Button>}
             </div>
+            {/* Below the buttons: its text changes with every photo that is described. */}
+            {note?.detail && <div className={styles.detail}>{note.detail}</div>}
         </li>
     );
 }

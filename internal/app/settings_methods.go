@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strconv"
 )
 
@@ -156,14 +157,20 @@ func (a *App) GetCacheSizes() (sizes CacheSizes, err error) {
 	}
 	// Photos imported with earlier versions can still be below the thumbnails folder.
 	// They are not thumbnails and must not be counted as space that can be spared.
-	sizes.ThumbnailBytes = sizeOfFiles(layout.Thumbs(), filepath.Join(layout.Thumbs(), "imports"))
-	sizes.PreviewBytes = sizeOfFiles(layout.Previews(), "")
+	// The folder in use can differ from the default: the setting is saved. Cloud
+	// mirrors can lie below it too, and have a limit of their own.
+	thumbs := layout.Thumbs()
+	if a.thumbCache != nil {
+		thumbs = a.thumbCache.CacheDir()
+	}
+	sizes.ThumbnailBytes = sizeOfFiles(thumbs, filepath.Join(thumbs, "imports"), filepath.Join(thumbs, "cloud"))
+	sizes.PreviewBytes = sizeOfFiles(layout.Previews())
 	return sizes, nil
 }
 
-// sizeOfFiles adds up the files below dir, without the folder skip. What can't be read
+// sizeOfFiles adds up the files below dir, without the folders in skip. What can't be read
 // is left out: the figure is for information only.
-func sizeOfFiles(dir, skip string) int64 {
+func sizeOfFiles(dir string, skip ...string) int64 {
 	var total int64
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -171,7 +178,7 @@ func sizeOfFiles(dir, skip string) int64 {
 			return nil
 		}
 		if entry.IsDir() {
-			if path == skip {
+			if slices.Contains(skip, path) {
 				return filepath.SkipDir
 			}
 			return nil

@@ -135,7 +135,31 @@ func (a *App) GetAIResults(folderPath string) (*AIResults, error) {
 		"hiddenCount", len(hidden),
 	)
 
-	return &AIResults{Scores: scores, Clusters: clusters, HiddenClusters: hidden}, nil
+	return &AIResults{Scores: scores, Clusters: clusters, HiddenClusters: hidden, Undescribed: a.undescribedPhotos(folderPath)}, nil
+}
+
+// undescribedPhotos returns the scored photos of a folder that have no description
+// but would get one. It is empty where photos can't be described.
+func (a *App) undescribedPhotos(folderPath string) []string {
+	if a.waitReady() != nil || !a.canDescribe() {
+		return nil
+	}
+	scores, described, err := a.loadDescriptionState(folderPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to look up missing descriptions", "folder", folderPath, "error", err)
+		return nil
+	}
+	var paths []string
+	for path := range scores {
+		if !described[path] && scores[path].DescribeFailures < maxDescribeAttempts {
+			paths = append(paths, path)
+		}
+	}
+	if !vlm.BuildExecutionPlan(len(paths), a.vlmHWProfile.Tier).VLMEnabled {
+		return nil
+	}
+	sort.Strings(paths)
+	return paths
 }
 
 // GetPhotoAIScore returns the AI score and face detections for a single photo.

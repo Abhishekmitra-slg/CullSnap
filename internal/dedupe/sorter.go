@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"cullsnap/internal/exif"
+	"cullsnap/internal/heic"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/raw"
 	"fmt"
@@ -32,9 +33,18 @@ func isTIFFBasedRAW(ext string) bool {
 	return false
 }
 
-// readEXIF reads the EXIF data of a photo without loading the whole file.
+// readEXIF reads the EXIF data of a photo. Only a HEIC file is loaded whole, up to
+// the size limit of the heic package.
 func readEXIF(path string) (*exif.Data, error) {
 	ext := strings.ToLower(filepath.Ext(path))
+
+	// HEIC keeps its EXIF data as an item of the container, not where exif.Decode looks.
+	// What is not a container, such as a JPEG under a HEIC name, is read like any photo.
+	if raw.IsHEICExt(ext) {
+		if _, _, tiff, err := heic.Metadata(path); err == nil {
+			return exif.Decode(bytes.NewReader(tiff), int64(len(tiff)))
+		}
+	}
 
 	// Non-TIFF RAW formats: extract EXIF from the embedded JPEG preview.
 	if raw.IsRAWExt(ext) && !isTIFFBasedRAW(ext) {
@@ -77,6 +87,26 @@ type FullEXIF struct {
 	DateTaken string
 }
 
+// shutterSpeed writes an exposure time as cameras show it, or returns "" without one.
+// Short times are fractions whatever the file stores: many cameras write 1/200 s as
+// 10/2000, which one decimal would turn into "0.0s".
+func shutterSpeed(t exif.Rational) string {
+	if t.Den == 0 {
+		return ""
+	}
+	seconds := float64(t.Num) / float64(t.Den)
+	switch {
+	case seconds <= 0:
+		return ""
+	case t.Num == 1 && t.Den > 1:
+		return fmt.Sprintf("1/%ds", t.Den)
+	case seconds < 0.3: // from 0.3 s on cameras show decimals
+		return fmt.Sprintf("1/%.0fs", 1/seconds)
+	default:
+		return fmt.Sprintf("%.1fs", seconds)
+	}
+}
+
 // ExtractFullEXIF extracts comprehensive EXIF metadata from a photo.
 func ExtractFullEXIF(path string) (*FullEXIF, error) {
 	e, err := readEXIF(path)
@@ -92,13 +122,7 @@ func ExtractFullEXIF(path string) (*FullEXIF, error) {
 	if f := e.FNumber; f.Den != 0 {
 		info.Aperture = fmt.Sprintf("f/%.1f", float64(f.Num)/float64(f.Den))
 	}
-	if t := e.ExposureTime; t.Den != 0 {
-		if t.Num == 1 {
-			info.Shutter = fmt.Sprintf("1/%ds", t.Den)
-		} else {
-			info.Shutter = fmt.Sprintf("%.1fs", float64(t.Num)/float64(t.Den))
-		}
-	}
+	info.Shutter = shutterSpeed(e.ExposureTime)
 	if !e.DateTaken.IsZero() {
 		info.DateTaken = e.DateTaken.Format("Jan 2, 2006 3:04 PM")
 	}

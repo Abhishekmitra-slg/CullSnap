@@ -27,6 +27,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	stdruntime "runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -502,7 +503,7 @@ func (a *App) GetAboutInfo() *AboutInfo {
 	info := &AboutInfo{
 		Version:       a.Version,
 		GoVersion:     stdruntime.Version(),
-		WailsVersion:  "v2.11.0",
+		WailsVersion:  moduleVersion("github.com/wailsapp/wails/v2"),
 		SQLiteVersion: a.getSQLiteVersion(),
 		FFmpegVersion: video.GetFFmpegVersion(),
 		License:       "AGPL-3.0",
@@ -510,6 +511,20 @@ func (a *App) GetAboutInfo() *AboutInfo {
 		Contributors:  parseContributors(a.ContributorsRaw),
 	}
 	return info
+}
+
+// moduleVersion returns the version of a module that is built into the app, so that
+// About can't fall behind go.mod.
+func moduleVersion(path string) string {
+	info, ok := debug.ReadBuildInfo()
+	if ok {
+		for _, dep := range info.Deps {
+			if dep.Path == path {
+				return dep.Version
+			}
+		}
+	}
+	return "unknown"
 }
 
 func (a *App) getSQLiteVersion() string {

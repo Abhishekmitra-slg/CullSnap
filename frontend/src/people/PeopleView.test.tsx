@@ -198,9 +198,8 @@ describe('the People view', () => {
         await menuTakesFocus();
         expect(document.activeElement?.textContent).toBe('Rename');
         await user.keyboard('{Enter}');
-        const input = screen.getByRole('textbox');
-        await user.clear(input);
-        await user.type(input, 'Noah{Enter}');
+        // The old name is selected, so typing replaces it.
+        await user.keyboard('Noah{Enter}');
         expect(App.RenameFaceCluster).toHaveBeenCalledWith(2, 'Noah');
     });
 
