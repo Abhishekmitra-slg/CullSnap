@@ -1,96 +1,54 @@
 {
   "empty-dark": {},
-  "photos-dark": {
-    "scrollable-region-focusable": 1
-  },
+  "photos-dark": {},
   "settings-dark": {},
   "help-dark": {
-    "button-name": 1,
-    "scrollable-region-focusable": 1
+    "button-name": 1
   },
   "about-dark": {},
   "cloud-dark": {},
   "export-name-dark": {},
   "ai-panel-dark": {
-    "label": 3,
-    "scrollable-region-focusable": 1
+    "label": 3
   },
   "imports-move-dark": {},
   "empty-light": {},
-  "photos-light": {
-    "scrollable-region-focusable": 1
-  },
+  "photos-light": {},
   "settings-light": {},
   "help-light": {
-    "button-name": 1,
-    "scrollable-region-focusable": 1
+    "button-name": 1
   },
   "about-light": {},
   "cloud-light": {},
   "export-name-light": {},
   "ai-panel-light": {
-    "label": 3,
-    "scrollable-region-focusable": 1
+    "label": 3
   },
   "imports-move-light": {},
   "whats-new-dark": {},
   "whats-new-light": {},
-  "view-grid-dark": {
-    "scrollable-region-focusable": 1
-  },
-  "no-sidebar-dark": {
-    "scrollable-region-focusable": 1
-  },
-  "photos-small-dark": {
-    "scrollable-region-focusable": 1
-  },
+  "view-grid-dark": {},
+  "no-sidebar-dark": {},
+  "photos-small-dark": {},
   "all-panes-small-dark": {
-    "label": 3,
-    "scrollable-region-focusable": 1
+    "label": 3
   },
-  "photos-laptop-dark": {
-    "scrollable-region-focusable": 1
-  },
-  "photos-large-dark": {
-    "scrollable-region-focusable": 1
-  },
-  "view-grid-light": {
-    "scrollable-region-focusable": 1
-  },
-  "no-sidebar-light": {
-    "scrollable-region-focusable": 1
-  },
-  "photos-small-light": {
-    "scrollable-region-focusable": 1
-  },
+  "photos-laptop-dark": {},
+  "photos-large-dark": {},
+  "view-grid-light": {},
+  "no-sidebar-light": {},
+  "photos-small-light": {},
   "all-panes-small-light": {
-    "label": 3,
-    "scrollable-region-focusable": 1
+    "label": 3
   },
-  "photos-laptop-light": {
-    "scrollable-region-focusable": 1
-  },
-  "photos-large-light": {
-    "scrollable-region-focusable": 1
-  },
-  "activity-dark": {
-    "scrollable-region-focusable": 1
-  },
-  "activity-light": {
-    "scrollable-region-focusable": 1
-  },
-  "rating-question-dark": {
-    "scrollable-region-focusable": 1
-  },
-  "rating-question-light": {
-    "scrollable-region-focusable": 1
-  },
-  "keys-hint-dark": {
-    "scrollable-region-focusable": 1
-  },
-  "keys-hint-light": {
-    "scrollable-region-focusable": 1
-  },
+  "photos-laptop-light": {},
+  "photos-large-light": {},
+  "activity-dark": {},
+  "activity-light": {},
+  "rating-question-dark": {},
+  "rating-question-light": {},
+  "keys-hint-dark": {},
+  "keys-hint-light": {},
   "add-device-dark": {},
   "add-device-light": {},
   "export-dark": {},
