@@ -28,6 +28,12 @@
   background: var(--color-hover);
 }
 
+/* From the keyboard the highlight alone is too faint. */
+.item:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
 .item[data-disabled] {
   opacity: 0.4;
   cursor: not-allowed;

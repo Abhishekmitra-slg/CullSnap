@@ -43,7 +43,7 @@ export function Dialog({title, description, size = 'medium', onClose, dismissibl
                             </button>
                         )}
                     </div>
-                    {description && <Base.Description className={styles.description}>{description}</Base.Description>}
+                    {description && <Base.Description>{description}</Base.Description>}
                     <div className={styles.body}>{children}</div>
                     {footer && <div className={styles.footer}>{footer}</div>}
                 </Base.Popup>

@@ -25,7 +25,8 @@
 
 .plain {
   background: var(--color-raised);
-  border-color: var(--color-control-line);
+  /* The label marks the button, so the edge stays quiet. Inputs use control-line. */
+  border-color: var(--color-line);
   color: var(--color-text);
 }
 

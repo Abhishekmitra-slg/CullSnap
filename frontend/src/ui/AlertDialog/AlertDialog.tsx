@@ -7,7 +7,10 @@ interface AlertDialogProps {
     title: string;
     description: ReactNode;
     confirmLabel: string;
-    /** The action destroys or moves something. */
+    /**
+     * Only for what can't be taken back, such as deleting data. A move that can be
+     * undone is not one: red would cry wolf.
+     */
     danger?: boolean;
     onConfirm: () => void;
     onClose: () => void;
@@ -25,7 +28,7 @@ export function AlertDialog({title, description, confirmLabel, danger, onConfirm
                 <Base.Backdrop className={styles.backdrop} />
                 <Base.Popup className={`${styles.popup} ${styles.small}`} aria-modal="true" initialFocus={cancel}>
                     <Base.Title className={styles.title}>{title}</Base.Title>
-                    <Base.Description className={styles.description}>{description}</Base.Description>
+                    <Base.Description>{description}</Base.Description>
                     <div className={styles.footer}>
                         <Button ref={cancel} onClick={onClose}>Cancel</Button>
                         <Button kind={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button>

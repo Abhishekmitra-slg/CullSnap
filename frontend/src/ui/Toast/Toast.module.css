@@ -74,7 +74,7 @@
 
 .action {
   padding: 2px var(--space-2);
-  border-color: var(--color-control-line);
+  border-color: var(--color-line);
 }
 
 .close {

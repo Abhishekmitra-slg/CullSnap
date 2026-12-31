@@ -40,6 +40,29 @@ export const scenes: Scene[] = [
         await page.getByRole('button', {name: 'Open menu'}).click();
         await expect(page.getByRole('menu')).toBeVisible();
     }},
+    // Keyboard focus, so that the ring is under test.
+    {name: 'ui-tooltip', components: true, open: async page => {
+        // Tab from the button before it: a focus set by script opens no tooltip.
+        await page.getByRole('button', {name: /Busy/}).last().focus();
+        await page.keyboard.press('Tab');
+        await expect(page.getByRole('button', {name: 'Settings', exact: true})).toBeFocused();
+        // The tooltip's label and its shortcut.
+        await expect(page.getByText(/^Settings.+,$/)).toBeVisible();
+    }},
+    {name: 'ui-dialog-focus', components: true, open: async page => {
+        await page.getByRole('button', {name: 'Open dialog'}).focus();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByRole('button', {name: 'Close'})).toBeFocused();
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await expect(dialog.getByRole('button', {name: 'Export'})).toBeFocused();
+    }},
+    {name: 'ui-menu-focus', components: true, open: async page => {
+        await page.getByRole('button', {name: 'Open menu'}).focus();
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('menuitem', {name: /Open folder/})).toBeFocused();
+    }},
     {name: 'ui-toasts', components: true, open: async page => {
         await page.getByRole('button', {name: 'Show toasts'}).click();
         await expect(page.getByText('Could not export')).toBeVisible();

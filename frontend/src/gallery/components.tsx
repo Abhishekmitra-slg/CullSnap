@@ -48,6 +48,7 @@ function Components() {
             </div>
             <div style={{width: 320, marginBottom: 'var(--space-4)'}}>
                 <Progress label="Exporting 3 of 12" value={3} max={12} />
+                <Progress label="Looking for photos" />
             </div>
             <div style={row}>
                 <Button onClick={() => setOpen('dialog')}>Open dialog</Button>
@@ -68,7 +69,7 @@ function Components() {
             )}
             {open === 'alert' && (
                 <AlertDialog title="Move 3 files?" description="They go to a folder beside the originals."
-                    confirmLabel="Move" danger onConfirm={close} onClose={close} />
+                    confirmLabel="Move" onConfirm={close} onClose={close} />
             )}
             <ToastRegion />
         </main>

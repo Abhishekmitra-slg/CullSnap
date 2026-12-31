@@ -9,7 +9,7 @@ async function open() {
     const onConfirm = vi.fn();
     const onClose = vi.fn();
     render(
-        <AlertDialog title="Move 3 files?" description="They go to a subfolder." confirmLabel="Move" danger
+        <AlertDialog title="Move 3 files?" description="They go to a subfolder." confirmLabel="Move"
             onConfirm={onConfirm} onClose={onClose} />,
     );
     await screen.findByRole('alertdialog', {name: 'Move 3 files?'});
