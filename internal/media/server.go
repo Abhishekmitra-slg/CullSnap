@@ -501,7 +501,7 @@ func (h *Server) heicJPEG(filePath, etag string) (string, error) {
 	cacheKey := fmt.Sprintf("%x", sha256.Sum256([]byte(filePath+etag)))
 	cachedPath := filepath.Join(heicCacheDir, cacheKey+".jpg")
 
-	if _, err := os.Stat(cachedPath); err == nil { //nolint:gosec // the name is a hash
+	if image.Touch(cachedPath) {
 		logger.Log.Debug("media: cached HEIC conversion", "path", filePath)
 		return cachedPath, nil
 	}

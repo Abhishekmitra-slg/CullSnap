@@ -1,5 +1,6 @@
-import {useRef, type ReactNode} from 'react';
+import {useRef, useState, type ReactNode} from 'react';
 import {AlertDialog as Base} from '@base-ui/react/alert-dialog';
+import {clickedWithoutFocus} from '../../focusOpener';
 import {Button} from '../Button/Button';
 import styles from '../Dialog/Dialog.module.css';
 
@@ -28,11 +29,12 @@ interface AlertDialogProps {
  */
 export function AlertDialog({title, description, confirmLabel, danger, confirmDisabled, onConfirm, moreChoices = [], children, onClose}: AlertDialogProps) {
     const cancel = useRef<HTMLButtonElement>(null);
+    const [opener] = useState(clickedWithoutFocus);
     return (
         <Base.Root open onOpenChange={open => { if (!open) onClose(); }}>
             <Base.Portal>
                 <Base.Backdrop className={styles.backdrop} />
-                <Base.Popup className={`${styles.popup} ${styles.small}`} aria-modal="true" initialFocus={cancel}>
+                <Base.Popup className={`${styles.popup} ${styles.small}`} aria-modal="true" initialFocus={cancel} {...(opener && {finalFocus: () => (opener.isConnected ? opener : true)})}>
                     <Base.Title className={styles.title}>{title}</Base.Title>
                     <Base.Description>{description}</Base.Description>
                     {children}

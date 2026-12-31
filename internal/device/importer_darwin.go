@@ -6,10 +6,12 @@ import (
 	"context"
 	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -57,8 +59,9 @@ func ImportFromDevice(ctx context.Context, serial, baseDir, stagingDir string) (
 		count, err = importFromGphoto2(ctx, importDir, stagingDir, releaseCamera)
 
 	default:
-		// iPhone, camera, or unknown: use Image Capture
-		count, err = importFromImageCapture(ctx, serial, importDir)
+		// iPhone, camera, or unknown: the window shows how to use Image Capture and
+		// does not start an import.
+		err = errors.New("copy the photos of this device with Image Capture, then open their folder in CullSnap")
 	}
 
 	if err != nil {
@@ -83,47 +86,14 @@ func ImportFromDevice(ctx context.Context, serial, baseDir, stagingDir string) (
 	return importDir, finalCount, nil
 }
 
-// imageCaptureScript gets the folder as an argument: a quote in a folder name
-// that is part of the source would break the script, or change what it does.
-const imageCaptureScript = `on run argv
-	set importFolder to POSIX file (item 1 of argv) as alias
-	tell application "Image Capture"
-		activate
-		set targetFolder to importFolder
-	end tell
-end run`
-
-// imageCaptureArgs returns the osascript arguments for an import into importDir.
-func imageCaptureArgs(importDir string) []string {
-	return []string{"-e", imageCaptureScript, importDir}
-}
-
-// importFromImageCapture uses osascript to drive Image Capture for PTP devices.
-func importFromImageCapture(ctx context.Context, serial, importDir string) (int, error) {
-	logger.Log.Info("device: starting Image Capture import",
-		"serial", serial,
-		"importDir", importDir,
-	)
-
-	cmd := exec.CommandContext(ctx, "osascript", imageCaptureArgs(importDir)...)
-	out, err := cmd.CombinedOutput()
-	if ctx.Err() != nil {
-		return countFiles(importDir), fmt.Errorf("device: import cancelled: %w", ctx.Err())
+// OpenImageCapture opens Apple's Image Capture, where the person copies the photos
+// of an iPhone or camera. CullSnap does not copy them itself: Image Capture has no
+// supported way for another app to start or steer a transfer.
+func OpenImageCapture(ctx context.Context) error {
+	if out, err := exec.CommandContext(ctx, "open", "-a", "Image Capture").CombinedOutput(); err != nil {
+		return fmt.Errorf("failed to open Image Capture: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
-	if err != nil {
-		logger.Log.Error("device: Image Capture import failed",
-			"error", err,
-			"output", string(out),
-		)
-		return countFiles(importDir), fmt.Errorf(
-			"automatic import failed. You can import manually: " +
-				"Open Image Capture from Spotlight, select your device, " +
-				"drag photos to a folder, then open that folder in CullSnap")
-	}
-
-	count := countFiles(importDir)
-	logger.Log.Info("device: Image Capture import complete", "serial", serial, "files", count)
-	return count, nil
+	return nil
 }
 
 // releaseCamera stops the macOS services that claim every camera as soon as it is

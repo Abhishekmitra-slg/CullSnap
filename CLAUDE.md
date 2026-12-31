@@ -32,7 +32,7 @@ scripts/interface-tests.sh --update   # after a visible change: renew frontend/s
 # Formatting — ALWAYS use golangci-lint, never standalone gofumpt
 golangci-lint fmt ./internal/...
 
-# Release — fully automated
+# Release — fully automated. To rehearse without publishing: run the "Wails Build" workflow by hand (Actions tab)
 git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
@@ -42,6 +42,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 main.go              — Entry point, wires the parts together
 internal/
   app/               — Core Wails-bound methods (app.go, ai_methods.go, cloud.go, device.go)
+  agent/             — AI agents (not yet used by the app): bridge/ (the `--agent-bridge` process an agent starts; standard library only, and main() calls it first), toolserver/ (private Unix socket with a secret per listener), proc/ (starts an agent's program with a built-up environment and ends everything it started), catalog/ (the known agents with their pins, embedded `catalog.json`, written only by `go run ./tools/agentcatalog`), install/ (downloads an agent against the pins and checks the whole folder before every start; `heldInstalls` lists those CullSnap may not install)
   cloudsource/       — Cloud framework: OAuth2 PKCE, token store (keychain + AES-256-GCM), mirror manager
     providers/       — googledrive/ (REST API), icloud/ (osascript + Photos.app)
   device/            — USB detection + Image Capture import (macOS), platform build tags
@@ -67,6 +68,9 @@ internal/
   safely/            — Turns a panic in background work into an error, so that it can't end the app
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
+  budget/            — Spending limits for AI providers: the worst case is reserved in the database before a request is sent
+  secrets/           — Provider API keys, in the system keychain or in memory only, never in a file or log
+  outbound/          — Makes the only copy of a photo that may leave the computer, without metadata
   model/             — Shared types
   scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (AuraFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner

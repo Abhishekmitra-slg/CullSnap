@@ -87,6 +87,12 @@ func CheckWritable(dir string) error {
 func WriteError(dir string, err error) error { return writeError(dir, runtime.GOOS, err) }
 
 func writeError(dir, goos string, err error) error {
+	// The cause without the name of the file that was tried, which is often the
+	// test file of CheckWritable and means nothing to the person who reads it.
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		err = pathErr.Err
+	}
 	if goos == "windows" && errors.Is(err, fs.ErrPermission) {
 		return fmt.Errorf("cannot save files in %q. \"Controlled folder access\" in Windows Security may be blocking CullSnap: %w", dir, err)
 	}

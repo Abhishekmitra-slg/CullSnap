@@ -194,7 +194,7 @@ function FeaturesTab() {
         },
         {
             title: 'Import from Device (macOS)',
-            text: "Connect an iPhone or iPad via USB and CullSnap will detect it automatically. Choose Add photos, then Device, or use the auto-detect notification to import photos for culling. Photos are saved to \"CullSnap Imports\" in your Pictures folder, or a folder you choose in Settings, and CullSnap never deletes them.",
+            text: "Connect an iPhone or iPad via USB and CullSnap will detect it automatically. Choose Add photos, then Device, or use the auto-detect notification to import photos for culling. On a Mac, you copy the photos of an iPhone or camera with Image Capture; the Device tab shows how. Imported photos are saved to \"CullSnap Imports\" in your Pictures folder, or a folder you choose in Settings, and CullSnap never deletes them.",
         },
     ];
 

@@ -1,0 +1,190 @@
+{
+  "node": "26.15.1",
+  "platforms": [
+    "darwin/amd64",
+    "darwin/arm64",
+    "linux/amd64",
+    "linux/arm64",
+    "windows/amd64",
+    "windows/arm64"
+  ],
+  "packages": {
+    "codex": "@agentclientprotocol/codex-acp",
+    "gemini": "@google/gemini-cli",
+    "claude": "@agentclientprotocol/claude-agent-acp"
+  },
+  "agents": [
+    {
+      "id": "codex",
+      "name": "Codex",
+      "publisher": "OpenAI",
+      "license": "Apache-2.0",
+      "agreement": {
+        "version": "2026-12-31",
+        "licenseFile": "node_modules/@agentclientprotocol/codex-acp/LICENSE",
+        "text": "",
+        "summary": "Codex is a separate program by OpenAI. Its licence is below, and OpenAI's terms apply to the account you sign in with.",
+        "links": [
+          {
+            "title": "OpenAI terms and policies",
+            "url": "https://openai.com/policies/"
+          }
+        ]
+      },
+      "manual": {
+        "command": "npm install -g --ignore-scripts @agentclientprotocol/codex-acp@2.18.0",
+        "needs": "Node.js 22 or later"
+      },
+      "find": {
+        "commands": [
+          "codex-acp"
+        ],
+        "minVersion": "2.18.0"
+      },
+      "install": {
+        "version": "2.18.0"
+      },
+      "launch": {
+        "entry": "node_modules/@agentclientprotocol/codex-acp/dist/index.js",
+        "env": {
+          "CODEX_HOME": "{home}",
+          "INITIAL_AGENT_MODE": "read-only",
+          "CODEX_CONFIG": "{\"web_search\":\"disabled\",\"features\":{\"shell_tool\":false,\"unified_exec\":false,\"apps\":false,\"browser_use\":false,\"computer_use\":false}}"
+        },
+        "passEnv": [
+          "CODEX_API_KEY",
+          "OPENAI_API_KEY"
+        ]
+      },
+      "lockdown": {
+        "ownTools": [
+          "apply_patch"
+        ],
+        "checkedUpTo": "2.18.0"
+      },
+      "signIn": {
+        "kind": "agent",
+        "authMethods": [
+          "chat-gpt",
+          "api-key"
+        ]
+      }
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "publisher": "Google",
+      "license": "Apache-2.0",
+      "agreement": {
+        "version": "2026-12-31",
+        "licenseFile": "node_modules/@google/gemini-cli/LICENSE",
+        "text": "",
+        "summary": "Gemini CLI is a separate program by Google. Its licence is below. It works with a Gemini API key, not with a Google AI Pro or Ultra subscription. Google bills the key itself, and CullSnap's limit doesn't cover it. With a free key, Google uses what you send to improve its products.",
+        "links": [
+          {
+            "title": "Gemini CLI terms and privacy",
+            "url": "https://github.com/google-gemini/gemini-cli/blob/HEAD/docs/resources/tos-privacy.md"
+          }
+        ]
+      },
+      "manual": {
+        "command": "npm install -g --ignore-scripts @google/gemini-cli@0.74.1",
+        "needs": "Node.js 22 or later"
+      },
+      "find": {
+        "commands": [
+          "gemini"
+        ],
+        "minVersion": "0.74.1"
+      },
+      "install": {
+        "version": "0.74.1"
+      },
+      "launch": {
+        "entry": "node_modules/@google/gemini-cli/bundle/gemini.js",
+        "args": [
+          "--acp",
+          "--skip-trust",
+          "--extensions",
+          "none",
+          "--policy",
+          "{home}/policy.toml"
+        ],
+        "env": {
+          "GEMINI_CLI_HOME": "{home}"
+        }
+      },
+      "lockdown": {
+        "files": {
+          "policy.toml": "# CullSnap switches Gemini's own tools off by name: a rule for \"*\" would block\n# CullSnap's tools too.\n[[rule]]\ntoolName = [\"update_topic\",\"list_directory\",\"read_file\",\"read_many_files\",\"grep_search\",\"glob\",\"replace\",\"write_file\",\"web_fetch\",\"run_shell_command\",\"list_background_processes\",\"read_background_output\",\"google_web_search\",\"enter_plan_mode\",\"exit_plan_mode\",\"invoke_agent\",\"activate_skill\",\"save_memory\",\"write_todos\",\"ask_user\"]\ndecision = \"deny\"\npriority = 900\n\n[[rule]]\nmcpName = \"cullsnap\"\ntoolName = \"*\"\ndecision = \"allow\"\npriority = 990\n",
+          ".gemini/settings.json": "{\n  \"mcp\": {\n    \"allowed\": [\n      \"cullsnap\"\n    ]\n  },\n  \"hooksConfig\": {\n    \"enabled\": false\n  },\n  \"skills\": {\n    \"enabled\": false\n  },\n  \"general\": {\n    \"enableAutoUpdate\": false,\n    \"enableAutoUpdateNotification\": false\n  },\n  \"security\": {\n    \"auth\": {\n      \"selectedType\": \"gemini-api-key\",\n      \"enforcedType\": \"gemini-api-key\"\n    }\n  }\n}\n"
+        },
+        "checkedUpTo": "0.74.1"
+      },
+      "signIn": {
+        "kind": "env",
+        "authMethods": [
+          "gemini-api-key"
+        ],
+        "keyVariable": "GEMINI_API_KEY"
+      }
+    },
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "publisher": "Anthropic",
+      "license": "Apache-2.0 (adapter); Claude Code under Anthropic's terms",
+      "agreement": {
+        "version": "2026-12-31",
+        "licenseFile": "node_modules/@agentclientprotocol/claude-agent-acp/LICENSE",
+        "text": "",
+        "summary": "Claude Code is a separate program by Anthropic. Anthropic's terms apply to your use of it.",
+        "links": [
+          {
+            "title": "Claude Code legal and compliance",
+            "url": "https://code.claude.com/docs/en/legal-and-compliance"
+          }
+        ]
+      },
+      "manual": {
+        "command": "npm install -g --ignore-scripts @agentclientprotocol/claude-agent-acp@0.119.2",
+        "needs": "Node.js 22 or later"
+      },
+      "find": {
+        "commands": [
+          "claude-agent-acp"
+        ],
+        "minVersion": "0.119.2"
+      },
+      "install": {
+        "version": "0.119.2"
+      },
+      "launch": {
+        "entry": "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+        "env": {
+          "DISABLE_AUTOUPDATER": "1"
+        }
+      },
+      "lockdown": {
+        "mode": "default",
+        "sessionMeta": {
+          "claudeCode": {
+            "options": {
+              "tools": [],
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "allowedTools": [
+                "mcp__cullsnap__*"
+              ]
+            }
+          }
+        },
+        "checkedUpTo": "0.119.2"
+      },
+      "signIn": {
+        "kind": "terminal",
+        "terminal": "claude /login"
+      }
+    }
+  ]
+}
