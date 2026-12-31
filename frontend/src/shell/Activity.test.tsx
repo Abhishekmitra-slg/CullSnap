@@ -164,3 +164,12 @@ describe('Activity', () => {
         expect(onClick).toHaveBeenCalled();
     });
 });
+
+it.each(['done', 'cancelled'])('does not keep thumbnails that ended as %s', async state => {
+    render(<Activity notes={{}} />);
+    await act(async () => {});
+
+    send(job(1, 'thumbnails', { state, ended: Date.now(), canStop: false }));
+
+    expect(screen.getByText('Nothing is running.')).toBeTruthy();
+});

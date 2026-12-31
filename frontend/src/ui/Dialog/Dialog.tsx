@@ -1,6 +1,7 @@
-import type {ReactNode, RefObject} from 'react';
+import {useState, type ReactNode, type RefObject} from 'react';
 import {Dialog as Base} from '@base-ui/react/dialog';
 import {X} from 'lucide-react';
+import {clickedWithoutFocus} from '../../focusOpener';
 import styles from './Dialog.module.css';
 
 export interface DialogProps {
@@ -28,6 +29,7 @@ export interface DialogProps {
  * is removed, and sets aria-modal, which keeps the photo shortcuts off behind it.
  */
 export function Dialog({title, icon, alert = false, description, size = 'medium', onClose, dismissible = true, footer, initialFocus, children}: DialogProps) {
+    const [opener] = useState(clickedWithoutFocus);
     return (
         <Base.Root
             open
@@ -40,7 +42,7 @@ export function Dialog({title, icon, alert = false, description, size = 'medium'
         >
             <Base.Portal>
                 <Base.Backdrop className={styles.backdrop} />
-                <Base.Popup className={`${styles.popup} ${styles[size]}`} aria-modal="true" initialFocus={initialFocus} {...(alert && {role: 'alertdialog'})}>
+                <Base.Popup className={`${styles.popup} ${styles[size]}`} aria-modal="true" initialFocus={initialFocus} {...(opener && {finalFocus: () => (opener.isConnected ? opener : true)})} {...(alert && {role: 'alertdialog'})}>
                     <div className={styles.header}>
                         <Base.Title className={styles.title}>
                             {icon && <span className={styles.icon} aria-hidden="true">{icon}</span>}

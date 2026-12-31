@@ -204,6 +204,9 @@ func main() {
 				HideToolbarSeparator:       true,
 			},
 			WebviewIsTransparent: true,
+			// Without it, Tab skips buttons and checkboxes unless the person has
+			// turned on keyboard navigation in the system settings.
+			Preferences: &mac.Preferences{TabFocusesLinks: mac.Enabled},
 			// The blurred desktop behind a translucent window tints the greys,
 			// and macOS draws it all the time.
 			WindowIsTranslucent: false,
