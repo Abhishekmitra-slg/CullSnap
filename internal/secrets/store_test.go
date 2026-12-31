@@ -33,6 +33,7 @@ type fakeKeychain struct {
 	gates   map[string]chan struct{} // by operation
 	started chan string              // gets the operation of every call
 	panics  bool
+	drops   bool // Set reports success and stores nothing
 }
 
 func newFake() *fakeKeychain {
@@ -77,7 +78,7 @@ func (f *fakeKeychain) Get(id string) (string, error) {
 func (f *fakeKeychain) Set(id, value string) error {
 	err := f.enter("set", id)
 	defer f.mu.Unlock()
-	if err == nil {
+	if err == nil && !f.drops {
 		f.values[id] = value
 	}
 	return err
@@ -415,7 +416,7 @@ func TestLateSetIsUndone(t *testing.T) {
 			settle(t, s, "p")
 			_, ok := f.value("p")
 			assert.False(t, ok, "the late key is taken out again")
-			assert.Equal(t, []string{"set p", "delete p"}, f.log())
+			assert.Equal(t, []string{"set p", "get p", "delete p"}, f.log())
 			_, err := s.Get(context.Background(), "p")
 			require.ErrorIs(t, err, ErrNotFound)
 		})
@@ -463,7 +464,7 @@ func TestLateSetAfterANewerSet(t *testing.T) {
 	v, _ := f.value("p")
 	assert.Equal(t, newValue, v)
 	assert.Equal(t, newValue, get(t, s))
-	assert.Equal(t, []string{"set p", "delete p", "set p"}, f.log())
+	assert.Equal(t, []string{"set p", "get p", "delete p", "set p", "get p"}, f.log())
 }
 
 // A newer Set that is given up while it still waits writes nothing, and the older
@@ -486,7 +487,7 @@ func TestBothSetsGivenUp(t *testing.T) {
 	settle(t, s, "p")
 	_, ok := f.value("p")
 	assert.False(t, ok)
-	assert.Equal(t, []string{"set p", "delete p"}, f.log())
+	assert.Equal(t, []string{"set p", "get p", "delete p"}, f.log())
 }
 
 // A newer key held until quit survives the undoing of a late Set.
@@ -625,4 +626,40 @@ func (w lockedWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.buf.Write(p)
+}
+
+// On a Mac a failed add can look like success, so Set must read the key back.
+func TestSetThatStoresNothingFails(t *testing.T) {
+	tests := []struct {
+		name    string
+		before  string // key already saved, "" for none
+		readErr error
+		want    string // what the keychain holds afterwards
+	}{
+		{name: "nothing saved before"},
+		{name: "an earlier key stays", before: "sk-earlier-key-0000", want: "sk-earlier-key-0000"},
+		{name: "can't be read back", before: "sk-earlier-key-0000", readErr: errors.New("locked")},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			kc := newFake()
+			if tc.before != "" {
+				kc.values["p"] = tc.before
+			}
+			kc.drops = true
+			if tc.readErr != nil {
+				kc.fail("get", tc.readErr)
+			}
+			s := newStore(kc, time.After)
+			key, err := NewKey("sk-replacement-key-1111")
+			require.NoError(t, err)
+
+			err = s.Set(context.Background(), "p", key, InKeychain)
+
+			require.ErrorIs(t, err, ErrUnavailable)
+			assert.NotContains(t, err.Error(), key.Reveal())
+			got, _ := kc.value("p")
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }

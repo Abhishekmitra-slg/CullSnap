@@ -223,6 +223,9 @@ func (s *store) write(c *call, e *entry, id string, key Key, generation uint64) 
 	}
 
 	err := s.keychain.Set(id, key.Reveal())
+	if err == nil {
+		err = s.verify(e, id, key)
+	}
 	if err != nil {
 		cause := describe(err, key.Reveal())
 		logDebug("secrets: could not save to the keychain", "id", id, "error", cause)
@@ -256,6 +259,34 @@ func (s *store) write(c *call, e *entry, id string, key Key, generation uint64) 
 		return
 	}
 	logDebug("secrets: undid a late save", "id", id)
+}
+
+// verify reads back what was just saved. On a Mac, go-keyring learns only the
+// exit code of `security -i`, which can be 0 although nothing was added, so a
+// successful Set alone is no proof that the key will be there after a restart.
+func (s *store) verify(e *entry, id string, key Key) error {
+	saved, err := s.keychain.Get(id)
+	if err == nil && saved == key.Reveal() {
+		return nil
+	}
+
+	s.mu.Lock()
+	// The keychain may have changed, so an earlier copy of it can't be trusted.
+	e.forgetKeychainCopy()
+	s.mu.Unlock()
+
+	switch {
+	case err == nil, errors.Is(err, keyring.ErrNotFound):
+		// Nothing, or another value, is there. What is there is left alone.
+		return errors.New("the keychain did not keep the key")
+	default:
+		// The key may be there. The caller is told that it is not, so take it out.
+		if delErr := s.keychain.Delete(id); delErr != nil && !errors.Is(delErr, keyring.ErrNotFound) {
+			logWarn("secrets: could not remove a key that can't be read back", "id", id,
+				"error", describe(delErr, key.Reveal()))
+		}
+		return fmt.Errorf("the saved key could not be read back: %s", describe(err, key.Reveal()))
+	}
 }
 
 func (s *store) Delete(ctx context.Context, id string) error {
