@@ -108,7 +108,7 @@ function ShortcutsTab() {
                 <ShortcutRow keys={<><Kbd>G</Kbd><Kbd>E</Kbd></>} description="Grid view, or Cull view with one large photo" />
                 <ShortcutRow keys={<Kbd>Enter</Kbd>} description="In the grid, look at the photo large (Esc goes back)" />
                 <ShortcutRow keys={<><Kbd>Ctrl/⌘</Kbd><Kbd>B</Kbd></>} description="Show or hide the sidebar" />
-                <ShortcutRow keys={<><Kbd>I</Kbd><Kbd>A</Kbd></>} description="Show or hide the AI panel" />
+                <ShortcutRow keys={<><Kbd>I</Kbd><Kbd>A</Kbd></>} description="Show or hide the inspector" />
                 <ShortcutRow keys={<Kbd>H</Kbd>} description="Hide both side panels, or bring them back" />
             </div>
             <div>

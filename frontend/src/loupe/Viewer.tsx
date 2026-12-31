@@ -1,26 +1,12 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo } from 'react';
 import { Check, Eye, EyeOff } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
 import { useZoom } from '../hooks/useZoom';
 import type { Size } from '../zoom';
-import { Histogram } from './Histogram';
 import { originalURL, REST_MS, usePictures, useRested } from './usePictures';
 import { ZoomControls } from './ZoomControls';
-
-/** The smallest room for the photo in which the EXIF card is shown. */
-const EXIF_MIN_WIDTH = 480;
-const EXIF_MIN_HEIGHT = 456;
-
-interface PhotoEXIF {
-    camera: string;
-    lens: string;
-    iso: string;
-    aperture: string;
-    shutter: string;
-    dateTaken: string;
-}
 
 interface FaceDetection {
     bboxX: number;
@@ -44,9 +30,6 @@ interface ViewerProps {
     blank?: boolean;
     /** The photos the arrow keys move through, whose pictures are made ready. */
     photos?: model.Photo[];
-    /** Whether the card with the photo's details is open. It starts closed, to cover nothing. */
-    detailsShown?: boolean;
-    onToggleDetails?: () => void;
     /** The size of each photo as far as it is read, upright, by path. */
     sizes?: ReadonlyMap<string, Size>;
 }
@@ -57,48 +40,11 @@ const NO_SIZES: ReadonlyMap<string, Size> = new Map();
 // Thumbnail width used by ThumbCache for coordinate mapping
 const THUMB_WIDTH = 300;
 
-export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES, detailsShown, onToggleDetails }: ViewerProps) {
-    const [exif, setExif] = useState<PhotoEXIF | null>(null);
+export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES }: ViewerProps) {
     const [showFaceOverlay, setShowFaceOverlay] = useState(false);
     const [hoveredFace, setHoveredFace] = useState<number | null>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
     const [loadedVideo, setLoadedVideo] = useState({ path: '', duration: 0 });
-
-    // Videos have no EXIF. Depending on the path alone avoids reloading on every trim change.
-    const exifPath = photo && !photo.IsVideo ? photo.Path : '';
-
-    useEffect(() => {
-        if (!exifPath) {
-            setExif(null);
-            return;
-        }
-
-        let cancelled = false;
-        // Not for the photos that a held arrow key passes.
-        const rest = setTimeout(() => loadExif(), REST_MS);
-        const loadExif = async () => {
-            try {
-                const { GetPhotoEXIF } = await import('../../wailsjs/go/app/App');
-                const data = await GetPhotoEXIF(exifPath);
-                if (!cancelled && data) {
-                    setExif({
-                        camera: data.camera || '—',
-                        lens: data.lens || '—',
-                        iso: data.iso || '—',
-                        aperture: data.aperture || '—',
-                        shutter: data.shutter || '—',
-                        dateTaken: data.dateTaken || '—',
-                    });
-                }
-            } catch {
-                if (!cancelled) setExif(null);
-            }
-        };
-        return () => {
-            cancelled = true;
-            clearTimeout(rest);
-        };
-    }, [exifPath]);
 
     // The address of the file stands for the photo, whichever picture of it is drawn.
     const mediaUrl = photo && !photo.IsVideo ? originalURL(photo) : '';
@@ -116,7 +62,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         zoomed: zoom.zoomed,
         edge: zoom.box ? Math.max(zoom.box.width, zoom.box.height) * window.devicePixelRatio : 0,
     });
-    // A held arrow key passes photos on which no video is worth opening and nothing worth counting.
+    // A held arrow key passes photos on which no video is worth opening.
     const rested = useRested(photo?.Path ?? '', REST_MS);
 
     if (!photo) {
@@ -207,11 +153,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
             height: face.bboxH * scale,
         };
     };
-
-    // In a small pane the card would lie over the zoom buttons and much of the photo.
-    // A size of 0 has not been measured yet.
-    const hasRoomForExif = (zoom.view.width === 0 || zoom.view.width >= EXIF_MIN_WIDTH)
-        && (zoom.view.height === 0 || zoom.view.height >= EXIF_MIN_HEIGHT);
 
     const hasFaces = faceDetections && faceDetections.length > 0 && !photo.IsVideo;
 
@@ -462,41 +403,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 <div style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)' }}>{mbSize} MB</div>
             </div>
 
-            {/* The card would hide part of a zoomed photo. */}
-            {exif && !photo.IsVideo && !zoom.zoomed && hasRoomForExif && (
-                <button
-                    type="button"
-                    className="viewer-details-toggle"
-                    aria-expanded={!!detailsShown}
-                    title={detailsShown ? 'Hide the photo details' : 'Show the photo details'}
-                    onClick={onToggleDetails}
-                >
-                    Info
-                </button>
-            )}
-            {detailsShown && exif && !photo.IsVideo && !zoom.zoomed && hasRoomForExif && (
-                <div className="exif-panel">
-                    <div className="exif-panel-title">EXIF metadata</div>
-                    {rested && <Histogram path={photo.Path} raw={!!photo.isRAW} />}
-                    <div className="exif-grid">
-                        <ExifRow label="Camera" value={exif.camera} />
-                        <ExifRow label="Lens" value={exif.lens} />
-                        <ExifRow label="ISO" value={exif.iso} />
-                        <ExifRow label="Aperture" value={exif.aperture} />
-                        <ExifRow label="Shutter" value={exif.shutter} />
-                        <ExifRow label="Date Taken" value={exif.dateTaken} />
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-}
-
-function ExifRow({ label, value }: { label: string; value: string }) {
-    return (
-        <div className="exif-item">
-            <span className="exif-label">{label}</span>
-            <span className="exif-value">{value}</span>
         </div>
     );
 }

@@ -80,6 +80,7 @@ frontend/src/
   grid/              — The photo grid: virtualised cells with keyboard and screen reader access; gridLayout.ts is pure
   loupe/             — The large view. usePictures draws the sharpest picture that is already decoded (screen size, the original only for 100%) and keeps at most five ready; zoom goes by the size in photo_info, not by the loaded picture
   add/               — The one sheet to add photos (folder, device, cloud). useImports outlives it: it starts imports and downloads and reports their end
+  inspector/         — The Info tab of the inspector: histogram, camera, file and the AI's opinion with a reason (reason.ts holds every phrase and its limit). One GetPhotoDetails call for the photo rested on, none while the tab is closed
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts
   settings/          — The settings view in the place of the photos, with search. settings.ts lists every setting; each saves at once through SetSetting
   components/        — AboutModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)

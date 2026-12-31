@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GetPhotoEXIF } from '../../wailsjs/go/app/App';
 import { model } from '../../wailsjs/go/models';
 import { Viewer } from './Viewer';
 
@@ -20,7 +19,6 @@ beforeEach(() => {
     });
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
-    vi.mocked(GetPhotoEXIF).mockResolvedValue(undefined as never);
 });
 
 afterEach(() => {
@@ -204,21 +202,5 @@ describe('zoom', () => {
         expect(screen.queryByRole('status')).toBeNull();
         press('z');
         expect(screen.getByRole('status').textContent).toBe('RAW preview, 1620 × 1080');
-    });
-});
-
-describe('photo details', () => {
-    it('stay behind the Info button until it is pressed', async () => {
-        vi.mocked(GetPhotoEXIF).mockResolvedValue({ camera: 'X100' } as never);
-        const toggle = vi.fn();
-        const { rerender } = render(<Viewer photo={photo('/p/a.jpg')} onToggleDetails={toggle} />);
-        const button = await screen.findByRole('button', { name: 'Info' });
-        expect(button.getAttribute('aria-expanded')).toBe('false');
-        expect(screen.queryByText('X100')).toBeNull();
-        fireEvent.click(button);
-        expect(toggle).toHaveBeenCalledOnce();
-
-        rerender(<Viewer photo={photo('/p/a.jpg')} detailsShown onToggleDetails={toggle} />);
-        expect(screen.getByText('X100')).toBeTruthy();
     });
 });

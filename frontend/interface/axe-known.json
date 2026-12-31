@@ -50,5 +50,9 @@
   "export-dark": {},
   "export-light": {},
   "settings-search-dark": {},
-  "settings-search-light": {}
+  "settings-search-light": {},
+  "inspector-dark": {},
+  "inspector-people-dark": {},
+  "inspector-light": {},
+  "inspector-people-light": {}
 }

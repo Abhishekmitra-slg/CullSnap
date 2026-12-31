@@ -1,0 +1,205 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Sparkles } from 'lucide-react';
+import { GetStaleVLMStatus } from '../../wailsjs/go/app/App';
+import type { app } from '../../wailsjs/go/models';
+import { reportError } from '../errorLog';
+import { Button } from '../ui/Button/Button';
+import { Histogram } from './Histogram';
+import { firstSentence, reasonFor } from './reason';
+import { usePhotoDetails } from './usePhotoDetails';
+import styles from './InfoTab.module.css';
+
+export interface InfoTabProps {
+    /** The current photo, or ''. */
+    path: string;
+    isRAW?: boolean;
+    isVideo?: boolean;
+    /** Whether the tab is on screen. Nothing is loaded for one that is not. */
+    open: boolean;
+    /** Changes when what is known about the photo has changed. */
+    revision: string;
+    /** Whether analysis works on this system. */
+    aiAvailable: boolean;
+    aiEnabled: boolean;
+    onReanalyze: () => void;
+    onOpenAISettings: () => void;
+}
+
+/** What is known about the current photo: how it is exposed, its file, and what the AI thinks. */
+export function InfoTab(props: InfoTabProps) {
+    const { path, open, revision, isRAW, isVideo } = props;
+    const { details, failed } = usePhotoDetails(open ? path : '', revision);
+    const outdated = useOutdated(open && !!details?.ai, revision);
+
+    if (!path) return <div className={styles.info}><p className={styles.quiet}>No photo selected</p></div>;
+    return (
+        <div className={styles.info}>
+            {/* Its own request, so that it shows without waiting for the rest. */}
+            {open && !isVideo && <Histogram path={path} raw={!!isRAW} />}
+            {failed && <p className={styles.quiet}>The details of this photo could not be read.</p>}
+            {details && (
+                <>
+                    {!isVideo && <Camera details={details} />}
+                    <File details={details} />
+                    {!isVideo && <Opinion {...props} details={details} outdated={outdated} />}
+                </>
+            )}
+        </div>
+    );
+}
+
+/** Whether descriptions were written with older instructions than today's. */
+function useOutdated(open: boolean, revision: string): boolean {
+    const [outdated, setOutdated] = useState(false);
+    useEffect(() => {
+        if (!open) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const status = await GetStaleVLMStatus();
+                if (!cancelled) setOutdated(!!status?.stale);
+            } catch (e) {
+                reportError('outdated descriptions', e);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [open, revision]);
+    return outdated;
+}
+
+function Camera({ details }: { details: app.PhotoDetails }) {
+    const rows = [
+        ['Camera', details.camera],
+        ['Lens', details.lens],
+        ['ISO', details.iso],
+        ['Aperture', details.aperture],
+        ['Shutter', details.shutter],
+    ].filter(([, value]) => value);
+    return (
+        <Section title="Camera">
+            {rows.length > 0 ? <Rows rows={rows} /> : <p className={styles.quiet}>No camera details in the file.</p>}
+        </Section>
+    );
+}
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** A local time without a zone, such as "2026-05-01T14:03:09.25", in the system's words. */
+function formatTime(local: string): string {
+    const time = new Date(local);
+    return Number.isNaN(time.getTime()) ? local : dateFormat.format(time);
+}
+
+const RATING_FILE: Record<string, string> = {
+    saved: 'Stars are saved beside the file.',
+    waiting: 'Saving the stars beside the file…',
+    failed: 'The stars could not be saved beside the file.',
+    conflict: 'The file beside the photo has other stars.',
+    unsaved: 'The stars are not saved beside the file yet.',
+};
+
+function File({ details }: { details: app.PhotoDetails }) {
+    const rows = [
+        ['Name', details.name],
+        ['Size', `${(details.size / 1024 / 1024).toFixed(1)} MB`],
+        ['Dimensions', details.width > 0 ? `${details.width} × ${details.height}` : ''],
+        [details.dateFromFile ? 'File date' : 'Taken', formatTime(details.takenAt)],
+        ['Folder', details.folder],
+    ].filter(([, value]) => value);
+    const rating = RATING_FILE[details.ratingFile];
+    return (
+        <Section title="File">
+            <Rows rows={rows} />
+            {rating && <p className={details.ratingFile === 'failed' ? styles.problem : styles.quiet}>{rating}</p>}
+        </Section>
+    );
+}
+
+type OpinionProps = InfoTabProps & { details: app.PhotoDetails; outdated: boolean };
+
+function Opinion({ details, aiAvailable, aiEnabled, outdated, onReanalyze, onOpenAISettings }: OpinionProps) {
+    const ai = details.ai;
+    let content: ReactNode;
+    if (!aiAvailable) {
+        content = <p className={styles.quiet}>AI is not available on Windows yet.</p>;
+    } else if (ai) {
+        const parts = [
+            ['Aesthetic', ai.aesthetic],
+            ['Composition', ai.composition],
+            ['Sharpness', ai.sharpness],
+            ['Face sharpness', ai.face],
+        ] as const;
+        const [, more] = firstSentence(ai.description);
+        content = (
+            <>
+                <p className={styles.total}><strong>{Math.round(ai.overall * 100)}</strong> / 100</p>
+                {/* Text of the model: React shows it as text, never as markup. */}
+                <p className={styles.reason}>{reasonFor(ai)}</p>
+                {parts.filter(([, value]) => value > 0).map(([label, value]) => <Bar key={label} label={label} value={value} />)}
+                {more && <p className={styles.quiet}>{more}</p>}
+                {ai.issues.length > 0 && (
+                    <ul className={styles.issues} aria-label="Issues">
+                        {ai.issues.map((issue, i) => <li key={i}>{issue}</li>)}
+                    </ul>
+                )}
+                <p className={styles.quiet}>
+                    {ai.faces} {ai.faces === 1 ? 'face' : 'faces'}{ai.scene && ` · ${ai.scene}`}
+                </p>
+                {outdated && aiEnabled && (
+                    <div className={styles.note}>
+                        <p>Descriptions are out of date.</p>
+                        <Button size="small" onClick={onReanalyze}>Re-analyze</Button>
+                    </div>
+                )}
+            </>
+        );
+    } else if (aiEnabled) {
+        content = <p className={styles.quiet}>Not analyzed</p>;
+    } else {
+        content = (
+            <div className={styles.note}>
+                <p>AI analysis is off.</p>
+                <Button size="small" onClick={onOpenAISettings}>AI settings</Button>
+            </div>
+        );
+    }
+    return (
+        <Section title="AI opinion" className={styles.ai} icon={<Sparkles size={14} strokeWidth={1.5} aria-hidden />}>
+            {content}
+        </Section>
+    );
+}
+
+function Section({ title, icon, className = '', children }: { title: string; icon?: ReactNode; className?: string; children: ReactNode }) {
+    return (
+        <section className={`${styles.section} ${className}`} aria-label={title}>
+            <h3 className={styles.title}>{icon}{title}</h3>
+            {children}
+        </section>
+    );
+}
+
+function Rows({ rows }: { rows: string[][] }) {
+    return (
+        <dl className={styles.rows}>
+            {rows.map(([label, value]) => (
+                <div key={label} className={styles.row}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
+function Bar({ label, value }: { label: string; value: number }) {
+    const percent = Math.round(Math.min(1, value) * 100);
+    return (
+        <div className={styles.bar}>
+            <span>{label}</span>
+            {/* The number beside it says the same, so the track is for the eye only. */}
+            <span className={styles.track} aria-hidden><span className={styles.fill} style={{ width: `${percent}%` }} /></span>
+            <span className={styles.value}>{percent}</span>
+        </div>
+    );
+}
