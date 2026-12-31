@@ -338,6 +338,10 @@ export function OpenFolderInFinder(arg1) {
   return window['go']['app']['App']['OpenFolderInFinder'](arg1);
 }
 
+export function OpenImageCapture(arg1) {
+  return window['go']['app']['App']['OpenImageCapture'](arg1);
+}
+
 export function OpenLog() {
   return window['go']['app']['App']['OpenLog']();
 }
