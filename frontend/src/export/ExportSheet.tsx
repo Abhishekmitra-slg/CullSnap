@@ -47,6 +47,7 @@ function What({ sheet, onChoose }: Pick<ExportSheetProps, 'sheet' | 'onChoose'>)
 }
 
 function Sum({ sheet }: { sheet: ExportSheetState }) {
+    if (sheet.countFailed) return <p className={styles.note}>The files could not be counted. You can still export.</p>;
     if (!sheet.estimate) return <p className={styles.note}>{sheet.what ? 'Counting files…' : 'Choose what to export.'}</p>;
     const { files, bytes } = sum(sheet.estimate.total);
     const free = sheet.place?.freeBytes ?? -1;
@@ -89,6 +90,9 @@ export function ExportSheet({ sheet, onChoose, onRename, onChooseDestination, on
                         <span className={styles.path}>{sheet.destination || 'No destination chosen yet'}</span>
                         <Button size="small" onClick={onChooseDestination}>{sheet.destination ? 'Change…' : 'Choose…'}</Button>
                     </div>
+                    {sheet.place?.missing && (
+                        <p role="alert" className={styles.warning}>This folder can’t be found. Choose another one.</p>
+                    )}
                     <label className={styles.field}>
                         New folder
                         <input

@@ -26,7 +26,7 @@ export function ExportFailuresModal({ exportedCount, failures, fatalError, onRet
             alert
             title={fatalError ? 'Export failed' : `${failures.length} of ${total} ${total === 1 ? 'file' : 'files'} not exported`}
             icon={<AlertTriangle size={16} />}
-            description={<span className={styles.summary}>{fatalError ?? 'The files below are still picked, so you can export them again.'}</span>}
+            description={<span className={styles.summary}>{fatalError ?? 'You can export them again.'}</span>}
             onClose={onClose}
             initialFocus={close}
             footer={(

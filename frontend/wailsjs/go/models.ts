@@ -400,6 +400,7 @@ export namespace app {
 	export class ExportPlace {
 	    destination: string;
 	    folderExists: boolean;
+	    missing: boolean;
 	    freeBytes: number;
 	
 	    static createFrom(source: any = {}) {
@@ -410,6 +411,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.destination = source["destination"];
 	        this.folderExists = source["folderExists"];
+	        this.missing = source["missing"];
 	        this.freeBytes = source["freeBytes"];
 	    }
 	}

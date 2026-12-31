@@ -19,6 +19,8 @@ type ExportPlace struct {
 	// FolderExists reports that the new folder is there already. Files are added to
 	// it and nothing in it is replaced.
 	FolderExists bool `json:"folderExists"`
+	// Missing reports that the destination can't be found, so nothing can go there.
+	Missing bool `json:"missing"`
 	// FreeBytes is the free space of the drive, or -1 if it can't be read.
 	FreeBytes int64 `json:"freeBytes"`
 }
@@ -42,6 +44,10 @@ func (a *App) GetExportPlace(destDir, folderName string) (place ExportPlace, err
 	if destDir == "" {
 		return place, nil
 	}
+	if !isDir(destDir) {
+		place.Missing = true
+		return place, nil
+	}
 	if folderName != "" {
 		_, statErr := os.Stat(filepath.Join(destDir, folderName))
 		place.FolderExists = statErr == nil
@@ -52,6 +58,11 @@ func (a *App) GetExportPlace(destDir, folderName string) (place ExportPlace, err
 		logger.Log.Debug("export: cannot read the free space", "dir", destDir, "error", usageErr)
 	}
 	return place, nil
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // rememberExportDestination offers this destination again at the next export. The

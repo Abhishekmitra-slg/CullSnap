@@ -35,13 +35,32 @@ func TestAnExportRemembersItsDestination(t *testing.T) {
 	require.NoError(t, os.WriteFile(source, []byte("x"), 0o600))
 	dest := t.TempDir()
 
-	_, err := a.ExportPhotos([]model.Photo{{Path: source}}, dest, "Session")
+	_, err := a.ExportPhotos([]model.Photo{{Path: source}}, dest, "Session", testExportOptions)
 	require.NoError(t, err)
 
 	place, err := a.GetExportPlace("", "Session")
 	require.NoError(t, err)
 	assert.Equal(t, dest, place.Destination)
 	assert.True(t, place.FolderExists)
+}
+
+// testExportOptions are the switches as they are at first.
+var testExportOptions = model.ExportOptions{Sidecars: true, LiveVideo: true}
+
+// An unplugged drive must not be replaced by a new folder of the same path.
+func TestNoExportToADestinationThatIsGone(t *testing.T) {
+	a, _ := newRunningApp(t)
+	source := filepath.Join(t.TempDir(), "a.jpg")
+	require.NoError(t, os.WriteFile(source, []byte("x"), 0o600))
+	gone := filepath.Join(t.TempDir(), "usb")
+
+	_, err := a.ExportPhotos([]model.Photo{{Path: source}}, gone, "Session", testExportOptions)
+
+	require.ErrorContains(t, err, "can't be found")
+	assert.NoDirExists(t, gone)
+	place, err := a.GetExportPlace(gone, "Session")
+	require.NoError(t, err)
+	assert.Equal(t, ExportPlace{Destination: gone, FreeBytes: -1, Missing: true}, place)
 }
 
 func TestSetSettingChangesOnlyTheNamedValue(t *testing.T) {

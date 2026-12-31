@@ -114,7 +114,7 @@ function answers(scene: string): Answers {
         GetVLMRankingsForFolder: () => [],
         GetVLMScoresForPhoto: () => null,
         SelectExportDirectory: () => '/Users/sam/Desktop',
-        GetExportPlace: () => ({destination: '/Users/sam/Desktop', folderExists: false, freeBytes: 214_000_000_000}),
+        GetExportPlace: () => ({destination: '/Users/sam/Desktop', folderExists: false, missing: false, freeBytes: 214_000_000_000}),
         EstimateExport: (paths, options) => ({
             picked: {files: paths.length, bytes: paths.length * 4_200_000},
             sidecars: {files: options.sidecars ? 2 : 0, bytes: options.sidecars ? 12_000 : 0},

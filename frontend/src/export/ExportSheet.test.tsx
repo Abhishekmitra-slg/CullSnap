@@ -154,9 +154,54 @@ describe('the export sheet', () => {
         await user.type(screen.getByRole('textbox', { name: 'Folder name' }), 'Trip');
         await user.click(confirm());
 
-        expect(backend.ExportPhotos).toHaveBeenCalledWith([photo('a.jpg'), photo('b.jpg')], '/out', 'Trip');
+        expect(backend.ExportPhotos).toHaveBeenCalledWith([photo('a.jpg'), photo('b.jpg')], '/out', 'Trip',
+            expect.objectContaining({ sidecars: true, liveVideo: true, raw: false }));
         expect(screen.queryByRole('dialog')).toBeNull();
         await waitFor(() => expect(onComplete).toHaveBeenCalled());
+    });
+
+    it('exports what the sheet shows, also when the choice could not be saved', async () => {
+        vi.mocked(backend.SetSetting).mockRejectedValue('the disk is full');
+        const user = await openSheet();
+        await user.click(screen.getByRole('checkbox', { name: /RAW files/ }));
+        await ready();
+        await user.click(confirm());
+
+        expect(vi.mocked(backend.ExportPhotos).mock.calls[0][3]).toMatchObject({ raw: true });
+    });
+
+    it('does not export to a folder that can’t be found', async () => {
+        vi.mocked(backend.GetExportPlace).mockResolvedValue(place({ missing: true }));
+        await openSheet();
+
+        expect((await screen.findByRole('alert')).textContent).toContain('can’t be found');
+        expect(confirm().disabled).toBe(true);
+    });
+
+    it('says that counting failed, and still exports', async () => {
+        vi.mocked(backend.EstimateExport).mockRejectedValue('no');
+        await openSheet();
+
+        await waitFor(() => expect(sheetText()).toContain('could not be counted'));
+        await ready();
+    });
+
+    it('forgets the destination of a cancelled sheet', async () => {
+        vi.mocked(backend.SelectExportDirectory).mockResolvedValue('/cancelled');
+        vi.mocked(backend.GetExportPlace).mockImplementation(dir =>
+            Promise.resolve(place({ destination: dir })) as ReturnType<typeof backend.GetExportPlace>);
+        const user = await openSheet();
+        await user.click(screen.getByRole('button', { name: 'Choose…' }));
+        await waitFor(() => expect(sheetText()).toContain('/cancelled'));
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        // The next answer has not arrived yet.
+        vi.mocked(backend.GetExportPlace).mockReturnValue(new Promise(() => {}) as ReturnType<typeof backend.GetExportPlace>);
+        await user.click(screen.getByRole('button', { name: 'open' }));
+        await screen.findByRole('dialog', { name: 'Export' });
+
+        expect(sheetText()).not.toContain('/cancelled');
+        expect(confirm().disabled).toBe(true);
     });
 
     it('tries the failed files again, in the same folder', async () => {

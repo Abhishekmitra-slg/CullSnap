@@ -15,24 +15,24 @@ import (
 // exportProgressEvent carries a model.ExportProgress to the window.
 const exportProgressEvent = "export-progress"
 
-// exportOptions are the saved choices of which files come along with a picked photo.
-func (a *App) exportOptions() model.ExportOptions {
-	cfg := a.config()
-	return model.ExportOptions{Sidecars: cfg.ExportSidecars, LiveVideo: cfg.ExportLiveVideo, RAW: cfg.ExportRAW}
-}
-
 // ExportPhotos copies specified photos/videos to a destination directory inside a specific
-// subfolder, with the files of their shots that the settings ask for.
+// subfolder, with the files of their shots that the options ask for. The options are
+// passed in, not read from the settings, so that the export is what the window showed.
 // Files that fail are listed in the result and keep their selection so they can be retried.
 // The export can be stopped as a job, which is not an error: the result then says so and
 // lists what arrived. An error is returned only when the export could not run at all, or
 // was cut short by quitting.
-func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName string) (result model.ExportResult, err error) {
+func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName string, options model.ExportOptions) (result model.ExportResult, err error) {
 	appCtx, end, err := a.begin("export")
 	if err != nil {
 		return model.ExportResult{}, err
 	}
 	defer end(&err)
+	// A destination that is gone, such as an unplugged drive, is not created again:
+	// the files would end up on whatever disk now holds that path.
+	if !isDir(destDir) {
+		return model.ExportResult{}, userError("The destination folder can't be found: " + destDir)
+	}
 	if folderName == "" {
 		timestamp := time.Now().Format("20060102_150405")
 		folderName = fmt.Sprintf("Session_%s", timestamp)
@@ -58,7 +58,7 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	defer a.photoFiles.Unlock()
 	// The export copies .xmp files, so they must hold the latest stars first.
 	a.writeWaitingRatings(ctx)
-	result, exportErr := export.Shots(ctx, photos, sessionDir, a.exportOptions(), func(progress model.ExportProgress) {
+	result, exportErr := export.Shots(ctx, photos, sessionDir, options, func(progress model.ExportProgress) {
 		job.Progress(int64(progress.Photos), int64(len(photos)), "")
 		a.emit(exportProgressEvent, progress)
 	})
