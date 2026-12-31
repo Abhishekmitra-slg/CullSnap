@@ -44,6 +44,24 @@ test('a menu is worked with the keyboard and its keys stay in it', async ({page}
     expect(await page.evaluate(() => document.body.dataset.leaked)).toBeUndefined();
 });
 
+test('the keys of an open menu are not photo shortcuts, also before the menu sees them', async ({page}) => {
+    await components(page);
+    await page.getByRole('button', {name: 'Open menu'}).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', {name: /Open folder/})).toBeFocused();
+    // Listens in the capture phase, as the zoom does, and asks what the app asks.
+    await page.evaluate(() => window.addEventListener('keydown', () => {
+        if (!document.querySelector('[aria-modal="true"], [role="menu"]')) document.body.dataset.leaked = 'yes';
+    }, true));
+
+    for (const key of ['ArrowLeft', 'ArrowRight', 'z', 'f', 'Shift+ArrowRight', 'Escape']) {
+        await page.keyboard.press(key);
+    }
+
+    await expect(page.getByRole('menu')).toBeHidden();
+    expect(await page.evaluate(() => document.body.dataset.leaked)).toBeUndefined();
+});
+
 test('the time of a toast stops while the window is in the background', async ({page}) => {
     await page.clock.install();
     await components(page);

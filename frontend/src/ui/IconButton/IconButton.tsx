@@ -1,4 +1,5 @@
 import type {ComponentPropsWithRef, ReactNode} from 'react';
+import {ariaShortcut} from '../../platform';
 import {Tooltip} from '../Tooltip/Tooltip';
 import styles from './IconButton.module.css';
 
@@ -21,6 +22,8 @@ export function IconButton({label, icon, shortcut, pressed, className, ...rest}:
                 className={[styles.button, className].filter(Boolean).join(' ')}
                 aria-label={label}
                 aria-pressed={pressed}
+                // The tooltip shows the key to the eye only.
+                aria-keyshortcuts={shortcut && ariaShortcut(shortcut)}
             >
                 {icon}
             </button>

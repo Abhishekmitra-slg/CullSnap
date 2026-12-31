@@ -8,12 +8,14 @@ const ARROW_KEY_INPUTS = new Set(['radio', 'range']);
 // isShortcutBlocked reports whether a key press belongs to something other than the photo
 // shortcuts (S, A, 1 to 5 and the arrows).
 //
-// Open dialogs are found in the page instead of through React state, because some of
-// them are held by child components. Every dialog therefore has to set aria-modal="true".
+// Open dialogs and menus are found in the page instead of through React state, because
+// some of them are held by child components. Every dialog therefore has to set
+// aria-modal="true". A menu is found by its role: it takes letters and arrows, and the
+// zoom keys are read before the menu would see them.
 export function isShortcutBlocked(event: KeyboardEvent): boolean {
     // Combinations such as Cmd+A or Ctrl+1 belong to the system or the webview.
     if (event.metaKey || event.ctrlKey || event.altKey) return true;
-    if (document.querySelector('[aria-modal="true"]')) return true;
+    if (document.querySelector('[aria-modal="true"], [role="menu"]')) return true;
 
     const target = event.target;
     if (target instanceof HTMLInputElement) {
