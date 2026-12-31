@@ -1,15 +1,11 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { model } from '../../wailsjs/go/models';
 import { useActivePhoto, type Direction } from './useActivePhoto';
 
 const photos = ['a', 'b', 'c'].map(Path => model.Photo.createFrom({ Path }));
 
-beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
-});
+afterEach(cleanup);
 
 it.each<[Direction, string]>([
     ['ArrowRight', 'a'],
@@ -23,13 +19,11 @@ it.each<[Direction, string]>([
     expect(result.current.path).toBe(expected);
 });
 
-it('lets the viewer follow the highlight 80 ms later', () => {
+it('shows the photo at once', () => {
     const { result } = renderHook(() => useActivePhoto());
     act(() => result.current.show(photos[0]));
     act(() => result.current.step(photos, 'ArrowRight', 2));
-    expect(result.current.path).toBe('b');
-    expect(result.current.photo?.Path).toBe('a');
-    act(() => { vi.advanceTimersByTime(80); });
 
+    expect(result.current.path).toBe('b');
     expect(result.current.photo?.Path).toBe('b');
 });

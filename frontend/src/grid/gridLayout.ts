@@ -1,6 +1,6 @@
 // How cells are arranged. Pure functions, so that they can be tested without a window.
 
-export const CELL = { min: 96, max: 320, step: 8, default: 160 };
+export const CELL = { min: 96, max: 320, step: 8, default: 128 };
 /** The space between cells, and between rows. */
 export const GAP = 6;
 /** The space between a cell's edge and its picture. */

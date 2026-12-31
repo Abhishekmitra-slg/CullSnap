@@ -56,6 +56,18 @@ export const scenes: Scene[] = [
     {name: 'all-panes-small', folder: true, viewport: {width: 1100, height: 700}, open: page => page.getByRole('button', {name: 'Inspector', exact: true}).click()},
     {name: 'photos-laptop', folder: true, viewport: {width: 1440, height: 900}},
     {name: 'photos-large', folder: true, viewport: {width: 2560, height: 1440}},
+    // The filter chips: a menu of them, and filters that hide every photo.
+    {name: 'filter-menu', folder: true, viewport: {width: 1440, height: 900}, open: async page => {
+        await page.getByRole('button', {name: 'Stars'}).click();
+        await expect(page.getByRole('menu')).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    {name: 'filter-empty', folder: true, viewport: {width: 1440, height: 900}, open: async page => {
+        await page.getByRole('button', {name: 'Stars'}).click();
+        await page.getByRole('menuitemradio', {name: /^5 or more/}).click();
+        await expect(page.getByText(/^No photos match/)).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
     // Running and finished work, in the status line and in Activity.
     {name: 'activity', backend: 'work', folder: true, open: async page => {
         // The export's trouble comes before what runs, until Activity has shown it.

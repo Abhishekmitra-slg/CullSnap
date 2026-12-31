@@ -11,9 +11,7 @@
   "about-dark": {},
   "cloud-dark": {},
   "export-name-dark": {},
-  "ai-panel-dark": {
-    "label": 3
-  },
+  "ai-panel-dark": {},
   "imports-move-dark": {},
   "empty-light": {},
   "photos-light": {},
@@ -27,32 +25,30 @@
   "about-light": {},
   "cloud-light": {},
   "export-name-light": {},
-  "ai-panel-light": {
-    "label": 3
-  },
+  "ai-panel-light": {},
   "imports-move-light": {},
   "whats-new-dark": {},
   "whats-new-light": {},
   "view-grid-dark": {},
   "no-sidebar-dark": {},
   "photos-small-dark": {},
-  "all-panes-small-dark": {
-    "label": 3
-  },
+  "all-panes-small-dark": {},
   "photos-laptop-dark": {},
   "photos-large-dark": {},
   "view-grid-light": {},
   "no-sidebar-light": {},
   "photos-small-light": {},
-  "all-panes-small-light": {
-    "label": 3
-  },
+  "all-panes-small-light": {},
   "photos-laptop-light": {},
   "photos-large-light": {},
   "activity-dark": {},
   "activity-light": {},
   "rating-question-dark": {},
   "rating-question-light": {},
+  "filter-menu-dark": {},
+  "filter-empty-dark": {},
+  "filter-menu-light": {},
+  "filter-empty-light": {},
   "keys-hint-dark": {},
   "keys-hint-light": {},
   "add-device-dark": {},

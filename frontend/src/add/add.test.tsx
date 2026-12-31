@@ -123,6 +123,12 @@ describe('device imports', () => {
         expect(screen.queryByRole('tab', { name: 'Device' })).toBeNull();
     });
 
+    it('shows the device tab that was asked for before the system is known', async () => {
+        render(<Screen tab="device" os="" />);
+        expect(screen.getByRole('tab', { name: 'Device', selected: true })).toBeTruthy();
+        await waitFor(() => expect(backend.GetConnectedDevices).toHaveBeenCalled());
+    });
+
     it('loads a tab only when it is shown', async () => {
         const user = userEvent.setup();
         render(<Screen tab="folder" />);
@@ -143,7 +149,7 @@ describe('cloud downloads', () => {
         return user;
     };
     const result = (more: object) => ({
-        albumTitle: 'Harbour', path: '/cloud/harbour', succeeded: 3, failed: 0, total: 3, errors: [], ...more,
+        albumTitle: 'Harbour', path: '/cloud/harbour', succeeded: 3, skipped: 0, stopped: false, failed: 0, total: 3, errors: [], ...more,
     });
 
     it('closes the sheet once the download has started, and offers the photos at the end', async () => {
@@ -155,6 +161,45 @@ describe('cloud downloads', () => {
         await screen.findByText('Downloaded 3 photos from “Harbour”');
         await user.click(screen.getByRole('button', { name: 'Open' }));
         expect(openDir).toHaveBeenCalledWith('/cloud/harbour');
+    });
+
+    it.each([
+        [{ succeeded: 2, skipped: 1, failed: 4 }, '3 photos from “Harbour” are here.', true],
+        [{ succeeded: 1, skipped: 0 }, '1 photo from “Harbour” is here.', true],
+        [{ succeeded: 0, skipped: 0 }, 'No photos were saved.', false],
+    ])('says that a download was stopped halfway, with %o', async (counts, detail, canOpen) => {
+        await startDownload();
+        await send('cloud-download-result', result({ total: 100, stopped: true, ...counts }));
+
+        await screen.findByText('Download stopped');
+        expect(screen.getByText(detail)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Open' }) !== null).toBe(canOpen);
+        expect(screen.queryByRole('button', { name: 'Show what failed' })).toBeNull();
+    });
+
+    it('counts photos that were already there, and opens them when others fail', async () => {
+        const user = await startDownload();
+        await send('cloud-download-result', result({
+            succeeded: 0, skipped: 97, failed: 3, total: 100, errors: [{ filename: 'IMG_9.HEIC', reason: 'timeout' }],
+        }));
+
+        await user.click(await screen.findByRole('button', { name: 'Show what failed' }));
+        const dialog = await screen.findByRole('dialog', { name: '3 of 100 files not downloaded' });
+        expect(dialog.textContent).toContain('97 came through');
+        expect(dialog.textContent).not.toContain('Restarting Photos');
+        await user.click(screen.getByRole('button', { name: 'Open the others' }));
+        expect(openDir).toHaveBeenCalledWith('/cloud/harbour');
+    });
+
+    it('keeps the warning of a failed import when a download ends', async () => {
+        await startDownload();
+        await send('device-import-error', { serial: 'S1', error: 'the cable was pulled', count: 0 });
+        await screen.findByText('Import failed');
+
+        await send('cloud-download-result', result({}));
+
+        await screen.findByText('Downloaded 3 photos from “Harbour”');
+        expect(screen.getByText('Import failed')).toBeTruthy();
     });
 
     it('lists what failed and what helps', async () => {

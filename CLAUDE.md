@@ -78,10 +78,11 @@ frontend/src/
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
   welcome/           — The view without an open folder (recent shoots), folder drop, the line with the main keys
   grid/              — The photo grid: virtualised cells with keyboard and screen reader access; gridLayout.ts is pure
+  loupe/             — The large view. usePictures draws the sharpest picture that is already decoded (screen size, the original only for 100%) and keeps at most five ready; zoom goes by the size in photo_info, not by the loaded picture
   add/               — The one sheet to add photos (folder, device, cloud). useImports outlives it: it starts imports and downloads and reports their end
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts
-  components/        — Grid, Viewer, SettingsModal, AboutModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
-  photoFilters.ts    — Which photos the grid shows, and in which order
+  components/        — SettingsModal, AboutModal, AIPanel, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
+  filters/           — Which photos the grid shows, and in which order: the chips in the toolbar; filtering.ts is pure
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   theme.ts           — The saved theme choice (dark, light, follow system), read before the first draw
   main.tsx           — React entry point
@@ -94,6 +95,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Imports folder** holds the user's originals: nothing may delete or replace files in it. The one exception is an `.xmp` file whose star rating changes (`internal/sidecar`)
 - **Star ratings and `.xmp` files** (`internal/app/ratings.go`): the database is written first, then one worker makes file and database agree by what the file last said (`rating_sidecars`). Whatever moves or copies shots takes `App.photoFiles` and calls `writeWaitingRatings` first
 - **Moved photos**: duplicates and rejects go into `filemove.DuplicatesFolder` / `RejectsFolder` beside them. Walks that list photos skip both (`filemove.IsOwnFolder`), and each kind of move is undone on its own. Their flags and ratings stay at the original path; `store.MovePhotoData` follows a new name
+- **Groups of similar shots** (`internal/app/similar.go`) are stored by the search and compared with the disk each time they are read. `MoveDuplicates` takes only unchanged photos of a stored group, takes all their files along and leaves at least one photo of every group
 - **Viewer** uses direct `<img src>` URLs, NOT fetch->blob (WKWebView cross-origin issue)
 - **Version embedding**: `-ldflags "-X main.version=vX.Y.Z"` in Makefile and release.yml
 - **HEIC conversion** uses `singleflight` to dedup concurrent requests

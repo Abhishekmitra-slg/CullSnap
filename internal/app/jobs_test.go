@@ -350,3 +350,42 @@ func TestEstimateExport(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, estimate, result.Contents)
 }
+
+// A stopped download returns no error, and counts only what is really there.
+func TestCloudDownloadResultSaysStoppedAndCounts(t *testing.T) {
+	a, _ := newRunningApp(t)
+	var sent map[string]interface{}
+	a.emitEvent = func(name string, data ...any) {
+		if name == "cloud-download-result" {
+			sent, _ = data[0].(map[string]interface{})
+		}
+	}
+	a.cloudRegistry = cloudsource.NewRegistry()
+	stop := true
+	a.cloudRegistry.Register(fakeCloud{download: func(ctx context.Context, path string) error {
+		if stop {
+			a.StopJob(a.GetJobs()[0].ID)
+			return ctx.Err()
+		}
+		return os.WriteFile(path, []byte("x"), 0o600)
+	}})
+	a.mirrorManager = cloudsource.NewMirrorManager(t.TempDir(), a.store, 100, 1)
+	a.mirrorCancels = make(map[string]context.CancelFunc)
+	a.OnAllowDir = func(string) {}
+
+	result := func() map[string]interface{} {
+		t.Helper()
+		_, err := a.MirrorCloudAlbum("fake", "album", "Album")
+		require.NoError(t, err)
+		return sent
+	}
+
+	assert.Equal(t, true, result()["stopped"])
+	stop = false
+	first := result()
+	assert.Equal(t, false, first["stopped"])
+	assert.Equal(t, first["total"], first["succeeded"])
+	again := result()
+	assert.Equal(t, 0, again["succeeded"])
+	assert.Equal(t, again["total"], again["skipped"])
+}

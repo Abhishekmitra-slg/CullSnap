@@ -147,7 +147,7 @@ func (m *MirrorManager) MirrorAlbum(
 		return MirrorResult{
 			Dir:       mirrorDir,
 			Evicted:   evicted,
-			Succeeded: skipped, // all were skipped (already present)
+			Succeeded: 0,
 			Skipped:   skipped,
 			Failed:    0,
 			Errors:    nil,

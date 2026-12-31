@@ -132,18 +132,21 @@
   color: var(--color-star);
 }
 
-/* Empty stars are offered only where they can be wanted. */
+/* Empty stars are offered only where they can be wanted. Elsewhere they take no
+   room either, which the file name needs in a small cell. */
 .empty {
   color: var(--color-text-3);
-  visibility: hidden;
+  display: none;
 }
 
 .cell:hover .empty,
 .cell:global(.active) .empty {
-  visibility: visible;
+  display: inline-block;
 }
 
 .name {
+  min-width: 0;
+  margin-left: auto;
   overflow: hidden;
   color: var(--color-text-2);
   font-size: var(--font-11);

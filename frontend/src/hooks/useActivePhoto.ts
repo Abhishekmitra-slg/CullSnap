@@ -1,15 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { model } from '../../wailsjs/go/models';
-
-/** How long the viewer waits, so that holding an arrow key doesn't load every photo passed. */
-const VIEWER_DELAY_MS = 80;
 
 /** Which way an arrow key moves the highlight. */
 export type Direction = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 
-/** The highlighted photo, and the one the viewer shows. */
+/** The highlighted photo, which the viewer shows. */
 export interface ActivePhoto {
-    /** The photo in the viewer, which follows the highlight a little later. */
+    /** The photo in the viewer. */
     photo: model.Photo | null;
     /** The path of the highlighted photo, '' for none. */
     path: string;
@@ -30,19 +27,11 @@ function target(index: number, count: number, direction: Direction, columns: num
     }
 }
 
-/** Holds the highlighted photo and the one the viewer shows. */
+/** Holds the highlighted photo. */
 export function useActivePhoto(): ActivePhoto {
     const [photo, setPhoto] = useState<model.Photo | null>(null);
     const [path, setPath] = useState('');
-    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    useEffect(() => () => {
-        if (timerRef.current) clearTimeout(timerRef.current);
-    }, []);
-
     const show = useCallback((next: model.Photo | null) => {
-        // A photo that the viewer was still waiting for must not replace this one.
-        if (timerRef.current) clearTimeout(timerRef.current);
         setPath(next?.Path ?? '');
         setPhoto(next);
     }, []);
@@ -53,9 +42,7 @@ export function useActivePhoto(): ActivePhoto {
         const to = target(index, photos.length, direction, columns);
         if (to === index || to < 0) return null;
         const next = photos[to];
-        setPath(next.Path);
-        if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => setPhoto(next), VIEWER_DELAY_MS);
+        show(next);
         return next;
     };
 
