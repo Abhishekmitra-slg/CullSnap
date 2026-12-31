@@ -150,18 +150,18 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 
 ## 🎮 Usage Guide
 
-1.  **Open Folder**: Click **Open Folder** to load a directory from your machine or external drive. CullSnap automatically detects JPEG, PNG, HEIC, RAW, and video files.
-2.  **Cloud Albums**: Click **Cloud Albums** in the sidebar to connect Google Drive or iCloud Photos. Browse folders/albums and mirror them locally for culling.
-3.  **Import from Device**: Connect your device via USB. CullSnap detects phones, cameras, and SD cards automatically. Use the **Import from Device** sidebar button to start. Photos are saved to **CullSnap Imports** in your Pictures folder; you can choose another folder in Settings. On macOS, Android users should install `gphoto2` (`brew install gphoto2`) or switch USB mode to PTP. On Linux, install `libimobiledevice-utils usbmuxd gphoto2` for full device support.
-4.  **Deduplicate**: Click **Find Duplicates** to group burst shots and pick the sharpest photo of each. A RAW file and the JPEG with the same name count as one photo, and `.xmp` edit files move with it. The video of an iPhone Live Photo moves with its photo too, matched by the identifier Apple stores in both files, so another video with the same name stays where it is. Review the result, then confirm to move the others into a `duplicates` folder. **Undo Last Move** puts them back. Previously deduped folders are auto-detected.
+1.  **Open Folder**: Click **Open Folder**, or **Add photos** in the sidebar, to load a directory from your machine or external drive. CullSnap automatically detects JPEG, PNG, HEIC, RAW, and video files.
+2.  **Cloud Albums**: Choose **Add photos** > **Cloud albums** to connect Google Drive or iCloud Photos. Browse folders/albums and mirror them locally for culling.
+3.  **Import from Device**: Connect your device via USB. CullSnap detects phones, cameras, and SD cards automatically. Choose **Add photos** > **Device** to start. Photos are saved to **CullSnap Imports** in your Pictures folder; you can choose another folder in Settings. On macOS, Android users should install `gphoto2` (`brew install gphoto2`) or switch USB mode to PTP. On Linux, install `libimobiledevice-utils usbmuxd gphoto2` for full device support.
+4.  **Deduplicate**: Click **Similar shots** in the sidebar to group burst shots and pick the sharpest photo of each. A RAW file and the JPEG with the same name count as one photo, and `.xmp` edit files move with it. The video of an iPhone Live Photo moves with its photo too, matched by the identifier Apple stores in both files, so another video with the same name stays where it is. Review the result, then confirm to move the others into a `duplicates` folder. **Undo Last Move** puts them back. Previously deduped folders are auto-detected.
 5.  **AI Scoring**: Enable AI in Settings, download models, then click **Analyze with AI** to score all photos. The AI Panel (Cmd+I) shows face clusters, quality breakdowns, and sort/filter controls.
-6.  **Navigate**: Use `← / →` or `↑ / ↓` arrow keys to traverse through photos. The virtualized grid auto-scrolls to keep the active photo visible.
+6.  **Navigate**: Use `← / →` or `↑ / ↓` arrow keys to traverse through photos. `G` shows the grid and `E` one large photo beside it. Panes can be resized by dragging the lines between them, and `H` hides the side panels. The virtualized grid auto-scrolls to keep the active photo visible.
 7.  **Rate**: Click the stars (1–5) on any thumbnail to rate photos.
-8.  **Cull**: Press `S` to toggle keeping the photo (Blue Checkmark).
+8.  **Cull**: Press `S` or `P` to toggle keeping the photo (Blue Checkmark).
 9.  **Trim Videos**: Select a video, set trim start/end in the viewer. Only the trimmed segment is exported (lossless fast-seek).
 10. **Review**: The grid provides instant visual feedback — Blue Checkmarks for selections, Green Checkmarks for previously exported files.
 11. **EXIF**: Select any asset to view its metadata in the frosted-glass overlay.
-12. **Export**: Click **Export (N)**. Choose a destination, name the folder in the inline dialog, and CullSnap copies all full-resolution originals and trimmed videos to the new folder.
+12. **Export**: Click **Export (N)**. Choose a destination, name the folder in the inline dialog, and CullSnap copies all full-resolution originals and trimmed videos to the new folder, each with its `.xmp` edit files and Live Photo video. The files of one shot arrive together or not at all, and nothing in the folder is overwritten.
 13. **Settings**: Click the gear icon to view system info, adjust performance sliders, configure HEIC decoder, and manage cloud storage cache.
 
 ## 🛟 Restoring a Database Backup
@@ -212,16 +212,16 @@ CullSnap/
 │   ├── scanner/scanner.go          # Directory walker (jpg/jpeg/png/heic + RAW + video)
 │   ├── dedupe/                     # dHash perceptual hashing + Laplacian Variance
 │   ├── scoring/                    # AI scoring plugin architecture (YuNet, AuraFace, pipeline)
-│   ├── export/copier.go            # File copy with flush-error checking + video trim
+│   ├── export/                     # Copies shots (photo, edit files, Live Photo video) + video trim
 │   ├── model/photo.go              # Unified Photo struct
 │   ├── storage/                    # SQLite (selections, ratings, exported, config, cloud mirrors)
 │   └── logger/                     # Structured logging (slog)
 └── frontend/src/
-    ├── App.tsx                      # 2-phase loading, event listeners, state
+    ├── App.tsx                      # Puts hooks, shell and components together
+    ├── shell/                       # Toolbar, sidebar, resizable panes
     ├── components/
     │   ├── Grid.tsx                 # Virtualized grid (TanStack Virtual)
     │   ├── Viewer.tsx               # Image/Video viewer + trim controls
-    │   ├── Sidebar.tsx              # Folder nav, cloud, device import, export, dedup
     │   ├── CloudSourceModal.tsx    # Google Drive + iCloud album browser
     │   ├── DeviceImportModal.tsx   # USB iPhone/iPad import
     │   ├── SettingsModal.tsx        # System info, performance, HEIC decoder, cloud cache

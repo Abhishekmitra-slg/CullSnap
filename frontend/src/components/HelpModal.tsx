@@ -43,7 +43,7 @@ function GettingStartedTab() {
     const steps = [
         {
             title: '1. Open a folder',
-            text: 'Click Open Folder in the sidebar or drag a folder into the window to load your photos, RAW files, and videos.',
+            text: 'Click Open Folder, or Add photos in the sidebar, to load your photos, RAW files, and videos. Folders you opened before stay under Sources.',
         },
         {
             title: '2. Browse & review',
@@ -51,11 +51,11 @@ function GettingStartedTab() {
         },
         {
             title: '3. Select your keepers',
-            text: 'Press S or click the checkmark on thumbnails to select photos you want to keep. Use star ratings (1\u20135) to rank quality.',
+            text: 'Press S or P to select the photos you want to keep. The sidebar lists what is picked and what is still unreviewed. Use star ratings (1\u20135) to rank quality.',
         },
         {
             title: '4. Find duplicates',
-            text: 'Click Find Duplicates to automatically detect near-identical photos using perceptual hashing. A RAW file and the JPEG or HEIC with the same name count as one photo and always stay together, along with their .xmp edit files. You review the result before anything moves. Confirmed duplicates go to a "duplicates" folder, and Undo Last Move puts them back.',
+            text: 'Click Similar shots in the sidebar to automatically detect near-identical photos using perceptual hashing. A RAW file and the JPEG or HEIC with the same name count as one photo and always stay together, along with their .xmp edit files. You review the result before anything moves. Confirmed duplicates go to a "duplicates" folder, and Undo Last Move puts them back.',
         },
         {
             title: '5. Export',
@@ -100,6 +100,16 @@ function ShortcutsTab() {
             </div>
             <div>
                 <h4 style={{ margin: '0 0 8px', fontSize: '0.78rem', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Window
+                </h4>
+                <ShortcutRow keys={<><Kbd>G</Kbd><Kbd>E</Kbd></>} description="Grid view, or Cull view with one large photo" />
+                <ShortcutRow keys={<Kbd>Enter</Kbd>} description="In the grid, look at the photo large (Esc goes back)" />
+                <ShortcutRow keys={<><Kbd>Ctrl/⌘</Kbd><Kbd>B</Kbd></>} description="Show or hide the sidebar" />
+                <ShortcutRow keys={<><Kbd>I</Kbd><Kbd>A</Kbd></>} description="Show or hide the AI panel" />
+                <ShortcutRow keys={<Kbd>H</Kbd>} description="Hide both side panels, or bring them back" />
+            </div>
+            <div>
+                <h4 style={{ margin: '0 0 8px', fontSize: '0.78rem', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Zoom
                 </h4>
                 <ShortcutRow
@@ -124,13 +134,14 @@ function ShortcutsTab() {
                     Selection & Rating
                 </h4>
                 <ShortcutRow
-                    keys={<Kbd>S</Kbd>}
+                    keys={<><Kbd>S</Kbd><Kbd>P</Kbd></>}
                     description="Toggle selection on active photo"
                 />
                 <ShortcutRow
                     keys={<><Kbd>1</Kbd> <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>to</span> <Kbd>5</Kbd></>}
                     description="Set star rating (press again to clear)"
                 />
+                <ShortcutRow keys={<Kbd>0</Kbd>} description="Clear the star rating" />
             </div>
         </div>
     );
@@ -156,7 +167,7 @@ function FeaturesTab() {
         },
         {
             title: 'Themes',
-            text: 'Toggle between dark and light mode using the sun/moon icon in the sidebar header.',
+            text: 'Toggle between dark and light mode using the sun/moon icon at the foot of the sidebar.',
         },
         {
             title: 'System Metrics',
@@ -168,11 +179,11 @@ function FeaturesTab() {
         },
         {
             title: 'Cloud Albums',
-            text: "Browse and cull photos from Google Drive and iCloud without manual downloads. Click 'Cloud Albums' in the sidebar to connect your cloud storage. Photos are mirrored locally for fast culling, and your selections persist across sessions.",
+            text: "Browse and cull photos from Google Drive and iCloud without manual downloads. Choose Add photos, then Cloud albums, to connect your cloud storage. Photos are mirrored locally for fast culling, and your selections persist across sessions.",
         },
         {
             title: 'Import from Device (macOS)',
-            text: "Connect an iPhone or iPad via USB and CullSnap will detect it automatically. Click 'Import from Device' in the sidebar or use the auto-detect notification to import photos for culling. Photos are saved to \"CullSnap Imports\" in your Pictures folder, or a folder you choose in Settings, and CullSnap never deletes them.",
+            text: "Connect an iPhone or iPad via USB and CullSnap will detect it automatically. Choose Add photos, then Device, or use the auto-detect notification to import photos for culling. Photos are saved to \"CullSnap Imports\" in your Pictures folder, or a folder you choose in Settings, and CullSnap never deletes them.",
         },
     ];
 
@@ -196,7 +207,7 @@ function ExportingTab() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: 0, lineHeight: 1.6 }}>
-                Export copies your selected photos, RAW files, and videos to a new folder, keeping originals untouched. RAW+JPEG companions are exported independently — select each file you want to keep.
+                Export copies your selected photos, RAW files, and videos to a new folder, keeping originals untouched. Each photo brings its .xmp edit files and, for a Live Photo, its video. RAW+JPEG companions are exported independently — select each file you want to keep.
             </p>
 
             <div>

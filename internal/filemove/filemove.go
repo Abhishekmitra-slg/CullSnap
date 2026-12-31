@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -154,6 +155,15 @@ func removeEmptyFolder(dir, folder string) {
 	if err != nil && logger.Log != nil {
 		logger.Log.Debug("filemove: folder kept", "path", dir, "reason", err)
 	}
+}
+
+// Place moves finished files from their OriginalPath to their MovedPath, which may
+// be in any folder, together or not at all. Like Together it never replaces a file:
+// if a name is taken, all of them get the same number. The result says where each
+// file is. Nothing is recorded, so it is meant for files that can be made again,
+// such as the copies of an export.
+func Place(files []Move) ([]Move, error) {
+	return moveTogether(files, nil, false)
 }
 
 // pendingMove is a move whose target name is reserved.
@@ -370,13 +380,23 @@ func replaceReservation(rename func(from, to string) error, from, dst, src strin
 	return rename(from, dst)
 }
 
+// CreateTemporary creates a hidden file in dir for content that is not complete
+// yet. SweepTemporaryCopies removes one that a crash leaves behind.
+func CreateTemporary(dir string) (*os.File, error) {
+	tmp, err := os.CreateTemp(dir, fmt.Sprintf("%s%d-*%s", tempFilePrefix, time.Now().Unix(), tempFileSuffix))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create temporary file: %w", err)
+	}
+	return tmp, nil
+}
+
 // copyInto copies src over the reservation dst. It copies to a temporary file next
 // to dst first, so that a crash never leaves half a photo under a photo's name. It
 // returns the identity of the new file.
 func copyInto(src, dst string, info os.FileInfo) (copied os.FileInfo, err error) {
-	tmp, err := os.CreateTemp(filepath.Dir(dst), fmt.Sprintf("%s%d-*%s", tempFilePrefix, time.Now().Unix(), tempFileSuffix))
+	tmp, err := CreateTemporary(filepath.Dir(dst))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create temporary file: %w", err)
+		return nil, err
 	}
 	tmpPath := tmp.Name()
 	defer func() {
@@ -555,6 +575,11 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 			name = fmt.Sprintf("%s_%d%s", stem, number, ext)
 		}
 		if err := reserve(name, request.OriginalPath); err != nil {
+			if errors.Is(err, os.ErrExist) && sameAsOneOf(name, names) {
+				// A number would not help: both names get it. This happens when two names
+				// differ only in case and the drive ignores case.
+				err = fmt.Errorf("two files of one shot would get the name %s", filepath.Base(name))
+			}
 			err = fmt.Errorf("failed to reserve %s: %w", name, err)
 			for j, reserved := range names {
 				if !IsReservation(reserved, requests[j].OriginalPath) {
@@ -570,6 +595,40 @@ func reserveExact(requests []Move, number int) ([]string, error) {
 		names = append(names, name)
 	}
 	return names, nil
+}
+
+// Reserve takes a name that no file has, for a file that is written elsewhere and
+// renamed over it. IsReservation tells the holder of the name from a file with
+// content. The error is os.ErrExist if the name is taken.
+func Reserve(path, src string) error {
+	return reserve(path, src)
+}
+
+// IsPartialReservation reports whether path holds no more than the start of the
+// reservation for src, as a crash while it was written can leave it. An empty
+// file counts, so the caller has to know that the name is its own to take.
+func IsPartialReservation(path, src string) bool {
+	text := reservationText(src)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > int64(len(text)) {
+		return false
+	}
+	content, err := os.ReadFile(path)
+	// A power cut can also leave the length with nothing but zeros.
+	written := strings.TrimRight(string(content), "\x00")
+	return err == nil && strings.HasPrefix(text, written)
+}
+
+// sameAsOneOf reports whether path is one of the files in others.
+func sameAsOneOf(path string, others []string) bool {
+	info, err := identify(path)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(others, func(other string) bool {
+		otherInfo, err := identify(other)
+		return err == nil && os.SameFile(info, otherInfo)
+	})
 }
 
 // reserve creates the reservation of path for src, or takes over one that a crash

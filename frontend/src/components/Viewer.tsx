@@ -6,6 +6,10 @@ import { baseName } from '../paths';
 import { useZoom } from '../hooks/useZoom';
 import { ZoomControls } from './ZoomControls';
 
+/** The smallest room for the photo in which the EXIF card is shown. */
+const EXIF_MIN_WIDTH = 480;
+const EXIF_MIN_HEIGHT = 420;
+
 interface PhotoEXIF {
     camera: string;
     lens: string;
@@ -177,6 +181,11 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
             height: face.bboxH * scale,
         };
     };
+
+    // In a small pane the card would lie over the zoom buttons and much of the photo.
+    // A size of 0 has not been measured yet.
+    const hasRoomForExif = (zoom.view.width === 0 || zoom.view.width >= EXIF_MIN_WIDTH)
+        && (zoom.view.height === 0 || zoom.view.height >= EXIF_MIN_HEIGHT);
 
     const hasFaces = faceDetections && faceDetections.length > 0 && !photo.IsVideo;
 
@@ -419,7 +428,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
             </div>
 
             {/* EXIF Panel — bottom-right frosted glass card. It would hide part of a zoomed photo. */}
-            {exif && !photo.IsVideo && !zoom.zoomed && (
+            {exif && !photo.IsVideo && !zoom.zoomed && hasRoomForExif && (
                 <div className="exif-panel">
                     <div className="exif-panel-title">EXIF metadata</div>
                     <div className="exif-grid">

@@ -23,7 +23,11 @@ CULLSNAP_DATA_DIR=/abs/dir   # Keep all app data below this folder, so tests and
 cd frontend && npm ci        # Install deps
 cd frontend && npx tsc --noEmit  # Type check
 cd frontend && npm test          # Vitest + React Testing Library
-cd frontend && npm run lint      # ESLint, including the React hooks rules
+cd frontend && npm run lint      # ESLint, including the React hooks and accessibility rules
+
+# Interface tests (Docker): pictures, accessibility, idle, and the WebKit of macOS 12
+scripts/interface-tests.sh            # CI job "Interface"
+scripts/interface-tests.sh --update   # after a visible change: renew frontend/screenshots and look at them
 
 # Formatting — ALWAYS use golangci-lint, never standalone gofumpt
 golangci-lint fmt ./internal/...
@@ -52,7 +56,8 @@ internal/
   dedupe/            — dHash perceptual hashing, multi-factor quality scoring + AI score blending (60/40)
   shots/             — Which files belong to one shot (RAW + JPEG, .xmp edit files, Live Photo video). Ask here before moving or copying a photo
   filemove/          — Moves the files of a shot into a subfolder and back: never replaces a file, all or none, recorded before each move
-  export/            — File copy with video trim
+  export/            — Copies shots to a folder with their .xmp files and Live Photo video, all or none, video trim
+  sidecar/           — Finds, reads, creates and replaces the .xmp file of a photo on disk
   xmp/               — Star rating inside .xmp bytes: only the rating's bytes change, what is not understood is refused
   storage/           — SQLite (modernc.org/sqlite, pure Go) — config KV, selections, ratings, cloud data, VLM tables (vlm_scores, vlm_rankings, vlm_ranking_groups, vlm_token_usage)
   video/             — FFmpeg provisioning, trim, thumbnails
@@ -67,9 +72,11 @@ internal/
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
 frontend/src/
   App.tsx            — Main screen: only composes hooks and components
+  shell/             — The frame: Toolbar, SourceList (sidebar), resizable panes (Shell knows nothing about photos), saved through SaveLayout, not localStorage
   styles/            — tokens.css (the only file with colour values; contrast is tested) and base.css
+  gallery/           — The app with a stand-in backend, for interface tests only (frontend/interface/). A new backend call on a pictured screen needs an answer in fakeBackend.ts
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
-  components/        — Grid, Viewer, Sidebar, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIProgressModal, AIPanel, AIOnboardingModal, BottomBar, DuplicateProgress, DeviceToast, Notice, etc.
+  components/        — Grid, Viewer, SettingsModal, AboutModal, CloudSourceModal, DeviceImportModal, AIProgressModal, AIPanel, AIOnboardingModal, BottomBar, DuplicateProgress, DeviceToast, Notice, etc.
   photoFilters.ts    — Which photos the grid shows, and in which order
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useTheme, useBackendEvent, useZoom, useModelCheck
   main.tsx           — React entry point
@@ -79,7 +86,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 ## Key Patterns
 
 - **Media server** bound to 127.0.0.1 with directory allowlist and a secret per start. Build its URLs with `mediaURL()` in the frontend, and never log them or add CORS headers
-- **Imports folder** holds the user's originals: nothing may delete or replace files in it
+- **Imports folder** holds the user's originals: nothing may delete or replace files in it. The one exception is an `.xmp` file whose star rating changes (`internal/sidecar`)
 - **Viewer** uses direct `<img src>` URLs, NOT fetch->blob (WKWebView cross-origin issue)
 - **Version embedding**: `-ldflags "-X main.version=vX.Y.Z"` in Makefile and release.yml
 - **HEIC conversion** uses `singleflight` to dedup concurrent requests

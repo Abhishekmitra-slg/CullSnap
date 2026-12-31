@@ -87,6 +87,7 @@ func readOrientation(path, ext string, watch *readWatch) int {
 	f, err := os.Open(path)
 	if err != nil {
 		logger.Log.Debug("preview: cannot read orientation", "path", path, "error", err)
+		watch.note(err)
 		return 0
 	}
 	defer func() { _ = f.Close() }() // read-only
@@ -94,6 +95,7 @@ func readOrientation(path, ext string, watch *readWatch) int {
 	info, err := f.Stat()
 	if err != nil {
 		logger.Log.Debug("preview: cannot read orientation", "path", path, "error", err)
+		watch.note(err)
 		return 0
 	}
 	size := info.Size()

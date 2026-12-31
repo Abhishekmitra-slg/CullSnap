@@ -59,6 +59,8 @@ frontend/package.json.md5
 # Frontend
 frontend/node_modules/
 frontend/dist/
+frontend/dist-gallery/
+frontend/test-results/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

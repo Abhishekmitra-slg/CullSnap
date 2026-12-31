@@ -25,6 +25,11 @@ export interface FolderLoad {
 export interface Folder {
     dir: string;
     photos: model.Photo[];
+    /**
+     * The folder that the shown photos came from. It stays behind dir while a new
+     * folder is read, and the old photos are still on screen.
+     */
+    photosDir: string;
     loading: boolean;
     thumbProgress: ThumbProgress | null;
     /** How many folders or files the scan could not read. */
@@ -45,10 +50,14 @@ export interface Folder {
  * Holds the open folder. Photos arrive in batches during a scan, and thumbnails
  * and video lengths later still, so they are collected in a ref as well: the
  * steps of a load read them before React has drawn them.
+ *
+ * onSwitch is called when the list changes over to the photos of a new load, in
+ * the same update, so that no key can act on a photo of the previous list.
  */
-export function useFolder(): Folder {
+export function useFolder(onSwitch?: (first: model.Photo | null) => void): Folder {
     const [dir, setDir] = useState('');
     const [photos, setPhotos] = useState<model.Photo[]>([]);
+    const [photosDir, setPhotosDir] = useState('');
     const [loading, setLoading] = useState(false);
     const [thumbProgress, setThumbProgress] = useState<ThumbProgress | null>(null);
     const [unreadable, setUnreadable] = useState(0);
@@ -59,6 +68,7 @@ export function useFolder(): Folder {
     const scanRafRef = useRef<number>(0);
     // Counts folder loads. A load that is no longer the newest must not touch the state.
     const loadSeqRef = useRef(0);
+    const switchedSeqRef = useRef(0);
     const thumbSeqRef = useRef(0);
     // The listeners that start with a folder load or its thumbnails. Each is removed
     // through the function EventsOn returned, which leaves other listeners alone.
@@ -94,14 +104,25 @@ export function useFolder(): Folder {
         setPhotos(change);
     }, []);
 
-    const appendBatch = (batch: model.Photo[]) => {
+    // Shows the photos collected for a folder.
+    const show = useCallback((from: string) => {
+        setPhotosDir(from);
+        setPhotos([...scanPhotosRef.current]);
+        const first = scanPhotosRef.current[0] ?? null;
+        if (switchedSeqRef.current === loadSeqRef.current) return;
+        // An empty list so far: a later batch still has to choose the first photo.
+        if (first) switchedSeqRef.current = loadSeqRef.current;
+        onSwitch?.(first);
+    }, [onSwitch]);
+
+    const appendBatch = (batch: model.Photo[], from: string) => {
         if (!batch || batch.length === 0) return;
         // Wails events deliver raw objects — wrap them as Photo instances
         const wrapped = batch.map(p => model.Photo.createFrom(p));
         scanPhotosRef.current = [...scanPhotosRef.current, ...wrapped];
         if (!scanRafRef.current) {
             scanRafRef.current = requestAnimationFrame(() => {
-                setPhotos([...scanPhotosRef.current]);
+                show(from);
                 scanRafRef.current = 0;
             });
         }
@@ -180,7 +201,7 @@ export function useFolder(): Folder {
             // (events fire during the RPC call as batches are found)
             const offBatch = EventsOn('scan-batch', (data: any) => {
                 if (data?.scanId !== scanId) return;
-                appendBatch(data.photos);
+                appendBatch(data.photos, next);
             });
             const offComplete = EventsOn('scan-complete', (data: any) => {
                 if (data?.scanId !== scanId) return;
@@ -196,7 +217,7 @@ export function useFolder(): Folder {
 
             // Merge first batch into accumulator and flush at once (don't wait for rAF)
             scanPhotosRef.current = [...scanPhotosRef.current, ...wrapped];
-            setPhotos([...scanPhotosRef.current]);
+            show(next);
 
             listenForVideoLengths();
             return { dir: next, isStale, photos: () => scanPhotosRef.current };
@@ -223,7 +244,7 @@ export function useFolder(): Folder {
     };
 
     return {
-        dir, photos, loading, thumbProgress, unreadable, videoToolsMissing,
+        dir, photos, photosDir, loading, thumbProgress, unreadable, videoToolsMissing,
         dismissUnreadable: () => setUnreadable(0),
         dismissVideoToolsMissing: () => setVideoToolsMissing(false),
         scan, finish, fail, update,

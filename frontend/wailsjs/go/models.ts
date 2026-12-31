@@ -211,6 +211,9 @@ export namespace app {
 	    aiProvider: string;
 	    importsDir: string;
 	    keepAIEngineRunning: boolean;
+	    exportSidecars: boolean;
+	    exportLiveVideo: boolean;
+	    exportRAW: boolean;
 	    probe: SystemProbe;
 	
 	    static createFrom(source: any = {}) {
@@ -231,6 +234,9 @@ export namespace app {
 	        this.aiProvider = source["aiProvider"];
 	        this.importsDir = source["importsDir"];
 	        this.keepAIEngineRunning = source["keepAIEngineRunning"];
+	        this.exportSidecars = source["exportSidecars"];
+	        this.exportLiveVideo = source["exportLiveVideo"];
+	        this.exportRAW = source["exportRAW"];
 	        this.probe = this.convertValues(source["probe"], SystemProbe);
 	    }
 	
@@ -940,6 +946,57 @@ export namespace jobs {
 
 export namespace model {
 	
+	export class ExportCount {
+	    files: number;
+	    bytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ExportCount(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.files = source["files"];
+	        this.bytes = source["bytes"];
+	    }
+	}
+	export class ExportContents {
+	    picked: ExportCount;
+	    sidecars: ExportCount;
+	    liveVideos: ExportCount;
+	    raws: ExportCount;
+	
+	    static createFrom(source: any = {}) {
+	        return new ExportContents(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.picked = this.convertValues(source["picked"], ExportCount);
+	        this.sidecars = this.convertValues(source["sidecars"], ExportCount);
+	        this.liveVideos = this.convertValues(source["liveVideos"], ExportCount);
+	        this.raws = this.convertValues(source["raws"], ExportCount);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class ExportFailure {
 	    path: string;
 	    reason: string;
@@ -954,9 +1011,27 @@ export namespace model {
 	        this.reason = source["reason"];
 	    }
 	}
+	export class ExportOptions {
+	    sidecars: boolean;
+	    liveVideo: boolean;
+	    raw: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ExportOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sidecars = source["sidecars"];
+	        this.liveVideo = source["liveVideo"];
+	        this.raw = source["raw"];
+	    }
+	}
 	export class ExportResult {
 	    exported: string[];
 	    failures: ExportFailure[];
+	    contents: ExportContents;
+	    stopped: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ExportResult(source);
@@ -966,6 +1041,8 @@ export namespace model {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.exported = source["exported"];
 	        this.failures = this.convertValues(source["failures"], ExportFailure);
+	        this.contents = this.convertValues(source["contents"], ExportContents);
+	        this.stopped = source["stopped"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

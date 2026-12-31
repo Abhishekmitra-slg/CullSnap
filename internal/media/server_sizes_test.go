@@ -2,6 +2,7 @@ package media
 
 import (
 	"bytes"
+	"cullsnap/internal/raw"
 	"image"
 	"image/jpeg"
 	"net/http"
@@ -64,7 +65,7 @@ func TestServeSized(t *testing.T) {
 func TestServeSized_RAWAndHEIC(t *testing.T) {
 	server, root := newTestServer(t)
 	preview := jpegBytes(t, 1280, 640)
-	server.extractPreview = func(string) ([]byte, error) { return preview, nil }
+	server.extractPreview = func(string) ([]byte, bool, error) { return preview, true, nil }
 	server.convertHEIC = func(_, jpegPath string, _ bool) error { return os.WriteFile(jpegPath, preview, 0o600) }
 
 	for _, name := range []string{"a.cr3", "a.heic"} {
@@ -111,10 +112,10 @@ func TestServeSized_TakesNoConnectionWhileMaking(t *testing.T) {
 	server, root := newTestServer(t) // two connections
 	started, release := make(chan struct{}), make(chan struct{})
 	preview := jpegBytes(t, 1280, 640)
-	server.extractPreview = func(string) ([]byte, error) {
+	server.extractPreview = func(string) ([]byte, bool, error) {
 		started <- struct{}{}
 		<-release
-		return preview, nil
+		return preview, true, nil
 	}
 	var paths []string
 	for _, name := range []string{"a.cr2", "b.cr2"} {
@@ -134,4 +135,30 @@ func TestServeSized_TakesNoConnectionWhileMaking(t *testing.T) {
 	for range paths {
 		assert.Equal(t, http.StatusOK, <-results)
 	}
+}
+
+func TestServe_PartlyReadRAWIsNotKept(t *testing.T) {
+	server, root := newTestServer(t)
+	data := jpegBytes(t, 1280, 640)
+	extractions := 0
+	server.extractPreview = func(string) ([]byte, bool, error) {
+		extractions++
+		return data, false, nil
+	}
+	path := filepath.Join(root, "Photos", "partly.cr3")
+	writeFile(t, path)
+
+	req := httptest.NewRequest(http.MethodGet, mediaPath+"?token="+server.token+"&path="+url.QueryEscape(path), nil)
+	res := httptest.NewRecorder()
+	server.ServeHTTP(res, req)
+	assert.Equal(t, http.StatusOK, res.Code, "it is still shown")
+	assert.Equal(t, "no-store", res.Header().Get("Cache-Control"))
+	assert.Empty(t, res.Header().Get("ETag"))
+	_, err := raw.GetCachedPreview(path)
+	assert.Error(t, err)
+
+	// No smaller copy is made from it either.
+	assert.Equal(t, 1280, servedWidth(t, server.sized(path, "large")))
+	assert.NoDirExists(t, filepath.Join(root, "thumbs", "large"))
+	assert.GreaterOrEqual(t, extractions, 2)
 }

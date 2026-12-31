@@ -50,6 +50,15 @@ func TestReadFullPreview_FailedReads(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, data, "the viewer still gets the preview")
 	reads = 0
+	_, complete, err := ViewerPreview(path)
+	require.NoError(t, err)
+	assert.False(t, complete)
+	reads = 0
 	_, err = ReadFullPreview(path)
-	require.ErrorAs(t, err, &pathErr)
+	require.ErrorIs(t, err, ErrPartlyRead)
+
+	// The file is gone by the time its orientation is read.
+	watch := &readWatch{}
+	readOrientation(path+".gone.nef", ".nef", watch)
+	require.Error(t, watch.err)
 }
