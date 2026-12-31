@@ -51,7 +51,7 @@ func TestExtractCR3Preview_PrefersFullSizeTrack(t *testing.T) {
 	for name, wide := range map[string]bool{"co64": true, "stco": false} {
 		t.Run(name, func(t *testing.T) {
 			path := writeCR3TempFile(t, "test.cr3", buildCR3WithTracks(preview, wide, smaller, full, sensorData))
-			got, err := extractCR3Preview(path, true)
+			got, err := extractCR3Preview(path, true, nil)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -68,7 +68,7 @@ func TestExtractCR3Preview_DamagedTracksFallBack(t *testing.T) {
 
 	// Cutting into the full-size picture leaves the preview usable.
 	path := writeCR3TempFile(t, "cut.cr3", data[:len(data)-10])
-	got, err := extractCR3Preview(path, true)
+	got, err := extractCR3Preview(path, true, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -299,4 +300,19 @@ func TestOpenRemovesStaleNIMAScoresEveryTime(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, store.Close())
 	}
+}
+
+// A database with the reject flag but without photo information, as builds between
+// the two have it, gets the new table and keeps its rejects.
+func TestUpgradeFromRejectFlag(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "cullsnap.db")
+	db := openRaw(t, dbPath)
+	require.NoError(t, upgradeDatabase(db, dbPath, upgradeSteps[:5]))
+	_, err := db.Exec("INSERT INTO rejected (path, rejected_at) VALUES ('/photos/a.jpg', 0)")
+	require.NoError(t, err)
+
+	require.NoError(t, upgradeDatabase(db, dbPath, upgradeSteps))
+	assert.Equal(t, strconv.Itoa(len(upgradeSteps)), queryString(t, db, "PRAGMA user_version"))
+	assert.Equal(t, "/photos/a.jpg", queryString(t, db, "SELECT path FROM rejected"))
+	assert.Equal(t, "0", queryString(t, db, "SELECT COUNT(*) FROM photo_info"))
 }

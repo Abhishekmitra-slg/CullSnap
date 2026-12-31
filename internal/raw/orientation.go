@@ -27,11 +27,11 @@ var cr3MetadataUUID = [16]byte{
 
 // orient returns the preview marked with the orientation of the RAW file at path.
 // A preview with its own Exif block is left as the camera wrote it.
-func orient(path, ext string, preview []byte) []byte {
+func orient(path, ext string, preview []byte, watch *readWatch) []byte {
 	if ext == ".raf" || len(preview) < 2 || hasExif(preview) {
 		return preview // a RAF preview is a complete Exif JPEG
 	}
-	value := readOrientation(path, ext)
+	value := readOrientation(path, ext, watch)
 	if value < 2 || value > 8 {
 		return preview
 	}
@@ -63,7 +63,7 @@ func IsTurned(path string) bool {
 	if !IsRAWExt(ext) || ext == ".raf" {
 		return false
 	}
-	value := readOrientation(path, ext)
+	value := readOrientation(path, ext, nil)
 	return value >= 2 && value <= 8
 }
 
@@ -83,7 +83,7 @@ func hasExif(data []byte) bool {
 }
 
 // readOrientation returns the Exif orientation of a RAW file, or 0 if unknown.
-func readOrientation(path, ext string) int {
+func readOrientation(path, ext string, watch *readWatch) int {
 	f, err := os.Open(path)
 	if err != nil {
 		logger.Log.Debug("preview: cannot read orientation", "path", path, "error", err)
@@ -97,13 +97,14 @@ func readOrientation(path, ext string) int {
 		return 0
 	}
 	size := info.Size()
+	src := watch.reader(f)
 
 	if ext != ".cr3" {
-		return tiffOrientation(f, 0, size)
+		return tiffOrientation(src, 0, size)
 	}
 	// CMT1 is a small TIFF file of its own.
-	if cmt, ok := cr3Metadata(f, size, "CMT1"); ok {
-		return tiffOrientation(f, cmt.offset, cmt.size)
+	if cmt, ok := cr3Metadata(src, size, "CMT1"); ok {
+		return tiffOrientation(src, cmt.offset, cmt.size)
 	}
 	return 0
 }
@@ -137,12 +138,17 @@ func CR3Exif(path string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to inspect: %w", err)
 	}
-	cmt, ok := cr3Metadata(f, info.Size(), "CMT2")
+	watch := &readWatch{}
+	src := watch.reader(f)
+	cmt, ok := cr3Metadata(src, info.Size(), "CMT2")
+	if watch.err != nil {
+		return nil, fmt.Errorf("failed to read the boxes: %w", watch.err)
+	}
 	if !ok || cmt.size > maxExif {
 		return nil, errors.New("no Exif directory")
 	}
 	data := make([]byte, cmt.size)
-	if _, err := f.ReadAt(data, cmt.offset); err != nil {
+	if _, err := src.ReadAt(data, cmt.offset); err != nil {
 		return nil, fmt.Errorf("failed to read the Exif directory: %w", err)
 	}
 	return data, nil

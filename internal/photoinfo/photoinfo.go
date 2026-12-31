@@ -184,8 +184,10 @@ func readRAW(path, ext string) (Info, error) {
 	// gigabytes of it.
 	preview, err := raw.GetCachedPreview(path)
 	if err != nil {
-		if preview, err = raw.ExtractFullPreview(path); err != nil {
-			return Info{TakenAt: date}, fmt.Errorf("failed to read the preview: %w", err)
+		// Nothing is kept of a file without a preview: the extractors do not all say
+		// whether the file is damaged or could not be read just now.
+		if preview, err = raw.ReadFullPreview(path); err != nil {
+			return Info{}, fmt.Errorf("failed to read the preview: %w", err)
 		}
 	}
 	info := fromExif(bytes.NewReader(preview), int64(len(preview)))

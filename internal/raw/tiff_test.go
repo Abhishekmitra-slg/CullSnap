@@ -122,7 +122,7 @@ func TestParseTIFF_LittleEndian(t *testing.T) {
 	data := buildMinimalTIFF(binary.LittleEndian, 100)
 	path := writeTempFile(t, data)
 
-	result, err := extractTIFFPreview(path)
+	result, err := extractTIFFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -138,7 +138,7 @@ func TestParseTIFF_BigEndian(t *testing.T) {
 	data := buildMinimalTIFF(binary.BigEndian, 200)
 	path := writeTempFile(t, data)
 
-	result, err := extractTIFFPreview(path)
+	result, err := extractTIFFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestParseTIFF_BigTIFF_Rejected(t *testing.T) {
 	writeTIFFHeader(buf, binary.LittleEndian, bigTIFF, 8)
 	path := writeTempFile(t, buf)
 
-	_, err := extractTIFFPreview(path)
+	_, err := extractTIFFPreview(path, nil)
 	if err == nil {
 		t.Fatal("expected error for BigTIFF")
 	}
@@ -205,7 +205,7 @@ func TestParseTIFF_CircularChain(t *testing.T) {
 	copy(buf[jpegOff:], jpeg)
 
 	path := writeTempFile(t, buf)
-	result, err := extractTIFFPreview(path)
+	result, err := extractTIFFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error (should handle circular chain): %v", err)
 	}
@@ -236,7 +236,7 @@ func TestParseTIFF_OffsetBeyondEOF(t *testing.T) {
 	bo.PutUint32(buf[pos:], 0)
 
 	path := writeTempFile(t, buf)
-	_, err := extractTIFFPreview(path)
+	_, err := extractTIFFPreview(path, nil)
 	if err == nil {
 		t.Fatal("expected error for offset beyond EOF")
 	}
@@ -244,7 +244,7 @@ func TestParseTIFF_OffsetBeyondEOF(t *testing.T) {
 
 func TestParseTIFF_EmptyFile(t *testing.T) {
 	path := writeTempFile(t, []byte{})
-	_, err := extractTIFFPreview(path)
+	_, err := extractTIFFPreview(path, nil)
 	if err == nil {
 		t.Fatal("expected error for empty file")
 	}
@@ -252,7 +252,7 @@ func TestParseTIFF_EmptyFile(t *testing.T) {
 
 func TestParseTIFF_TruncatedHeader(t *testing.T) {
 	path := writeTempFile(t, []byte{0x49, 0x49, 0x2A, 0x00})
-	_, err := extractTIFFPreview(path)
+	_, err := extractTIFFPreview(path, nil)
 	if err == nil {
 		t.Fatal("expected error for truncated header")
 	}
@@ -292,7 +292,7 @@ func TestParseTIFF_ValueInOffsetField(t *testing.T) {
 	copy(buf[jpegOff:], jpeg)
 
 	path := writeTempFile(t, buf)
-	result, err := extractTIFFPreview(path)
+	result, err := extractTIFFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -359,7 +359,7 @@ func TestParseTIFF_MultipleStrips(t *testing.T) {
 	copy(buf[strip2Off:], strip2)
 
 	path := writeTempFile(t, buf)
-	result, err := extractTIFFPreview(path)
+	result, err := extractTIFFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -423,7 +423,7 @@ func TestParseTIFF_SubIFDArrays(t *testing.T) {
 	copy(buf[jpegOff:], jpeg)
 
 	path := writeTempFile(t, buf)
-	result, err := extractTIFFPreview(path)
+	result, err := extractTIFFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -460,7 +460,7 @@ func TestParseTIFF_JPEGInterchangeFormat(t *testing.T) {
 	copy(buf[jpegOff:], jpeg)
 
 	path := writeTempFile(t, buf)
-	result, err := extractTIFFPreview(path)
+	result, err := extractTIFFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -498,7 +498,7 @@ func TestParseTIFF_ORFMagic(t *testing.T) {
 	copy(buf[jpegOff:], jpeg)
 
 	path := writeTempFile(t, buf)
-	result, err := extractTIFFPreview(path)
+	result, err := extractTIFFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error for ORF magic: %v", err)
 	}
@@ -536,7 +536,7 @@ func TestParseTIFF_ORFMagicRS(t *testing.T) {
 	copy(buf[jpegOff:], jpeg)
 
 	path := writeTempFile(t, buf)
-	result, err := extractTIFFPreview(path)
+	result, err := extractTIFFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error for ORF RS magic: %v", err)
 	}
@@ -571,7 +571,7 @@ func TestParseTIFF_RW2Magic(t *testing.T) {
 	copy(buf[jpegOff:], jpeg)
 
 	path := writeTempFile(t, buf)
-	result, err := extractTIFFPreview(path)
+	result, err := extractTIFFPreview(path, nil)
 	if err != nil {
 		t.Fatalf("unexpected error for RW2 magic: %v", err)
 	}
@@ -635,7 +635,7 @@ func TestParseTIFF_SkipsLosslessSensorData(t *testing.T) {
 	copy(buf[previewOff:], preview)
 	copy(buf[sensorOff:], sensor)
 
-	got, err := extractTIFFPreview(writeTempFile(t, buf))
+	got, err := extractTIFFPreview(writeTempFile(t, buf), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

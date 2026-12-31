@@ -40,7 +40,7 @@ func TestExtractTIFFPreview_MalformedTagValues(t *testing.T) {
 			writeTIFFHeader(buf, bo, tiffMagic, 8)
 			bo.PutUint16(buf[8:], 1)
 			writeIFDEntry(buf[10:], bo, tagStripOffsets, tt.typ, tt.count, tt.off)
-			if _, err := extractTIFFPreview(writeRAW(t, "bad.nef", buf)); err == nil {
+			if _, err := extractTIFFPreview(writeRAW(t, "bad.nef", buf), nil); err == nil {
 				t.Error("expected an error")
 			}
 		})
@@ -57,7 +57,7 @@ func TestExtractCR3Preview_DeeplyNestedBoxes(t *testing.T) {
 		binary.BigEndian.PutUint32(buf[i*8:], uint32(len(buf)-i*8))
 		copy(buf[i*8+4:], "moov")
 	}
-	if _, err := extractCR3Preview(writeRAW(t, "bad.cr3", buf), false); err == nil {
+	if _, err := extractCR3Preview(writeRAW(t, "bad.cr3", buf), false, nil); err == nil {
 		t.Error("expected an error")
 	}
 }
@@ -93,7 +93,7 @@ func TestExtractTIFFPreview_RepeatedTagsUseLittleMemory(t *testing.T) {
 
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	_, _ = extractTIFFPreview(path)
+	_, _ = extractTIFFPreview(path, nil)
 	runtime.ReadMemStats(&after)
 	if used := after.TotalAlloc - before.TotalAlloc; used > 4<<20 {
 		t.Errorf("%d byte file used %d bytes", len(data), used)
