@@ -71,6 +71,7 @@ internal/
   budget/            — Spending limits for AI providers: the worst case is reserved in the database before a request is sent
   secrets/           — Provider API keys, in the system keychain or in memory only, never in a file or log
   outbound/          — Makes the only copy of a photo that may leave the computer, without metadata
+  llm/               — Asks AI providers with the person's own key: one guarded transport, errors, profiles, prices, connection test, retry rules. openaicompat/ is the adapter, providers/ puts them together, llmtest/ is the fake server, conformance/ (build tag) tries real keys by hand
   model/             — Shared types
   scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (AuraFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
