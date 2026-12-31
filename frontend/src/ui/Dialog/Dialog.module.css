@@ -53,6 +53,12 @@
   text-transform: none;
 }
 
+.icon {
+  display: inline-flex;
+  margin-right: var(--space-2);
+  vertical-align: -2px;
+}
+
 .close {
   display: flex;
   flex-shrink: 0;
@@ -79,6 +85,7 @@
 
 .footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
   /* With the popup's gap, 20 px above the actions. */

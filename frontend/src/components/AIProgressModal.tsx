@@ -269,7 +269,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
                 onClick={() => !complete && setMinimized(false)}
                 style={{
                     position: 'fixed', bottom: 16, right: 16,
-                    zIndex: 9999,
+                    zIndex: 'var(--layer-dialog)',
                     background: complete ? 'var(--color-surface)' : 'var(--color-raised)',
                     border: complete ? '1px solid var(--color-text-2)' : '1px solid var(--color-control-line)',
                     borderRadius: 24,
@@ -319,7 +319,7 @@ export function AIProgressModal({ visible, startError, onClose, onComplete }: Pr
     return (
         <div role="dialog" aria-modal="true" aria-label="AI analysis" style={{
             position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            zIndex: 9998,
+            zIndex: 'var(--layer-dialog)',
             background: 'var(--color-scrim)',
             backdropFilter: 'blur(4px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',

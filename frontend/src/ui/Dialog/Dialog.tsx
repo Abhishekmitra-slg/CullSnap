@@ -5,6 +5,13 @@ import styles from './Dialog.module.css';
 
 export interface DialogProps {
     title: string;
+    /** A picture before the title, for the eye only. */
+    icon?: ReactNode;
+    /**
+     * A message that has to be answered: an alertdialog that only its buttons and
+     * Escape close, without the close button.
+     */
+    alert?: boolean;
     description?: ReactNode;
     size?: 'small' | 'medium' | 'large';
     onClose: () => void;
@@ -20,11 +27,11 @@ export interface DialogProps {
  * A modal dialog. Render it only while it is open. It gives the focus back when it
  * is removed, and sets aria-modal, which keeps the photo shortcuts off behind it.
  */
-export function Dialog({title, description, size = 'medium', onClose, dismissible = true, footer, initialFocus, children}: DialogProps) {
+export function Dialog({title, icon, alert = false, description, size = 'medium', onClose, dismissible = true, footer, initialFocus, children}: DialogProps) {
     return (
         <Base.Root
             open
-            disablePointerDismissal={!dismissible}
+            disablePointerDismissal={!dismissible || alert}
             onOpenChange={(open, details) => {
                 if (open) return;
                 if (dismissible) onClose();
@@ -33,11 +40,14 @@ export function Dialog({title, description, size = 'medium', onClose, dismissibl
         >
             <Base.Portal>
                 <Base.Backdrop className={styles.backdrop} />
-                <Base.Popup className={`${styles.popup} ${styles[size]}`} aria-modal="true" initialFocus={initialFocus}>
+                <Base.Popup className={`${styles.popup} ${styles[size]}`} aria-modal="true" initialFocus={initialFocus} {...(alert && {role: 'alertdialog'})}>
                     <div className={styles.header}>
-                        <Base.Title className={styles.title}>{title}</Base.Title>
+                        <Base.Title className={styles.title}>
+                            {icon && <span className={styles.icon} aria-hidden="true">{icon}</span>}
+                            {title}
+                        </Base.Title>
                         {/* No tooltip: it would open with the dialog's focus and take the first Escape. */}
-                        {dismissible && (
+                        {dismissible && !alert && (
                             <button type="button" className={styles.close} aria-label="Close" onClick={onClose}>
                                 <X size={16} strokeWidth={1.5} />
                             </button>

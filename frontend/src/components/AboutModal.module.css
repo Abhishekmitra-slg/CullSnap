@@ -1,0 +1,139 @@
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.secondary {
+  color: var(--color-text-2);
+}
+
+.app {
+  text-align: center;
+}
+
+.name {
+  margin-bottom: var(--space-1);
+  font-size: var(--font-20);
+}
+
+.motto {
+  margin-bottom: var(--space-1);
+  font-size: var(--font-12);
+  font-style: italic;
+  color: var(--color-text-2);
+}
+
+.check {
+  margin-top: var(--space-2);
+}
+
+.result {
+  margin-top: 6px;
+  font-size: var(--font-12);
+  color: var(--color-text-2);
+}
+
+.links {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.link,
+.license {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  font-size: var(--font-12);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.link:hover {
+  background: var(--color-hover);
+}
+
+.heading {
+  margin-bottom: var(--space-3);
+  font-size: var(--font-12);
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 6px var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  font-size: var(--font-12);
+}
+
+.facts span:nth-child(odd) {
+  color: var(--color-text-2);
+}
+
+.facts span:nth-child(even) {
+  font-weight: 500;
+}
+
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.person {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 10px;
+  background: var(--color-surface);
+  border-radius: var(--radius-panel);
+}
+
+.avatar {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.details {
+  min-width: 0;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.personName {
+  font-weight: 600;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.role {
+  padding: 1px 6px;
+  background: var(--color-hover);
+  border-radius: var(--radius-control);
+  font-size: var(--font-11);
+  color: var(--color-ai);
+}
+
+.bio {
+  margin-top: var(--space-1);
+  font-size: var(--font-12);
+  line-height: 1.4;
+  color: var(--color-text-2);
+}

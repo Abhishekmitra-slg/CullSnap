@@ -19,7 +19,7 @@ export function DeviceToast({ onImport }: { onImport: () => void }) {
             position: 'fixed',
             bottom: 40,
             right: 20,
-            zIndex: 10000,
+            zIndex: 'var(--layer-toast)',
             background: 'var(--color-raised)',
             backdropFilter: 'blur(12px)',
             border: '1px solid var(--color-line)',

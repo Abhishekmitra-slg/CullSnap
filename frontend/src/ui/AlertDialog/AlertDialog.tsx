@@ -13,6 +13,10 @@ interface AlertDialogProps {
      */
     danger?: boolean;
     onConfirm: () => void;
+    /** Other ways to say yes, such as which of two names to keep. */
+    moreChoices?: {label: string; onConfirm: () => void}[];
+    /** Shown below the description, such as an option of the action. */
+    children?: ReactNode;
     onClose: () => void;
 }
 
@@ -20,7 +24,7 @@ interface AlertDialogProps {
  * A question before something is done. Escape cancels, a click outside does nothing,
  * and Cancel has the focus, so that Enter alone never confirms.
  */
-export function AlertDialog({title, description, confirmLabel, danger, onConfirm, onClose}: AlertDialogProps) {
+export function AlertDialog({title, description, confirmLabel, danger, onConfirm, moreChoices = [], children, onClose}: AlertDialogProps) {
     const cancel = useRef<HTMLButtonElement>(null);
     return (
         <Base.Root open onOpenChange={open => { if (!open) onClose(); }}>
@@ -29,9 +33,12 @@ export function AlertDialog({title, description, confirmLabel, danger, onConfirm
                 <Base.Popup className={`${styles.popup} ${styles.small}`} aria-modal="true" initialFocus={cancel}>
                     <Base.Title className={styles.title}>{title}</Base.Title>
                     <Base.Description>{description}</Base.Description>
+                    {children}
                     <div className={styles.footer}>
                         <Button ref={cancel} onClick={onClose}>Cancel</Button>
-                        <Button kind={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button>
+                        {[{label: confirmLabel, onConfirm}, ...moreChoices].map((choice, i) => (
+                            <Button key={i} kind={danger ? 'danger' : 'primary'} onClick={choice.onConfirm}>{choice.label}</Button>
+                        ))}
                     </div>
                 </Base.Popup>
             </Base.Portal>

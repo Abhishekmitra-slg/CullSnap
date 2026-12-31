@@ -1,4 +1,6 @@
+import { expectFocusReturn } from '../focusReturn.testing';
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../../wailsjs/go/models';
 import { DuplicateReviewModal } from './DuplicateReviewModal';
@@ -44,5 +46,16 @@ describe('DuplicateReviewModal', () => {
     it('does not warn about the video of the photo that is kept', () => {
         renderModal(['/p/IMG_1.MOV']);
         expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('is answered with its buttons only, and gives the focus back', async () => {
+        await expectFocusReturn(close => (
+            <DuplicateReviewModal groups={groups} selectedPaths={new Set()} ratings={{}} note="" onConfirm={close} onCancel={close} />
+        ), 'Cancel');
+        cleanup();
+        const onCancel = vi.fn();
+        render(<DuplicateReviewModal groups={groups} selectedPaths={new Set()} ratings={{}} note="" onConfirm={vi.fn()} onCancel={onCancel} />);
+        await userEvent.keyboard('{Escape}');
+        expect(onCancel).not.toHaveBeenCalled();
     });
 });
