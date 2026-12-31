@@ -41,12 +41,14 @@ func TestRealModelsAreLoadedAgain(t *testing.T) {
 	if os.Getenv("CULLSNAP_TEST_MODELS") == "" {
 		t.Skip("set CULLSNAP_TEST_MODELS=1 to download and run the real models (270 MB)")
 	}
-	if !scoring.LocalInferenceSupported {
-		t.Skip("no local models on this platform")
-	}
 
 	a, events := newRunningApp(t)
-	a.Paths = paths.Layout{Runtime: t.TempDir()}
+	// Not t.TempDir: Windows cannot delete a loaded library, which would fail the test.
+	// The name is not ASCII, as a user name in the path to the models can be.
+	runtimeDir, err := os.MkdirTemp("", "cullsnap-modèles-写真-*")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(runtimeDir) })
+	a.Paths = paths.Layout{Runtime: runtimeDir}
 	a.settings.current.Store(&AppConfig{AIScoringEnabled: true})
 	detector, err := scoring.NewFaceDetectorPlugin(a.Paths.Runtime)
 	require.NoError(t, err)

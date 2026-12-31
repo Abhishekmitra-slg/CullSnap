@@ -135,7 +135,31 @@ func (a *App) GetAIResults(folderPath string) (*AIResults, error) {
 		"hiddenCount", len(hidden),
 	)
 
-	return &AIResults{Scores: scores, Clusters: clusters, HiddenClusters: hidden}, nil
+	return &AIResults{Scores: scores, Clusters: clusters, HiddenClusters: hidden, Undescribed: a.undescribedPhotos(folderPath)}, nil
+}
+
+// undescribedPhotos returns the scored photos of a folder that have no description
+// but would get one. It is empty where photos can't be described.
+func (a *App) undescribedPhotos(folderPath string) []string {
+	if a.waitReady() != nil || !a.canDescribe() {
+		return nil
+	}
+	scores, described, err := a.loadDescriptionState(folderPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to look up missing descriptions", "folder", folderPath, "error", err)
+		return nil
+	}
+	var paths []string
+	for path := range scores {
+		if !described[path] && scores[path].DescribeFailures < maxDescribeAttempts {
+			paths = append(paths, path)
+		}
+	}
+	if !vlm.BuildExecutionPlan(len(paths), a.vlmHWProfile.Tier).VLMEnabled {
+		return nil
+	}
+	sort.Strings(paths)
+	return paths
 }
 
 // GetPhotoAIScore returns the AI score and face detections for a single photo.
@@ -191,14 +215,11 @@ func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 }
 
 // analysisPreflight returns why AI analysis cannot start, or nil if it can. The
-// message is shown to the user as is, so platform support is checked before
-// plugin readiness: suggesting a model download on Windows would be a dead end.
-func analysisPreflight(enabled, platformSupported, pluginsReady, hasModelFiles bool) error {
+// message is shown to the user as is.
+func analysisPreflight(enabled, pluginsReady, hasModelFiles bool) error {
 	switch {
 	case !enabled:
 		return errors.New("AI scoring is disabled. Enable it in Settings")
-	case !platformSupported:
-		return errors.New("AI analysis is not supported on Windows yet. The rest of CullSnap works without it")
 	case !pluginsReady && hasModelFiles:
 		return errors.New("AI models could not be loaded. Download them again in Settings under AI Scoring, which replaces damaged files")
 	case !pluginsReady:
@@ -214,7 +235,7 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 		return err
 	}
 	pluginsReady := a.registry != nil && a.registry.Available()
-	if err := analysisPreflight(a.config().AIScoringEnabled, scoring.LocalInferenceSupported, pluginsReady, a.registry != nil && a.hasModelFiles()); err != nil {
+	if err := analysisPreflight(a.config().AIScoringEnabled, pluginsReady, a.registry != nil && a.hasModelFiles()); err != nil {
 		logger.Log.Warn("app: AI analysis not started", "folder", folderPath, "error", err)
 		return err
 	}

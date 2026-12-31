@@ -84,24 +84,21 @@ func TestBytesToFloat32Slice_Empty(t *testing.T) {
 	}
 }
 
-// TestAnalysisPreflight covers issue #165: on Windows the analysis could never
-// start, and the user was told to download models that cannot run there.
+// TestAnalysisPreflight checks which reason is given when an analysis cannot start.
 func TestAnalysisPreflight(t *testing.T) {
 	tests := []struct {
-		name                                      string
-		enabled, platformSupported, plugin, files bool
-		wantSubstr                                string // empty means analysis may start
+		name                   string
+		enabled, plugin, files bool
+		wantSubstr             string // empty means analysis may start
 	}{
-		{"ready", true, true, true, true, ""},
-		{"disabled", false, true, true, true, "disabled"},
-		{"models missing", true, true, false, false, "Download"},
-		{"models damaged", true, true, false, true, "could not be loaded"},
-		{"unsupported platform", true, false, false, false, "not supported on Windows"},
-		{"disabled wins over unsupported", false, false, false, false, "disabled"},
+		{"ready", true, true, true, ""},
+		{"disabled", false, true, true, "disabled"},
+		{"models missing", true, false, false, "Download"},
+		{"models damaged", true, false, true, "could not be loaded"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := analysisPreflight(tc.enabled, tc.platformSupported, tc.plugin, tc.files)
+			err := analysisPreflight(tc.enabled, tc.plugin, tc.files)
 			if tc.wantSubstr == "" {
 				if err != nil {
 					t.Fatalf("analysisPreflight() = %v, want nil", err)

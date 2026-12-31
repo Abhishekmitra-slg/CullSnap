@@ -20,7 +20,6 @@ export interface InfoTabProps {
     /** Changes when what is known about the photo has changed. */
     revision: string;
     /** Whether analysis works on this system. */
-    aiAvailable: boolean;
     aiEnabled: boolean;
     onReanalyze: () => void;
     onOpenAISettings: () => void;
@@ -120,12 +119,10 @@ function File({ details }: { details: app.PhotoDetails }) {
 
 type OpinionProps = InfoTabProps & { details: app.PhotoDetails; outdated: boolean };
 
-function Opinion({ details, aiAvailable, aiEnabled, outdated, onReanalyze, onOpenAISettings }: OpinionProps) {
+function Opinion({ details, aiEnabled, outdated, onReanalyze, onOpenAISettings }: OpinionProps) {
     const ai = details.ai;
     let content: ReactNode;
-    if (!aiAvailable) {
-        content = <p className={styles.quiet}>AI is not available on Windows yet.</p>;
-    } else if (ai) {
+    if (ai) {
         const parts = [
             ['Aesthetic', ai.aesthetic],
             ['Composition', ai.composition],
