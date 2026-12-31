@@ -33,7 +33,10 @@ interface Drag {
 // faces are the points that the F key steps through, with both coordinates as
 // fractions of the photo's width, which is how thumbnail pixels convert without
 // knowing the photo's height.
-export function useZoom(url: string, faces: Point[]) {
+//
+// known is the size of the photo itself. With it, zoom does not depend on which
+// picture of the photo is loaded; without it the loaded one gives the size.
+export function useZoom(url: string, faces: Point[], known?: Size) {
     const [actualSize, setActualSize] = useState(false);
     const [center, setCenter] = useState<Point>(MIDDLE);
     const [view, setView] = useState<Size>({ width: 0, height: 0 });
@@ -45,6 +48,9 @@ export function useZoom(url: string, faces: Point[]) {
     // The size of the last photo stays while the next one loads, because the web view
     // keeps showing the last one until then. Without a photo there is nothing to keep.
     if (!url && loaded) setLoaded(null);
+    if (url && known && (loaded?.url !== url || loaded.width !== known.width || loaded.height !== known.height)) {
+        setLoaded({ url, width: known.width, height: known.height });
+    }
 
     useEffect(() => {
         if (!viewElement) return;
@@ -117,11 +123,15 @@ export function useZoom(url: string, faces: Point[]) {
     }, [url, actualSize, zoomed, canZoom, faces, view, pan, fit, zoomTo, nextFace]);
 
     const onLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+        // A smaller picture of the photo may be what loaded.
+        if (known) return;
         const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
         setLoaded(width > 0 && height > 0 ? { url, width, height } : null);
     };
 
-    const onError = () => setLoaded(null);
+    const onError = () => {
+        if (!known) setLoaded(null);
+    };
 
     // Handlers for the element that is drawn at the photo's size and position.
     const photoHandlers = {
