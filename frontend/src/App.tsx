@@ -600,7 +600,8 @@ function App() {
                                 advance={layout.advance}
                                 onAdvance={setAdvance}
                                 onPick={() => pickTargets()}
-                                onReject={() => rejectTargets()}
+                                // A button shown as pressed lets go again.
+                                onReject={() => allRejected ? unflagTargets() : rejectTargets()}
                                 onRate={stars => rateTargets(stars)}
                             />
                         )}

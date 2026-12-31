@@ -60,8 +60,13 @@ export function useShortcuts(actions: ShortcutActions): void {
             return;
         }
         const key = e.key.toLowerCase();
-        // With Shift a digit key types a sign that depends on the keyboard.
-        const shiftedStar = e.shiftKey ? /^Digit([1-5])$/.exec(e.code)?.[1] : undefined;
+        // A held key would mark photos that were never looked at, as each mark can
+        // move on to the next one.
+        const marks = /^[spxu0-5]$/.test(key) || /^Digit[0-9]$/.test(e.code);
+        if (marks && e.repeat) return;
+        // With Shift a digit key types a sign that depends on the keyboard. Where
+        // it types the digit itself, as on a French one, Shift is how to rate.
+        const shiftedStar = e.shiftKey && !/^[0-9]$/.test(e.key) ? /^Digit([1-5])$/.exec(e.code)?.[1] : undefined;
         if (shiftedStar) {
             actions.rateAndNext(parseInt(shiftedStar, 10));
         } else if (e.shiftKey && (key === 's' || key === 'p')) {

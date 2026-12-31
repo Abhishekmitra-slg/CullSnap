@@ -127,6 +127,13 @@ describe('advance after marking', () => {
         expect(highlighted()).toBe('c.jpg');
     });
 
+    it('takes the reject away with the pressed button', async () => {
+        const user = await openFolder();
+        press('x');
+        await user.click(screen.getByRole('button', { name: 'Reject X' }));
+        expect(vi.mocked(backend.SetPhotoFlags).mock.calls.at(-1)?.[2]).toBe('none');
+    });
+
     it('stays when several photos are selected', async () => {
         vi.mocked(backend.GetLayout).mockResolvedValue('{"cell":160,"advance":true}');
         await openFolder();

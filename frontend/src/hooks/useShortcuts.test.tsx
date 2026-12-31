@@ -12,6 +12,21 @@ const actions = (): ShortcutActions =>
         pickAndNext: vi.fn(), rejectAndNext: vi.fn(), rateAndNext: vi.fn(),
     });
 
+it('rates without moving on where Shift types the digit', () => {
+    const calls = actions();
+    renderHook(() => useShortcuts(calls));
+    fireEvent.keyDown(window, { key: '3', code: 'Digit3', shiftKey: true });
+    expect(calls.rate).toHaveBeenCalledWith(3);
+    expect(calls.rateAndNext).not.toHaveBeenCalled();
+});
+
+it.each(['p', 'x', 'u', '0', '4'])('marks once for %s held down', key => {
+    const calls = actions();
+    renderHook(() => useShortcuts(calls));
+    fireEvent.keyDown(window, { key, repeat: true });
+    for (const call of Object.values(calls)) expect(call).not.toHaveBeenCalled();
+});
+
 it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
     ['a', {}, 'toggleAIPanel', []],
     ['S', {}, 'togglePick', []],
