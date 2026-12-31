@@ -273,6 +273,18 @@ h2 {
   border: 2px solid transparent;
   transition: border-color var(--transition-smooth);
   aspect-ratio: 4/3;
+  /* A Shift click selects photos, not text. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* One of several selected photos. It leaves the border, which says picked or current. */
+.thumbnail-card.multi::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--color-focus);
+  pointer-events: none;
 }
 
 @keyframes shimmer {

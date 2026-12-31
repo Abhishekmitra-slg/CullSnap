@@ -100,7 +100,7 @@ describe('rating', () => {
         press('3');
         press('3');
 
-        expect(vi.mocked(backend.SetPhotoRating).mock.calls).toEqual([['/photos/a.jpg', 3], ['/photos/a.jpg', 0]]);
+        expect(vi.mocked(backend.SetPhotoRatings).mock.calls).toEqual([[['/photos/a.jpg'], 3], [['/photos/a.jpg'], 0]]);
     });
 });
 
@@ -243,8 +243,8 @@ describe('duplicates', () => {
         press('3');
 
         expect(shown()).toEqual([]);
-        expect(backend.ToggleSelection).not.toHaveBeenCalled();
-        expect(backend.SetPhotoRating).not.toHaveBeenCalled();
+        expect(backend.SetPhotoFlags).not.toHaveBeenCalled();
+        expect(backend.SetPhotoRatings).not.toHaveBeenCalled();
     });
 
     it('moves on from a photo that is moving when the folder is read again', async () => {
@@ -259,8 +259,8 @@ describe('duplicates', () => {
 
         expect(highlighted()).toBe('d.jpg');
         press('p');
-        await waitFor(() => expect(backend.ToggleSelection).toHaveBeenCalledWith('/photos/d.jpg', '/photos', true));
-        expect(backend.ToggleSelection).toHaveBeenCalledOnce();
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/photos/d.jpg'], '/photos', 'pick'));
+        expect(backend.SetPhotoFlags).toHaveBeenCalledOnce();
     });
 
     it('says which files could not be moved', async () => {
@@ -294,8 +294,8 @@ describe('duplicates', () => {
         press('p');
         press('4');
         expect(highlighted()).toBe('b.jpg');
-        await waitFor(() => expect(backend.ToggleSelection).toHaveBeenCalledWith('/photos/b.jpg', '/photos', true));
-        expect(backend.SetPhotoRating).toHaveBeenCalledWith('/photos/b.jpg', 4);
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/photos/b.jpg'], '/photos', 'pick'));
+        expect(backend.SetPhotoRatings).toHaveBeenCalledWith(['/photos/b.jpg'], 4);
 
         await act(async () => fail(new Error('context canceled')));
         // Buttons have an empty status of their own, for when they are busy.

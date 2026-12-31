@@ -8,13 +8,24 @@ import { Thumbnail } from './Thumbnail';
 import { PANES_SETTLED } from '../shell/Shell';
 import { Button } from '../ui/Button/Button';
 
+/** What a click on a cell asks for. */
+export type ClickKind = 'only' | 'range' | 'add';
+
+function clickKind(e: React.MouseEvent): ClickKind {
+    if (e.shiftKey) return 'range';
+    return e.metaKey || e.ctrlKey ? 'add' : 'only';
+}
+
 interface GridProps {
     photos: model.Photo[];
     duplicateGroups?: model.Photo[][];
     selectedPaths: Set<string>;
     exportedPaths: Set<string>;
     activePhotoPath: string;
-    onPhotoClick: (photo: model.Photo) => void;
+    /** 'range' for a Shift click, 'add' for a Cmd or Ctrl click. */
+    onPhotoClick: (photo: model.Photo, how: ClickKind) => void;
+    /** Set while two or more photos are selected. */
+    multiSelected?: ReadonlySet<string>;
     /** A double click, which looks at the photo large. */
     onPhotoOpen?: (photo: model.Photo) => void;
     /** Why there is nothing to show, if a folder is open. */
@@ -45,6 +56,7 @@ export function Grid({
     exportedPaths,
     activePhotoPath,
     onPhotoClick,
+    multiSelected,
     onPhotoOpen,
     emptyText,
     onOpenFolder,
@@ -177,8 +189,10 @@ export function Grid({
                                     <div
                                         id={`thumb-${photo.Path.replace(/[^a-zA-Z0-9]/g, '-')}`}
                                         key={photo.Path}
-                                        className={`thumbnail-card ${isSelected ? 'selected' : ''} ${isActive ? 'active' : ''}`}
-                                        onClick={() => onPhotoClick(photo)}
+                                        className={`thumbnail-card ${isSelected ? 'selected' : ''} ${isActive ? 'active' : ''} ${multiSelected?.has(photo.Path) ? 'multi' : ''}`}
+                                        aria-current={isActive || undefined}
+                                        data-selected={multiSelected?.has(photo.Path) || undefined}
+                                        onClick={e => onPhotoClick(photo, clickKind(e))}
                                         onDoubleClick={() => onPhotoOpen?.(photo)}
                                         style={{ flex: `0 0 ${cardWidth}px` }}
                                     >
@@ -267,7 +281,7 @@ export function Grid({
                                     id={`thumb-${photo.Path.replace(/[^a-zA-Z0-9]/g, '-')}`}
                                     key={photo.Path}
                                     className={`thumbnail-card ${isActive ? 'active' : ''}`}
-                                    onClick={() => onPhotoClick(photo)}
+                                    onClick={() => onPhotoClick(photo, 'only')}
                                     onDoubleClick={() => onPhotoOpen?.(photo)}
                                     style={{ opacity: 0.55 }}
                                 >

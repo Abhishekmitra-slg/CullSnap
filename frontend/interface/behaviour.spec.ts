@@ -1,5 +1,6 @@
 // What the base components do in real engines, which jsdom can't show.
 import {expect, test, type Page} from '@playwright/test';
+import {show} from './scenes';
 
 async function components(page: Page) {
     await page.goto('/gallery.html?scene=components');
@@ -75,4 +76,20 @@ test('the time of a toast stops while the window is in the background', async ({
     await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
     await page.clock.runFor(6_000);
     await expect(page.getByText('Saved')).toBeHidden();
+});
+
+// The grid draws its rows only where there is a layout, which jsdom has not.
+test('Shift and Ctrl clicks select several photos, and a plain click one', async ({page}) => {
+    await show(page, {name: 'selection', folder: true}, 'dark');
+    const cells = page.locator('.thumbnail-card');
+    const bar = page.getByRole('toolbar', {name: 'Selected photos'});
+
+    await cells.nth(1).click();
+    await cells.nth(4).click({modifiers: ['Shift']});
+    await expect(bar).toContainText('4 selected');
+    await cells.nth(2).click({modifiers: ['Control']});
+    await expect(bar).toContainText('3 selected');
+    await cells.nth(0).click();
+
+    await expect(bar).toBeHidden();
 });
