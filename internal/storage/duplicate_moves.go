@@ -172,8 +172,8 @@ func scanMarkedAt(row *sql.Row, path string) (time.Time, error) {
 	if err := row.Scan(&value); err != nil {
 		return time.Time{}, err
 	}
-	at, ok := value.(time.Time)
-	if !ok {
+	var at time.Time
+	if err := (storedTime{&at}).Scan(value); err != nil {
 		logger.Log.Warn("storage: a mark has no readable date, treating it as old", "path", path, "value", value)
 	}
 	return at, nil
