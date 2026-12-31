@@ -4,6 +4,8 @@ import { model } from '../../wailsjs/go/models';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
 import { useZoom } from '../hooks/useZoom';
+import type { Size } from '../zoom';
+import { originalURL, REST_MS, usePictures, useRested } from './usePictures';
 import { ZoomControls } from './ZoomControls';
 
 /** The smallest room for the photo in which the EXIF card is shown. */
@@ -39,12 +41,19 @@ interface ViewerProps {
     onFaceClick?: (clusterId: number) => void;
     /** With no photo, say nothing: something else already says why. */
     blank?: boolean;
+    /** The photos the arrow keys move through, whose pictures are made ready. */
+    photos?: model.Photo[];
+    /** The size of each photo as far as it is read, upright, by path. */
+    sizes?: ReadonlyMap<string, Size>;
 }
+
+const NO_PHOTOS: model.Photo[] = [];
+const NO_SIZES: ReadonlyMap<string, Size> = new Map();
 
 // Thumbnail width used by ThumbCache for coordinate mapping
 const THUMB_WIDTH = 300;
 
-export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank }: ViewerProps) {
+export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES }: ViewerProps) {
     const [exif, setExif] = useState<PhotoEXIF | null>(null);
     const [showFaceOverlay, setShowFaceOverlay] = useState(false);
     const [hoveredFace, setHoveredFace] = useState<number | null>(null);
@@ -61,6 +70,8 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         }
 
         let cancelled = false;
+        // Not for the photos that a held arrow key passes.
+        const rest = setTimeout(() => loadExif(), REST_MS);
         const loadExif = async () => {
             try {
                 const { GetPhotoEXIF } = await import('../../wailsjs/go/app/App');
@@ -79,23 +90,30 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 if (!cancelled) setExif(null);
             }
         };
-        loadExif();
-        return () => { cancelled = true; };
+        return () => {
+            cancelled = true;
+            clearTimeout(rest);
+        };
     }, [exifPath]);
 
-    // Compute media URL inline — no state needed, avoids extra render cycle.
-    // The web view reuses an image it has already shown without asking the server, so
-    // the size and time make the URL new when a scan finds a replaced file.
-    const mediaUrl = photo && !photo.IsVideo
-        ? `${mediaURL(photo.Path)}&v=${photo.Size}-${encodeURIComponent(String(photo.TakenAt))}`
-        : '';
+    // The address of the file stands for the photo, whichever picture of it is drawn.
+    const mediaUrl = photo && !photo.IsVideo ? originalURL(photo) : '';
 
     // Face boxes are in thumbnail pixels, and the thumbnail is THUMB_WIDTH wide.
     const faceCenters = useMemo(() => (faceDetections ?? []).map(face => ({
         x: (face.bboxX + face.bboxW / 2) / THUMB_WIDTH,
         y: (face.bboxY + face.bboxH / 2) / THUMB_WIDTH,
     })), [faceDetections]);
-    const zoom = useZoom(mediaUrl, faceCenters);
+    const zoom = useZoom(mediaUrl, faceCenters, photo ? sizes.get(photo.Path) : undefined);
+    const picture = usePictures({
+        photo: photo && !photo.IsVideo ? photo : null,
+        photos,
+        sized: path => sizes.has(path),
+        zoomed: zoom.zoomed,
+        edge: zoom.box ? Math.max(zoom.box.width, zoom.box.height) * window.devicePixelRatio : 0,
+    });
+    // A held arrow key passes videos too, and none of those is worth opening.
+    const videoRested = useRested(photo?.Path ?? '', REST_MS);
 
     if (!photo) {
         return (
@@ -215,7 +233,8 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                     <video
                         key={photo.Path}
                         ref={videoRef}
-                        src={mediaURL(photo.Path)}
+                        src={videoRested ? mediaURL(photo.Path) : undefined}
+                        poster={photo.ThumbnailPath ? mediaURL(photo.ThumbnailPath) : undefined}
                         className="viewer-image" // reuse CSS
                         controls
                         onDurationChange={e => setLoadedVideo({ path: photo.Path, duration: e.currentTarget.duration })}
@@ -229,12 +248,18 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                         {...zoom.photoHandlers}
                     >
                         <img
-                            src={mediaUrl}
+                            // A new element for each photo: a reused one keeps showing the last
+                            // photo, under the new one's name and keys, until the new one loads.
+                            key={photo.Path}
+                            src={picture.url}
+                            // Drawn in the same frame as the rest of the change.
+                            decoding="sync"
                             alt={filename}
                             className="viewer-image"
                             draggable={false}
-                            onLoad={zoom.onLoad}
-                            onError={zoom.onError}
+                            // The thumbnail's size says nothing about the photo's.
+                            onLoad={picture.standIn ? undefined : zoom.onLoad}
+                            onError={picture.standIn ? undefined : zoom.onError}
                         />
                         {/* Face bounding box overlay */}
                         {hasFaces && showFaceOverlay && zoom.ready && zoom.box && (

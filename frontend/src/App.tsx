@@ -3,7 +3,7 @@ import { FilterBar } from './filters/FilterBar';
 import { applyFilters, filterNames, passes, sortPhotos, type FlagFilter } from './filters/filtering';
 import { PhotoGrid } from './grid/PhotoGrid';
 import { SizeSlider } from './grid/SizeSlider';
-import { Viewer } from './components/Viewer';
+import { Viewer } from './loupe/Viewer';
 import { SettingsModal } from './components/SettingsModal';
 import { AddSheet, type AddTab } from './add/AddSheet';
 import { CloudResultDialog } from './add/CloudResultDialog';
@@ -447,6 +447,8 @@ function App() {
                 photo={currentDir && (
                     <Viewer
                         photo={active.photo}
+                        photos={displayPhotos}
+                        sizes={dates.dir === folder.photosDir ? dates.sizes : undefined}
                         // One message about an empty result is enough, and the grid has it.
                         blank={photos.length > 0 && displayPhotos.length === 0}
                         onTrimChange={trim}

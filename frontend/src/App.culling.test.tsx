@@ -83,14 +83,11 @@ describe('arrow keys', () => {
         }
     });
 
-    it('move the highlight at once and the viewer 80 ms later', async () => {
+    it('move the highlight and the viewer at once', async () => {
         await openFolder();
         vi.useFakeTimers();
         press('ArrowRight');
         expect(highlighted()).toBe('b.jpg');
-        act(() => { vi.advanceTimersByTime(79); });
-        expect(inViewer()).toBe('a.jpg');
-        act(() => { vi.advanceTimersByTime(1); });
         expect(inViewer()).toBe('b.jpg');
     });
 });
