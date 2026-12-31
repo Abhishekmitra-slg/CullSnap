@@ -10,7 +10,7 @@ import { ZoomControls } from './ZoomControls';
 
 /** The smallest room for the photo in which the EXIF card is shown. */
 const EXIF_MIN_WIDTH = 480;
-const EXIF_MIN_HEIGHT = 420;
+const EXIF_MIN_HEIGHT = 456;
 
 interface PhotoEXIF {
     camera: string;
@@ -43,6 +43,9 @@ interface ViewerProps {
     blank?: boolean;
     /** The photos the arrow keys move through, whose pictures are made ready. */
     photos?: model.Photo[];
+    /** Whether the card with the photo's details is open. It starts closed, to cover nothing. */
+    detailsShown?: boolean;
+    onToggleDetails?: () => void;
     /** The size of each photo as far as it is read, upright, by path. */
     sizes?: ReadonlyMap<string, Size>;
 }
@@ -53,7 +56,7 @@ const NO_SIZES: ReadonlyMap<string, Size> = new Map();
 // Thumbnail width used by ThumbCache for coordinate mapping
 const THUMB_WIDTH = 300;
 
-export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES }: ViewerProps) {
+export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES, detailsShown, onToggleDetails }: ViewerProps) {
     const [exif, setExif] = useState<PhotoEXIF | null>(null);
     const [showFaceOverlay, setShowFaceOverlay] = useState(false);
     const [hoveredFace, setHoveredFace] = useState<number | null>(null);
@@ -367,6 +370,8 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                     actualSize={zoom.zoomed}
                     canZoom={zoom.canZoom}
                     previewSize={photo.isRAW && zoom.ready ? zoom.natural : null}
+                    // 100% is of a smaller picture, stretched, until the file has loaded.
+                    notFullSize={zoom.zoomed && picture.url !== mediaUrl}
                     hasFaces={faceCenters.length > 0}
                     onFit={zoom.fit}
                     onActualSize={() => zoom.zoomTo()}
@@ -456,8 +461,19 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 <div style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)' }}>{mbSize} MB</div>
             </div>
 
-            {/* EXIF Panel — bottom-right frosted glass card. It would hide part of a zoomed photo. */}
+            {/* The card would hide part of a zoomed photo. */}
             {exif && !photo.IsVideo && !zoom.zoomed && hasRoomForExif && (
+                <button
+                    type="button"
+                    className="viewer-details-toggle"
+                    aria-expanded={!!detailsShown}
+                    title={detailsShown ? 'Hide the photo details' : 'Show the photo details'}
+                    onClick={onToggleDetails}
+                >
+                    Info
+                </button>
+            )}
+            {detailsShown && exif && !photo.IsVideo && !zoom.zoomed && hasRoomForExif && (
                 <div className="exif-panel">
                     <div className="exif-panel-title">EXIF metadata</div>
                     <div className="exif-grid">
