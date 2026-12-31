@@ -143,6 +143,29 @@ describe('advance after marking', () => {
     });
 });
 
+describe('a newly opened folder', () => {
+    const later = (name: string, minute: number) => ({ path: `/photos/${name}`, takenAt: `2026-05-03T12:0${minute}:00Z`, width: 0, height: 0 });
+    // Taken in the reverse of the order of their names.
+    const infos = names.map((name, i) => later(name, names.length - i));
+
+    it('is on the first photo shown once the capture times are there', async () => {
+        vi.mocked(backend.GetPhotoInfo).mockResolvedValue(infos as never);
+        await openFolder();
+        await waitFor(() => expect(shown()[0]).toBe('f.jpg'));
+        expect(highlighted()).toBe('f.jpg');
+    });
+
+    it('stays where the person went before they were', async () => {
+        let arrive: (v: unknown) => void = () => {};
+        vi.mocked(backend.GetPhotoInfo).mockReturnValue(new Promise(resolve => { arrive = resolve; }) as never);
+        await openFolder();
+        press('ArrowRight');
+        await act(async () => arrive(infos));
+        expect(shown()[0]).toBe('f.jpg');
+        expect(highlighted()).toBe('b.jpg');
+    });
+});
+
 describe('filters and order', () => {
     const scores: Record<string, [number, number]> = {
         'a.jpg': [0.3, 0], 'b.jpg': [0.9, 1], 'c.jpg': [0.6, 0], 'd.jpg': [0.8, 2], 'e.jpg': [0.5, 1],
@@ -304,7 +327,8 @@ describe('filters and order', () => {
         await act(async () => read());
 
         await waitFor(() => expect(shown()).toEqual([...names].reverse()));
-        expect(highlighted()).toBe('a.jpg');
+        // Nothing has been done yet, so the folder stays on its first photo.
+        expect(highlighted()).toBe('f.jpg');
     });
 
     it('lets the arrow keys follow what is shown', async () => {

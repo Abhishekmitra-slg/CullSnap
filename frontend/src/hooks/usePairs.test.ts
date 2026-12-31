@@ -27,6 +27,13 @@ describe('usePairs', () => {
         expect(marks.rate).toHaveBeenCalledWith(['/a/1.jpg', '/a/1.cr3'], 3);
     });
 
+    it('says when the two files have other stars, and gives both the ones pressed', () => {
+        const { pairs, marks } = setup([], { '/a/1.jpg': 4, '/a/1.cr3': 2 });
+        expect(pairs.starNotes.get('/a/1.jpg')).toBe('Stars differ: JPG 4, CR3 2');
+        pairs.rate(['/a/1.jpg'], 4);
+        expect(marks.setRating).toHaveBeenCalledWith(['/a/1.jpg', '/a/1.cr3'], 4);
+    });
+
     it('takes away what is shown when only one file has it', () => {
         const { pairs, marks } = setup(['/a/1.cr3'], { '/a/1.cr3': 4 });
         pairs.togglePick(['/a/1.jpg']);

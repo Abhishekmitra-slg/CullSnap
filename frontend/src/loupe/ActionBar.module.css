@@ -62,6 +62,15 @@
   fill: currentColor;
 }
 
+/* Gives way before the buttons do, and is read in full by screen readers. */
+.note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-star);
+  font-size: var(--font-12);
+}
+
 .count {
   font-size: var(--font-13);
 }

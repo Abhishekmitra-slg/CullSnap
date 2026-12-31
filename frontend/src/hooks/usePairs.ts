@@ -20,6 +20,15 @@ export function usePairs(on: boolean, files: model.Photo[], marks: Marks) {
     // Rejected files of a photo that is not shown as rejected: a move leaves them.
     const halfRejected = useMemo(() => [...raws].flatMap(([shownPath, raw]) =>
         rejected.has(shownPath) === rejected.has(raw) ? [] : [rejected.has(raw) ? raw : shownPath]), [raws, rejected]);
+    // The stars of a pair whose two files disagree, as after a change to one .xmp
+    // file by another program. The photo shows the higher ones and says so.
+    const starNotes = useMemo(() => new Map([...raws].flatMap(([shownPath, raw]) => {
+        const own = ratings[shownPath] || 0;
+        const other = ratings[raw] || 0;
+        if (own === other) return [];
+        const ending = (path: string) => path.slice(path.lastIndexOf('.') + 1).toUpperCase();
+        return [[shownPath, `Stars differ: ${ending(shownPath)} ${own}, ${ending(raw)} ${other}`] as const];
+    })), [raws, ratings]);
     const one = useMemo(
         () => (photos: model.Photo[]) => hidden.size === 0 ? photos : photos.filter(p => !hidden.has(p.Path)),
         [hidden]);
@@ -34,6 +43,7 @@ export function usePairs(on: boolean, files: model.Photo[], marks: Marks) {
     return {
         raws,
         halfRejected,
+        starNotes,
         marks: shown,
         /** The list without the files that are shown as part of another. */
         one,
@@ -46,8 +56,10 @@ export function usePairs(on: boolean, files: model.Photo[], marks: Marks) {
         unflag: (paths: string[]) => void marks.setFlag(filesOf(paths, raws), 'none'),
         rate: (paths: string[], stars: number) => {
             const all = paths.every(path => shown.ratings[path] === stars);
-            if (all && differ(paths, path => ratings[path] || 0)) void marks.setRating(filesOf(paths, raws), 0);
-            else void marks.rate(filesOf(paths, raws), stars);
+            if (!all || !differ(paths, path => ratings[path] || 0)) void marks.rate(filesOf(paths, raws), stars);
+            // Both files have stars of their own: the key settles which count.
+            else if (filesOf(paths, raws).every(path => ratings[path])) void marks.setRating(filesOf(paths, raws), stars);
+            else void marks.setRating(filesOf(paths, raws), 0);
         },
         setRating: (paths: string[], stars: number) => void marks.setRating(filesOf(paths, raws), stars),
         /**
