@@ -25,6 +25,8 @@ export interface GridCellProps {
     tabStop: boolean;
     /** One of several selected photos. */
     selected: boolean;
+    /** Several photos are selected, which the current one need not be among. */
+    selecting: boolean;
     picked: boolean;
     rejected: boolean;
     exported: boolean;
@@ -73,7 +75,7 @@ export const GridCell = memo(function GridCell(props: GridCellProps) {
             tabIndex={props.tabStop ? 0 : -1}
             aria-label={cellName(props)}
             aria-colindex={props.column + 1}
-            aria-selected={selected || current}
+            aria-selected={props.selecting ? selected : current}
             aria-current={current || undefined}
             data-index={props.index}
             onClick={e => props.onClick(photo, clickKind(e))}

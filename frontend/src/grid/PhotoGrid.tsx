@@ -104,17 +104,40 @@ export function PhotoGrid(props: PhotoGridProps) {
     });
     useEffect(() => virtualizer.measure(), [rowHeight, virtualizer]);
 
-    // Only when the current photo moves, so that marking one doesn't scroll back to it.
+    // Brings the current photo on screen when it moves or what is shown changes,
+    // so that no key marks a photo that can't be seen. A mark alone changes
+    // neither, and leaves the scroll where the person put it.
+    const scrolled = useRef<{ paths: string[]; row: number; columns: number; rowHeight: number }>(null);
     useEffect(() => {
+        const last = scrolled.current;
+        if (last && last.row === currentRow && last.columns === columns && last.rowHeight === rowHeight
+            && last.paths.length === photos.length && photos.every((p, i) => p.Path === last.paths[i])) return;
+        scrolled.current = { paths: photos.map(p => p.Path), row: currentRow, columns, rowHeight };
         if (currentRow >= 0) virtualizer.scrollToIndex(currentRow, { align: 'auto' });
-    }, [currentRow, columns, virtualizer]);
+        else if (last) virtualizer.scrollToOffset(0);
+    });
 
-    // The focus follows the current photo, if the grid has it.
+    // The focus follows the current photo, if the grid has it. A cell that is
+    // drawn anew takes the focus with it, so whether the grid had it is noted
+    // when it arrives and leaves, not asked afterwards.
+    const hasFocus = useRef(false);
+    const onFocus = () => { hasFocus.current = true; };
+    const onBlur = (e: React.FocusEvent) => {
+        const left = e.target;
+        queueMicrotask(() => {
+            if (left.isConnected && !canvasRef.current?.contains(document.activeElement)) hasFocus.current = false;
+        });
+    };
+    const focused = useRef({ index: -1, columns: 0 });
     useLayoutEffect(() => {
+        const moved = focused.current.index !== currentIndex || focused.current.columns !== columns;
+        focused.current = { index: currentIndex, columns };
         const canvas = canvasRef.current;
-        if (currentIndex < 0 || !canvas?.contains(document.activeElement)) return;
+        if (currentIndex < 0 || !canvas || !hasFocus.current) return;
+        const lost = document.activeElement === document.body;
+        if (!lost && !(moved && canvas.contains(document.activeElement))) return;
         canvas.querySelector<HTMLElement>(`[data-index="${currentIndex}"]`)?.focus({ preventScroll: true });
-    }, [currentIndex]);
+    });
 
     if (!hasList) {
         return (
@@ -140,6 +163,8 @@ export function PhotoGrid(props: PhotoGridProps) {
             <div className="grid-panel" ref={scrollRef}>
                 <div
                     ref={canvasRef}
+                    onFocus={onFocus}
+                    onBlur={onBlur}
                     role="grid"
                     aria-label="Photos"
                     aria-multiselectable="true"
@@ -170,6 +195,7 @@ export function PhotoGrid(props: PhotoGridProps) {
                                         current={index === currentIndex}
                                         tabStop={index === Math.max(currentIndex, 0)}
                                         selected={multiSelected?.has(photo.Path) ?? false}
+                                        selecting={multiSelected !== undefined}
                                         picked={props.picked.has(photo.Path)}
                                         rejected={props.rejected.has(photo.Path)}
                                         exported={props.exported.has(photo.Path)}

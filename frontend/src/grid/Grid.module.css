@@ -152,8 +152,26 @@
 }
 
 .moved {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
   padding: 0;
+  background: var(--color-base);
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
   opacity: 0.55;
+}
+
+.moved img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.moved:global(.active),
+.moved:focus-visible {
+  border-color: var(--color-focus);
+  outline: none;
 }
 
 .empty_panel {

@@ -119,4 +119,42 @@ describe('cells', () => {
         expect(onRate).toHaveBeenCalledWith('/photos/b.jpg', 0);
         expect(onPhotoClick).not.toHaveBeenCalled();
     });
+
+    it('scrolls to the current photo when what is shown changes, not when one is marked', () => {
+        const scrollTo = vi.fn();
+        Element.prototype.scrollTo = scrollTo;
+        const { rerender } = render(grid());
+        scrollTo.mockClear();
+
+        rerender(grid({ photos: [...photos], ratings: { '/photos/a.jpg': 2 } }));
+        expect(scrollTo).not.toHaveBeenCalled();
+        rerender(grid({ photos: photos.slice(1) }));
+        expect(scrollTo).toHaveBeenCalled();
+        scrollTo.mockClear();
+        rerender(grid({ photos, currentPath: '' }));
+        expect(scrollTo).toHaveBeenCalled();
+    });
+
+    it('keeps the focus on the current photo when the cells are arranged anew', async () => {
+        Element.prototype.scrollTo = vi.fn();
+        const { rerender } = render(grid());
+        screen.getAllByRole('gridcell')[1].focus();
+        rerender(grid({ cellSize: 320 }));
+        await Promise.resolve();
+        rerender(grid({ cellSize: 320 }));
+
+        expect(document.activeElement?.getAttribute('aria-label')).toContain('b.jpg');
+    });
+
+    it('leaves the focus alone once it has left the grid', async () => {
+        Element.prototype.scrollTo = vi.fn();
+        const { rerender } = render(grid());
+        const cell = screen.getAllByRole('gridcell')[1];
+        cell.focus();
+        cell.blur();
+        await Promise.resolve();
+        rerender(grid({ currentPath: '/photos/c.jpg' }));
+
+        expect(document.activeElement).toBe(document.body);
+    });
 });
