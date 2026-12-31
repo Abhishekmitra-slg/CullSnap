@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -56,6 +55,9 @@ type ratingFiles struct {
 type waitingRating struct {
 	due   time.Time
 	tries int
+	// asked is the problem the person had been shown for this photo when they
+	// rated it, or "". A question that arose since cannot have been answered.
+	asked string
 }
 
 // ratingAction is what makes a photo and its file agree.
@@ -87,6 +89,8 @@ func decideRating(d, b int, file fileRating, byHand bool) ratingAction {
 	switch {
 	case d == f:
 		return ratingAgrees
+	case byHand && !file.exists:
+		return ratingWrite
 	case b == storage.UnknownRating && byHand:
 		if f == 0 {
 			return ratingWrite
@@ -104,6 +108,8 @@ func decideRating(d, b int, file fileRating, byHand bool) ratingAction {
 		return ratingWrite
 	case d == b && !file.rated:
 		return ratingAsk // another program may have dropped the field
+	case d == b && byHand:
+		return ratingAsk // taking the file's stars would undo the key press
 	case d == b:
 		return ratingTake
 	case f == b:
@@ -118,6 +124,8 @@ type ratingSync int
 const (
 	syncCompare ratingSync = iota // as the folder is compared
 	syncByHand                    // the person has just rated the photo
+	syncDecided                   // and had been asked which stars count
+	syncOffered                   // and had been offered to save older stars
 	syncUseFile                   // the person chose the stars of the file
 	syncSave                      // the person chose the stars of CullSnap
 )
@@ -129,16 +137,31 @@ func (a *App) ratingsOn(photo string) bool {
 		return false
 	}
 	// Mirrored cloud albums are below the cache, which can be emptied.
-	return cfg.CacheDir == "" || !isBelow(photo, cfg.CacheDir)
+	return cfg.CacheDir == "" || !isWithin(photo, cfg.CacheDir)
 }
 
-func isBelow(path, dir string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+// askedAbout returns the photos whose stars the person has been asked about. It
+// is read before new stars are saved, so that no later question counts.
+func (a *App) askedAbout(paths []string) map[string]string {
+	asked := make(map[string]string)
+	for _, path := range paths {
+		if !a.ratingsOn(path) {
+			continue
+		}
+		row, known, err := a.store.GetRatingSidecar(path)
+		if err != nil {
+			logger.Log.Warn("ratings: cannot read the database", "error", err)
+			continue
+		}
+		if known && (row.Problem == storage.SidecarConflict || row.Problem == storage.SidecarUnsaved) {
+			asked[path] = row.Problem
+		}
+	}
+	return asked
 }
 
 // ratedByHand queues the files of photos whose stars the person has changed.
-func (a *App) ratedByHand(paths []string) {
+func (a *App) ratedByHand(paths []string, asked map[string]string) {
 	r := &a.ratingFiles
 	r.mu.Lock()
 	delay := r.delay
@@ -153,7 +176,7 @@ func (a *App) ratedByHand(paths []string) {
 		if r.waiting == nil {
 			r.waiting = make(map[string]waitingRating)
 		}
-		r.waiting[path] = waitingRating{due: time.Now().Add(delay)}
+		r.waiting[path] = waitingRating{due: time.Now().Add(delay), asked: asked[path]}
 		queued = true
 	}
 	r.mu.Unlock()
@@ -265,7 +288,7 @@ func (a *App) runRatingWorker(ctx context.Context, wake <-chan struct{}) {
 		a.emitRatingsChanged(func() []string {
 			// Deferred, so that a panic cannot leave exports and moves waiting.
 			defer a.photoFiles.Unlock()
-			changed := a.writeRatings(a.takeWaiting(time.Now()))
+			changed := a.writeRatings(ctx, a.takeWaiting(time.Now()))
 			batch, current := a.takeCompare()
 			if current != round {
 				listings, round = make(ratingFolders), current
@@ -327,7 +350,7 @@ func (a *App) takeCompare() (batch []string, round int) {
 // moves call it while they hold photoFiles, so that the files they take are up to
 // date.
 func (a *App) writeWaitingRatings() {
-	a.emitRatingsChanged(a.writeRatings(a.takeWaiting(time.Now().Add(time.Hour))))
+	a.emitRatingsChanged(a.writeRatings(a.appContext(), a.takeWaiting(time.Now().Add(time.Hour))))
 }
 
 func (a *App) writeRatingsBeforeQuit() {
@@ -340,14 +363,15 @@ func (a *App) writeRatingsBeforeQuit() {
 		time.Sleep(50 * time.Millisecond)
 	}
 	defer a.photoFiles.Unlock()
-	waiting := a.takeWaiting(time.Now().Add(time.Hour))
-	folders := make(ratingFolders)
-	for photo := range waiting {
-		if time.Now().After(deadline) {
-			logger.Log.Warn("ratings: not all saved before quitting, the rest follow at the next opening")
-			return
-		}
-		a.syncRating(context.Background(), folders, photo, syncByHand)
+	// The app's context has ended by now.
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	a.writeRatings(ctx, a.takeWaiting(time.Now().Add(time.Hour)))
+	r := &a.ratingFiles
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.waiting) > 0 {
+		logger.Log.Warn("ratings: not all saved before quitting", "left", len(r.waiting))
 	}
 }
 
@@ -368,24 +392,52 @@ func (f ratingFolders) of(ctx context.Context, photo string) (*sidecar.Folder, e
 }
 
 // writeRatings handles ratings given by hand and returns the photos whose stars
-// or state changed.
-func (a *App) writeRatings(waiting map[string]waitingRating) (changed []string) {
+// or state changed. It stops when ctx ends and puts what is left back in the
+// queue, for writeRatingsBeforeQuit or for the next opening.
+func (a *App) writeRatings(ctx context.Context, waiting map[string]waitingRating) (changed []string) {
 	folders := make(ratingFolders)
 	for photo, w := range waiting {
-		updated, again := a.syncRating(a.appContext(), folders, photo, syncByHand)
+		if ctx.Err() != nil {
+			a.putBack(photo, w)
+			continue
+		}
+		updated, again := a.syncRating(ctx, folders, photo, byHand(w))
 		if updated {
 			changed = append(changed, photo)
 		}
-		if again && w.tries+1 < ratingTries {
-			r := &a.ratingFiles
-			r.mu.Lock()
-			if _, newer := r.waiting[photo]; !newer {
-				r.waiting[photo] = waitingRating{due: time.Now().Add(ratingBusyWait), tries: w.tries + 1}
-			}
-			r.mu.Unlock()
+		switch {
+		case again && ctx.Err() != nil:
+			a.putBack(photo, w)
+		case again && w.tries+1 < ratingTries:
+			w.tries++
+			w.due = time.Now().Add(ratingBusyWait)
+			a.putBack(photo, w)
 		}
 	}
 	return changed
+}
+
+// putBack queues a rating again, unless the photo has been rated since.
+func (a *App) putBack(photo string, w waitingRating) {
+	r := &a.ratingFiles
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, newer := r.waiting[photo]; !newer {
+		if r.waiting == nil {
+			r.waiting = make(map[string]waitingRating)
+		}
+		r.waiting[photo] = w
+	}
+}
+
+func byHand(w waitingRating) ratingSync {
+	switch w.asked {
+	case storage.SidecarConflict:
+		return syncDecided
+	case storage.SidecarUnsaved:
+		return syncOffered
+	}
+	return syncByHand
 }
 
 // compareRatings compares the files of photos and returns those whose stars or
@@ -441,13 +493,18 @@ func (a *App) syncRating(ctx context.Context, folders ratingFolders, photo strin
 	folder, err := folders.of(ctx, photo)
 	if err != nil {
 		if ctx.Err() != nil {
-			return false, false
+			return false, true
 		}
 		return fail(err)
 	}
 	path, err := folder.Locate(photo)
 	if err != nil {
 		return fail(err)
+	}
+	// What was agreed with another file says nothing about this one.
+	agreed := old.Rating
+	if known && old.SidecarPath != path {
+		agreed = storage.UnknownRating
 	}
 	// An unchanged file says what it said before, so it need not be read.
 	if how == syncCompare && known && old.Problem == "" && old.Modified != 0 && old.SidecarPath == path && d == old.Rating {
@@ -464,15 +521,28 @@ func (a *App) syncRating(ctx context.Context, folders ratingFolders, photo strin
 		return fail(err)
 	}
 
+	hand := how == syncByHand || how == syncDecided || how == syncOffered
 	var action ratingAction
 	switch {
+	case how == syncUseFile && !file.Exists:
+		action = ratingForget // no file, no stars to use: keep these
+	case how == syncUseFile && !rated:
+		action = ratingForget // the file says nothing: keep these
 	case how == syncUseFile:
 		action = ratingTake
-	case how == syncSave, how == syncByHand && old.Problem != "" && old.Problem != storage.SidecarFailed:
-		// Rating a photo again by hand decides what was asked about it.
+	case how == syncSave && old.Problem == storage.SidecarConflict,
+		how == syncDecided && old.Problem == storage.SidecarConflict:
 		action = ratingWrite
+	case how == syncSave, how == syncOffered:
+		// The offer was made for a photo whose file holds no stars.
+		action = ratingAsk
+		if f == 0 || f == d {
+			action = ratingWrite
+		}
+	case how == syncByHand && old.Problem == storage.SidecarConflict && d != f:
+		action = ratingAsk // the question is newer than the key press
 	default:
-		action = decideRating(d, old.Rating, fileRating{file.Exists, rated, f}, how == syncByHand)
+		action = decideRating(d, agreed, fileRating{file.Exists, rated, f}, hand)
 	}
 
 	now := remembered(photo, &file, f)
@@ -500,7 +570,7 @@ func (a *App) syncRating(ctx context.Context, folders ratingFolders, photo strin
 		return f != d, false
 
 	case ratingOffer, ratingAsk:
-		now.Rating, now.Modified = old.Rating, 0
+		now.Rating, now.Modified = agreed, 0
 		now.Problem = storage.SidecarConflict
 		if action == ratingOffer {
 			now.Problem = storage.SidecarUnsaved
@@ -591,7 +661,7 @@ func (a *App) emitRatingsChanged(photos []string) {
 	folders := make(map[string]bool)
 	for _, photo := range photos {
 		dir := filepath.Dir(photo)
-		if open != "" && isBelow(photo, open) {
+		if open != "" && isWithin(photo, open) {
 			dir = open
 		}
 		folders[dir] = true
@@ -640,7 +710,7 @@ func (a *App) GetRatingFiles(dirPath string) (_ *RatingFiles, err error) {
 	r := &a.ratingFiles
 	r.mu.Lock()
 	for photo := range r.waiting {
-		if isBelow(photo, dir) {
+		if isWithin(photo, dir) {
 			result.Photos[photo] = "waiting"
 		}
 	}

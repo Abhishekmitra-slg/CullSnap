@@ -1163,10 +1163,11 @@ func (a *App) SetPhotoRating(path string, rating int) error {
 	if rating < 0 || rating > 5 {
 		return fmt.Errorf("rating must be between 0 and 5")
 	}
+	asked := a.askedAbout([]string{path})
 	if err := a.store.SaveRating(path, rating); err != nil {
 		return err
 	}
-	a.ratedByHand([]string{path})
+	a.ratedByHand([]string{path}, asked)
 	return nil
 }
 
@@ -1181,10 +1182,11 @@ func (a *App) SetPhotoRatings(paths []string, rating int) (err error) {
 		return fmt.Errorf("rating must be between 0 and 5")
 	}
 	logger.Log.Debug("app: rating photos", "photos", len(paths), "rating", rating)
+	asked := a.askedAbout(paths)
 	if err := a.store.SaveRatings(paths, rating); err != nil {
 		return fmt.Errorf("failed to rate %d photos: %w", len(paths), err)
 	}
-	a.ratedByHand(paths)
+	a.ratedByHand(paths, asked)
 	return nil
 }
 

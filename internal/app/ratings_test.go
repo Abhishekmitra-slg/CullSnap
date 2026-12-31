@@ -38,6 +38,8 @@ func TestDecideRating(t *testing.T) {
 		"older rating, file without":      {3, unknown, noField, false, ratingOffer},
 		"older rating, file differs":      {3, unknown, says(4), false, ratingAsk},
 		"rated now, no file":              {3, unknown, none, true, ratingWrite},
+		"rated now, file deleted":         {2, 2, none, true, ratingWrite},
+		"rated as before, file changed":   {2, 2, says(4), true, ratingAsk},
 		"rated now, file differs":         {3, unknown, says(4), true, ratingAsk},
 		"cleared now, file never seen":    {0, unknown, says(4), true, ratingAsk},
 		"all three differ":                {1, 2, says(3), false, ratingAsk},
@@ -275,4 +277,119 @@ func TestMovedPhotoKeepsWhatIsRemembered(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, known)
 	assert.Equal(t, 4, row.Rating)
+}
+
+func TestAnOfferNeverOverwritesStars(t *testing.T) {
+	for name, settle := range map[string]func(t *testing.T, app *App, dir, photo string){
+		"save older ratings": func(t *testing.T, app *App, dir, _ string) {
+			t.Helper()
+			require.NoError(t, app.SaveOlderRatings(dir))
+		},
+		"rated by hand": func(t *testing.T, app *App, _, photo string) {
+			t.Helper()
+			require.NoError(t, app.SetPhotoRating(photo, 3))
+			app.syncForTest(nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, dir, photos := ratingApp(t, "a.CR3")
+			side := filepath.Join(dir, "a.xmp")
+			require.NoError(t, app.store.SaveRating(photos[0], 3))
+			app.syncForTest(photos)
+			require.Equal(t, 1, stateOf(t, app, dir).Unsaved)
+			writeSidecar(t, side, 5) // another program, after the offer
+
+			settle(t, app, dir, photos[0])
+
+			assert.Equal(t, 5, sidecarStars(t, side))
+			assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+		})
+	}
+}
+
+func TestAKeyPressDoesNotAnswerALaterQuestion(t *testing.T) {
+	app, dir, photos := ratingApp(t, "a.CR3")
+	side := filepath.Join(dir, "a.xmp")
+	writeSidecar(t, side, 5)
+	require.NoError(t, app.SetPhotoRating(photos[0], 2))
+
+	// The folder is compared before the rating is written.
+	app.compareRatings(context.Background(), make(ratingFolders), photos)
+	app.syncForTest(nil)
+
+	assert.Equal(t, 5, sidecarStars(t, side))
+	assert.Equal(t, 2, starsOf(t, app, photos[0]))
+	assert.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+}
+
+func TestUsingFilesThatSayNothingKeepsTheStars(t *testing.T) {
+	for name, change := range map[string]func(t *testing.T, side string){
+		"file gone": func(t *testing.T, side string) {
+			t.Helper()
+			require.NoError(t, os.Remove(side))
+		},
+		"field gone": func(t *testing.T, side string) {
+			t.Helper()
+			require.NoError(t, os.WriteFile(side, []byte(`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description/></rdf:RDF>`), 0o644))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, dir, photos := ratingApp(t, "a.CR3")
+			side := filepath.Join(dir, "a.xmp")
+			require.NoError(t, app.store.SaveRating(photos[0], 2))
+			writeSidecar(t, side, 4)
+			app.syncForTest(photos)
+			require.Equal(t, 1, stateOf(t, app, dir).ToDecide)
+			change(t, side)
+
+			require.NoError(t, app.ResolveRatings(dir, true))
+
+			assert.Equal(t, 2, starsOf(t, app, photos[0]))
+			assert.Equal(t, 0, stateOf(t, app, dir).ToDecide)
+		})
+	}
+}
+
+func TestAnotherSidecarIsNotTakenForTheAgreedOne(t *testing.T) {
+	app, dir, photos := ratingApp(t, "a.CR3")
+	full := filepath.Join(dir, "a.CR3.xmp")
+	writeSidecar(t, full, 3)
+	app.syncForTest(photos)
+	require.Equal(t, 3, starsOf(t, app, photos[0]))
+
+	short := filepath.Join(dir, "a.xmp") // preferred from now on
+	writeSidecar(t, short, 0)
+	app.syncForTest(photos)
+
+	assert.Equal(t, 3, starsOf(t, app, photos[0]))
+	assert.Equal(t, 0, sidecarStars(t, short))
+	assert.Equal(t, 1, stateOf(t, app, dir).Unsaved)
+}
+
+func TestRatingsStayQueuedWhenCutOff(t *testing.T) {
+	app, dir, photos := ratingApp(t, "a.CR3", "b.CR3")
+	require.NoError(t, app.SetPhotoRatings(photos, 4))
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	app.writeRatings(ended, app.takeWaiting(time.Now().Add(2*time.Hour)))
+	assert.Equal(t, 2, stateOf(t, app, dir).Waiting)
+
+	app.writeRatingsBeforeQuit()
+	assert.Equal(t, 4, sidecarStars(t, filepath.Join(dir, "a.xmp")))
+	assert.Equal(t, 4, sidecarStars(t, filepath.Join(dir, "b.xmp")))
+}
+
+func TestAnsweringAnOfferDoesNotAnswerAConflict(t *testing.T) {
+	app, dir, photos := ratingApp(t, "a.CR3")
+	side := filepath.Join(dir, "a.xmp")
+	require.NoError(t, app.store.SaveRating(photos[0], 3))
+	app.syncForTest(photos) // offered
+	require.NoError(t, app.SetPhotoRating(photos[0], 2))
+	writeSidecar(t, side, 5) // and compared before the rating is written
+	app.compareRatings(context.Background(), make(ratingFolders), photos)
+
+	app.syncForTest(nil)
+
+	assert.Equal(t, 5, sidecarStars(t, side))
 }
