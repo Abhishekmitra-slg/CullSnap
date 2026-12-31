@@ -250,7 +250,7 @@ func TestExportStopsAtShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	dest := filepath.Join(t.TempDir(), "out")
-	if _, err := export.ExportSelections(ctx, []model.Photo{{Path: photo}}, dest); !errors.Is(err, context.Canceled) {
+	if _, err := export.Shots(ctx, []model.Photo{{Path: photo}}, dest, export.DefaultOptions()); !errors.Is(err, context.Canceled) {
 		t.Errorf("error = %v, want context.Canceled", err)
 	}
 	entries, err := os.ReadDir(dest)

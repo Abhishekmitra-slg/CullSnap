@@ -19,6 +19,16 @@ func IsHEICExt(ext string) bool {
 	return ext == ".heic" || ext == ".heif"
 }
 
+// IsVideoExt reports whether ext (with leading dot, any case) is a supported video
+// format.
+func IsVideoExt(ext string) bool {
+	switch strings.ToLower(ext) {
+	case ".mp4", ".mov", ".webm", ".mkv", ".avi":
+		return true
+	}
+	return false
+}
+
 // FormatName returns the uppercase format name for display (e.g., ".cr3" -> "CR3").
 func FormatName(ext string) string {
 	return strings.ToUpper(strings.TrimPrefix(strings.ToLower(ext), "."))

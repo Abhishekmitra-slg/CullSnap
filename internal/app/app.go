@@ -78,6 +78,7 @@ type App struct {
 	thumbCache              *cullImage.ThumbCache
 	settings                settings
 	importsMu               sync.Mutex // held during an import or a change of imports folder
+	photoFiles              sync.Mutex // held while the files of shots are read or changed together
 	importsMove             importsMoveState
 	deviceImport            deviceImportState
 	preloadMu               sync.Mutex
@@ -923,7 +924,8 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) (_ []model.Photo,
 	return photos, nil
 }
 
-// ExportPhotos copies specified photos/videos to a destination directory inside a specific subfolder.
+// ExportPhotos copies specified photos/videos to a destination directory inside a specific subfolder,
+// each with its .xmp files and Live Photo video.
 // Files that fail are listed in the result and keep their selection so they can be retried.
 // An error is returned only when the export could not run at all.
 func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName string) (result model.ExportResult, err error) {
@@ -942,7 +944,10 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	defer job.Finish(ctx, &err)
 	job.Progress(0, int64(len(photos)), "")
 
-	result, exportErr := export.ExportSelections(ctx, photos, sessionDir)
+	// So that no edit file or move changes a shot halfway through its copy.
+	a.photoFiles.Lock()
+	defer a.photoFiles.Unlock()
+	result, exportErr := export.Shots(ctx, photos, sessionDir, export.DefaultOptions())
 	job.Progress(int64(len(result.Exported)), int64(len(photos)), "")
 	if len(result.Failures) > 0 {
 		reportFailures(ctx, job, len(result.Exported), countedPhotos(len(result.Failures))+" could not be exported.")
@@ -952,17 +957,23 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	}
 
 	// Also for an export that was cut short by quitting: these files are already on
-	// disk. For the same reason, a bookkeeping error is logged rather than reported as
-	// a failed export.
-	for _, path := range result.Exported {
-		if err := a.store.MarkExported(path); err != nil {
+	// disk.
+	markExported(a.store, result.Exported)
+	return result, exportErr
+}
+
+// markExported records that photos arrived in an export, which also ends their pick.
+// A bookkeeping error is logged rather than reported as a failed export, because the
+// files are there.
+func markExported(store *storage.SQLiteStore, paths []string) {
+	for _, path := range paths {
+		if err := store.MarkExported(path); err != nil {
 			logger.Log.Warn("export: failed to mark file exported", "path", path, "error", err)
 		}
-		if err := a.store.SaveSelection(path, filepath.Dir(path), false); err != nil {
+		if err := store.SaveSelection(path, filepath.Dir(path), false); err != nil {
 			logger.Log.Warn("export: failed to clear selection", "path", path, "error", err)
 		}
 	}
-	return result, exportErr
 }
 
 // GetRecentFolders returns previously accessed folders

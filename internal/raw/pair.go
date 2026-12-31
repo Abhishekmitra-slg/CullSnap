@@ -48,7 +48,7 @@ func SplitShotPath(path string) (stem, ext string) {
 	stem = strings.TrimSuffix(path, ext)
 	if IsSidecar(path) {
 		inner := filepath.Ext(stem)
-		if ImageExtensions()[strings.ToLower(inner)] || strings.EqualFold(inner, LiveVideoExt) {
+		if ImageExtensions()[strings.ToLower(inner)] || IsVideoExt(inner) {
 			stem = strings.TrimSuffix(stem, inner)
 			ext = inner + ext
 		}
