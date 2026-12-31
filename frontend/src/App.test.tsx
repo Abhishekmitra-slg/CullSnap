@@ -228,7 +228,7 @@ describe('analyzing from scratch', () => {
         vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ enabled: true, ready: true } as never);
         const user = await openFolder();
         press('a');
-        await user.click(screen.getByRole('button', { name: /^faces/i }));
+        await user.click(screen.getByRole('tab', { name: 'People' }));
         await screen.findByText('Mia');
         await user.click(await screen.findByRole('button', { name: /re-analyze from scratch/i }));
         await user.click(await screen.findByRole('button', { name: 'Analyze again' }));

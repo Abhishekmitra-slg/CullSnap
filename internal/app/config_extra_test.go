@@ -447,30 +447,6 @@ func TestAutoUpdateConfigDefault(t *testing.T) {
 	_ = a // suppress unused variable warning
 }
 
-func TestGetPhotoEXIF_ValidJPEG(t *testing.T) {
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatalf("failed to create test store: %v", err)
-	}
-	defer func() { _ = store.Close() }()
-
-	a := NewApp(store)
-
-	// Create a minimal JPEG without EXIF — should return an error from ExtractFullEXIF
-	tmpDir := t.TempDir()
-	jpgPath := filepath.Join(tmpDir, "test.jpg")
-	// Write minimal JPEG bytes (SOI + EOI markers only)
-	if err := os.WriteFile(jpgPath, []byte{0xFF, 0xD8, 0xFF, 0xD9}, 0o644); err != nil {
-		t.Fatalf("failed to write test jpeg: %v", err)
-	}
-
-	_, err = a.GetPhotoEXIF(jpgPath)
-	// A minimal JPEG without EXIF should return an error
-	if err == nil {
-		t.Log("GetPhotoEXIF succeeded for minimal JPEG (no EXIF) - this is acceptable")
-	}
-}
-
 // TestKeepAIEngineRunning verifies that the setting is saved, reaches the engine at once,
 // and is back to its default after a reset.
 func TestKeepAIEngineRunning(t *testing.T) {

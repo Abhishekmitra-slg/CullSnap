@@ -56,7 +56,16 @@ export const scenes: Scene[] = [
         await press('Export (2)')(page);
         await expect(page.getByText(/214\.0 GB free/)).toBeVisible();
     }},
-    {name: 'ai-panel', folder: true, open: page => page.getByRole('button', {name: 'Inspector', exact: true}).click()},
+    {name: 'inspector', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Inspector', exact: true}).click();
+        await expect(page.getByRole('region', {name: 'AI opinion'})).toBeVisible();
+        await expect(page.getByRole('img', {name: /^Histogram/})).toBeVisible();
+    }},
+    {name: 'inspector-people', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Inspector', exact: true}).click();
+        await page.getByRole('tab', {name: 'People'}).click();
+        await expect(page.getByText('No people detected')).toBeVisible();
+    }},
     {name: 'view-grid', folder: true, open: page => page.getByRole('button', {name: /^Grid/}).click()},
     {name: 'no-sidebar', folder: true, open: page => page.getByRole('button', {name: 'Sidebar', exact: true}).click()},
     // The smallest window, and a large screen.

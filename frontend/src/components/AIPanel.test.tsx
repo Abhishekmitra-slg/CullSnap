@@ -13,7 +13,7 @@ beforeEach(() => {
     vi.mocked(App.MergeFaceClusters).mockResolvedValue();
     vi.mocked(App.HideFaceCluster).mockResolvedValue();
     vi.mocked(App.GetPersonPicture).mockResolvedValue('');
-    vi.mocked(App.GetStaleVLMStatus).mockResolvedValue({} as never);
+    vi.mocked(App.GetVLMRankingsForFolder).mockResolvedValue([]);
 });
 
 const person = (id: number, label: string) => ({ id, label, count: 2, thumbnail: `/${id}.jpg` });
@@ -25,9 +25,6 @@ async function openFaces(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) {
         <AIPanel
             visible={visible}
             currentDir="/photos"
-            onClose={vi.fn()}
-            activePhotoPath=""
-            analysisProgress={null}
             isAnalyzing={false}
             clusters={clusters}
             hiddenPeople={[person(3, 'Stranger')]}
@@ -35,14 +32,10 @@ async function openFaces(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) {
             faceFilter={[]}
             onFilterByFace={onFilterByFace}
             onPeopleChanged={onPeopleChanged}
-            providerName="Local"
-            providerReady
-            onOpenSettings={vi.fn()}
         />
     );
     const { container, rerender } = render(panel(true));
     const user = userEvent.setup();
-    await user.click(screen.getByText(/^Faces/));
     return { user, container, onPeopleChanged, onFilterByFace, showPanel: (visible: boolean) => rerender(panel(visible)) };
 }
 

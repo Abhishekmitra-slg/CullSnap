@@ -118,7 +118,7 @@ export function GetPersonPicture(arg1:number):Promise<string>;
 
 export function GetPhotoAIScore(arg1:string):Promise<app.PhotoAIScore>;
 
-export function GetPhotoEXIF(arg1:string):Promise<app.PhotoEXIF>;
+export function GetPhotoDetails(arg1:string):Promise<app.PhotoDetails>;
 
 export function GetPhotoInfo(arg1:string):Promise<Array<app.PhotoInfo>>;
 
@@ -147,8 +147,6 @@ export function GetVLMCustomInstructions():Promise<string>;
 export function GetVLMDetailedStatus():Promise<app.VLMDetailedStatus>;
 
 export function GetVLMRankingsForFolder(arg1:string):Promise<Array<storage.VLMRankingGroupRow>>;
-
-export function GetVLMScoresForPhoto(arg1:string):Promise<storage.VLMScoreRow>;
 
 export function GetVLMStatus():Promise<app.VLMStatus>;
 

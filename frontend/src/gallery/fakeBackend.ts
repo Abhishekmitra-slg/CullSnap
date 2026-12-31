@@ -102,7 +102,16 @@ function answers(scene: string): Answers {
         GetRatingsForDirectory: () => ({[photos[1].Path]: 4, [photos[4].Path]: 2}),
         GetAIResults: () => ({scores: [], clusters: [], hiddenClusters: []}),
         GetPhotoAIScore: () => ({detections: []}),
-        GetPhotoEXIF: () => ({}),
+        GetPhotoDetails: path => ({
+            path, name: path.slice(path.lastIndexOf('/') + 1), folder, size: 4_200_000, width: 6000, height: 4000,
+            takenAt: '2026-10-04T18:00:00.00', dateFromFile: false,
+            camera: 'Canon EOS R6', lens: 'RF24-105mm F4 L IS USM', iso: '400', aperture: 'f/4.0', shutter: '1/250s',
+            ratingFile: 'saved',
+            ai: {
+                overall: 0.78, aesthetic: 0.84, composition: 0.72, sharpness: 0.91, face: 0.46, faces: 2, scene: 'harbour',
+                description: 'Boats at rest under an evening sky. The mast on the left is cut off.', issues: ['cut off mast'],
+            },
+        }),
         // A hill in the middle for each curve, a little apart.
         GetHistogram: () => [32, 28, 34, 40].flatMap(peak =>
             Array.from({length: 64}, (_, i) => Math.round(1000 * Math.exp(-(((i - peak) / 12) ** 2))))),
@@ -118,7 +127,6 @@ function answers(scene: string): Answers {
         }),
         GetStaleVLMStatus: () => ({stale: false, staleFolders: [], currentPrompt: 1}),
         GetVLMRankingsForFolder: () => [],
-        GetVLMScoresForPhoto: () => null,
         SelectExportDirectory: () => '/Users/sam/Desktop',
         GetExportPlace: () => ({destination: '/Users/sam/Desktop', folderExists: false, missing: false, freeBytes: 214_000_000_000}),
         EstimateExport: (paths, options) => ({

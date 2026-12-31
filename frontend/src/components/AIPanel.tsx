@@ -1,27 +1,19 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react';
 import {
-    X, ChevronDown, ChevronRight, Sparkles, Users, Eye, EyeOff, MoreHorizontal,
-} from 'lucide-react';
-import {
-    GetPhotoAIScore,
+    GetVLMRankingsForFolder,
     RenameFaceCluster,
     MergeFaceClusters,
     HideFaceCluster,
-    CancelAIAnalysis,
 } from '../../wailsjs/go/app/App';
+import type { storage } from '../../wailsjs/go/models';
 import { baseName } from '../paths';
 import { MergePeopleModal } from './MergePeopleModal';
 import { PersonMenu } from './PersonMenu';
 import { PersonPicture } from './PersonPicture';
 import './AIPanel.css';
 
-type TabId = 'scores' | 'rankings' | 'faces';
-
-interface AIProgressData {
-    scored: number;
-    total: number;
-    phase: string;
-}
+type TabId = 'faces' | 'rankings';
 
 interface AIClusterData {
     id: number;
@@ -33,60 +25,25 @@ interface AIClusterData {
 interface Props {
     visible: boolean;
     currentDir: string;
-    onClose: () => void;
-    activePhotoPath: string;
-    analysisProgress: AIProgressData | null;
     isAnalyzing: boolean;
     clusters: AIClusterData[];
     hiddenPeople: AIClusterData[];
+    /** Rankings are read again when the scores change. */
     aiScores: Record<string, { score: number; faceCount: number }>;
     faceFilter: number[];
     onFilterByFace: (clusterIds: number[]) => void;
     /** Called after renaming, merging or hiding a person. Also after a failure,
      *  because the list shown is then likely out of date. */
     onPeopleChanged: () => void;
-    providerName: string;
-    providerReady: boolean;
-    onOpenSettings: () => void;
-    onReanalyze?: () => void;
 }
 
 /** Reports whether the analysis chose the name, as opposed to the user. */
 const isAutoNamed = (label: string) => /^Person \d+$/.test(label);
 
-function scoreColor(score: number): string {
-    if (score >= 80) return 'green';
-    if (score >= 50) return 'yellow';
-    return 'red';
-}
-
-function SubScoreBar({ label, value, color }: { label: string; value: number; color: string }) {
-    const pct = Math.round(Math.min(1, Math.max(0, value)) * 100);
-    return (
-        <div className="ai-score-bar-container" style={{ marginBottom: 4 }}>
-            <span className="ai-score-label" style={{ minWidth: 80 }}>{label}</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 1 }}>
-                <div className="ai-score-bar" style={{ flex: 1 }}>
-                    <div
-                        className="ai-score-bar-fill"
-                        style={{ width: `${pct}%`, background: color }}
-                    />
-                </div>
-                <span className="ai-score-value" style={{ color, minWidth: 28, textAlign: 'right' }}>{pct}</span>
-            </div>
-        </div>
-    );
-}
-
 export default function AIPanel({
-    visible, currentDir, onClose, activePhotoPath, analysisProgress, isAnalyzing,
-    clusters, hiddenPeople, aiScores, faceFilter, onFilterByFace, onPeopleChanged, providerName, providerReady, onOpenSettings, onReanalyze,
+    visible, currentDir, isAnalyzing, clusters, hiddenPeople, aiScores, faceFilter, onFilterByFace, onPeopleChanged,
 }: Props) {
-    // Section collapse state
-    const [statusOpen, setStatusOpen] = useState(true);
-
-    // Tab state
-    const [activeTab, setActiveTab] = useState<TabId>('scores');
+    const [activeTab, setActiveTab] = useState<TabId>('faces');
 
     // Face chip state
     const [editingLabel, setEditingLabel] = useState<number | null>(null);
@@ -98,111 +55,25 @@ export default function AIPanel({
     const [showHidden, setShowHidden] = useState(false);
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number; clusterId: number } | null>(null);
 
-    // Selected photo AI data
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const [photoScore, setPhotoScore] = useState<any>(null);
-
-    // VLM score for active photo
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const [vlmScore, setVlmScore] = useState<any>(null);
-
-    // Rankings section
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const [rankings, setRankings] = useState<any[]>([]);
-
-    // Stale VLM indicator
-    const [staleVLM, setStaleVLM] = useState(false);
-
-    // Elapsed time for analysis
-    const [elapsed, setElapsed] = useState(0);
-    const elapsedRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-    // Track analysis start for elapsed timer
-    useEffect(() => {
-        if (isAnalyzing) {
-            setElapsed(0);
-            elapsedRef.current = setInterval(() => setElapsed(prev => prev + 1), 1000);
-        } else if (elapsedRef.current) {
-            clearInterval(elapsedRef.current);
-            elapsedRef.current = null;
-        }
-        return () => { if (elapsedRef.current) clearInterval(elapsedRef.current); };
-    }, [isAnalyzing]);
-
-    // Auto-expand status section during analysis
-    useEffect(() => {
-        if (isAnalyzing) setStatusOpen(true);
-    }, [isAnalyzing]);
-
-    // Load photo AI score when active photo changes or an analysis ends
-    // The overall score also changes when the photo is described or the weights are edited.
-    const activeScore = activePhotoPath ? aiScores[activePhotoPath]?.score : undefined;
-    useEffect(() => {
-        if (!activePhotoPath) {
-            setPhotoScore(null);
-            return;
-        }
-        GetPhotoAIScore(activePhotoPath)
-            .then((result: unknown) => setPhotoScore(result))
-            .catch((err: unknown) => {
-                console.warn('Failed to get photo AI score:', err);
-                setPhotoScore(null);
-            });
-    }, [activePhotoPath, isAnalyzing, activeScore]);
-
-    // Load VLM score when active photo changes or an analysis ends
-    useEffect(() => {
-        if (!activePhotoPath) {
-            setVlmScore(null);
-            return;
-        }
-        console.debug('[AIPanel] fetching VLM score for', activePhotoPath);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        import('../../wailsjs/go/app/App').then((mod: any) => {
-            return mod.GetVLMScoresForPhoto(activePhotoPath) as Promise<unknown>;
-        }).then((result: unknown) => {
-            console.debug('[AIPanel] VLM score result:', result);
-            setVlmScore(result);
-        }).catch((err: unknown) => {
-            console.warn('[AIPanel] Failed to get VLM score:', err);
-            setVlmScore(null);
-        });
-    }, [activePhotoPath, isAnalyzing, activeScore]);
+    const [rankings, setRankings] = useState<storage.VLMRankingGroupRow[]>([]);
 
     // Rankings carry the names of the people, so they change along with them.
     const visiblePeople = clusters.map(c => `${c.id}:${c.label}`).join('\n');
 
-    // Load rankings and stale VLM status when panel becomes visible and we have scored photos
+    // Load rankings when the panel is on screen.
     useEffect(() => {
-        if (!visible) return;
-        if (currentDir) {
-            console.debug('[AIPanel] fetching VLM rankings for folder', currentDir);
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            import('../../wailsjs/go/app/App').then((mod: any) => {
-                return mod.GetVLMRankingsForFolder(currentDir) as Promise<unknown>;
-            }).then((result: unknown) => {
-                console.debug('[AIPanel] VLM rankings result:', result);
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                setRankings(Array.isArray(result) ? (result as any[]) : []);
-            }).catch((err: unknown) => {
+        if (!visible || !currentDir) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const result = await GetVLMRankingsForFolder(currentDir);
+                if (!cancelled) setRankings(Array.isArray(result) ? result : []);
+            } catch (err) {
                 console.warn('[AIPanel] Failed to get VLM rankings:', err);
-                setRankings([]);
-            });
-        }
-
-        console.debug('[AIPanel] checking stale VLM status');
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        import('../../wailsjs/go/app/App').then((mod: any) => {
-            return mod.GetStaleVLMStatus() as Promise<unknown>;
-        }).then((result: unknown) => {
-            console.debug('[AIPanel] stale VLM status:', result);
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const status = result as any;
-            setStaleVLM(typeof status?.stale === 'boolean' ? status.stale : false);
-        }).catch((err: unknown) => {
-            console.warn('[AIPanel] Failed to get stale VLM status:', err);
-            setStaleVLM(false);
-        });
+                if (!cancelled) setRankings([]);
+            }
+        })();
+        return () => { cancelled = true; };
     }, [visible, aiScores, visiblePeople, currentDir]);
 
     const closeContextMenu = useCallback(() => setContextMenu(null), []);
@@ -305,110 +176,17 @@ export default function AIPanel({
         ).finally(onPeopleChanged);
     }, [onPeopleChanged]);
 
-    const handleCancel = useCallback(() => {
-        CancelAIAnalysis().catch((err: unknown) => console.warn('Cancel failed:', err));
-    }, []);
-
-    const formatElapsed = (seconds: number): string => {
-        const m = Math.floor(seconds / 60);
-        const s = seconds % 60;
-        return `${m}:${s.toString().padStart(2, '0')}`;
-    };
-
     const menuPerson = clusters.find(c => c.id === contextMenu?.clusterId);
-
-    const photoData = photoScore?.score;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const photoDetections: any[] = photoScore?.detections || [];
-
-    // Suppress unused import warnings — icons used in JSX below
-    void Sparkles; void Users; void Eye; void EyeOff;
 
     return (
         <div className={`ai-panel ${visible ? '' : 'collapsed'}`}>
-            {/* Header */}
-            <div className="ai-panel-header">
-                <h3>AI Analysis</h3>
-                <button className="btn icon-btn" onClick={onClose} title="Close AI Panel">
-                    <X size={14} />
-                </button>
-            </div>
-
             <div className="ai-panel-content">
-                {/* Analysis Status — always visible above tabs */}
-                <div className="ai-section">
-                    <div
-                        className="ai-section-header"
-                        onClick={() => setStatusOpen(!statusOpen)}
-                        tabIndex={0}
-                        onKeyDown={e => e.key === 'Enter' && setStatusOpen(!statusOpen)}
-                        role="button"
-                        aria-expanded={statusOpen}
-                    >
-                        <span className="ai-section-title">Status</span>
-                        {statusOpen ? <ChevronDown size={14} style={{ color: 'var(--color-text-3)' }} /> : <ChevronRight size={14} style={{ color: 'var(--color-text-3)' }} />}
-                    </div>
-                    <div className="ai-section-body" style={{ maxHeight: statusOpen ? '200px' : '0px' }}>
-                        <div className="ai-section-body-inner">
-                            {isAnalyzing && analysisProgress ? (
-                                <div className="ai-status-card">
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                                        <span className="ai-status-dot ready" />
-                                        <span style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)' }}>{providerName}</span>
-                                    </div>
-                                    <div style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)' }}>
-                                        {analysisProgress.scored} / {analysisProgress.total} photos
-                                        {' · '}{analysisProgress.phase}
-                                    </div>
-                                    <div className="ai-progress-bar">
-                                        <div
-                                            className="ai-progress-fill"
-                                            style={{ width: `${(analysisProgress.scored / analysisProgress.total) * 100}%` }}
-                                        />
-                                    </div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-                                        <span style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)' }}>Elapsed: {formatElapsed(elapsed)}</span>
-                                        <button
-                                            onClick={handleCancel}
-                                            style={{ background: 'none', border: 'none', color: 'var(--color-reject)', fontSize: 'var(--font-11)', cursor: 'pointer' }}
-                                        >
-                                            Cancel
-                                        </button>
-                                    </div>
-                                </div>
-                            ) : (
-                                <div className="ai-status-card">
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        <span className={`ai-status-dot ${providerReady ? 'ready' : 'warning'}`} />
-                                        {providerReady ? (
-                                            <span style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)' }}>
-                                                {providerName} — Ready
-                                            </span>
-                                        ) : (
-                                            <button
-                                                onClick={onOpenSettings}
-                                                style={{
-                                                    background: 'none', border: 'none', color: 'var(--color-text)',
-                                                    fontSize: 'var(--font-12)', cursor: 'pointer', padding: 0,
-                                                    textDecoration: 'underline',
-                                                }}
-                                            >
-                                                Configure in Settings
-                                            </button>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
                 {/* Tab bar */}
                 <div style={{
                     display: 'flex', borderBottom: '1px solid var(--color-line)',
                     margin: '4px 0 0',
                 }}>
-                    {(['scores', 'rankings', 'faces'] as TabId[]).map(tab => (
+                    {(['faces', 'rankings'] as TabId[]).map(tab => (
                         <button
                             key={tab}
                             onClick={() => setActiveTab(tab)}
@@ -433,162 +211,6 @@ export default function AIPanel({
                     ))}
                 </div>
 
-                {/* Tab: Scores */}
-                {activeTab === 'scores' && (
-                    <div>
-                        {/* Stale VLM banner */}
-                        {staleVLM && (
-                            <div style={{
-                                background: 'var(--color-surface)', border: '1px solid var(--color-star)',
-                                borderRadius: 6, padding: '8px 12px', margin: '8px 0',
-                                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                            }}>
-                                <span style={{ color: 'var(--color-star)', fontSize: 'var(--font-12)' }}>
-                                    AI scores are outdated. Re-analyze for improved results.
-                                </span>
-                                <button
-                                    onClick={() => {
-                                        if (onReanalyze) {
-                                            onReanalyze();
-                                        }
-                                        // TODO: trigger re-analysis if onReanalyze not provided
-                                    }}
-                                    style={{ color: 'var(--color-primary)', background: 'none', border: 'none', cursor: 'pointer', fontSize: 'var(--font-12)' }}
-                                >
-                                    Re-analyze
-                                </button>
-                            </div>
-                        )}
-
-                        {/* Selected Photo scores */}
-                        <div className="ai-section" style={{ borderTop: 'none' }}>
-                            <div className="ai-section-body" style={{ maxHeight: 'none' }}>
-                                <div className="ai-section-body-inner">
-                                    {!photoData ? (
-                                        <span style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)' }}>
-                                            {activePhotoPath ? 'Not analyzed' : 'No photo selected'}
-                                        </span>
-                                    ) : (
-                                        <div className="ai-status-card">
-                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                                                <span style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-13)', fontWeight: 500 }}>AI Score</span>
-                                                <span className={`ai-overall-score score-${scoreColor(photoData.overallScore * 100)}`}>
-                                                    {Math.round(photoData.overallScore * 100)} / 100
-                                                </span>
-                                            </div>
-
-                                            {/* Sub-score breakdown bars */}
-                                            {photoData.aestheticScore > 0 && (
-                                                <SubScoreBar
-                                                    label="Aesthetic"
-                                                    value={photoData.aestheticScore}
-                                                    color="var(--color-ai)"
-                                                />
-                                            )}
-                                            {photoData.compositionScore > 0 && (
-                                                <SubScoreBar
-                                                    label="Composition"
-                                                    value={photoData.compositionScore}
-                                                    color="var(--color-primary)"
-                                                />
-                                            )}
-                                            <SubScoreBar
-                                                label="Sharpness"
-                                                value={photoData.sharpnessScore ?? 0}
-                                                color="var(--color-text-2)"
-                                            />
-                                            {photoData.faceCount > 0 && (
-                                                <SubScoreBar
-                                                    label="Face Quality"
-                                                    value={photoData.bestFaceSharpness ?? 0}
-                                                    color="var(--color-star)"
-                                                />
-                                            )}
-
-                                            {photoDetections.length > 0 && (
-                                                <>
-                                                    {/* Best face detection metrics */}
-                                                    {(() => {
-                                                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                                                        const best = photoDetections.reduce((a: any, b: any) =>
-                                                            (a.eyeSharpness || 0) > (b.eyeSharpness || 0) ? a : b
-                                                        );
-                                                        const expr = Math.round((best.expression || 0) * 100);
-                                                        return (
-                                                            <>
-                                                                {expr > 0 && (
-                                                                    <div className="ai-score-bar-container">
-                                                                        <span className="ai-score-label">Expression</span>
-                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                                                            <div className="ai-score-bar">
-                                                                                <div className={`ai-score-bar-fill bar-${scoreColor(expr)}`} style={{ width: `${expr}%` }} />
-                                                                            </div>
-                                                                            <span className={`ai-score-value score-${scoreColor(expr)}`}>{expr}</span>
-                                                                        </div>
-                                                                    </div>
-                                                                )}
-                                                            </>
-                                                        );
-                                                    })()}
-                                                </>
-                                            )}
-
-                                            <div className="ai-score-bar-container" style={{ marginTop: 6 }}>
-                                                <span className="ai-score-label">Faces</span>
-                                                <span className="ai-score-value" style={{ color: 'var(--color-text-2)' }}>
-                                                    {photoData.faceCount} detected
-                                                </span>
-                                            </div>
-
-                                            {/* VLM section */}
-                                            {vlmScore && (
-                                                <div style={{ marginTop: 10, borderTop: '1px solid var(--color-line)', paddingTop: 8 }}>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                                                        <span style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)', fontWeight: 500 }}>AI Analysis</span>
-                                                        {vlmScore.sceneType && (
-                                                            <span style={{
-                                                                background: 'var(--color-raised)', color: 'var(--color-ai)',
-                                                                fontSize: 'var(--font-11)', padding: '1px 6px',
-                                                                borderRadius: 10, fontWeight: 500,
-                                                            }}>
-                                                                {vlmScore.sceneType}
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                    {vlmScore.explanation && (
-                                                        <p style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-11)', margin: '6px 0 0', lineHeight: 1.4 }}>
-                                                            {vlmScore.explanation}
-                                                        </p>
-                                                    )}
-                                                    {vlmScore.issues && (() => {
-                                                        let parsed: string[] = [];
-                                                        try {
-                                                            parsed = JSON.parse(vlmScore.issues) as string[];
-                                                        } catch {
-                                                            if (typeof vlmScore.issues === 'string' && vlmScore.issues.trim()) {
-                                                                parsed = [vlmScore.issues];
-                                                            }
-                                                        }
-                                                        return parsed.length > 0 ? (
-                                                            <ul style={{ margin: '4px 0 0', padding: '0 0 0 14px' }}>
-                                                                {parsed.map((issue, i) => (
-                                                                    <li key={i} style={{ color: 'var(--color-star)', fontSize: 'var(--font-11)', marginBottom: 2 }}>
-                                                                        {issue}
-                                                                    </li>
-                                                                ))}
-                                                            </ul>
-                                                        ) : null;
-                                                    })()}
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
                 {/* Tab: Rankings */}
                 {activeTab === 'rankings' && (
                     <div className="ai-section" style={{ borderTop: 'none' }}>
@@ -609,8 +231,7 @@ export default function AIPanel({
                                                     {group.explanation}
                                                 </p>
                                             )}
-                                            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                                            {(group.rankings as any[]).map((item: any, ri: number) => {
+                                            {(group.rankings ?? []).map((item, ri) => {
                                                 const filename = typeof item.photoPath === 'string'
                                                     ? baseName(item.photoPath)
                                                     : '';
@@ -772,9 +393,6 @@ export default function AIPanel({
                     </div>
                 )}
             </div>
-
-            {/* Error announcement for screen readers */}
-            <div className="ai-sr-only" aria-live="polite" id="ai-error-announce" />
 
             {visible && menuPerson && contextMenu && (
                 <PersonMenu

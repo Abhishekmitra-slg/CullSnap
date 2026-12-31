@@ -92,9 +92,6 @@ describe('Windows paths', () => {
 
     it('loads rankings for the open folder and shows file names', async () => {
         const sub = `${folder}\\day2\\IMG_9.jpg`;
-        vi.mocked(App.GetPhotoAIScore).mockResolvedValue(null as never);
-        vi.mocked(App.GetVLMScoresForPhoto).mockResolvedValue(null as never);
-        vi.mocked(App.GetStaleVLMStatus).mockResolvedValue({ stale: false } as never);
         vi.mocked(App.GetVLMRankingsForFolder).mockResolvedValue([
             { id: 1, groupLabel: 'Person 1', photoCount: 1, rankings: [{ photoPath: file, rank: 1, score: 0.9 }] },
         ] as never);
@@ -102,9 +99,6 @@ describe('Windows paths', () => {
             <AIPanel
                 visible
                 currentDir={folder}
-                onClose={vi.fn()}
-                activePhotoPath=""
-                analysisProgress={null}
                 isAnalyzing={false}
                 clusters={[]}
                 hiddenPeople={[]}
@@ -113,9 +107,6 @@ describe('Windows paths', () => {
                 faceFilter={[]}
                 onFilterByFace={vi.fn()}
                 onPeopleChanged={vi.fn()}
-                providerName="Local"
-                providerReady
-                onOpenSettings={vi.fn()}
             />,
         );
         await waitFor(() => expect(App.GetVLMRankingsForFolder).toHaveBeenCalledWith(folder));

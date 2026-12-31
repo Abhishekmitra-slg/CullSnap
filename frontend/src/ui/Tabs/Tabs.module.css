@@ -36,9 +36,12 @@
   border-color: var(--color-control-line);
 }
 
+/* The panel scrolls, not what is in it: it can take the focus, so the keyboard reaches
+   what is out of sight. */
 .panel {
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .panel[hidden] {

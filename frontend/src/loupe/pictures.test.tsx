@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GetPhotoEXIF } from '../../wailsjs/go/app/App';
 import { model } from '../../wailsjs/go/models';
 import { nearby, REST_MS } from './usePictures';
 import { Viewer } from './Viewer';
@@ -39,7 +38,6 @@ beforeEach(() => {
     });
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
-    vi.mocked(GetPhotoEXIF).mockResolvedValue(undefined as never);
 });
 
 afterEach(() => {

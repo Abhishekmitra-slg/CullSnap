@@ -19,10 +19,8 @@ export interface LayoutState {
     toggleSidebar: () => void;
     toggleInspector: () => void;
     showInspector: () => void;
-    hideInspector: () => void;
     /** Hides both side panels, or brings back the ones it hid. */
     togglePanels: () => void;
-    toggleDetails: () => void;
     setPairs: (pairs: boolean) => void;
 }
 
@@ -61,7 +59,6 @@ export function useLayout(): LayoutState {
         layout,
         setView: view => change(l => ({ ...l, view })),
         setOrder: order => change(l => ({ ...l, order })),
-        toggleDetails: () => change(l => ({ ...l, details: !l.details })),
         setPairs: pairs => change(l => ({ ...l, pairs })),
         setCell: size => change(l => ({ ...l, cell: clampCell(size) })),
         stepCell: steps => change(l => ({ ...l, cell: clampCell(l.cell + steps * CELL.step) })),
@@ -69,7 +66,6 @@ export function useLayout(): LayoutState {
         toggleSidebar: () => setHidden(h => ({ ...h, sidebar: !h.sidebar })),
         toggleInspector: () => setHidden(h => ({ ...h, inspector: !h.inspector })),
         showInspector: () => setHidden(h => ({ ...h, inspector: false })),
-        hideInspector: () => setHidden(h => ({ ...h, inspector: true })),
         togglePanels: () => {
             const { hidden } = layout;
             if (!hidden.sidebar || !hidden.inspector) {
