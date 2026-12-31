@@ -28,7 +28,7 @@ const (
 //	Bytes 64-83:  Unknown (20 bytes)
 //	Bytes 84-87:  JPEG image offset (4 bytes, big-endian)
 //	Bytes 88-91:  JPEG image length (4 bytes, big-endian)
-func extractRAFPreview(path string) ([]byte, error) {
+func extractRAFPreview(path string, watch *readWatch) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("raf: open: %w", err)
@@ -40,6 +40,7 @@ func extractRAFPreview(path string) ([]byte, error) {
 		return nil, fmt.Errorf("raf: stat: %w", err)
 	}
 	fileSize := info.Size()
+	src := watch.reader(f)
 
 	// Need at least the header + offset directory.
 	minSize := int64(rafDirOffset + rafDirMinSize)
@@ -49,7 +50,7 @@ func extractRAFPreview(path string) ([]byte, error) {
 
 	// Read the header + offset directory in one read.
 	var hdr [rafDirOffset + rafDirMinSize]byte
-	if _, err := f.ReadAt(hdr[:], 0); err != nil {
+	if _, err := src.ReadAt(hdr[:], 0); err != nil {
 		return nil, fmt.Errorf("raf: read header: %w", err)
 	}
 
@@ -78,7 +79,7 @@ func extractRAFPreview(path string) ([]byte, error) {
 
 	// Read the JPEG data.
 	buf := make([]byte, jpegLength)
-	if _, err := f.ReadAt(buf, int64(jpegOffset)); err != nil {
+	if _, err := src.ReadAt(buf, int64(jpegOffset)); err != nil {
 		return nil, fmt.Errorf("raf: read JPEG: %w", err)
 	}
 

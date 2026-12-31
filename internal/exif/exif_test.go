@@ -108,6 +108,7 @@ func TestDecode(t *testing.T) {
 		Make: "ACME", Model: "X1", LensModel: "24-70mm", ISO: "400",
 		FNumber: Rational{28, 10}, ExposureTime: Rational{1, 250},
 		DateTaken: time.Date(2024, 6, 29, 15, 36, 1, 0, time.Local),
+		LocalTime: "2024-06-29T15:36:01",
 	}
 	for name, data := range map[string][]byte{
 		"little-endian TIFF":     photo(binary.LittleEndian),
@@ -223,4 +224,43 @@ func FuzzDecode(f *testing.F) {
 			t.Error("the thumbnail is not part of the file")
 		}
 	})
+}
+
+func TestLocalTime(t *testing.T) {
+	tests := []struct{ date, fraction, want string }{
+		{"2026:05:01 14:03:09", "", "2026-05-01T14:03:09"},
+		{"2026:05:01 14:03:09", "07", "2026-05-01T14:03:09.07"},
+		{"2026:05:01 14:03:09", "25   ", "2026-05-01T14:03:09.25"},
+		{"2026:05:01 14:03:09", "2x", "2026-05-01T14:03:09"},
+		{"2026:05:01 14:03:09", "1234567890", "2026-05-01T14:03:09"},
+		// An hour that a change to summer time skips in some zones is kept as it is.
+		{"2026:03:08 02:30:00", "", "2026-03-08T02:30:00"},
+		{"0000:00:00 00:00:00", "5", ""},
+		{"2026:02:30 10:00:00", "", ""},
+		{"", "5", ""},
+	}
+	for _, tt := range tests {
+		if got := localTime(tt.date, tt.fraction); got != tt.want {
+			t.Errorf("localTime(%q, %q) = %q, want %q", tt.date, tt.fraction, got, tt.want)
+		}
+	}
+}
+
+func TestDecode_FractionAndOrientation(t *testing.T) {
+	order := binary.LittleEndian
+	orientation := func(value uint16) field {
+		return field{tag: tagOrientation, typ: typeShort, count: 1, data: order.AppendUint16(nil, value)}
+	}
+	original := []field{text(tagDateOriginal, "2025:01:02 03:04:05"), text(tagSubSecOrig, "48")}
+	got, err := decode(buildTIFF(order, true, []field{orientation(6)}, original))
+	if err != nil || got.LocalTime != "2025-01-02T03:04:05.48" || got.Orientation != 6 {
+		t.Errorf("got %+v, %v", got, err)
+	}
+
+	// The fraction of another date is not used, and 9 is no orientation.
+	got, err = decode(buildTIFF(order, true,
+		[]field{orientation(9), text(tagDateTime, "2025:01:02 03:04:05")}, []field{text(tagSubSecOrig, "48")}))
+	if err != nil || got.LocalTime != "2025-01-02T03:04:05" || got.Orientation != 0 {
+		t.Errorf("got %+v, %v", got, err)
+	}
 }

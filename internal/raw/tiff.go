@@ -50,7 +50,7 @@ type jpegPreview struct {
 
 // extractTIFFPreview parses a TIFF-based RAW file and returns the largest
 // embedded JPEG preview found across all IFDs that can be decoded.
-func extractTIFFPreview(path string) ([]byte, error) {
+func extractTIFFPreview(path string, watch *readWatch) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("tiff: open: %w", err)
@@ -62,6 +62,7 @@ func extractTIFFPreview(path string) ([]byte, error) {
 		return nil, fmt.Errorf("tiff: stat: %w", err)
 	}
 	fileSize := info.Size()
+	src := watch.reader(f)
 
 	if fileSize < 8 {
 		return nil, errors.New("tiff: file too small for TIFF header")
@@ -69,7 +70,7 @@ func extractTIFFPreview(path string) ([]byte, error) {
 
 	// Read 8-byte TIFF header.
 	var hdr [8]byte
-	if _, err := io.ReadFull(f, hdr[:]); err != nil {
+	if _, err := src.ReadAt(hdr[:], 0); err != nil {
 		return nil, fmt.Errorf("tiff: read header: %w", err)
 	}
 
@@ -115,7 +116,7 @@ func extractTIFFPreview(path string) ([]byte, error) {
 			}
 			visited[offset] = true
 
-			p, nextOffset, subIFDOffsets, err := parseIFD(f, bo, offset, fileSize, ifdCount)
+			p, nextOffset, subIFDOffsets, err := parseIFD(src, bo, offset, fileSize, ifdCount)
 			if err != nil {
 				return err
 			}
@@ -144,7 +145,7 @@ func extractTIFFPreview(path string) ([]byte, error) {
 		logger.Log.Debug("tiff: IFD walk stopped early", "path", path, "error", walkErr)
 	}
 
-	previews = append(previews, vendorPreviews(f, bo, magic, ifd0Offset, fileSize)...)
+	previews = append(previews, vendorPreviews(src, bo, magic, ifd0Offset, fileSize)...)
 
 	if len(previews) == 0 {
 		if walkErr != nil {
@@ -161,7 +162,7 @@ func extractTIFFPreview(path string) ([]byte, error) {
 		if int64(p.offset)+int64(p.size) > fileSize {
 			continue
 		}
-		if _, err := jpeg.DecodeConfig(io.NewSectionReader(f, int64(p.offset), int64(p.size))); err == nil {
+		if _, err := jpeg.DecodeConfig(io.NewSectionReader(src, int64(p.offset), int64(p.size))); err == nil {
 			best = p
 			break
 		}
@@ -174,7 +175,7 @@ func extractTIFFPreview(path string) ([]byte, error) {
 	}
 
 	buf := make([]byte, best.size)
-	if _, err := f.ReadAt(buf, int64(best.offset)); err != nil {
+	if _, err := src.ReadAt(buf, int64(best.offset)); err != nil {
 		return nil, fmt.Errorf("tiff: read preview: %w", err)
 	}
 
@@ -187,7 +188,7 @@ func extractTIFFPreview(path string) ([]byte, error) {
 
 // parseIFD reads a single IFD at the given offset. Returns a jpegPreview (if
 // this IFD contains one), the next-IFD offset, any SubIFD offsets, and error.
-func parseIFD(f *os.File, bo binary.ByteOrder, offset uint32, fileSize int64, index int) (*jpegPreview, uint32, []uint32, error) {
+func parseIFD(f io.ReaderAt, bo binary.ByteOrder, offset uint32, fileSize int64, index int) (*jpegPreview, uint32, []uint32, error) {
 	if int64(offset)+2 > fileSize {
 		return nil, 0, nil, fmt.Errorf("tiff: IFD offset %d beyond EOF", offset)
 	}
@@ -303,7 +304,7 @@ func readTagValue(bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset [
 // readTagValues reads an array of values from a tag. If they fit in 4 bytes,
 // the values are inline in the offset field; otherwise, the offset field points
 // to the data location in the file.
-func readTagValues(f *os.File, bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset []byte, fileSize int64) []uint32 {
+func readTagValues(f io.ReaderAt, bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset []byte, fileSize int64) []uint32 {
 	if count == 0 || count > maxValues {
 		return nil
 	}

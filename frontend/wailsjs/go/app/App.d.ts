@@ -106,6 +106,8 @@ export function GetPhotoAIScore(arg1:string):Promise<app.PhotoAIScore>;
 
 export function GetPhotoEXIF(arg1:string):Promise<app.PhotoEXIF>;
 
+export function GetPhotoInfo(arg1:string):Promise<Array<app.PhotoInfo>>;
+
 export function GetRatingsForDirectory(arg1:string):Promise<Record<string, number>>;
 
 export function GetRecentFolders():Promise<Array<string>>;
@@ -157,6 +159,8 @@ export function PlanRejects(arg1:string,arg2:boolean):Promise<app.RejectPlan>;
 export function PreloadThumbnails(arg1:string):Promise<Array<model.Photo>>;
 
 export function PreloadThumbnailsForPhotos(arg1:Array<model.Photo>):Promise<Array<model.Photo>>;
+
+export function ReadPhotoInfo(arg1:string):Promise<void>;
 
 export function RemoveRecentFolder(arg1:string):Promise<void>;
 

@@ -83,6 +83,8 @@ type App struct {
 	deviceImport            deviceImportState
 	preloadMu               sync.Mutex
 	preloadCancel           context.CancelFunc // stops the thumbnails of the previous folder
+	infoMu                  sync.Mutex
+	infoCancel              context.CancelFunc // ends ReadPhotoInfo
 	enrichMu                sync.Mutex
 	enrichCancel            context.CancelFunc
 	enrichPaths             []string // videos of the open folder, guarded by enrichMu
