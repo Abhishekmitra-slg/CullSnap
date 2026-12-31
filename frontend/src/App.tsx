@@ -5,7 +5,7 @@ import { PhotoGrid } from './grid/PhotoGrid';
 import { SizeSlider } from './grid/SizeSlider';
 import { Viewer } from './loupe/Viewer';
 import { SettingsModal } from './components/SettingsModal';
-import { AddSheet, type AddTab } from './add/AddSheet';
+import { AddSheet, type AddRequest, type AddTab } from './add/AddSheet';
 import { CloudResultDialog } from './add/CloudResultDialog';
 import { useImports } from './add/useImports';
 import { AboutModal } from './components/AboutModal';
@@ -81,9 +81,9 @@ function App() {
     useFolderDrop(dir => void openFolder(dir));
     const keysHint = useKeysHint();
     const imports = useImports(dir => void openFolder(dir));
-    const [addTab, setAddTab] = useState<AddTab>('folder');
+    const [addRequest, setAddRequest] = useState<AddRequest>({ tab: 'folder' });
     // Adding from elsewhere is a choice too: a folder still being looked for must not open over it.
-    const addPhotos = (tab: AddTab) => { newChoice(); setAddTab(tab); showDialog('addPhotos'); };
+    const addPhotos = (tab: AddTab) => { newChoice(); setAddRequest({ tab }); showDialog('addPhotos'); };
 
     const photoFilters = usePhotoFilters(folder.photosDir);
     const { filters } = photoFilters;
@@ -557,7 +557,7 @@ function App() {
             {dialogs.isOpen('help') && <HelpModal onClose={() => dialogs.close('help')} />}
             {dialogs.isOpen('addPhotos') && (
                 <AddSheet
-                    initialTab={addTab}
+                    asked={addRequest}
                     os={probe?.OS ?? ''}
                     importing={imports.importing}
                     downloading={imports.downloading}
@@ -571,6 +571,7 @@ function App() {
                 <CloudResultDialog
                     result={imports.shownResult}
                     onOpen={dir => { imports.closeResult(); void openFolder(dir); }}
+                    onRetry={() => imports.retry(imports.shownResult!)}
                     onClose={imports.closeResult}
                 />
             )}

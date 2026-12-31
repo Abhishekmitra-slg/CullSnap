@@ -219,11 +219,11 @@ CullSnap/
 └── frontend/src/
     ├── App.tsx                      # Puts hooks, shell and components together
     ├── shell/                       # Toolbar, sidebar, resizable panes
+    ├── add/                         # The one sheet to add photos: folder, device, cloud
+    ├── export/                      # The export sheet
     ├── components/
     │   ├── Grid.tsx                 # Virtualized grid (TanStack Virtual)
     │   ├── Viewer.tsx               # Image/Video viewer + trim controls
-    │   ├── CloudSourceModal.tsx    # Google Drive + iCloud album browser
-    │   ├── DeviceImportModal.tsx   # USB iPhone/iPad import
     │   ├── SettingsModal.tsx        # System info, performance, HEIC decoder, cloud cache
     │   ├── AIProgressModal.tsx     # AI analysis progress overlay
     │   └── AIPanel.tsx             # AI results sidebar panel
