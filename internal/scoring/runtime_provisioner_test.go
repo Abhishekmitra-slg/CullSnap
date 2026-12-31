@@ -1,9 +1,8 @@
-//go:build !windows
-
 package scoring
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -11,6 +10,7 @@ import (
 	"cullsnap/internal/provision"
 	"encoding/hex"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,25 +18,21 @@ import (
 	"testing"
 
 	"github.com/shota3506/onnxruntime-purego/onnxruntime"
+	"github.com/stretchr/testify/require"
 )
 
 func TestOnnxRuntimeLibName(t *testing.T) {
 	name := onnxRuntimeLibName()
-	if runtime.GOOS == "darwin" {
-		if name != "libonnxruntime.dylib" {
-			t.Errorf("expected libonnxruntime.dylib on darwin, got %s", name)
-		}
-	} else {
-		if name != "libonnxruntime.so" {
-			t.Errorf("expected libonnxruntime.so on linux, got %s", name)
-		}
+	want := map[string]string{"darwin": "libonnxruntime.dylib", "windows": "onnxruntime.dll", "linux": "libonnxruntime.so"}[runtime.GOOS]
+	if name != want {
+		t.Errorf("expected %s on %s, got %s", want, runtime.GOOS, name)
 	}
 }
 
 func TestORTBuilds_Pinned(t *testing.T) {
 	for platform, build := range ortBuilds {
 		b := build.binary()
-		if !strings.HasPrefix(b.URL, "https://") || !strings.HasSuffix(b.URL, ".tgz") {
+		if !strings.HasPrefix(b.URL, "https://") || !strings.HasSuffix(b.URL, map[bool]string{false: ".tgz", true: ".zip"}[build.zipped]) {
 			t.Errorf("%s: unexpected URL %q", platform, b.URL)
 		}
 		if sum, err := hex.DecodeString(b.SHA256); err != nil || len(sum) != sha256.Size {
@@ -179,4 +175,45 @@ func TestFindInTgz(t *testing.T) {
 	if _, err := findInTgz(strings.NewReader("not an archive"), want); err == nil {
 		t.Error("expected an error for something that is not an archive")
 	}
+}
+
+func TestFindInZip(t *testing.T) {
+	const want = "ort/lib/onnxruntime.dll"
+	tests := []struct {
+		name   string
+		member string
+		mode   fs.FileMode
+		found  bool
+	}{
+		{"exact path", want, 0o644, true},
+		{"dot prefix", "./" + want, 0o644, true},
+		{"other folder", "evil/lib/onnxruntime.dll", 0o644, false},
+		{"link", want, fs.ModeSymlink | 0o777, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			zw := zip.NewWriter(&buf)
+			header := &zip.FileHeader{Name: tt.member}
+			header.SetMode(tt.mode)
+			w, err := zw.CreateHeader(header)
+			require.NoError(t, err)
+			_, err = w.Write([]byte("library"))
+			require.NoError(t, err)
+			require.NoError(t, zw.Close())
+
+			r, err := findInZip(&buf, want)
+			if !tt.found {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			got, err := io.ReadAll(r)
+			require.NoError(t, err)
+			require.Equal(t, "library", string(got))
+		})
+	}
+
+	_, err := findInZip(strings.NewReader("not an archive"), want)
+	require.Error(t, err)
 }
