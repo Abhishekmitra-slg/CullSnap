@@ -26,8 +26,9 @@ export function PaneDivider({ label, value, min, max, direction, className, onDr
 
     const start = (e: PointerEvent<HTMLDivElement>) => {
         if (e.button !== 0) return;
+        // Also keeps the focus where it was, so that after a drag the arrow keys
+        // still move between photos.
         e.preventDefault();
-        e.currentTarget.focus();
         e.currentTarget.setPointerCapture?.(e.pointerId);
         drag.current = { x: e.clientX, from: value, to: value, frame: 0 };
     };

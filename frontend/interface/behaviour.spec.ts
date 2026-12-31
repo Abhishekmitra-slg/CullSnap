@@ -41,6 +41,8 @@ test('resizes a pane by dragging its divider and with the arrow keys', async ({p
     await page.mouse.up();
 
     await expect.poll(() => widthOf(page, 'main')).toBe(before + 100);
+    // A drag with the pointer must not leave the divider holding the arrow keys.
+    await expect(divider).not.toBeFocused();
     await divider.press('ArrowLeft');
     await expect.poll(() => widthOf(page, 'main')).toBe(before + 84);
     await divider.dblclick();
