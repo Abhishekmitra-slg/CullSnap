@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    ClearAllVLMData, DeleteVLMModel, DownloadAIModels, GetAIStorageInfo, GetAIWeights, GetTokenUsageSummary,
+    ClearAllVLMData, DeleteVLMModel, DownloadAIModels, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights, GetTokenUsageSummary,
     GetVLMCustomInstructions, GetVLMDetailedStatus, SetAIWeights, SetVLMCustomInstructions, StartVLMEngine, StopVLMEngine,
 } from '../../wailsjs/go/app/App';
 import { app, storage } from '../../wailsjs/go/models';
@@ -16,6 +16,12 @@ type Report = (id: string, change: () => Promise<unknown>) => Promise<boolean>;
 export function ModelDownload() {
     const [state, setState] = useState<'idle' | 'busy' | 'ready'>('idle');
     const [problem, setProblem] = useState<string | null>(null);
+    useEffect(() => {
+        // Only models that load count as installed. Otherwise the button stays,
+        // because downloading again replaces damaged files.
+        GetAIScoringStatus().then(status => { if (status?.hasModels && status.ready) setState('ready'); })
+            .catch(e => console.error('[settings] failed to load the model status:', e));
+    }, []);
     const download = async () => {
         setState('busy');
         setProblem(null);
@@ -31,7 +37,7 @@ export function ModelDownload() {
     return (
         <div className={styles.block}>
             <div className={styles.buttons}>
-                <Button size="small" busy={state === 'busy'} onClick={() => void download()}>Download models</Button>
+                {state !== 'ready' && <Button size="small" busy={state === 'busy'} onClick={() => void download()}>Download models</Button>}
                 {state === 'ready' && <span role="status" className={styles.muted}>Models ready</span>}
             </div>
             {problem && <div role="alert" className={styles.failed}>The download failed: {problem}</div>}
@@ -73,7 +79,7 @@ export function Engine({ setupOpen, onSetUp }: { setupOpen: boolean; onSetUp: ()
                 <>
                     <div>{status.modelName} — {status.backend} — {status.hardwareTier} tier</div>
                     <div className={styles.muted}>
-                        Inferences: {status.inferCount ?? 0} · Memory: {status.ramUsageMB ?? 0} MB · Restarts: {status.restartCount ?? 0}
+                        Inferences: {status.inferCount ?? 0}{status.ramUsageMB ? ` · Memory: ${status.ramUsageMB} MB` : ''} · Restarts: {status.restartCount ?? 0}
                         {ready && status.uptime ? ` · Up: ${status.uptime}` : ''}
                     </div>
                 </>
@@ -206,7 +212,9 @@ export function TokenUse() {
         <div className={styles.block}>
             {rows.map(row => (
                 <div key={row.provider}>
-                    {row.provider}: {row.totalPhotos} photos, {row.totalInput.toLocaleString()} tokens in, {row.totalOutput.toLocaleString()} out
+                    {row.provider}: {row.totalPhotos} photos
+                    {/* An engine that reports no counts must not read as one that used none. */}
+                    {(row.totalInput > 0 || row.totalOutput > 0) && `, ${row.totalInput.toLocaleString()} tokens in, ${row.totalOutput.toLocaleString()} out`}
                 </div>
             ))}
         </div>

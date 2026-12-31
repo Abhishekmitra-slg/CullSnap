@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
@@ -111,6 +111,44 @@ describe('SettingsView', () => {
         expect(onClose).not.toHaveBeenCalled();
         await user.keyboard('{Escape}');
         expect(onClose).toHaveBeenCalledOnce();
+    });
+
+    it.each([['picking from it'], ['Escape']])('closes with Escape after the theme list was closed by %s', async how => {
+        const { user, onClose } = show('appearance');
+        await user.click(await screen.findByRole('combobox', { name: 'Theme' }));
+        await screen.findByRole('listbox');
+        if (how === 'Escape') await user.keyboard('{Escape}');
+        else await user.click(screen.getByRole('option', { name: 'Follow system' }));
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+        expect(onClose).not.toHaveBeenCalled();
+
+        await user.keyboard('{Escape}');
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves Escape to an open theme list', async () => {
+        const { user, onClose } = show('appearance');
+        await user.click(await screen.findByRole('combobox', { name: 'Theme' }));
+        await screen.findByRole('listbox');
+
+        await user.keyboard('{Escape}');
+
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [{ hasModels: true, ready: true }, 0],
+        // Files that don't load are replaced by downloading again.
+        [{ hasModels: true, ready: false }, 1],
+        [{ hasModels: false, ready: false }, 1],
+    ])('offers the model download for %o %i times', async (found, offered) => {
+        vi.mocked(backend.GetAIScoringStatus).mockResolvedValue(found as never);
+        stored = { ...stored, aiScoringEnabled: true };
+        show('ai');
+
+        await screen.findByRole('heading', { name: 'Face and sharpness models' });
+        await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Download models' })).toHaveLength(offered));
     });
 
     it('asks before the settings are reset, and Escape answers no', async () => {
