@@ -4,7 +4,7 @@ import {expect, type Page} from '@playwright/test';
 export interface Scene {
     name: string;
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
-    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'people';
+    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'people' | 'stacks';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -26,6 +26,12 @@ export const scenes: Scene[] = [
     {name: 'photos', folder: true},
     {name: 'keys-hint', backend: 'keys-hint', folder: true},
     {name: 'rating-question', backend: 'rating-question', folder: true},
+    {name: 'stack', backend: 'stacks', folder: true},
+    {name: 'stack-open', backend: 'stacks', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Show the stack of 4'}).click();
+        await expect(page.getByRole('button', {name: 'Close the stack of 4'})).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
     {name: 'settings', folder: true, open: async page => {
         await page.getByRole('button', {name: 'Settings', exact: true}).click();
         await expect(page.getByRole('checkbox', {name: 'Save star ratings beside the photos'})).toBeVisible();

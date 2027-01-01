@@ -84,7 +84,7 @@ frontend/src/
   gallery/           — The app with a stand-in backend, for interface tests only (frontend/interface/). A new backend call on a pictured screen needs an answer in fakeBackend.ts
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
   welcome/           — The view without an open folder (recent shoots), folder drop, the line with the main keys
-  grid/              — The photo grid: virtualised cells with keyboard and screen reader access; gridLayout.ts is pure
+  grid/              — The photo grid: virtualised cells with keyboard and screen reader access; gridLayout.ts is pure. A group of similar shots is one cell (stacks.ts is pure, hooks/useStacks holds which are open)
   loupe/             — The large view. usePictures draws the sharpest picture that is already decoded (screen size, the original only for 100%) and keeps at most five ready; zoom goes by the size in photo_info, not by the loaded picture. With the layout's `strip` set, Filmstrip stands in for the grid; `canvas` is the background behind the photo (canvas.ts)
   add/               — The one sheet to add photos (folder, device, cloud). useImports outlives it: it starts imports and downloads and reports their end
   inspector/         — The Info tab of the inspector: histogram, camera, file and the AI's opinion with a reason (reason.ts holds every phrase and its limit). One GetPhotoDetails call for the photo rested on, none while the tab is closed
