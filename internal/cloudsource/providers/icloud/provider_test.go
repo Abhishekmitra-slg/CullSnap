@@ -12,9 +12,13 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/zalando/go-keyring"
 )
 
 func TestMain(m *testing.M) {
+	// The tests must never reach the keychain of whoever runs them.
+	keyring.MockInit()
 	logger.Init(os.DevNull) //nolint:errcheck // test init
 	os.Exit(m.Run())
 }
