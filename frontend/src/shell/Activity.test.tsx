@@ -1,9 +1,10 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
 import { emit, reset } from '../hooks/fakeRuntime';
 import { resetJobs } from '../jobsStore';
+import { closeRunSheet, useRunSheetRequest } from '../cloudai/runRequest';
 import { Activity } from './Activity';
 import { StatusLine } from './StatusLine';
 
@@ -172,4 +173,66 @@ it.each(['done', 'cancelled'])('does not keep thumbnails that ended as %s', asyn
     send(job(1, 'thumbnails', { state, ended: Date.now(), canStop: false }));
 
     expect(screen.getByText('Nothing is running.')).toBeTruthy();
+});
+
+describe('with an AI provider', () => {
+    const analysis = (state: string) => job(1, 'analysis', {dir: '/photos', state, ended: Date.now()});
+    const listed = async (state: string) => {
+        render(<Activity notes={{}} />);
+        await act(async () => {});
+        send(analysis(state));
+        await act(async () => {});
+    };
+    beforeEach(() => {
+        vi.mocked(backend.RunAIAnalysis).mockReset().mockResolvedValue(undefined);
+        vi.mocked(backend.ContinueCloudRun).mockReset().mockResolvedValue(undefined);
+        vi.mocked(backend.GetAppConfig).mockResolvedValue({aiProvider: 'openai-1'} as never);
+        vi.mocked(backend.PausedCloudRun).mockResolvedValue({canContinue: true, priced: true, leftUSD: 0.4012, leftTokens: 0, photos: 5, reason: ''});
+    });
+    afterEach(() => {
+        vi.mocked(backend.GetAppConfig).mockReset();
+        act(closeRunSheet);
+    });
+
+    it.each(['paused', 'partial'])('continues a %s run under the amount on the button', async state => {
+        await listed(state);
+        await userEvent.setup().click(screen.getByRole('button', {name: 'Continue · up to $0.41'}));
+
+        expect(backend.ContinueCloudRun).toHaveBeenCalledWith('/photos');
+        expect(backend.RunAIAnalysis).not.toHaveBeenCalled();
+    });
+
+    it('asks again where the confirmed run can’t go on', async () => {
+        vi.mocked(backend.PausedCloudRun).mockResolvedValue({canContinue: false, priced: false, leftUSD: 0, leftTokens: 0, photos: 0, reason: 'x'});
+        const {result} = renderHook(useRunSheetRequest);
+        await listed('partial');
+        await userEvent.setup().click(screen.getByRole('button', {name: 'Continue…'}));
+
+        expect(backend.ContinueCloudRun).not.toHaveBeenCalled();
+        expect(backend.RunAIAnalysis).not.toHaveBeenCalled();
+        expect(result.current).toEqual({dir: '/photos', scope: 'missing', forgetPeople: false});
+    });
+
+    it('opens the sheet when continuing is refused after all', async () => {
+        vi.mocked(backend.ContinueCloudRun).mockRejectedValue('A photo of this run was changed');
+        const {result} = renderHook(useRunSheetRequest);
+        await listed('paused');
+        await userEvent.setup().click(screen.getByRole('button', {name: 'Continue · up to $0.41'}));
+
+        expect(result.current?.dir).toBe('/photos');
+    });
+
+    it('says where photos are sent, in Activity and in the status line', async () => {
+        render(<><Activity notes={{}} /><StatusLine onOpenActivity={vi.fn()}>8 photos</StatusLine></>);
+        await act(async () => {});
+        send(job(1, 'analysis', {step: 'describe', done: 120, total: 1240, destination: 'OpenAI'}));
+
+        const text = 'Describing photos · sending to OpenAI · 120 of 1,240';
+        expect(screen.getByRole('contentinfo').querySelector('button svg')).not.toBeNull();
+        expect(within(screen.getByRole('contentinfo')).getByRole('button').textContent).toBe(text);
+        // In Activity the count has its own line.
+        const running = within(screen.getByRole('list', {name: 'Running'}));
+        expect(running.getByText('Describing photos · sending to OpenAI')).toBeTruthy();
+        expect(running.getByText('120 of 1,240')).toBeTruthy();
+    });
 });

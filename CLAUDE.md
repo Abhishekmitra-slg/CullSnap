@@ -92,6 +92,7 @@ frontend/src/
   inspector/         — The Info tab of the inspector: histogram, camera, file and the AI's opinion with a reason (reason.ts holds every phrase and its limit). One GetPhotoDetails call for the photo rested on, none while the tab is closed
   people/            — The People view (rename, merge, hide, "best first" per person) in the place of the photos, and the faces of the current photo at 100% in the inspector (GetFaceCrops)
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts
+  cloudai/           — Own AI keys: who describes photos (settings block, provider and consent sheets) and the run sheet. runRequest.ts is the one entry for every analysis start (ESLint keeps RunAIAnalysis out of other files)
   settings/          — The settings view in the place of the photos, with search. settings.ts lists every setting; each saves at once through SetSetting
   components/        — AboutModal, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
                        licences*.json (the About window's licence texts) are generated, and a test fails until they are renewed: `cd frontend && node scripts/licences.mjs` after an npm change, `go run ./tools/golicences` after a go.mod change

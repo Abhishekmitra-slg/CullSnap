@@ -4,7 +4,9 @@ import {expect, type Page} from '@playwright/test';
 export interface Scene {
     name: string;
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
-    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'people' | 'stacks';
+    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'people' | 'stacks'
+        | 'ai' | 'ai-off' | 'ai-new' | 'ai-key' | 'ai-failing' | 'ai-consent'
+        | 'run' | 'run-low' | 'run-unpriced' | 'run-sending';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -19,6 +21,29 @@ const dialog = (page: Page) => expect(page.getByRole('dialog')).toBeVisible();
 const press = (name: string) => async (page: Page) => {
     await page.getByRole('button', {name, exact: true}).or(page.getByTitle(name, {exact: true})).first().click();
     await dialog(page);
+};
+
+const aiSettings = async (page: Page) => {
+    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    await page.getByRole('button', {name: 'AI', exact: true}).click();
+    await expect(page.getByRole('radiogroup', {name: 'Who describes photos'})).toBeVisible();
+};
+const providerSheet = (button: string) => async (page: Page) => {
+    await aiSettings(page);
+    await page.getByRole('button', {name: button}).click();
+    await dialog(page);
+};
+const testedSheet = async (page: Page, outcome: RegExp) => {
+    await providerSheet('Edit OpenAI')(page);
+    await page.getByRole('button', {name: 'Test connection'}).click();
+    await expect(page.getByText(outcome)).toBeVisible();
+    await page.mouse.move(0, 0);
+};
+
+const runSheet = async (page: Page) => {
+    await page.getByRole('button', {name: 'Analyze with AI'}).click();
+    await expect(page.getByRole('button', {name: /^Send /})).toBeEnabled();
+    await page.mouse.move(0, 0);
 };
 
 export const scenes: Scene[] = [
@@ -40,6 +65,54 @@ export const scenes: Scene[] = [
         await page.getByRole('button', {name: 'Settings', exact: true}).click();
         await page.getByRole('searchbox', {name: 'Search settings'}).fill('cloud');
         await expect(page.getByText(/512\.0 MB|500\.0 MB/)).toBeVisible();
+    }},
+    // A provider with the person's own key: the settings block, the sheet and the agreement.
+    {name: 'ai-providers', backend: 'ai', folder: true, open: aiSettings},
+    {name: 'ai-sheet-empty', backend: 'ai-new', folder: true, open: providerSheet('Add a provider…')},
+    {name: 'ai-sheet-key', backend: 'ai-key', folder: true, open: async page => {
+        await providerSheet('Edit OpenAI')(page);
+        await expect(page.getByRole('combobox', {name: 'Model'})).toBeVisible();
+    }},
+    {name: 'ai-sheet-failed', backend: 'ai-failing', folder: true, open: page => testedSheet(page, /refused the key/)},
+    {name: 'ai-sheet-tested', backend: 'ai-key', folder: true, open: page => testedSheet(page, /^Works\./)},
+    {name: 'ai-consent', backend: 'ai-consent', folder: true, open: async page => {
+        await aiSettings(page);
+        await page.getByRole('button', {name: 'Review: OpenAI'}).click();
+        await expect(page.getByRole('button', {name: 'Allow sending to OpenAI'})).toBeVisible();
+    }},
+    // After a test that worked, without permission yet: the sheet leads on to it.
+    {name: 'ai-sheet-permission', backend: 'ai-consent', folder: true, open: async page => {
+        await testedSheet(page, /^Works\./);
+        await expect(page.getByRole('button', {name: 'Continue to permission'})).toBeVisible();
+    }},
+    {name: 'ai-sheet-remove', backend: 'ai-key', folder: true, open: async page => {
+        await providerSheet('Edit OpenAI')(page);
+        await page.getByRole('button', {name: 'Remove provider…'}).click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    {name: 'ai-providers-off', backend: 'ai-off', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Settings', exact: true}).click();
+        await page.getByRole('button', {name: 'AI', exact: true}).click();
+        await expect(page.getByRole('button', {name: 'Withdraw permission for OpenAI'})).toBeVisible();
+    }},
+    // A low window: the sheets scroll inside and their buttons stay in view.
+    {name: 'ai-sheet-low', backend: 'ai-failing', folder: true, viewport: {width: 1100, height: 700}, open: page => testedSheet(page, /^The test failed/)},
+    {name: 'ai-consent-low', backend: 'ai-consent', folder: true, viewport: {width: 1100, height: 700}, open: async page => {
+        await aiSettings(page);
+        await page.getByRole('button', {name: 'Review: OpenAI'}).click();
+        await expect(page.getByRole('button', {name: 'Cancel'})).toBeFocused();
+        await page.mouse.move(0, 0);
+    }},
+    // A run with a provider: what it sends and costs, and the line while it sends.
+    {name: 'run-sheet', backend: 'run', folder: true, open: runSheet},
+    {name: 'run-sheet-low', backend: 'run-low', folder: true, open: runSheet},
+    {name: 'run-sheet-unpriced', backend: 'run-unpriced', folder: true, open: runSheet},
+    {name: 'run-sending', backend: 'run-sending', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Inspector', exact: true}).click();
+        await page.getByRole('tab', {name: 'Activity'}).click();
+        await expect(page.getByRole('list', {name: 'Running'})).toBeVisible();
+        await page.mouse.move(0, 0);
     }},
     {name: 'help', folder: true, open: press('Shortcuts')},
     {name: 'commands', folder: true, open: async page => {
