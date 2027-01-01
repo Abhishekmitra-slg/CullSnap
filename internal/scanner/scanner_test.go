@@ -10,14 +10,12 @@ import (
 )
 
 func TestScanDirectory(t *testing.T) {
-	// Create a temporary directory
 	tempDir, err := os.MkdirTemp("", "cullsnap_scan_test")
 	if err != nil {
 		t.Fatalf("Failed to create temp dir: %v", err)
 	}
 	defer os.RemoveAll(tempDir)
 
-	// Create dummy files
 	files := []string{
 		"test1.jpg",
 		"test2.png",
@@ -35,18 +33,16 @@ func TestScanDirectory(t *testing.T) {
 		}
 	}
 
-	// Test ScanDirectory
 	photos, err := ScanDirectory(tempDir)
 	if err != nil {
 		t.Fatalf("ScanDirectory failed: %v", err)
 	}
 
-	// Expect 3 photos (jpg, png, jpeg), ignore txt
+	// The .txt file is ignored.
 	if len(photos) != 3 {
 		t.Errorf("Expected 3 photos, got %d", len(photos))
 	}
 
-	// Verify paths are absolute or correct relative to scan root
 	found := make(map[string]bool)
 	for _, p := range photos {
 		found[filepath.Base(p.Path)] = true
@@ -85,7 +81,6 @@ func TestScanDirectory_ReturnsBeforeFFprobe(t *testing.T) {
 func TestScanDirectoryStream(t *testing.T) {
 	dir := t.TempDir()
 
-	// Create 7 test files across photo and video types
 	names := []string{
 		"a.jpg", "b.jpg", "c.png", "d.jpeg",
 		"e.jpg", "f.mp4", "g.jpg",
@@ -95,7 +90,6 @@ func TestScanDirectoryStream(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Non-image file should be skipped
 	os.WriteFile(filepath.Join(dir, "readme.txt"), []byte("skip"), 0o644)
 
 	var batches [][]model.Photo
@@ -108,7 +102,6 @@ func TestScanDirectoryStream(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 7 files / batch size 3 = 3 batches (3, 3, 1)
 	if len(batches) != 3 {
 		t.Fatalf("expected 3 batches, got %d", len(batches))
 	}
@@ -122,7 +115,6 @@ func TestScanDirectoryStream(t *testing.T) {
 		t.Errorf("batch 2: expected 1 item, got %d", len(batches[2]))
 	}
 
-	// Total count should be 7
 	total := 0
 	for _, b := range batches {
 		total += len(b)
@@ -146,7 +138,6 @@ func TestScanDirectoryStream_SmallDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Single file should produce exactly 1 batch with done=true
 	if len(batches) != 1 {
 		t.Fatalf("expected 1 batch, got %d", len(batches))
 	}
@@ -165,7 +156,6 @@ func TestScanDirectoryStream_EmptyDir(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Empty dir should still call batchFn once with done=true and empty batch
 	if called != 1 {
 		t.Errorf("expected 1 callback for empty dir, got %d", called)
 	}
@@ -185,7 +175,6 @@ func TestScanDirectoryStream_DoneFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 5 files / 3 = 2 batches. Only the last should have done=true
 	if len(doneValues) != 2 {
 		t.Fatalf("expected 2 batches, got %d", len(doneValues))
 	}
@@ -265,7 +254,6 @@ func TestScanDirectoryStream_ZeroBatchSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// batchSize=0 defaults to 50, so 2 files = 1 batch
 	if batchCount != 1 {
 		t.Errorf("expected 1 batch (default batchSize=50), got %d", batchCount)
 	}

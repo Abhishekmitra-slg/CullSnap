@@ -43,7 +43,6 @@ func TestAlbumDiskUsage_WithFiles(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Create two 100-byte files.
 	for _, name := range []string{"a.jpg", "b.jpg"} {
 		if err := os.WriteFile(filepath.Join(dir, name), make([]byte, 100), 0o644); err != nil {
 			t.Fatal(err)
@@ -94,7 +93,6 @@ func TestDeleteAlbum(t *testing.T) {
 	}
 	defer store.Close()
 
-	// Create dir and DB record.
 	dir := filepath.Join(base, "prov", "alb")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -111,11 +109,9 @@ func TestDeleteAlbum(t *testing.T) {
 		t.Fatalf("DeleteAlbum: %v", err)
 	}
 
-	// Dir should be gone.
 	if _, statErr := os.Stat(dir); !os.IsNotExist(statErr) {
 		t.Error("expected dir to be removed")
 	}
-	// DB record should be gone.
 	if _, getErr := store.GetCloudMirror("prov", "alb"); getErr == nil {
 		t.Error("expected mirror record to be deleted")
 	}
@@ -131,11 +127,9 @@ func TestDeleteAlbum_Idempotent(t *testing.T) {
 	defer store.Close()
 
 	cm := NewCacheManager(base, store, 100)
-	// Deleting a non-existent album should not error
 	if err := cm.DeleteAlbum("nonexistent", "album"); err != nil {
 		t.Errorf("expected nil error for idempotent delete, got: %v", err)
 	}
-	// DB should still have no record
 	_, getErr := store.GetCloudMirror("nonexistent", "album")
 	if getErr == nil {
 		t.Error("expected error getting non-existent mirror after delete")

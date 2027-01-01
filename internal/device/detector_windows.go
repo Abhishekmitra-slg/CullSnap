@@ -126,7 +126,6 @@ func (d *WindowsDetector) Start(ctx context.Context) {
 	ctx, d.cancel = context.WithCancel(ctx)
 	logger.Log.Info("device: Windows detector started, polling every 5s")
 
-	// Do an immediate poll before entering the ticker loop.
 	d.poll(ctx)
 
 	ticker := time.NewTicker(pollInterval)
@@ -179,7 +178,6 @@ func (d *WindowsDetector) ConnectedDevices() []Device {
 func (d *WindowsDetector) poll(ctx context.Context) {
 	var found []Device
 
-	// WPD devices (phones, cameras)
 	out, err := runPowerShell(ctx, detectScript)
 	if err != nil {
 		logger.Log.Error("device: WPD PowerShell poll failed", "error", err)
@@ -192,7 +190,6 @@ func (d *WindowsDetector) poll(ctx context.Context) {
 		}
 	}
 
-	// Removable drives with DCIM
 	storageOut, storageErr := runPowerShell(ctx, storageDetectScript)
 	if storageErr != nil {
 		logger.Log.Debug("device: storage detection failed", "error", storageErr)
@@ -207,13 +204,11 @@ func (d *WindowsDetector) poll(ctx context.Context) {
 func (d *WindowsDetector) reconcile(found []Device) {
 	d.mu.Lock()
 
-	// Build a set of found serials for quick lookup.
 	foundMap := make(map[string]Device, len(found))
 	for i := range found {
 		foundMap[found[i].Serial] = found[i]
 	}
 
-	// Detect disconnects: devices we knew about that are no longer present.
 	var disconnected []Device
 	for serial := range d.devices {
 		if _, ok := foundMap[serial]; !ok {
@@ -222,7 +217,6 @@ func (d *WindowsDetector) reconcile(found []Device) {
 		}
 	}
 
-	// Detect connects: devices found that we didn't know about.
 	var connected []Device
 	for serial := range foundMap {
 		dev := foundMap[serial]
@@ -235,7 +229,7 @@ func (d *WindowsDetector) reconcile(found []Device) {
 		d.devices[serial] = dev
 	}
 
-	// Copy callback slices under lock so we can call them outside the lock.
+	// The callbacks are copied under the lock to run outside it.
 	onConnect := make([]func(Device), len(d.onConnect))
 	copy(onConnect, d.onConnect)
 	onDisconnect := make([]func(Device), len(d.onDisconnect))

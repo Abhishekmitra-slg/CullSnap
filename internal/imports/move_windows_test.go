@@ -13,8 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// makePlaceholder turns an empty file into one that Go calls irregular, like the
-// files that OneDrive keeps online.
+// makePlaceholder makes an empty file irregular, like OneDrive's online files.
 func makePlaceholder(t *testing.T, path string) {
 	t.Helper()
 	write(t, path, "")

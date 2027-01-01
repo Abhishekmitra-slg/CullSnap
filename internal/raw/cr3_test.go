@@ -30,10 +30,10 @@ func buildUUIDBox(uuid [16]byte, payload []byte) []byte {
 
 // buildPRVWBox builds a PRVW sub-box with a minimal header and the given JPEG data.
 func buildPRVWBox(jpegData []byte) []byte {
-	// PRVW header: 14 bytes before JPEG (6 unknown + 2 width + 2 height + 2 unknown + 4 jpeg_size - but we just need SOI scan to work)
+	// 14 bytes before the JPEG: 4 unknown, 2 width, 2 height, 2 unknown, 4 JPEG size.
 	header := make([]byte, 14)
-	binary.BigEndian.PutUint16(header[4:6], 1620) // width
-	binary.BigEndian.PutUint16(header[6:8], 1080) // height
+	binary.BigEndian.PutUint16(header[4:6], 1620)
+	binary.BigEndian.PutUint16(header[6:8], 1080)
 	binary.BigEndian.PutUint32(header[10:14], uint32(len(jpegData)))
 
 	header = append(header, jpegData...)
@@ -74,12 +74,10 @@ func TestExtractCR3Preview_ValidFile(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Should start with JPEG SOI marker
 	if len(got) < 2 || got[0] != 0xFF || got[1] != 0xD8 {
 		t.Fatalf("expected JPEG SOI, got %x", got[:min(4, len(got))])
 	}
 
-	// Should contain our minimal JPEG
 	if len(got) != len(minimalJPEG) {
 		t.Errorf("expected %d bytes, got %d", len(minimalJPEG), len(got))
 	}
@@ -118,9 +116,8 @@ func TestExtractCR3Preview_EmptyFile(t *testing.T) {
 func TestExtractCR3Preview_TruncatedBox(t *testing.T) {
 	// Create a file with a box header that claims a larger size than the file
 	header := make([]byte, 8)
-	binary.BigEndian.PutUint32(header[0:4], 1000) // claims 1000 bytes
+	binary.BigEndian.PutUint32(header[0:4], 1000)
 	copy(header[4:8], "ftyp")
-	// But file is only 8 bytes
 
 	path := writeCR3TempFile(t, "truncated.cr3", header)
 
@@ -166,7 +163,7 @@ func TestExtractCR3Preview_THMBFallback(t *testing.T) {
 func TestExtractCR3Preview_THMBFallback_MultipleSizes(t *testing.T) {
 	// Build a moov with two THMB boxes of different sizes; parser should return the largest JPEG.
 	smallJPEG := minimalJPEG
-	largeJPEG := make([]byte, len(minimalJPEG)+100) // larger payload
+	largeJPEG := make([]byte, len(minimalJPEG)+100)
 	copy(largeJPEG, minimalJPEG)
 
 	thmb1 := buildTHMBBox(smallJPEG)

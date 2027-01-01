@@ -185,7 +185,7 @@ func GetDuration(path string) (float64, error) {
 	return duration, nil
 }
 
-// ExtractThumbnail extracts the first frame of a video to a standard JPEG file.
+// ExtractThumbnail writes the frame at 0.5s of a video, or else the first, as JPEG.
 func ExtractThumbnail(videoPath, outPath string) error {
 	ffmpeg, err := tool("FFmpeg", &ffmpegPath)
 	if err != nil {
@@ -194,13 +194,13 @@ func ExtractThumbnail(videoPath, outPath string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), thumbnailTimeout)
 	defer cancel()
 
-	// Move -ss before -i for fast seeking. Use -update 1 to treat output as a single image.
-	// Explicitly set -f mjpeg because output path ends in .tmp
+	// -ss before -i seeks fast, -update 1 writes a single image, and -f mjpeg is needed
+	// because the output path ends in .tmp.
 	// ffmpeg is a fixed path under ~/.cullsnap/bin/, set once verified; not user input. #nosec G204
 	cmd := hiddenexec.CommandContext(ctx, ffmpeg, "-y", "-ss", "0.5", "-i", videoPath, "-vframes", "1", "-update", "1", "-q:v", "2", "-f", "mjpeg", outPath) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	if out, err := cmd.CombinedOutput(); err != nil {
 		logger.Log.Warn("ffmpeg thumbnail first attempt failed, trying fallback", "error", err, "output", string(out))
-		// Fallback to start of file — reuse same timeout context.
+		// The fallback reads from the start, within the same timeout.
 		// ffmpeg is a fixed path under ~/.cullsnap/bin/, set once verified; not user input. #nosec G204
 		cmdFallback := hiddenexec.CommandContext(ctx, ffmpeg, "-y", "-i", videoPath, "-vframes", "1", "-update", "1", "-q:v", "2", "-f", "mjpeg", outPath) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 		if outF, errF := cmdFallback.CombinedOutput(); errF != nil {
@@ -229,10 +229,9 @@ func TrimVideo(src, dest string, start, end float64) error {
 
 	logger.Log.Debug("video: trimming", "src", src, "start", startStr, "length", lengthStr)
 
-	// Place -ss before -i for fast seeking (same as ExtractThumbnail).
-	// Input-side seek resets output timestamps to zero, so the range must be given
-	// as a length (-t). An end position (-to) would be measured from the new zero
-	// and produce a clip that is too long by the start offset.
+	// -ss before -i seeks fast. Input-side seek resets output timestamps to zero, so
+	// the range must be given as a length (-t). An end position (-to) would be
+	// measured from the new zero and make the clip too long by the start offset.
 	// ffmpeg is a fixed path under ~/.cullsnap/bin/, set once verified; not user input. #nosec G204
 	cmd := hiddenexec.CommandContext(ctx, ffmpeg, "-hide_banner", "-nostdin", "-v", "error", "-y", "-ss", startStr, "-i", src, "-t", lengthStr, "-c", "copy", dest) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -256,7 +255,6 @@ func GetFFmpegVersion() string {
 	if err != nil {
 		return "not installed"
 	}
-	// First line: "ffmpeg version N.N.N ..."
 	firstLine := strings.SplitN(string(out), "\n", 2)[0]
 	parts := strings.Fields(firstLine)
 	if len(parts) >= 3 {

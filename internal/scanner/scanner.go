@@ -19,13 +19,11 @@ func init() {
 }
 
 var allowedExtensions = map[string]bool{
-	// Photos
 	".jpg":  true,
 	".jpeg": true,
 	".png":  true,
 	".heic": true,
 	".heif": true,
-	// Videos
 	".mp4":  true,
 	".mov":  true,
 	".webm": true,
@@ -37,16 +35,14 @@ var allowedExtensions = map[string]bool{
 // folder shows fewer items than it holds.
 type Summary struct {
 	// HiddenFiles counts photos and videos whose name starts with a dot, such as
-	// the "._IMG_1.jpg" companions macOS writes to memory cards and network drives.
+	// the "._IMG_1.jpg" companions macOS writes to cards and network drives.
 	HiddenFiles int
-	// HiddenFolders counts folders whose name starts with a dot, such as
-	// ".Trashes" on a memory card. Nothing inside them is looked at.
+	// HiddenFolders counts folders whose name starts with a dot; nothing inside is
+	// looked at.
 	HiddenFolders int
-	// Unreadable counts folders and files that could not be read.
-	Unreadable int
+	Unreadable    int
 }
 
-// walker holds the state of one scan.
 type walker struct {
 	ctx       context.Context
 	root      string
@@ -56,10 +52,9 @@ type walker struct {
 	summary   Summary
 }
 
-// IsHidden reports whether a walk of root leaves out the entry at path, because
-// its name starts with a dot. Every walk that lists or moves the photos of a
-// folder must apply this, or it acts on files that the user cannot see. The root
-// is never hidden: the user chose to open it.
+// IsHidden reports whether a walk of root leaves out path for its leading dot.
+// Every walk that lists or moves a folder's photos must apply this, or it acts on
+// files the user cannot see. The root is never hidden: the user chose it.
 func IsHidden(root, path string) bool {
 	return path != root && strings.HasPrefix(filepath.Base(path), ".")
 }
@@ -88,7 +83,6 @@ func (w *walker) visit(path string, d os.DirEntry, err error) error {
 			logDebug("scanner: skipping hidden folder", "path", path)
 			return filepath.SkipDir
 		}
-		// Photos that were moved aside are not listed again.
 		if path != w.root && filemove.IsOwnFolder(d.Name()) {
 			return filepath.SkipDir
 		}
@@ -117,7 +111,6 @@ func (w *walker) visit(path string, d os.DirEntry, err error) error {
 	return nil
 }
 
-// add appends one photo or video and emits the batch once it is full.
 func (w *walker) add(path, ext string, info os.FileInfo) {
 	p := model.Photo{
 		Path:    path,
@@ -139,19 +132,16 @@ func (w *walker) add(path, ext string, info os.FileInfo) {
 	}
 }
 
-// emit hands batchFn its own copy of the current batch.
 func (w *walker) emit(done bool) {
 	out := make([]model.Photo, len(w.batch))
 	copy(out, w.batch)
 	w.batchFn(out, done)
 }
 
-// ScanDirectoryStream walks root and calls batchFn with batches of photos.
-// batchFn is called every batchSize files with done=false, and once more at the end
-// with done=true (which may carry a non-empty final partial batch, or an empty batch
-// for empty directories). Each batch is a fresh copy — safe to store without cloning.
-// Hidden and unreadable entries below root are skipped; an error means that root
-// itself could not be read.
+// ScanDirectoryStream walks root and calls batchFn every batchSize files with
+// done=false, then once with done=true (the batch may be empty). Batches are fresh
+// copies. Hidden and unreadable entries are skipped; an error means root itself
+// could not be read.
 func ScanDirectoryStream(root string, batchSize int, batchFn func(batch []model.Photo, done bool)) error {
 	_, err := ScanDirectoryStreamSummary(context.Background(), root, batchSize, batchFn)
 	return err
@@ -167,7 +157,6 @@ func ScanDirectoryStreamSummary(ctx context.Context, root string, batchSize int,
 	w := &walker{ctx: ctx, root: root, batchSize: batchSize, batchFn: batchFn}
 	err := filepath.WalkDir(root, w.visit)
 
-	// Final batch (may be empty for empty dirs)
 	w.emit(true)
 
 	if w.summary != (Summary{}) && logger.Log != nil {
@@ -183,16 +172,14 @@ func ScanDirectoryStreamSummary(ctx context.Context, root string, batchSize int,
 	return w.summary, nil
 }
 
-// logDebug logs when the app has set up a logger, which tests do not.
 func logDebug(msg string, args ...any) {
 	if logger.Log != nil {
 		logger.Log.Debug(msg, args...)
 	}
 }
 
-// ScanDirectory walks root and returns Photo structs for supported files.
-// This is intentionally fast — it only reads file metadata (no thumbnails, no ffprobe).
-// Thumbnail generation and video duration enrichment happen in app.go after scan completes.
+// ScanDirectory returns the supported files below root. It reads only file
+// metadata, to be fast: thumbnails and durations come later.
 func ScanDirectory(root string) ([]model.Photo, error) {
 	var photos []model.Photo
 	err := ScanDirectoryStream(root, 10000, func(batch []model.Photo, done bool) {
@@ -201,7 +188,7 @@ func ScanDirectory(root string) ([]model.Photo, error) {
 	return photos, err
 }
 
-// IsVideoExt reports whether a lowercase file extension is a supported video format.
+// IsVideoExt reports whether a lowercase extension is a supported video format.
 func IsVideoExt(ext string) bool {
 	return ext == strings.ToLower(ext) && raw.IsVideoExt(ext)
 }

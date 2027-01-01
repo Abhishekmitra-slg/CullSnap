@@ -9,15 +9,11 @@ import (
 	"time"
 )
 
-// datePrefix returns "2026-05-01_" for a shot taken on that day. All files of the
-// shot get the same one, so that edit files and Live Photo videos keep the name of
-// their photo.
-//
-// The camera's date is used. Without one, as with most videos, the date of the file
-// stands in, which is also what the app sorts such a photo by. A Live Photo's video
-// takes the date of its still.
+// datePrefix returns "2026-05-01_" for a shot, the same for all its files so that
+// edit files and Live Photo videos keep their photo's name. The camera's date is
+// used, else the file's, which the app also sorts by. A Live Photo's video takes
+// its still's date.
 func (u *unit) datePrefix() string {
-	// The picked photos first, then the files that came along.
 	candidates := u.still
 	if len(candidates) == 0 {
 		candidates = slices.Concat(u.pickedPaths(), u.files)

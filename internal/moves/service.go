@@ -51,9 +51,9 @@ type Store interface {
 	SetSimilarKeep(by trace.By, dir string, keep map[string]bool) error
 }
 
-// RatingWriter is what a move needs of the rating files. The .xmp files move
-// with their photos, so they have to hold the latest stars first, and nothing
-// is moved on a drive that does not answer.
+// RatingWriter is what a move needs of the rating files: .xmp files move with
+// their photos, so the latest stars are written first, and nothing is moved on a
+// drive that does not answer.
 type RatingWriter interface {
 	WriteWaiting(ctx context.Context)
 	DriveStalled(dir string) bool
@@ -66,8 +66,8 @@ type Deps struct {
 	Locks   *photofiles.Locks
 	Jobs    *jobs.List
 	Host    *work.Host
-	// ThumbDir returns the folder of the cached thumbnails, or "" without one. It
-	// is a function because the cache is opened after the service is built.
+	// ThumbDir returns the thumbnail cache folder or "". A function, because the
+	// cache opens after the service is built.
 	ThumbDir func() string
 	// KeeperScores returns how the search asks for AI scores, or nil when the
 	// person has AI scoring off or it cannot run. This package knows no AI.
@@ -97,9 +97,8 @@ func New(d Deps) *Service {
 	}
 }
 
-// listedJob starts a job of this package. Stopping the job cancels the returned
-// context, and progress reports to the job as well as to the window. The context
-// lives until the run ends, which cancels its parent.
+// listedJob starts a job whose stop cancels the returned context, which lives
+// until parent is cancelled.
 func (s *Service) listedJob(parent context.Context, kind, dir, event string) (context.Context, func(current, total int, message string), *jobs.Handle) {
 	ctx, cancel := context.WithCancel(parent)
 	job := s.jobs.Start(kind, filepath.Clean(dir), unitPhotos, cancel)
@@ -109,8 +108,7 @@ func (s *Service) listedJob(parent context.Context, kind, dir, event string) (co
 	}, job
 }
 
-// endMove takes a move out of the journal and records how it ended, as the
-// person's doing.
+// endMove takes a move out of the journal, recording how it ended.
 func (s *Service) endMove(id int64, end storage.MoveEnd, at string) error {
 	by, err := s.store.Person()
 	if err != nil {
@@ -119,7 +117,6 @@ func (s *Service) endMove(id int64, end storage.MoveEnd, at string) error {
 	return s.store.EndMove(by, id, end, at)
 }
 
-// clearMarks drops the marks of a photo that is gone.
 func (s *Service) clearMarks(path string, batchID int64) error {
 	by, err := s.store.Person()
 	if err != nil {

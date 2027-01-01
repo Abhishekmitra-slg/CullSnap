@@ -16,28 +16,22 @@ func buildMinimalRAF(jpegData []byte) []byte {
 	totalSize := headerSize + len(jpegData)
 	buf := make([]byte, totalSize)
 
-	// Magic.
 	copy(buf[0:16], rafMagic)
 
-	// Format version.
 	copy(buf[16:20], "0201")
 
 	// Camera ID (8 bytes) — leave zeroed.
 	// Camera string (32 bytes).
 	copy(buf[28:60], "Fujifilm X-T4\x00")
 
-	// Offset directory version.
 	copy(buf[60:64], "0100")
 
 	// Unknown 20 bytes (64-83) — leave zeroed.
 
-	// JPEG offset (big-endian).
 	binary.BigEndian.PutUint32(buf[84:88], uint32(headerSize))
 
-	// JPEG length (big-endian).
 	binary.BigEndian.PutUint32(buf[88:92], uint32(len(jpegData)))
 
-	// JPEG data.
 	copy(buf[headerSize:], jpegData)
 
 	return buf

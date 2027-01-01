@@ -5,7 +5,6 @@ import (
 )
 
 func TestGetFFmpegVersion_NotInstalled(t *testing.T) {
-	// Save and clear ffmpegPath to simulate FFmpeg not being installed
 	original := ffmpegPath
 	ffmpegPath = ""
 	defer func() { ffmpegPath = original }()

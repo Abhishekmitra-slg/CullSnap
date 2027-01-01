@@ -2,7 +2,7 @@ package raw
 
 import "strings"
 
-// Extensions is the single source of truth for all supported RAW file extensions.
+// Extensions holds all supported RAW file extensions.
 var Extensions = map[string]bool{
 	".cr2": true, ".cr3": true, ".arw": true, ".nef": true, ".dng": true,
 	".raf": true, ".rw2": true, ".orf": true, ".nrw": true, ".pef": true, ".srw": true,

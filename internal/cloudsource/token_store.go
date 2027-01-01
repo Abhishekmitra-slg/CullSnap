@@ -22,7 +22,7 @@ const keychainService = "CullSnap"
 // TokenStore stores OAuth2 tokens securely. It tries OS keychain first
 // (via go-keyring), falls back to an AES-256-GCM encrypted file.
 type TokenStore struct {
-	fallbackDir string // for encrypted file fallback
+	fallbackDir string
 }
 
 // NewTokenStore creates a TokenStore that uses the given directory for
@@ -39,7 +39,6 @@ func (ts *TokenStore) Save(providerID string, token *oauth2.Token) error {
 		return fmt.Errorf("token_store: marshal failed: %w", err)
 	}
 
-	// Try keychain first
 	err = keyring.Set(keychainService, providerID, string(data))
 	if err == nil {
 		logger.Log.Debug("token_store: saved to keychain", "provider", providerID)
@@ -47,13 +46,11 @@ func (ts *TokenStore) Save(providerID string, token *oauth2.Token) error {
 	}
 	logger.Log.Debug("token_store: keychain unavailable, using encrypted file", "provider", providerID, "error", err)
 
-	// Fallback: encrypt and write to file
 	return ts.saveEncrypted(providerID, data)
 }
 
 // Load retrieves a previously-saved OAuth2 token for the given provider.
 func (ts *TokenStore) Load(providerID string) (*oauth2.Token, error) {
-	// Try keychain first
 	data, err := keyring.Get(keychainService, providerID)
 	if err == nil {
 		var token oauth2.Token
@@ -64,17 +61,15 @@ func (ts *TokenStore) Load(providerID string) (*oauth2.Token, error) {
 		return &token, nil
 	}
 
-	// Fallback: read encrypted file
 	return ts.loadEncrypted(providerID)
 }
 
 // Delete removes the token for the given provider from both keychain
 // and encrypted file storage.
 func (ts *TokenStore) Delete(providerID string) error {
-	// Delete from keychain (ignore errors — may not exist)
+	// The entry may not exist, so the error is ignored.
 	_ = keyring.Delete(keychainService, providerID)
 
-	// Delete encrypted file if exists
 	tokenPath := ts.tokenPath(providerID)
 	_ = os.Remove(tokenPath)
 	removeTemporary(ts.fallbackDir)

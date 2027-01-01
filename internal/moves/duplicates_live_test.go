@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newLiveFolder creates one Live Photo per name, all showing the same picture. The
-// files hold only what pairing reads; internal/dedupe tests the formats.
+// newLiveFolder creates one Live Photo per name, all of the same picture, holding
+// only what pairing reads.
 func newLiveFolder(t *testing.T, names ...string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -38,7 +38,6 @@ func newLiveFolder(t *testing.T, names ...string) string {
 	for i, name := range names {
 		id := "4C3A9F1E-7B2D-4E58-9A31-0D6F2B8C1A7" + string(rune('0'+i))
 
-		// A maker note with the identifier as its only entry, in a JPEG comment.
 		note := []byte("Apple iOS\x00\x00\x01MM\x00\x01\x00\x11\x00\x02")
 		note = be.AppendUint32(note, uint32(len(id)+1))
 		note = be.AppendUint32(note, 32)
@@ -129,7 +128,6 @@ func TestDuplicates_LivePhotoKeepsOneNameThroughCollisionAndUndo(t *testing.T) {
 	require.Empty(t, moved.Errors)
 	require.Len(t, moved.Moved, len(paths))
 	for _, m := range moved.Moved {
-		// "IMG_2.MOV.xmp" becomes "IMG_2_1.MOV.xmp".
 		stem, ext := raw.SplitShotPath(filepath.Base(m.OriginalPath))
 		require.Equal(t, filepath.Join(dir, "duplicates", stem+"_1"+ext), m.MovedPath)
 	}
@@ -142,8 +140,7 @@ func TestDuplicates_LivePhotoKeepsOneNameThroughCollisionAndUndo(t *testing.T) {
 	require.Equal(t, before, snapshot(t, dir))
 }
 
-// When the old name of the video is taken at undo time, the whole photo gets the
-// same new name.
+// If the video's old name is taken at undo, the whole photo gets the same new one.
 func TestDuplicates_LivePhotoRestoresUnderOneNewName(t *testing.T) {
 	a, _ := newDuplicatesApp(t)
 	dir := newLiveFolder(t, "IMG_1", "IMG_2")

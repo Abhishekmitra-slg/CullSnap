@@ -135,7 +135,6 @@ func TestRegistry_MultipleProviders(t *testing.T) {
 		t.Fatalf("expected 4 providers, got %d", len(all))
 	}
 
-	// Verify insertion order preserved
 	expected := []string{"alpha", "beta", "gamma", "delta"}
 	for i, e := range expected {
 		if all[i].ProviderID != e {

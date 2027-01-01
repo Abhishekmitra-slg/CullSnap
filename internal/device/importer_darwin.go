@@ -16,7 +16,6 @@ import (
 )
 
 // ImportFromDevice imports photos from a connected device on macOS.
-// It determines the import strategy based on the device's type and mount path.
 func ImportFromDevice(ctx context.Context, serial, baseDir, stagingDir string) (string, int, error) {
 	cleanSerial := SanitizeSerial(serial)
 	importDir := filepath.Join(baseDir, cleanSerial)
@@ -47,11 +46,9 @@ func ImportFromDevice(ctx context.Context, serial, baseDir, stagingDir string) (
 
 	switch {
 	case dev.Type == "storage" && dev.MountPath != "":
-		// Mass storage / SD card: direct file copy from volume
 		count, err = importDCIM(ctx, dev.MountPath, importDir)
 
 	case dev.Type == "android":
-		// Android: needs gphoto2, else show Image Capture guidance
 		if _, lookupErr := resolveSecureBinary("gphoto2"); lookupErr != nil {
 			logger.Log.Warn("device: gphoto2 not available, suggesting PTP mode", "error", lookupErr)
 			return "", 0, fmt.Errorf("to import from Android: switch USB mode to 'Photo Transfer (PTP)' on your phone, or install gphoto2 (brew install gphoto2)")

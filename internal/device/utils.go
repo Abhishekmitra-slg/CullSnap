@@ -115,7 +115,6 @@ func validateDestDir(destDir, baseDir string) error {
 	if err != nil {
 		return fmt.Errorf("invalid imports folder path: %w", err)
 	}
-	// Must be strictly under baseDir (not equal to it).
 	if !strings.HasPrefix(absDir, absBaseDir+string(filepath.Separator)) {
 		return fmt.Errorf("destination must be inside the imports folder")
 	}

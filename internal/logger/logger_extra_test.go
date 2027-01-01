@@ -14,7 +14,7 @@ func TestInitRelativePath(t *testing.T) {
 	if err := Init(relName); err != nil {
 		t.Fatalf("Init with relative path failed: %v", err)
 	}
-	defer os.Remove(LogPath) // clean up
+	defer os.Remove(LogPath)
 
 	if !filepath.IsAbs(LogPath) {
 		t.Errorf("Expected LogPath to be absolute, got %s", LogPath)
@@ -89,7 +89,6 @@ func TestMultipleInitCalls(t *testing.T) {
 		t.Errorf("Expected LogPath %s after second Init, got %s", second, LogPath)
 	}
 
-	// Verify the second log file is functional.
 	Log.Info("after second init")
 
 	data, err := os.ReadFile(second)

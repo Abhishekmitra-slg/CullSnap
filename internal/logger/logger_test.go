@@ -34,10 +34,8 @@ func TestInit(t *testing.T) {
 		t.Errorf("Expected LogPath to be %s, got %s", logFile, LogPath)
 	}
 
-	// Write a test log
 	Log.Info("Test message")
 
-	// Verify file was created and written to
 	info, err := os.Stat(logFile)
 	if err != nil {
 		t.Fatalf("Failed to stat log file: %v", err)
