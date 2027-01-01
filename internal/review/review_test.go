@@ -44,7 +44,7 @@ type turn struct {
 	err    error
 }
 
-func (t *turn) Now() (Acting, error) { return t.acting, t.err }
+func (t *turn) Now(context.Context) (Acting, error) { return t.acting, t.err }
 
 type fixture struct {
 	service *Service

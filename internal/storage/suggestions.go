@@ -212,6 +212,10 @@ func (s *SQLiteStore) SettleSuggestions(run int64) error {
 			suggest.Open, now.Add(-openSuggestionsKept).Unix(), now.Add(-suggestionsKept).Unix()); err != nil {
 			return fmt.Errorf("failed to drop old suggestions: %w", err)
 		}
+		// The calls an assistant made are kept as long (design-trace.md, section 6).
+		if _, err := tx.Exec(`DELETE FROM agent_actions WHERE at < ?`, now.Add(-suggestionsKept).Unix()); err != nil {
+			return fmt.Errorf("failed to drop old calls: %w", err)
+		}
 		if _, err := tx.Exec(`DELETE FROM agent_days WHERE day < ?`, now.Add(-suggestionsKept).Unix()); err != nil {
 			return fmt.Errorf("failed to drop old counts: %w", err)
 		}

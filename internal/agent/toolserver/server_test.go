@@ -231,3 +231,35 @@ func TestServerRunsFewCallsAtOnce(t *testing.T) {
 	calls.Wait()
 	assert.Equal(t, maxCalls, most)
 }
+
+// A read of a drive that does not answer must not hold the caller for ever, and
+// what is left behind keeps its place until it returns.
+func TestACallThatTakesTooLongIsLeftBehind(t *testing.T) {
+	release := make(chan struct{})
+	hang := actions.Define(actions.Spec{
+		ID: "test.hang", Title: "Hang", Description: "Does not return.", Effect: actions.Read,
+		Group: permission.Lists, Folder: actions.NoFolder, Undo: actions.UndoNone,
+		Exposure: actions.Open(
+			actions.ForAssistants(permission.Allow, permission.Allow),
+			actions.ForConnections(permission.Allow, permission.Allow)),
+	}, func(context.Context, *actions.Call, echoParams) (echoResult, error) {
+		<-release
+		return echoResult{}, nil
+	})
+	list, err := actions.NewList(hang)
+	require.NoError(t, err)
+	server, err := NewServer(context.Background(), list, &fakeScope{ids: actions.NewIDs()}, "1")
+	require.NoError(t, err)
+	server.limit = 20 * time.Millisecond
+
+	request := &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: "test_hang", Arguments: []byte(`{"text":"a"}`)}}
+	// One more than may run at once: the last waits for a place, and no longer.
+	for range maxCalls + 1 {
+		result, err := server.call("test_hang")(context.Background(), request)
+		require.NoError(t, err)
+		assert.True(t, result.IsError)
+	}
+	assert.Len(t, server.slots, maxCalls, "the calls still run")
+	close(release)
+	require.Eventually(t, func() bool { return len(server.slots) == 0 }, 5*time.Second, time.Millisecond)
+}

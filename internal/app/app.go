@@ -1040,7 +1040,6 @@ func (a *App) OpenFolderInFinder(path string) {
 // SystemResources represents the current system resource usage
 type SystemResources struct {
 	CPU       float64 `json:"cpu"`
-	RAM       float64 `json:"ram"`
 	DiskRead  float64 `json:"diskRead"`
 	DiskWrite float64 `json:"diskWrite"`
 	NetSent   float64 `json:"netSent"`
@@ -1100,10 +1099,6 @@ func (a *App) emitSystemMetrics(ctx context.Context, interval time.Duration, wan
 				lastUpdate = now
 			}
 		}
-
-		var m stdruntime.MemStats
-		stdruntime.ReadMemStats(&m)
-		metrics.RAM = float64(m.Alloc) / 1024 / 1024
 
 		netStats, _ := net.IOCounters(false)
 		if len(netStats) > 0 {
