@@ -121,7 +121,8 @@ func (u localUsage) usage(month string) ([]AIUsageLine, error) {
 		in, out := int64(r.TotalInput), int64(r.TotalOutput)
 		line := AIUsageLine{
 			Kind: usageLocal, Source: "This computer", Model: model,
-			Requests: int64(r.SessionCount), Photos: int64(r.TotalPhotos),
+			// A record is of a step of a run, so requests are not known.
+			Photos:      int64(r.TotalPhotos),
 			TotalTokens: in + out, CostKnown: true,
 		}
 		if in > 0 {

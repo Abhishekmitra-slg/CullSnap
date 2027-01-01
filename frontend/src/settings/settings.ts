@@ -72,8 +72,8 @@ export const SETTINGS = [
         help: 'Starts the next analysis faster, but holds gigabytes of memory while idle.', words: 'memory idle', needsAI: true },
     { id: 'aiWeights', section: 'ai', title: 'Score weights',
         help: 'Weights are brought to 100% in total. The score only counts what was measured.', words: 'aesthetic sharpness face composition', needsAI: true },
-    { id: 'aiInstructions', section: 'ai', title: 'Custom instructions',
-        help: 'Added to every description request. Changes apply to new analyses only.', words: 'prompt', needsAI: true },
+    { id: 'aiInstructions', section: 'ai', title: 'Your instructions',
+        help: 'Added to CullSnap’s own instructions for every photo, on this computer and with a provider.', words: 'prompt custom', needsAI: true },
     { id: 'aiTokens', section: 'ai', title: 'Token use', words: 'tokens usage', needsAI: true, wide: true },
     { id: 'aiData', section: 'ai', title: 'AI descriptions and model', help: 'Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay.', words: 'clear delete remove' },
 

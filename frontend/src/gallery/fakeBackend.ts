@@ -230,7 +230,20 @@ function answers(scene: string): Answers {
         GetAIUsage: () => usageAnswer(scene),
         SetSetting: () => {},
         GetAIWeights: () => ({aesthetic: 0.25, sharpness: 0.25, face: 0.25, composition: 0.25}),
-        GetVLMCustomInstructions: () => '',
+        GetVLMCustomInstructions: () => scene === 'ai-instructions' || scene === 'ai-prompt'
+            ? 'Prefer photos with natural light. Penalise motion blur and closed eyes.' : '',
+        CheckInstructions: text => ({
+            kept: text, dropped: [], localCharacters: 0, tokensPerPhoto: Math.ceil(text.length / 4),
+            usdPerThousandPhotos: Math.ceil(text.length / 4) * 0.0001, priced: scene === 'ai-instructions',
+        }),
+        // As long as the real ones (internal/vlm/prompt.go), so that the dialog is pictured as it is used.
+        GetPromptPreview: step => ({
+            system: 'You are CullSnap\'s photo analysis engine. Your job is to evaluate photographs for quality and help photographers identify their best shots.\n\nRules:\n- Score all numeric fields from 0.0 to 1.0. Use the full range: 0.0 is unusable, 0.5 is average, 1.0 is exceptional.\n- Be concise and specific. Avoid generic praise.\n- Report at most 3 issues per photo. Only include real, observable problems.\n- Always respond with valid JSON matching the schema provided. Do not include markdown code fences or extra text.\n- Differentiate quality decisively — do not cluster all scores near 0.7.',
+            yours: 'Prefer photos with natural light. Penalise motion blur and closed eyes.',
+            message: step === 'describe'
+                ? 'Evaluate this photograph.\nDetected faces: 1\nSharpness score: 0.75\n\nRespond with JSON matching this schema exactly:\n{\n  "aesthetic": <float 0-1>,\n  "composition": <float 0-1>,\n  "expression": <float 0-1>,\n  "technical_quality": <float 0-1>,\n  "scene_type": <string>,\n  "issues": [<string>, ...],\n  "explanation": <string>\n}'
+                : 'Compare 2 photographs and rank them from best to worst.',
+        }),
         GetVLMDetailedStatus: () => ({
             state: 'not_installed', modelName: '', backend: '', uptime: '', available: false, hardwareTier: '',
             setupIssue: '', restartCount: 0, inferCount: 0, ramUsageMB: 0,
