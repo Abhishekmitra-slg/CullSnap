@@ -32,7 +32,7 @@ const (
 
 // Store is what the service needs of the database.
 type Store interface {
-	AddSuggestions(by trace.By, marks []suggest.Mark, limits suggest.Limits) (waiting, unchanged int, err error)
+	AddSuggestions(by trace.By, folder string, marks []suggest.Mark, limits suggest.Limits) (waiting, unchanged int, err error)
 	SuggestionsOfRun(run int64) ([]suggest.Suggestion, error)
 	SuggestionsOfMaker(kind trace.Kind, ref, dir string) ([]suggest.Suggestion, error)
 	OpenSuggestionRuns(dir string) ([]int64, error)
@@ -160,7 +160,10 @@ func (d *Desk) Mark(ctx context.Context, folder string, _ bool, marks []actions.
 	if err != nil {
 		return actions.Marked{}, err
 	}
-	waiting, unchanged, err := d.service.store.AddSuggestions(now.By, files, suggest.Limits{PerRun: maxPerTurn, PerDay: maxPerDay})
+	waiting, unchanged, err := d.service.store.AddSuggestions(now.By, folder, files, suggest.Limits{PerRun: maxPerTurn, PerDay: maxPerDay})
+	if errors.Is(err, suggest.ErrRunOver) {
+		return actions.Marked{}, actions.Errorf(actions.CodeRefused, "this turn is over")
+	}
 	if errors.Is(err, suggest.ErrTooMany) {
 		return actions.Marked{}, actions.Errorf(actions.CodeLimit, "the limit of suggestions is reached, tell the person")
 	}

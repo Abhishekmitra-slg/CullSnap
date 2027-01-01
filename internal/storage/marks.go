@@ -3,10 +3,16 @@ package storage
 import (
 	"cullsnap/internal/trace"
 	"database/sql"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 )
+
+// errNotThePerson refuses to apply a suggestion for anyone else: a mark that is
+// recorded as agreed to by the person has to come from them.
+var errNotThePerson = errors.New("only the person can apply a suggestion")
 
 // MarkChange sets the flag, the stars or both of one file, if they are still what
 // the window last saved. Undo and redo use it: a mark made meanwhile, for
@@ -53,6 +59,15 @@ func (s *SQLiteStore) ChangeMarks(by trace.By, sessionID string, changes []MarkC
 	}
 	now := time.Now().UTC()
 	err = s.record(by, func(tx *sql.Tx) error {
+		if slices.ContainsFunc(changes, func(c MarkChange) bool { return c.Proposal != 0 }) {
+			person, err := trace.IsPerson(tx, by)
+			if err != nil {
+				return err
+			}
+			if !person {
+				return errNotThePerson
+			}
+		}
 		for i := range changes {
 			change := &changes[i]
 			unchanged, err := stillAsExpected(tx, change)

@@ -140,3 +140,44 @@ func SuggestedValue(flag string, stars int) string {
 	}
 	return strings.Join(parts, " ")
 }
+
+// IsPerson reports whether by is the person at the window, who alone can agree
+// to a suggestion.
+func IsPerson(tx *sql.Tx, by By) (bool, error) {
+	if by.run != 0 {
+		return false, nil
+	}
+	var kind string
+	err := tx.QueryRow(`SELECT kind FROM ai_sources WHERE id = ?`, by.source).Scan(&kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to read who acts: %w", err)
+	}
+	return Kind(kind) == KindPerson, nil
+}
+
+// ContinueRun is for work that a run adds later. It reports false for a run that
+// is over, that the record no longer has or that is about another folder than
+// dir. A run that lost its folder, as clearing the record does, gets dir again.
+func ContinueRun(tx *sql.Tx, by By, dir string) (bool, error) {
+	var current string
+	var ended int64
+	err := tx.QueryRow(`SELECT dir, ended_at FROM ai_runs WHERE id = ?`, by.run).Scan(&current, &ended)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to read a run: %w", err)
+	}
+	if ended != 0 || current != "" && current != dir {
+		return false, nil
+	}
+	if current == "" {
+		if _, err := tx.Exec(`UPDATE ai_runs SET dir = ? WHERE id = ?`, dir, by.run); err != nil {
+			return false, fmt.Errorf("failed to set the folder of a run: %w", err)
+		}
+	}
+	return true, nil
+}

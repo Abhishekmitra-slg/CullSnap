@@ -16,17 +16,26 @@ const (
 	suggestionsKept     = 90 * 24 * time.Hour
 )
 
-// AddSuggestions stores what the run of by suggests, and returns the shots that
+// AddSuggestions stores what the run of by suggests about folder, and returns the shots that
 // wait for the person and those that are marked so already. Of a file that the
 // run named before, the later suggestion counts. A call beyond a limit is
 // refused as a whole: a program must not be able to fill the record.
-func (s *SQLiteStore) AddSuggestions(by trace.By, marks []suggest.Mark, limits suggest.Limits) (waiting, unchanged int, err error) {
+func (s *SQLiteStore) AddSuggestions(by trace.By, folder string, marks []suggest.Mark, limits suggest.Limits) (waiting, unchanged int, err error) {
 	if by.Run() == 0 {
 		return 0, 0, errors.New("failed to suggest: only a run can")
 	}
 	now := time.Now()
 	err = s.record(by, func(tx *sql.Tx) error {
+		// Asked in the step that writes: a turn can end while a call is on its way.
+		running, err := trace.ContinueRun(tx, by, folder)
+		if err != nil {
+			return err
+		}
+		if !running {
+			return suggest.ErrRunOver
+		}
 		changed := map[int]bool{}
+		files := 0
 		for i := range marks {
 			mark := &marks[i]
 			stored, err := addSuggestion(tx, by, mark, now)
@@ -34,6 +43,9 @@ func (s *SQLiteStore) AddSuggestions(by trace.By, marks []suggest.Mark, limits s
 				return err
 			}
 			changed[mark.Shot] = changed[mark.Shot] || stored
+			if stored {
+				files++
+			}
 		}
 		for _, stored := range changed {
 			if stored {
@@ -42,7 +54,7 @@ func (s *SQLiteStore) AddSuggestions(by trace.By, marks []suggest.Mark, limits s
 				unchanged++
 			}
 		}
-		return checkSuggestionLimits(tx, by, limits, now)
+		return checkSuggestionLimits(tx, by, files, limits, now)
 	})
 	if err != nil {
 		return 0, 0, fmt.Errorf("failed to store suggestions: %w", err)
@@ -72,6 +84,14 @@ func addSuggestion(tx *sql.Tx, by trace.By, mark *suggest.Mark, now time.Time) (
 	if setStars && mark.Stars > 5 {
 		return false, fmt.Errorf("rating must be between 0 and 5")
 	}
+	// Older suggestions of the same maker give way, also to one that leaves the
+	// photo as it is. Those of others stay.
+	if _, err := tx.Exec(`UPDATE agent_suggestions SET state = ? WHERE path = ? AND state = ? AND run_id <> ? AND run_id IN
+		(SELECT r.id FROM ai_runs r JOIN ai_sources s ON s.id = r.source_id
+		 WHERE (s.kind, s.ref) = (SELECT kind, ref FROM ai_sources WHERE id = ?))`,
+		suggest.Replaced, mark.Path, suggest.Open, by.Run(), by.Source()); err != nil {
+		return false, fmt.Errorf("failed to replace older suggestions: %w", err)
+	}
 	if !setFlag && !setStars {
 		// What the run named before is taken back by this.
 		if _, err := tx.Exec(`DELETE FROM agent_suggestions WHERE run_id = ? AND path = ? AND state = ?`,
@@ -87,13 +107,6 @@ func addSuggestion(tx *sql.Tx, by trace.By, mark *suggest.Mark, now time.Time) (
 	if setStars {
 		starsTo = mark.Stars
 	}
-	// Older suggestions of the same maker give way. Those of others stay.
-	if _, err := tx.Exec(`UPDATE agent_suggestions SET state = ? WHERE path = ? AND state = ? AND run_id <> ? AND run_id IN
-		(SELECT r.id FROM ai_runs r JOIN ai_sources s ON s.id = r.source_id
-		 WHERE (s.kind, s.ref) = (SELECT kind, ref FROM ai_sources WHERE id = ?))`,
-		suggest.Replaced, mark.Path, suggest.Open, by.Run(), by.Source()); err != nil {
-		return false, fmt.Errorf("failed to replace older suggestions: %w", err)
-	}
 	if _, err := tx.Exec(`INSERT OR REPLACE INTO agent_suggestions
 		(run_id, path, at, set_flag, flag_from, flag_to, set_stars, stars_from, stars_to, file_size, file_modified, reason, state)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -105,23 +118,28 @@ func addSuggestion(tx *sql.Tx, by trace.By, mark *suggest.Mark, now time.Time) (
 }
 
 // checkSuggestionLimits runs after the rows are written and fails the
-// transaction, which then stores none of them.
-func checkSuggestionLimits(tx *sql.Tx, by trace.By, limits suggest.Limits, now time.Time) error {
+// transaction, which then stores none of them. stored is how many files the call
+// stored.
+func checkSuggestionLimits(tx *sql.Tx, by trace.By, stored int, limits suggest.Limits, now time.Time) error {
 	var ofRun, today int
-	year, month, day := now.Date()
-	midnight := time.Date(year, month, day, 0, 0, 0, 0, now.Location()).Unix()
 	if err := tx.QueryRow(`SELECT COUNT(*) FROM agent_suggestions WHERE run_id = ?`, by.Run()).Scan(&ofRun); err != nil {
 		return fmt.Errorf("failed to count suggestions: %w", err)
 	}
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM agent_suggestions g
-		JOIN ai_runs r ON r.id = g.run_id JOIN ai_sources s ON s.id = r.source_id
-		WHERE g.at >= ? AND (s.kind, s.ref) = (SELECT kind, ref FROM ai_sources WHERE id = ?)`, midnight, by.Source()).Scan(&today); err != nil {
-		return fmt.Errorf("failed to count suggestions: %w", err)
+	if err := tx.QueryRow(`INSERT INTO agent_days (kind, ref, day, suggested)
+		SELECT kind, ref, ?, ? FROM ai_sources WHERE id = ?
+		ON CONFLICT (kind, ref, day) DO UPDATE SET suggested = suggested + excluded.suggested
+		RETURNING suggested`, midnight(now), stored, by.Source()).Scan(&today); err != nil {
+		return fmt.Errorf("failed to count the suggestions of the day: %w", err)
 	}
 	if ofRun > limits.PerRun || today > limits.PerDay {
 		return suggest.ErrTooMany
 	}
 	return nil
+}
+
+func midnight(now time.Time) int64 {
+	year, month, day := now.Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, now.Location()).Unix()
 }
 
 // suggestionLine returns the line of history of a suggestion, and writes it if
@@ -193,6 +211,9 @@ func (s *SQLiteStore) SettleSuggestions(run int64) error {
 		if _, err := tx.Exec(`DELETE FROM agent_suggestions WHERE (state = ? AND at < ?) OR at < ?`,
 			suggest.Open, now.Add(-openSuggestionsKept).Unix(), now.Add(-suggestionsKept).Unix()); err != nil {
 			return fmt.Errorf("failed to drop old suggestions: %w", err)
+		}
+		if _, err := tx.Exec(`DELETE FROM agent_days WHERE day < ?`, now.Add(-suggestionsKept).Unix()); err != nil {
+			return fmt.Errorf("failed to drop old counts: %w", err)
 		}
 		return nil
 	})
@@ -267,7 +288,8 @@ func applySuggested(tx *sql.Tx, by trace.By, change *MarkChange, sessionID strin
 	if err != nil {
 		return fmt.Errorf("failed to read the suggestion for %s: %w", change.Path, err)
 	}
-	matches := found && (!change.SetFlag || setFlag && flagTo == change.FlagTo) &&
+	// A change of nothing agrees to nothing.
+	matches := found && (change.SetFlag || change.SetStars) && (!change.SetFlag || setFlag && flagTo == change.FlagTo) &&
 		(!change.SetStars || setStars && starsTo == change.StarsTo)
 	var line int64
 	var suggester trace.By

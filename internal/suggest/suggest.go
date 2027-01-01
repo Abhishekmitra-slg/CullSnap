@@ -25,6 +25,9 @@ const (
 // then.
 var ErrTooMany = errors.New("the limit of suggestions is reached")
 
+// ErrRunOver refuses suggestions of a run that may not add any more.
+var ErrRunOver = errors.New("this turn is over")
+
 // Mark is what is suggested for one file.
 type Mark struct {
 	Path string
@@ -42,7 +45,7 @@ type Mark struct {
 // Limits bounds how much may be suggested.
 type Limits struct {
 	PerRun int // files waiting of one run
-	PerDay int // files of one maker since midnight
+	PerDay int // files stored for one maker since midnight, taken back ones too
 }
 
 // Suggestion is one stored row, with the marks the file has now.

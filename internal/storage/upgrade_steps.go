@@ -533,6 +533,15 @@ func createAgentTables(tx *sql.Tx) error {
 			result TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_agent_actions_run ON agent_actions (run_id)`,
+		// How much each maker has suggested a day. It only rises, so that nothing
+		// the maker or the person does afterwards gives the day's room back.
+		`CREATE TABLE IF NOT EXISTS agent_days (
+			kind TEXT NOT NULL,
+			ref TEXT NOT NULL,
+			day INTEGER NOT NULL,
+			suggested INTEGER NOT NULL,
+			PRIMARY KEY (kind, ref, day)
+		)`,
 		`CREATE TABLE IF NOT EXISTS agent_suggestions (
 			run_id INTEGER NOT NULL,
 			path TEXT NOT NULL,
@@ -553,7 +562,6 @@ func createAgentTables(tx *sql.Tx) error {
 			PRIMARY KEY (run_id, path)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_agent_suggestions_path ON agent_suggestions (path)`,
-		`CREATE INDEX IF NOT EXISTS idx_agent_suggestions_at ON agent_suggestions (at)`,
 	}
 	for _, query := range queries {
 		if _, err := tx.Exec(query); err != nil {

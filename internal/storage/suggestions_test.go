@@ -3,7 +3,9 @@ package storage
 import (
 	"cullsnap/internal/suggest"
 	"cullsnap/internal/trace"
+	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,7 +28,7 @@ func suggestion(path string, flag Flag, stars, shot int) suggest.Mark {
 
 func propose(t *testing.T, s *SQLiteStore, by trace.By, marks ...suggest.Mark) {
 	t.Helper()
-	_, _, err := s.AddSuggestions(by, marks, wideLimits)
+	_, _, err := s.AddSuggestions(by, recordFolder, marks, wideLimits)
 	require.NoError(t, err)
 }
 
@@ -43,7 +45,7 @@ func TestSuggestingChangesNoMark(t *testing.T) {
 	require.NoError(t, s.SetFlags(actor(s), []string{recordPhoto}, recordFolder, FlagPick))
 	last := lastLine(t, s)
 
-	waiting, unchanged, err := s.AddSuggestions(claude, []suggest.Mark{
+	waiting, unchanged, err := s.AddSuggestions(claude, recordFolder, []suggest.Mark{
 		suggestion(recordPhoto, FlagReject, 4, 0),
 		// A pair of two files is one photo, and one file of it is marked so already.
 		suggestion("/shoot/b.jpg", FlagNone, 2, 1),
@@ -108,14 +110,14 @@ func TestSuggestionLimitsRefuseTheWholeCall(t *testing.T) {
 	claude := turn(t, s, "claude")
 	two := []suggest.Mark{suggestion(recordPhoto, FlagPick, -1, 0), suggestion(recordOther, FlagPick, -1, 1)}
 
-	_, _, err := s.AddSuggestions(claude, two, suggest.Limits{PerRun: 1, PerDay: 100})
+	_, _, err := s.AddSuggestions(claude, recordFolder, two, suggest.Limits{PerRun: 1, PerDay: 100})
 	require.ErrorIs(t, err, suggest.ErrTooMany)
 	assert.Empty(t, rowsOf(t, s, claude))
 
 	propose(t, s, claude, two[0])
-	_, _, err = s.AddSuggestions(turn(t, s, "claude"), two, suggest.Limits{PerRun: 100, PerDay: 2})
+	_, _, err = s.AddSuggestions(turn(t, s, "claude"), recordFolder, two, suggest.Limits{PerRun: 100, PerDay: 2})
 	require.ErrorIs(t, err, suggest.ErrTooMany, "a new turn does not start the day again")
-	_, _, err = s.AddSuggestions(turn(t, s, "codex"), two, suggest.Limits{PerRun: 100, PerDay: 2})
+	_, _, err = s.AddSuggestions(turn(t, s, "codex"), recordFolder, two, suggest.Limits{PerRun: 100, PerDay: 2})
 	require.NoError(t, err)
 }
 
@@ -217,4 +219,123 @@ func TestOldSuggestionsAreDropped(t *testing.T) {
 	rows := rowsOf(t, s, claude)
 	require.Len(t, rows, 1)
 	assert.Equal(t, recordOther, rows[0].Path)
+}
+
+func clearRecord(t *testing.T, s *SQLiteStore) {
+	t.Helper()
+	person := actor(s) // it locks the store, as the transaction does
+	require.NoError(t, s.inTransaction(func(tx *sql.Tx) error { return trace.Clear(tx, person) }))
+}
+
+func suggestedLines(t *testing.T, s *SQLiteStore) (count int) {
+	t.Helper()
+	require.NoError(t, s.db.QueryRow(`SELECT COUNT(*) FROM photo_history WHERE action = 'suggested'`).Scan(&count))
+	return count
+}
+
+func TestOnlyThePersonAppliesASuggestion(t *testing.T) {
+	s := newTestStore(t)
+	claude := turn(t, s, "claude")
+	propose(t, s, claude, suggestion(recordPhoto, FlagPick, -1, 0))
+	upkeep, err := s.CullSnap()
+	require.NoError(t, err)
+	change := MarkChange{Path: recordPhoto, SetFlag: true, FlagFrom: "none", FlagTo: "pick", Proposal: claude.Run()}
+
+	for _, by := range []trace.By{claude, upkeep} {
+		_, err = s.ChangeMarks(by, recordFolder, []MarkChange{change})
+		require.ErrorIs(t, err, errNotThePerson)
+	}
+	selected, err := s.GetSelections(recordFolder)
+	require.NoError(t, err)
+	assert.Empty(t, selected)
+	assert.Equal(t, suggest.Open, rowsOf(t, s, claude)[0].State)
+}
+
+func TestAChangeOfNothingAppliesNothing(t *testing.T) {
+	s := newTestStore(t)
+	claude := turn(t, s, "claude")
+	propose(t, s, claude, suggestion(recordPhoto, FlagPick, 4, 0))
+	_, err := s.ChangeMarks(actor(s), recordFolder, []MarkChange{{Path: recordPhoto, Proposal: claude.Run()}})
+	require.NoError(t, err)
+	assert.Equal(t, suggest.Open, rowsOf(t, s, claude)[0].State)
+}
+
+// A program must not be able to push the person's history out of the record.
+func TestTheDaysLimitIsNotGivenBack(t *testing.T) {
+	const most = 5
+	limits := suggest.Limits{PerRun: most, PerDay: most}
+	tests := map[string]func(t *testing.T, s *SQLiteStore, by trace.By, i int){
+		"naming a photo again after its line was written": func(*testing.T, *SQLiteStore, trace.By, int) {},
+		"taking a suggestion back": func(t *testing.T, s *SQLiteStore, by trace.By, _ int) {
+			propose(t, s, by, suggestion(recordPhoto, FlagNone, -1, 0))
+		},
+		"dismissing and clearing the record": func(t *testing.T, s *SQLiteStore, by trace.By, _ int) {
+			require.NoError(t, s.DismissSuggestions(actor(s), by.Run()))
+			clearRecord(t, s)
+		},
+	}
+	for name, after := range tests {
+		t.Run(name, func(t *testing.T) {
+			s := newTestStore(t)
+			claude := turn(t, s, "claude")
+			stored := 0
+			for i := range 4 * most {
+				_, _, err := s.AddSuggestions(claude, recordFolder, []suggest.Mark{suggestion(recordPhoto, FlagPick, 1+i%5, 0)}, limits)
+				if err != nil {
+					require.ErrorIs(t, err, suggest.ErrTooMany)
+					break
+				}
+				stored++
+				require.NoError(t, s.SettleSuggestions(claude.Run()))
+				after(t, s, claude, i)
+			}
+			assert.Equal(t, most, stored)
+			assert.LessOrEqual(t, suggestedLines(t, s), most)
+		})
+	}
+}
+
+func TestClearingKeepsTodaysCalls(t *testing.T) {
+	s := newTestStore(t)
+	claude := turn(t, s, "claude")
+	for _, age := range []time.Duration{0, 48 * time.Hour} {
+		_, err := s.db.Exec(`INSERT INTO agent_actions (run_id, at, action, decision) VALUES (?, ?, 'marks.set', 'run')`,
+			claude.Run(), time.Now().Add(-age).Unix())
+		require.NoError(t, err)
+	}
+	clearRecord(t, s)
+	var left int
+	require.NoError(t, s.db.QueryRow(`SELECT COUNT(*) FROM agent_actions`).Scan(&left))
+	assert.Equal(t, 1, left)
+}
+
+func TestSuggestingAfterTheRecordWasCleared(t *testing.T) {
+	s := newTestStore(t)
+	claude := turn(t, s, "claude")
+	clearRecord(t, s)
+	propose(t, s, claude, suggestion(recordPhoto, FlagPick, -1, 0))
+	runs, err := s.OpenSuggestionRuns(recordFolder)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{claude.Run()}, runs)
+}
+
+func TestNamingAPhotoAsItIsTakesBackOlderTurns(t *testing.T) {
+	s := newTestStore(t)
+	first, later := turn(t, s, "claude"), turn(t, s, "claude")
+	propose(t, s, first, suggestion(recordPhoto, FlagReject, -1, 0))
+	propose(t, s, later, suggestion(recordPhoto, FlagNone, -1, 0))
+	assert.Equal(t, suggest.Replaced, rowsOf(t, s, first)[0].State)
+}
+
+func TestOnlyARunningTurnOfTheFolderSuggests(t *testing.T) {
+	s := newTestStore(t)
+	claude := turn(t, s, "claude")
+	marks := []suggest.Mark{suggestion(recordPhoto, FlagPick, -1, 0)}
+
+	_, _, err := s.AddSuggestions(claude, "/another", marks, wideLimits)
+	require.ErrorIs(t, err, suggest.ErrRunOver)
+	require.NoError(t, s.EndRun(claude, trace.OutcomeDone, 0))
+	_, _, err = s.AddSuggestions(claude, recordFolder, marks, wideLimits)
+	require.ErrorIs(t, err, suggest.ErrRunOver)
+	assert.Empty(t, rowsOf(t, s, claude))
 }

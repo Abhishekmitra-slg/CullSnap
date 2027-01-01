@@ -153,6 +153,9 @@ func TestMarkRefuses(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	_, err = f.desk.Mark(context.Background(), "/elsewhere", false, mark(a))
 	assert.Equal(t, actions.CodeRefused, code(t, err))
+	require.NoError(t, f.store.EndRun(f.turn.acting.By, trace.OutcomeDone, 0))
+	_, err = f.desk.Mark(context.Background(), f.folder, false, mark(a))
+	assert.Equal(t, actions.CodeRefused, code(t, err), "the turn ended while the call was on its way")
 	f.turn.err = over
 	_, err = f.desk.Mark(context.Background(), f.folder, false, mark(a))
 	require.ErrorIs(t, err, over)

@@ -165,10 +165,15 @@ func Clear(tx *sql.Tx, by By) error {
 	if err := by.Check(); err != nil {
 		return err
 	}
+	// Today's calls stay, as the limits of a day count them. They name no photo.
+	year, month, day := time.Now().Date()
+	if _, err := tx.Exec(`DELETE FROM agent_actions WHERE at < ?`,
+		time.Date(year, month, day, 0, 0, 0, 0, time.Local).Unix()); err != nil {
+		return fmt.Errorf("failed to clear the record: %w", err)
+	}
 	for _, query := range []string{
 		`DELETE FROM photo_history`,
 		`DELETE FROM history_photos`,
-		`DELETE FROM agent_actions`,
 		`DELETE FROM agent_suggestions WHERE state <> 'open'`,
 		// Their lines are gone with the others, and are written anew if needed.
 		`UPDATE agent_suggestions SET history_id = 0`,

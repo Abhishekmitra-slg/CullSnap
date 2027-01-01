@@ -37,7 +37,7 @@ func begin(t *testing.T) *sql.Tx {
 			was TEXT NOT NULL DEFAULT '', was_source INTEGER NOT NULL DEFAULT 0, was_approved INTEGER NOT NULL DEFAULT 0, answers INTEGER NOT NULL DEFAULT 0)`,
 		// The columns that Clear reads of what is kept about assistants.
 		`CREATE TABLE agent_suggestions (run_id INTEGER NOT NULL, state TEXT NOT NULL, history_id INTEGER NOT NULL DEFAULT 0)`,
-		`CREATE TABLE agent_actions (id INTEGER PRIMARY KEY)`,
+		`CREATE TABLE agent_actions (id INTEGER PRIMARY KEY, at INTEGER NOT NULL DEFAULT 0)`,
 		`CREATE TABLE agent_turns (run_id INTEGER PRIMARY KEY)`,
 	} {
 		_, err := db.Exec(query)
