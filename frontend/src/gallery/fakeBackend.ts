@@ -179,7 +179,8 @@ function answers(scene: string): Answers {
         ShouldShowKeysHint: () => scene === 'keys-hint',
         ScanDirectory: () => photos,
         GetSimilarGroups: () => scene === 'stacks' ? [{shots: [1, 2, 3, 4, 5].map(i => ({
-            keep: i === 2, files: [{Path: `${folder}/IMG_240${i}.JPG`}], sidecars: [],
+            // As the backend answers with the picks and stars below: marked photos stay.
+            keep: i === 1 || i === 2 || i === 4, reason: i === 1 ? 'Your pick' : '', files: [{Path: `${folder}/IMG_240${i}.JPG`}], sidecars: [],
         }))}] : [],
         CheckDedupStatus: () => ({hasDuplicates: false, duplicateCount: 0, duplicates: [], undoCount: 0}),
         PreloadThumbnailsForPhotos: list => list,

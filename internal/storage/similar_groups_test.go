@@ -14,7 +14,7 @@ func TestSimilarGroups(t *testing.T) {
 	t.Cleanup(func() { _ = store.Close() })
 
 	first := []SimilarFile{
-		{Group: 0, Path: "/s/z.jpg", Keep: true, Size: 1, Modified: 2},
+		{Group: 0, Path: "/s/z.jpg", Keep: true, Size: 1, Modified: 2, Reason: "Sharpest"},
 		{Group: 0, Path: "/s/a.jpg", Size: 3, Modified: 4},
 		{Group: 1, Path: "/s/b.jpg", Keep: true},
 	}
