@@ -98,9 +98,16 @@ type cloudTicket struct {
 	// copies are shots of which one file has a description and others lack it.
 	copies []sentShot
 
-	minUSD, capUSD       budget.Money // the worst case of one request, and the cap
-	minTokens, capTokens int64
-	forgetPeople         bool
+	minUSD    budget.Money // the worst case of one request
+	minTokens int64
+	// The caps the estimate proposes. Never written again: a second start of the
+	// same estimate reads them while the first one sets its caps below.
+	offeredUSD    budget.Money
+	offeredTokens int64
+	// What the person confirmed. Written only by the one start that took the ticket.
+	capUSD       budget.Money
+	capTokens    int64
+	forgetPeople bool
 
 	mu     sync.Mutex
 	todo   []sentShot // still without a new description
@@ -796,8 +803,8 @@ func (a *App) EstimateCloudRun(folder, scope string, shown []string) (_ CloudRun
 		id: id, folder: folder, scope: scope, provider: p, probe: probe, price: price,
 		instructions: instructions, created: time.Now(),
 		files: c.files, shotOf: c.shotOf, copies: c.copies, todo: c.todo, ranked: map[string]bool{},
-		minUSD: worst.Cost, capUSD: capCost,
-		minTokens: worst.InputTokens + worst.OutputTokens, capTokens: capTokens,
+		minUSD: worst.Cost, offeredUSD: capCost,
+		minTokens: worst.InputTokens + worst.OutputTokens, offeredTokens: capTokens,
 	}
 	a.cloudAI.mu.Lock()
 	a.cloudAI.ticket = ticket
@@ -834,7 +841,7 @@ type CloudRunOptions struct {
 // chooseCaps returns the caps of a run: the person's, else the estimate's. It
 // leaves the ticket as it is, so that a refused number can be corrected.
 func (a *App) chooseCaps(t *cloudTicket, opts CloudRunOptions) (capUSD budget.Money, capTokens int64, err error) {
-	capUSD, capTokens = t.capUSD, t.capTokens
+	capUSD, capTokens = t.offeredUSD, t.offeredTokens
 	if math.IsNaN(opts.CapUSD) || math.IsInf(opts.CapUSD, 0) || opts.CapUSD < 0 || opts.CapUSD > 1e6 || opts.CapTokens < 0 {
 		return 0, 0, userError("The limit of this run must be an amount above 0")
 	}
