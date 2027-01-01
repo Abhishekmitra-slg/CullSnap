@@ -24,6 +24,13 @@ describe('AboutModal', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
+    it('shows the licences when asked', async () => {
+        render(<AboutModal onClose={vi.fn()} />);
+        await userEvent.click(await screen.findByText('Licences'));
+        expect(await screen.findByText(/^@base-ui\/react .*\(MIT\)$/)).toBeTruthy();
+        expect(screen.getByText(/^github\.com\/wailsapp\/wails\/v2 .*\(MIT AND Apache-2\.0\)$/)).toBeTruthy();
+    });
+
     it('gives the focus back', async () => {
         await expectFocusReturn(close => <AboutModal onClose={close} />, 'Close');
     });

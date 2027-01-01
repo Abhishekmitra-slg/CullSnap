@@ -49,7 +49,7 @@
         "env": {
           "CODEX_HOME": "{home}",
           "INITIAL_AGENT_MODE": "read-only",
-          "CODEX_CONFIG": "{\"web_search\":\"disabled\",\"features\":{\"shell_tool\":false,\"unified_exec\":false,\"apps\":false,\"browser_use\":false,\"computer_use\":false}}"
+          "CODEX_CONFIG": "{\"web_search\":\"disabled\",\"features\":{\"shell_tool\":false,\"unified_exec\":false,\"apps\":false,\"browser_use\":false,\"computer_use\":false,\"multi_agent\":false,\"multi_agent_v2\":false,\"goals\":false,\"image_generation\":false,\"hooks\":false,\"plugins\":false,\"remote_plugin\":false,\"tool_suggest\":false,\"workspace_dependencies\":false,\"skill_mcp_dependency_install\":false,\"view_image\":false},\"agents\":{\"enabled\":false}}"
         },
         "passEnv": [
           "CODEX_API_KEY",
@@ -58,8 +58,12 @@
       },
       "lockdown": {
         "recognise": "codex",
+        "files": {
+          "AGENTS.md": "",
+          "config.toml": ""
+        },
         "ownTools": [
-          "apply_patch", "sleep"
+          "apply_patch", "sleep", "list_mcp_resources", "list_mcp_resource_templates"
         ],
         "checkedUpTo": "2.18.0"
       },
@@ -175,6 +179,7 @@
             "options": {
               "tools": [],
               "settingSources": [],
+              "persistSession": false,
               "strictMcpConfig": true,
               "allowedTools": [
                 "mcp__cullsnap__*"

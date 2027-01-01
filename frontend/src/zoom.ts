@@ -57,6 +57,25 @@ export function placePhoto(size: Size, view: Size, center: Point): Box {
     };
 }
 
+/**
+ * How a photo is drawn in a view, fitted or at 100%, for the large view and for
+ * Compare. Nothing is drawn while the photo or the view has no size yet.
+ */
+export function zoomBox(natural: Size | null, view: Size, actualSize: boolean, center: Point, pixelRatio: number) {
+    const measured = natural !== null && view.width > 0 && view.height > 0;
+    const fitted = measured ? displaySize(natural, view, false, pixelRatio) : null;
+    const full = measured ? displaySize(natural, view, true, pixelRatio) : null;
+    // On a high-density screen, fit can draw a small photo larger than one pixel per
+    // screen pixel. It already shows every pixel, so there is nothing to zoom into,
+    // and going to 100% would only make it smaller.
+    const canZoom = !fitted || !full || full.width > fitted.width;
+    // The wish to zoom is kept while such a photo is shown, for the ones after it.
+    const zoomed = actualSize && canZoom;
+    const size = zoomed ? full : fitted;
+    const box: Box | null = size ? placePhoto(size, view, center) : null;
+    return { canZoom, zoomed, full, box };
+}
+
 // panCenter moves the view by a distance in CSS pixels. It starts from the clamped
 // center, so that a pan away from an edge takes effect at once.
 export function panCenter(center: Point, dx: number, dy: number, size: Size, view: Size): Point {

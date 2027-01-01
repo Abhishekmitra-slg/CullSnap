@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { commandFor, runsOn } from '../commands';
 import { isShortcutBlocked } from '../shortcuts';
-import { displaySize, MIDDLE, panCenter, placePhoto, type Box, type Point, type Size } from '../zoom';
+import { displaySize, MIDDLE, panCenter, zoomBox, type Point, type Size } from '../zoom';
 
 // A press that moves farther than this is a drag and not a click.
 const CLICK_SLOP = 4;
@@ -62,17 +62,7 @@ export function useZoom(url: string, faces: Point[], known?: Size) {
         return () => observer.disconnect();
     }, [viewElement]);
 
-    const measured = loaded !== null && view.width > 0 && view.height > 0;
-    const fitted = measured ? displaySize(loaded, view, false, window.devicePixelRatio) : null;
-    const full = measured ? displaySize(loaded, view, true, window.devicePixelRatio) : null;
-    // On a high-density screen, fit can draw a small photo larger than one pixel per
-    // screen pixel. It already shows every pixel, so there is nothing to zoom into,
-    // and going to 100% would only make it smaller.
-    const canZoom = !fitted || !full || full.width > fitted.width;
-    // The wish to zoom is kept while such a photo is shown, for the ones after it.
-    const zoomed = actualSize && canZoom;
-    const size = zoomed ? full : fitted;
-    const box: Box | null = size ? placePhoto(size, view, center) : null;
+    const { canZoom, zoomed, box } = zoomBox(loaded, view, actualSize, center, window.devicePixelRatio);
 
     const pan = useCallback((dx: number, dy: number) => {
         if (!zoomed || !loaded) return;

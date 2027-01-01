@@ -102,5 +102,11 @@
   "ai-usage-calm-dark": {},
   "ai-usage-out-dark": {},
   "ai-usage-calm-light": {},
-  "ai-usage-out-light": {}
+  "ai-usage-out-light": {},
+  "compare-dark": {},
+  "compare-three-dark": {},
+  "compare-six-dark": {},
+  "compare-light": {},
+  "compare-three-light": {},
+  "compare-six-light": {}
 }
