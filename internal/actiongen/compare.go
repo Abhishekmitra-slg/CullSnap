@@ -42,7 +42,16 @@ func Compare(old, now []byte) ([]string, error) {
 			breaks = append(breaks, "the tool "+was.Name+" is gone")
 			continue
 		}
+		// A tool that programs may no longer be given is gone for them.
+		if was.Connection.Most != denied && is.Connection.Most == denied {
+			breaks = append(breaks, "the tool "+was.Name+" is closed to programs")
+			continue
+		}
 		d := diff{tool: was.Name, parameters: true}
+		// A command takes this one without a flag, so scripts rely on it.
+		if was.Main != is.Main {
+			d.breaks = append(d.breaks, fmt.Sprintf("%s: its plain arguments were %q and are %q", was.Name, was.Main, is.Main))
+		}
 		d.walk("parameter", was.Parameters, is.Parameters)
 		d.parameters = false
 		d.walk("result", was.Result, is.Result)
@@ -87,9 +96,16 @@ func (d *diff) walk(path string, old, now any) {
 		}
 		d.walk(path+"."+name, before[name], after[name])
 	}
-	if d.parameters {
-		required, _ := was["required"].([]any)
-		needed, _ := is["required"].([]any)
+	required, _ := was["required"].([]any)
+	needed, _ := is["required"].([]any)
+	if !d.parameters {
+		// A field a script could count on finding may now be missing.
+		for _, name := range required {
+			if field := fmt.Sprint(name); after[field] != nil && !slices.Contains(needed, name) {
+				d.fail(path+"."+field, "is not always there any more")
+			}
+		}
+	} else {
 		for _, name := range needed {
 			if !slices.Contains(required, name) {
 				d.fail(fmt.Sprintf("%s.%v", path, name), "is newly required")

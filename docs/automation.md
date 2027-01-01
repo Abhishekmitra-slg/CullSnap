@@ -30,7 +30,7 @@ Suggests a flag, stars or both for up to 500 photos, each with a reason. Give a 
 
 - Tool `marks_set`, command `cullsnap marks set <id>...`
 - Permission: Marks. Asks you at first. You can allow it.
-- Arguments: 1 to 500 photos with the marks to give them
+- Arguments: id of the photo
 
 | Flag | Takes | Meaning |
 | --- | --- | --- |

@@ -3,12 +3,15 @@ package actiongen
 import (
 	"context"
 	"cullsnap/internal/actions"
+	"cullsnap/internal/connect/command"
 	"cullsnap/internal/permission"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,11 +66,11 @@ func TestCommandsThatCanBeMade(t *testing.T) {
 	source := string(files[CommandsPath])
 	for _, want := range []string{
 		`Words: []string{"some-things", "do-it"}`,
-		`Args:  &Args{Field: "the_records", Item: "id", Kind: Text, Many: true, Required: true`,
-		`{Name: "least-score", Field: "least_score", Kind: Number`,
-		`{Name: "maybe", Field: "maybe", Kind: Switch`,
-		`{Name: "names", Field: "names", Kind: Text, Many: true`,
-		`{Name: "stars", Field: "stars", Kind: Integer`,
+		`Args:  &command.Args{Field: "the_records", Item: "id", Kind: command.Text, Many: true, Required: true`,
+		`{Name: "least-score", Field: "least_score", Kind: command.Number`,
+		`{Name: "maybe", Field: "maybe", Kind: command.Switch`,
+		`{Name: "names", Field: "names", Kind: command.Text, Many: true`,
+		`{Name: "stars", Field: "stars", Kind: command.Integer`,
 	} {
 		assert.Contains(t, source, want)
 	}
@@ -115,6 +118,7 @@ func TestCommandsThatCannotBeMade(t *testing.T) {
 		"a flag every command has":      {listOf[reserved](t, "a.b", ""), "--folder is taken"},
 		"one flag from two places":      {listOf[twice](t, "a.b", "records"), "--stars is taken"},
 		"a command of the pipe":         {listOf[answer](t, "open.folder", ""), "a command of its own"},
+		"a command that waits":          {listOf[answer](t, "jobs.wait", ""), "a command of its own"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -125,11 +129,12 @@ func TestCommandsThatCannotBeMade(t *testing.T) {
 }
 
 func TestCompare(t *testing.T) {
-	const old = `{"version":1,"tools":[{"name":"photos_list","available":true,
+	const old = `{"version":1,"tools":[{"name":"photos_list","available":true,"main":"photos",
+		"assistant":{"most":"allow"},"connection":{"most":"allow"},
 		"parameters":{"type":"object","additionalProperties":false,"required":["folder"],"properties":{
 			"folder":{"type":"string"},"order":{"type":"string","enum":["time","score"]},
 			"photos":{"type":["null","array"],"items":{"type":"object","properties":{"id":{"type":"string"}}}}}},
-		"result":{"type":"object","properties":{"total":{"type":"integer"},"rows":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"}}}}}}},
+		"result":{"type":"object","required":["total"],"properties":{"total":{"type":"integer"},"rows":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"}}}}}}},
 		{"name":"later","available":false}]}`
 	tests := map[string]struct {
 		replace, with string
@@ -179,6 +184,19 @@ func TestCompare(t *testing.T) {
 			`"available":true`, `"available":false`,
 			[]string{"the tool photos_list is gone"},
 		},
+		"other plain arguments": {
+			`"main":"photos"`, `"main":""`,
+			[]string{`photos_list: its plain arguments were "photos" and are ""`},
+		},
+		"closed to programs": {
+			`"connection":{"most":"allow"}`, `"connection":{"most":"deny"}`,
+			[]string{"the tool photos_list is closed to programs"},
+		},
+		"closed to assistants only": {`"assistant":{"most":"allow"}`, `"assistant":{"most":"deny"}`, nil},
+		"a field not always there": {
+			`"required":["total"],`, ``,
+			[]string{"photos_list: result.total is not always there any more"},
+		},
 		"a tool nobody had":     {`{"name":"later","available":false}`, `{"name":"new","available":true}`, nil},
 		"a break that is meant": {`"version":1,"tools":[{"name":"photos_list"`, `"version":2,"tools":[{"name":"other"`, nil},
 		"the version taken back": {
@@ -202,4 +220,39 @@ func TestCompare(t *testing.T) {
 	assert.Error(t, err)
 	_, err = Compare([]byte(old), []byte("{"))
 	assert.Error(t, err)
+}
+
+func TestOnlyKnownKeywords(t *testing.T) {
+	plain := func(schema string) any {
+		var v any
+		require.NoError(t, json.Unmarshal([]byte(schema), &v))
+		return v
+	}
+	assert.NoError(t, known(plain(`{"type":"object","additionalProperties":false,"required":["a"],
+		"properties":{"a":{"type":"string","enum":["x"],"description":"d"},"b":{"type":"array","items":{"type":"integer"}}}}`)))
+	for _, schema := range []string{
+		`{"type":"object","properties":{"a":{"type":"array","maxItems":5}}}`,
+		`{"type":"array","items":{"type":"string","maxItems":5}}`,
+		`{"type":"object","additionalProperties":{"maxItems":5}}`,
+	} {
+		assert.ErrorContains(t, known(plain(schema)), `"maxItems"`, schema)
+	}
+}
+
+func TestFixedValuesReachTheCommand(t *testing.T) {
+	kind, values, err := kindOf("order", &jsonschema.Schema{Type: "string", Enum: []any{"time", "score"}})
+	require.NoError(t, err)
+	assert.Equal(t, command.Text, kind)
+	assert.Equal(t, []string{"time", "score"}, values)
+	_, _, err = kindOf("n", &jsonschema.Schema{Type: "integer", Enum: []any{1}})
+	assert.ErrorContains(t, err, "not text")
+
+	source, err := commandsFile([]command.Command{{
+		Words: []string{"a", "b"},
+		Args:  &command.Args{Field: "x", Kind: command.Text, Values: []string{"one"}},
+		Flags: []command.Flag{{Name: "order", Field: "order", Kind: command.Text, Values: []string{"time", "score"}}},
+	}})
+	require.NoError(t, err)
+	assert.Contains(t, string(source), `Values: []string{"time", "score"}`)
+	assert.Contains(t, string(source), `Values: []string{"one"}`)
 }

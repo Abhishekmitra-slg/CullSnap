@@ -1,7 +1,5 @@
 package actions
 
-//go:generate go run ../../tools/actiongen
-
 // AskableSettings says for every setting of the window whether a caller may ask
 // to change it. A test fails for a setting without an answer, so that a new one
 // is never open by default.

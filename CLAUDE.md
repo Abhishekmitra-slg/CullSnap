@@ -52,6 +52,7 @@ internal/
   ratings/           — Keeps star ratings and `.xmp` files agreeing (its worker and its questions); `App`'s rating methods only call it
   actions/           — The one list of what callers (agents, the person's own programs) can do. **Every exported method of `App` needs an entry in `list.go`** (open or `Closed`), or a test fails. `List.Invoke` is the only way a handler runs; setting keys also go into `AskableSettings`. Tools read the app only through `actions.Library` (`internal/app/agent_library.go`) and put things before the person only through `actions.Desk`, which a caller's `Scope` implements; they answer with ids, never with a file's name or path, and every field of an answer has a `sees` tag naming its line of the setup sheet
   actiongen/         — Writes what follows from `actions` (run by `tools/actiongen`) and compares the tools with an older version
+  connect/command/   — What a command is, apart so that the generator builds without its own output
   connect/cli/       — The commands of `cullsnap` for the person's own programs, generated (the program itself does not exist yet)
   review/            — What assistants and connected programs put before the person: suggested marks (compared with the photos on every read; nothing is marked until the person applies, through `ChangeMarks` with `Proposal`), offers and requests. Implements `actions.Desk`. Must not import `storage`
   suggest/           — The types of a stored suggestion, apart so that `review` needs no database package

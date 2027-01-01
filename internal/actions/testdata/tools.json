@@ -310,6 +310,7 @@
       "group": "marks",
       "folder": "any",
       "undo": "history",
+      "main": "photos",
       "assistant": {
         "start": "ask",
         "most": "allow"
@@ -471,6 +472,7 @@
       "group": "lists",
       "folder": "any",
       "undo": "none",
+      "main": "ids",
       "assistant": {
         "start": "allow",
         "most": "allow"
@@ -624,6 +626,7 @@
       "group": "photos",
       "folder": "any",
       "undo": "none",
+      "main": "ids",
       "assistant": {
         "start": "allow",
         "most": "allow"
@@ -948,6 +951,7 @@
       "group": "lists",
       "folder": "none",
       "undo": "none",
+      "main": "request",
       "assistant": {
         "start": "allow",
         "most": "allow"
@@ -1371,6 +1375,7 @@
       "group": "lists",
       "folder": "shown",
       "undo": "none",
+      "main": "ids",
       "assistant": {
         "start": "allow",
         "most": "allow"

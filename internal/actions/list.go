@@ -6,6 +6,8 @@ import (
 	"sync"
 )
 
+//go:generate go run ../../tools/actiongen
+
 // The ranges that occur. They are the columns of design-external-tools.md,
 // section 3; permission.Limits holds what a group allows at most.
 var (
