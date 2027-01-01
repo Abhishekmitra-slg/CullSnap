@@ -1,0 +1,63 @@
+# AI in CullSnap
+
+## Four kinds that stay apart
+
+| Kind | Packages | Leaves the computer |
+| --- | --- | --- |
+| CullSnap's own models | `internal/scoring`, `internal/vlm` | Nothing |
+| A provider, with the person's own key | `internal/llm`, `internal/budget`, `internal/secrets`, `internal/outbound` | Copies of photos without metadata, after consent |
+| An assistant, a program CullSnap starts | `internal/agent`, `internal/assistant` | What the person allowed that agent |
+| A connected program, which the person starts | `internal/connect` | What the person allowed that program |
+
+`internal/boundaries` tests that none imports another. The record (`internal/trace`) says for every result which kind made it, and the window names it.
+
+## A feature is an action
+
+- Whatever a person can do in the window has an entry in `internal/actions/list.go`: its effect, who may use it, and why it is closed if it is. An exported method of `App` without one fails a test.
+- Open an action with `actions.Open`, which takes both kinds of caller. Close it with `actions.Closed` and a reason. Closed is the default. Never open an action to save time.
+- `List.Invoke` is the only way a handler runs. Tools read the app only through `actions.Library` (`internal/app/agent_library.go`) and put things before the person only through `actions.Desk`.
+- Tools answer with ids, never with a file's name or path. Every field of an answer has a `sees` tag that names its line of the setup sheet.
+- The keys of settings that a caller may ask for are in `AskableSettings`.
+- After a change, run `make generate`. People's scripts depend on the names of tools, parameters and fields: renaming or removing one, or making a parameter required, needs a higher `actions.ToolsVersion`.
+
+Suggestions and requests wait in `internal/review` until the person decides. Nothing is marked before, and then through the same `ChangeMarks` as a key press. `internal/review` and `internal/assistant` must not import `storage`.
+
+## Scoring on this computer
+
+- **Plugins**: `ScoringPlugin`, a `Registry` and a `Pipeline`, with between 1 and 8 workers that share the loaded models.
+- **Models**: YuNet finds faces (MIT), AuraFace v1 compares them (Apache-2.0, about 260 MB), and two of MediaPipe's judge eyes (Apache-2.0, built in, made by `tools/eyemodels/convert.py`).
+- **The eye check** only advises ("eyes may be closed"). It never changes a score or a ranking. How often it is wrong on real photos is not measured.
+- **Memory**: models are loaded only while photos are scored, and `Pipeline.Unload` frees them before a description model starts. Hand freed native memory back with `returnFreedMemory`, or it grows with every analysis.
+- **The overall score** is worked out when it is read, with the person's weights, from the measured parts only. A stored 0 means not measured.
+- **People**: faces are grouped by their mean cosine similarity with a threshold of 0.35, measured with AuraFace. Beyond 2000 faces, each joins the closest group. Names, merges and hidden people carry over to the next analysis.
+- **Rankings** are stored by person. Call `removeOutdatedRankings` after grouping faces.
+- **New models**: every score stores the names of its models (`Pipeline.Provider`), and photos are analyzed again once when a new name is there. Give a replaced model a new `ModelSpec.Name`.
+- **ONNX Runtime** comes through `third_party/onnxruntime-purego`, a copy with Windows support (see its `CULLSNAP.md`). On Windows it needs the Visual C++ Redistributable, which the error message names.
+
+## Descriptions and rankings on this computer
+
+- `internal/vlm` runs Gemma 4 through llama.cpp, or MLX on a Mac, as a separate program. Windows has no engine. The model (E4B with about 5.6 GB, or E2B with about 3.8 GB) and its image projector are downloaded from an exact revision, never from `main`.
+- After scoring, only the best photos are described, then compared in pairs. Pass the whole list of photos to these stages: the number of scored photos is a counter, not an index.
+- The manager is a state machine that stops an idle engine and restarts a crashed one, waiting longer each time.
+- Answers are read with `extractFirstJSONObject`, which counts braces. A regular expression breaks on nested objects.
+
+## Providers
+
+- `internal/llm` holds one guarded transport, the profiles and the prices. `openaicompat` and `anthropic` below it speak the APIs.
+- Every request reserves its worst cost in `internal/budget` first.
+- In a conversation with tools, an answer that was cut off runs no call, and a call that `CheckCalls` refused is answered but never run. Anthropic's blocks go back exactly as they came.
+- In the window, `src/cloudai/runRequest.ts` is the one way to start an analysis.
+
+## Assistants
+
+- `internal/agent` is what the app sees of agents. `internal/agent/acp` is the only code that knows the protocol, and `internal/agent/toolserver` the only one that knows the library for tools.
+- `internal/agent/acp` refuses every permission that is not for a tool of CullSnap. It goes by the agent's metadata, never by a title. `Recognise` names the rule, and a new agent needs one that was tried with the real program.
+- The pins of the known agents are in `internal/agent/catalog/catalog.json`. `heldInstalls` lists the agents CullSnap may not install.
+- An agent is offered on a system only where `internal/agent/conformance` passes. It runs other companies' programs, so run it only on a computer with nothing of worth. The workflow in `.github/workflows/agents.yml` does so for changes of agents and every night.
+- None of this is switched on for users yet.
+
+## Connected programs
+
+- `internal/connect` keeps the connections of the person's own programs. Only the hash of a secret is stored, and the private socket listens only while a connection is on.
+- `internal/connect/pipe` is what the command `cullsnap` runs. It imports the standard library only.
+- The app does not use this yet.
