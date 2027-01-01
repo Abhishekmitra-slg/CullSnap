@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/disintegration/imaging"
 )
@@ -143,6 +144,14 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 		return nil
 	})
 	check("cancelled during the second photo", 4, 1, 3, 0, true)
+	// What a stopped run described was used all the same.
+	used, err := a.store.TokenUsageOfMonth(time.Now().Format("2006-01"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(used) != 1 || used[0].TotalPhotos != 1 {
+		t.Errorf("use counted for the stopped run: %+v, want 1 photo", used)
+	}
 	// After a restart, only the saved results say that the run was not finished.
 	results, err := a.GetAIResults(folder)
 	if err != nil {

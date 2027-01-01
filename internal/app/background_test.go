@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"cullsnap/internal/export"
+	"cullsnap/internal/exporting"
 	"cullsnap/internal/model"
 	"cullsnap/internal/vlm"
 	"errors"
@@ -298,7 +299,7 @@ func TestShortenedExportIsRecorded(t *testing.T) {
 				photos = append(photos, model.Photo{Path: photo})
 			}
 			a.work.SetEmitter(func(name string, data ...any) {
-				if name != exportProgressEvent {
+				if name != exporting.ProgressEvent {
 					return
 				}
 				if progress, ok := data[0].(model.ExportProgress); ok && progress.Photos == 1 {

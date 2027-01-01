@@ -38,7 +38,7 @@ func TestAIUsage(t *testing.T) {
 	assert.Positive(t, paid.CostUSD)
 	assert.True(t, paid.CostKnown)
 	assert.Equal(t, AIUsageLine{
-		Kind: usageLocal, Source: "This computer", Model: "gemma-4-e4b-it",
+		Kind: usageLocal, Source: ownModelName, Model: "gemma-4-e4b-it",
 		Photos: 3, TotalTokens: 700, CostKnown: true,
 	}, local)
 

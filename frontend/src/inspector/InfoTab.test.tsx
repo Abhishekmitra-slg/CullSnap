@@ -13,7 +13,6 @@ beforeEach(() => {
     vi.useFakeTimers();
     vi.mocked(runtime.EventsOn).mockReturnValue(() => {});
     vi.mocked(App.GetHistogram).mockResolvedValue([]);
-    vi.mocked(App.GetStaleVLMStatus).mockResolvedValue({ stale: false } as never);
 });
 afterEach(() => {
     cleanup();
@@ -181,9 +180,8 @@ describe('InfoTab', () => {
         expect(container.querySelector('img, b, script')).toBeNull();
     });
 
-    it('offers to analyze again when the descriptions are out of date', async () => {
-        vi.mocked(App.GetStaleVLMStatus).mockResolvedValue({ stale: true } as never);
-        vi.mocked(App.GetPhotoDetails).mockResolvedValue(details('/a.jpg', { ai: opinion }) as never);
+    it('offers to analyze again when this description is out of date', async () => {
+        vi.mocked(App.GetPhotoDetails).mockResolvedValue(details('/a.jpg', { ai: { ...opinion, outdated: true } }) as never);
         const onReanalyze = vi.fn();
         render(<InfoTab {...props({ onReanalyze })} />);
         await rest();

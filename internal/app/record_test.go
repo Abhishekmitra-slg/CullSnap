@@ -70,6 +70,35 @@ func TestAStoppedRunAndARunAtItsLimitSaySo(t *testing.T) {
 		f.wait()
 
 		assert.Equal(t, []string{"stopped"}, column(t, f.a, ends))
+		// The request that was cut off counts against the budget, and the use
+		// shown is no less than what counts.
+		usage, err := f.a.GetAIUsage("")
+		require.NoError(t, err)
+		require.Len(t, usage.Budgets, 1)
+		var cost float64
+		var tokens int64
+		for _, line := range usage.Lines {
+			cost, tokens = cost+line.CostUSD, tokens+line.TotalTokens
+		}
+		assert.Positive(t, cost)
+		assert.InDelta(t, usage.Budgets[0].SpentUSD, cost, 1e-9)
+		assert.Equal(t, usage.Budgets[0].SpentTokens, tokens)
+		require.NotNil(t, usage.LastRun)
+		assert.Positive(t, usage.LastRun.CostUSD)
+		// The list of earlier work says the same of the stopped run.
+		runs, err := f.a.GetAIRuns(0)
+		require.NoError(t, err)
+		var stopped []RunLine
+		for _, run := range runs {
+			if run.Outcome == "stopped" {
+				stopped = append(stopped, run)
+			}
+		}
+		require.Len(t, stopped, 1)
+		assert.InDelta(t, usage.LastRun.CostUSD, stopped[0].CostUSD, 1e-9)
+		assert.Equal(t, usage.LastRun.TotalTokens, stopped[0].Tokens)
+		held := column(t, f.a, `SELECT SUM(reserved_tokens) FROM ai_usage`)
+		assert.NotEqual(t, []string{"0"}, held, "the test did not cut a request off")
 	})
 
 	t.Run("limit", func(t *testing.T) {

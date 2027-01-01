@@ -762,24 +762,6 @@ export namespace app {
 	    }
 	}
 	
-	export class ExportPlace {
-	    destination: string;
-	    folderExists: boolean;
-	    missing: boolean;
-	    freeBytes: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new ExportPlace(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.destination = source["destination"];
-	        this.folderExists = source["folderExists"];
-	        this.missing = source["missing"];
-	        this.freeBytes = source["freeBytes"];
-	    }
-	}
 	export class HistoryLine {
 	    id: number;
 	    at: number;
@@ -1008,6 +990,7 @@ export namespace app {
 	    eyesClosed: number;
 	    measured?: ResultMaker;
 	    described?: ResultMaker;
+	    outdated: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new PhotoOpinion(source);
@@ -1028,6 +1011,7 @@ export namespace app {
 	        this.eyesClosed = source["eyesClosed"];
 	        this.measured = this.convertValues(source["measured"], ResultMaker);
 	        this.described = this.convertValues(source["described"], ResultMaker);
+	        this.outdated = source["outdated"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1483,6 +1467,29 @@ export namespace device {
 		    }
 		    return a;
 		}
+	}
+
+}
+
+export namespace exporting {
+	
+	export class Place {
+	    destination: string;
+	    folderExists: boolean;
+	    missing: boolean;
+	    freeBytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Place(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.destination = source["destination"];
+	        this.folderExists = source["folderExists"];
+	        this.missing = source["missing"];
+	        this.freeBytes = source["freeBytes"];
+	    }
 	}
 
 }
