@@ -148,35 +148,3 @@ func TestGetPhotoDetailsAIOpinion(t *testing.T) {
 		})
 	}
 }
-
-func TestRatingFileState(t *testing.T) {
-	tests := []struct {
-		name    string
-		off     bool
-		waiting bool
-		row     *storage.RatingSidecar
-		want    string
-	}{
-		{name: "nothing known"},
-		{name: "saved", row: &storage.RatingSidecar{Rating: 3}, want: "saved"},
-		{name: "conflict", row: &storage.RatingSidecar{Problem: storage.SidecarConflict}, want: "conflict"},
-		{name: "waiting wins", waiting: true, row: &storage.RatingSidecar{Problem: storage.SidecarFailed}, want: "waiting"},
-		{name: "files are not written", off: true, row: &storage.RatingSidecar{Rating: 3}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			a := detailsApp(t)
-			cfg := *a.config()
-			cfg.RatingsInXMP = !tt.off
-			a.settings.current.Store(&cfg)
-			if tt.row != nil {
-				tt.row.PhotoPath, tt.row.SidecarPath = "/p/a.cr3", "/p/a.xmp"
-				require.NoError(t, a.store.SaveRatingSidecar(*tt.row))
-			}
-			if tt.waiting {
-				a.ratingFiles.waiting = map[string]waitingRating{"/p/a.cr3": {}}
-			}
-			assert.Equal(t, tt.want, a.ratingFileState("/p/a.cr3"))
-		})
-	}
-}

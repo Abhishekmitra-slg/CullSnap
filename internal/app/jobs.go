@@ -4,8 +4,8 @@ import (
 	"context"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/model"
+	"cullsnap/internal/photofiles"
 	"path/filepath"
-	"strings"
 )
 
 // The kinds of work in the list of jobs. The window names and orders them.
@@ -129,7 +129,4 @@ func photosDir(photos []model.Photo) string {
 }
 
 // isWithin reports whether path is below dir.
-func isWithin(path, dir string) bool {
-	rel, err := filepath.Rel(dir, path)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
+func isWithin(path, dir string) bool { return photofiles.IsWithin(path, dir) }
