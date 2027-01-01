@@ -166,7 +166,7 @@ const ROWS: readonly [string, readonly string[]][] = [
     ['Select on the way', moves.filter(c => c.id.startsWith('go.extend')).map(c => c.id)],
     ['Select all, or only the current photo', ['go.select.all', 'go.select.one']],
     ['Grid, or one large photo', ['view.grid', 'view.cull']],
-    ['Compare side by side (there Enter picks one and rejects the rest without a mark)', ['view.compare']],
+    ['Compare side by side (there Enter picks one and rejects the others that have no mark yet)', ['view.compare']],
     ['Similar shots: keep or not, next group, previous group', ['compare.keep', 'compare.next', 'compare.previous']],
     ['Look at the photo large, and back', ['go.open', 'go.back']],
     ['Larger or smaller photos in the grid', ['view.cells.larger', 'view.cells.smaller']],
