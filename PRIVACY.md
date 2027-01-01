@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated:** December 31, 2026
+**Last updated:** January 1, 2027
 
 ## Overview
 
@@ -41,7 +41,7 @@ CullSnap keeps its data on your device. What it sends over the network is listed
 - **AI provider keys:** Stored in your OS keychain, or, if you choose so on a computer without one, kept only in memory until CullSnap closes. Never written to a file or to the log
 - **AI providers:** Their settings, the last four characters of each key, your agreement, your budgets and the counts of requests, tokens and cost are stored in the local database
 
-CullSnap does not operate any servers. No telemetry, analytics, or usage data is collected or transmitted.
+CullSnap does not operate any servers and collects no telemetry, analytics or usage data of its own. On Windows, Microsoft's WebView2, which draws the window, sends Microsoft diagnostic data and crash reports; some is sent whatever your settings, and the rest follows Settings > Privacy & security > Diagnostics & feedback. The library for AI scoring (ONNX Runtime) has Microsoft diagnostic events on Windows. CullSnap switches them off, but Windows can switch them on again while CullSnap runs.
 
 ## Database Backups
 
