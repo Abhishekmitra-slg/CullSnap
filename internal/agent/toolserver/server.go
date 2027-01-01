@@ -41,6 +41,9 @@ type Server struct {
 	mcp   *mcp.Server
 	slots chan struct{} // one per running call
 
+	listedOnce sync.Once
+	asked      chan struct{} // closed when a caller has asked for the tools
+
 	mu     sync.Mutex
 	listed map[string]bool // the tools that callers are told about now
 }
@@ -57,11 +60,28 @@ func NewServer(ctx context.Context, list *actions.List, scope actions.Scope, ver
 			Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{ListChanged: true}},
 		}),
 		listed: map[string]bool{},
+		asked:  make(chan struct{}),
 	}
+	s.mcp.AddReceivingMiddleware(s.noteListing)
 	if err := s.Refresh(ctx); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// Asked is closed once a caller has asked for the list of tools. An agent that
+// never does was given CullSnap's tools and left them out, and looks like one
+// that knows nothing.
+func (s *Server) Asked() <-chan struct{} { return s.asked }
+
+func (s *Server) noteListing(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		result, err := next(ctx, method, req)
+		if method == "tools/list" && err == nil {
+			s.listedOnce.Do(func() { close(s.asked) })
+		}
+		return result, err
+	}
 }
 
 // Refresh brings the list of tools in line with the caller's permissions, and

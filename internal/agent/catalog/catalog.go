@@ -150,6 +150,10 @@ type Launch struct {
 
 // Lockdown switches off the agent's own tools.
 type Lockdown struct {
+	// Recognise names how the agent says that a call is one of CullSnap's tools:
+	// "claude", "gemini" or "codex". Without it nothing is recognised, and every
+	// permission the agent asks for is refused.
+	Recognise   string            `json:"recognise,omitempty"`
 	Mode        string            `json:"mode,omitempty"`
 	SessionMeta map[string]any    `json:"sessionMeta,omitempty"`
 	Files       map[string]string `json:"files,omitempty"`
@@ -260,6 +264,9 @@ func (c *Catalog) checkAgent(a *Agent) error {
 		}
 	default:
 		fail("unknown kind of sign-in %q", a.SignIn.Kind)
+	}
+	if !slices.Contains([]string{"", "claude", "gemini", "codex"}, a.Lockdown.Recognise) {
+		fail("unknown way to recognise CullSnap's tools %q", a.Lockdown.Recognise)
 	}
 	for name := range a.Lockdown.Files {
 		errs = append(errs, checkPath(name))
