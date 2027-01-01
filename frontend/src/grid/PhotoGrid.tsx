@@ -7,6 +7,7 @@ import { baseName } from '../paths';
 import { PANES_SETTLED } from '../shell/Shell';
 import { Button } from '../ui/Button/Button';
 import { GridCell, type ClickKind } from './GridCell';
+import { useFocusFollows } from './useFocusFollows';
 import styles from './Grid.module.css';
 import { arrange, GAP } from './gridLayout';
 
@@ -129,27 +130,7 @@ export function PhotoGrid(props: PhotoGridProps) {
         else if (last && changed) virtualizer.scrollToOffset(0);
     });
 
-    // The focus follows the current photo, if the grid has it. A cell that is
-    // drawn anew takes the focus with it, so whether the grid had it is noted
-    // when it arrives and leaves, not asked afterwards.
-    const hasFocus = useRef(false);
-    const onFocus = () => { hasFocus.current = true; };
-    const onBlur = (e: React.FocusEvent) => {
-        const left = e.target;
-        queueMicrotask(() => {
-            if (left.isConnected && !canvasRef.current?.contains(document.activeElement)) hasFocus.current = false;
-        });
-    };
-    const focused = useRef({ index: -1, columns: 0 });
-    useLayoutEffect(() => {
-        const moved = focused.current.index !== currentIndex || focused.current.columns !== columns;
-        focused.current = { index: currentIndex, columns };
-        const canvas = canvasRef.current;
-        if (currentIndex < 0 || !canvas || !hasFocus.current) return;
-        const lost = document.activeElement === document.body;
-        if (!lost && !(moved && canvas.contains(document.activeElement))) return;
-        canvas.querySelector<HTMLElement>(`[data-index="${currentIndex}"]`)?.focus({ preventScroll: true });
-    });
+    const focus = useFocusFollows(canvasRef, currentIndex, columns);
 
     if (!hasList) {
         return (
@@ -176,8 +157,7 @@ export function PhotoGrid(props: PhotoGridProps) {
             <div className="grid-panel" ref={scrollRef}>
                 <div
                     ref={canvasRef}
-                    onFocus={onFocus}
-                    onBlur={onBlur}
+                    {...focus}
                     role="grid"
                     aria-label="Photos"
                     aria-multiselectable="true"
