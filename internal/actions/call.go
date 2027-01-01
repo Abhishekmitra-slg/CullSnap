@@ -80,6 +80,20 @@ type Call struct {
 	Folder   string // empty only for an action that needs none
 	IDs      *IDs
 	Decision permission.Decision // Run, Propose or Request; a refused call has no handler run
+
+	policy permission.Policy
+}
+
+// Allows reports whether the person has left a group open to this caller. A
+// handler asks it before it adds to its answer what belongs to another group
+// than its own, such as who is on a photo.
+func (c *Call) Allows(group permission.Group) bool {
+	limit, ok := permission.Limits(group, c.policy.Origin)
+	if !ok {
+		return false
+	}
+	value, _ := permission.Effective(permission.Operation{Group: group, Range: limit}, c.policy)
+	return value != permission.Deny
 }
 
 // Measured is what the parameters of a move, an export or a folder change
@@ -190,6 +204,7 @@ func (c *Call) decide(ctx context.Context, op permission.Operation, params any) 
 		return fmt.Errorf("failed to read the permissions: %w", err)
 	}
 	policy := permission.Policy{Origin: c.Caller.Kind.Origin(), CallerID: c.Caller.ID, Rules: rules}
+	c.policy = policy
 	// Before anything is measured, which may read the disk.
 	if value, _ := permission.Effective(op, policy); value == permission.Deny {
 		c.Decision = permission.Decision{Verdict: permission.Refuse}

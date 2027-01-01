@@ -92,6 +92,8 @@ const NOT_SENT: Record<string, string> = {
 };
 const NOTES: Record<string, string> = {
     geminiFree: 'With a free Gemini key, Google uses what you send to improve its products. With a paid account it says it does not.',
+    ollamaCloud: 'Ollama also offers cloud models that run on ollama.com. CullSnap refuses them.',
+    lmLink: 'With LM Link switched on, LM Studio can run a request on another of your devices.',
     forwards: 'OpenRouter passes the photos on to the company that runs the model. CullSnap asks it to use only companies that don’t collect the data.',
 };
 

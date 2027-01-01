@@ -27,3 +27,13 @@ func eyesVerdict(blink float64) string {
 		return ""
 	}
 }
+
+// closedEyes counts the faces whose eyes may be closed, as the window says it.
+func closedEyes(faces []storage.FaceDetection) (closed int) {
+	for i := range faces {
+		if eyesVerdict(faces[i].EyeBlink) == eyesMayBeClosed {
+			closed++
+		}
+	}
+	return closed
+}

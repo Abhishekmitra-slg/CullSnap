@@ -70,7 +70,7 @@ func TestPauseAndContinueAnalysis(t *testing.T) {
 				// Ranking needs two photos of one person.
 				run(jobs.Done)
 				for _, name := range []string{"1.png", "2.png"} {
-					_, err := a.store.SaveFaceDetection(&storage.FaceDetection{
+					_, err := a.store.SaveFaceDetection(actor(a.store), &storage.FaceDetection{
 						PhotoPath: filepath.Join(folder, name), Embedding: float32SliceToBytes(personVector(0)),
 					})
 					require.NoError(t, err)

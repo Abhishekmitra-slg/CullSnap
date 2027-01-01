@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/llm/llmtest"
@@ -10,6 +11,7 @@ import (
 	"cullsnap/internal/paths"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/trace"
 	"cullsnap/internal/vlm"
 	"encoding/base64"
 	"encoding/json"
@@ -109,6 +111,8 @@ func newCloudApp(t *testing.T, photos int) *cloudFixture {
 	}
 	clock := &hurriedClock{now: time.Now()}
 	a.cloudAI.newGate = func(workers int) *llm.Gate { return llm.NewGateWithClock(workers, clock) }
+	// The addresses of programs on this computer that tests use have nothing behind them.
+	a.cloudAI.runsHere = func(context.Context, llm.Endpoint, string) error { return nil }
 
 	f.id = f.addProvider("openai", "gpt-6-luna", testKey)
 	require.NoError(t, a.UseAIProvider(f.id))
@@ -211,12 +215,12 @@ func (f *cloudFixture) samePerson() {
 	require.NoError(f.t, f.a.RunAIAnalysis(f.folder))
 	f.wait()
 	for _, name := range []string{"1.png", "2.png"} {
-		_, err := f.a.store.SaveFaceDetection(&storage.FaceDetection{
+		_, err := f.a.store.SaveFaceDetection(actor(f.a.store), &storage.FaceDetection{
 			PhotoPath: filepath.Join(f.folder, name), Embedding: float32SliceToBytes(personVector(0)),
 		})
 		require.NoError(f.t, err)
 	}
-	f.a.runFaceClustering(f.folder)
+	f.a.runFaceClustering(actor(f.a.store), f.folder)
 }
 
 func TestCloudRunDescribesAndRanks(t *testing.T) {
@@ -491,7 +495,7 @@ func TestCloudRunPauseContinueStop(t *testing.T) {
 
 	// Stop drops the run, and a changed photo refuses it.
 	start := func() {
-		require.NoError(t, f.a.store.ClearAllVLMData())
+		require.NoError(t, f.a.store.ClearAllVLMData(actor(f.a.store)))
 		est = f.estimate(scopeMissing)
 		require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
 		reach(1)
@@ -689,7 +693,7 @@ func TestCloudRunShotsAndRejects(t *testing.T) {
 	require.NoError(t, os.WriteFile(raw, []byte("not a picture"), 0o600))
 	require.NoError(t, f.a.RunAIAnalysis(f.folder))
 	f.wait()
-	require.NoError(t, f.a.store.SetFlags([]string{filepath.Join(f.folder, "2.png")}, "s", storage.FlagReject))
+	require.NoError(t, f.a.store.SetFlags(actor(f.a.store), []string{filepath.Join(f.folder, "2.png")}, "s", storage.FlagReject))
 
 	est := f.estimate(scopeMissing)
 	assert.Equal(t, 2, est.Photos)
@@ -704,7 +708,7 @@ func TestCloudRunShotsAndRejects(t *testing.T) {
 	assert.ElementsMatch(t, []string{jpg, raw, filepath.Join(f.folder, "3.png")}, paths)
 
 	// One file of a shot lacks it: it is copied, and nothing is sent.
-	require.NoError(t, f.a.store.DeleteVLMDataForPhoto(raw))
+	require.NoError(t, f.a.store.DeleteVLMDataForPhoto(actor(f.a.store), raw, trace.WhyAsked))
 	assert.Equal(t, 0, f.estimate(scopeMissing).Photos)
 }
 
@@ -772,7 +776,7 @@ func TestCloudRunWithoutPrice(t *testing.T) {
 		require.True(t, result.Works, result.Problem)
 		require.NoError(t, f.agree(id))
 		require.NoError(t, f.a.UseAIProvider(id))
-		require.NoError(t, f.a.store.ClearAllVLMData())
+		require.NoError(t, f.a.store.ClearAllVLMData(actor(f.a.store)))
 
 		est := f.estimate(scopeMissing)
 		require.NotEmpty(t, est.ID, est.Problem)
@@ -798,8 +802,8 @@ func TestOutdatedScoresKeepTheUprightMark(t *testing.T) {
 	t.Cleanup(func() { _ = store.Close() })
 	folder := t.TempDir()
 	turned, plain := filepath.Join(folder, "a.cr3"), filepath.Join(folder, "b.jpg")
-	require.NoError(t, store.SaveAIScore(&storage.AIScore{PhotoPath: turned, Provider: "local:detector" + uprightMark}))
-	require.NoError(t, store.SaveAIScore(&storage.AIScore{PhotoPath: plain, Provider: "local:detector"}))
+	require.NoError(t, store.SaveAIScore(actor(store), &storage.AIScore{PhotoPath: turned, Provider: "local:detector" + uprightMark}))
+	require.NoError(t, store.SaveAIScore(actor(store), &storage.AIScore{PhotoPath: plain, Provider: "local:detector"}))
 	require.NoError(t, store.MarkAIScoresOutdated(folder))
 	score, err := store.GetAIScore(turned)
 	require.NoError(t, err)
@@ -855,10 +859,10 @@ func TestCloudRunPickedComparesWholePeople(t *testing.T) {
 	f := newCloudApp(t, 3)
 	f.samePerson()
 	third := filepath.Join(f.folder, "3.png")
-	_, err := f.a.store.SaveFaceDetection(&storage.FaceDetection{PhotoPath: third, Embedding: float32SliceToBytes(personVector(0))})
+	_, err := f.a.store.SaveFaceDetection(actor(f.a.store), &storage.FaceDetection{PhotoPath: third, Embedding: float32SliceToBytes(personVector(0))})
 	require.NoError(t, err)
-	f.a.runFaceClustering(f.folder)
-	require.NoError(t, f.a.store.SetFlags(
+	f.a.runFaceClustering(actor(f.a.store), f.folder)
+	require.NoError(t, f.a.store.SetFlags(actor(f.a.store),
 		[]string{filepath.Join(f.folder, "1.png"), filepath.Join(f.folder, "2.png")}, "s", storage.FlagPick))
 	rankings := func() int {
 		found, err := f.a.GetVLMRankingsForFolder(f.folder)
@@ -868,10 +872,10 @@ func TestCloudRunPickedComparesWholePeople(t *testing.T) {
 
 	// Left out by a reject at the estimate, and back before the start: the run
 	// does not hold that photo, so the person is not compared.
-	require.NoError(t, f.a.store.SetFlags([]string{third}, "s", storage.FlagReject))
+	require.NoError(t, f.a.store.SetFlags(actor(f.a.store), []string{third}, "s", storage.FlagReject))
 	est := f.estimate(scopePicked)
 	assert.Equal(t, 1, est.Groups)
-	require.NoError(t, f.a.store.SetFlags([]string{third}, "s", storage.FlagNone))
+	require.NoError(t, f.a.store.SetFlags(actor(f.a.store), []string{third}, "s", storage.FlagNone))
 	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
 	f.wait()
 	assert.Equal(t, 2, f.sent())
@@ -932,9 +936,9 @@ func TestCloudRunPhotoAddedAfterTheEstimate(t *testing.T) {
 	// Analyzed here already, so that the run keeps the face given to it below.
 	require.NoError(t, f.a.RunAIAnalysis(f.folder))
 	f.wait()
-	_, err = f.a.store.SaveFaceDetection(&storage.FaceDetection{PhotoPath: third, Embedding: float32SliceToBytes(personVector(0))})
+	_, err = f.a.store.SaveFaceDetection(actor(f.a.store), &storage.FaceDetection{PhotoPath: third, Embedding: float32SliceToBytes(personVector(0))})
 	require.NoError(t, err)
-	f.a.runFaceClustering(f.folder)
+	f.a.runFaceClustering(actor(f.a.store), f.folder)
 
 	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
 	f.wait()

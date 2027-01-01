@@ -1,0 +1,37 @@
+{
+  "max_tokens": 4096,
+  "messages": [
+    {
+      "role": "system",
+      "content": "system text"
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "image_url",
+          "image_url": "data:image/jpeg;base64,anBlZy0x"
+        },
+        {
+          "type": "image_url",
+          "image_url": "data:image/jpeg;base64,anBlZy0y"
+        },
+        {
+          "type": "text",
+          "text": "user text"
+        }
+      ]
+    }
+  ],
+  "model": "test-model",
+  "response_format": {
+    "json_schema": {
+      "name": "photo_score",
+      "schema": {
+        "type": "object"
+      },
+      "strict": true
+    },
+    "type": "json_schema"
+  }
+}

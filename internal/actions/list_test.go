@@ -21,7 +21,7 @@ import (
 // This is what catches a new feature: a method of the window that is in no
 // action, or in two, fails the build.
 func TestEveryMethodOfAppIsInExactlyOneAction(t *testing.T) {
-	list, err := actions.Default()
+	list, err := actions.Default(nil)
 	require.NoError(t, err) // NewList refuses a method that is in two actions
 
 	listed := map[string]string{}
@@ -40,7 +40,7 @@ func TestEveryMethodOfAppIsInExactlyOneAction(t *testing.T) {
 }
 
 func TestGuardedAndDestructiveMethodsStayClosed(t *testing.T) {
-	list, err := actions.Default()
+	list, err := actions.Default(nil)
 	require.NoError(t, err)
 	mustBeClosed := []string{
 		"ClearAIData", "ClearVLMData", "ClearAllVLMData", "ClearAllCache", "ResetAppConfig", "SaveAppConfig",
@@ -96,7 +96,7 @@ func TestNoCodeReachesWhatIsForbidden(t *testing.T) {
 }
 
 func TestPlannedActionsAreOfferedToNobody(t *testing.T) {
-	list, err := actions.Default()
+	list, err := actions.Default(nil)
 	require.NoError(t, err)
 	for _, origin := range permission.Origins() {
 		for _, a := range list.Offered(permission.Policy{Origin: origin, CallerID: "x"}) {

@@ -26,6 +26,7 @@ type SimilarShot struct {
 type SimilarGroup struct {
 	Shots  []SimilarShot `json:"shots"`
 	chosen bool          // the person has said which of them stay
+	key    string        // the first file stored for it: the numbers start over with every search
 }
 
 // GetSimilarGroups returns the groups that the last search of dirPath found,
@@ -81,7 +82,11 @@ func (a *App) SetSimilarKeep(dirPath, photoPath string, keep bool) (err error) {
 					chosen[g.Shots[j].Files[k].Path] = g.Shots[j].Keep
 				}
 			}
-			return a.store.SetSimilarKeep(dir, chosen)
+			by, err := a.store.Person()
+			if err != nil {
+				return err
+			}
+			return a.store.SetSimilarKeep(by, dir, chosen)
 		}
 	}
 	return errors.New("the photo is not in a group of similar shots")
@@ -168,6 +173,7 @@ func (a *App) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, er
 			end++
 		}
 		if group := groupOf(rows[start:end], photoOf, unchanged); len(group.Shots) > 1 {
+			group.key = rows[start].Path
 			preferMarked(&group, flags, ratings)
 			groups = append(groups, group)
 		}
