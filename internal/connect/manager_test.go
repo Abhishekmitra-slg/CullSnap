@@ -390,12 +390,18 @@ func TestSilentConnections(t *testing.T) {
 	for range maxPending {
 		silent = append(silent, dial())
 	}
-	// One more than are read at a time is closed at once, without a word.
-	assert.True(t, closed(dial()))
+	// Read as a line, not as the end: the closing itself can be missed.
+	turnedAway := func(conn net.Conn) {
+		answer, err := bufio.NewReader(conn).ReadString('\n')
+		require.NoError(t, err)
+		assert.Contains(t, answer, "no "+pipe.CodeBusy+" ")
+	}
+	// One more than are read at a time is turned away at once.
+	turnedAway(dial())
 	assert.Less(t, time.Since(start), helloTimeout)
 	// And those that say nothing are not kept.
 	for _, conn := range silent {
-		assert.True(t, closed(conn))
+		turnedAway(conn)
 	}
 	assert.Less(t, time.Since(start), 3*helloTimeout)
 	_, answer := f.greet(c.ID, f.secret(c.ID))
