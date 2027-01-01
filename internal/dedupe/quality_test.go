@@ -111,7 +111,6 @@ func TestFindBestPhotos(t *testing.T) {
 		t.Fatalf("Failed to create test image: %v", err)
 	}
 
-	// Create a duplicate group with one sharp and one blurry photo.
 	// Hash is required by FindBestPhotos.
 	blurryHash, _ := hashImage(blurryPath)
 	sharpHash, _ := hashImage(sharpPath)

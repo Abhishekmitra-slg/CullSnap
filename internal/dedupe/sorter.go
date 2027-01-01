@@ -46,7 +46,6 @@ func readEXIF(path string) (*exif.Data, error) {
 		}
 	}
 
-	// Non-TIFF RAW formats: extract EXIF from the embedded JPEG preview.
 	if raw.IsRAWExt(ext) && !isTIFFBasedRAW(ext) {
 		preview, err := raw.ExtractPreview(path)
 		if err != nil {
@@ -55,7 +54,6 @@ func readEXIF(path string) (*exif.Data, error) {
 		return exif.Decode(bytes.NewReader(preview), int64(len(preview)))
 	}
 
-	// TIFF-based RAW and JPEG: exif.Decode works directly on the file.
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -139,7 +137,6 @@ func ExtractFullEXIF(path string) (*FullEXIF, error) {
 // and sorts the groups chronologically. When dateCache is non-nil, cached dates
 // are used instead of re-reading files from disk.
 func SortGroupsByDate(ctx context.Context, groups []*DuplicateGroup, dateCache map[string]time.Time) error {
-	// 1. Assign Date Taken to each group based on the representative unique photo
 	type GroupMeta struct {
 		G     *DuplicateGroup
 		Date  time.Time
@@ -157,7 +154,7 @@ func SortGroupsByDate(ctx context.Context, groups []*DuplicateGroup, dateCache m
 
 		var representative string
 		if len(g.Photos) > 0 {
-			representative = g.Photos[0].Path // Fallback
+			representative = g.Photos[0].Path
 			for _, p := range g.Photos {
 				if p.IsUnique {
 					representative = p.Path
@@ -178,7 +175,6 @@ func SortGroupsByDate(ctx context.Context, groups []*DuplicateGroup, dateCache m
 		}
 	}
 
-	// 2. Sort the groups: Valid dates first (ascending), then invalid dates
 	sort.Slice(metaList, func(i, j int) bool {
 		m1 := metaList[i]
 		m2 := metaList[j]
@@ -187,19 +183,18 @@ func SortGroupsByDate(ctx context.Context, groups []*DuplicateGroup, dateCache m
 			return m1.Date.Before(m2.Date)
 		}
 		if m1.Valid && !m2.Valid {
-			return true // Put valid dates before invalid ones
+			return true
 		}
 		if !m1.Valid && m2.Valid {
 			return false
 		}
-		// If both invalid, sort by path string just to keep consistent order
+		// If both invalid, sort by path for a consistent order
 		if len(m1.G.Photos) > 0 && len(m2.G.Photos) > 0 {
 			return m1.G.Photos[0].Path < m2.G.Photos[0].Path
 		}
 		return false
 	})
 
-	// 3. Reconstruct into the original slice inline
 	for i, m := range metaList {
 		groups[i] = m.G
 	}
