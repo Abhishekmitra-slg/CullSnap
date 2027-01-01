@@ -5,7 +5,6 @@ import styles from './settings.module.css';
 
 interface SysMetrics {
     cpu: number;
-    ram: number;
     diskRead: number;
     diskWrite: number;
     netSent: number;
@@ -38,7 +37,6 @@ export function Diagnostics() {
     return (
         <div className={styles.facts}>
             <span>CPU</span><span>{metrics ? figure(metrics.cpu, '%') : '—'}</span>
-            <span>Description model memory</span><span>{metrics ? figure(metrics.ram, 'MB') : '—'}</span>
             <span>Disk read / write</span>
             <span>{metrics ? `${(metrics.diskRead || 0).toFixed(1)} / ${figure(metrics.diskWrite, 'MB/s')}` : '—'}</span>
             <span>Network sent / received</span>

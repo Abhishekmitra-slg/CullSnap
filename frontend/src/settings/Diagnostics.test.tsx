@@ -18,7 +18,7 @@ it('asks for the figures only while it is on screen', () => {
     const { unmount } = render(<Diagnostics />);
     expect(WatchMetrics).toHaveBeenLastCalledWith(true);
 
-    act(() => emit('sys-metrics', { cpu: 12.5, ram: 300, diskRead: 0, diskWrite: 0, netSent: 0, netRecv: 0 }));
+    act(() => emit('sys-metrics', { cpu: 12.5, diskRead: 0, diskWrite: 0, netSent: 0, netRecv: 0 }));
     expect(screen.getByText('12.5 %')).toBeTruthy();
 
     act(() => { vi.advanceTimersByTime(9000); });

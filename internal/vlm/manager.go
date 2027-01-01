@@ -72,6 +72,10 @@ type ManagerEvent struct {
 	Message   string    `json:"message"`
 	Details   any       `json:"details,omitempty"`
 	Timestamp time.Time `json:"timestamp"`
+	// The window shows the model from these events, so each one names it. The
+	// keys are those of the status the window asks for.
+	ModelName string `json:"modelName"`
+	Backend   string `json:"backend"`
 }
 
 // ManagerStatus is a point-in-time snapshot of Manager health.
@@ -656,6 +660,10 @@ func (m *Manager) emitLocked(eventType, message string) {
 		State:     m.state.String(),
 		Message:   message,
 		Timestamp: time.Now(),
+	}
+	if m.provider != nil {
+		info := m.provider.ModelInfo()
+		evt.ModelName, evt.Backend = info.Name, info.Backend
 	}
 	select {
 	case m.events <- evt:
