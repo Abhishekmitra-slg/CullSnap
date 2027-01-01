@@ -17,14 +17,21 @@ export type ExportWhat = 'picked' | 'selected' | 'shown';
 /** The photos the sheet can offer, as they were when it was opened. */
 export type ExportChoices = Record<ExportWhat, model.Photo[]>;
 
-export type Switch = 'sidecars' | 'liveVideo' | 'raw';
+/** The switches that decide which files come along. */
+export type FileSwitch = 'sidecars' | 'liveVideo' | 'raw';
 
-const SETTINGS: Record<Switch, string> = { sidecars: 'exportSidecars', liveVideo: 'exportLiveVideo', raw: 'exportRAW' };
+export type Switch = FileSwitch | 'datePrefix';
+
+const FILE_SWITCHES: FileSwitch[] = ['sidecars', 'liveVideo', 'raw'];
+
+const SETTINGS: Record<Switch, string> = {
+    sidecars: 'exportSidecars', liveVideo: 'exportLiveVideo', raw: 'exportRAW', datePrefix: 'exportDatePrefix',
+};
 
 /** What the export would write: in total, and for each kind if its switch were on. */
 export interface Estimate {
     total: model.ExportContents;
-    kinds: Record<Switch, number>;
+    kinds: Record<FileSwitch, number>;
 }
 
 interface Sheet {
@@ -49,7 +56,7 @@ function sessionName(): string {
     return `Session_${local.toISOString().replace(/[-:T]/g, '').slice(0, 14)}`;
 }
 
-const kindOf = (contents: model.ExportContents, which: Switch): number =>
+const kindOf = (contents: model.ExportContents, which: FileSwitch): number =>
     ({ sidecars: contents.sidecars, liveVideo: contents.liveVideos, raw: contents.raws })[which].files;
 
 // The estimate for the chosen photos and switches. An answer that a newer question
@@ -64,8 +71,8 @@ function useEstimate(photos: model.Photo[] | undefined, options: model.ExportOpt
         const ask = (chosen: model.ExportOptions) => EstimateExport(paths, chosen);
         const estimate = async (): Promise<Estimate> => {
             const total = await ask(options);
-            const kinds = {} as Record<Switch, number>;
-            for (const which of Object.keys(SETTINGS) as Switch[]) {
+            const kinds = {} as Record<FileSwitch, number>;
+            for (const which of FILE_SWITCHES) {
                 const contents = options[which] ? total : await ask(model.ExportOptions.createFrom({ ...options, [which]: true }));
                 kinds[which] = kindOf(contents, which);
             }
@@ -125,11 +132,12 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
 
     const open = async (choices: ExportChoices) => {
         const mine = ++opening.current;
-        let options = model.ExportOptions.createFrom({ sidecars: true, liveVideo: true, raw: false });
+        let options = model.ExportOptions.createFrom({ sidecars: true, liveVideo: true, raw: false, datePrefix: false });
         try {
             const config = await GetAppConfig();
             options = model.ExportOptions.createFrom({
                 sidecars: config.exportSidecars, liveVideo: config.exportLiveVideo, raw: config.exportRAW,
+                datePrefix: config.exportDatePrefix,
             });
         } catch (e) {
             console.error('[export] failed to read the settings:', e);

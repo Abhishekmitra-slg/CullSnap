@@ -23,6 +23,7 @@ func TestSetSettingSavesEachSettingSoThatItLoadsAgain(t *testing.T) {
 		{"exportSidecars", "false"},
 		{"exportLiveVideo", "false"},
 		{"exportRAW", "true"},
+		{"exportDatePrefix", "true"},
 		{"maxCloudCacheMB", "2048"},
 		{"maxConnections", "17"},
 		{"thumbnailWorkers", "2"},
