@@ -53,7 +53,10 @@ const THUMB_WIDTH = 300;
 
 export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES, goTo, onWent }: ViewerProps) {
     const [showFaceOverlay, setShowFaceOverlay] = useState(false);
-    const [hoveredFace, setHoveredFace] = useState<number | null>(null);
+    // Named with its photo, so that no label shows on the next photo's faces.
+    const [hoveredFace, setHoveredFace] = useState<{ path: string; face: number } | null>(null);
+    // A press focuses a face too, and must not move the zoom.
+    const pressed = useRef(false);
     const videoRef = useRef<HTMLVideoElement>(null);
     const [loadedVideo, setLoadedVideo] = useState({ path: '', duration: 0 });
 
@@ -185,6 +188,12 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 ref={zoom.viewRef}
                 className={`viewer-image-container ${styles.relative}`}
                 onWheel={photo.IsVideo ? undefined : zoom.onWheel}
+                // The zoom places the photo itself. A web view that scrolls to a focused
+                // face would move it away from where the zoom takes it to be.
+                onScroll={e => {
+                    e.currentTarget.scrollLeft = 0;
+                    e.currentTarget.scrollTop = 0;
+                }}
             >
                 {photo.isRAW && photo.rawFormat && (
                     <div className="viewer-raw-badge">
@@ -230,7 +239,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                 {faceDetections!.map((face, idx) => {
                                     const scaled = scaleFaceBox(face, zoom.box!.width);
                                     const color = faceBoxColor(face.eyeSharpness);
-                                    const isHovered = hoveredFace === idx;
+                                    const isHovered = hoveredFace?.path === photo.Path && hoveredFace.face === idx;
                                     const person = face.clusterId != null;
                                     const sharpness = face.eyeSharpness > 0 ? `${Math.round(face.eyeSharpness * 100)}% sharpness` : '';
                                     return (
@@ -241,12 +250,16 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                             aria-label={[person ? 'Show this person' : 'Face', sharpness].filter(Boolean).join(', ')}
                                             style={{ ...scaled, '--face': color } as CSSProperties}
                                             // A press on a face picks the person, not the zoom.
-                                            onPointerDown={e => e.stopPropagation()}
-                                            onPointerUp={e => e.stopPropagation()}
-                                            onMouseEnter={() => setHoveredFace(idx)}
+                                            onPointerDown={e => { pressed.current = true; e.stopPropagation(); }}
+                                            onPointerUp={e => { pressed.current = false; e.stopPropagation(); }}
+                                            onMouseEnter={() => setHoveredFace({ path: photo.Path, face: idx })}
                                             onMouseLeave={() => setHoveredFace(null)}
-                                            onFocus={() => setHoveredFace(idx)}
-                                            onBlur={() => setHoveredFace(null)}
+                                            onFocus={() => {
+                                                setHoveredFace({ path: photo.Path, face: idx });
+                                                // At 100% the face may be outside the view, so go to it, as F does.
+                                                if (zoom.zoomed && !pressed.current) zoomToFace(faceCenters[idx]);
+                                            }}
+                                            onBlur={() => { pressed.current = false; setHoveredFace(null); }}
                                             onClick={() => {
                                                 if (face.clusterId != null && onFaceClick) {
                                                     onFaceClick(face.clusterId);

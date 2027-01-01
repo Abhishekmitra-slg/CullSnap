@@ -4,8 +4,6 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-// Screens written before the accessibility rules, which still break them. New
-// files are checked. Take a file off this list when it passes; never add one.
 const eventsOff = {
     group: ['**/wailsjs/runtime/runtime'],
     importNames: ['EventsOff', 'EventsOffAll'],

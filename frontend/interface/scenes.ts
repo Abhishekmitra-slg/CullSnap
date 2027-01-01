@@ -4,7 +4,7 @@ import {expect, type Page} from '@playwright/test';
 export interface Scene {
     name: string;
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
-    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'people' | 'stacks'
+    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'people' | 'face-boxes' | 'stacks'
         | 'ai' | 'ai-off' | 'ai-new' | 'ai-key' | 'ai-failing' | 'ai-consent'
         | 'run' | 'run-low' | 'run-unpriced' | 'run-sending' | 'ai-usage' | 'ai-usage-calm' | 'ai-usage-out'
         | 'ai-instructions' | 'ai-prompt';

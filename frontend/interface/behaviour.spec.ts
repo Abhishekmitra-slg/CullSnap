@@ -123,3 +123,20 @@ test('a wide table scrolls in its own box in the narrowest conversation', async 
     expect(sizes.box).toBeGreaterThan(0);
     expect(sizes.list).toBe(0);
 });
+
+test('a face reached by the keyboard at 100% is shown without scrolling the photo view', async ({page}) => {
+    await show(page, {name: 'face-boxes', backend: 'face-boxes', folder: true}, 'dark');
+    await page.getByRole('button', {name: 'Inspector', exact: true}).click();
+    await page.getByRole('button', {name: 'Face boxes'}).click();
+    await page.keyboard.press('z');
+    const far = page.getByRole('button', {name: 'Face, 60% sharpness'});
+
+    await far.focus();
+
+    const view = page.locator('.viewer-image-container');
+    await expect(far).toBeInViewport({ratio: 1});
+    await expect.poll(() => view.evaluate(element => [element.scrollLeft, element.scrollTop])).toEqual([0, 0]);
+    const [inner, outer] = await Promise.all([far.boundingBox(), view.boundingBox()]);
+    expect(inner!.x).toBeGreaterThanOrEqual(outer!.x);
+    expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
+});
