@@ -673,7 +673,7 @@ func TestACallWhoseTimeIsOverActsNoMore(t *testing.T) {
 		assert.True(t, ok)
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		bound, done, err := watcher.Began(ctx, actions.Spec{ID: "marks.set"})
+		bound, done, err := watcher.Began(ctx, actions.Spec{ID: "marks.set"}, "")
 		if !assert.NoError(t, err) {
 			return
 		}
