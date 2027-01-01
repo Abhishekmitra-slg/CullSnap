@@ -21,8 +21,8 @@ for (const theme of ['dark', 'light'] as const) {
             const found = Object.fromEntries(violations.map(v => [v.id, v.nodes.length]).sort());
             const key = `${scene.name}-${theme}`;
 
-            // The base components have no faults, and may not get any.
-            if (info.config.updateSnapshots === 'changed' && !scene.components) {
+            // The base components and the assistant have no faults, and may not get any.
+            if (info.config.updateSnapshots === 'changed' && !scene.components && !scene.assistant) {
                 writeFileSync(file, `${JSON.stringify({...read(), [key]: found}, null, 2)}\n`);
                 return;
             }
