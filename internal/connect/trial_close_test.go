@@ -4,7 +4,7 @@ package connect
 
 import (
 	"bufio"
-	"errors"
+	"cullsnap/internal/reread"
 	"io"
 	"net"
 	"os"
@@ -41,9 +41,7 @@ func TestTrialClose(t *testing.T) {
 	}
 	defer ln.Close()
 
-	type outcome struct {
-		first, again, write, afterWrite string
-	}
+	type outcome struct{ first, again string }
 	results := make(chan outcome, 1)
 	go func() {
 		for {
@@ -59,26 +57,14 @@ func TestTrialClose(t *testing.T) {
 					return
 				}
 				_, _ = io.WriteString(conn, "ok\n")
-				read := func() string {
-					_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-					_, err := io.Copy(io.Discard, r)
-					switch {
-					case errors.Is(err, os.ErrDeadlineExceeded):
-						return "hung"
-					case err != nil:
-						return err.Error()
-					}
-					return "eof"
+				start := time.Now()
+				_, err := io.Copy(io.Discard, io.MultiReader(io.LimitReader(r, int64(r.Buffered())), reread.Conn(conn)))
+				o := outcome{first: "eof"}
+				if err != nil {
+					o.first = err.Error()
 				}
-				o := outcome{first: read()}
-				if o.first == "hung" {
-					o.again = read()
-					if _, err := io.WriteString(conn, "\n"); err != nil {
-						o.write = err.Error()
-					} else {
-						o.write = "written"
-					}
-					o.afterWrite = read()
+				if took := time.Since(start); took > time.Second {
+					o.again = "slow"
 				}
 				results <- o
 			}()
@@ -89,18 +75,18 @@ func TestTrialClose(t *testing.T) {
 		counts := map[outcome]int{}
 		start := time.Now()
 		hung := 0
-		for i := 0; i < n && hung < 5 && time.Since(start) < 4*time.Minute; i++ {
+		for i := 0; i < n && hung < 20 && time.Since(start) < 4*time.Minute; i++ {
 			if err := client(); err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
 			o := <-results
 			counts[o]++
-			if o.first == "hung" {
+			if o.again == "slow" {
 				hung++
 			}
 		}
 		for o, c := range counts {
-			t.Logf("%s: %d times first=%q again=%q write=%q afterWrite=%q", name, c, o.first, o.again, o.write, o.afterWrite)
+			t.Logf("%s: %d times first=%q again=%q", name, c, o.first, o.again)
 		}
 	}
 	dial := func(before time.Duration, halfFirst bool) func() error {
