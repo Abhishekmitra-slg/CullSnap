@@ -4,6 +4,7 @@ import {moves} from '../models';
 import {device} from '../models';
 import {app} from '../models';
 import {model} from '../models';
+import {analysis} from '../models';
 import {cloudsource} from '../models';
 import {exporting} from '../models';
 import {jobs} from '../models';
@@ -89,7 +90,7 @@ export function GetAIConsent(arg1:string,arg2:string):Promise<app.AIConsentReque
 
 export function GetAIProviders():Promise<app.AIProviders>;
 
-export function GetAIResults(arg1:string):Promise<app.AIResults>;
+export function GetAIResults(arg1:string):Promise<analysis.AIResults>;
 
 export function GetAIRuns(arg1:number):Promise<Array<app.RunLine>>;
 
@@ -121,7 +122,7 @@ export function GetExportPlace(arg1:string,arg2:string):Promise<exporting.Place>
 
 export function GetExportedStatus(arg1:string):Promise<Record<string, boolean>>;
 
-export function GetFaceCrops(arg1:string):Promise<Array<app.PhotoFace>>;
+export function GetFaceCrops(arg1:string):Promise<Array<analysis.PhotoFace>>;
 
 export function GetHistogram(arg1:string):Promise<Array<number>>;
 
@@ -139,7 +140,7 @@ export function GetMirrorStats():Promise<app.MirrorStats>;
 
 export function GetPersonPicture(arg1:number):Promise<string>;
 
-export function GetPhotoAIScore(arg1:string):Promise<app.PhotoAIScore>;
+export function GetPhotoAIScore(arg1:string):Promise<analysis.PhotoAIScore>;
 
 export function GetPhotoDetails(arg1:string):Promise<app.PhotoDetails>;
 

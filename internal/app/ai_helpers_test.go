@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/analysis"
 	"math"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func TestFloat32SliceToBytes_RoundTrip(t *testing.T) {
 		t.Fatalf("encoded length = %d, want %d", len(encoded), len(original)*4)
 	}
 
-	decoded := bytesToFloat32Slice(encoded)
+	decoded := analysis.Embedding(encoded)
 	if len(decoded) != len(original) {
 		t.Fatalf("decoded length = %d, want %d", len(decoded), len(original))
 	}
@@ -71,16 +72,16 @@ func TestFloat32SliceToBytes_Empty(t *testing.T) {
 
 // TestBytesToFloat32Slice_BadLength verifies nil is returned for non-multiple-of-4 input.
 func TestBytesToFloat32Slice_BadLength(t *testing.T) {
-	if got := bytesToFloat32Slice([]byte{1, 2, 3}); got != nil {
-		t.Errorf("bytesToFloat32Slice(3 bytes) = %v, want nil", got)
+	if got := analysis.Embedding([]byte{1, 2, 3}); got != nil {
+		t.Errorf("analysis.Embedding(3 bytes) = %v, want nil", got)
 	}
 }
 
 // TestBytesToFloat32Slice_Empty verifies empty bytes produce empty float slice.
 func TestBytesToFloat32Slice_Empty(t *testing.T) {
-	got := bytesToFloat32Slice([]byte{})
+	got := analysis.Embedding([]byte{})
 	if len(got) != 0 {
-		t.Errorf("bytesToFloat32Slice(empty) len = %d, want 0", len(got))
+		t.Errorf("analysis.Embedding(empty) len = %d, want 0", len(got))
 	}
 }
 

@@ -48,7 +48,7 @@ func TestRunFaceClustering(t *testing.T) {
 	addScoredFace(t, a, folder+"/4.jpg", 0.5, 1)
 	addScoredFace(t, a, folder+"/5.jpg", 0.5, 2)
 
-	if got := a.runFaceClustering(actor(a.store), folder); got != 3 {
+	if got := a.analysis.ClusterFaces(actor(a.store), folder); got != 3 {
 		t.Fatalf("got %d people, want 3", got)
 	}
 	people := func() map[string]storage.FaceCluster {
@@ -82,7 +82,7 @@ func TestRunFaceClustering(t *testing.T) {
 	}
 	addScoredFace(t, a, folder+"/6.jpg", 0.5, 0)
 	addScoredFace(t, a, folder+"/7.jpg", 0.5, 3)
-	if got := a.runFaceClustering(actor(a.store), folder); got != 3 {
+	if got := a.analysis.ClusterFaces(actor(a.store), folder); got != 3 {
 		t.Fatalf("got %d people after the second run, want 3", got)
 	}
 	for label, want := range map[string]int{"Mia": 4, "Person 2": 3, "Person 1": 1} {
@@ -94,7 +94,7 @@ func TestRunFaceClustering(t *testing.T) {
 	if err := a.HideFaceCluster(int(people()["Mia"].ID), true); err != nil {
 		t.Fatal(err)
 	}
-	a.runFaceClustering(actor(a.store), folder)
+	a.analysis.ClusterFaces(actor(a.store), folder)
 	if _, visible := people()["Mia"]; visible {
 		t.Error("a hidden person came back after another analysis")
 	}
@@ -111,24 +111,6 @@ func TestRunFaceClustering(t *testing.T) {
 	}
 	if _, visible := people()["Mia"]; !visible {
 		t.Error("a hidden person cannot be shown again")
-	}
-}
-
-func TestNameFaceGroups_FreshNumbers(t *testing.T) {
-	face := func(id int64) scoring.FaceClusterResult {
-		return scoring.FaceClusterResult{Faces: []scoring.FaceEmbedding{{DetectionID: id}}}
-	}
-	previous := []storage.FaceCluster{{ID: 7, Label: "Person 1"}}
-	groups := nameFaceGroups([]scoring.FaceClusterResult{face(10), face(11), face(12)}, previous, map[int64]int64{
-		11: 7,
-		12: 99, // an earlier group that no longer exists
-	})
-	var labels []string
-	for _, g := range groups {
-		labels = append(labels, g.label)
-	}
-	if want := "[Person 2 Person 1 Person 3]"; fmt.Sprint(labels) != want {
-		t.Errorf("labels = %v, want %s", labels, want)
 	}
 }
 
@@ -254,7 +236,7 @@ func TestFailedAnalysisKeepsPeople(t *testing.T) {
 			if _, err := a.analysePhoto(t.Context(), actor(a.store), photo); err != nil {
 				t.Fatal(err)
 			}
-			a.runFaceClustering(actor(a.store), folder)
+			a.analysis.ClusterFaces(actor(a.store), folder)
 			people, err := a.store.GetFaceClusters(folder)
 			if err != nil || len(people) != 1 {
 				t.Fatalf("people = %v, error %v", people, err)
@@ -271,7 +253,7 @@ func TestFailedAnalysisKeepsPeople(t *testing.T) {
 			if !a.needsAnalysis(photo) {
 				t.Error("a photo counts as analysed after a failure")
 			}
-			a.runFaceClustering(actor(a.store), folder)
+			a.analysis.ClusterFaces(actor(a.store), folder)
 			people, err = a.store.GetFaceClusters(folder)
 			if err != nil || len(people) != 1 || people[0].Label != "Mia" {
 				t.Errorf("people after a failure = %+v, error %v, want Mia", people, err)
@@ -312,7 +294,7 @@ func TestSaveFaces_KeepsPeople(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		a.runFaceClustering(actor(a.store), folder)
+		a.analysis.ClusterFaces(actor(a.store), folder)
 	}
 	visible := func() string {
 		t.Helper()
@@ -369,33 +351,9 @@ func TestSaveFaces_KeepsPeople(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a.runFaceClustering(actor(a.store), folder)
+	a.analysis.ClusterFaces(actor(a.store), folder)
 	if got, want := visible(), "[Mia: 4]"; got != want {
 		t.Errorf("people after an analysis without face recognition = %s, want %s", got, want)
-	}
-}
-
-func TestEarlierPerson(t *testing.T) {
-	first, second := int64(1), int64(2)
-	previous := []storage.FaceDetection{
-		{ClusterID: &first, BboxX: 0, BboxY: 0, BboxW: 40, BboxH: 40},
-		{ClusterID: &second, BboxX: 30, BboxY: 0, BboxW: 40, BboxH: 40},
-		{BboxX: 200, BboxY: 0, BboxW: 40, BboxH: 40},
-	}
-	for name, tt := range map[string]struct {
-		box  image.Rectangle
-		want int64 // 0 for nobody
-	}{
-		"closest of two":            {image.Rect(27, 0, 67, 40), 2},
-		"slightly different size":   {image.Rect(0, 0, 34, 44), 1},
-		"touching only":             {image.Rect(0, 30, 40, 70), 0},
-		"face that was in no group": {image.Rect(200, 0, 240, 40), 0},
-		"empty box":                 {image.Rectangle{}, 0},
-	} {
-		got := earlierPerson(tt.box, previous)
-		if (got == nil) != (tt.want == 0) || (got != nil && *got != tt.want) {
-			t.Errorf("%s: got %v, want %d", name, got, tt.want)
-		}
 	}
 }
 
@@ -460,8 +418,8 @@ func TestRankingsFollowPeople(t *testing.T) {
 	}
 	analyse := func(wantRemoved int) {
 		t.Helper()
-		a.runFaceClustering(actor(a.store), folder)
-		if removed := a.removeOutdatedRankings(actor(a.store), folder); removed != wantRemoved {
+		a.analysis.ClusterFaces(actor(a.store), folder)
+		if removed := a.analysis.RemoveOutdatedRankings(actor(a.store), folder); removed != wantRemoved {
 			t.Errorf("removed %d outdated rankings, want %d", removed, wantRemoved)
 		}
 	}
@@ -537,7 +495,7 @@ func TestClearAIData(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			a.runFaceClustering(actor(a.store), folder)
+			a.analysis.ClusterFaces(actor(a.store), folder)
 			people, err := a.store.GetFaceClusters(folder)
 			if err != nil || len(people) != 1 {
 				t.Fatalf("people = %v, error %v", people, err)
@@ -584,7 +542,7 @@ func TestClearAIData(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			a.runFaceClustering(actor(a.store), folder)
+			a.analysis.ClusterFaces(actor(a.store), folder)
 
 			people, err = a.store.GetFaceClusters(folder)
 			if err != nil {
@@ -610,7 +568,7 @@ func TestClearAIData(t *testing.T) {
 				a := newVLMTestApp(t)
 				photo := filepath.Join(folder, "1.jpg")
 				addScoredFace(t, a, photo, 0.5, 0)
-				a.runFaceClustering(actor(a.store), folder)
+				a.analysis.ClusterFaces(actor(a.store), folder)
 				if err := a.store.SaveVLMScore(actor(a.store), storage.VLMScoreRow{PhotoPath: photo, FolderPath: folder}); err != nil {
 					t.Fatal(err)
 				}
@@ -677,7 +635,7 @@ func TestPeopleInReplacedPhoto(t *testing.T) {
 			for _, photo := range photos {
 				analyse(photo, 100)
 			}
-			a.runFaceClustering(actor(a.store), folder)
+			a.analysis.ClusterFaces(actor(a.store), folder)
 			people, err := a.store.GetFaceClusters(folder)
 			if err != nil || len(people) != 1 {
 				t.Fatalf("people = %v, error %v, want one", people, err)
@@ -689,7 +647,7 @@ func TestPeopleInReplacedPhoto(t *testing.T) {
 			recognizer.look = tt.look
 			recognizer.available = !tt.noRecognition
 			analyse(photos[1], 120)
-			a.runFaceClustering(actor(a.store), folder)
+			a.analysis.ClusterFaces(actor(a.store), folder)
 
 			people, err = a.store.GetFaceClusters(folder)
 			if err != nil {

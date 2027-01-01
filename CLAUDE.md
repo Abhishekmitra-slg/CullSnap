@@ -48,6 +48,7 @@ internal/
   work/              — What may run and when: `Host` refuses work while closing, waits for startup, turns panics into errors and sends the events. `App` and the backend's services share it
   photofiles/        — The locks on the files of shots, and the one-scan-or-move-at-a-time lock
   shoot/             — The photos of a folder as the window shows them (`Index`, RAW and JPEG as one photo, marks merged), for callers without a window. The rules are those of `frontend/src/shots.ts`: add a case to `testdata/pairs.json`, which both test
+  analysis/          — What is known of analyzed photos: scores, faces, people, their pictures and rankings. `App` keeps the bound methods; running an analysis is still in `app` (S3-7). No provider, key or money
   exporting/         — The export sheet's backend: where to, how much, and the export as a job. `App` keeps the bound methods; it owns no state
   moves/             — Moving rejects and duplicates aside, undoing it, and the search for similar shots with its groups. `App` keeps the bound methods; it knows no AI (the search gets `KeeperScores` handed in)
   ratings/           — Keeps star ratings and `.xmp` files agreeing (its worker and its questions); `App`'s rating methods only call it

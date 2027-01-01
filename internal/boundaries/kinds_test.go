@@ -18,7 +18,7 @@ import (
 const internal = "cullsnap/internal/"
 
 // kinds are the packages that own a kind of AI. A shared package imports none.
-var kinds = []string{"scoring", "vlm", "llm", "secrets", "budget", "outbound", "agent", "connect"}
+var kinds = []string{"scoring", "analysis", "vlm", "llm", "secrets", "budget", "outbound", "agent", "connect"}
 
 // rule says what a package, with every package below it, must never import,
 // directly or through another. A name forbids what is below it too.
@@ -31,6 +31,9 @@ type rule struct {
 var rules = []rule{
 	// CullSnap's own models reach no provider, no key and no money.
 	{of: "scoring", never: []string{"llm", "budget", "secrets", "outbound", "agent", "connect"}},
+	// What is known of analyzed photos is CullSnap's own. The types of the budget
+	// come with the database, so they are not named here.
+	{of: "analysis", never: []string{"llm", "secrets", "outbound", "agent", "connect"}},
 	{of: "vlm", never: []string{"llm", "budget", "secrets", "outbound", "agent", "connect"}},
 	// A provider knows nothing of models here, of assistants or of actions.
 	{of: "llm", never: []string{"vlm", "scoring", "agent", "actions", "connect"}},

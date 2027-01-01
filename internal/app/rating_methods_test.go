@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/exporting"
 	"cullsnap/internal/moves"
 	"cullsnap/internal/ratings"
@@ -28,6 +29,7 @@ func ratingApp(t *testing.T, names ...string) (app *App, dir string, photos []st
 	app.ratings = ratings.New(deps)
 	app.moves = moves.New(app.movesDeps())
 	app.exports = exporting.New(app.exportingDeps())
+	app.analysis = analysis.New(app.analysisDeps())
 	dir = t.TempDir()
 	for _, name := range names {
 		path := filepath.Join(dir, name)

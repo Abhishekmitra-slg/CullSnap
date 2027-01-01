@@ -1,7 +1,7 @@
 package app
 
 import (
-	"context"
+	"cullsnap/internal/analysis"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/storage"
 	"io"
@@ -55,7 +55,7 @@ func TestGetFaceCrops(t *testing.T) {
 		faces, err := a.GetFaceCrops(path)
 		require.NoError(t, err)
 		require.Len(t, faces, cullImage.MaxFaceCrops+1)
-		assert.Equal(t, eyesMayBeClosed, faces[cullImage.MaxFaceCrops].Eyes)
+		assert.Equal(t, analysis.EyesMayBeClosed, faces[cullImage.MaxFaceCrops].Eyes)
 	})
 
 	t.Run("none for a closed folder, also when they are cached", func(t *testing.T) {
@@ -85,13 +85,4 @@ func TestGetFaceCrops(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, faces)
 	})
-}
-
-func TestANewPhotoEndsTheFacesOfTheOneBefore(t *testing.T) {
-	a := photoInfoApp(t)
-	first, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	a.replaceFaceRead(cancel)
-	a.replaceFaceRead(func() {})
-	require.ErrorIs(t, first.Err(), context.Canceled)
 }
