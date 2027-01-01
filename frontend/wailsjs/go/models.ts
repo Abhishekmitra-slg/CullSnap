@@ -697,6 +697,8 @@ export namespace app {
 	    limitTokens: number;
 	    monthLeftTokens: number;
 	    spentTokens: number;
+	    noModels: boolean;
+	    stale: number;
 	    enough: number;
 	    problem: string;
 	    reason: string;
@@ -734,6 +736,8 @@ export namespace app {
 	        this.limitTokens = source["limitTokens"];
 	        this.monthLeftTokens = source["monthLeftTokens"];
 	        this.spentTokens = source["spentTokens"];
+	        this.noModels = source["noModels"];
+	        this.stale = source["stale"];
 	        this.enough = source["enough"];
 	        this.problem = source["problem"];
 	        this.reason = source["reason"];

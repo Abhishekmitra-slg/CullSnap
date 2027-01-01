@@ -23,6 +23,9 @@ type Value struct {
 	ptr     api.OrtValue
 	infoPtr api.OrtTensorTypeAndShapeInfo
 	runtime *Runtime
+	// data holds the Go memory that a tensor was made of. The tensor does not
+	// copy it, and native code reading it doesn't keep it from the collector.
+	data        any
 	cleanup     runtime.Cleanup // handle to cancel GC cleanup of OrtValue
 	infoCleanup runtime.Cleanup // handle to cancel GC cleanup of TensorTypeAndShapeInfo
 }
@@ -146,6 +149,7 @@ func (v *Value) Close() {
 	v.infoCleanup.Stop()
 	v.releaseValue()
 	v.releaseInfo()
+	v.data = nil
 }
 
 func (r *Runtime) releaseValuePtr(p api.OrtValue) {
@@ -228,7 +232,12 @@ func NewTensorValue[T TensorData](r *Runtime, data []T, shape []int64) (*Value, 
 	dataPtr := unsafe.Pointer(&data[0])
 	dataLen := uintptr(len(data)) * elementSize
 
-	return r.newTensorValue(dataPtr, dataLen, shape, dataType)
+	value, err := r.newTensorValue(dataPtr, dataLen, shape, dataType)
+	if err != nil {
+		return nil, err
+	}
+	value.data = data
+	return value, nil
 }
 
 // newTensorValue creates a new tensor value from raw data using default CPU memory.
