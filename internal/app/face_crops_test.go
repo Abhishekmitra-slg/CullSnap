@@ -44,6 +44,20 @@ func TestGetFaceCrops(t *testing.T) {
 	assert.FileExists(t, faces[0].Picture)
 	assert.Equal(t, "faces", filepath.Base(filepath.Dir(faces[0].Picture)))
 
+	t.Run("a small face that may have closed eyes is there", func(t *testing.T) {
+		var found []storage.FaceDetection
+		for side := 20; side <= 80; side += 10 {
+			found = append(found, storage.FaceDetection{PhotoPath: path, BboxW: side, BboxH: side, EyeBlink: 0.1})
+		}
+		found[0].EyeBlink = 0.9 // the smallest of seven
+		require.NoError(t, a.store.ReplaceFaceDetections(path, found))
+
+		faces, err := a.GetFaceCrops(path)
+		require.NoError(t, err)
+		require.Len(t, faces, cullImage.MaxFaceCrops+1)
+		assert.Equal(t, eyesMayBeClosed, faces[cullImage.MaxFaceCrops].Eyes)
+	})
+
 	t.Run("none for a closed folder, also when they are cached", func(t *testing.T) {
 		a.PathAllowed = func(string) bool { return false }
 		defer func() { a.PathAllowed = func(string) bool { return true } }()

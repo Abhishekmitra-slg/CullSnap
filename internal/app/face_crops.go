@@ -55,9 +55,15 @@ func (a *App) GetFaceCrops(path string) (faces []PhotoFace, err error) {
 		return nil, errors.New("photos cannot be read")
 	}
 	key := strings.Join([]string{path, fmt.Sprint(stored.file.Size(), stored.file.ModTime().UnixNano()), raw.PreviewVersion, strconv.Itoa(heic.ConversionVersion)}, "\x00")
+	var closed []int // Info counts them, so each has to be in the list
+	for i, eyes := range stored.eyes {
+		if eyes == eyesMayBeClosed {
+			closed = append(closed, i)
+		}
+	}
 	crops, err := cullImage.FaceCrops(ctx, a.thumbCache.CacheDir(), key, stored.boxes, scoringWidth, func() (io.ReadSeekCloser, error) {
 		return a.FullPicture(path)
-	})
+	}, closed...)
 	if errors.Is(err, context.Canceled) {
 		logger.Log.Debug("app: faces of a photo that was left", "path", path)
 		return faces, nil

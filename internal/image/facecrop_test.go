@@ -108,6 +108,15 @@ func TestFaceCrops(t *testing.T) {
 	assert.Equal(t, 7, crops[0].Box, "the largest face is first")
 	assert.Equal(t, 2, crops[5].Box)
 
+	t.Run("include the asked ones whatever their size", func(t *testing.T) {
+		// 0 is the smallest of the eight, 7 one of the six anyway.
+		all, err := FaceCrops(t.Context(), dir, "photo", boxes, 300, photoOpener(photo.Bytes()), 0, 7)
+		require.NoError(t, err)
+		require.Len(t, all, MaxFaceCrops+1)
+		assert.Equal(t, crops, all[:MaxFaceCrops])
+		assert.Equal(t, 0, all[MaxFaceCrops].Box)
+		assert.FileExists(t, all[MaxFaceCrops].File)
+	})
 	t.Run("are kept", func(t *testing.T) {
 		again, err := FaceCrops(t.Context(), dir, "photo", boxes, 300, func() (io.ReadSeekCloser, error) {
 			t.Fatal("the photo was read again")
