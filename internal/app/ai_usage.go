@@ -258,11 +258,16 @@ func (a *App) GetAIUsage(month string) (AIUsage, error) {
 	if err != nil {
 		return AIUsage{}, err
 	}
+	// The address is the provider's current one, so use that was paid for, before
+	// an address moved here, keeps its figures.
+	isFree := func(line *AIUsageLine) bool {
+		return line.Kind == usageKey && free[line.SourceID] && line.CostKnown && line.CostUSD == 0
+	}
 	for i := range runs {
-		runs[i].Free = free[runs[i].SourceID]
+		runs[i].Free = isFree(&runs[i].AIUsageLine)
 	}
 	for i := range out.Lines {
-		out.Lines[i].Free = out.Lines[i].Kind == usageKey && free[out.Lines[i].SourceID]
+		out.Lines[i].Free = isFree(&out.Lines[i])
 	}
 	out.Runs = append(out.Runs, runs...)
 	if month != current {

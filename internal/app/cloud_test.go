@@ -1304,3 +1304,43 @@ func TestAProgramOfOnesOwnIsFreeAndAContinuedRunIsCountedOnce(t *testing.T) {
 	assert.Zero(t, parts[1].Tokens)
 	assert.Positive(t, parts[0].Tokens)
 }
+
+// What was paid for keeps its figures when the provider's address later moves to
+// this computer.
+func TestPaidUseStaysPaidAfterTheAddressMoves(t *testing.T) {
+	f := newCloudApp(t, 3)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	input := AIProviderInput{
+		Profile: "custom", Name: "Mine", BaseURL: "https://models.invalid/v1", Model: "m",
+		PriceIn: "100", PriceOut: "100",
+	}
+	id, err := f.a.SaveAIProvider(input)
+	require.NoError(t, err)
+	f.server.Script(llmtest.Answer(probeAnswer))
+	_, err = f.a.TestAIProvider(id)
+	require.NoError(t, err)
+	require.NoError(t, f.agree(id))
+	require.NoError(t, f.a.UseAIProvider(id))
+	job := f.run(scopeMissing)
+	require.Equal(t, jobs.Done, job.State, job.Message)
+
+	input.ID, input.BaseURL, input.PriceIn, input.PriceOut = id, "http://localhost:1234/v1", "", ""
+	_, err = f.a.SaveAIProvider(input)
+	require.NoError(t, err)
+
+	usage, err := f.a.GetAIUsage("")
+	require.NoError(t, err)
+	var paid int
+	for _, line := range usage.Lines {
+		if line.SourceID == id {
+			paid++
+			assert.Positive(t, line.CostUSD)
+			assert.False(t, line.Free)
+		}
+	}
+	assert.Equal(t, 1, paid)
+	require.NotNil(t, usage.LastRun)
+	assert.Positive(t, usage.LastRun.CostUSD)
+	assert.False(t, usage.LastRun.Free)
+}
