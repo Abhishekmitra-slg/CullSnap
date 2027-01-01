@@ -21,7 +21,7 @@ export function originalURL(photo: model.Photo): string {
     return `${mediaURL(photo.Path)}&v=${photo.Size}-${encodeURIComponent(String(photo.TakenAt))}`;
 }
 
-const screenURL = (photo: model.Photo) => `${originalURL(photo)}&size=screen`;
+export const screenURL = (photo: model.Photo) => `${originalURL(photo)}&size=screen`;
 
 /**
  * The photos whose pictures are worth keeping: the current one first, then those

@@ -265,6 +265,61 @@ describe('similar shots', () => {
     });
 });
 
+describe('compare', () => {
+    const pane = (name: RegExp) => screen.getByRole('group', { name });
+    const view = () => screen.queryByRole('region', { name: 'Compare' });
+
+    it('takes the current photo and the next, and Enter picks one and rejects the other in one step', async () => {
+        await openFolder();
+        press('c');
+        expect(view()).toBeTruthy();
+        press('ArrowRight');
+        expect(pane(/^b\.jpg/).getAttribute('aria-current')).toBe('true');
+        press('Enter');
+        await waitFor(() => expect(pane(/^a\.jpg, rejected/)).toBeTruthy());
+        expect(pane(/^b\.jpg, picked/)).toBeTruthy();
+        expect(await screen.findByText('Picked 1, rejected 1')).toBeTruthy();
+        press('z', { ctrlKey: true });
+        await waitFor(() => expect(screen.queryByRole('group', { name: /rejected|picked/ })).toBeNull());
+        press('Escape');
+        expect(view()).toBeNull();
+        expect(highlighted()).toBe('b.jpg');
+    });
+
+    it('marks only the focused photo, also with several selected', async () => {
+        await openFolder();
+        press('ArrowRight', { shiftKey: true });
+        press('ArrowRight', { shiftKey: true });
+        press('c');
+        press('ArrowLeft');
+        press('x');
+        await waitFor(() => expect(screen.getAllByRole('group', { name: /rejected/ })).toHaveLength(1));
+        expect(screen.getByRole('group', { name: /^b\.jpg, rejected/ })).toBeTruthy();
+    });
+
+    it('shows six of more, and swaps the focused place for the next candidate', async () => {
+        vi.mocked(backend.ScanDirectory).mockResolvedValue(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(n => photo(`${n}.jpg`)));
+        await openFolder();
+        press('a', { ctrlKey: true });
+        press('c');
+        expect(screen.getByRole('group', { name: 'Other photos to compare' })).toBeTruthy();
+        expect(screen.queryByRole('group', { name: /^g\.jpg/ })).toBeNull();
+        press('ArrowDown');
+        expect(pane(/^g\.jpg/).getAttribute('aria-current')).toBe('true');
+        expect(screen.queryByRole('group', { name: /^a\.jpg/ })).toBeNull();
+        press('ArrowUp');
+        expect(pane(/^a\.jpg/)).toBeTruthy();
+    });
+
+    it('keeps the keys of the grid out of reach', async () => {
+        await openFolder();
+        press('c');
+        press('k', { ctrlKey: true });
+        expect(await screen.findByRole('combobox')).toBeTruthy();
+        expect(screen.queryByRole('option', { name: /^Pick ?P$/ })).toBeNull();
+    });
+});
+
 describe('filters and order', () => {
     const scores: Record<string, [number, number]> = {
         'a.jpg': [0.3, 0], 'b.jpg': [0.9, 1], 'c.jpg': [0.6, 0], 'd.jpg': [0.8, 2], 'e.jpg': [0.5, 1],

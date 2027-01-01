@@ -62,5 +62,11 @@
   "stack-dark": {},
   "stack-open-dark": {},
   "stack-light": {},
-  "stack-open-light": {}
+  "stack-open-light": {},
+  "compare-dark": {},
+  "compare-three-dark": {},
+  "compare-six-dark": {},
+  "compare-light": {},
+  "compare-three-light": {},
+  "compare-six-light": {}
 }

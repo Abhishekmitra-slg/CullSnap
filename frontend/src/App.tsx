@@ -50,10 +50,12 @@ import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
 import { useStacks } from './hooks/useStacks';
+import { Compare } from './compare/Compare';
+import { compareWith } from './compare/compare';
 import { useRejects } from './hooks/useRejects';
 import { useStartAtTop, useUntouched } from './hooks/useStartAtTop';
 import { RejectsDialog } from './components/RejectsDialog';
-import { shownAs } from './shots';
+import { filesOf, shownAs } from './shots';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
 import { useRatingFiles } from './hooks/useRatingFiles';
@@ -83,6 +85,8 @@ import { useKeysHint } from './welcome/useKeysHint';
 import { Welcome } from './welcome/Welcome';
 import { Tabs } from './ui/Tabs/Tabs';
 import { Ban, Layers, Sparkles, Undo2 } from 'lucide-react';
+
+const NO_SIZES: ReadonlyMap<string, { width: number; height: number }> = new Map();
 
 function App() {
     const { choice: themeChoice, setChoice: setTheme } = useTheme();
@@ -295,7 +299,41 @@ function App() {
     // Escape goes back to the grid only if the photo was opened from there.
     const cameFromGrid = useRef(false);
     // Settings and People both lie over the photos.
+    // The photos that Compare shows, with the folder they are of.
+    const [comparing, setComparing] = useState<{ dir: string; paths: string[]; start: string } | null>(null);
+    const comparePhotos = useMemo(() => {
+        if (!comparing || comparing.dir !== folder.photosDir) return [];
+        const byPath = new Map(staying.map(p => [p.Path, p]));
+        return comparing.paths.flatMap(path => byPath.get(path) ?? []);
+    }, [comparing, folder.photosDir, staying]);
+    const compareOpen = comparePhotos.length > 0;
+    const openCompare = () => {
+        if (!folder.photosDir || dialogs.isOpen('people') || dialogs.isOpen('settings')) return;
+        const chosen = new Set(several ? targets : []);
+        const group = duplicates.similar
+            .map(g => g.shots.flatMap(shot => shot.paths.filter(p => staying.some(s => s.Path === p)).slice(0, 1)))
+            .find(members => members.includes(activePhotoPath)) ?? [];
+        const members = new Set(group);
+        // In the order of the list, whatever is selected or grouped.
+        const inOrder = (paths: Set<string>) => ordered.filter(p => paths.has(p.Path));
+        const photos = compareWith(activePhotoPath, displayPhotos, inOrder(chosen), inOrder(members));
+        if (photos.length < 2) {
+            toast.show({ title: 'Nothing to compare', detail: 'Compare needs two photos.', kind: 'info' });
+            return;
+        }
+        const paths = photos.map(p => p.Path);
+        setComparing({ dir: folder.photosDir, paths, start: paths.includes(activePhotoPath) ? activePhotoPath : paths[0] });
+    };
+    // Goes back to where the person was, on the photo they looked at last.
+    const closeCompare = (focused: string) => {
+        setComparing(null);
+        const photo = displayPhotos.find(p => p.Path === focused) ?? ordered.find(p => p.Path === focused);
+        if (!photo) return;
+        selection.select(photo.Path);
+        active.show(photo);
+    };
     const closePage = () => {
+        setComparing(null);
         dialogs.close('people');
         if (!dialogs.isOpen('settings')) return;
         dialogs.close('settings');
@@ -430,6 +468,7 @@ function App() {
         collapseSelection: selection.collapse,
         resizeCells: stepCell,
         togglePanels,
+        compare: openCompare,
         showGrid: () => changeView('grid'),
         showCull: () => changeView('cull'),
         // Enter on a closed stack shows what is in it.
@@ -544,7 +583,7 @@ function App() {
 
     // What the command box can start. Over the settings and the people view it
     // acts on no photo, as the keys there don't.
-    const overPage = dialogs.isOpen('people') || dialogs.isOpen('settings');
+    const overPage = compareOpen || dialogs.isOpen('people') || dialogs.isOpen('settings');
     const commandRuns: Partial<Record<string, () => void>> = {
         // Moving one photo on is for keys.
         ...Object.fromEntries(COMMANDS.filter(c => c.run && c.group !== 'Go' && c.id !== 'app.commands')
@@ -797,7 +836,34 @@ function App() {
                         )}
                     </div>
                 )}
-                page={dialogs.isOpen('people') ? (
+                page={compareOpen && comparing && !dialogs.isOpen('people') && !dialogs.isOpen('settings') ? (
+                    <Compare
+                        key={comparing.paths.join('\n')}
+                        candidates={comparePhotos}
+                        start={comparing.start}
+                        marks={pairs.marks}
+                        sizes={dates.dir === folder.photosDir ? dates.sizes : NO_SIZES}
+                        canvas={layout.canvas}
+                        onPick={path => pairs.togglePick([path])}
+                        onReject={path => pairs.reject([path])}
+                        onUnflag={path => pairs.unflag([path])}
+                        onRate={(path, stars) => pairs.rate([path], stars)}
+                        onClearRating={path => pairs.setRating([path], 0)}
+                        onWin={(winner, others) => {
+                            marks.asOneStep(() => {
+                                void marks.setFlag(filesOf([winner], raws), 'pick');
+                                void marks.setFlag(filesOf(others, raws), 'reject');
+                            });
+                            toast.show({
+                                title: others.length === 0 ? 'Picked 1' : `Picked 1, rejected ${others.length}`,
+                                kind: 'success', about: 'history', action: { label: 'Undo', onClick: () => void history.undo() },
+                            });
+                        }}
+                        onUndo={() => void history.undo()}
+                        onRedo={() => void history.redo()}
+                        onClose={closeCompare}
+                    />
+                ) : dialogs.isOpen('people') ? (
                     <PeopleView
                         people={people}
                         hiddenPeople={results.hiddenPeople.map(toPerson)}

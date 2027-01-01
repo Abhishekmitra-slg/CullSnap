@@ -89,6 +89,7 @@ frontend/src/
   add/               — The one sheet to add photos (folder, device, cloud). useImports outlives it: it starts imports and downloads and reports their end
   command-box/       — The command box (Cmd/Ctrl+K) and the sheet of shortcuts (?). match.ts is the search, pure
   inspector/         — The Info tab of the inspector: histogram, camera, file and the AI's opinion with a reason (reason.ts holds every phrase and its limit). One GetPhotoDetails call for the photo rested on, none while the tab is closed
+  compare/           — Two to six photos side by side with one zoom for all (C), in the place of the photos; compare.ts holds the pure rules (which photos, what Enter rejects, which panes load originals)
   people/            — The People view (rename, merge, hide, "best first" per person) in the place of the photos, and the faces of the current photo at 100% in the inspector (GetFaceCrops)
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts
   settings/          — The settings view in the place of the photos, with search. settings.ts lists every setting; each saves at once through SetSetting

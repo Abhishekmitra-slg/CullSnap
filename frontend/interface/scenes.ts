@@ -32,6 +32,21 @@ export const scenes: Scene[] = [
         await expect(page.getByRole('button', {name: 'Close the stack of 4'})).toBeVisible();
         await page.mouse.move(0, 0);
     }},
+    {name: 'compare', folder: true, open: async page => {
+        await page.keyboard.press('c');
+        await expect(page.getByRole('region', {name: 'Compare'})).toBeVisible();
+    }},
+    {name: 'compare-three', folder: true, open: async page => {
+        await page.keyboard.press('Shift+ArrowRight');
+        await page.keyboard.press('Shift+ArrowRight');
+        await page.keyboard.press('c');
+        await expect(page.getByRole('region', {name: 'Compare'}).getByRole('group')).toHaveCount(3);
+    }},
+    {name: 'compare-six', folder: true, open: async page => {
+        await page.keyboard.press('Control+a');
+        await page.keyboard.press('c');
+        await expect(page.getByRole('group', {name: 'Other photos to compare'})).toBeVisible();
+    }},
     {name: 'settings', folder: true, open: async page => {
         await page.getByRole('button', {name: 'Settings', exact: true}).click();
         await expect(page.getByRole('checkbox', {name: 'Save star ratings beside the photos'})).toBeVisible();

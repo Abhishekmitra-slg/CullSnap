@@ -30,6 +30,8 @@ export interface ShortcutActions {
     /** Selects only the current photo again. */
     collapseSelection: () => void;
     togglePanels: () => void;
+    /** C: several photos side by side. */
+    compare: () => void;
     showGrid: () => void;
     showCull: () => void;
     /** Enter: looks at the current photo large. */
