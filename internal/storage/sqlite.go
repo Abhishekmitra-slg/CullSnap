@@ -83,6 +83,9 @@ func (s *SQLiteStore) repair() {
 	if err := s.clearDanglingFaceLinks(); err != nil && logger.Log != nil {
 		logger.Log.Warn("storage: repair failed", "error", err)
 	}
+	if err := s.pruneRecord(); err != nil && logger.Log != nil {
+		logger.Log.Warn("storage: repair failed", "error", err)
+	}
 	// NIMA was replaced by VLM, so its scores are stale.
 	_, err := s.db.Exec("DELETE FROM scoring_plugins WHERE plugin_name = 'NIMA'")
 	if err != nil && logger.Log != nil {

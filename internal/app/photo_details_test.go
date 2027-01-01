@@ -171,3 +171,17 @@ func TestGetPhotoDetailsNamesTheModel(t *testing.T) {
 	describe(other, "gemma")
 	assert.Equal(t, "gpt-6-luna", named())
 }
+
+func TestGetPhotoHistory(t *testing.T) {
+	a := detailsApp(t)
+	path := detailsJPEG(t, "a.jpg")
+	require.NoError(t, a.store.SaveAIScore(actor(a.store), &storage.AIScore{PhotoPath: path, SharpnessScore: 0.5}))
+
+	lines, err := a.GetPhotoHistory(path, 0)
+	require.NoError(t, err)
+	assert.Empty(t, lines, "the person did this, not AI")
+
+	a.PathAllowed = func(string) bool { return false }
+	_, err = a.GetPhotoHistory(path, 0)
+	assert.ErrorContains(t, err, "not in a folder that is open")
+}

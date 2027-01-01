@@ -5,6 +5,7 @@ import type {PhotoDetails} from '../backend';
 import { reportError } from '../errorLog';
 import { REST_MS, useRested } from '../loupe/usePictures';
 import { Button } from '../ui/Button/Button';
+import { AIHistory } from './AIHistory';
 import { Histogram } from './Histogram';
 import { firstSentence, reasonFor } from './reason';
 import { usePhotoDetails } from './usePhotoDetails';
@@ -44,6 +45,8 @@ export function InfoTab(props: InfoTabProps) {
                     {!isVideo && <Camera details={details} />}
                     <File details={details} />
                     {!isVideo && <Opinion {...props} details={details} outdated={outdated} />}
+                    {/* Its own key, so that it is closed again at the next photo. */}
+                    {!isVideo && <AIHistory key={details.path} path={details.path} revision={revision} />}
                 </>
             )}
         </div>

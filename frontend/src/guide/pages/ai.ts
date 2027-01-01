@@ -23,6 +23,7 @@ You can keep culling while it runs. At the end, **Activity** says what this run 
 ## Use the results
 - The inspector shows the score and its reasons under **AI opinion**. Where descriptions in a folder come from more than one model, it also says which one described the photo.
 - Sort by **AI score**, or show only the best with the filter **More**.
+- **AI on this photo**, below the opinion, lists what was done to the photo and who did it: CullSnap’s models or a provider, and when. Results that were deleted are listed too. Press **Show earlier** for older ones. Results made before CullSnap kept this record are not in it.
 - **Eyes may be closed** is a hint, and it can be wrong: laughing or looking down can look like closed eyes. It never changes a score.
 
 The AI only gives an opinion. It never picks, rejects or moves a photo.
@@ -35,10 +36,10 @@ Sharpness is measured wherever CullSnap’s models work; a photo that only a pro
         settings: ['aiScoringEnabled', 'aiModels', 'aiWeights', 'aiData'],
         methods: [
             'SetAIScoringEnabled', 'GetAIScoringStatus', 'DownloadAIModels', 'RunAIAnalysis', 'CancelAIAnalysis', 'GetAIResults',
-            'GetPhotoAIScore', 'GetAIWeights', 'SetAIWeights', 'ClearAIData', 'ClearVLMData', 'ClearAllVLMData',
+            'GetPhotoAIScore', 'GetPhotoHistory', 'GetAIWeights', 'SetAIWeights', 'ClearAIData', 'ClearVLMData', 'ClearAllVLMData',
         ],
         sources: [
-            'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'components/AnalysisCounts.tsx', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',
+            'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'components/AnalysisCounts.tsx', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'inspector/AIHistory.tsx', 'inspector/history.ts', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',
             'settings/ai.tsx',
         ],
     },
