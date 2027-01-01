@@ -11,7 +11,14 @@ import (
 //
 // Files are full paths, of the caller's own folder. Nothing it answers with is
 // text of the caller's or names a file, a folder or a person, except
-// Suggestion.File, which never leaves as it is.
+// Suggestion.File, which never leaves as it is. That holds for its errors and a
+// request's outcome too.
+//
+// Listing a large folder lies between the gate and the desk, so a desk checks
+// again, in the step that writes, that the turn still runs, that the folder is
+// still the caller's and, before it marks at once, that the person still allows
+// it. Offer refuses a folder that the window does not show, and a caller has one
+// open offer a turn, which a later one replaces.
 type Desk interface {
 	// Mark puts marks before the person as suggestions of this caller. With
 	// direct, the person lets the caller mark by itself, and a photo that has no
@@ -77,10 +84,13 @@ const (
 	RequestDone     = "done"
 	RequestDeclined = "declined"
 	RequestExpired  = "expired"
+	RequestRunning  = "running" // the person agreed and the work is not over
+	RequestFailed   = "failed"
+	RequestClosed   = "closed" // its folder or conversation was closed
 )
 
 // Request is a step the caller has asked the person to take.
 type Request struct {
 	State   string
-	Outcome string // CullSnap's own words, such as "moved 41 of 43"; empty while waiting
+	Outcome string // CullSnap's own words, such as "moved 41 of 43"; empty while it is open
 }

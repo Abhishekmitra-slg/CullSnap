@@ -225,6 +225,7 @@ function answers(scene: string): Answers {
             ai: {
                 overall: 0.78, aesthetic: 0.84, composition: 0.72, sharpness: 0.91, face: 0.46, faces: 2, scene: 'harbour',
                 description: 'Boats at rest under an evening sky. The mast on the left is cut off.', issues: ['cut off mast'],
+                measured: {kind: 'own', name: 'CullSnap', model: '', at: Date.UTC(2026, 9, 5, 12)},
             },
         }),
         // A hill in the middle for each curve, a little apart.

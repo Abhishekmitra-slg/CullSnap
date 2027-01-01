@@ -2,14 +2,18 @@ package app
 
 import (
 	"cullsnap/internal/dedupe"
+	"cullsnap/internal/llm"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/safely"
 	"cullsnap/internal/scanner"
+	"cullsnap/internal/storage"
+	"cullsnap/internal/trace"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // PhotoDetails is what the inspector says about one photo. A field that could not be
@@ -55,6 +59,18 @@ type PhotoOpinion struct {
 	DescribedBy string `json:"describedBy"`
 	// EyesClosed is how many faces may have their eyes closed.
 	EyesClosed int `json:"eyesClosed"`
+	// Measured and Described say who made the measured parts and the
+	// description. Each is left out where there is no such result.
+	Measured  *ResultMaker `json:"measured,omitempty"`
+	Described *ResultMaker `json:"described,omitempty"`
+}
+
+// ResultMaker is who made a result that is shown, and when.
+type ResultMaker struct {
+	Kind  string `json:"kind"`
+	Name  string `json:"name"`
+	Model string `json:"model"`
+	At    int64  `json:"at"` // Unix milliseconds, 0 if not known
 }
 
 // GetPhotoDetails returns everything the inspector shows about one photo, so that the
@@ -165,7 +181,56 @@ func (a *App) photoOpinion(path string) (*PhotoOpinion, error) {
 			opinion.DescribedBy = described.ModelName
 		}
 	}
+	if err := a.nameMakers(opinion, score, described); err != nil {
+		return nil, err
+	}
 	return opinion, nil
+}
+
+// nameMakers says who made what is shown. Results from before the record name no
+// source, but what they hold says enough: only CullSnap's own models ever
+// measured a photo, and a description carries the engine or provider it is from.
+// It is worked out on every read and never written back, because an older version
+// can add such rows at any time.
+func (a *App) nameMakers(opinion *PhotoOpinion, score *storage.AIScore, described *storage.VLMScoreRow) error {
+	measuredBy, describedBy, err := a.store.ResultSources(score.PhotoPath)
+	if err != nil {
+		return err
+	}
+	// A photo that was only described has a score row that nothing measured.
+	if score.SharpnessScore > 0 || score.FaceCount > 0 {
+		source := ownMaker("")
+		if measuredBy != nil {
+			source = *measuredBy
+		}
+		opinion.Measured = resultMaker(source, score.ScoredAt.UnixMilli())
+	}
+	if described != nil {
+		source := ownMaker(described.ModelName)
+		if profile, ok := llm.ProfileByID(described.Backend); ok {
+			source = trace.Source{Kind: trace.KindProvider, Name: profile.Name, Model: described.ModelName}
+		}
+		if describedBy != nil {
+			source = *describedBy
+		}
+		opinion.Described = resultMaker(source, describedAt(described.ScoredAt))
+	}
+	return nil
+}
+
+func resultMaker(source trace.Source, at int64) *ResultMaker {
+	return &ResultMaker{Kind: string(source.Kind), Name: source.Name, Model: source.Model, At: at}
+}
+
+// describedAt reads the time of a description, which is UTC, as Unix
+// milliseconds. It is 0 for an older row that holds none.
+func describedAt(stored string) int64 {
+	for _, layout := range []string{time.RFC3339, time.DateTime} {
+		if at, err := time.Parse(layout, stored); err == nil {
+			return at.UnixMilli()
+		}
+	}
+	return 0
 }
 
 // descriptionIssues reads the list of issues, which is stored as a JSON array. Older

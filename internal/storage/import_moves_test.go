@@ -22,6 +22,7 @@ func TestEveryPathColumnIsMoved(t *testing.T) {
 		// Followed by trace.MoveFolder: replacing rows, as the list below does,
 		// would drop the photo known at the target and orphan its history.
 		"history_photos.path",
+		"agents.path", // the program of an assistant, not a photo
 	}
 	store := newMoveStore(t)
 	tables := queryStrings(t, store.db, `SELECT name FROM sqlite_master WHERE type = 'table'`)

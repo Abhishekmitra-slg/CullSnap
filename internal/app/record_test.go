@@ -91,3 +91,16 @@ func TestAStoppedRunAndARunAtItsLimitSaySo(t *testing.T) {
 		assert.Equal(t, []string{"limit"}, column(t, f.a, ends))
 	})
 }
+
+// change runs a statement on the app's database, to make it look as an older
+// version left it.
+func change(t *testing.T, a *App, statement string, args ...any) {
+	t.Helper()
+	path, ok := testDBPaths.Load(a.store)
+	require.True(t, ok)
+	db, err := sql.Open("sqlite", path.(string))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	_, err = db.Exec(statement, args...)
+	require.NoError(t, err)
+}

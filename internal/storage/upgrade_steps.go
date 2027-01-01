@@ -27,6 +27,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "remember what the eye check saw", apply: addEyeBlink},
 	{name: "remember why a similar shot is suggested", apply: addSimilarReason},
 	{name: "record who did what on a photo", apply: createRecord},
+	{name: "keep what assistants suggest", apply: createAgentTables},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -488,6 +489,83 @@ func createRecord(tx *sql.Tx) error {
 	for _, table := range []string{"selections", "rejected", "ratings"} {
 		if err := addColumnIfMissing(tx, table, "approved", maker); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// createAgentTables adds what is stored about assistants (design-agents.md,
+// section 12). Nothing writes agents, agent_turns or agent_actions yet.
+func createAgentTables(tx *sql.Tx) error {
+	queries := []string{
+		`CREATE TABLE IF NOT EXISTS agents (
+			id TEXT PRIMARY KEY,
+			source TEXT NOT NULL,
+			path TEXT NOT NULL DEFAULT '',
+			args TEXT NOT NULL DEFAULT '[]',
+			version TEXT NOT NULL DEFAULT '',
+			file_size INTEGER NOT NULL DEFAULT 0,
+			file_modified INTEGER NOT NULL DEFAULT 0,
+			file_sha256 TEXT NOT NULL DEFAULT '',
+			model TEXT NOT NULL DEFAULT '',
+			agreement_version TEXT NOT NULL DEFAULT '',
+			agreement_at INTEGER NOT NULL DEFAULT 0,
+			consent_version INTEGER NOT NULL DEFAULT 0,
+			added_at INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS agent_turns (
+			run_id INTEGER PRIMARY KEY,
+			calls INTEGER NOT NULL DEFAULT 0,
+			pictures INTEGER NOT NULL DEFAULT 0,
+			tokens_in INTEGER,
+			tokens_out INTEGER,
+			tokens_total INTEGER,
+			cost_amount REAL,
+			cost_currency TEXT
+		)`,
+		`CREATE TABLE IF NOT EXISTS agent_actions (
+			id INTEGER PRIMARY KEY,
+			run_id INTEGER NOT NULL,
+			at INTEGER NOT NULL,
+			action TEXT NOT NULL,
+			decision TEXT NOT NULL,
+			photos INTEGER NOT NULL DEFAULT 0,
+			result TEXT NOT NULL DEFAULT ''
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_agent_actions_run ON agent_actions (run_id)`,
+		// How much each maker has suggested a day. It only rises, so that nothing
+		// the maker or the person does afterwards gives the day's room back.
+		`CREATE TABLE IF NOT EXISTS agent_days (
+			kind TEXT NOT NULL,
+			ref TEXT NOT NULL,
+			day INTEGER NOT NULL,
+			suggested INTEGER NOT NULL,
+			PRIMARY KEY (kind, ref, day)
+		)`,
+		`CREATE TABLE IF NOT EXISTS agent_suggestions (
+			run_id INTEGER NOT NULL,
+			path TEXT NOT NULL,
+			at INTEGER NOT NULL,
+			history_id INTEGER NOT NULL DEFAULT 0,
+			set_flag INTEGER NOT NULL,
+			flag_from TEXT NOT NULL,
+			flag_to TEXT NOT NULL,
+			set_stars INTEGER NOT NULL,
+			stars_from INTEGER NOT NULL,
+			stars_to INTEGER NOT NULL,
+			keep INTEGER,
+			file_size INTEGER NOT NULL,
+			file_modified INTEGER NOT NULL,
+			reason TEXT NOT NULL DEFAULT '',
+			choice TEXT NOT NULL DEFAULT '',
+			state TEXT NOT NULL DEFAULT 'open',
+			PRIMARY KEY (run_id, path)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_agent_suggestions_path ON agent_suggestions (path)`,
+	}
+	for _, query := range queries {
+		if _, err := tx.Exec(query); err != nil {
+			return fmt.Errorf("failed to create the assistant tables: %w", err)
 		}
 	}
 	return nil

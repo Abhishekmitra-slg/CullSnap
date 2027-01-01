@@ -54,6 +54,34 @@ func (s *SQLiteStore) AIHistory(path string, before int64, limit int) (lines []H
 	return lines, nil
 }
 
+// ResultSources returns who made the scores and the description that are stored
+// for the photo at path now. A source is nil where there is no such result, or
+// where it was made before the record.
+func (s *SQLiteStore) ResultSources(path string) (measured, described *trace.Source, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	read := func(query string) (*trace.Source, error) {
+		var source trace.Source
+		err := s.db.QueryRow(query, path).Scan(&source.Kind, &source.Ref, &source.Name, &source.Model, &source.SendsTo)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("failed to read who made a result: %w", err)
+		}
+		return &source, nil
+	}
+	const columns = `SELECT s.kind, s.ref, s.name, s.model, s.sends_to FROM ai_sources s `
+	if measured, err = read(columns + `JOIN ai_scores r ON r.source_id = s.id WHERE r.photo_path = ?`); err != nil {
+		return nil, nil, err
+	}
+	if described, err = read(columns + `JOIN vlm_scores r ON r.source_id = s.id WHERE r.photo_path = ?`); err != nil {
+		return nil, nil, err
+	}
+	return measured, described, nil
+}
+
 func closeRows(rows *sql.Rows) error {
 	if err := rows.Close(); err != nil {
 		return fmt.Errorf("failed to close a query of the record: %w", err)

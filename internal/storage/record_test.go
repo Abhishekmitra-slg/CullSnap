@@ -637,3 +637,33 @@ func TestAPhotoThatIsGoneWasMoved(t *testing.T) {
 	lines := history(t, store, 0)
 	assert.Equal(t, "missing", lines[len(lines)-1].Action)
 }
+
+// A copy was made when its original was, also where that is not known.
+func TestACopiedDescriptionKeepsItsDate(t *testing.T) {
+	tests := []struct {
+		name string
+		// older says that the original is from before dates were stored.
+		older bool
+	}{
+		{name: "made now"},
+		{name: "from before dates were stored", older: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := newTestStore(t)
+			require.NoError(t, store.SaveVLMScore(actor(store), recordDescription(recordOther)))
+			if tt.older {
+				_, err := store.db.Exec(`UPDATE vlm_scores SET scored_at = ''`)
+				require.NoError(t, err)
+			}
+			require.NoError(t, store.CopyVLMScore(actor(store), recordOther, recordDescription(recordPhoto)))
+
+			original, err := store.GetVLMScore(recordOther)
+			require.NoError(t, err)
+			copied, err := store.GetVLMScore(recordPhoto)
+			require.NoError(t, err)
+			assert.Equal(t, original.ScoredAt, copied.ScoredAt)
+			assert.Equal(t, tt.older, copied.ScoredAt == "")
+		})
+	}
+}
