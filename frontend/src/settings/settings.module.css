@@ -199,3 +199,9 @@
   grid-template-columns: auto auto;
   gap: var(--space-1) var(--space-4);
 }
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

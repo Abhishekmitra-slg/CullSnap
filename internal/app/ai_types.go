@@ -54,6 +54,17 @@ type AICompleteEvent struct {
 	Undescribed int `json:"undescribed"`
 	// Undescribable photos failed too often to be tried again.
 	Undescribable int `json:"undescribable"`
+	// Paid is set for a run that sent photos to a provider.
+	Paid *AIPaidResult `json:"paid,omitempty"`
+}
+
+// AIPaidResult is what one start or continuation of a paid run used.
+type AIPaidResult struct {
+	Priced      bool    `json:"priced"` // false: tokens count, not dollars
+	SpentUSD    float64 `json:"spentUSD"`
+	SpentTokens int64   `json:"spentTokens"`
+	Limit       string  `json:"limit"` // "run" or "month" if it stopped there, else ""
+	Left        int     `json:"left"`  // photos of the run still without a description
 }
 
 // AIWeightsConfig exposes score weights to the frontend for the Settings UI.

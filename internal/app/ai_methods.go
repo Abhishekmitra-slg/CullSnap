@@ -326,6 +326,9 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 		return err
 	}
 	defer end(&err)
+	if err := a.refuseClearingPaid(); err != nil {
+		return err
+	}
 
 	logger.Log.Info("app: clearing AI data", "folder", folderPath, "forgetPeople", forgetPeople)
 	// Before anything is deleted: a drive that is not connected has not lost its
@@ -357,6 +360,17 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 		return err
 	}
 	return a.clearFacePictures()
+}
+
+// refuseClearingPaid keeps descriptions from being deleted while a provider
+// describes photos: they were paid for, and a run replaces each of them only
+// when its successor has arrived.
+func (a *App) refuseClearingPaid() error {
+	if !a.cloudActive() {
+		return nil
+	}
+	logger.Log.Warn("app: refused to clear AI data while a provider describes photos")
+	return userError("While an AI provider is chosen, its descriptions are kept. Use Analyze again to replace them")
 }
 
 // clearFacePictures removes the cached pictures of faces, which would otherwise stay
@@ -630,9 +644,11 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	worked := toScore
 	described := 0
 	var missing missingDescriptions
+	var paid *AIPaidResult
 	if cloud != nil {
 		var sent []model.Photo
 		described, missing, sent = a.runCloudSteps(ctx, folderPath, cloud)
+		paid = cloud.paidResult()
 		if len(toScore) == 0 {
 			worked = sent
 		}
@@ -683,6 +699,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		Described:     described,
 		Undescribed:   missing.retry,
 		Undescribable: missing.givenUp,
+		Paid:          paid,
 	})
 	logger.Log.Info("app: AI analysis ended",
 		"folder", folderPath,
@@ -1192,12 +1209,18 @@ func dirSizeBytes(path string) int64 {
 
 // ClearVLMData deletes VLM scores and rankings for a specific folder.
 func (a *App) ClearVLMData(folderPath string) error {
+	if err := a.refuseClearingPaid(); err != nil {
+		return err
+	}
 	logger.Log.Info("app: clearing VLM data", "folder", folderPath)
 	return a.store.DeleteVLMDataForFolder(folderPath)
 }
 
 // ClearAllVLMData deletes all VLM scores, rankings, and token usage data.
 func (a *App) ClearAllVLMData() error {
+	if err := a.refuseClearingPaid(); err != nil {
+		return err
+	}
 	logger.Log.Info("app: clearing all VLM data")
 	return a.store.ClearAllVLMData()
 }

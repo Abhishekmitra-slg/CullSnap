@@ -1,0 +1,237 @@
+.block,
+.choices,
+.sheet,
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.block {
+  align-self: stretch;
+}
+
+.choices {
+  gap: var(--space-3);
+}
+
+.provider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-2);
+}
+
+/* Drawn here: the web view's own radio is nearly invisible when disabled in light. */
+.choice input[type='radio'] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  border: 1px solid var(--color-control-line);
+  border-radius: 50%;
+  background: var(--color-canvas);
+}
+
+.choice input[type='radio']:checked {
+  border: 4px solid var(--color-primary);
+}
+
+.choice input[type='radio']:disabled {
+  border-style: dashed;
+  background: var(--color-press);
+}
+
+.choice input[type='checkbox'] {
+  flex: none;
+  accent-color: var(--color-primary);
+}
+
+/* Two lines a row, whatever the names are. */
+.line {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.facts {
+  min-height: 1.4em;
+  color: var(--color-text-2);
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.actions,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.actions {
+  padding-left: var(--space-5);
+}
+
+/* Room for the focus rings at the edge of the scrolling body. */
+.sheet {
+  gap: var(--space-4);
+  padding: 2px;
+  font-size: var(--font-13);
+}
+
+.sheet p,
+.sheet ul,
+.sheet figure {
+  margin: 0;
+}
+
+.sheet ul {
+  padding-left: var(--space-5);
+}
+
+.part {
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.part:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sheet input[type='text'],
+.sheet input[type='url'],
+.sheet input[type='password'] {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 6px var(--space-2);
+  background: var(--color-canvas);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font: inherit;
+  user-select: text;
+}
+
+.hint {
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.warning {
+  color: var(--color-star);
+  font-size: var(--font-12);
+}
+
+.failed {
+  color: var(--color-reject);
+  font-size: var(--font-12);
+  overflow-wrap: anywhere;
+}
+
+.outcome {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.outcome svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.apart {
+  margin-right: auto;
+}
+
+/* The sheet starts on Cancel. The ring shows that, also after a click opened it. */
+.cancel:focus {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.quote {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-2);
+  border-left: 2px solid var(--color-line);
+  color: var(--color-text-2);
+  user-select: text;
+}
+
+.link {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+.sample img {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  width: auto;
+  height: auto;
+  border-radius: var(--radius-photo);
+}
+
+.sample figcaption {
+  margin-top: var(--space-1);
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+  font-style: italic;
+}
+
+.run {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.run dt {
+  color: var(--color-text-2);
+}
+
+.run dd {
+  margin: 0;
+}
+
+.sheet input.amount {
+  width: 9em;
+}
+
+.sheet [role='status']:empty {
+  display: none;
+}
+
+.skip {
+  margin-right: auto;
+}
+
+.run dt,
+.run dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+  min-height: 24px;
+}

@@ -3,6 +3,7 @@
 // which starts calling something new can't be pictured half empty by mistake.
 import type * as backend from '../../wailsjs/go/app/App';
 import type {app, model} from '../../wailsjs/go/models';
+import {mediaURL} from './mediaURL';
 
 type Backend = typeof backend;
 // Only the fields the screens read are filled in, so the results are not typed.
@@ -41,10 +42,81 @@ const config = {
     probe: {OS: 'darwin', Arch: 'arm64', CPUs: 8, RAMMB: 16384, FDSoftLimit: 4096, FFmpegReady: true, StorageHint: 'SSD'},
 } as unknown as app.AppConfig;
 
+// The run sheet and the run it starts, with a provider chosen.
+function runAnswers(scene: string): Answers {
+    if (!scene.startsWith('run')) return {};
+    const estimate = {
+        id: 'ticket', providerID: 'openai-1a2b3c', provider: 'OpenAI', host: 'api.openai.com', model: 'gpt-6-luna',
+        photos: 1240, rejected: 35, videos: 0, groups: 90, described: 70, otherModel: 0, otherText: 0,
+        missingPhotos: 1240, pickedPhotos: 212, allPhotos: 1310, priced: true, local: false,
+        expectedUSD: 0.35, capUSD: 0.72, expectedTokens: 2_100_000, capTokens: 0, limitUSD: 5, monthLeftUSD: 4.58,
+        spentUSD: 0.42, limitTokens: 0, monthLeftTokens: 0, spentTokens: 0, enough: 0, problem: '', reason: '',
+    };
+    return {
+        GetAppConfig: () => ({...config, aiScoringEnabled: true, aiProvider: 'openai-1a2b3c'}),
+        GetAIScoringStatus: () => ({enabled: true, plugins: [{name: 'local', available: true}], ready: true, hasModels: true}),
+        EstimateCloudRun: () => scene === 'run-low' ? {...estimate, enough: 400, capUSD: 0.11, monthLeftUSD: 0.11, spentUSD: 4.89}
+            : scene === 'run-unpriced' ? {
+                ...estimate, priced: false, expectedUSD: 0, capUSD: 0, expectedTokens: 1_900_000, capTokens: 4_200_000,
+                limitUSD: 0, monthLeftUSD: 0, limitTokens: 10_000_000, monthLeftTokens: 8_000_000,
+            } : estimate,
+    };
+}
+
+// The own-keys screens. No provider is set up in any other scene.
+function aiAnswers(scene: string): Answers {
+    if (!scene.startsWith('ai')) {
+        return {
+            GetAIProviders: () => ({profiles: [], providers: [], active: 'local'}),
+            GetVLMDetailedStatus: () => ({state: 'off', modelName: '', backend: ''}),
+        };
+    }
+    const provider = (changes: object) => ({
+        id: 'openai-1a2b3c', profile: 'openai', name: 'OpenAI', host: 'api.openai.com', model: 'gpt-6-luna',
+        baseURL: 'https://api.openai.com/v1', plainHTTP: false, auth: 'bearer', keyState: 'set', keyHint: '1234',
+        tested: false, consented: false, active: false, priceIn: '0.1', priceOut: '0.5', priceSource: 'bundled',
+        priceDate: '2026-10-01', limitUSD: 5, limitTokens: 2_000_000, spentUSD: 0.42, spentTokens: 2_100_000, local: false,
+        ...changes,
+    });
+    const profile = (id: string, name: string) => ({
+        id, name, baseURL: '', baseURLFixed: id !== 'custom', needsKey: id !== 'custom',
+        keyPage: 'https://example.com/keys', privacyPage: 'https://example.com/privacy', notes: [],
+    });
+    const model = (id: string, why: string, pictures: string, priceIn: string, priceOut: string) =>
+        ({id, name: id, why, pictures, priceIn, priceOut, priceSource: 'bundled'});
+    const tested = scene === 'ai' || scene === 'ai-off' || scene === 'ai-consent';
+    return {
+        GetAIProviders: () => ({
+            profiles: [profile('openai', 'OpenAI'), profile('gemini', 'Google Gemini'), profile('custom', 'Custom')],
+            providers: scene === 'ai-new' ? [] : scene === 'ai' || scene === 'ai-off' ? [
+                provider({tested: true, consented: true, active: true}),
+                provider({id: 'gemini-4d5e6f', profile: 'gemini', name: 'Google Gemini', model: 'gemini-3.1-flash-lite', tested: true, spentUSD: 0, limitUSD: 0, keyHint: '9f0c'}),
+            ] : [provider({tested})],
+            active: scene === 'ai' || scene === 'ai-off' ? 'openai-1a2b3c' : 'local',
+        }),
+        ListAIModels: () => [
+            model('gpt-6-luna', 'cheapest', 'yes', '0.1', '0.5'),
+            model('gpt-6.1-terra', 'stronger', 'yes', '1', '5'),
+            model('text-embedding-3', '', 'no', '', ''),
+        ],
+        TestAIProvider: () => scene === 'ai-failing'
+            ? {works: false, seconds: 0, problem: 'OpenAI refused the key', kind: 'key', quote: 'Incorrect API key provided.'}
+            : {works: true, seconds: 2.1, problem: '', quote: ''},
+        CancelAITest: () => undefined,
+        GetAIConsent: () => ({
+            version: 1, name: 'OpenAI', host: 'api.openai.com', local: false, privacyPage: 'https://openai.com/policies/',
+            sent: ['picture', 'measurements', 'earlierScores', 'instructions'],
+            notSent: ['original', 'names', 'dateAndPlace', 'camera', 'people'], notes: [],
+            sample: {src: mediaURL(photos[0].Path), width: 1024, height: 683, bytes: 178_000},
+        }),
+    };
+}
+
 function answers(scene: string): Answers {
     return {
         LogFrontendError: () => undefined,
-        GetAppConfig: () => config,
+        ...aiAnswers(scene),
+        GetAppConfig: () => scene.startsWith('ai') && scene !== 'ai-off' ? {...config, aiScoringEnabled: true} : config,
         GetAIScoringStatus: () => ({enabled: false, plugins: [], ready: false, hasModels: false}),
         ShouldShowWhatsNew: () => scene === 'whats-new',
         AcknowledgeWhatsNew: () => undefined,
@@ -70,7 +142,9 @@ function answers(scene: string): Answers {
         GetTheme: () => new URLSearchParams(window.location.search).get('theme') ?? 'dark',
         WatchMetrics: () => undefined,
         SaveTheme: () => undefined,
-        GetJobs: () => scene === 'work' ? [
+        GetJobs: () => scene === 'run-sending' ? [
+            {id: 5, kind: 'analysis', dir: folder, done: 120, total: 1240, unit: 'photos', step: 'describe', state: 'running', message: '', canStop: true, canPause: true, destination: 'OpenAI', started: 1, ended: 0},
+        ] : scene === 'work' ? [
             {id: 1, kind: 'export', dir: folder, done: 12, total: 12, unit: 'photos', step: '', state: 'partial', message: 'Exported, 1 photo failed', canStop: false, canPause: false, started: 1, ended: 2},
             {id: 4, kind: 'analysis', dir: `${folder} (2)`, done: 796, total: 1284, unit: 'photos', step: 'scoring', state: 'paused', message: '', canStop: false, canPause: false, started: 1, ended: 2},
             {id: 2, kind: 'analysis', dir: folder, done: 24, total: 60, unit: 'photos', step: 'scoring', state: 'running', message: '', canStop: true, canPause: true, started: 1, ended: 0},
@@ -166,6 +240,7 @@ function answers(scene: string): Answers {
             dir: config.importsDir, isDefault: true, exists: true, syncProvider: '', problem: '',
             totalBytes: 0, deviceStats: {}, devicePaths: {}, earlierDirs: [],
         }),
+        ...runAnswers(scene),
     };
 }
 

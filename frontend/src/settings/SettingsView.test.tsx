@@ -197,10 +197,10 @@ describe('SettingsView', () => {
 
     it('explains the AI settings that have no effect while AI scoring is off', async () => {
         const { user } = show('ai');
-        await screen.findByRole('checkbox', { name: 'AI scoring' });
+        await screen.findByRole('checkbox', { name: 'Turn on AI scoring' });
         expect(screen.queryByRole('checkbox', { name: 'Keep AI Engine Running' })).toBeNull();
 
-        await user.click(screen.getByRole('checkbox', { name: 'AI scoring' }));
+        await user.click(screen.getByRole('checkbox', { name: 'Turn on AI scoring' }));
 
         expect(await screen.findByRole('checkbox', { name: 'Keep AI Engine Running' })).toBeTruthy();
     });

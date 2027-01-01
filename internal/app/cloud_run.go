@@ -133,6 +133,9 @@ type cloudRun struct {
 	revoked   bool // stopped for good
 	resumable bool // ended for a reason that can pass
 
+	// Set by the analysis itself, which is the only one to read it.
+	limitReached string // "run" or "month"
+
 	mu      sync.Mutex
 	sending int
 	job     *jobs.Handle
@@ -212,14 +215,20 @@ func (a *App) stopCloudRuns(providerID string) {
 
 // CloudRunEstimate is what a run would send and cost.
 type CloudRunEstimate struct {
-	ID       string `json:"id"` // "" if nothing can be sent
-	Provider string `json:"provider"`
-	Host     string `json:"host"`
-	Model    string `json:"model"`
-	Photos   int    `json:"photos"` // to describe; a RAW and its JPEG count once
-	Rejected int    `json:"rejected"`
-	Videos   int    `json:"videos"`
-	Groups   int    `json:"groups"` // to rank, about
+	ID         string `json:"id"` // "" if nothing can be sent
+	ProviderID string `json:"providerID"`
+	Provider   string `json:"provider"`
+	Host       string `json:"host"`
+	Model      string `json:"model"`
+	Photos     int    `json:"photos"` // to describe; a RAW and its JPEG count once
+	Rejected   int    `json:"rejected"`
+	Videos     int    `json:"videos"`
+	Groups     int    `json:"groups"` // to rank, about
+	// What each scope would describe, so that the window can offer all three with
+	// their numbers from one estimate.
+	MissingPhotos int `json:"missingPhotos"`
+	PickedPhotos  int `json:"pickedPhotos"`
+	AllPhotos     int `json:"allPhotos"`
 	// Described have a description already, OtherModel of those by another model,
 	// OtherText made with other instructions of the person.
 	Described  int `json:"described"`
@@ -263,6 +272,8 @@ type counting struct {
 	unsent map[string]bool
 
 	rejected, videos, described, otherModel, otherText int
+	// The photos that each scope would describe.
+	missing, picked, all int
 }
 
 // currentDescription returns a description of the file, unless the file was
@@ -365,6 +376,21 @@ func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instr
 				c.otherText++
 			}
 		}
+		c.all++
+		wanted := description == nil
+		if wanted {
+			score, err := a.store.GetAIScore(shot.path)
+			if err != nil {
+				return c, err
+			}
+			wanted = score == nil || score.DescribeFailures < maxDescribeAttempts
+		}
+		if wanted {
+			c.missing++
+			if picked {
+				c.picked++
+			}
+		}
 		if scope == scopePicked && !picked {
 			for _, file := range shot.files {
 				c.unsent[file] = true
@@ -382,17 +408,8 @@ func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instr
 		if description != nil && lacking > 0 && scope != scopeAll {
 			c.copies = append(c.copies, shot)
 		}
-		if scope != scopeAll {
-			if description != nil {
-				continue
-			}
-			score, err := a.store.GetAIScore(shot.path)
-			if err != nil {
-				return c, err
-			}
-			if score != nil && score.DescribeFailures >= maxDescribeAttempts {
-				continue
-			}
+		if scope != scopeAll && !wanted {
+			continue
 		}
 		c.todo = append(c.todo, shot)
 	}
@@ -560,7 +577,7 @@ func (a *App) monthLeft(p *storage.AIProvider, price llm.Price) (cost budget.Mon
 // EstimateCloudRun looks at a folder and says what describing it with the chosen
 // provider would send and cost. Its id confirms exactly that to StartCloudRun.
 func (a *App) EstimateCloudRun(folder, scope string) (_ CloudRunEstimate, err error) {
-	ctx, end, err := a.beginCloudAI("estimating a paid run")
+	ctx, end, err := a.begin("estimating a paid run")
 	if err != nil {
 		return CloudRunEstimate{}, err
 	}
@@ -584,7 +601,7 @@ func (a *App) EstimateCloudRun(folder, scope string) (_ CloudRunEstimate, err er
 		return est, err
 	}
 	price := priceOf(&p, profile)
-	est.Provider, est.Host, est.Model = p.Name, hostOf(&p), p.Model
+	est.ProviderID, est.Provider, est.Host, est.Model = p.ID, p.Name, hostOf(&p), p.Model
 	est.Local = price.Source == llm.PriceLocal
 	est.Priced = price.Known && (price.Input > 0 || price.Output > 0)
 
@@ -617,6 +634,7 @@ func (a *App) EstimateCloudRun(folder, scope string) (_ CloudRunEstimate, err er
 	est.Photos, est.Groups = len(c.todo), groups
 	est.Rejected, est.Videos, est.Described = c.rejected, c.videos, c.described
 	est.OtherModel, est.OtherText = c.otherModel, c.otherText
+	est.MissingPhotos, est.PickedPhotos, est.AllPhotos = c.missing, c.picked, c.all
 
 	output, err := a.expectedOutput(&p, probe)
 	if err != nil {
@@ -774,7 +792,7 @@ func (a *App) chooseCaps(t *cloudTicket, opts CloudRunOptions) (capUSD budget.Mo
 // StartCloudRun runs the estimate with that id: an id starts one run, within ten
 // minutes, and only while nothing about the provider has changed.
 func (a *App) StartCloudRun(id string, opts CloudRunOptions) (err error) {
-	ctx, end, err := a.beginCloudAI("starting a paid run")
+	ctx, end, err := a.begin("starting a paid run")
 	if err != nil {
 		return err
 	}
@@ -871,7 +889,7 @@ func (a *App) pausedTicket(folder string) *cloudTicket {
 // PausedCloudRun says whether the paused run of a folder can be continued, or
 // needs a new estimate.
 func (a *App) PausedCloudRun(folder string) (_ PausedCloudRun, err error) {
-	_, end, err := a.beginCloudAI("looking at a paused run")
+	_, end, err := a.begin("looking at a paused run")
 	if err != nil {
 		return PausedCloudRun{}, err
 	}
@@ -900,7 +918,7 @@ func (a *App) PausedCloudRun(folder string) (_ PausedCloudRun, err error) {
 // ContinueCloudRun goes on with the photos of a paused run that are still open,
 // under what was confirmed for it.
 func (a *App) ContinueCloudRun(folder string) (err error) {
-	ctx, end, err := a.beginCloudAI("continuing a paid run")
+	ctx, end, err := a.begin("continuing a paid run")
 	if err != nil {
 		return err
 	}
@@ -1234,10 +1252,27 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 	return out.described, missing, photos
 }
 
+// paidResult is what a part of a paid run used, for the window to say at its end.
+func (r *cloudRun) paidResult() *AIPaidResult {
+	spent := r.budget.Spent()
+	return &AIPaidResult{
+		Priced: r.ticket.priced(), SpentUSD: usd(spent.Cost), SpentTokens: spent.InputTokens + spent.OutputTokens,
+		Limit: r.limitReached, Left: len(r.ticket.remaining()),
+	}
+}
+
 // stopCloudStep tells why the provider's part of a run ended early, and keeps the
 // run for Continue if the reason can pass.
 func (a *App) stopCloudStep(ctx context.Context, step string, run *cloudRun, err error) {
 	message, resumable := stopMessage(err, run.ticket, len(run.ticket.remaining()))
+	var stop *vlm.StopError
+	if errors.As(err, &stop) && stop.Reason == vlm.StopLimit {
+		run.limitReached = "run"
+		var limit *budget.LimitError
+		if errors.As(err, &limit) && limit.Scope == budget.ScopeMonth {
+			run.limitReached = "month"
+		}
+	}
 	a.cloudAI.mu.Lock()
 	run.resumable = resumable
 	a.cloudAI.mu.Unlock()

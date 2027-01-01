@@ -22,7 +22,7 @@ export function Button({kind = 'plain', size = 'medium', icon, shortcut, busy, c
             {...rest}
             className={[styles.button, styles[kind], styles[size], className].filter(Boolean).join(' ')}
             // Not "disabled", which would move the focus away.
-            aria-disabled={busy || undefined}
+            aria-disabled={busy || rest['aria-disabled'] || undefined}
             aria-busy={busy || undefined}
             onClick={busy ? event => event.preventDefault() : onClick}
         >
