@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { model } from '../../wailsjs/go/models';
-import { compareWith, firstPlaces, losers, nextCandidate, originalsFor } from './rules';
+import type { app, model } from '../../wailsjs/go/models';
+import { compareWith, firstPlaces, losers, nextCandidate, originalsFor, planMoves, reviewGroups } from './rules';
 
 const list = (...names: string[]) => names.map(n => ({ Path: n, IsVideo: n.startsWith('v') }) as model.Photo);
 const paths = (photos: model.Photo[]) => photos.map(p => p.Path);
@@ -46,5 +46,27 @@ describe('originalsFor', () => {
     it('loads the focused one first and stops at 120 megapixels', () => {
         expect([...originalsFor(['a', 'b', 'c'], 'c', () => 45_000_000)]).toEqual(['c', 'a']);
         expect([...originalsFor(['a', 'b'], 'b', () => 200_000_000)]).toEqual(['b']);
+    });
+});
+
+describe('similar shots', () => {
+    const group = (...files: [string, boolean][]) => ({
+        shots: files.map(([name, keep]) => ({ keep, files: [{ Path: name }], sidecars: [] })),
+    }) as unknown as app.SimilarGroup;
+    const stored = [group(['a', true], ['b', false], ['c', false], ['d', false]), group(['e', true], ['gone', false])];
+    const present = list('a', 'b', 'c', 'd', 'e');
+
+    it('are the groups with two photos that are still there', () => {
+        const groups = reviewGroups(stored, present);
+        expect(groups.map(g => g.paths)).toEqual([['a', 'b', 'c', 'd']]);
+        expect([...groups[0].kept]).toEqual(['a']);
+    });
+
+    it('move neither what stays nor what is picked or rejected', () => {
+        const marks = { picked: new Set(['b']), rejected: new Set(['c']) };
+        const { plan, rejected } = planMoves(reviewGroups(stored, present), marks, present);
+        expect(plan.map(g => [g.stays.map(s => s.files[0].Path), g.move.map(s => s.files[0].Path)]))
+            .toEqual([[['a', 'b'], ['d']]]);
+        expect(rejected).toBe(1);
     });
 });

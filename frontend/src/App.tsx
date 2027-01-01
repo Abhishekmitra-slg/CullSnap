@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, useLayoutEffect } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { FilterBar } from './filters/FilterBar';
 import { applyFilters, filterNames, passes, sortPhotos, type FlagFilter } from './filters/filtering';
 import { PhotoGrid } from './grid/PhotoGrid';
@@ -52,7 +52,7 @@ import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
 import { useStacks } from './hooks/useStacks';
 import { Compare } from './compare/Compare';
-import { compareWith } from './compare/rules';
+import { compareWith, planMoves, reviewGroups } from './compare/rules';
 import { useRejects } from './hooks/useRejects';
 import { useStartAtTop, useUntouched } from './hooks/useStartAtTop';
 import { RejectsDialog } from './components/RejectsDialog';
@@ -300,12 +300,30 @@ function App() {
     // Escape goes back to the grid only if the photo was opened from there.
     const cameFromGrid = useRef(false);
     // The photos that Compare shows, with the folder they are of.
-    const [comparing, setComparing] = useState<{ dir: string; paths: string[]; start: string } | null>(null);
+    // Either chosen photos, or one group after the other of the similar shots.
+    const [comparing, setComparing] = useState<{ dir: string } & ({ paths: string[]; start: string } | { group: number }) | null>(null);
+    const similarGroups = useMemo(() => reviewGroups(duplicates.stored, staying), [duplicates.stored, staying]);
+    const inReview = comparing && 'group' in comparing && comparing.dir === folder.photosDir && similarGroups.length > 0
+        ? Math.min(comparing.group, similarGroups.length - 1) : -1;
+    const reviewed = inReview < 0 ? undefined : similarGroups[inReview];
+    const comparePaths = reviewed?.paths ?? (comparing && 'paths' in comparing ? comparing.paths : undefined);
     const comparePhotos = useMemo(() => {
-        if (!comparing || comparing.dir !== folder.photosDir) return [];
+        if (!comparing || comparing.dir !== folder.photosDir || !comparePaths) return [];
         const byPath = new Map(staying.map(p => [p.Path, p]));
-        return comparing.paths.flatMap(path => byPath.get(path) ?? []);
-    }, [comparing, folder.photosDir, staying]);
+        return comparePaths.flatMap(path => byPath.get(path) ?? []);
+    }, [comparing, comparePaths, folder.photosDir, staying]);
+    const openReview = (path?: string) => {
+        const group = similarGroups.findIndex(g => path !== undefined && g.paths.includes(path));
+        setComparing({ dir: folder.photosDir, group: Math.max(group, 0) });
+    };
+    // A search that found something leads straight to its groups.
+    const searched = duplicates.found && similarGroups.length > 0;
+    const startReview = useEffectEvent(() => {
+        duplicates.seen();
+        openReview();
+    });
+    useEffect(() => { if (searched) startReview(); }, [searched]);
+    const movePlan = planMoves(similarGroups, marks, photos);
     const compareOpen = comparePhotos.length > 0;
     // The inspector tells of the photo that has the focus in Compare.
     const [compareFocus, setCompareFocus] = useState('');
@@ -332,7 +350,10 @@ function App() {
     // Goes back to where the person was, on the photo they looked at last.
     const closeCompare = (focused: string) => {
         setComparing(null);
-        const photo = displayPhotos.find(p => p.Path === focused) ?? ordered.find(p => p.Path === focused);
+        // One in a closed stack leads to the stack, and does not open it.
+        const stack = stacks.hidden.get(focused);
+        const photo = displayPhotos.find(p => stack === undefined ? p.Path === focused : stacks.cells.get(p.Path)?.id === stack)
+            ?? ordered.find(p => p.Path === focused);
         if (!photo) return;
         selection.select(photo.Path);
         active.show(photo);
@@ -480,8 +501,9 @@ function App() {
         // Enter on a closed stack shows what is in it.
         open: () => {
             const cell = stacks.cells.get(activePhotoPath);
-            if (cell && !cell.open) stacks.setOpen(cell.id, true);
-            else openPhoto();
+            if (!cell || cell.open) openPhoto();
+            else if (similarGroups.some(g => g.paths.includes(activePhotoPath))) openReview(activePhotoPath);
+            else stacks.setOpen(cell.id, true);
         },
         back: () => {
             if (several) selection.collapse();
@@ -522,7 +544,8 @@ function App() {
         // Without a result there is nothing to show yet, so this starts the search.
         entry('similar', 'Similar shots', () => {
             closePage();
-            if (duplicates.completed) shoot.select('similar');
+            if (similarGroups.length > 0) openReview();
+            else if (duplicates.completed) shoot.select('similar');
             else if (!duplicates.isRunning && photos.length > 0) void duplicates.find();
         }),
     ];
@@ -847,9 +870,26 @@ function App() {
                 )}
                 page={compareOpen && comparing && !dialogs.isOpen('people') && !dialogs.isOpen('settings') ? (
                     <Compare
-                        key={comparing.paths.join('\n')}
+                        key={comparePaths?.join('\n')}
                         candidates={comparePhotos}
-                        start={comparing.start}
+                        start={'start' in comparing ? comparing.start : reviewed?.paths.find(p => reviewed.kept.has(p)) ?? ''}
+                        review={reviewed && {
+                            position: `Group ${formatCount(inReview + 1)} of ${formatCount(similarGroups.length)}`,
+                            kept: reviewed.kept,
+                            moving: movePlan.plan.reduce((total, g) => total + g.move.length, 0),
+                            onStep: by => setComparing({
+                                dir: folder.photosDir, group: Math.max(0, Math.min(similarGroups.length - 1, inReview + by)),
+                            }),
+                            onKeep: path => {
+                                const keep = !reviewed.kept.has(path);
+                                if (!keep && reviewed.kept.size === 1) {
+                                    toast.show({ title: 'One photo of a group has to stay', kind: 'info' });
+                                    return;
+                                }
+                                void duplicates.setKeep(path, keep);
+                            },
+                            onMove: () => duplicates.ask(movePlan.plan),
+                        }}
                         marks={pairs.marks}
                         sizes={dates.dir === folder.photosDir ? dates.sizes : NO_SIZES}
                         canvas={layout.canvas}
@@ -1002,10 +1042,11 @@ function App() {
             {duplicates.plan && (
                 <DuplicateReviewModal
                     groups={duplicates.plan}
+                    rejected={movePlan.rejected}
                     selectedPaths={selectedPaths}
                     ratings={ratings}
                     note={duplicates.notComparedNote}
-                    onConfirm={() => void duplicates.confirmMove(openFolder)}
+                    onConfirm={() => { setComparing(null); void duplicates.confirmMove(openFolder); }}
                     onCancel={duplicates.cancelPlan}
                 />
             )}

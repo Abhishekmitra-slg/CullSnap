@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { GetPhotoAIScore } from '../../wailsjs/go/app/App';
 import type { model } from '../../wailsjs/go/models';
 import { commandFor, runsOn, type Command } from '../commands';
@@ -7,6 +7,8 @@ import { reportError } from '../errorLog';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
 import { isShortcutBlocked } from '../shortcuts';
+import { formatCount } from '../numbers';
+import { Button } from '../ui/Button/Button';
 import { IconButton } from '../ui/IconButton/IconButton';
 import { MIDDLE, panCenter, type Point, type Size } from '../zoom';
 import { firstPlaces, losers, nextCandidate, originalsFor, type Marked } from './rules';
@@ -22,7 +24,21 @@ const KEY_STEP = 0.15;
 const STRIP = 24;
 const STRIP_BEFORE = 8;
 
+/** What Compare adds while it goes through the groups of similar shots. */
+export interface Review {
+    /** Such as "Group 3 of 58". */
+    position: string;
+    /** The photos that stay when the others are moved. */
+    kept: ReadonlySet<string>;
+    /** How many shots of all groups a move would take. */
+    moving: number;
+    onStep: (by: 1 | -1) => void;
+    onKeep: (path: string) => void;
+    onMove: () => void;
+}
+
 export interface CompareProps {
+    review?: Review;
     /** The photos to compare, in order. */
     candidates: model.Photo[];
     /** The one that has the focus at first. */
@@ -186,6 +202,9 @@ export function Compare(props: CompareProps) {
         case 'view.zoom': return actualSize ? fit() : setActualSize(true);
         case 'view.zoom.end': return fit();
         case 'view.face': return void nextFace().catch((e: unknown) => reportError('compare faces', e));
+        case 'compare.keep': return props.review?.onKeep(focused);
+        case 'compare.next': return props.review?.onStep(1);
+        case 'compare.previous': return props.review?.onStep(-1);
         }
         if (group === 'photo' && what === 'stars') {
             props.onRate(focused, Number(extra));
@@ -201,7 +220,7 @@ export function Compare(props: CompareProps) {
     const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
         // At 100% the keys of the zoom go first, as in the large view.
         const command = (actualSize ? commandFor(e, c => c.zoom === 'zoomed') : undefined)
-            ?? commandFor(e, c => c.zoom === 'zoomable' || (!c.zoom && !!c.run));
+            ?? commandFor(e, c => c.zoom === 'zoomable' || (!c.zoom && (!!c.run || c.id.startsWith('compare.'))));
         if (!command) return;
         const chord = !!command.keys?.[0].startsWith('mod+');
         if (isShortcutBlocked(e, { withModifier: chord, overPages: true })) return;
@@ -230,7 +249,19 @@ export function Compare(props: CompareProps) {
         <section ref={section} className={styles.compare} aria-label="Compare" tabIndex={-1} data-takes-keys data-canvas={props.canvas}>
             <div className={styles.head}>
                 <h2>Compare</h2>
-                <p>Enter picks the focused photo and rejects the others without a mark. Esc goes back.</p>
+                {props.review && (
+                    <>
+                        <IconButton label="Previous group" shortcut="shift+n" icon={<ChevronLeft size={16} strokeWidth={1.5} />} onClick={() => props.review?.onStep(-1)} />
+                        <span role="status">{props.review.position}</span>
+                        <IconButton label="Next group" shortcut="n" icon={<ChevronRight size={16} strokeWidth={1.5} />} onClick={() => props.review?.onStep(1)} />
+                    </>
+                )}
+                <p>Enter picks the focused photo and rejects the others without a mark.{props.review && ' K keeps a photo or not.'} Esc goes back.</p>
+                {props.review && (
+                    <Button size="small" disabled={props.review.moving === 0} onClick={props.review.onMove}>
+                        Move {formatCount(props.review.moving)} similar {props.review.moving === 1 ? 'shot' : 'shots'}…
+                    </Button>
+                )}
                 <IconButton label="Close Compare" icon={<X size={16} strokeWidth={1.5} />} onClick={() => props.onClose(focused)} />
             </div>
             <span className={styles.unseen} role="status">
@@ -246,6 +277,7 @@ export function Compare(props: CompareProps) {
                         picked={marks.picked.has(path)}
                         rejected={marks.rejected.has(path)}
                         rating={marks.ratings[path] || 0}
+                        kept={!!props.review?.kept.has(path)}
                         actualSize={actualSize}
                         center={centerOf(path)}
                         // A photo of unknown size could be huge, so only the focused one is loaded.
