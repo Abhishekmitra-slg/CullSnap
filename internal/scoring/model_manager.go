@@ -224,17 +224,7 @@ func (m *ModelManager) DownloadAll(ctx context.Context, progressFn func(name str
 		missing = append(missing, spec)
 		total += spec.Size
 	}
-	// Optional models last, so that a source of theirs that is gone keeps nothing
-	// else from arriving.
-	slices.SortFunc(missing, func(a, b ModelSpec) int {
-		if a.Optional != b.Optional {
-			if a.Optional {
-				return 1
-			}
-			return -1
-		}
-		return cmp.Compare(a.Name, b.Name)
-	})
+	slices.SortFunc(missing, func(a, b ModelSpec) int { return cmp.Compare(a.Name, b.Name) })
 
 	var before int64 // expected size of the models fetched so far
 	for _, spec := range missing {
@@ -247,10 +237,7 @@ func (m *ModelManager) DownloadAll(ctx context.Context, progressFn func(name str
 		logger.Log.Info("scoring: downloading model via DownloadAll", "name", spec.Name)
 		report(0)
 		if err := m.download(ctx, spec.Name, report); err != nil {
-			if !spec.Optional || ctx.Err() != nil {
-				return fmt.Errorf("download model %s: %w", spec.Name, err)
-			}
-			logger.Log.Warn("scoring: optional model not downloaded", "name", spec.Name, "error", err)
+			return fmt.Errorf("download model %s: %w", spec.Name, err)
 		}
 		report(spec.Size)
 		before += spec.Size

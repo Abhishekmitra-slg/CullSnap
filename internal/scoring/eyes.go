@@ -31,8 +31,12 @@ func (p *EyeStatePlugin) Models() []ModelSpec { return eyeModels() }
 // Available reports whether both models can be used.
 func (p *EyeStatePlugin) Available() bool { return p.mesh.available() && p.blink.available() }
 
-// Init loads the ONNX runtime from libPath, and checks the models if they are there.
+// Init writes the models out of the app, loads the ONNX runtime from libPath and
+// checks that the models load.
 func (p *EyeStatePlugin) Init(libPath string) error {
+	if err := installEyeModels(p.modelManager); err != nil {
+		return fmt.Errorf("eye-state: %w", err)
+	}
 	if err := errors.Join(
 		p.mesh.init(libPath, p.modelManager, meshModelName),
 		p.blink.init(libPath, p.modelManager, blinkModelName),
