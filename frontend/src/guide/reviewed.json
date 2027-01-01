@@ -1190,8 +1190,8 @@
   "A pick, reject or star moves on to the next photo, unless several are selected. With Shift a key does so anyway."
  ],
  "setting aiData": [
-  "AI scores and model",
-  "Delete what the analysis made, or the model itself."
+  "AI descriptions and model",
+  "Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay."
  ],
  "setting aiDescribeWith": [
   "Who describes photos"
