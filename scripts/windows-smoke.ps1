@@ -30,6 +30,17 @@ for ($i = 0; $i -lt $colours.Count; $i++) {
     $picture.Dispose()
 }
 
+Add-Type -Namespace Smoke -Name User32 -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int length);
+'@
+
+function Get-FrontTitle {
+    $title = [Text.StringBuilder]::new(256)
+    [void][Smoke.User32]::GetWindowText([Smoke.User32]::GetForegroundWindow(), $title, $title.Capacity)
+    $title.ToString()
+}
+
 function Save-Screen([string] $name) {
     $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
     $picture = [Drawing.Bitmap]::new($area.Width, $area.Height)
@@ -89,14 +100,23 @@ try {
     Start-Sleep -Seconds 1
     Save-Screen '1-started'
 
-    $shell.SendKeys('^o')
-    Start-Sleep -Seconds 4
+    # Ctrl+O does nothing while the app is still starting, which takes longer on
+    # some runs, so it is pressed until the dialog is in front.
+    $main = $process.MainWindowHandle
+    $opened = $false
+    for ($try = 0; $try -lt 12 -and -not $opened; $try++) {
+        $shell.SendKeys('^o')
+        Start-Sleep -Seconds 5
+        $opened = [Smoke.User32]::GetForegroundWindow() -ne $main
+    }
+    if (-not $opened) { throw 'The folder dialog did not open' }
+    "The dialog in front: $(Get-FrontTitle)"
     Save-Screen '2-folder-dialog'
     $shell.SendKeys($shoot)
     $shell.SendKeys('{ENTER}')
     Start-Sleep -Seconds 3
     # Enter on a typed path may only go into the folder; a second one chooses it.
-    if ((Get-Log) -notmatch 'Scanning directory.*cullsnap-smoke-shoot') { $shell.SendKeys('{ENTER}') }
+    if ([Smoke.User32]::GetForegroundWindow() -ne $main) { $shell.SendKeys('{ENTER}') }
     Wait-Until 'the folder to be read' 60 { (Get-Log) -match 'Scanning directory.*cullsnap-smoke-shoot' }
     Start-Sleep -Seconds 10
     Save-Screen '3-folder'
@@ -116,7 +136,8 @@ try {
 }
 catch {
     # Shown on the run's page, where the reason is found without the whole log.
-    "::error::Windows start-up check: $($_.Exception.Message)"
+    $last = (Get-Log) -split "`r?`n" | Select-Object -Last 12
+    "::error::Windows start-up check: $($_.Exception.Message). In front: '$(Get-FrontTitle)'.%0A$($last -join '%0A')"
     Save-Screen 'failed'
     throw
 }
