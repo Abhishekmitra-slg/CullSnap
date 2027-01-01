@@ -66,7 +66,7 @@ func (f *fixture) open() *Manager {
 		},
 	})
 	require.NoError(f.t, err)
-	f.t.Cleanup(func() { require.NoError(f.t, m.Close()) })
+	f.t.Cleanup(func() { require.NoError(f.t, m.Close(context.Background())) })
 	return m
 }
 
@@ -190,7 +190,8 @@ func TestOnlyTheRightSecretGetsIn(t *testing.T) {
 	}
 	_, answer = f.send("not json\n")
 	assert.Contains(t, answer, "no "+pipe.CodeUnknown)
-	_, answer = f.send(`{"v":2,"connection":"` + c.ID + `","mode":"cli"}` + "\n")
+	// A newer program's mode is not known here, its version says why.
+	_, answer = f.send(`{"v":2,"connection":"` + c.ID + `","mode":"stream"}` + "\n")
 	assert.Contains(t, answer, "no "+pipe.CodeVersion)
 
 	// A removed connection's secret opens nothing any more.
@@ -199,15 +200,20 @@ func TestOnlyTheRightSecretGetsIn(t *testing.T) {
 	assert.Contains(t, answer, "no "+pipe.CodeUnknown)
 }
 
+// A program that goes on trying, as a removed script in a loop would, is told
+// to wait, and the others still get in.
 func TestTooManyWrongTries(t *testing.T) {
 	f := newFixture(t)
 	c, err := f.manager.Create("a", "script", 1)
 	require.NoError(t, err)
 	for range maxRefusals {
-		f.greet(c.ID, "wrong")
+		_, answer := f.greet(c.ID, "wrong")
+		assert.Contains(t, answer, "no "+pipe.CodeUnknown)
 	}
-	_, answer := f.greet(c.ID, f.secret(c.ID))
-	assert.Contains(t, answer, "no "+pipe.CodeBusy, "even the right one waits")
+	_, answer := f.greet(c.ID, "wrong")
+	assert.Contains(t, answer, "no "+pipe.CodeBusy)
+	_, answer = f.greet(c.ID, f.secret(c.ID))
+	assert.Equal(t, pipe.Accepted, answer)
 
 	f.manager.mu.Lock()
 	l := f.manager.ln
@@ -215,8 +221,8 @@ func TestTooManyWrongTries(t *testing.T) {
 	l.mu.Lock()
 	l.now = func() time.Time { return time.Now().Add(2 * refusalWindow) }
 	l.mu.Unlock()
-	_, answer = f.greet(c.ID, f.secret(c.ID))
-	assert.Equal(t, pipe.Accepted, answer)
+	_, answer = f.greet(c.ID, "wrong")
+	assert.Contains(t, answer, "no "+pipe.CodeUnknown, "the minute is over")
 }
 
 func TestPauseCutsAndLimitsHold(t *testing.T) {
@@ -258,7 +264,7 @@ func TestPauseCutsAndLimitsHold(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "still", string(back))
 
-	require.NoError(t, f.manager.Close())
+	require.NoError(t, f.manager.Close(t.Context()))
 	for range maxOpen - maxPerID {
 		<-f.ended
 	}
@@ -289,7 +295,7 @@ func TestASecondCullSnapStaysOut(t *testing.T) {
 	assert.Len(t, second.List(), 2, "the second shows what the first did since")
 
 	// Once the first is gone, the second takes over, with what is stored.
-	require.NoError(t, f.manager.Close())
+	require.NoError(t, f.manager.Close(t.Context()))
 	require.NoError(t, second.Pause(later.ID))
 	assert.False(t, second.ElsewhereOpen())
 	_, answer = f.greet(c.ID, secret)
@@ -301,7 +307,7 @@ func TestCloseWaitsForAHandlerOfAListenerThatStopped(t *testing.T) {
 	release := make(chan struct{})
 	ended := make(chan struct{})
 	// This one takes the place of the fixture's.
-	require.NoError(t, f.manager.Close())
+	require.NoError(t, f.manager.Close(t.Context()))
 	m, err := New(Config{
 		Store: f.store, ConfigDir: f.config, RuntimeDir: f.runtime,
 		Handler: func(ctx context.Context, _ io.ReadWriteCloser, _ pipe.Hello) {
@@ -320,7 +326,7 @@ func TestCloseWaitsForAHandlerOfAListenerThatStopped(t *testing.T) {
 	require.NoError(t, m.Pause(c.ID))
 
 	closing := make(chan error)
-	go func() { closing <- m.Close() }()
+	go func() { closing <- m.Close(context.Background()) }()
 	select {
 	case <-closing:
 		t.Fatal("Close did not wait for the handler")
@@ -350,10 +356,117 @@ func TestARemoveThatCannotBeStoredKeepsTheConnectionOut(t *testing.T) {
 	_, answer := f.greet(c.ID, secret)
 	assert.Contains(t, answer, "no "+pipe.CodePaused)
 
-	require.NoError(t, f.manager.Close())
+	require.NoError(t, f.manager.Close(t.Context()))
 	after := f.open()
 	_, answer = f.greet(c.ID, secret)
 	assert.Contains(t, answer, "no "+pipe.CodePaused, "also after a restart")
 	require.NoError(t, after.Remove(c.ID))
 	assert.Len(t, after.List(), 1)
+}
+
+func TestNothingMayFollowTheGreeting(t *testing.T) {
+	f := newFixture(t)
+	c, err := f.manager.Create("a", "script", 1)
+	require.NoError(t, err)
+	line, err := json.Marshal(pipe.Hello{V: pipe.Version, Connection: c.ID, Secret: f.secret(c.ID), Mode: pipe.ModeCLI})
+	require.NoError(t, err)
+	_, answer := f.send(string(line) + "\nmore")
+	assert.Contains(t, answer, "no "+pipe.CodeUnknown)
+}
+
+func TestSilentConnections(t *testing.T) {
+	f := newFixture(t)
+	c, err := f.manager.Create("a", "script", 1)
+	require.NoError(t, err)
+	dial := func() net.Conn {
+		conn, err := net.Dial("unix", f.address())
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conn.Close() })
+		require.NoError(t, conn.SetDeadline(time.Now().Add(20*time.Second)))
+		return conn
+	}
+	start := time.Now()
+	var silent []net.Conn
+	for range maxPending {
+		silent = append(silent, dial())
+	}
+	// One more than are read at a time is closed at once, without a word.
+	assert.True(t, closed(dial()))
+	assert.Less(t, time.Since(start), helloTimeout)
+	// And those that say nothing are not kept.
+	for _, conn := range silent {
+		assert.True(t, closed(conn))
+	}
+	assert.Less(t, time.Since(start), 3*helloTimeout)
+	_, answer := f.greet(c.ID, f.secret(c.ID))
+	assert.Equal(t, pipe.Accepted, answer)
+}
+
+func TestPauseCancelsTheCallsThatRun(t *testing.T) {
+	f := newFixture(t)
+	require.NoError(t, f.manager.Close(t.Context()))
+	cancelled := make(chan struct{})
+	m, err := New(Config{
+		Store: f.store, ConfigDir: f.config, RuntimeDir: f.runtime,
+		// A call that does not watch the connection, only its context.
+		Handler: func(ctx context.Context, _ io.ReadWriteCloser, _ pipe.Hello) {
+			<-ctx.Done()
+			close(cancelled)
+		},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, m.Close(context.Background())) })
+	f.manager = m
+	c, err := m.Create("a", "script", 1)
+	require.NoError(t, err)
+	// A second connection that is on keeps the listener, whose end would cancel too.
+	_, err = m.Create("b", "script", 1)
+	require.NoError(t, err)
+	_, answer := f.greet(c.ID, f.secret(c.ID))
+	require.Equal(t, pipe.Accepted, answer)
+	require.NoError(t, m.Pause(c.ID))
+	select {
+	case <-cancelled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call was not cancelled")
+	}
+}
+
+func TestCloseDoesNotWaitForEver(t *testing.T) {
+	f := newFixture(t)
+	require.NoError(t, f.manager.Close(t.Context()))
+	release := make(chan struct{})
+	m, err := New(Config{
+		Store: f.store, ConfigDir: f.config, RuntimeDir: f.runtime,
+		Handler: func(context.Context, io.ReadWriteCloser, pipe.Hello) { <-release },
+	})
+	require.NoError(t, err)
+	f.manager = m
+	c, err := m.Create("a", "script", 1)
+	require.NoError(t, err)
+	_, answer := f.greet(c.ID, f.secret(c.ID))
+	require.Equal(t, pipe.Accepted, answer)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	assert.ErrorIs(t, m.Close(ctx), context.DeadlineExceeded)
+	second := f.open()
+	assert.True(t, second.ElsewhereOpen(), "something may still be served, so the lock stays")
+	close(release)
+	require.NoError(t, m.Close(t.Context()))
+}
+
+func TestAnotherConsentTextAsksAgain(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.manager.Create("a", "script", ConsentVersion+1)
+	assert.Error(t, err)
+	c, err := f.manager.Create("a", "script", ConsentVersion)
+	require.NoError(t, err)
+	f.manager.mu.Lock()
+	old := f.manager.entries[c.ID]
+	old.ConsentVersion = ConsentVersion - 1
+	f.manager.entries[c.ID] = old
+	f.manager.mu.Unlock()
+	_, answer := f.greet(c.ID, f.secret(c.ID))
+	assert.Contains(t, answer, "no "+pipe.CodeConsent)
 }

@@ -32,8 +32,9 @@ const (
 	maxPerID     = 4
 	// maxPending bounds the connections whose greeting is still being read.
 	maxPending = 8
-	// After maxRefusals wrong greetings within refusalWindow, everything is
-	// refused until the window is over.
+	// After maxRefusals wrong greetings within refusalWindow, wrong ones are
+	// told to wait. Good ones still get in: 32 random bytes can't be guessed, and
+	// one program that goes on trying must not lock out the others.
 	maxRefusals   = 10
 	refusalWindow = time.Minute
 )
@@ -94,7 +95,10 @@ func openListener(m *Manager) (*listener, error) {
 	l.ctx, l.cancel = context.WithCancel(context.Background())
 	err = os.MkdirAll(m.dir, 0o700)
 	if err == nil {
-		err = os.WriteFile(address, []byte(path), 0o600)
+		// Written beside and renamed, so that nobody reads half of it.
+		if err = os.WriteFile(address+".new", []byte(path), 0o600); err == nil {
+			err = os.Rename(address+".new", address)
+		}
 	}
 	if err != nil {
 		_ = l.stop()
@@ -167,21 +171,27 @@ func (l *listener) cut(id string) {
 
 func (l *listener) accept() {
 	defer l.manager.wg.Done()
+	var wait time.Duration
 	for {
 		conn, err := l.ln.Accept()
 		if err != nil {
 			if l.ctx.Err() != nil {
 				return
 			}
-			logger.Log.Warn("connect: the socket failed", slog.Any("error", err))
-			// A moment's shortage, of files say, must not end the listening.
+			// A moment's shortage, of files say, must not end the listening. One
+			// that lasts is logged once and tried ever more rarely.
+			if wait == 0 {
+				logger.Log.Warn("connect: the socket failed", slog.Any("error", err))
+			}
+			wait = min(max(2*wait, 100*time.Millisecond), time.Minute)
 			select {
-			case <-time.After(time.Second):
+			case <-time.After(wait):
 				continue
 			case <-l.ctx.Done():
 				return
 			}
 		}
+		wait = 0
 		if !l.track(conn) {
 			_ = conn.Close()
 			continue
@@ -211,16 +221,19 @@ func (l *listener) blocked() bool {
 	return len(l.refusals) >= maxRefusals
 }
 
-func (l *listener) refused() {
+// refused counts a wrong greeting, and reports whether there had been too many
+// before it.
+func (l *listener) refused() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.blocked() {
-		return
+		return true
 	}
 	l.refusals = append(l.refusals, l.now())
 	if len(l.refusals) == maxRefusals {
-		logger.Log.Warn("connect: too many wrong greetings, refusing everything for a minute")
+		logger.Log.Warn("connect: too many wrong greetings")
 	}
+	return false
 }
 
 func (l *listener) serve(conn net.Conn) {
@@ -238,15 +251,10 @@ func (l *listener) serve(conn net.Conn) {
 	hello, code, silent := l.greet(conn)
 	l.mu.Lock()
 	l.pending--
-	blocked := l.blocked()
 	l.mu.Unlock()
 	switch {
-	// A connection that closed without a word tried nothing: that is how a second
-	// CullSnap sees whether the socket is in use.
+	// A connection without a word tried nothing and gets none.
 	case silent:
-		return
-	case blocked:
-		refuse(conn, pipe.CodeBusy, "too many wrong tries, wait a minute")
 		return
 	case code == "":
 		code = l.manager.admit(l, conn, &hello, cancel)
@@ -254,11 +262,17 @@ func (l *listener) serve(conn net.Conn) {
 	switch code {
 	case "":
 	case pipe.CodeUnknown:
-		l.refused()
+		if l.refused() {
+			refuse(conn, pipe.CodeBusy, "too many wrong tries, wait a minute")
+			return
+		}
 		refuse(conn, code, "CullSnap does not know this connection; add it again in Settings")
 		return
 	case pipe.CodePaused:
 		refuse(conn, code, "this connection is paused in CullSnap")
+		return
+	case pipe.CodeConsent:
+		refuse(conn, code, "agree to this connection again in CullSnap's Settings")
 		return
 	case pipe.CodeVersion:
 		refuse(conn, code, "this cullsnap does not match the app; install it again in Settings")
@@ -290,7 +304,7 @@ func refuse(conn net.Conn, code, sentence string) {
 }
 
 // greet reads the greeting. code says what is wrong with it; silent is true when
-// nothing arrived before the other side closed. Nothing of the greeting is
+// nothing arrived at all. Nothing of the greeting is
 // logged: it holds the secret.
 func (l *listener) greet(conn net.Conn) (hello pipe.Hello, code string, silent bool) {
 	if err := conn.SetReadDeadline(time.Now().Add(helloTimeout)); err != nil {
@@ -304,17 +318,22 @@ func (l *listener) greet(conn net.Conn) (hello pipe.Hello, code string, silent b
 	reader := bufio.NewReaderSize(conn, pipe.MaxHello)
 	line, err := reader.ReadSlice('\n')
 	if err != nil {
-		return hello, pipe.CodeUnknown, len(line) == 0 && errors.Is(err, io.EOF)
+		// Nothing at all, whether it closed or only waited, is no try.
+		return hello, pipe.CodeUnknown, len(line) == 0
 	}
 	// The program waits for the answer, so nothing may follow the greeting.
 	if reader.Buffered() != 0 {
 		return hello, pipe.CodeUnknown, false
 	}
-	if err := json.Unmarshal(line, &hello); err != nil || (hello.Mode != pipe.ModeMCP && hello.Mode != pipe.ModeCLI) {
+	if err := json.Unmarshal(line, &hello); err != nil {
 		return hello, pipe.CodeUnknown, false
 	}
+	// The version first: a newer program may know modes that this app does not.
 	if hello.V != pipe.Version {
 		return hello, pipe.CodeVersion, false
+	}
+	if hello.Mode != pipe.ModeMCP && hello.Mode != pipe.ModeCLI {
+		return hello, pipe.CodeUnknown, false
 	}
 	if conn.SetReadDeadline(time.Time{}) != nil {
 		return hello, pipe.CodeUnknown, false

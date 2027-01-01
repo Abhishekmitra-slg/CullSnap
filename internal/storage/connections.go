@@ -66,6 +66,8 @@ func (s *SQLiteStore) AddConnection(c *connection.Connection) error {
 
 // Connections returns every connection, the oldest first.
 func (s *SQLiteStore) Connections() ([]connection.Connection, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	rows, err := s.db.Query(`SELECT id, name, program, secret_sha256, enabled, folders, people_names,
 		consent_version, added_by_us, entry_name, created_at, last_used FROM connections ORDER BY created_at, id`)
 	if err != nil {
@@ -166,6 +168,8 @@ func (s *SQLiteStore) SetPermissionRule(r *permission.Rule) error {
 
 // PermissionRules returns what the person has set for a caller.
 func (s *SQLiteStore) PermissionRules(origin permission.Origin, callerID string) ([]permission.Rule, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	rows, err := s.db.Query(`SELECT tool_group, value, folder, dest, max_files, max_per_day, until
 		FROM tool_permissions WHERE origin = ? AND caller_id = ? ORDER BY tool_group`, origin, callerID)
 	if err != nil {

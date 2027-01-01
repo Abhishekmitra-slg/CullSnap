@@ -25,8 +25,5 @@ func samePeer(conn net.Conn) error {
 	if credErr != nil {
 		return fmt.Errorf("failed to ask who connected: %w", credErr)
 	}
-	if int(cred.Uid) != os.Getuid() {
-		return fmt.Errorf("user %d connected", cred.Uid)
-	}
-	return nil
+	return sameUser(int(cred.Uid), os.Getuid())
 }

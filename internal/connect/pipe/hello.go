@@ -9,7 +9,8 @@ const (
 	// MaxHello bounds the greeting, which carries a command's arguments.
 	MaxHello = 64 << 10
 	// Accepted is the line the app answers a good greeting with. A refusal is
-	// "no <code> <sentence>".
+	// "no <code> <sentence>". A connection that is closed without a word means
+	// that the app is busy with too many at once, not that it is not running.
 	Accepted = "ok\n"
 )
 
@@ -25,6 +26,7 @@ const (
 	CodePaused  = "paused"
 	CodeBusy    = "busy"
 	CodeVersion = "version"
+	CodeConsent = "consent" // the person has to agree again
 )
 
 // Hello is the one line sent before anything else.

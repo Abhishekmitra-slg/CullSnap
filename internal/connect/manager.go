@@ -45,6 +45,11 @@ func Programs() []string {
 	return []string{"claude-code", "codex", "gemini", "copilot", "claude-desktop", "cursor", "vscode", "script"}
 }
 
+// ConsentVersion is the version of the text a person agrees to when they let a
+// program in. A connection that agreed to another one waits until they agree
+// again. Raise it when the text changes in what it says.
+const ConsentVersion = 1
+
 // maxName bounds the name of a connection, in runes.
 const maxName = 60
 
@@ -211,8 +216,8 @@ func (m *Manager) Create(name, program string, consent int) (connection.Connecti
 		return none, errors.New("the connection needs a name")
 	case !slices.Contains(Programs(), program):
 		return none, errors.New("unknown program")
-	case consent < 1:
-		return none, errors.New("the person has not agreed")
+	case consent != ConsentVersion:
+		return none, errors.New("the person has not agreed to the current text")
 	}
 	random := make([]byte, 36)
 	if _, err := rand.Read(random); err != nil {
@@ -321,8 +326,11 @@ func (m *Manager) Remove(id string) error {
 	return errors.Join(errs...)
 }
 
-// Close ends every connection and waits for their handlers.
-func (m *Manager) Close() error {
+// Close ends every connection and waits for their handlers, until ctx ends: one
+// that hangs on a drive that does not answer must not keep CullSnap from
+// quitting. The lock is then kept until the process ends, as something may still
+// be served.
+func (m *Manager) Close(ctx context.Context) error {
 	m.mu.Lock()
 	m.closed = true
 	ln := m.ln
@@ -332,7 +340,16 @@ func (m *Manager) Close() error {
 	if ln != nil {
 		err = ln.stop()
 	}
-	m.wg.Wait()
+	done := make(chan struct{})
+	go func() {
+		m.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return errors.Join(err, fmt.Errorf("a connection did not end: %w", ctx.Err()))
+	}
 	// Only now: nothing of this one is served any more.
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -385,6 +402,8 @@ func (m *Manager) admit(l *listener, conn net.Conn, hello *pipe.Hello, cancel co
 	switch {
 	case !c.Enabled:
 		return pipe.CodePaused
+	case c.ConsentVersion != ConsentVersion:
+		return pipe.CodeConsent
 	case m.closed || m.ln != l || !l.join(conn, c.ID, cancel):
 		return pipe.CodeBusy
 	}
