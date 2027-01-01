@@ -16,6 +16,9 @@ const (
 	CategoryRecognition
 	// CategoryQuality plugins measure perceptual or technical image quality.
 	CategoryQuality
+	// CategoryExpression plugins read detected faces for what to tell about them.
+	// Unlike recognition, a photo is scored without them.
+	CategoryExpression
 )
 
 // String returns a human-readable name for the category.
@@ -27,6 +30,8 @@ func (c PluginCategory) String() string {
 		return "recognition"
 	case CategoryQuality:
 		return "quality"
+	case CategoryExpression:
+		return "expression"
 	default:
 		return "unknown"
 	}
@@ -39,6 +44,9 @@ type ModelSpec struct {
 	URL      string
 	SHA256   string
 	Size     int64
+	// Optional marks a model that scoring works without. It is fetched after the
+	// others, and failing to get it does not fail the download.
+	Optional bool
 }
 
 // ScoringPlugin is the interface every scoring plugin must implement.
@@ -113,6 +121,8 @@ type PluginResult struct {
 	Faces      []FaceRegion
 	Embeddings []FaceEmbedding
 	Quality    *QualityScore
+	// EyeBlink has one value per face: 0 open to 1 closed, or EyesNotJudged.
+	EyeBlink []float64
 }
 
 // CompositeScore aggregates the results from all plugins for a single image.
@@ -136,6 +146,9 @@ type CompositeScore struct {
 	// Recognition reports whether a recognition model was available. Without one,
 	// faces have no embeddings, which says nothing about the people in the photo.
 	Recognition bool
+
+	// EyeBlink has one value per face, or is empty if the eyes were not checked.
+	EyeBlink []float64
 
 	// BestFaceSharp is the sharpness score of the best face crop (0.0–1.0).
 	BestFaceSharp float64

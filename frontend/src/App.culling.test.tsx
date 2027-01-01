@@ -202,6 +202,69 @@ describe('filmstrip', () => {
     });
 });
 
+describe('similar shots', () => {
+    const groups = (...names: string[]) => [{
+        shots: names.map((name, i) => ({ keep: i === 1, files: [photo(name)], sidecars: [] })),
+    }] as unknown as app.SimilarGroup[];
+
+    it('are one cell, which Enter opens and its count closes', async () => {
+        vi.mocked(backend.GetSimilarGroups).mockResolvedValue(groups('b.jpg', 'c.jpg', 'd.jpg'));
+        const user = await openFolder();
+        expect(shown()).toEqual(['a.jpg', 'c.jpg', 'e.jpg', 'f.jpg']);
+        press('ArrowRight');
+        press('Enter');
+        expect(shown()).toEqual(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
+        press('ArrowRight'); // on d
+        await user.click(screen.getByRole('button', { name: 'Close the stack of 3' }));
+        expect(shown()).toEqual(['a.jpg', 'c.jpg', 'e.jpg', 'f.jpg']);
+        expect(highlighted()).toBe('c.jpg');
+        await user.click(screen.getByRole('button', { name: 'Show the stack of 3' }));
+        expect(shown()).toHaveLength(6);
+    });
+
+    it('stay closed when the folder opens, also the one with the first photo', async () => {
+        vi.mocked(backend.GetSimilarGroups).mockResolvedValue(groups('a.jpg', 'b.jpg'));
+        await openFolder();
+        expect(shown()).toEqual(['b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
+        expect(highlighted()).toBe('b.jpg');
+        expect(inViewer()).toBe('b.jpg');
+    });
+
+    it('open for an undo whose photo a closed one hides, also the first of the list', async () => {
+        vi.mocked(backend.GetSimilarGroups).mockResolvedValue(groups('a.jpg', 'b.jpg'));
+        const user = await openFolder();
+        await user.click(screen.getByRole('button', { name: 'Show the stack of 2' }));
+        press('ArrowLeft'); // on a.jpg
+        press('x');
+        await user.click(screen.getByRole('button', { name: 'Close the stack of 2' }));
+        press('ArrowRight'); // away from b.jpg
+        expect(highlighted()).toBe('c.jpg');
+        press('z', { ctrlKey: true, metaKey: true });
+        await waitFor(() => expect(highlighted()).toBe('a.jpg'));
+        expect(shown()[0]).toBe('a.jpg');
+    });
+
+    it('that arrive late open rather than move the photo the person is on', async () => {
+        let arrive: (groups: app.SimilarGroup[]) => void = () => {};
+        vi.mocked(backend.GetSimilarGroups).mockReturnValue(new Promise(resolve => { arrive = resolve; }) as never);
+        await openFolder();
+        press('ArrowRight');
+        press('ArrowLeft'); // back on a.jpg, which its group does not show
+        await act(async () => arrive(groups('a.jpg', 'b.jpg')));
+        expect(highlighted()).toBe('a.jpg');
+        expect(shown()).toHaveLength(6);
+    });
+
+    it('are all selected by Select all', async () => {
+        vi.mocked(backend.GetSimilarGroups).mockResolvedValue(groups('b.jpg', 'c.jpg', 'd.jpg'));
+        await openFolder();
+        press('a', { metaKey: true, ctrlKey: true });
+        press('x');
+        expect(vi.mocked(backend.SetPhotoFlags).mock.calls.at(-1)?.[0]).toHaveLength(6);
+        expect(shown()).toHaveLength(6);
+    });
+});
+
 describe('filters and order', () => {
     const scores: Record<string, [number, number]> = {
         'a.jpg': [0.3, 0], 'b.jpg': [0.9, 1], 'c.jpg': [0.6, 0], 'd.jpg': [0.8, 2], 'e.jpg': [0.5, 1],
@@ -766,5 +829,38 @@ describe('undo', () => {
         expect(backend.SetMarks).toHaveBeenLastCalledWith('/photos', [expect.objectContaining(
             { path: '/photos/duplicates/b.jpg', flagFrom: 'pick', flagTo: 'none' })]);
         expect(screen.queryByText(/no longer in this folder/)).toBeNull();
+    });
+});
+
+describe('command box', () => {
+    it('opens with Command+K and runs a command on the current photo', async () => {
+        vi.mocked(backend.GetRecentShoots).mockResolvedValue([]);
+        const user = await openFolder();
+        press('ArrowRight');
+        press('k', { metaKey: true });
+        await screen.findByRole('dialog', { name: 'Commands' });
+        await user.keyboard('reject{Enter}');
+
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/photos/b.jpg'], '/photos', 'reject'));
+        expect(screen.queryByRole('dialog', { name: 'Commands' })).toBeNull();
+    });
+
+    it('shows the same setting again, also after another search there', async () => {
+        vi.mocked(backend.GetRecentShoots).mockResolvedValue([]);
+        const user = await openFolder();
+        const takeTheme = async () => {
+            // From the search box of the settings the second time.
+            fireEvent.keyDown(document.activeElement ?? window, { key: 'k', ctrlKey: true });
+            await screen.findByRole('dialog', { name: 'Commands' });
+            await user.keyboard('theme{Enter}');
+        };
+        const search = () => screen.findByRole<HTMLInputElement>('searchbox', { name: 'Search settings' });
+        await takeTheme();
+        await waitFor(async () => expect((await search()).value).toBe('Theme'));
+        await user.clear(await search());
+        await user.type(await search(), 'cloud');
+        await takeTheme();
+
+        await waitFor(async () => expect((await search()).value).toBe('Theme'));
     });
 });

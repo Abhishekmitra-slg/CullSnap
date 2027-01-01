@@ -1,5 +1,240 @@
 export namespace app {
 	
+	export class AIConsentSample {
+	    src: string;
+	    width: number;
+	    height: number;
+	    bytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIConsentSample(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.src = source["src"];
+	        this.width = source["width"];
+	        this.height = source["height"];
+	        this.bytes = source["bytes"];
+	    }
+	}
+	export class AIConsentRequest {
+	    version: number;
+	    name: string;
+	    host: string;
+	    local: boolean;
+	    privacyPage: string;
+	    sent: string[];
+	    notSent: string[];
+	    notes: string[];
+	    sample?: AIConsentSample;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIConsentRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.name = source["name"];
+	        this.host = source["host"];
+	        this.local = source["local"];
+	        this.privacyPage = source["privacyPage"];
+	        this.sent = source["sent"];
+	        this.notSent = source["notSent"];
+	        this.notes = source["notes"];
+	        this.sample = this.convertValues(source["sample"], AIConsentSample);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class AIModel {
+	    id: string;
+	    name: string;
+	    pictures: string;
+	    why: string;
+	    priceIn: string;
+	    priceOut: string;
+	    priceSource: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIModel(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.pictures = source["pictures"];
+	        this.why = source["why"];
+	        this.priceIn = source["priceIn"];
+	        this.priceOut = source["priceOut"];
+	        this.priceSource = source["priceSource"];
+	    }
+	}
+	export class AIProfileInfo {
+	    id: string;
+	    name: string;
+	    baseURL: string;
+	    baseURLFixed: boolean;
+	    needsKey: boolean;
+	    keyPage: string;
+	    privacyPage: string;
+	    notes: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AIProfileInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.baseURL = source["baseURL"];
+	        this.baseURLFixed = source["baseURLFixed"];
+	        this.needsKey = source["needsKey"];
+	        this.keyPage = source["keyPage"];
+	        this.privacyPage = source["privacyPage"];
+	        this.notes = source["notes"];
+	    }
+	}
+	export class AIProviderInfo {
+	    id: string;
+	    profile: string;
+	    name: string;
+	    host: string;
+	    model: string;
+	    baseURL: string;
+	    plainHTTP: boolean;
+	    auth: string;
+	    keyState: string;
+	    keyHint: string;
+	    tested: boolean;
+	    consented: boolean;
+	    active: boolean;
+	    priceIn: string;
+	    priceOut: string;
+	    priceSource: string;
+	    priceDate: string;
+	    limitUSD: number;
+	    limitTokens: number;
+	    spentUSD: number;
+	    spentTokens: number;
+	    local: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIProviderInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.profile = source["profile"];
+	        this.name = source["name"];
+	        this.host = source["host"];
+	        this.model = source["model"];
+	        this.baseURL = source["baseURL"];
+	        this.plainHTTP = source["plainHTTP"];
+	        this.auth = source["auth"];
+	        this.keyState = source["keyState"];
+	        this.keyHint = source["keyHint"];
+	        this.tested = source["tested"];
+	        this.consented = source["consented"];
+	        this.active = source["active"];
+	        this.priceIn = source["priceIn"];
+	        this.priceOut = source["priceOut"];
+	        this.priceSource = source["priceSource"];
+	        this.priceDate = source["priceDate"];
+	        this.limitUSD = source["limitUSD"];
+	        this.limitTokens = source["limitTokens"];
+	        this.spentUSD = source["spentUSD"];
+	        this.spentTokens = source["spentTokens"];
+	        this.local = source["local"];
+	    }
+	}
+	export class AIProviderInput {
+	    id: string;
+	    profile: string;
+	    name: string;
+	    baseURL: string;
+	    plainHTTP: boolean;
+	    auth: string;
+	    model: string;
+	    priceIn: string;
+	    priceOut: string;
+	    limitUSD?: number;
+	    limitTokens?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIProviderInput(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.profile = source["profile"];
+	        this.name = source["name"];
+	        this.baseURL = source["baseURL"];
+	        this.plainHTTP = source["plainHTTP"];
+	        this.auth = source["auth"];
+	        this.model = source["model"];
+	        this.priceIn = source["priceIn"];
+	        this.priceOut = source["priceOut"];
+	        this.limitUSD = source["limitUSD"];
+	        this.limitTokens = source["limitTokens"];
+	    }
+	}
+	export class AIProviders {
+	    profiles: AIProfileInfo[];
+	    providers: AIProviderInfo[];
+	    active: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIProviders(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.profiles = this.convertValues(source["profiles"], AIProfileInfo);
+	        this.providers = this.convertValues(source["providers"], AIProviderInfo);
+	        this.active = source["active"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class AIResults {
 	    scores: storage.AIScore[];
 	    clusters: storage.FaceCluster[];
@@ -79,6 +314,7 @@ export namespace app {
 	    totalMB: number;
 	    modelName: string;
 	    runtimeName: string;
+	    paidDescriptions: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIStorageInfo(source);
@@ -92,6 +328,27 @@ export namespace app {
 	        this.totalMB = source["totalMB"];
 	        this.modelName = source["modelName"];
 	        this.runtimeName = source["runtimeName"];
+	        this.paidDescriptions = source["paidDescriptions"];
+	    }
+	}
+	export class AITestResult {
+	    works: boolean;
+	    seconds: number;
+	    problem: string;
+	    kind: string;
+	    quote: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AITestResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.works = source["works"];
+	        this.seconds = source["seconds"];
+	        this.problem = source["problem"];
+	        this.kind = source["kind"];
+	        this.quote = source["quote"];
 	    }
 	}
 	export class AIWeightsConfig {
@@ -276,6 +533,92 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.thumbnailBytes = source["thumbnailBytes"];
 	        this.previewBytes = source["previewBytes"];
+	    }
+	}
+	export class CloudRunEstimate {
+	    id: string;
+	    providerID: string;
+	    provider: string;
+	    host: string;
+	    model: string;
+	    photos: number;
+	    rejected: number;
+	    videos: number;
+	    groups: number;
+	    missingPhotos: number;
+	    pickedPhotos: number;
+	    allPhotos: number;
+	    described: number;
+	    otherModel: number;
+	    otherText: number;
+	    priced: boolean;
+	    local: boolean;
+	    expectedUSD: number;
+	    capUSD: number;
+	    expectedTokens: number;
+	    capTokens: number;
+	    limitUSD: number;
+	    monthLeftUSD: number;
+	    spentUSD: number;
+	    limitTokens: number;
+	    monthLeftTokens: number;
+	    spentTokens: number;
+	    enough: number;
+	    problem: string;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CloudRunEstimate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.providerID = source["providerID"];
+	        this.provider = source["provider"];
+	        this.host = source["host"];
+	        this.model = source["model"];
+	        this.photos = source["photos"];
+	        this.rejected = source["rejected"];
+	        this.videos = source["videos"];
+	        this.groups = source["groups"];
+	        this.missingPhotos = source["missingPhotos"];
+	        this.pickedPhotos = source["pickedPhotos"];
+	        this.allPhotos = source["allPhotos"];
+	        this.described = source["described"];
+	        this.otherModel = source["otherModel"];
+	        this.otherText = source["otherText"];
+	        this.priced = source["priced"];
+	        this.local = source["local"];
+	        this.expectedUSD = source["expectedUSD"];
+	        this.capUSD = source["capUSD"];
+	        this.expectedTokens = source["expectedTokens"];
+	        this.capTokens = source["capTokens"];
+	        this.limitUSD = source["limitUSD"];
+	        this.monthLeftUSD = source["monthLeftUSD"];
+	        this.spentUSD = source["spentUSD"];
+	        this.limitTokens = source["limitTokens"];
+	        this.monthLeftTokens = source["monthLeftTokens"];
+	        this.spentTokens = source["spentTokens"];
+	        this.enough = source["enough"];
+	        this.problem = source["problem"];
+	        this.reason = source["reason"];
+	    }
+	}
+	export class CloudRunOptions {
+	    forgetPeople: boolean;
+	    capUSD: number;
+	    capTokens: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CloudRunOptions(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.forgetPeople = source["forgetPeople"];
+	        this.capUSD = source["capUSD"];
+	        this.capTokens = source["capTokens"];
 	    }
 	}
 	
@@ -614,6 +957,28 @@ export namespace app {
 		}
 	}
 	
+	export class PausedCloudRun {
+	    canContinue: boolean;
+	    priced: boolean;
+	    leftUSD: number;
+	    leftTokens: number;
+	    photos: number;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PausedCloudRun(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.canContinue = source["canContinue"];
+	        this.priced = source["priced"];
+	        this.leftUSD = source["leftUSD"];
+	        this.leftTokens = source["leftTokens"];
+	        this.photos = source["photos"];
+	        this.reason = source["reason"];
+	    }
+	}
 	export class PhotoAIScore {
 	    score?: storage.AIScore;
 	    detections: storage.FaceDetection[];
@@ -656,6 +1021,7 @@ export namespace app {
 	    scene: string;
 	    description: string;
 	    issues: string[];
+	    eyesClosed: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new PhotoOpinion(source);
@@ -672,6 +1038,7 @@ export namespace app {
 	        this.scene = source["scene"];
 	        this.description = source["description"];
 	        this.issues = source["issues"];
+	        this.eyesClosed = source["eyesClosed"];
 	    }
 	}
 	export class PhotoDetails {
@@ -737,6 +1104,7 @@ export namespace app {
 	    clusterId: number;
 	    x: number;
 	    y: number;
+	    eyes: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PhotoFace(source);
@@ -748,6 +1116,7 @@ export namespace app {
 	        this.clusterId = source["clusterId"];
 	        this.x = source["x"];
 	        this.y = source["y"];
+	        this.eyes = source["eyes"];
 	    }
 	}
 	export class PhotoInfo {
@@ -1242,6 +1611,7 @@ export namespace jobs {
 	    canPause: boolean;
 	    started: number;
 	    ended: number;
+	    destination?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Job(source);
@@ -1262,6 +1632,7 @@ export namespace jobs {
 	        this.canPause = source["canPause"];
 	        this.started = source["started"];
 	        this.ended = source["ended"];
+	        this.destination = source["destination"];
 	    }
 	}
 
@@ -1456,6 +1827,7 @@ export namespace scoring {
 	    URL: string;
 	    SHA256: string;
 	    Size: number;
+	    Optional: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ModelSpec(source);
@@ -1468,6 +1840,7 @@ export namespace scoring {
 	        this.URL = source["URL"];
 	        this.SHA256 = source["SHA256"];
 	        this.Size = source["Size"];
+	        this.Optional = source["Optional"];
 	    }
 	}
 	export class PluginStatus {
@@ -1592,6 +1965,7 @@ export namespace storage {
 	    bboxH: number;
 	    eyeSharpness: number;
 	    expression: number;
+	    eyeBlink: number;
 	    confidence: number;
 	    embedding?: number[];
 	
@@ -1610,6 +1984,7 @@ export namespace storage {
 	        this.bboxH = source["bboxH"];
 	        this.eyeSharpness = source["eyeSharpness"];
 	        this.expression = source["expression"];
+	        this.eyeBlink = source["eyeBlink"];
 	        this.confidence = source["confidence"];
 	        this.embedding = source["embedding"];
 	    }

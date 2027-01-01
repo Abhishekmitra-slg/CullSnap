@@ -1,5 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { GetChangelog } from '../../wailsjs/go/app/App';
+import { KeyTable } from '../command-box/KeyTable';
+import { keyRows } from '../commands';
 import { Dialog } from '../ui/Dialog/Dialog';
 import { Tabs } from '../ui/Tabs/Tabs';
 import styles from './HelpModal.module.css';
@@ -12,36 +14,6 @@ interface HelpModalProps {
     /** The topic it opens with, such as the key list for a button named after it. */
     initialTab?: HelpTopic;
     onClose: () => void;
-}
-
-function Kbd({ children }: { children: React.ReactNode }) {
-    return (
-        <kbd
-            style={{
-                background: 'var(--bg-surface)',
-                padding: '2px 8px',
-                borderRadius: 4,
-                border: '1px solid var(--border-color)',
-                fontSize: 'var(--font-11)',
-                fontFamily: 'inherit',
-                fontWeight: 600,
-                minWidth: 24,
-                display: 'inline-block',
-                textAlign: 'center',
-            }}
-        >
-            {children}
-        </kbd>
-    );
-}
-
-function ShortcutRow({ keys, description }: { keys: React.ReactNode; description: string }) {
-    return (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 0' }}>
-            <div style={{ minWidth: 100, display: 'flex', gap: 4, flexShrink: 0 }}>{keys}</div>
-            <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)' }}>{description}</span>
-        </div>
-    );
 }
 
 function GettingStartedTab() {
@@ -69,16 +41,16 @@ function GettingStartedTab() {
     ];
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)', margin: 0, lineHeight: 1.6 }}>
+        <div className={styles.stack}>
+            <p className={styles.intro}>
                 CullSnap helps you quickly sort through large photo collections. Here's the typical workflow:
             </p>
             {steps.map((step) => (
                 <div key={step.title}>
-                    <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', marginBottom: 4 }}>
+                    <div className={styles.heading}>
                         {step.title}
                     </div>
-                    <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    <div className={styles.text}>
                         {step.text}
                     </div>
                 </div>
@@ -88,73 +60,14 @@ function GettingStartedTab() {
 }
 
 function ShortcutsTab() {
+    const rows = keyRows();
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div>
-                <h4 style={{ margin: '0 0 8px', fontSize: 'var(--font-12)', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Navigation
-                </h4>
-                <ShortcutRow
-                    keys={<><Kbd>&larr;</Kbd><Kbd>&uarr;</Kbd></>}
-                    description="Previous photo"
-                />
-                <ShortcutRow
-                    keys={<><Kbd>&rarr;</Kbd><Kbd>&darr;</Kbd></>}
-                    description="Next photo"
-                />
-            </div>
-            <div>
-                <h4 style={{ margin: '0 0 8px', fontSize: 'var(--font-12)', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Window
-                </h4>
-                <ShortcutRow keys={<><Kbd>Shift</Kbd><Kbd>Ctrl/⌘</Kbd></>} description="Click to select a range, or to add one photo (then P and the stars apply to all)" />
-                <ShortcutRow keys={<><Kbd>Ctrl/⌘</Kbd><Kbd>A</Kbd></>} description="Select every photo shown (Ctrl/⌘ D or Esc goes back to one)" />
-                <ShortcutRow keys={<><Kbd>Ctrl/⌘</Kbd><Kbd>+</Kbd><Kbd>−</Kbd></>} description="Larger or smaller photos in the grid" />
-                <ShortcutRow keys={<><Kbd>G</Kbd><Kbd>E</Kbd></>} description="Grid view, or Cull view with one large photo" />
-                <ShortcutRow keys={<Kbd>Enter</Kbd>} description="In the grid, look at the photo large (Esc goes back)" />
-                <ShortcutRow keys={<><Kbd>Ctrl/⌘</Kbd><Kbd>B</Kbd></>} description="Show or hide the sidebar" />
-                <ShortcutRow keys={<><Kbd>I</Kbd><Kbd>A</Kbd></>} description="Show or hide the inspector" />
-                <ShortcutRow keys={<Kbd>H</Kbd>} description="Hide both side panels, or bring them back" />
-            </div>
-            <div>
-                <h4 style={{ margin: '0 0 8px', fontSize: 'var(--font-12)', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Zoom
-                </h4>
-                <ShortcutRow
-                    keys={<Kbd>Z</Kbd>}
-                    description="Switch between fit and 100% (or click the photo)"
-                />
-                <ShortcutRow
-                    keys={<><Kbd>Shift</Kbd><Kbd>&larr;&uarr;&darr;&rarr;</Kbd></>}
-                    description="Move around a zoomed photo (or drag it)"
-                />
-                <ShortcutRow
-                    keys={<Kbd>F</Kbd>}
-                    description="Zoom to the next detected face"
-                />
-                <ShortcutRow
-                    keys={<Kbd>Esc</Kbd>}
-                    description="Back to fit"
-                />
-            </div>
-            <div>
-                <h4 style={{ margin: '0 0 8px', fontSize: 'var(--font-12)', color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Picks & Ratings
-                </h4>
-                <ShortcutRow
-                    keys={<><Kbd>S</Kbd><Kbd>P</Kbd></>}
-                    description="Pick or unpick the current photo"
-                />
-                <ShortcutRow keys={<Kbd>X</Kbd>} description="Reject. Rejected in the filters offers to move the rejects aside" />
-                <ShortcutRow keys={<Kbd>U</Kbd>} description="Take pick and reject away" />
-                <ShortcutRow keys={<><Kbd>Shift</Kbd><Kbd>P</Kbd><Kbd>X</Kbd><Kbd>1–5</Kbd></>} description="Mark, and move on to the next photo" />
-                <ShortcutRow
-                    keys={<><Kbd>1</Kbd> <span style={{ color: 'var(--text-muted)', fontSize: 'var(--font-11)' }}>to</span> <Kbd>5</Kbd></>}
-                    description="Set star rating (press again to clear)"
-                />
-                <ShortcutRow keys={<Kbd>0</Kbd>} description="Clear the star rating" />
-            </div>
-        </div>
+        <>
+            <KeyTable groups={(['Photo', 'Go', 'View', 'Shoot', 'App'] as const)
+                .map(group => ({ group, rows: rows.filter(r => r.group === group) }))} />
+            <p>With the mouse, Shift and a click select a range, and Ctrl or Command and a click add one photo. A mark then goes to all of them.</p>
+            <p>Undo takes back marks and moves of this folder. It does not reach exports, imports, settings, AI results or merged people.</p>
+        </>
     );
 }
 
@@ -175,6 +88,10 @@ function FeaturesTab() {
         {
             title: 'Video Support',
             text: 'Browse and preview video files alongside photos. Set trim points in the viewer to export only the portion you need. Requires FFmpeg.',
+        },
+        {
+            title: 'Eye check',
+            text: 'The AI analysis says when a face may have its eyes closed, or that it is unsure, in the inspector. It is an opinion: laughing and looking down can read as closed eyes, and how many closed eyes it misses on real photos has not been measured. It never changes a score or a ranking.',
         },
         {
             title: 'Themes',
@@ -199,13 +116,13 @@ function FeaturesTab() {
     ];
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className={styles.list}>
             {features.map((f) => (
                 <div key={f.title}>
-                    <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', marginBottom: 4 }}>
+                    <div className={styles.heading}>
                         {f.title}
                     </div>
-                    <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    <div className={styles.text}>
                         {f.text}
                     </div>
                 </div>
@@ -216,16 +133,16 @@ function FeaturesTab() {
 
 function ExportingTab() {
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)', margin: 0, lineHeight: 1.6 }}>
+        <div className={styles.stack}>
+            <p className={styles.intro}>
                 Export copies your picked photos, RAW files, and videos to a new folder, keeping originals untouched. Each photo brings its .xmp edit files and, for a Live Photo, its video. A RAW and its JPEG or HEIC shown as one photo are picked together: the JPEG or HEIC is exported, and the RAW too if you switch that on in the export. A switch puts the date taken before each exported name, the same for all files of a photo. With the two shown separately, pick each file you want. An export leaves the picks as they are and marks the photos as exported.
             </p>
 
             <div>
-                <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', marginBottom: 4 }}>
+                <div className={styles.heading}>
                     How to export
                 </div>
-                <ol style={{ margin: 0, paddingLeft: 20, fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.8 }}>
+                <ol className={styles.steps}>
                     <li>Pick the photos you want to keep (press <strong>S</strong> or click checkmarks)</li>
                     <li>Click the <strong>Export</strong> button in the toolbar</li>
                     <li>Choose a destination folder</li>
@@ -234,19 +151,19 @@ function ExportingTab() {
             </div>
 
             <div>
-                <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', marginBottom: 4 }}>
+                <div className={styles.heading}>
                     Video trimming
                 </div>
-                <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                <div className={styles.text}>
                     If you set trim points on a video in the viewer, the exported file will contain only the trimmed segment. This requires FFmpeg to be installed on your system.
                 </div>
             </div>
 
             <div>
-                <div style={{ fontWeight: 600, fontSize: 'var(--font-13)', color: 'var(--text-primary)', marginBottom: 4 }}>
+                <div className={styles.heading}>
                     Supported formats
                 </div>
-                <div style={{ fontSize: 'var(--font-12)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                <div className={styles.text}>
                     Images: JPG, JPEG, PNG, HEIC, HEIF, CR2, CR3, ARW, NEF, DNG, RAF, RW2, ORF, NRW, PEF, SRW. Videos: MP4, MOV, AVI, MKV, WEBM (when FFmpeg is available).
                 </div>
             </div>
@@ -260,11 +177,11 @@ function WhatsNewTab() {
         GetChangelog().then(setChangelog).catch(console.error);
     }, []);
     if (!changelog) {
-        return <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-12)' }}>Loading changelog...</p>;
+        return <p className={styles.loading}>Loading changelog...</p>;
     }
     const blocks = changelog.split(/\n(?=## \[v)/);
     return (
-        <div style={{ fontSize: 'var(--font-12)', lineHeight: 1.6 }}>
+        <div className={styles.log}>
             {blocks.map((block, i) => {
                 const lines = block.split('\n');
                 const headerLine = lines.find(l => l.startsWith('## ['));
@@ -277,18 +194,18 @@ function WhatsNewTab() {
                     .filter(l => !l.startsWith('## [') && !l.startsWith('# ') && !l.startsWith('<!--') && l.trim() !== '')
                     .join('\n');
                 return (
-                    <details key={version} open={i === 0} style={{ marginBottom: 8 }}>
-                        <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '4px 0' }}>
-                            {version} <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}>({date})</span>
+                    <details key={version} open={i === 0} className={styles.release}>
+                        <summary className={styles.version}>
+                            {version} <span className={styles.date}>({date})</span>
                         </summary>
-                        <div style={{ paddingLeft: 12, color: 'var(--text-secondary)' }}>
+                        <div className={styles.changes}>
                             {content.split('\n').map((line, j) => {
                                 if (line.startsWith('### ')) {
-                                    return <h4 key={j} style={{ fontSize: 'var(--font-12)', fontWeight: 600, margin: '8px 0 4px', color: 'var(--text-primary)' }}>{line.slice(4)}</h4>;
+                                    return <h4 key={j} className={styles.kind}>{line.slice(4)}</h4>;
                                 }
                                 if (line.startsWith('- ')) {
                                     const text = line.slice(2).replace(/\*\(([^)]+)\)\*\s*/, '[$1] ');
-                                    return <div key={j} style={{ paddingLeft: 8, marginBottom: 2 }}>• {text}</div>;
+                                    return <div key={j} className={styles.change}>• {text}</div>;
                                 }
                                 return null;
                             })}

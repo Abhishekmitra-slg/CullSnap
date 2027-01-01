@@ -45,7 +45,7 @@ func (tc *ThumbCache) FacePicture(ctx context.Context, path string, modTime time
 		return target, nil
 	}
 
-	img, err := tc.LoadForAnalysis(path)
+	img, err := tc.LoadForAnalysis(ctx, path)
 	if err != nil {
 		return "", err
 	}

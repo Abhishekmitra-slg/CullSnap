@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ClearAIData, GetAIScoringStatus, RunAIAnalysis } from '../../wailsjs/go/app/App';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { GetAIScoringStatus } from '../../wailsjs/go/app/App';
 import type { app } from '../../wailsjs/go/models';
+import { requestAnalysis, type Scope } from '../cloudai/runRequest';
 import { useRunningAnalysisDir } from '../jobsStore';
 import { useBackendEvent } from './useBackendEvent';
 
@@ -122,31 +123,32 @@ export function useAIRun(dir: string, onCleared: () => void): AIRun {
         setAnalyzingDir('');
     };
 
-    // A second run would stop the first one, so it is refused.
-    const begin = (): boolean => {
-        if (!dir) return false;
+    // Looking up who describes photos takes a moment, and a second click must not
+    // start a second run in it.
+    const asking = useRef(false);
+    const request = (scope: Scope, forgetPeople: boolean) => {
+        if (!dir || asking.current) return;
+        // A second run would stop the first one, so it is refused.
         if (isAnalyzing) {
             if (dir !== analyzingDir) setProblem('One analysis runs at a time. Wait for it to end, or stop it in Activity.');
-            return false;
+            return;
         }
+        asking.current = true;
         setProblem(null);
-        setSummary(null);
-        setAnalyzingDir(dir);
-        return true;
+        requestAnalysis(dir, { scope, forgetPeople }, {
+            onStart: () => {
+                setSummary(null);
+                setAnalyzingDir(dir);
+            },
+            onCleared,
+        }).catch(failStart).finally(() => { asking.current = false; });
     };
 
-    const start = () => {
-        if (begin()) RunAIAnalysis(dir).catch(failStart);
-    };
+    const start = () => request('missing', false);
 
     const startFromScratch = (forgetPeople: boolean) => {
-        if (!begin()) return;
         console.debug('[ai] analyzing from scratch', { forgetPeople });
-        ClearAIData(dir, forgetPeople).then(() => {
-            // Only now, because everything is still there if clearing failed.
-            onCleared();
-            return RunAIAnalysis(dir);
-        }).catch(failStart);
+        request('all', forgetPeople);
     };
 
     return {

@@ -131,8 +131,8 @@ func (r *Registry) Available() bool {
 }
 
 // InitAll calls Init(libPath) on every registered plugin, also after one failed.
-// It returns the errors of Detection and Quality plugins. Those of Recognition
-// plugins are only logged, because photos can be scored without them.
+// It returns the errors of Detection and Quality plugins. Those of Recognition and
+// Expression plugins are only logged, because photos can be scored without them.
 func (r *Registry) InitAll(libPath string) error {
 	// Checking that the models load takes memory that is not needed until an analysis.
 	defer returnFreedMemory()
@@ -148,8 +148,8 @@ func (r *Registry) InitAll(libPath string) error {
 	for _, p := range plugins {
 		if err := p.Init(libPath); err != nil {
 			cat := p.Category()
-			if cat == CategoryRecognition {
-				logger.Log.Warn("scoring: registry: recognition plugin init failed, skipping",
+			if cat == CategoryRecognition || cat == CategoryExpression {
+				logger.Log.Warn("scoring: registry: optional plugin init failed, skipping",
 					"name", p.Name(),
 					"error", err.Error(),
 				)

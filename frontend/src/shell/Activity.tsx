@@ -1,8 +1,12 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CloudUpload } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { PauseJob, RunAIAnalysis, StopJob } from '../../wailsjs/go/app/App';
+import { PauseJob, PausedCloudRun, StopJob } from '../../wailsjs/go/app/App';
+import type { app } from '../../wailsjs/go/models';
+import { capDollars, tokenWords } from '../cloudai/format';
+import { cloudChosen, continuePaidRun, requestAnalysis } from '../cloudai/runRequest';
+import { reportError } from '../errorLog';
 import { markJobsSeen, useJobs, type Job } from '../jobsStore';
-import { amountText, isRoutine, jobName, stepText, timeLeftText } from '../jobText';
+import { amountText, isRoutine, jobName, sendingText, stepText, timeLeftText } from '../jobText';
 import { baseName } from '../paths';
 import { Button } from '../ui/Button/Button';
 import { Progress } from '../ui/Progress/Progress';
@@ -29,23 +33,61 @@ function doing(job: Job): string {
     return stepText(job.kind, job.step);
 }
 
-// Starts a paused analysis again. It skips what it has done.
+function continueLabel(cloud: boolean, paid: app.PausedCloudRun | null): string {
+    if (!cloud) return 'Continue';
+    // The sheet opens, to confirm a new run.
+    if (!paid?.canContinue) return 'Continue…';
+    if (paid.priced) return `Continue · up to ${capDollars(paid.leftUSD)}`;
+    return paid.leftTokens > 0 ? `Continue · up to ${tokenWords(paid.leftTokens)} tokens` : 'Continue';
+}
+
+// Goes on with a paused or partly done analysis. It skips what it has done.
 function Continue({ dir, waiting }: { dir: string; waiting: boolean }) {
     const [problem, setProblem] = useState('');
     const [asked, setAsked] = useState(false);
-    const start = () => {
+    const [cloud, setCloud] = useState(false);
+    const [paid, setPaid] = useState<app.PausedCloudRun | null>(null);
+    // Again when another run has ended: it can have used up the month's budget.
+    useEffect(() => {
+        let gone = false;
+        (async () => {
+            const chosen = await cloudChosen();
+            const found = chosen ? await PausedCloudRun(dir) : null;
+            if (gone) return;
+            setCloud(chosen);
+            setPaid(found ?? null);
+        })().catch(e => reportError('activity: paused run', e));
+        return () => { gone = true; };
+    }, [dir, waiting]);
+
+    const start = async () => {
         setProblem('');
         setAsked(true);
-        RunAIAnalysis(dir)
-            .catch((e: unknown) => setProblem(`The analysis could not continue: ${e instanceof Error ? e.message : String(e)}`))
-            .finally(() => setAsked(false));
+        const request = { scope: 'missing', forgetPeople: false } as const;
+        try {
+            if (cloud && paid?.canContinue) {
+                try {
+                    await continuePaidRun(dir);
+                    return;
+                } catch (e) {
+                    // It can't go on as confirmed, so a new run is asked about.
+                    reportError('activity: continue paid run', e);
+                    setPaid(null);
+                }
+            }
+            await requestAnalysis(dir, request);
+        } catch (e) {
+            setProblem(`The analysis could not continue: ${e instanceof Error ? e.message : String(e)}`);
+        } finally {
+            setAsked(false);
+        }
     };
     return (
         <div className={styles.resume}>
             {/* A disabled button gets no focus or tooltip, so the reason is written out. */}
             {waiting && <div className={styles.detail}>Available when the running analysis ends</div>}
-            <Button size="small" busy={asked} disabled={waiting} onClick={start}>
-                Continue
+            <Button size="small" busy={asked} disabled={waiting} onClick={() => void start()}>
+                {continueLabel(cloud, paid)}
             </Button>
             {problem && <div className={styles.failed} role="alert">{problem}</div>}
         </div>
@@ -55,7 +97,7 @@ function Continue({ dir, waiting }: { dir: string; waiting: boolean }) {
 interface EntryProps {
     job: Job;
     note?: JobNote;
-    /** Set on the last run of a folder, if it was paused. */
+    /** Set on the last run of a folder, if it was paused or done only in part. */
     resume?: { waiting: boolean };
 }
 
@@ -75,12 +117,17 @@ function Entry({ job, note, resume }: EntryProps) {
             </div>
             {running ? (
                 <>
-                    <Progress
-                        ai={job.kind === 'analysis'}
-                        label={[doing(job), amount].filter(Boolean).join(' · ') || 'Working'}
-                        value={job.total > 0 ? job.done : undefined}
-                        max={job.total > 0 ? job.total : undefined}
-                    />
+                    <div className={styles.progress}>
+                        {job.destination && <CloudUpload size={14} strokeWidth={1.5} aria-hidden="true" />}
+                        <Progress
+                            ai={job.kind === 'analysis'}
+                            // While sending, the count has its own line, so that it doesn't break apart.
+                            label={job.destination ? sendingText({ ...job, total: 0 }) : [doing(job), amount].filter(Boolean).join(' · ') || 'Working'}
+                            value={job.total > 0 ? job.done : undefined}
+                            max={job.total > 0 ? job.total : undefined}
+                        />
+                    </div>
+                    {job.destination && amount && <div className={`${styles.detail} ${styles.count}`}>{amount}</div>}
                     {/* The line is there before the time is known, so the buttons below it don't move. */}
                     <div className={styles.detail}>{job.timeLeft !== null ? timeLeftText(job.timeLeft) : '\u00a0'}</div>
                 </>
@@ -128,7 +175,7 @@ export function Activity({ notes }: { notes: Record<string, JobNote | undefined>
             key={job.id}
             job={job}
             note={newestOfKind.get(job.kind) === job.id ? notes[job.kind] : undefined}
-            resume={job.state === 'paused' && lastOfFolder.get(job.dir) === job.id ? { waiting: analyzing } : undefined}
+            resume={(job.state === 'paused' || job.state === 'partial') && lastOfFolder.get(job.dir) === job.id ? { waiting: analyzing } : undefined}
         />
     );
 

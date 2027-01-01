@@ -41,6 +41,34 @@
   outline: none;
 }
 
+/* A second edge behind a closed stack, and a line under each photo of an open one. */
+.cell.stacked {
+  box-shadow: 2px -2px 0 var(--color-surface), 3px -3px 0 var(--color-text-3);
+}
+
+.cell.unstacked {
+  box-shadow: inset 0 -2px 0 var(--color-text-3);
+}
+
+.count {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  background: var(--color-overlay);
+  border-radius: var(--radius-photo);
+  color: var(--color-on-overlay);
+  font-size: var(--font-11);
+  cursor: pointer;
+}
+
+.count::after {
+  content: attr(data-count);
+}
+
 .picture {
   position: relative;
   display: block;

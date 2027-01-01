@@ -197,10 +197,10 @@ describe('SettingsView', () => {
 
     it('explains the AI settings that have no effect while AI scoring is off', async () => {
         const { user } = show('ai');
-        await screen.findByRole('checkbox', { name: 'AI scoring' });
+        await screen.findByRole('checkbox', { name: 'Turn on AI scoring' });
         expect(screen.queryByRole('checkbox', { name: 'Keep AI Engine Running' })).toBeNull();
 
-        await user.click(screen.getByRole('checkbox', { name: 'AI scoring' }));
+        await user.click(screen.getByRole('checkbox', { name: 'Turn on AI scoring' }));
 
         expect(await screen.findByRole('checkbox', { name: 'Keep AI Engine Running' })).toBeTruthy();
     });
@@ -214,6 +214,16 @@ describe('SettingsView', () => {
         expect(backend[call]).not.toHaveBeenCalled();
         await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: confirm }));
         expect(backend[call]).toHaveBeenCalledOnce();
+    });
+
+    it('says what clearing costs when a provider made descriptions', async () => {
+        vi.mocked(backend.GetAIStorageInfo).mockResolvedValue({ paidDescriptions: 12 } as never);
+        const { user } = show('ai');
+
+        await user.click(await screen.findByRole('button', { name: 'Clear AI data' }));
+
+        expect(screen.getByRole('alertdialog').textContent).toContain(
+            '12 descriptions came from an AI provider, and making them again costs money. What you spent stays counted.');
     });
 
     it('saves the custom instructions when the view is closed in the middle of typing', async () => {

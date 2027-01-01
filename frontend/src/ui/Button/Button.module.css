@@ -63,6 +63,11 @@
   border-color: var(--color-on-danger);
 }
 
+/* A caller's aria-disabled, without the spinner of a busy button, keeps the focus. */
+.button[aria-disabled='true']:not([aria-busy]) {
+  cursor: default;
+}
+
 .button:disabled {
   opacity: 0.4;
   cursor: not-allowed;

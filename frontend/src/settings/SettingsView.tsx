@@ -1,6 +1,7 @@
 import type { Canvas } from '../loupe/canvas';
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
+import { useProviders } from '../cloudai/providers';
 import type { ThemeChoice } from '../theme';
 import { IconButton } from '../ui/IconButton/IconButton';
 import { CONTROLS, type Context } from './controls';
@@ -10,6 +11,8 @@ import styles from './settings.module.css';
 
 interface SettingsViewProps {
     initialSection?: SectionId;
+    /** What the search starts with, to show one setting. */
+    initialQuery?: string;
     theme: ThemeChoice;
     /** The theme applies and is saved by its owner. */
     onThemeChange: (theme: ThemeChoice) => void;
@@ -29,6 +32,8 @@ interface SettingsViewProps {
     onOpenWhatsNew: () => void;
     setupAIOpen: boolean;
     onSetUpAI: () => void;
+    /** The open photo, shown as the sample of what a provider would get. */
+    photoPath?: string;
     onClose: () => void;
 }
 
@@ -36,13 +41,14 @@ interface SettingsViewProps {
  * The settings, shown in place of the photos. A change is saved at once. Render it only
  * while it is open. data-takes-keys keeps the photo shortcuts off behind it.
  */
-export function SettingsView({ initialSection = 'general', onClose, ...rest }: SettingsViewProps) {
+export function SettingsView({ initialSection = 'general', initialQuery = '', photoPath = '', onClose, ...rest }: SettingsViewProps) {
     const [section, setSection] = useState<SectionId>(initialSection);
-    const [query, setQuery] = useState('');
+    const [query, setQuery] = useState(initialQuery);
     const [version, setVersion] = useState(0);
     const { states, report } = useSaveStates();
     const { config, problem, save, reload } = useSettings(report);
     const searchBox = useRef<HTMLInputElement>(null);
+    const providers = useProviders(version);
 
     useEffect(() => {
         const before = document.activeElement;
@@ -70,7 +76,8 @@ export function SettingsView({ initialSection = 'general', onClose, ...rest }: S
     }, []);
 
     const searching = query.trim() !== '';
-    const offered = (SETTINGS as readonly Setting[]).filter(setting => !setting.macOnly || config?.probe.OS === 'darwin');
+    const offered = (SETTINGS as readonly Setting[])
+        .filter(setting => !setting.macOnly || config?.probe.OS === 'darwin');
     const shown = searching ? search(offered, query) : offered.filter(setting => setting.section === section);
 
     const row = (setting: Setting) => {
@@ -86,6 +93,8 @@ export function SettingsView({ initialSection = 'general', onClose, ...rest }: S
             save,
             report,
             version,
+            providers,
+            photoPath,
             refresh: () => { void reload(); setVersion(v => v + 1); },
         };
         return (

@@ -33,6 +33,7 @@ type Stage4Input struct {
 	Context        string  // Optional shoot context, e.g. "portrait session"
 	FaceCount      int     // Number of faces detected by ONNX Stage 1
 	SharpnessScore float64 // Laplacian sharpness score from ONNX Stage 1 (0–1)
+	SharpnessKnown bool    // without it the sharpness line is left out
 	FocalLength    int     // Focal length in mm from EXIF, 0 if unknown
 }
 
@@ -50,7 +51,9 @@ func Stage4Prompt(input Stage4Input) string {
 		fmt.Fprintf(&sb, "Detected faces: %d\n", input.FaceCount)
 	}
 
-	fmt.Fprintf(&sb, "Sharpness score: %.2f\n", input.SharpnessScore)
+	if input.SharpnessKnown {
+		fmt.Fprintf(&sb, "Sharpness score: %.2f\n", input.SharpnessScore)
+	}
 
 	if input.FocalLength > 0 {
 		fmt.Fprintf(&sb, "Focal length: %dmm\n", input.FocalLength)
@@ -120,4 +123,24 @@ Respond with JSON matching this schema exactly:
 }`)
 
 	return sb.String()
+}
+
+// localScorePrompts are the system and user prompts that the engines on this
+// computer get to describe a photo. They always name the sharpness.
+func localScorePrompts(req ScoreRequest) (system, user string) {
+	return SystemPrompt(req.CustomInstructions), Stage4Prompt(Stage4Input{
+		Context:        req.Context,
+		FaceCount:      req.FaceCount,
+		SharpnessScore: req.Sharpness,
+		SharpnessKnown: true,
+	})
+}
+
+// rankPrompts are the system and user prompts to rank the photos of a request.
+func rankPrompts(req RankRequest, useCase string) (system, user string) {
+	photos := make([]Stage5Photo, 0, len(req.PhotoScores))
+	for _, pc := range req.PhotoScores {
+		photos = append(photos, Stage5Photo(pc))
+	}
+	return SystemPrompt(req.CustomInstructions), Stage5Prompt(Stage5Input{Photos: photos, UseCase: useCase})
 }

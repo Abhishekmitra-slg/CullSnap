@@ -15,18 +15,23 @@ type Report = (id: string, change: () => Promise<unknown>) => Promise<boolean>;
 
 // Every model has to load: one damaged model is enough to need the download again,
 // although the others can still score photos.
-const modelsInstalled = () => GetAIScoringStatus()
-    .then(status => Boolean(status?.hasModels) && (status.plugins ?? []).every(plugin => plugin.available))
+const modelState = () => GetAIScoringStatus()
+    .then(status => {
+        const missing = (status?.plugins ?? []).filter(plugin => !plugin.available);
+        if (status?.hasModels && missing.length === 0) return 'installed' as const;
+        const onlyEyes = status?.ready && missing.every(plugin => plugin.category === 'expression');
+        return onlyEyes ? 'eyes-missing' as const : 'missing' as const;
+    })
     .catch(e => {
         console.warn('[settings] failed to load the model status:', e);
-        return false;
+        return 'missing' as const;
     });
 
 export function ModelDownload() {
     const [state, setState] = useState<'idle' | 'busy' | 'ready'>('idle');
     const [problem, setProblem] = useState<string | null>(null);
     useEffect(() => {
-        void modelsInstalled().then(installed => { if (installed) setState('ready'); });
+        void modelState().then(found => { if (found === 'installed') setState('ready'); });
     }, []);
     const download = async () => {
         setState('busy');
@@ -34,9 +39,13 @@ export function ModelDownload() {
         try {
             await DownloadAIModels();
             // A download can succeed and a model still fail to load.
-            const installed = await modelsInstalled();
-            setState(installed ? 'ready' : 'idle');
-            if (!installed) setProblem('A model was downloaded but could not be loaded. The log says why.');
+            const found = await modelState();
+            setState(found === 'installed' ? 'ready' : 'idle');
+            if (found === 'eyes-missing') {
+                setProblem('Scoring is ready, but the eye check could not be installed. The log says why.');
+            } else if (found === 'missing') {
+                setProblem('A model was downloaded but could not be loaded. The log says why.');
+            }
         } catch (e) {
             console.warn('[settings] model download failed:', e);
             setProblem(`The download failed: ${messageOf(e)}`);
@@ -249,10 +258,30 @@ export function AIStorage({ version }: { version: number }) {
     );
 }
 
+/** What clearing costs when descriptions came from a provider. */
+function paidNote(paid: number): string {
+    if (paid === 0) return '';
+    const came = paid === 1 ? '1 description came' : `${paid.toLocaleString()} descriptions came`;
+    return `${came} from an AI provider, and making ${paid === 1 ? 'it' : 'them'} again costs money. What you spent stays counted. `;
+}
+
 export function AIData({ onDeleted }: { onDeleted: () => void }) {
     const [asked, setAsked] = useState<'scores' | 'model' | null>(null);
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
+    const [paid, setPaid] = useState(0);
+
+    // Counted before the dialog opens, so that it never asks without saying.
+    const askScores = async () => {
+        setProblem(null);
+        try {
+            setPaid((await GetAIStorageInfo())?.paidDescriptions ?? 0);
+            setAsked('scores');
+        } catch (e) {
+            console.error('[settings] failed to count the descriptions:', e);
+            setProblem(`The AI data could not be counted: ${messageOf(e)}`);
+        }
+    };
 
     const remove = async (what: 'scores' | 'model') => {
         setAsked(null);
@@ -271,7 +300,7 @@ export function AIData({ onDeleted }: { onDeleted: () => void }) {
     return (
         <div className={styles.block}>
             <div className={styles.buttons}>
-                <Button size="small" busy={busy} onClick={() => setAsked('scores')}>Clear AI data</Button>
+                <Button size="small" busy={busy} onClick={() => void askScores()}>Clear AI data</Button>
                 <Button size="small" busy={busy} onClick={() => setAsked('model')}>Delete model</Button>
             </div>
             {problem && <div role="alert" className={styles.failed}>{problem}</div>}
@@ -281,7 +310,7 @@ export function AIData({ onDeleted }: { onDeleted: () => void }) {
                     title={asked === 'model' ? 'Delete the model and the engine?' : 'Clear the AI data?'}
                     description={asked === 'model'
                         ? 'The downloaded model and engine files are deleted. They can be downloaded again. Your photos are not touched.'
-                        : 'All descriptions, rankings and token counts are deleted and can’t be brought back. Your photos are not touched.'}
+                        : `All descriptions, rankings and token counts are deleted and can’t be brought back. ${paidNote(paid)}Your photos are not touched.`}
                     confirmLabel={asked === 'model' ? 'Delete' : 'Clear'}
                     onConfirm={() => void remove(asked)}
                     onClose={() => setAsked(null)}

@@ -11,10 +11,14 @@ import { Menu } from './ui/Menu/Menu';
 import type { ClickKind } from './grid/PhotoGrid';
 import actionBarStyles from './loupe/ActionBar.module.css';
 import { SettingsView } from './settings/SettingsView';
+import { RunSheetHost } from './cloudai/RunSheet';
 import type { SectionId } from './settings/settings';
 import { AddSheet, type AddRequest, type AddTab } from './add/AddSheet';
 import { CloudResultDialog } from './add/CloudResultDialog';
 import { useImports } from './add/useImports';
+import { CommandBox } from './command-box/CommandBox';
+import { ShortcutSheet } from './command-box/ShortcutSheet';
+import { COMMANDS } from './commands';
 import { AboutModal } from './components/AboutModal';
 import { HelpModal, type HelpTopic } from './components/HelpModal';
 import { ReanalyzeModal } from './components/ReanalyzeModal';
@@ -46,8 +50,9 @@ import { OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
+import { useStacks } from './hooks/useStacks';
 import { useRejects } from './hooks/useRejects';
-import { useStartAtTop } from './hooks/useStartAtTop';
+import { useStartAtTop, useUntouched } from './hooks/useStartAtTop';
 import { RejectsDialog } from './components/RejectsDialog';
 import { shownAs } from './shots';
 import { useModelCheck } from './hooks/useModelCheck';
@@ -57,7 +62,7 @@ import { useShoot } from './hooks/useShoot';
 import { useScoreOrder } from './hooks/useScoreOrder';
 import { useShootEntry } from './hooks/useShootEntry';
 import { useSelection } from './hooks/useSelection';
-import { useShortcuts } from './hooks/useShortcuts';
+import { useShortcuts, type ShortcutActions } from './hooks/useShortcuts';
 import { useStartup } from './hooks/useStartup';
 import { useTheme } from './hooks/useTheme';
 import { mediaURL } from './mediaURL';
@@ -110,6 +115,8 @@ function App() {
     const ai = useAIRun(currentDir, results.clear);
     const modelCheck = useModelCheck();
     const [settingsSection, setSettingsSection] = useState<SectionId>('general');
+    const [settingsQuery, setSettingsQuery] = useState('');
+    const [settingsAsked, setSettingsAsked] = useState(0);
     const [inspectorTab, setInspectorTab] = useState('info');
     const { order } = layout;
     // While this folder is analyzed, the order by score is the one from when it was
@@ -156,9 +163,11 @@ function App() {
     if (faceRequest && (layout.view !== 'cull' || faceRequest.path !== activePhotoPath)) setFaceRequest(null);
     const faceShown = useCallback(() => setFaceRequest(null), []);
     const takenAt = dates.dir === folder.photosDir ? dates.takenAt : null;
-    const displayPhotos = useMemo(
+    const ordered = useMemo(
         () => sortPhotos(filtered.shown, order, { ratings: orderRatings, scores: orderScores, takenAt }),
         [filtered.shown, order, orderRatings, orderScores, takenAt]);
+    const stacks = useStacks(folder.photosDir, ordered, staying, duplicates.similar);
+    const displayPhotos = stacks.photos;
 
     // No key may mark a photo that can't be seen. Whatever takes the current photo
     // off the screen (a filter, another entry, a move, the folder being read again),
@@ -168,12 +177,21 @@ function App() {
     const showActive = active.show;
     const before = useRef<string[]>([]);
     const clickedHidden = useRef('');
+    const untouched = useUntouched(folder.photosDir);
     useLayoutEffect(() => {
         const paths = displayPhotos.map(p => p.Path);
         const last = before.current;
         before.current = paths;
         if (paths.includes(activePhotoPath) || clickedHidden.current !== activePhotoPath) clickedHidden.current = '';
         if (paths.includes(activePhotoPath)) return;
+        // A closed stack that hides it opens instead, as after an undo, a click on a
+        // face, or when the groups arrive late. Not while the folder is untouched:
+        // the photo is then nobody's choice, and the one on screen takes its place.
+        const stack = stacks.hidden.get(activePhotoPath);
+        if (stack !== undefined && !untouched.current) {
+            stacks.setOpen(stack, true);
+            return;
+        }
         if (clickedHidden.current && shoot.entry === 'all' && moved.some(p => p.Path === activePhotoPath)) return;
         const at = last.indexOf(activePhotoPath);
         const left = new Set(paths);
@@ -184,7 +202,7 @@ function App() {
         if (next === undefined && !activePhotoPath) return;
         showActive(displayPhotos.find(p => p.Path === next) ?? null);
     });
-    useStartAtTop(folder.photosDir, displayPhotos[0], activePhotoPath, showActive);
+    useStartAtTop(untouched, displayPhotos[0], activePhotoPath, showActive);
 
     const shown = displayPhotos.map(p => p.Path);
     const selection = useSelection(activePhotoPath, shown);
@@ -192,6 +210,21 @@ function App() {
     const targets = selection.targets.filter(path => !movingPaths.has(path));
     // Similar shots are shown in groups, which only the grid can.
     const strip = layout.view === 'cull' && layout.strip && shoot.entry !== 'similar';
+    const toggleStack = (path: string) => {
+        const cell = stacks.cells.get(path);
+        if (!cell) return;
+        // Closing hides the others, so the photo that stays on screen becomes current.
+        if (cell.open) {
+            const members = displayPhotos.filter(p => stacks.cells.get(p.Path)?.id === cell.id);
+            const keep = duplicates.similar.flatMap(g => g.shots).filter(s => s.keep).flatMap(s => s.paths);
+            const cover = members.find(p => keep.includes(p.Path)) ?? members[0];
+            if (members.some(p => p.Path === activePhotoPath) && cover) {
+                selection.select(cover.Path);
+                active.show(cover);
+            }
+        }
+        stacks.setOpen(cell.id, !cell.open);
+    };
     // In a strip up and down move by one photo, as there is one row.
     const columns = strip ? 1 : gridColumns;
     const [canvasMenu, setCanvasMenu] = useState<{ x: number; y: number; from: Element | null } | null>(null);
@@ -274,9 +307,12 @@ function App() {
         closePage();
         showDialog('people');
     };
-    const openSettings = (section: SectionId = 'general') => {
+    const openSettings = (section: SectionId = 'general', query = '') => {
         dialogs.close('people');
         setSettingsSection(section);
+        setSettingsQuery(query);
+        // Asking for the same setting again shows it again, whatever the search says by now.
+        if (query) setSettingsAsked(n => n + 1);
         showDialog('settings');
     };
     const changeView = (view: View) => {
@@ -348,7 +384,9 @@ function App() {
         if (wanted.has(activePhotoPath)) return;
         const matches = (p: model.Photo) => wanted.has(p.Path);
         // Under All, photos moved aside as similar are on screen below the list.
-        const photo = displayPhotos.find(matches) ?? (shoot.entry === 'all' ? moved.find(matches) : undefined);
+        // One in a closed stack opens it by becoming current.
+        const photo = displayPhotos.find(matches) ?? ordered.find(matches)
+            ?? (shoot.entry === 'all' ? moved.find(matches) : undefined);
         if (photo) clickPhoto(photo, 'only'); // else the filters hide it, and they stay as they are
     });
     const similarBusy = duplicates.isRunning || duplicates.movingPaths.size > 0;
@@ -363,7 +401,9 @@ function App() {
         },
     });
 
-    useShortcuts({
+    const keyActions: ShortcutActions = {
+        openCommandBox: () => showDialog('commandBox'),
+        openShortcuts: () => showDialog('shortcuts'),
         undo: () => void history.undo(),
         redo: () => void history.redo(),
         toggleAIPanel,
@@ -384,18 +424,27 @@ function App() {
             const next = active.step(displayPhotos, direction, columns);
             if (next) selection.extend(next.Path, shown);
         },
-        selectAll: () => selection.selectAll(shown),
+        selectAll: () => {
+            stacks.openAll();
+            selection.selectAll(ordered.map(p => p.Path));
+        },
         collapseSelection: selection.collapse,
         resizeCells: stepCell,
         togglePanels,
         showGrid: () => changeView('grid'),
         showCull: () => changeView('cull'),
-        open: openPhoto,
+        // Enter on a closed stack shows what is in it.
+        open: () => {
+            const cell = stacks.cells.get(activePhotoPath);
+            if (cell && !cell.open) stacks.setOpen(cell.id, true);
+            else openPhoto();
+        },
         back: () => {
             if (several) selection.collapse();
             else if (cameFromGrid.current) changeView('grid');
         },
-    });
+    };
+    useShortcuts(keyActions);
 
     // Update state in place instead of reloading the folder: a reload drops the trim
     // points of files that failed, so a retry would export the untrimmed video.
@@ -411,7 +460,8 @@ function App() {
     const startExport = () => void exporting.open({
         picked: pairs.picks(photos.filter(p => !movingPaths.has(p.Path))),
         selected: several ? staying.filter(p => targets.includes(p.Path)) : [],
-        shown: displayPhotos.filter(p => !movingPaths.has(p.Path)),
+        // With those in closed stacks: they are as much part of what is shown.
+        shown: ordered.filter(p => !movingPaths.has(p.Path)),
     });
 
     const entry = (id: ShootEntry, label: string, onSelect = () => { closePage(); shoot.select(id); }) =>
@@ -482,9 +532,12 @@ function App() {
                 </Button>
             )}
             {partly && <p>{formatCount(left.count)} {left.count === 1 ? 'photo' : 'photos'} {left.what}</p>}
+            {/* No spinner while an analysis runs: the words say it, and the status line how far it is. */}
             {ai.enabled && (
-                <Button size="small" icon={<Sparkles {...actionIcon} />} busy={ai.analyzingDir === currentDir} disabled={photos.length === 0} onClick={ai.start}>
-                    {analyzeLabel}
+                <Button size="small" icon={<Sparkles {...actionIcon} />} disabled={photos.length === 0}
+                    aria-disabled={ai.analyzingDir === currentDir || undefined}
+                    onClick={ai.analyzingDir === currentDir ? undefined : ai.start}>
+                    {ai.analyzingDir === currentDir ? 'Analyzing…' : analyzeLabel}
                 </Button>
             )}
             {ai.enabled && Object.keys(results.scores).length > 0 && !ai.isAnalyzing && (
@@ -492,6 +545,41 @@ function App() {
             )}
         </>
     );
+
+    // What the command box can start. Over the settings and the people view it
+    // acts on no photo, as the keys there don't.
+    const overPage = dialogs.isOpen('people') || dialogs.isOpen('settings');
+    const commandRuns: Partial<Record<string, () => void>> = {
+        // Moving one photo on is for keys.
+        ...Object.fromEntries(COMMANDS.filter(c => c.run && c.group !== 'Go' && c.id !== 'app.commands')
+            .map(c => [c.id, () => c.run!(keyActions)])),
+        // In the large view there is nothing to open.
+        ...(layout.view === 'grid' ? { 'go.open': openPhoto } : {}),
+        'go.select.all': keyActions.selectAll,
+        'go.select.one': keyActions.collapseSelection,
+        'view.sidebar': toggleSidebar,
+        'shoot.open': () => { closePage(); void chooseFolder(); },
+        'app.settings': () => openSettings(),
+    };
+    const rejected = shoot.count('rejected');
+    const moreCommands = [
+        { id: 'people', title: 'Show people', words: 'faces', run: openPeople },
+        ...(currentDir && !overPage && displayPhotos.length > 0 ? [{ id: 'export', title: 'Export…', words: 'copy save', run: startExport }] : []),
+        ...(!overPage && rejected > 0 && !rejects.busy
+            ? [{ id: 'rejects', title: `Move ${formatCount(rejected)} ${rejected === 1 ? 'reject' : 'rejects'}…`, run: rejects.ask }] : []),
+        ...(!overPage && photos.length > 0 && !duplicates.isRunning
+            ? [{ id: 'similar', title: 'Search for similar shots', words: 'duplicates', run: () => void duplicates.find() }] : []),
+        ...(!overPage && ai.enabled && photos.length > 0 && !ai.isAnalyzing
+            ? [{ id: 'analyze', title: analyzeLabel, words: 'ai score', run: ai.start }] : []),
+    ];
+    const showFile = (path: string) => {
+        const photo = displayPhotos.find(p => p.Path === path);
+        if (!photo) return;
+        closePage();
+        selection.select(path);
+        active.show(photo);
+        setView('cull');
+    };
 
     const openActivity = () => {
         setInspectorTab('activity');
@@ -603,6 +691,8 @@ function App() {
                         rejected={rejectedPhotos}
                         exported={exportedPhotos}
                         raws={raws}
+                        stacks={stacks.cells}
+                        onToggleStack={toggleStack}
                         currentPath={activePhotoPath}
                         multiSelected={several ? selection.selected : undefined}
                         onPhotoClick={clickPhoto}
@@ -628,7 +718,7 @@ function App() {
                         ) : <SizeSlider size={layout.cell} onChange={setCell} />}
                     />
                     {!several && keysHint.shown && photos.length > 0 && (
-                        <KeysHint onShowAll={() => openHelp('Shortcuts')} onClose={keysHint.close} />
+                        <KeysHint onShowAll={() => showDialog('shortcuts')} onClose={keysHint.close} />
                     )}
                 </>)}
                 photo={currentDir && (
@@ -669,6 +759,8 @@ function App() {
                                 ratings={photoRatings}
                                 starNotes={pairs.starNotes}
                                 raws={raws}
+                                stacks={stacks.cells}
+                                onToggleStack={toggleStack}
                                 scores={results.scores}
                                 currentPath={activePhotoPath}
                                 multiSelected={several ? selection.selected : undefined}
@@ -725,8 +817,9 @@ function App() {
                     />
                 ) : dialogs.isOpen('settings') && (
                     <SettingsView
-                        key={settingsSection}
+                        key={`${settingsSection} ${settingsAsked}`}
                         initialSection={settingsSection}
+                        initialQuery={settingsQuery}
                         theme={themeChoice}
                         onThemeChange={setTheme}
                         pairs={layout.pairs}
@@ -743,6 +836,7 @@ function App() {
                         onOpenWhatsNew={() => showDialog('whatsNew')}
                         setupAIOpen={dialogs.isOpen('aiOnboarding')}
                         onSetUpAI={() => showDialog('aiOnboarding')}
+                        photoPath={activePhotoPath || ''}
                         onClose={closePage}
                     />
                 )}
@@ -838,6 +932,28 @@ function App() {
                 />
             )}
 
+            {dialogs.isOpen('commandBox') && (
+                <CommandBox
+                    has={{
+                        folder: !!currentDir && !overPage,
+                        photo: targets.length > 0 && !overPage,
+                        undo: !overPage && !!marks.history.next('undo'),
+                        redo: !overPage && !!marks.history.next('redo'),
+                    }}
+                    run={commandRuns}
+                    more={moreCommands}
+                    people={results.people.map(c => ({ id: c.id, label: c.label || 'Unnamed person' }))}
+                    onPerson={showPerson}
+                    files={currentDir ? displayPhotos.map(p => ({ path: p.Path, name: baseName(p.Path) })) : []}
+                    mac={probe?.OS === 'darwin'}
+                    onFile={showFile}
+                    onSetting={openSettings}
+                    onFolder={dir => { closePage(); void openFolder(dir); }}
+                    onClose={() => dialogs.close('commandBox')}
+                />
+            )}
+            {dialogs.isOpen('shortcuts') && <ShortcutSheet onClose={() => dialogs.close('shortcuts')} />}
+
             {dialogs.isOpen('about') && <AboutModal onClose={() => dialogs.close('about')} />}
             {dialogs.isOpen('help') && <HelpModal initialTab={helpTopic} onClose={() => dialogs.close('help')} />}
             {dialogs.isOpen('addPhotos') && (
@@ -860,6 +976,7 @@ function App() {
                     onClose={imports.closeResult}
                 />
             )}
+            <RunSheetHost photoPath={activePhotoPath || ''} onOpenSettings={() => openSettings('ai')} />
             <ImportsMoveModal onShowFolder={showInFileManager} onMoved={followMoves} />
             {dialogs.isOpen('whatsNew') && <WhatsNewModal onClose={() => dialogs.close('whatsNew')} />}
 

@@ -61,7 +61,8 @@ export const SETTINGS = [
     { id: 'exportDatePrefix', section: 'export', key: 'exportDatePrefix', title: 'Put the date taken before exported names', words: 'rename file name' },
 
     { id: 'aiScoringEnabled', section: 'ai', key: 'aiScoringEnabled', title: 'AI scoring',
-        help: 'Scores and describes photos on this computer. Your photos are not sent anywhere.', words: 'artificial intelligence analyze' },
+        help: 'Scores photos on this computer. Small copies are sent to an AI provider only if you add one below and confirm a run.', words: 'artificial intelligence analyze' },
+    { id: 'aiDescribeWith', section: 'ai', title: 'Who describes photos', words: 'provider api key openai gemini openrouter cloud model budget' },
     { id: 'aiModels', section: 'ai', title: 'Face and sharpness models', help: 'About 270 MB, downloaded once.', words: 'onnx download', needsAI: true },
     { id: 'aiEngine', section: 'ai', title: 'Photo description engine', words: 'vlm model gemma start stop', needsAI: true },
     { id: 'keepAIEngineRunning', section: 'ai', key: 'keepAIEngineRunning', title: 'Keep AI Engine Running',
@@ -94,7 +95,7 @@ export type SettingId = (typeof SETTINGS)[number]['id'];
 export const NOT_OFFERED: Partial<Record<ConfigKey, string>> = {
     serverIdleTimeoutSec: 'an internal limit',
     cacheDir: 'follows the data folder',
-    aiProvider: 'there is only one provider',
+    aiProvider: 'changed by its own call',
     probe: 'measured, shown under System',
 };
 

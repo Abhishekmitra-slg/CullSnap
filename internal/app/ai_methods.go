@@ -141,7 +141,8 @@ func (a *App) GetAIResults(folderPath string) (*AIResults, error) {
 // undescribedPhotos returns the scored photos of a folder that have no description
 // but would get one. It is empty where photos can't be described.
 func (a *App) undescribedPhotos(folderPath string) []string {
-	if a.waitReady() != nil || !a.canDescribe() {
+	// With a provider chosen, what is left is told by EstimateCloudRun.
+	if a.waitReady() != nil || !a.canDescribe() || a.cloudActive() {
 		return nil
 	}
 	scores, described, err := a.loadDescriptionState(folderPath)
@@ -240,6 +241,13 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 		return err
 	}
 
+	// Never sends anything: only StartCloudRun and ContinueCloudRun do.
+	return a.startAnalysis(folderPath, nil)
+}
+
+// startAnalysis runs the analysis of a folder as a job. cloud is the confirmed
+// paid run that describes its photos, or nil.
+func (a *App) startAnalysis(folderPath string, cloud *cloudRun) error {
 	if err := a.countAnalysis(); err != nil {
 		return err
 	}
@@ -252,15 +260,21 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 	a.analysisCancel = cancel
 	a.analysisMu.Unlock()
 
-	logger.Log.Info("app: starting AI analysis", "folder", folderPath)
+	logger.Log.Info("app: starting AI analysis", "folder", folderPath, "cloud", cloud != nil)
 	job := a.jobs.Start(jobAnalysis, folderPath, unitPhotos, cancel)
 	job.AllowPause() // scores and descriptions are kept, and a new run skips them
 	ctx = context.WithValue(ctx, analysisJobKey{}, job)
+	if cloud != nil {
+		ctx = context.WithValue(ctx, cloudRunKey{}, cloud)
+		a.registerCloudRun(cloud, cancel)
+	}
 
 	started := a.runInBackground("AI analysis", func(context.Context) {
 		defer a.analysesRunning.Add(-1)
 		defer cancel()
 		defer job.Finish(ctx, nil)
+		// Before the job ends, so that a paused run can be continued once it shows.
+		defer a.endCloudRun(cloud, job)
 		a.runAIAnalysisPipeline(ctx, folderPath)
 	}, func(error) {
 		// The progress window only closes on an event.
@@ -270,6 +284,7 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 		})
 	})
 	if !started {
+		a.endCloudRun(cloud, job)
 		job.End(context.Canceled)
 		a.analysesRunning.Add(-1)
 		cancel()
@@ -311,6 +326,9 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 		return err
 	}
 	defer end(&err)
+	if err := a.refuseClearingDuringPaidRun(); err != nil {
+		return err
+	}
 
 	logger.Log.Info("app: clearing AI data", "folder", folderPath, "forgetPeople", forgetPeople)
 	// Before anything is deleted: a drive that is not connected has not lost its
@@ -324,17 +342,9 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 		logger.Log.Error("app: AI data not cleared, folder is empty", "folder", folderPath)
 		return errors.New("the folder is empty. If it is on a drive, check that the drive is connected")
 	}
-	if forgetPeople {
-		if err := a.store.DeleteAIDataForFolder(folderPath); err != nil {
-			logger.Log.Error("app: failed to clear AI data", "error", err)
-			return fmt.Errorf("clear AI data: %w", err)
-		}
-		return a.clearFacePictures()
-	}
-
 	// The scores stay until they are replaced, because a photo that cannot be
 	// analysed this time, or is not reached before a cancel, would lose its people.
-	if err := a.store.MarkAIDataOutdated(folderPath); err != nil {
+	if err := a.store.OutdateAIData(folderPath, forgetPeople, localDescriptions()); err != nil {
 		logger.Log.Error("app: failed to mark AI data as outdated", "error", err)
 		return fmt.Errorf("clear AI data: %w", err)
 	}
@@ -342,6 +352,21 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 		return err
 	}
 	return a.clearFacePictures()
+}
+
+// localDescriptions is what can be made again without paying.
+func localDescriptions() storage.LocalDescriptions {
+	return storage.LocalDescriptions{Backends: vlm.LocalBackends(), Models: vlm.LocalModelNames()}
+}
+
+// refuseClearingDuringPaidRun keeps data from being deleted under a run that
+// sends photos to a provider, which would go on to pay for what was just cleared.
+func (a *App) refuseClearingDuringPaidRun() error {
+	if !a.paidRunGoing() {
+		return nil
+	}
+	logger.Log.Warn("app: refused to clear AI data while photos are sent to a provider")
+	return userError("Photos are being described by an AI provider. Stop that run, or wait until it ends")
 }
 
 // clearFacePictures removes the cached pictures of faces, which would otherwise stay
@@ -422,6 +447,9 @@ func (a *App) DownloadAIModels() (err error) {
 	// Verify every model file exists before proceeding to init.
 	modelsDir := filepath.Join(cullsnapDir, "models")
 	for _, m := range allModels {
+		if m.Optional {
+			continue
+		}
 		p := filepath.Join(modelsDir, m.Filename)
 		if _, err := os.Stat(p); err != nil {
 			return fmt.Errorf("model file missing after download: %s: %w", m.Filename, err)
@@ -532,6 +560,17 @@ func (a *App) loadAIWeights() {
 // runAIAnalysisPipeline scans photos, scores via worker pool, then clusters faces.
 func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	start := time.Now()
+	cloud := cloudRunOf(ctx)
+	if cloud != nil {
+		if err := a.prepareCloudRun(cloud); err != nil {
+			logger.Log.Error("app: the paid run could not start", "folder", folderPath, "error", err)
+			a.failAnalysis(ctx, "scanning", "The analysis could not start. Details are in the log")
+			return
+		}
+	}
+	// With a provider chosen, only a confirmed run describes photos, and it uses
+	// that provider. The engine on this computer stays out.
+	withCloud := cloud != nil || a.cloudActive()
 
 	// Step 1: Scan directory for photos.
 	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scanning", Total: 0})
@@ -594,14 +633,22 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 
 	// A model that was set up but no longer works must not look like a run
 	// without descriptions; never having chosen one is fine.
-	if issue := a.vlmSetupIssue(); issue != "" {
+	if issue := a.vlmSetupIssue(); issue != "" && !withCloud {
 		a.failAIStep(ctx, "describe", issue)
 	}
 
 	worked := toScore
 	described := 0
 	var missing missingDescriptions
-	if a.canDescribe() {
+	var paid *AIPaidResult
+	if cloud != nil {
+		var sent []model.Photo
+		described, missing, sent = a.runCloudSteps(ctx, folderPath, cloud)
+		paid = cloud.paidResult()
+		if len(toScore) == 0 {
+			worked = sent
+		}
+	} else if !withCloud && a.canDescribe() {
 		// Not only the photos scored now: an earlier run may have been cancelled, or
 		// its engine may have failed, before every photo was described.
 		toDescribe := a.photosToDescribe(folderPath, photos, toScore)
@@ -648,6 +695,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		Described:     described,
 		Undescribed:   missing.retry,
 		Undescribable: missing.givenUp,
+		Paid:          paid,
 	})
 	logger.Log.Info("app: AI analysis ended",
 		"folder", folderPath,
@@ -817,7 +865,7 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("look up photo: %w", err)
 	}
-	img, detail, err := a.loadPhotoForScoring(photoPath)
+	img, detail, err := a.loadPhotoForScoring(ctx, photoPath)
 	if err != nil {
 		return 0, fmt.Errorf("read photo: %w", err)
 	}
@@ -920,6 +968,10 @@ func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced, 
 			BboxH:        face.BoundingBox.Dy(),
 			Confidence:   face.Confidence,
 			EyeSharpness: eyeSharp,
+			EyeBlink:     storage.EyeBlinkNotChecked,
+		}
+		if i < len(cs.EyeBlink) {
+			det.EyeBlink = cs.EyeBlink[i] // EyesNotJudged is EyeBlinkNotJudged
 		}
 		// Attach embedding if available.
 		if len(embedding) > 0 {
@@ -1135,7 +1187,19 @@ func (a *App) GetAIStorageInfo() AIStorageInfo {
 		TotalMB:        (modelSize + runtimeSize + dbSize) / (1024 * 1024),
 		ModelName:      modelName,
 		RuntimeName:    runtimeName,
+
+		PaidDescriptions: a.paidDescriptions(),
 	}
+}
+
+// paidDescriptions is 0 when they can't be counted: the dialog that shows it
+// has to open all the same.
+func (a *App) paidDescriptions() int {
+	paid, err := a.store.CountPaidDescriptions(localDescriptions())
+	if err != nil {
+		logger.Log.Warn("app: failed to count paid descriptions", "error", err)
+	}
+	return paid
 }
 
 // dirSizeBytes returns the total size of all files in a directory tree.
@@ -1153,12 +1217,18 @@ func dirSizeBytes(path string) int64 {
 
 // ClearVLMData deletes VLM scores and rankings for a specific folder.
 func (a *App) ClearVLMData(folderPath string) error {
+	if err := a.refuseClearingDuringPaidRun(); err != nil {
+		return err
+	}
 	logger.Log.Info("app: clearing VLM data", "folder", folderPath)
 	return a.store.DeleteVLMDataForFolder(folderPath)
 }
 
 // ClearAllVLMData deletes all VLM scores, rankings, and token usage data.
 func (a *App) ClearAllVLMData() error {
+	if err := a.refuseClearingDuringPaidRun(); err != nil {
+		return err
+	}
 	logger.Log.Info("app: clearing all VLM data")
 	return a.store.ClearAllVLMData()
 }

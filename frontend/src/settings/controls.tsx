@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { GetCacheSizes, OpenLog, ResetAppConfig } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
+import { DescribeWith } from '../cloudai/DescribeWith';
+import type { Providers } from '../cloudai/providers';
 import { CELL } from '../grid/gridLayout';
 import { CANVAS_CHOICES, type Canvas } from '../loupe/canvas';
 import { themeChoices, type ThemeChoice } from '../theme';
@@ -42,6 +44,8 @@ export interface Context {
     onOpenWhatsNew: () => void;
     setupAIOpen: boolean;
     onSetUpAI: () => void;
+    providers: Providers;
+    photoPath: string;
 }
 
 type ConfigSwitch = 'ratingsInXMP' | 'exportSidecars' | 'exportLiveVideo' | 'exportRAW' | 'exportDatePrefix' | 'aiScoringEnabled' | 'keepAIEngineRunning';
@@ -163,7 +167,18 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
     exportLiveVideo: toggle('exportLiveVideo'),
     exportRAW: toggle('exportRAW'),
     exportDatePrefix: toggle('exportDatePrefix'),
-    aiScoringEnabled: toggle('aiScoringEnabled'),
+    // Says itself what it does: a bare box under the heading did not.
+    aiScoringEnabled: ({ config, labels, save }) => (
+        <label className={styles.check}>
+            <input type="checkbox" className={styles.switch} aria-describedby={labels['aria-describedby']}
+                checked={config.aiScoringEnabled} onChange={e => void save('aiScoringEnabled', e.target.checked)} />
+            Turn on AI scoring
+        </label>
+    ),
+    aiDescribeWith: ({ config, providers, labels, photoPath, setupAIOpen, onSetUpAI }) => (
+        <DescribeWith providers={providers} labels={labels} photoPath={photoPath} scoring={config.aiScoringEnabled}
+            setupOpen={setupAIOpen} onSetUp={onSetUpAI} />
+    ),
     aiModels: () => <ModelDownload />,
     aiEngine: ({ setupAIOpen, onSetUpAI }) => <Engine setupOpen={setupAIOpen} onSetUp={onSetUpAI} />,
     keepAIEngineRunning: toggle('keepAIEngineRunning'),

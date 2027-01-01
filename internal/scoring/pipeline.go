@@ -231,9 +231,34 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 		}
 	}
 
+	var eyes []float64
+	if len(faces) > 0 {
+		for _, ep := range p.registry.GetByCategory(CategoryExpression) {
+			expression, ok := ep.(RecognitionPlugin)
+			if !ok || !ep.Available() {
+				continue
+			}
+			result, err := expression.ProcessRegions(ctx, detail, faces)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if err != nil {
+				// The rest of the result is worth keeping. Its models are left out of
+				// the name of the result, so that the photo is checked another time.
+				logger.Log.Warn("scoring: pipeline: faces could not be read", "name", ep.Name(), "error", err)
+				provider = withoutModels(provider, ep.Models())
+				continue
+			}
+			eyes = result.EyeBlink
+		}
+	}
+
 	// ── Stage 3 ─────────────────────────────────────────────────────────────
 	cs := p.mergeResults(scaleFaces(faces, detail.Bounds(), img.Bounds()), embeddings, qualityResults, img)
 	cs.Provider = provider
+	if len(eyes) == len(faces) {
+		cs.EyeBlink = eyes
+	}
 	cs.Recognition = recognition
 
 	logger.Log.Debug("scoring: pipeline: execute complete",
@@ -244,6 +269,18 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 	)
 
 	return cs, nil
+}
+
+// withoutModels returns the provider name without the given models.
+func withoutModels(provider string, models []ModelSpec) string {
+	prefix, list, _ := strings.Cut(provider, ":")
+	used := slices.DeleteFunc(strings.Split(list, "+"), func(name string) bool {
+		return slices.ContainsFunc(models, func(m ModelSpec) bool { return m.Name == name })
+	})
+	if len(used) == 0 || used[0] == "" {
+		return prefix
+	}
+	return prefix + ":" + strings.Join(used, "+")
 }
 
 // scaleFaces returns faces with their boxes moved from one copy of a photo to

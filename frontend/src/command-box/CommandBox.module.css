@@ -1,0 +1,10 @@
+/* Two folders of one name are told apart by where they are, so the end of a long path stays. */
+.path {
+  display: block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  unicode-bidi: plaintext;
+}
