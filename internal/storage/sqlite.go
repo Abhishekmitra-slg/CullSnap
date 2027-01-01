@@ -1229,12 +1229,16 @@ func (s *SQLiteStore) saveVLMScore(by trace.By, score *VLMScoreRow, value, from 
 		if found {
 			entry.Was = trace.DescribedValue(aesthetic, composition)
 		}
-		maker := by.Source()
+		// at is when the description was made, which the window says.
+		maker, at := by.Source(), score.ScoredAt
 		if from != "" {
-			// 0 for a description from before the record, which stays that.
-			if _, err := optionalRow(tx.QueryRow(`SELECT source_id FROM vlm_scores WHERE photo_path = ?`, from), &maker); err != nil {
+			// A copy was made when and by whom its original was: 0 and "" for one
+			// from before the record, which stays that.
+			if _, err := optionalRow(tx.QueryRow(`SELECT source_id, scored_at FROM vlm_scores WHERE photo_path = ?`, from), &maker, &at); err != nil {
 				return err
 			}
+		} else if at == "" {
+			at = time.Now().UTC().Format(time.RFC3339)
 		}
 		if _, err := tx.Exec(
 			`INSERT OR REPLACE INTO vlm_scores
@@ -1245,7 +1249,7 @@ func (s *SQLiteStore) saveVLMScore(by trace.By, score *VLMScoreRow, value, from 
 			score.PhotoPath, score.FolderPath, score.Aesthetic, score.Composition, score.Expression,
 			score.TechnicalQual, score.SceneType, score.Issues, score.Explanation, score.TokensUsed,
 			score.ModelName, score.ModelVariant, score.Backend, score.PromptVersion,
-			score.CustomInstructionsHash, score.ScoredAt, maker,
+			score.CustomInstructionsHash, at, maker,
 		); err != nil {
 			return err
 		}
