@@ -206,6 +206,21 @@ jobs:
           "file $($info.FileVersionRaw), product $($info.ProductVersion)"
           if ("$($info.FileVersionRaw)" -ne "9.8.7.0" -or $info.ProductVersion -ne "9.8.7" -or $info.FileVersion -ne "9.8.7") { exit 1 }
 
+      # The only check that runs the packaged app's window on Windows. The pictures
+      # are for a person to look at: nothing compares them.
+      - name: Start the Windows app and open a folder
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: pwsh
+        run: scripts/windows-smoke.ps1 -App build/bin/CullSnap.exe -Out "$env:RUNNER_TEMP/windows-smoke"
+
+      - name: Keep the pictures of the Windows app
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: windows-app
+          path: ${{ runner.temp }}/windows-smoke
+          retention-days: 7
+
   build:
     name: Build
     runs-on: ubuntu-latest
