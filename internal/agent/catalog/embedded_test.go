@@ -34,6 +34,23 @@ func TestDefaultCatalog(t *testing.T) {
 	assert.NotContains(t, gemini.Launch.PassEnv, "GEMINI_API_KEY")
 }
 
+// What an agent still sends was read in one release, so a new pin needs a new
+// look: measure again, as tools/agentcatalog says.
+func TestWhatIsStillSentWasReadInThePinnedRelease(t *testing.T) {
+	c, err := Default()
+	require.NoError(t, err)
+	for i := range c.Agents {
+		a := &c.Agents[i]
+		if notice := a.Lockdown.StillSends; notice != nil {
+			assert.NotEmpty(t, notice.Text, a.ID)
+			assert.Equal(t, a.Install.Version, notice.ReadIn, a.ID)
+		}
+	}
+	codex, ok := c.Agent("codex")
+	require.True(t, ok)
+	assert.NotNil(t, codex.Lockdown.StillSends)
+}
+
 // Every offered agent starts with its reports to its maker switched off: the
 // person asked CullSnap for help with their photos, not for that. Codex takes
 // these from its settings file; as settings of one conversation they did

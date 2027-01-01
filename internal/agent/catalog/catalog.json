@@ -883,7 +883,11 @@
           "list_mcp_resources",
           "list_mcp_resource_templates"
         ],
-        "checkedUpTo": "2.18.0"
+        "checkedUpTo": "2.18.0",
+        "stillSends": {
+          "text": "CullSnap has switched off Codex's usage reports. When it starts, Codex still asks OpenAI which of its features to use, and sends a random number for this installation, your system and its version, Codex's version, and how you signed in. CullSnap can't switch this off.",
+          "readIn": "2.18.0"
+        }
       },
       "signIn": {
         "kind": "agent",
