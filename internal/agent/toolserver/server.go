@@ -187,18 +187,17 @@ func (s *Server) Handle(ctx context.Context, conn io.ReadWriteCloser) {
 func tool(a *actions.Action) *mcp.Tool {
 	spec := a.Spec()
 	in, _ := a.Schemas()
-	openWorld := spec.Effect == actions.Spend
-	destructive := spec.Effect == actions.Move
+	hints := a.Hints()
 	return &mcp.Tool{
 		Name:        a.ToolName(),
 		Title:       spec.Title,
 		Description: spec.Description,
 		InputSchema: in,
 		Annotations: &mcp.ToolAnnotations{
-			ReadOnlyHint:    spec.Effect == actions.Read,
-			DestructiveHint: &destructive,
-			IdempotentHint:  spec.Effect == actions.Mark,
-			OpenWorldHint:   &openWorld,
+			ReadOnlyHint:    hints.ReadOnly,
+			DestructiveHint: &hints.Destructive,
+			IdempotentHint:  hints.Idempotent,
+			OpenWorldHint:   &hints.OpenWorld,
 		},
 	}
 }
