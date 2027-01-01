@@ -182,6 +182,7 @@ export const scenes: Scene[] = [
         await page.getByRole('button', {name: 'Settings', exact: true}).click();
         await page.getByRole('searchbox', {name: 'Search settings'}).fill('prompt');
         await expect(page.getByText(/tokens per photo/)).toBeVisible();
+        await repaint(page);
     }},
     {name: 'ai-prompt', backend: 'ai-prompt', folder: true, open: async page => {
         await page.getByRole('button', {name: 'Settings', exact: true}).click();
@@ -311,6 +312,18 @@ export const scenes: Scene[] = [
 ];
 
 export type Theme = 'dark' | 'light';
+
+// Chromium can leave behind the soft edge of a letter that hangs out to the left
+// of its text, when the text goes away: the "A" of two settings that the search
+// for "prompt" hides did so by one pixel each, on one run in many. A change of
+// the window's size draws everything anew.
+async function repaint(page: Page) {
+    const size = page.viewportSize();
+    if (!size) return;
+    await page.setViewportSize({width: size.width + 1, height: size.height});
+    await page.setViewportSize(size);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
 
 /**
  * Opens a scene and waits until it is still. The returned list collects every
