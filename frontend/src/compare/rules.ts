@@ -77,6 +77,8 @@ export interface ReviewGroup {
     paths: string[];
     /** Which of them are meant to stay. */
     kept: ReadonlySet<string>;
+    /** Why the search would keep a photo, for the one it suggests. */
+    suggested: ReadonlyMap<string, string>;
     /** The shots, in the order of paths. */
     shots: app.SimilarShot[];
 }
@@ -93,6 +95,7 @@ export function reviewGroups(stored: app.SimilarGroup[], present: model.Photo[])
         return [{
             paths: found.map(f => f.path),
             kept: new Set(found.filter(f => f.shot.keep).map(f => f.path)),
+            suggested: new Map(found.filter(f => f.shot.reason).map(f => [f.path, f.shot.reason])),
             shots: found.map(f => f.shot),
         }];
     });
@@ -100,12 +103,12 @@ export function reviewGroups(stored: app.SimilarGroup[], present: model.Photo[])
 
 /**
  * What "Move similar shots" takes: every shot that is not meant to stay and has
- * neither a pick nor a reject. Rejects go their own way, with the other rejects.
+ * neither a pick, stars nor a reject. Rejects go their own way, with the other rejects.
  * A group where nothing would stay gives nothing, or moving its rejects later
  * would empty it.
  */
 export function planMoves(
-    groups: ReviewGroup[], marks: Pick<Marked, 'picked' | 'rejected'>, photos: model.Photo[],
+    groups: ReviewGroup[], marks: Pick<Marked, 'picked' | 'rejected' | 'ratings'>, photos: model.Photo[],
 ): { plan: MovePlan[]; rejected: number } {
     // The confirmation needs the thumbnails, which the stored groups don't carry.
     const byPath = new Map(photos.map(p => [p.Path, p]));
@@ -119,7 +122,12 @@ export function planMoves(
         for (const shot of shots) {
             const marked = (set: ReadonlySet<string>) => shot.files.some(f => set.has(f.Path));
             if (marked(marks.rejected)) rejected++;
-            else (shot.keep || marked(marks.picked) ? stays : move).push(pictured(shot) as app.DuplicateShot);
+            else {
+                // A Live Photo's video is not among the files, and can be marked on its own.
+                const all = [...shot.files.map(f => f.Path), ...shot.sidecars];
+                const wanted = shot.keep || all.some(path => marks.picked.has(path) || marks.ratings[path]);
+                (wanted ? stays : move).push(pictured(shot) as app.DuplicateShot);
+            }
         }
         if (stays.length > 0 && move.length > 0) plan.push({ stays, move });
     }

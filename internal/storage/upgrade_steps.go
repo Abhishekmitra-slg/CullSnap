@@ -25,6 +25,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "remember what recent folders hold", apply: createRecentShoots},
 	{name: "add the AI providers and what they were used for", apply: createAIProviders},
 	{name: "remember what the eye check saw", apply: addEyeBlink},
+	{name: "remember why a similar shot is suggested", apply: addSimilarReason},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -393,4 +394,22 @@ func createAIProviders(tx *sql.Tx) error {
 // already were not checked.
 func addEyeBlink(tx *sql.Tx) error {
 	return addColumnIfMissing(tx, "face_detections", "eye_blink", "REAL NOT NULL DEFAULT -2")
+}
+
+// addSimilarReason keeps why the search would keep a photo of a group, and
+// whether the person has chosen which photos of the group stay. Groups that are
+// stored already suggest nothing until the next search. Whether the person chose
+// in them was not recorded, so all count as chosen: a mark may then keep more of
+// their photos, but can never take back a Keep.
+func addSimilarReason(tx *sql.Tx) error {
+	if err := addColumnIfMissing(tx, "similar_groups", "reason", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := addColumnIfMissing(tx, "similar_groups", "chosen", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE similar_groups SET chosen = 1"); err != nil {
+		return fmt.Errorf("failed to keep the choices made in stored groups: %w", err)
+	}
+	return nil
 }

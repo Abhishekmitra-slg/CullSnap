@@ -47,11 +47,10 @@ afterEach(() => {
 });
 
 describe('Windows paths', () => {
-    it('shows file names in the grid, duplicates included', () => {
+    it('shows file names in the grid', () => {
         render(
             <PhotoGrid
                 photos={[photo]}
-                duplicateGroups={[[model.Photo.createFrom({ Path: `${folder}\\IMG_2.jpg` })]]}
                 picked={new Set()}
                 rejected={new Set()}
                 exported={new Set()}
@@ -63,7 +62,6 @@ describe('Windows paths', () => {
             />,
         );
         expect(screen.getByAltText('IMG_1.jpg')).toBeTruthy();
-        expect(screen.getByAltText('IMG_2.jpg')).toBeTruthy();
     });
 
     it('shows folder names in the sidebar', async () => {

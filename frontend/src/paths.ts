@@ -8,3 +8,8 @@ export function baseName(path: string): string {
     const separator = WINDOWS_PATH.test(path) ? /[\\/]/ : '/';
     return path.split(separator).filter(Boolean).pop() ?? path;
 }
+
+// parentPath returns the folder that a file or folder path of the app is in.
+export function parentPath(path: string): string {
+    return path.slice(0, -(baseName(path).length + 1));
+}

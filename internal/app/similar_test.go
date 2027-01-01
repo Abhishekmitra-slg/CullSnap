@@ -42,6 +42,7 @@ func TestSimilarGroupsSurviveARestart(t *testing.T) {
 		require.Len(t, shot.Files, 2, "a RAW and its JPEG are one photo")
 		assert.Equal(t, shot.Files[1].Path, shot.Files[0].CompanionPath)
 		assert.Equal(t, shot.Keep, shot.Files[0].Path == res.DuplicateGroups[0].Keep.Files[0].Path)
+		assert.Equal(t, shot.Keep, shot.Reason != "", "only the photo the search would keep is suggested")
 	}
 
 	other, err := a.GetSimilarGroups(t.TempDir())
