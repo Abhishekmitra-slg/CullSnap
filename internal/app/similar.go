@@ -24,7 +24,8 @@ type SimilarShot struct {
 
 // SimilarGroup is a group of similar shots as it is on disk now.
 type SimilarGroup struct {
-	Shots []SimilarShot `json:"shots"`
+	Shots  []SimilarShot `json:"shots"`
+	chosen bool          // the person has said which of them stay
 }
 
 // GetSimilarGroups returns the groups that the last search of dirPath found,
@@ -155,6 +156,11 @@ func (a *App) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, er
 		unchanged[row.Path] = model.Photo{Path: row.Path, Size: row.Size, TakenAt: info.ModTime()}
 	}
 
+	flags, ratings, err := a.similarMarks(dir, rows)
+	if err != nil {
+		return nil, err
+	}
+
 	var groups []SimilarGroup
 	for start := 0; start < len(rows); {
 		end := start + 1
@@ -162,12 +168,89 @@ func (a *App) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, er
 			end++
 		}
 		if group := groupOf(rows[start:end], photoOf, unchanged); len(group.Shots) > 1 {
+			preferMarked(&group, flags, ratings)
 			groups = append(groups, group)
 		}
 		start = end
 	}
 	logger.Log.Debug("similar: stored groups read", "path", dir, "files", len(rows), "groups", len(groups))
 	return groups, nil
+}
+
+// similarMarks reads the picks, rejects and stars of the stored files.
+func (a *App) similarMarks(dir string, rows []storage.SimilarFile) (map[string]storage.Flag, map[string]int, error) {
+	paths := make([]string, len(rows))
+	for i := range rows {
+		paths[i] = rows[i].Path
+	}
+	flags, err := a.store.FlagsOf(paths)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to read the marks of the similar shots: %w", err)
+	}
+	ratings, err := a.store.GetRatingsInDirectory(dir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to read the stars of the similar shots: %w", err)
+	}
+	return flags, ratings, nil
+}
+
+// Said of the suggested photo when the person's own mark puts it first.
+const (
+	reasonPick  = "Your pick"
+	reasonStars = "Your stars"
+)
+
+// pickRank puts any picked photo above any number of stars.
+const pickRank = 10
+
+// preferMarked lets the person's picks and stars count before what the search
+// measured. A picked or starred photo always stays, the best marked one is the
+// one suggested, and while the person has not chosen otherwise the unmarked ones
+// are the ones to move. It is done on every read, as marks change after a search.
+func preferMarked(group *SimilarGroup, flags map[string]storage.Flag, ratings map[string]int) {
+	ranks := make([]int, len(group.Shots))
+	best := 0
+	for i := range group.Shots {
+		stars, picked, rejected := 0, false, false
+		for j := range group.Shots[i].Files {
+			file := &group.Shots[i].Files[j]
+			stars = max(stars, ratings[file.Path])
+			picked = picked || flags[file.Path] == storage.FlagPick
+			rejected = rejected || flags[file.Path] == storage.FlagReject
+		}
+		switch {
+		case rejected:
+		case picked:
+			ranks[i] = pickRank + stars
+		default:
+			ranks[i] = stars
+		}
+		best = max(best, ranks[i])
+	}
+	if best == 0 {
+		return
+	}
+
+	// Among equals the search's own choice stays the suggestion, with its reason.
+	suggested := slices.Index(ranks, best)
+	for i := range group.Shots {
+		if ranks[i] == best && group.Shots[i].Reason != "" {
+			suggested = i
+		}
+	}
+	reason := group.Shots[suggested].Reason
+	if reason == "" {
+		reason = reasonStars
+		if best >= pickRank {
+			reason = reasonPick
+		}
+	}
+	for i := range group.Shots {
+		shot := &group.Shots[i]
+		shot.Keep = ranks[i] > 0 || (group.chosen && shot.Keep)
+		shot.Reason = ""
+	}
+	group.Shots[suggested].Reason = reason
 }
 
 // groupOf builds one group from its stored files. A photo is only in it if all its
@@ -184,6 +267,7 @@ func groupOf(rows []storage.SimilarFile, photoOf map[string]*dedupe.PhotoInfo, u
 	seen := map[*dedupe.PhotoInfo]bool{}
 	kept := false
 	for _, row := range rows {
+		group.chosen = group.chosen || row.Chosen
 		photo := photoOf[row.Path]
 		if !stored[row.Path] || seen[photo] {
 			continue

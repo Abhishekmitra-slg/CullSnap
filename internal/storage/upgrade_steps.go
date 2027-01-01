@@ -396,8 +396,12 @@ func addEyeBlink(tx *sql.Tx) error {
 	return addColumnIfMissing(tx, "face_detections", "eye_blink", "REAL NOT NULL DEFAULT -2")
 }
 
-// addSimilarReason keeps why the search would keep a photo of a group. Groups
-// that are stored already suggest nothing until the next search.
+// addSimilarReason keeps why the search would keep a photo of a group, and
+// whether the person has chosen which photos of the group stay. Groups that are
+// stored already suggest nothing until the next search.
 func addSimilarReason(tx *sql.Tx) error {
-	return addColumnIfMissing(tx, "similar_groups", "reason", "TEXT NOT NULL DEFAULT ''")
+	if err := addColumnIfMissing(tx, "similar_groups", "reason", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	return addColumnIfMissing(tx, "similar_groups", "chosen", "INTEGER NOT NULL DEFAULT 0")
 }

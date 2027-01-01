@@ -313,6 +313,15 @@ function App() {
         openReview();
     });
     useEffect(() => { if (searched) startReview(); }, [searched]);
+    // The backend puts picked and starred photos first, so the groups are read
+    // again once a change of marks has been saved.
+    const rereadGroups = useEffectEvent(() => {
+        if (duplicates.stored.length > 0) duplicates.reread();
+    });
+    useEffect(() => {
+        const timer = setTimeout(rereadGroups, 300);
+        return () => clearTimeout(timer);
+    }, [marks.picked, marks.rejected, marks.ratings]);
     const movePlan = planMoves(similarGroups, marks, photos);
     const compareOpen = comparePhotos.length > 0;
     // The inspector tells of the photo that has the focus in Compare.
@@ -869,6 +878,10 @@ function App() {
                             }),
                             onKeep: path => {
                                 const keep = !reviewed.kept.has(path);
+                                if (!keep && (pickedPhotos.has(path) || photoRatings[path])) {
+                                    toast.show({ title: 'A picked or starred photo stays', kind: 'info' });
+                                    return;
+                                }
                                 if (!keep && reviewed.kept.size === 1) {
                                     toast.show({ title: 'One photo of a group has to stay', kind: 'info' });
                                     return;

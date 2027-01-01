@@ -12,6 +12,7 @@ type SimilarFile struct {
 	Path     string
 	Keep     bool   // the person's or the search's choice of a photo that stays
 	Reason   string // why the search would keep it, empty for the others
+	Chosen   bool   // the person has said which photos of the group stay
 	Size     int64
 	Modified int64 // nanoseconds since 1970
 }
@@ -44,7 +45,7 @@ func (s *SQLiteStore) SimilarFiles(folder string) (files []SimilarFile, err erro
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	rows, err := s.db.Query(`SELECT group_no, photo_path, keep, file_size, file_modified, reason
+	rows, err := s.db.Query(`SELECT group_no, photo_path, keep, file_size, file_modified, reason, chosen
 		FROM similar_groups WHERE folder_path = ? ORDER BY group_no, rowid`, folder)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the groups of similar shots: %w", err)
@@ -56,7 +57,7 @@ func (s *SQLiteStore) SimilarFiles(folder string) (files []SimilarFile, err erro
 	}()
 	for rows.Next() {
 		var f SimilarFile
-		if err := rows.Scan(&f.Group, &f.Path, &f.Keep, &f.Size, &f.Modified, &f.Reason); err != nil {
+		if err := rows.Scan(&f.Group, &f.Path, &f.Keep, &f.Size, &f.Modified, &f.Reason, &f.Chosen); err != nil {
 			return nil, fmt.Errorf("failed to read the groups of similar shots: %w", err)
 		}
 		files = append(files, f)
@@ -67,11 +68,12 @@ func (s *SQLiteStore) SimilarFiles(folder string) (files []SimilarFile, err erro
 	return files, nil
 }
 
-// SetSimilarKeep records for files of the groups of folder whether they stay.
+// SetSimilarKeep records for files of the groups of folder whether they stay,
+// as the person's choice.
 func (s *SQLiteStore) SetSimilarKeep(folder string, keep map[string]bool) error {
 	err := s.inTransaction(func(tx *sql.Tx) error {
 		for path, stays := range keep {
-			if _, err := tx.Exec(`UPDATE similar_groups SET keep = ? WHERE folder_path = ? AND photo_path = ?`,
+			if _, err := tx.Exec(`UPDATE similar_groups SET keep = ?, chosen = 1 WHERE folder_path = ? AND photo_path = ?`,
 				stays, folder, path); err != nil {
 				return err
 			}
