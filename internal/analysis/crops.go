@@ -1,4 +1,4 @@
-package app
+package analysis
 
 import (
 	"context"
@@ -29,43 +29,39 @@ type PhotoFace struct {
 	Eyes string `json:"eyes"`
 }
 
-// GetFaceCrops returns the faces of one photo at its real pixels, the largest first,
+// FaceCrops returns the faces of one photo at its real pixels, the largest first,
 // to judge whether the eyes are sharp. A newer call ends the one before, so that only
 // the photo that is looked at is decoded.
-func (a *App) GetFaceCrops(path string) (faces []PhotoFace, err error) {
-	ctx, end, err := a.begin("faces of a photo")
-	if err != nil {
-		return nil, err
-	}
-	defer end(&err)
+func (s *Service) FaceCrops(ctx context.Context, path string) (faces []PhotoFace, err error) {
 	// Also before the cache is looked at: faces of a closed folder are not handed out.
-	if a.PathAllowed == nil || !a.PathAllowed(path) {
+	if !s.pathAllowed(path) {
 		return nil, fmt.Errorf("%s is not in a folder that is open", path)
 	}
 	faces = []PhotoFace{}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	a.replaceFaceRead(cancel)
+	s.replaceFaceRead(cancel)
 
-	stored, err := a.currentFaces(path)
+	stored, err := s.currentFaces(path)
 	if err != nil || len(stored.boxes) == 0 {
 		return faces, err
 	}
-	if a.thumbCache == nil || a.FullPicture == nil {
+	thumbs, source := s.thumbs(), s.fullPicture()
+	if thumbs == nil || source == nil {
 		return nil, errors.New("photos cannot be read")
 	}
 	key := strings.Join([]string{path, fmt.Sprint(stored.file.Size(), stored.file.ModTime().UnixNano()), raw.PreviewVersion, strconv.Itoa(heic.ConversionVersion)}, "\x00")
 	var closed []int // Info counts them, so each has to be in the list
 	for i, eyes := range stored.eyes {
-		if eyes == eyesMayBeClosed {
+		if eyes == EyesMayBeClosed {
 			closed = append(closed, i)
 		}
 	}
-	crops, err := cullImage.FaceCrops(ctx, a.thumbCache.CacheDir(), key, stored.boxes, scoringWidth, func() (io.ReadSeekCloser, error) {
-		return a.FullPicture(path)
+	crops, err := cullImage.FaceCrops(ctx, thumbs.CacheDir(), key, stored.boxes, ScoringWidth, func() (io.ReadSeekCloser, error) {
+		return source(path)
 	}, closed...)
 	if errors.Is(err, context.Canceled) {
-		logger.Log.Debug("app: faces of a photo that was left", "path", path)
+		logger.Log.Debug("analysis: faces of a photo that was left", "path", path)
 		return faces, nil
 	}
 	if err != nil {
@@ -77,9 +73,9 @@ func (a *App) GetFaceCrops(path string) (faces []PhotoFace, err error) {
 			Picture:   crop.File,
 			ClusterID: stored.people[crop.Box],
 			Eyes:      stored.eyes[crop.Box],
-			// Both are measured in the copy that is scoringWidth wide.
-			X: float64(box.Min.X+box.Max.X) / 2 / scoringWidth,
-			Y: float64(box.Min.Y+box.Max.Y) / 2 / scoringWidth,
+			// Both are measured in the copy that is ScoringWidth wide.
+			X: float64(box.Min.X+box.Max.X) / 2 / ScoringWidth,
+			Y: float64(box.Min.Y+box.Max.Y) / 2 / ScoringWidth,
 		})
 	}
 	return faces, nil
@@ -93,12 +89,12 @@ type storedFaces struct {
 }
 
 // currentFaces returns the faces that were found in the file as it is now.
-func (a *App) currentFaces(path string) (found storedFaces, err error) {
-	detections, err := a.store.GetFaceDetections(path)
+func (s *Service) currentFaces(path string) (found storedFaces, err error) {
+	detections, err := s.store.GetFaceDetections(path)
 	if err != nil || len(detections) == 0 {
 		return found, err
 	}
-	score, err := a.store.GetAIScore(path)
+	score, err := s.store.GetAIScore(path)
 	if err != nil {
 		return found, fmt.Errorf("failed to load the score: %w", err)
 	}
@@ -108,7 +104,7 @@ func (a *App) currentFaces(path string) (found storedFaces, err error) {
 	}
 	// Someone else could be at those places in a changed file, and in a photo that was
 	// analyzed lying on its side they are elsewhere once it is upright.
-	if score == nil || fileChanged(score, info) || analyzedSideways(path, score.Provider) {
+	if score == nil || FileChanged(score, info) || AnalyzedSideways(path, score.Provider) {
 		return found, nil
 	}
 	found.file = info
@@ -120,17 +116,17 @@ func (a *App) currentFaces(path string) (found storedFaces, err error) {
 		}
 		found.boxes = append(found.boxes, image.Rect(d.BboxX, d.BboxY, d.BboxX+d.BboxW, d.BboxY+d.BboxH))
 		found.people = append(found.people, person)
-		found.eyes = append(found.eyes, eyesVerdict(d.EyeBlink))
+		found.eyes = append(found.eyes, EyesVerdict(d.EyeBlink))
 	}
 	return found, nil
 }
 
 // replaceFaceRead ends the cutting of faces before, and remembers how to end this one.
-func (a *App) replaceFaceRead(cancel context.CancelFunc) {
-	a.infoMu.Lock()
-	defer a.infoMu.Unlock()
-	if a.faceCancel != nil {
-		a.faceCancel()
+func (s *Service) replaceFaceRead(cancel context.CancelFunc) {
+	s.faceMu.Lock()
+	defer s.faceMu.Unlock()
+	if s.faceCancel != nil {
+		s.faceCancel()
 	}
-	a.faceCancel = cancel
+	s.faceCancel = cancel
 }
