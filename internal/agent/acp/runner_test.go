@@ -390,6 +390,12 @@ func TestStartFailures(t *testing.T) {
 		require.ErrorAs(t, err, &over)
 		assert.Contains(t, over.Reason, "newer protocol")
 	})
+	t.Run("no id for the session", func(t *testing.T) {
+		_, err := newSetup(t, "noid", agent.RecogniseClaude).start(t)
+		var over *agent.EndedError
+		require.ErrorAs(t, err, &over)
+		assert.Contains(t, over.Reason, "could not be started")
+	})
 	t.Run("the tools are left out", func(t *testing.T) {
 		_, err := newSetup(t, "notools", agent.RecogniseClaude).start(t)
 		var over *agent.EndedError
@@ -495,17 +501,20 @@ func TestUpdatesBeforeTheSessionIsKnown(t *testing.T) {
 
 	s = newSetup(t, "earlychild", agent.RecogniseClaude)
 	c, err := s.start(t)
+	// The start fails, or hands out a conversation that is already ending.
+	var over *agent.EndedError
 	if err != nil {
-		assert.ErrorContains(t, err, "")
-		return
+		require.ErrorAs(t, err, &over)
+	} else {
+		select {
+		case <-c.Done():
+		case <-time.After(20 * time.Second):
+			t.Fatal("the program did not end")
+		}
+		over = c.Err()
 	}
-	select {
-	case <-c.Done():
-	case <-time.After(20 * time.Second):
-		t.Fatal("the program did not end")
-	}
-	require.NotNil(t, c.Err())
-	assert.Contains(t, c.Err().Reason, "used a tool of its own")
+	require.NotNil(t, over)
+	assert.Contains(t, over.Reason, "used a tool of its own")
 }
 
 func TestAToolReportedAfterTheAnswer(t *testing.T) {

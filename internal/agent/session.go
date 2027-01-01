@@ -254,7 +254,8 @@ func (s *Session) start(ctx context.Context, authMethod string) (Conversation, e
 	}
 	if s.closed {
 		s.mu.Unlock()
-		closeConversation(ctx, conversation, release)
+		// ctx is cancelled by now, and release must wait for the program's end.
+		closeConversation(context.WithoutCancel(ctx), conversation, release)
 		s.mu.Lock()
 		return nil, ErrClosed
 	}

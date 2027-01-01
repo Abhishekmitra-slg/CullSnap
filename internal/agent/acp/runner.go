@@ -45,8 +45,14 @@ func (r Runner) Start(ctx context.Context, launch agent.Launch, tools agent.Tool
 	}
 	c := newConversation(launch, process, stderr, sink)
 	if err := c.open(ctx, r.Version, tools); err != nil {
+		// A conversation that had already ended, by the tripwire for one, says
+		// why better than the step that then failed.
+		over := c.Err()
 		c.end("closed", nil)
 		<-c.done
+		if over != nil {
+			return nil, over
+		}
 		return nil, c.startError(ctx, err)
 	}
 	logger.Log.Debug("agent: conversation started", slog.String("agent", launch.Name))
@@ -132,6 +138,11 @@ func (c *conversation) open(ctx context.Context, version string, tools agent.Too
 			return &agent.SignInError{Methods: methods}
 		}
 		return fmt.Errorf("new session: %w", err)
+	}
+	// Without an id no update would ever be handled, and the tripwire would
+	// see none.
+	if session.SessionId == "" {
+		return errors.New("new session: the agent named none")
 	}
 	c.begin(session.SessionId)
 	c.takeOptions(session.ConfigOptions)

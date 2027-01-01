@@ -341,3 +341,24 @@ func TestSessionCloseEndsADeafAgent(t *testing.T) {
 	_, released := o.counts()
 	assert.Equal(t, 1, released)
 }
+
+// A conversation that opens as the session closes is ended before it is released.
+func TestSessionClosedWhileStarting(t *testing.T) {
+	conversation := newTalk()
+	opening := make(chan struct{})
+	var closedAtRelease atomic.Bool
+	s := NewSession(SessionConfig{Open: func(ctx context.Context, _ string) (Conversation, func(), error) {
+		close(opening)
+		<-ctx.Done()
+		return conversation, func() { closedAtRelease.Store(conversation.closed.Load()) }, nil
+	}})
+	answered := make(chan error, 1)
+	go func() {
+		_, err := s.Prompt(context.Background(), nil)
+		answered <- err
+	}()
+	<-opening
+	require.NoError(t, s.Close(context.Background()))
+	assert.ErrorIs(t, <-answered, ErrClosed)
+	assert.True(t, closedAtRelease.Load())
+}

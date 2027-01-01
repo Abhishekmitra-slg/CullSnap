@@ -90,7 +90,11 @@ func (f *fake) NewSession(ctx context.Context, r sdk.NewSessionRequest) (sdk.New
 		f.sendAs(ctx, "child", foreignCall())
 	}
 	category := sdk.SessionConfigOptionCategoryModel
-	return sdk.NewSessionResponse{SessionId: "s1", ConfigOptions: []sdk.SessionConfigOption{{
+	id := sdk.SessionId("s1")
+	if f.mode == "noid" {
+		id = ""
+	}
+	return sdk.NewSessionResponse{SessionId: id, ConfigOptions: []sdk.SessionConfigOption{{
 		Select: &sdk.SessionConfigOptionSelect{
 			Id: "model", Name: "Model", Category: &category, CurrentValue: "small",
 			Options: sdk.SessionConfigSelectOptions{Ungrouped: &sdk.SessionConfigSelectOptionsUngrouped{
