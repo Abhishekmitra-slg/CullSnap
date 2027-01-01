@@ -25,6 +25,9 @@ interface AddSheetProps {
     onClose: () => void;
 }
 
+/** The page of the guide for each tab. */
+const GUIDE: Record<AddTab, string> = { folder: 'folders', device: 'devices', cloud: 'cloud' };
+
 /** The one place to add photos from. It closes as soon as something has started. */
 export function AddSheet(props: AddSheetProps) {
     const [tab, setTab] = useState<AddTab>(props.asked.tab);
@@ -49,7 +52,7 @@ export function AddSheet(props: AddSheetProps) {
     const devices = props.asked.tab === 'device' || ['darwin', 'windows', 'linux'].includes(props.os);
 
     return (
-        <Dialog title="Add photos" onClose={props.onClose}>
+        <Dialog title="Add photos" guide={GUIDE[tab]} onClose={props.onClose}>
             <div className={styles.sheet}>
                 <Tabs label="Where the photos are" value={tab} onChange={select} tabs={[
                     { value: 'folder', label: 'Folder', content: <FolderTab onChooseFolder={started(props.onChooseFolder)} /> },

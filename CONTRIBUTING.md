@@ -46,10 +46,11 @@ make lint  # runs golangci-lint
 
 1. Fork the repo and create a feature branch from `main`.
 2. Write tests for new functionality. Coverage must stay above 95%.
-3. Ensure `make lint` and `make test` pass locally before pushing.
-4. PR title should follow conventional commits: `feat:`, `fix:`, `docs:`, `chore:`, etc.
-5. All PRs require at least one review from a maintainer.
-6. CI must pass (lint, test, build, security scan).
+3. Explain new features in the guide in the app (`frontend/src/guide/pages/`). `npm run build` in `frontend` fails while something is missing there, and when words on screen changed and its pages were not looked at. Read and correct those pages, then run `npm run guide:reviewed`.
+4. Ensure `make lint` and `make test` pass locally before pushing.
+5. PR title should follow conventional commits: `feat:`, `fix:`, `docs:`, `chore:`, etc.
+6. All PRs require at least one review from a maintainer.
+7. CI must pass (lint, test, build, security scan).
 
 ## Code Style
 

@@ -19,6 +19,6 @@ export function ariaShortcut(keys: string): string {
 export function shortcutLabel(keys: string): string {
     const names = isMac() ? macKeys : otherKeys;
     return keys.split('+')
-        .map(key => names[key] ?? (key.length === 1 ? key.toUpperCase() : key))
+        .map(key => names[key] ?? (key.length === 1 || /^f\d+$/.test(key) ? key.toUpperCase() : key))
         .join(isMac() ? '' : '+');
 }

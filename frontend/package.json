@@ -8,7 +8,9 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && npm run guide:check && vite build",
+    "guide:check": "node scripts/guide.ts",
+    "guide:reviewed": "node scripts/guide.ts --reviewed",
     "build:gallery": "vite build --config vite.gallery.config.ts",
     "preview": "vite preview",
     "test": "vitest run",

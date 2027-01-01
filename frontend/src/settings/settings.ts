@@ -2,14 +2,15 @@ import type { app } from '../../wailsjs/go/models';
 
 export type SectionId = 'general' | 'appearance' | 'import' | 'export' | 'ai' | 'storage' | 'diagnostics';
 
-export const SECTIONS: { id: SectionId; title: string }[] = [
-    { id: 'general', title: 'General' },
-    { id: 'appearance', title: 'Appearance' },
-    { id: 'import', title: 'Import' },
-    { id: 'export', title: 'Export' },
-    { id: 'ai', title: 'AI' },
-    { id: 'storage', title: 'Storage' },
-    { id: 'diagnostics', title: 'Diagnostics' },
+/** The sections, each with the page of the guide that F1 opens there. */
+export const SECTIONS: { id: SectionId; title: string; guide: string }[] = [
+    { id: 'general', title: 'General', guide: 'settings' },
+    { id: 'appearance', title: 'Appearance', guide: 'window' },
+    { id: 'import', title: 'Import', guide: 'devices' },
+    { id: 'export', title: 'Export', guide: 'export' },
+    { id: 'ai', title: 'AI', guide: 'ai' },
+    { id: 'storage', title: 'Storage', guide: 'storage' },
+    { id: 'diagnostics', title: 'Diagnostics', guide: 'problems' },
 ];
 
 /** A name of AppConfig, the settings that the backend keeps. */
@@ -74,7 +75,7 @@ export const SETTINGS = [
     { id: 'aiInstructions', section: 'ai', title: 'Custom instructions',
         help: 'Added to every description request. Changes apply to new analyses only.', words: 'prompt', needsAI: true },
     { id: 'aiTokens', section: 'ai', title: 'Token use', words: 'tokens usage', needsAI: true, wide: true },
-    { id: 'aiData', section: 'ai', title: 'AI scores and model', help: 'Delete what the analysis made, or the model itself.', words: 'clear delete remove' },
+    { id: 'aiData', section: 'ai', title: 'AI descriptions and model', help: 'Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay.', words: 'clear delete remove' },
 
     { id: 'maxCloudCacheMB', section: 'storage', key: 'maxCloudCacheMB', title: 'Cloud cache limit', words: 'google drive icloud size gb' },
     { id: 'cloudAlbums', section: 'storage', title: 'Cached cloud albums', words: 'google drive icloud clear' },

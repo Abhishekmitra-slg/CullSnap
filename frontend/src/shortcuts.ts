@@ -12,9 +12,9 @@ export function isTextField(element: EventTarget | null): boolean {
         || (element instanceof HTMLElement && Boolean(element.isContentEditable));
 }
 
-// Whether a dialog, a menu or (unless overPages) a view over the photos is open.
-export function isCovered(overPages = false): boolean {
-    if (document.querySelector('[aria-modal="true"], [role="menu"]')) return true;
+// Whether a menu, a dialog (unless overDialogs) or a view over the photos (unless overPages) is open.
+export function isCovered(overPages = false, overDialogs = false): boolean {
+    if (document.querySelector(overDialogs ? '[role="menu"]' : '[aria-modal="true"], [role="menu"]')) return true;
     return !overPages && document.querySelector('[data-takes-keys]') !== null;
 }
 
@@ -26,11 +26,11 @@ export function isCovered(overPages = false): boolean {
 // aria-modal="true". A menu is found by its role: it takes letters and arrows, and the
 // zoom keys are read before the menu would see them. A view that covers the photos, such
 // as the settings, is marked data-takes-keys.
-export function isShortcutBlocked(event: KeyboardEvent, { withModifier = false, overPages = false, fromText = false } = {}): boolean {
+export function isShortcutBlocked(event: KeyboardEvent, { withModifier = false, overPages = false, fromText = false, overDialogs = false } = {}): boolean {
     // Combinations such as Cmd+A or Ctrl+1 belong to the system or the webview.
     // A shortcut that has a modifier itself says so.
     if (!withModifier && (event.metaKey || event.ctrlKey || event.altKey)) return true;
-    if (isCovered(overPages)) return true;
+    if (isCovered(overPages, overDialogs)) return true;
 
     if (fromText) return false;
 
