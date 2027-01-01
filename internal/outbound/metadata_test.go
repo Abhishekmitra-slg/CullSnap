@@ -200,7 +200,7 @@ func TestMake_LeavesMetadataBehind(t *testing.T) {
 
 	thumbs, err := cullimage.NewThumbCache(t.TempDir(), false)
 	require.NoError(t, err)
-	load := func(_ context.Context, path string) (image.Image, error) { return thumbs.LoadForAnalysis(path) }
+	load := thumbs.LoadForAnalysis
 
 	for _, edge := range []int{outbound.LongEdge, outbound.MaxLongEdge} {
 		got, err := outbound.Make(context.Background(), load, path, edge)

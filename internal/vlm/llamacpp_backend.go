@@ -529,12 +529,7 @@ func (b *LlamaCppBackend) ScorePhoto(ctx context.Context, req ScoreRequest) (*VL
 		)
 	}
 
-	systemPrompt := SystemPrompt(req.CustomInstructions)
-	userPrompt := Stage4Prompt(Stage4Input{
-		Context:        req.Context,
-		FaceCount:      req.FaceCount,
-		SharpnessScore: req.Sharpness,
-	})
+	systemPrompt, userPrompt := localScorePrompts(req)
 
 	maxTokens := req.TokenBudget
 	if maxTokens <= 0 {
@@ -581,16 +576,7 @@ func (b *LlamaCppBackend) RankPhotos(ctx context.Context, req RankRequest) (*Ran
 		)
 	}
 
-	photos := make([]Stage5Photo, 0, len(req.PhotoScores))
-	for _, pc := range req.PhotoScores {
-		photos = append(photos, Stage5Photo(pc))
-	}
-
-	systemPrompt := SystemPrompt(req.CustomInstructions)
-	userPrompt := Stage5Prompt(Stage5Input{
-		Photos:  photos,
-		UseCase: req.UseCase,
-	})
+	systemPrompt, userPrompt := rankPrompts(req, req.UseCase)
 
 	maxTokens := req.TokenBudget
 	if maxTokens <= 0 {

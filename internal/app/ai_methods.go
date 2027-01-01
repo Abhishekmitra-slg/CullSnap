@@ -820,7 +820,7 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("look up photo: %w", err)
 	}
-	img, detail, err := a.loadPhotoForScoring(photoPath)
+	img, detail, err := a.loadPhotoForScoring(ctx, photoPath)
 	if err != nil {
 		return 0, fmt.Errorf("read photo: %w", err)
 	}
