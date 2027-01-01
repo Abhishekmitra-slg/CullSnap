@@ -44,6 +44,9 @@ type ModelSpec struct {
 	URL      string
 	SHA256   string
 	Size     int64
+	// Optional marks a model that scoring works without. It is fetched after the
+	// others, and failing to get it does not fail the download.
+	Optional bool
 }
 
 // ScoringPlugin is the interface every scoring plugin must implement.

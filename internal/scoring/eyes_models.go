@@ -20,7 +20,7 @@ const (
 // eyeModels lists what the eye check downloads.
 func eyeModels() []ModelSpec {
 	return []ModelSpec{
-		{Name: meshModelName, Filename: meshModelFile, URL: meshModelURL, SHA256: meshModelSHA256, Size: meshModelSize},
-		{Name: blinkModelName, Filename: blinkModelFile, URL: blinkModelURL, SHA256: blinkModelSHA256, Size: blinkModelSize},
+		{Name: meshModelName, Filename: meshModelFile, URL: meshModelURL, SHA256: meshModelSHA256, Size: meshModelSize, Optional: true},
+		{Name: blinkModelName, Filename: blinkModelFile, URL: blinkModelURL, SHA256: blinkModelSHA256, Size: blinkModelSize, Optional: true},
 	}
 }
