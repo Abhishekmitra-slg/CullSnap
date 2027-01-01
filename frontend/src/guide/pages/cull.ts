@@ -45,6 +45,7 @@ Click the first, then hold Shift and click the last. To add single photos, hold 
 1. Press [key:view.zoom], or click the photo, to see it at 100%.
 2. Drag to move around in it.
 3. Press [key:view.face] to jump to the next face. This needs an AI analysis first, see [page:ai].
+- With the inspector open, **Face boxes** at the top left of the photo draws a box around each face. Choose a box to see only that person's photos.
 4. Press [key:view.zoom.end] or [key:view.zoom] to see the whole photo again.
 
 ## Make it yours

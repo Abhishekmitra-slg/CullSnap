@@ -1125,8 +1125,9 @@
   "Photos"
  ],
  "loupe/Viewer.tsx": [
-  "% sharpness",
   "End:",
+  "Face",
+  "Face boxes",
   "Hide face boxes",
   "MB",
   "Picked",
@@ -1134,8 +1135,11 @@
   "Set End",
   "Set Start",
   "Show face boxes",
+  "Show this person",
   "Start:",
-  "Trim Export"
+  "Trim Export",
+  "Trim end",
+  "Trim start"
  ],
  "loupe/ZoomControls.tsx": [
   "Actual pixels (Z)",

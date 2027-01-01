@@ -127,6 +127,20 @@ describe('SettingsView', () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 
+    // Token use opens over the settings. It is on top, so Escape is its own.
+    it('leaves Escape to an open panel', async () => {
+        const user = userEvent.setup();
+        const panel = document.body.appendChild(document.createElement('div'));
+        panel.setAttribute('data-popover', '');
+        const { onClose } = show();
+        await user.keyboard('{Escape}');
+        expect(onClose).not.toHaveBeenCalled();
+
+        panel.remove();
+        await user.keyboard('{Escape}');
+        expect(onClose).toHaveBeenCalledOnce();
+    });
+
     it('leaves Escape to an open theme list', async () => {
         const { user, onClose } = show('appearance');
         await user.click(await screen.findByRole('combobox', { name: 'Theme' }));
