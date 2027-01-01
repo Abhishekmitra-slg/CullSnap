@@ -59,7 +59,6 @@
   "ai score",
   "copy save",
   "could not be read and",
-  "faces,",
   "folder or file",
   "folders or files",
   "groups in",
@@ -67,11 +66,8 @@
   "not analyzed",
   "not described",
   "not shown.",
-  "people.",
   "photo is",
-  "photos analyzed,",
   "photos are",
-  "photos described.",
   "photos •",
   "picked",
   "the native decoder",
@@ -712,6 +708,12 @@
   "You're up to date!",
   "Your photos, curated with precision."
  ],
+ "components/AnalysisCounts.tsx": [
+  "No new photos were analyzed.",
+  "analyzed",
+  "described.",
+  "in this folder."
+ ],
  "components/DeviceToast.tsx": [
   "Add its photos to CullSnap",
   "Device",
@@ -1226,7 +1228,7 @@
  ],
  "setting aiModels": [
   "Face and sharpness models",
-  "About 270 MB, downloaded once."
+  "Downloaded once."
  ],
  "setting aiScoringEnabled": [
   "AI scoring",
@@ -1438,6 +1440,7 @@
   "from an AI provider, and making",
   "in total",
   "tier",
+  "to download",
   "· Restarts:"
  ],
  "settings/controls.tsx": [

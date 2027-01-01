@@ -15,10 +15,10 @@ The analysis gives each photo a score, finds faces and groups them by person. Th
 
 ## The first time
 1. Turn on [setting:aiScoringEnabled].
-2. Under [setting:aiModels], press **Download models**. That is about 270 MB, once.
+2. Under [setting:aiModels], press **Download models**. That is about 270 MB, once. If some models are there already, only the rest is downloaded, and Settings shows how much that is.
 3. Open a folder and press **Analyze with AI** in the sidebar.
 
-You can keep culling while it runs. See [page:activity].
+You can keep culling while it runs. At the end, **Activity** says what this run did: the photos it analyzed, not those done earlier. See [page:activity].
 
 ## Use the results
 - The inspector shows the score and its reasons under **AI opinion**.
@@ -38,7 +38,7 @@ Sharpness is always measured. Faces count only where there are some. Look and co
             'GetPhotoAIScore', 'GetAIWeights', 'SetAIWeights', 'ClearAIData', 'ClearVLMData', 'ClearAllVLMData',
         ],
         sources: [
-            'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',
+            'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'components/AnalysisCounts.tsx', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',
             'settings/ai.tsx',
         ],
     },
