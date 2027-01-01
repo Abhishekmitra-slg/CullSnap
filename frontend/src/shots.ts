@@ -1,6 +1,7 @@
 // Which files of the list are one photo: a RAW and the JPEG or HEIC that the
 // camera wrote beside it. Pure, so that every rule is a row of a test table.
-// The backend moves and exports them by the same rule (internal/shots).
+// The backend's index for assistants follows the same rules (internal/shoot), with
+// the same table of cases. Moves and exports keep more files together (internal/shots).
 
 import type {Photo} from './backend';
 
