@@ -13,8 +13,5 @@ jobs:
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
           go-version-file: go.mod
-      - name: Connections closed as soon as they come
-        run: go test -race -count=1 -v -timeout 12m -run TestTrialRefused ./internal/connect/
       - name: The test that failed, many times
-        if: always()
-        run: go test -race -count=20 -failfast -v -timeout 18m -run TestSilentConnections ./internal/connect/
+        run: go test -race -count=150 -v -timeout 20m -run TestSilentConnections ./internal/connect/

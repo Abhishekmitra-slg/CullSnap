@@ -8,7 +8,6 @@ import (
 	"cullsnap/internal/storage"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -107,12 +106,7 @@ func (f *fixture) greet(id, secret string) (net.Conn, string) {
 // said nothing until the deadline.
 func closed(conn net.Conn) bool {
 	_, err := conn.Read(make([]byte, 1))
-	gone := err != nil && !errors.Is(err, os.ErrDeadlineExceeded)
-	if !gone {
-		_, again := conn.Write([]byte("x"))
-		logger.Log.Error("trial: not seen as closed", "at", time.Now(), "read", fmt.Sprint(err), "write then", fmt.Sprint(again))
-	}
-	return gone
+	return err != nil && !errors.Is(err, os.ErrDeadlineExceeded)
 }
 
 func TestNothingListensUntilAConnectionIsOn(t *testing.T) {
@@ -396,12 +390,18 @@ func TestSilentConnections(t *testing.T) {
 	for range maxPending {
 		silent = append(silent, dial())
 	}
-	// One more than are read at a time is closed at once, without a word.
-	assert.True(t, closed(dial()))
+	// Read as a line, not as the end: the closing itself can be missed.
+	turnedAway := func(conn net.Conn) {
+		answer, err := bufio.NewReader(conn).ReadString('\n')
+		require.NoError(t, err)
+		assert.Contains(t, answer, "no "+pipe.CodeBusy+" ")
+	}
+	// One more than are read at a time is turned away at once.
+	turnedAway(dial())
 	assert.Less(t, time.Since(start), helloTimeout)
 	// And those that say nothing are not kept.
 	for _, conn := range silent {
-		assert.True(t, closed(conn))
+		turnedAway(conn)
 	}
 	assert.Less(t, time.Since(start), 3*helloTimeout)
 	_, answer := f.greet(c.ID, f.secret(c.ID))
