@@ -17,8 +17,9 @@ type Funcs struct {
 	releaseStatus   func(api.OrtStatus)
 
 	// Environment
-	createEnv  func(api.OrtLoggingLevel, *byte, *api.OrtEnv) api.OrtStatus
-	releaseEnv func(api.OrtEnv)
+	createEnv              func(api.OrtLoggingLevel, *byte, *api.OrtEnv) api.OrtStatus
+	releaseEnv             func(api.OrtEnv)
+	disableTelemetryEvents func(api.OrtEnv) api.OrtStatus
 
 	// Allocator
 	getAllocatorWithDefaultOptions func(*api.OrtAllocator) api.OrtStatus
@@ -94,6 +95,7 @@ func InitializeFuncs(libraryHandle uintptr) (*Funcs, error) {
 
 	purego.RegisterFunc(&funcs.createEnv, api.CreateEnv)
 	purego.RegisterFunc(&funcs.releaseEnv, api.ReleaseEnv)
+	purego.RegisterFunc(&funcs.disableTelemetryEvents, api.DisableTelemetryEvents)
 
 	purego.RegisterFunc(&funcs.getAllocatorWithDefaultOptions, api.GetAllocatorWithDefaultOptions)
 	purego.RegisterFunc(&funcs.allocatorFree, api.AllocatorFree)
@@ -158,6 +160,10 @@ func (f *Funcs) CreateEnv(logLevel api.OrtLoggingLevel, logID *byte, env *api.Or
 
 func (f *Funcs) ReleaseEnv(env api.OrtEnv) {
 	f.releaseEnv(env)
+}
+
+func (f *Funcs) DisableTelemetryEvents(env api.OrtEnv) api.OrtStatus {
+	return f.disableTelemetryEvents(env)
 }
 
 // Allocator methods

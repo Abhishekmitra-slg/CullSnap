@@ -28,7 +28,17 @@ func newRunningApp(t *testing.T) (a *App, events func() []string) {
 	t.Cleanup(func() { _ = store.Close() })
 	a = NewApp(store)
 	a.ctx, a.cancel = context.WithCancel(t.Context())
-	t.Cleanup(a.cancel)
+	// Work that outlives the test, such as the report of AI use, would still read the
+	// database when it is closed and removed. Windows can't remove an open file.
+	t.Cleanup(func() {
+		a.cancel()
+		a.work.close()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if !a.work.wait(ctx) {
+			t.Error("background work did not stop")
+		}
+	})
 
 	var mu sync.Mutex
 	var sent []string
