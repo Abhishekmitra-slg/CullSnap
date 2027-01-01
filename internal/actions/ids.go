@@ -12,7 +12,7 @@ import (
 type IDs struct {
 	photos idTable[string]
 	people idTable[int]
-	groups idTable[int]
+	groups idTable[string]
 }
 
 // NewIDs returns an empty table.
@@ -20,7 +20,7 @@ func NewIDs() *IDs {
 	return &IDs{
 		photos: idTable[string]{prefix: "p", kind: "photo"},
 		people: idTable[int]{prefix: "person", kind: "person"},
-		groups: idTable[int]{prefix: "group", kind: "group"},
+		groups: idTable[string]{prefix: "group", kind: "group"},
 	}
 }
 
@@ -36,11 +36,12 @@ func (t *IDs) Person(cluster int) string { return t.people.id(cluster) }
 // PersonCluster returns the face cluster behind a person's id.
 func (t *IDs) PersonCluster(id string) (int, error) { return t.people.value(id) }
 
-// Group returns the id of a group of similar shots.
-func (t *IDs) Group(group int) string { return t.groups.id(group) }
+// Group returns the id of a group of similar shots. key is something of the group
+// itself: a number that a search gives its groups starts over with the next one.
+func (t *IDs) Group(key string) string { return t.groups.id(key) }
 
-// GroupNumber returns the group behind a group's id.
-func (t *IDs) GroupNumber(id string) (int, error) { return t.groups.value(id) }
+// GroupKey returns the group behind a group's id.
+func (t *IDs) GroupKey(id string) (string, error) { return t.groups.value(id) }
 
 type idTable[T comparable] struct {
 	prefix, kind string

@@ -25,7 +25,9 @@ type Library interface {
 	// Exposure returns how a file was taken; what is not known is left empty.
 	Exposure(ctx context.Context, path string) (Taken, error)
 	// Picture returns a smaller copy of a photo that may leave the computer:
-	// made from its pixels alone, without the file's details.
+	// made from its pixels alone, without the file's details. A link in the folder
+	// is followed, as the window follows it: "only this folder" is about what the
+	// folder shows, not about where its files lie.
 	Picture(ctx context.Context, path string) (Picture, error)
 	// Jobs returns what the window's list of background work holds.
 	Jobs() []jobs.Job
@@ -69,8 +71,8 @@ type Score struct {
 
 // Group is the place of one file in the groups of similar shots.
 type Group struct {
-	Number int
-	Keep   bool // the shot is meant to stay when the others are moved
+	Key  string // of the group: the first file stored for it, which the caller never sees
+	Keep bool   // the shot is meant to stay when the others are moved
 }
 
 // Opinion is what the AI says about one file. Scores run from 0 to 1, and a

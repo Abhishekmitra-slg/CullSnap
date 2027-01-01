@@ -141,3 +141,18 @@ func TestActionRangeBounds(t *testing.T) {
 	got := Decide(Operation{Marks, Range{Ask, Ask}}, p, Subject{}, Usage{}, time.Now())
 	assert.Equal(t, Propose, got.Verdict)
 }
+
+// The person is told that Faces is off while Photos is off.
+func TestFacesAreOffWhilePhotosAre(t *testing.T) {
+	for _, origin := range Origins() {
+		p := Policy{Origin: origin, CallerID: "c", Rules: []Rule{{Origin: origin, CallerID: "c", Group: Photos, Value: Deny}}}
+		faces := Operation{Group: Faces, Range: Range{Allow, Allow}}
+		value, _ := Effective(faces, p)
+		assert.Equal(t, Deny, value, origin)
+		assert.Equal(t, Refuse, Decide(faces, p, Subject{}, Usage{}, time.Now()).Verdict, origin)
+
+		p.Rules[0].Value = Allow
+		value, _ = Effective(faces, p)
+		assert.Equal(t, Allow, value, origin)
+	}
+}

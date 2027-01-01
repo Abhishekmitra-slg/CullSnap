@@ -29,6 +29,9 @@ func file(name string) string { return filepath.Join(shootDir, secretName+name) 
 type library struct {
 	photos []actions.Photo
 	loaded []string
+	groups map[string]actions.Group // of a later search; nil for the first
+	broken string                   // a file that no picture can be made of
+	issues []string                 // of the described photo; nil for the usual one
 }
 
 func newLibrary() *library {
@@ -61,16 +64,24 @@ func (l *library) People(context.Context, string) (map[string][]int, error) {
 }
 
 func (l *library) Groups(context.Context, string) (map[string]actions.Group, error) {
-	return map[string]actions.Group{file("-beach.jpg"): {Keep: true}, file("-dunes.jpg"): {}}, nil
+	if l.groups != nil {
+		return l.groups, nil
+	}
+	key := file("-beach.jpg")
+	return map[string]actions.Group{file("-beach.jpg"): {Key: key, Keep: true}, file("-dunes.jpg"): {Key: key}}, nil
 }
 
 func (l *library) Opinion(_ context.Context, path string) (*actions.Opinion, error) {
 	if path != file("-beach.raf") {
 		return nil, nil
 	}
+	issues := l.issues
+	if issues == nil {
+		issues = []string{"glare"}
+	}
 	return &actions.Opinion{
 		Overall: 0.9, Sharpness: 0.8, Face: 0.7, Faces: 2, EyesClosed: 1,
-		Scene: "beach", Description: "Two people\x00 on sand.", Issues: []string{"glare"},
+		Scene: "beach", Description: "Two people\x00 on sand.", Issues: issues,
 	}, nil
 }
 
@@ -79,6 +90,9 @@ func (l *library) Exposure(context.Context, string) (actions.Taken, error) {
 }
 
 func (l *library) Picture(_ context.Context, path string) (actions.Picture, error) {
+	if path == l.broken {
+		return actions.Picture{}, fmt.Errorf("open %s: damaged", path)
+	}
 	l.loaded = append(l.loaded, path)
 	return actions.Picture{JPEG: []byte("jpeg"), Width: 1024, Height: 512}, nil
 }
@@ -302,4 +316,59 @@ func TestEveryFieldOfAnAnswerHasItsLineOfTheSetupSheet(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 6, ready)
+}
+
+// A search numbers its groups from the start again, so an id of the search before
+// must not come to name the photos of the new one.
+func TestAGroupsIDStaysItsOwnAfterAnotherSearch(t *testing.T) {
+	c := newCaller(t)
+	c.ok("photos_list", "{}")
+	require.Equal(t, []string{"p1", "p2"}, ids(c.ok("photos_list", `{"group":"group1"}`)))
+	key := file("-boat.jpg")
+	c.lib.groups = map[string]actions.Group{key: {Key: key}, file("-clip.mov"): {Key: key}}
+
+	rows := c.ok("photos_list", "{}")["photos"].([]any)
+	assert.Equal(t, "group2", rows[2].(map[string]any)["group"])
+	assert.Empty(t, ids(c.ok("photos_list", `{"group":"group1"}`)))
+}
+
+func TestFacesAreOffWhilePhotosAre(t *testing.T) {
+	c := newCaller(t)
+	c.scope.rules = []permission.Rule{{Origin: permission.Connection, CallerID: "c1", Group: permission.Photos, Value: permission.Deny}}
+	text, err := json.Marshal(c.ok("photos_list", "{}"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(text), "person1")
+	assert.NotContains(t, string(text), `"faces"`)
+	_, _, err = c.call("photos_list", `{"person":"person1"}`)
+	assert.Equal(t, actions.CodeRefused, code(t, err))
+}
+
+func TestWhatAModelAnswersIsBounded(t *testing.T) {
+	c := newCaller(t)
+	c.lib.issues = slices.Repeat([]string{"blur"}, 1000)
+	c.ok("photos_list", "{}")
+	rows := c.ok("photo_details", `{"ids":["p1"]}`)["photos"].([]any)
+	assert.Len(t, rows[0].(map[string]any)["ai"].(map[string]any)["untrusted_issues"], 10)
+}
+
+func TestPhotoViewNamesThePhotoThatCannotBeRead(t *testing.T) {
+	c := newCaller(t)
+	c.ok("photos_list", "{}")
+	c.lib.broken = file("-dunes.jpg")
+	_, _, err := c.call("photo_view", `{"ids":["p1","p2"]}`)
+	assert.Equal(t, actions.CodeFailed, code(t, err))
+	assert.ErrorContains(t, err, "p2 can't be read")
+	assert.NotContains(t, err.Error(), secretName)
+}
+
+func TestReadingStopsWithTheCall(t *testing.T) {
+	c := newCaller(t)
+	c.ok("photos_list", "{}")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, tool := range []string{"photo_details", "photo_view"} {
+		_, err := c.list.Invoke(ctx, c.scope, tool, []byte(`{"ids":["p1"]}`))
+		require.Error(t, err, tool)
+	}
+	assert.Empty(t, c.lib.loaded)
 }

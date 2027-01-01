@@ -110,7 +110,7 @@ func (l agentLibrary) Groups(ctx context.Context, dir string) (map[string]action
 		for i := range stored[g].Shots {
 			shot := &stored[g].Shots[i]
 			for j := range shot.Files {
-				groups[shot.Files[j].Path] = actions.Group{Number: stored[g].number, Keep: shot.Keep}
+				groups[shot.Files[j].Path] = actions.Group{Key: stored[g].key, Keep: shot.Keep}
 			}
 		}
 	}
@@ -175,7 +175,8 @@ func (l agentLibrary) Instructions(context.Context) (string, error) {
 // CanAnalyze implements actions.Library.
 func (l agentLibrary) CanAnalyze(context.Context) actions.Analyses {
 	return actions.Analyses{
-		Scores:       l.a.config().AIScoringEnabled && l.a.registry != nil && l.a.registry.Available(),
-		Descriptions: l.a.vlmManager != nil || l.a.cloudActive(),
+		Scores: l.a.config().AIScoringEnabled && l.a.registry != nil && l.a.registry.Available(),
+		// As the window decides it: the engine exists on every system, but does not run on all.
+		Descriptions: (l.a.vlmManager != nil && l.a.vlmStatus(l.a.vlmManager.Status(), l.a.vlmHWProfile.Tier).Available) || l.a.cloudActive(),
 	}
 }

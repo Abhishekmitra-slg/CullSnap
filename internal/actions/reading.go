@@ -3,8 +3,10 @@ package actions
 import (
 	"cmp"
 	"context"
+	"cullsnap/internal/logger"
 	"cullsnap/internal/permission"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -19,6 +21,7 @@ const (
 	maxPageRows = 100 // of photos_list
 	maxDetails  = 20  // photos of one photo_details call
 	maxPictures = 4   // of one photo_view call
+	maxIssues   = 10  // of one photo: a model can answer with any number
 )
 
 // The values of a photo's flag.
@@ -309,7 +312,8 @@ func (r reader) list(ctx context.Context, c *Call, p listParams) (listResult, er
 		return listResult{}, err
 	}
 	faces := c.Allows(permission.Faces)
-	var person, group int
+	var person int
+	var group string
 	if p.Person != "" {
 		if !faces {
 			return listResult{}, Errorf(CodeRefused, "who is on the photos is switched off for this program")
@@ -319,7 +323,7 @@ func (r reader) list(ctx context.Context, c *Call, p listParams) (listResult, er
 		}
 	}
 	if p.Group != "" {
-		if group, err = c.IDs.GroupNumber(p.Group); err != nil {
+		if group, err = c.IDs.GroupKey(p.Group); err != nil {
 			return listResult{}, err
 		}
 	}
@@ -350,7 +354,7 @@ func (r reader) list(ctx context.Context, c *Call, p listParams) (listResult, er
 		l.people, _ = ofShot(people, l.photo)
 		l.group, l.inOne = ofShot(groups, l.photo)
 		if p.matches(&l) && (p.Person == "" || slices.Contains(l.people, person)) &&
-			(p.Group == "" || l.inOne && l.group.Number == group) {
+			(p.Group == "" || l.inOne && l.group.Key == group) {
 			found = append(found, l)
 		}
 	}
@@ -373,7 +377,7 @@ func (r reader) list(ctx context.Context, c *Call, p listParams) (listResult, er
 			}
 		}
 		if l.inOne {
-			row.Group, row.Keep = c.IDs.Group(l.group.Number), l.group.Keep
+			row.Group, row.Keep = c.IDs.Group(l.group.Key), l.group.Keep
 		}
 		result.Rows = append(result.Rows, row)
 	}
@@ -425,6 +429,10 @@ func (r reader) details(ctx context.Context, c *Call, p detailsParams) (detailsR
 	faces := c.Allows(permission.Faces)
 	result := detailsResult{Photos: make([]detailsRow, 0, len(photos))}
 	for i, photo := range photos {
+		// A slow drive can make every photo take long.
+		if err := ctx.Err(); err != nil {
+			return detailsResult{}, err
+		}
 		row := detailsRow{
 			ID: p.IDs[i], Time: photo.TakenAt, FileDate: photo.DateFromFile, Video: photo.Video,
 			Width: photo.Width, Height: photo.Height, Bytes: photo.Size,
@@ -459,7 +467,7 @@ func (r reader) opinion(ctx context.Context, photo *Photo, faces bool) (*details
 			Overall: o.Overall, Aesthetic: o.Aesthetic, Composition: o.Composition, Sharpness: o.Sharpness,
 			Scene: UntrustedText(o.Scene), Description: UntrustedText(o.Description),
 		}
-		for _, issue := range o.Issues {
+		for _, issue := range o.Issues[:min(len(o.Issues), maxIssues)] {
 			ai.Issues = append(ai.Issues, UntrustedText(issue))
 		}
 		if faces {
@@ -480,9 +488,17 @@ func (r reader) view(ctx context.Context, c *Call, p viewParams) (viewResult, er
 		if photo.Video {
 			return viewResult{}, Errorf(CodeInvalid, "%s is a video, which has no picture to look at", p.IDs[i])
 		}
+		if err := ctx.Err(); err != nil {
+			return viewResult{}, err
+		}
 		picture, err := r.library.Picture(ctx, photo.Shown)
 		if err != nil {
-			return viewResult{}, fmt.Errorf("failed to make a picture: %w", err)
+			if ctx.Err() != nil {
+				return viewResult{}, ctx.Err()
+			}
+			// The error can name the file, so it goes to the log and not to the caller.
+			logger.Log.Warn("tool: no picture of a photo", slog.Any("error", err))
+			return viewResult{}, Errorf(CodeFailed, "%s can't be read; ask for the others without it", p.IDs[i])
 		}
 		result.Photos = append(result.Photos, pictureRow{ID: p.IDs[i], Width: picture.Width, Height: picture.Height})
 		result.images = append(result.images, Image{MIMEType: "image/jpeg", Data: picture.JPEG})

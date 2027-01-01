@@ -93,7 +93,7 @@ func TestAgentLibraryShowsPairsAsTheWindowDoes(t *testing.T) {
 	}
 }
 
-func TestAgentLibraryKeepsTheStoredNumberOfAGroup(t *testing.T) {
+func TestAgentLibraryNamesAGroupByItsFirstFile(t *testing.T) {
 	a := photoInfoApp(t)
 	l := agentLibrary{a}
 	first := detailsJPEG(t, "one.jpg")
@@ -113,5 +113,5 @@ func TestAgentLibraryKeepsTheStoredNumberOfAGroup(t *testing.T) {
 
 	groups, err := l.Groups(context.Background(), dir)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]actions.Group{first: {Number: 5, Keep: true}, second: {Number: 5}}, groups)
+	assert.Equal(t, map[string]actions.Group{first: {Key: first, Keep: true}, second: {Key: first}}, groups)
 }

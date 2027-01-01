@@ -40,7 +40,8 @@ type Rows interface {
 }
 
 // UntrustedText is text that came from a file or from a model. It stands in a
-// field called untrusted_text, and callers are told that such a field is data.
+// field whose name starts with untrusted, and callers are told that such a field is
+// data.
 // It is cut short and freed of control characters when it is written.
 type UntrustedText string
 
