@@ -40,6 +40,11 @@ type record struct {
 
 type answer struct{}
 
+// fixedLength has a schema with a length, which the generator does not know.
+type fixedLength struct {
+	Sides [2]int `json:"sides"`
+}
+
 // listOf makes a list of one action that takes P.
 func listOf[P any](t *testing.T, id, main string) *actions.List {
 	t.Helper()
@@ -102,6 +107,9 @@ func TestCommandsThatCannotBeMade(t *testing.T) {
 	type reserved struct {
 		Folder string `json:"folder"`
 	}
+	type input struct {
+		Input string `json:"input"`
+	}
 	type twice struct {
 		Records []record `json:"records"`
 		Stars   int      `json:"stars"`
@@ -116,6 +124,8 @@ func TestCommandsThatCannotBeMade(t *testing.T) {
 		"records without an id":         {listOf[nameless](t, "a.b", "records"), "need a text field id"},
 		"a list inside a record":        {listOf[listInRecord](t, "a.b", "records"), "can't hold a list"},
 		"a flag every command has":      {listOf[reserved](t, "a.b", ""), "--folder is taken"},
+		"a flag for JSON parameters":    {listOf[input](t, "a.b", ""), "--input is taken"},
+		"a keyword nobody understands":  {listOf[fixedLength](t, "a.b", ""), `uses "maxItems"`},
 		"one flag from two places":      {listOf[twice](t, "a.b", "records"), "--stars is taken"},
 		"a command of the pipe":         {listOf[answer](t, "open.folder", ""), "a command of its own"},
 		"a command that waits":          {listOf[answer](t, "jobs.wait", ""), "a command of its own"},
@@ -255,4 +265,18 @@ func TestFixedValuesReachTheCommand(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(source), `Values: []string{"time", "score"}`)
 	assert.Contains(t, string(source), `Values: []string{"one"}`)
+}
+
+func TestAToolThatStartsSwitchedOffSaysSo(t *testing.T) {
+	list, err := actions.NewList(actions.Planned(actions.Spec{
+		ID: "a.b", Title: "Title", Description: "Description", Effect: actions.Read,
+		Group: permission.Lists, Folder: actions.NoFolder, Undo: actions.UndoNone,
+		Exposure: actions.Open(
+			actions.ForAssistants(permission.Allow, permission.Allow),
+			actions.ForConnections(permission.Deny, permission.Allow)),
+	}))
+	require.NoError(t, err)
+	a, ok := list.Tool("a_b")
+	require.True(t, ok)
+	assert.Equal(t, "Switched off at first. You can switch it on.", needs(a))
 }
