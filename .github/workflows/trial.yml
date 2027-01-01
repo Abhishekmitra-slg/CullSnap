@@ -1,0 +1,19 @@
+name: Trial (temporary)
+on:
+  pull_request:
+    paths: [".github/workflows/trial.yml", "internal/connect/trial_close_test.go"]
+permissions:
+  contents: read
+jobs:
+  close:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+        with:
+          go-version: "1.26"
+      - run: go test -tags trial -run "TrialClose" -count=1 -v -timeout 25m ./internal/connect
