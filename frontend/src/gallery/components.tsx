@@ -81,7 +81,6 @@ function Components() {
     );
 }
 
-/** Shows the page of base components in the given theme. */
 export function showComponents(theme: string): void {
     document.documentElement.dataset.theme = theme;
     createRoot(document.getElementById('root')!).render(<StrictMode><Components /></StrictMode>);

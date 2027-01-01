@@ -5,7 +5,6 @@ const pictures = new Map<string, string>();
 /** The gallery has no media server to ask for. */
 export async function loadMediaURL(): Promise<void> {}
 
-/** A drawn picture for this path. */
 export function mediaURL(path: string): string {
     let picture = pictures.get(path);
     if (!picture) {

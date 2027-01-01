@@ -1,7 +1,5 @@
-/** A photo is picked, rejected or neither. */
 export type Flag = 'pick' | 'reject' | 'none';
 
-/** What one mark did to one file. */
 export interface FileChange {
     path: string;
     flag?: { from: Flag; to: Flag };

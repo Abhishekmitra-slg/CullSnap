@@ -25,7 +25,6 @@ interface AddSheetProps {
     onClose: () => void;
 }
 
-/** The page of the guide for each tab. */
 const GUIDE: Record<AddTab, string> = { folder: 'folders', device: 'devices', cloud: 'cloud' };
 
 /** The one place to add photos from. It closes as soon as something has started. */

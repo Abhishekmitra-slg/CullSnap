@@ -2,7 +2,6 @@ import {Select as Base} from '@base-ui/react/select';
 import {Check, ChevronDown} from 'lucide-react';
 import styles from './Select.module.css';
 
-/** One choice of a Select. */
 export interface SelectOption<T extends string> {
     value: T;
     label: string;

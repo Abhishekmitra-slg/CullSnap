@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { Tabs as Base } from '@base-ui/react/tabs';
 import styles from './Tabs.module.css';
 
-/** One tab and what it shows. */
 export interface Tab {
     value: string;
     label: string;

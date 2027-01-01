@@ -8,7 +8,6 @@ export interface SimilarShots {
     shots: { paths: string[]; keep: boolean }[];
 }
 
-/** What a cell says about the stack it belongs to. */
 export interface StackCell {
     /** Names the stack, for opening and closing it. */
     id: string;

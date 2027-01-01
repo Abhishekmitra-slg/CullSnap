@@ -3,7 +3,6 @@ import tokens from './tokens.css?raw';
 import base from './base.css?raw';
 import index from '../index.css?raw';
 
-/** The colour tokens declared by the rule with this selector. */
 function palette(selector: string): Record<string, string> {
     const rule = tokens.split('}').find(part => part.includes(`${selector} {`));
     if (!rule) throw new Error(`no rule for ${selector}`);
