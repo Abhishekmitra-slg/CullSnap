@@ -29,6 +29,9 @@ type unit struct {
 	picked []model.Photo // the picked files among them
 	files  []string
 	err    error // why the files of the shot could not be determined
+	// still holds the photo files of a Live Photo whose video is exported on its
+	// own, so that both get the same date in their names.
+	still []string
 }
 
 // trim returns the picked entry of path, which says whether to trim it.
@@ -109,6 +112,9 @@ func plan(ctx context.Context, photos []model.Photo, options Options) ([]*unit, 
 			continue
 		}
 		u := &unit{picked: []model.Photo{p}, files: []string{path}, err: found.unreadable[filepath.Dir(path)]}
+		if owner := found.liveOwner[path]; owner != nil {
+			u.still = stillsOf(owner, byShot[owner])
+		}
 		if options.Sidecars {
 			u.add(found.videoEdits[path]...)
 			// The edits of a Live Photo's video that is picked without its photo.
@@ -121,6 +127,33 @@ func plan(ctx context.Context, photos []model.Photo, options Options) ([]*unit, 
 
 	logger.Log.Debug("export: planned", "picked", len(photos), "shots", len(units), "options", options)
 	return units, nil
+}
+
+// stillsOf returns the files that say when a Live Photo was taken, in the order in
+// which its still is dated: what is exported of it, else its pictures, RAW last.
+func stillsOf(owner *shots.Shot, exported *unit) []string {
+	if exported != nil {
+		return slices.Concat(exported.pickedPaths(), exported.files)
+	}
+	files := slices.Clone(owner.PhotoFiles())
+	slices.SortStableFunc(files, func(a, b string) int {
+		rank := func(path string) int {
+			if raw.IsRAWExt(filepath.Ext(path)) {
+				return 1
+			}
+			return 0
+		}
+		return rank(a) - rank(b)
+	})
+	return files
+}
+
+func (u *unit) pickedPaths() []string {
+	paths := make([]string, 0, len(u.picked))
+	for i := range u.picked {
+		paths = append(paths, u.picked[i].Path)
+	}
+	return paths
 }
 
 // addCompanions adds the files of shot that belong to the picked ones.

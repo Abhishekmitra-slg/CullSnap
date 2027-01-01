@@ -217,6 +217,7 @@ export namespace app {
 	    exportSidecars: boolean;
 	    exportLiveVideo: boolean;
 	    exportRAW: boolean;
+	    exportDatePrefix: boolean;
 	    probe: SystemProbe;
 	
 	    static createFrom(source: any = {}) {
@@ -241,6 +242,7 @@ export namespace app {
 	        this.exportSidecars = source["exportSidecars"];
 	        this.exportLiveVideo = source["exportLiveVideo"];
 	        this.exportRAW = source["exportRAW"];
+	        this.exportDatePrefix = source["exportDatePrefix"];
 	        this.probe = this.convertValues(source["probe"], SystemProbe);
 	    }
 	
@@ -1336,6 +1338,7 @@ export namespace model {
 	    sidecars: boolean;
 	    liveVideo: boolean;
 	    raw: boolean;
+	    datePrefix: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ExportOptions(source);
@@ -1346,6 +1349,7 @@ export namespace model {
 	        this.sidecars = source["sidecars"];
 	        this.liveVideo = source["liveVideo"];
 	        this.raw = source["raw"];
+	        this.datePrefix = source["datePrefix"];
 	    }
 	}
 	export class ExportResult {

@@ -73,6 +73,7 @@ var appSettings = map[string]appSetting{
 	"exportSidecars":      switchSetting("exportSidecars", func(c *AppConfig) *bool { return &c.ExportSidecars }),
 	"exportLiveVideo":     switchSetting("exportLiveVideo", func(c *AppConfig) *bool { return &c.ExportLiveVideo }),
 	"exportRAW":           switchSetting("exportRAW", func(c *AppConfig) *bool { return &c.ExportRAW }),
+	"exportDatePrefix":    switchSetting("exportDatePrefix", func(c *AppConfig) *bool { return &c.ExportDatePrefix }),
 	"maxCloudCacheMB":     numberSetting("maxCloudCacheMB", 1024, 50*1024, func(c *AppConfig) *int { return &c.MaxCloudCacheMB }),
 	"maxConnections":      numberSetting("maxConnections", 10, 50, func(c *AppConfig) *int { return &c.MaxConnections }),
 	"thumbnailWorkers":    numberSetting("thumbnailWorkers", 2, 8, func(c *AppConfig) *int { return &c.ThumbnailWorkers }),

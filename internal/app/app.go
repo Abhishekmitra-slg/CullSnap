@@ -394,6 +394,8 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	cfg.ExportLiveVideo = val != "false"
 	val, _ = a.store.GetConfig("exportRAW")
 	cfg.ExportRAW = val == "true"
+	val, _ = a.store.GetConfig("exportDatePrefix")
+	cfg.ExportDatePrefix = val == "true"
 	val, _ = a.store.GetConfig(ratingsInXMPKey)
 	cfg.RatingsInXMP = val != "false"
 
@@ -425,6 +427,7 @@ func (a *App) persistConfig(cfg *AppConfig) error {
 		{"exportSidecars", strconv.FormatBool(cfg.ExportSidecars)},
 		{"exportLiveVideo", strconv.FormatBool(cfg.ExportLiveVideo)},
 		{"exportRAW", strconv.FormatBool(cfg.ExportRAW)},
+		{"exportDatePrefix", strconv.FormatBool(cfg.ExportDatePrefix)},
 	}
 	var errs []error
 	if probeJSON, err := json.Marshal(cfg.Probe); err != nil {

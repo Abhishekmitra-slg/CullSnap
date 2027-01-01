@@ -83,7 +83,11 @@ func Shots(ctx context.Context, photos []model.Photo, destDir string, options Op
 		if err := ctx.Err(); err != nil {
 			return result, stopped(err)
 		}
-		err := exportUnit(ctx, u, inDest, partialDir)
+		prefix := ""
+		if options.DatePrefix && u.err == nil {
+			prefix = u.datePrefix()
+		}
+		err := exportUnit(ctx, u, inDest, partialDir, prefix)
 		if err != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 			return result, stopped(err)
 		}
@@ -110,8 +114,8 @@ func Shots(ctx context.Context, photos []model.Photo, destDir string, options Op
 }
 
 // exportUnit writes the files of one shot into partialDir and moves them into
-// destDir once all of them are complete.
-func exportUnit(ctx context.Context, u *unit, inDest *occupied, partialDir string) (err error) {
+// destDir once all of them are complete, each name with prefix before it.
+func exportUnit(ctx context.Context, u *unit, inDest *occupied, partialDir, prefix string) (err error) {
 	if u.err != nil {
 		return u.err
 	}
@@ -145,7 +149,7 @@ func exportUnit(ctx context.Context, u *unit, inDest *occupied, partialDir strin
 		requests = append(requests, filemove.Move{OriginalPath: staged})
 	}
 
-	targets, err := inDest.free(u.files)
+	targets, err := inDest.free(u.files, prefix)
 	if err != nil {
 		return err
 	}

@@ -218,7 +218,7 @@ function ExportingTab() {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-13)', margin: 0, lineHeight: 1.6 }}>
-                Export copies your picked photos, RAW files, and videos to a new folder, keeping originals untouched. Each photo brings its .xmp edit files and, for a Live Photo, its video. A RAW and its JPEG or HEIC shown as one photo are picked together: the JPEG or HEIC is exported, and the RAW too if you switch that on in the export. With the two shown separately, pick each file you want. An export leaves the picks as they are and marks the photos as exported.
+                Export copies your picked photos, RAW files, and videos to a new folder, keeping originals untouched. Each photo brings its .xmp edit files and, for a Live Photo, its video. A RAW and its JPEG or HEIC shown as one photo are picked together: the JPEG or HEIC is exported, and the RAW too if you switch that on in the export. A switch puts the date taken before each exported name, the same for all files of a photo. With the two shown separately, pick each file you want. An export leaves the picks as they are and marks the photos as exported.
             </p>
 
             <div>
