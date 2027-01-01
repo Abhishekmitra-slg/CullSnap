@@ -59,7 +59,7 @@ internal/
   review/            — What assistants and connected programs put before the person: suggested marks (compared with the photos on every read; nothing is marked until the person applies, through `ChangeMarks` with `Proposal`), offers and requests. Implements `actions.Desk`. Must not import `storage`
   suggest/           — The types of a stored suggestion, apart so that `review` needs no database package
   permission/        — What the person allows each caller, and the pure gate `Decide`. No session or connection in it
-  assistant/         — The conversation with an assistant about one folder (not wired to `App` yet): turns, the `actions.Scope` and `review.Turn` its tools see, limits, the events for the window, the record. Gets its program from `Deps.Prepare`. Must not import `storage`
+  assistant/         — The conversation with an assistant about one folder (`app/agents.go` wires it; its methods refuse unless `CULLSNAP_AGENTS=1`): turns, the `actions.Scope` and `review.Turn` its tools see, limits, the events for the window, the record. Gets its program from `Deps.Prepare`. Must not import `storage`
   boundaries/        — Only a test: which packages each kind of AI (own models, provider, assistant, connected program) must never import. A new AI package gets a rule there
   agent/             — AI agents (not yet used by the app): the package itself is what the app sees of them (Runner, Conversation, Session with its states and limits, Prepare, which writes an agent's own home anew and builds its environment); acp/ (runs an agent over the Agent Client Protocol, the only code that knows that SDK; it refuses every permission that is not for a CullSnap tool, going by the agent's metadata and never by a title, and ends the conversation when another tool ran anyway; `Lockdown.Recognise` names the rule, and a new agent needs one verified with the real program); bridge/ (the `--agent-bridge` process an agent starts; standard library only, and main() calls it first), toolserver/ (private Unix socket with a secret per listener, and the MCP server over it, the only code that knows the MCP SDK), proc/ (starts an agent's program with a built-up environment and ends everything it started), catalog/ (the known agents with their pins, embedded `catalog.json`, written only by `go run ./tools/agentcatalog`), install/ (downloads an agent against the pins and checks the whole folder before every start; `heldInstalls` lists those CullSnap may not install), conformance/ (tries the real agent programs with a stand-in model and a planted configuration; the "Agents" workflow runs it for the pins on agent changes and nightly also for the newest releases. A catalog entry is offered on a system only where this passes; run by hand with `CULLSNAP_CONFORMANCE="codex gemini"`, on a computer with nothing of worth, because it runs other companies' programs)
   cloudsource/       — Cloud framework: OAuth2 PKCE, token store (keychain + AES-256-GCM), mirror manager
@@ -209,6 +209,25 @@ After changing the list run `make generate` and commit `internal/actions/testdat
 - gosec exclusions documented inline (G107, G110, G115, G204, G301, G302, G304, G401, G501) — all justified for desktop app context
 - Always include debug logging in new code
 - Test files excluded from gosec/errcheck
+
+### Comments
+
+Write a comment only when the code cannot say it. Keep:
+
+- why something surprising is done
+- a safety, security or threading condition
+- licence notices
+- directives that tools read: `//go:build`, `//go:embed`, `//go:generate`, `//nolint` with its reason, ESLint and TypeScript directives
+- a short doc comment on Go packages and exported Go names (no linter asks for it, so look for it in review)
+
+Don't restate the code, tell its history (git does that), or mark sections that a name already shows. Keep each comment as short as its reason allows. In a generated file, change the comment in its generator.
+
+### Where tests live
+
+- **Go**: `x_test.go` beside `x.go`. A folder is a package in Go, so only a test in the same folder reaches what is not exported, and `_test.go` files are never built into the app. Don't export something only so that a test elsewhere can reach it
+- **Frontend**: `X.test.ts(x)` beside `X.ts(x)`
+- **Tests across several parts** may have a folder of their own: a package below `internal/` that holds only tests (such as `internal/boundaries`), so that `go test ./internal/...` runs it, and `frontend/interface/` for the whole interface
+- Test data goes into `testdata/` of the package that reads it
 
 ## Model Selection for Token Optimization
 

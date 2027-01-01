@@ -14,6 +14,10 @@ export function AnnouncedRatingFiles() {
   return window['go']['app']['App']['AnnouncedRatingFiles']();
 }
 
+export function AskAssistant(arg1) {
+  return window['go']['app']['App']['AskAssistant'](arg1);
+}
+
 export function AuthenticateCloudSource(arg1) {
   return window['go']['app']['App']['AuthenticateCloudSource'](arg1);
 }
@@ -24,6 +28,10 @@ export function CancelAIAnalysis() {
 
 export function CancelAITest() {
   return window['go']['app']['App']['CancelAITest']();
+}
+
+export function CancelAssistantTurn() {
+  return window['go']['app']['App']['CancelAssistantTurn']();
 }
 
 export function CancelDeduplicate() {
@@ -94,6 +102,10 @@ export function CloseKeysHint() {
   return window['go']['app']['App']['CloseKeysHint']();
 }
 
+export function ContinueAssistant() {
+  return window['go']['app']['App']['ContinueAssistant']();
+}
+
 export function ContinueCloudRun(arg1) {
   return window['go']['app']['App']['ContinueCloudRun'](arg1);
 }
@@ -112,6 +124,10 @@ export function DisconnectCloudSource(arg1) {
 
 export function DismissImportsMoveNotice() {
   return window['go']['app']['App']['DismissImportsMoveNotice']();
+}
+
+export function DismissProposal(arg1) {
+  return window['go']['app']['App']['DismissProposal'](arg1);
 }
 
 export function DownloadAIModels() {
@@ -190,6 +206,14 @@ export function GetAppConfig() {
   return window['go']['app']['App']['GetAppConfig']();
 }
 
+export function GetAssistantModels() {
+  return window['go']['app']['App']['GetAssistantModels']();
+}
+
+export function GetAssistantRecord(arg1) {
+  return window['go']['app']['App']['GetAssistantRecord'](arg1);
+}
+
 export function GetCacheSizes() {
   return window['go']['app']['App']['GetCacheSizes']();
 }
@@ -254,6 +278,10 @@ export function GetMirrorStats() {
   return window['go']['app']['App']['GetMirrorStats']();
 }
 
+export function GetOpenProposals(arg1) {
+  return window['go']['app']['App']['GetOpenProposals'](arg1);
+}
+
 export function GetPersonPicture(arg1) {
   return window['go']['app']['App']['GetPersonPicture'](arg1);
 }
@@ -276,6 +304,10 @@ export function GetPhotoInfo(arg1) {
 
 export function GetPromptPreview(arg1) {
   return window['go']['app']['App']['GetPromptPreview'](arg1);
+}
+
+export function GetProposal(arg1) {
+  return window['go']['app']['App']['GetProposal'](arg1);
 }
 
 export function GetRatingFiles(arg1) {
@@ -490,6 +522,10 @@ export function SetAIWeights(arg1) {
   return window['go']['app']['App']['SetAIWeights'](arg1);
 }
 
+export function SetAssistantModel(arg1, arg2) {
+  return window['go']['app']['App']['SetAssistantModel'](arg1, arg2);
+}
+
 export function SetMarks(arg1, arg2) {
   return window['go']['app']['App']['SetMarks'](arg1, arg2);
 }
@@ -504,6 +540,10 @@ export function SetPhotoRating(arg1, arg2) {
 
 export function SetPhotoRatings(arg1, arg2) {
   return window['go']['app']['App']['SetPhotoRatings'](arg1, arg2);
+}
+
+export function SetProposalChoices(arg1, arg2, arg3) {
+  return window['go']['app']['App']['SetProposalChoices'](arg1, arg2, arg3);
 }
 
 export function SetSetting(arg1, arg2) {
@@ -534,6 +574,14 @@ export function Shutdown() {
   return window['go']['app']['App']['Shutdown']();
 }
 
+export function SignInAgent(arg1) {
+  return window['go']['app']['App']['SignInAgent'](arg1);
+}
+
+export function StartAssistant(arg1, arg2) {
+  return window['go']['app']['App']['StartAssistant'](arg1, arg2);
+}
+
 export function StartCloudRun(arg1, arg2) {
   return window['go']['app']['App']['StartCloudRun'](arg1, arg2);
 }
@@ -544,6 +592,10 @@ export function StartVLMEngine() {
 
 export function Startup(arg1) {
   return window['go']['app']['App']['Startup'](arg1);
+}
+
+export function StopAssistant() {
+  return window['go']['app']['App']['StopAssistant']();
 }
 
 export function StopJob(arg1) {
