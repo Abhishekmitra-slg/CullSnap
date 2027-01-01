@@ -49,8 +49,9 @@ import { OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
+import { useStacks } from './hooks/useStacks';
 import { useRejects } from './hooks/useRejects';
-import { useStartAtTop } from './hooks/useStartAtTop';
+import { useStartAtTop, useUntouched } from './hooks/useStartAtTop';
 import { RejectsDialog } from './components/RejectsDialog';
 import { shownAs } from './shots';
 import { useModelCheck } from './hooks/useModelCheck';
@@ -161,9 +162,11 @@ function App() {
     if (faceRequest && (layout.view !== 'cull' || faceRequest.path !== activePhotoPath)) setFaceRequest(null);
     const faceShown = useCallback(() => setFaceRequest(null), []);
     const takenAt = dates.dir === folder.photosDir ? dates.takenAt : null;
-    const displayPhotos = useMemo(
+    const ordered = useMemo(
         () => sortPhotos(filtered.shown, order, { ratings: orderRatings, scores: orderScores, takenAt }),
         [filtered.shown, order, orderRatings, orderScores, takenAt]);
+    const stacks = useStacks(folder.photosDir, ordered, staying, duplicates.similar);
+    const displayPhotos = stacks.photos;
 
     // No key may mark a photo that can't be seen. Whatever takes the current photo
     // off the screen (a filter, another entry, a move, the folder being read again),
@@ -173,12 +176,21 @@ function App() {
     const showActive = active.show;
     const before = useRef<string[]>([]);
     const clickedHidden = useRef('');
+    const untouched = useUntouched(folder.photosDir);
     useLayoutEffect(() => {
         const paths = displayPhotos.map(p => p.Path);
         const last = before.current;
         before.current = paths;
         if (paths.includes(activePhotoPath) || clickedHidden.current !== activePhotoPath) clickedHidden.current = '';
         if (paths.includes(activePhotoPath)) return;
+        // A closed stack that hides it opens instead, as after an undo, a click on a
+        // face, or when the groups arrive late. Not while the folder is untouched:
+        // the photo is then nobody's choice, and the one on screen takes its place.
+        const stack = stacks.hidden.get(activePhotoPath);
+        if (stack !== undefined && !untouched.current) {
+            stacks.setOpen(stack, true);
+            return;
+        }
         if (clickedHidden.current && shoot.entry === 'all' && moved.some(p => p.Path === activePhotoPath)) return;
         const at = last.indexOf(activePhotoPath);
         const left = new Set(paths);
@@ -189,7 +201,7 @@ function App() {
         if (next === undefined && !activePhotoPath) return;
         showActive(displayPhotos.find(p => p.Path === next) ?? null);
     });
-    useStartAtTop(folder.photosDir, displayPhotos[0], activePhotoPath, showActive);
+    useStartAtTop(untouched, displayPhotos[0], activePhotoPath, showActive);
 
     const shown = displayPhotos.map(p => p.Path);
     const selection = useSelection(activePhotoPath, shown);
@@ -197,6 +209,21 @@ function App() {
     const targets = selection.targets.filter(path => !movingPaths.has(path));
     // Similar shots are shown in groups, which only the grid can.
     const strip = layout.view === 'cull' && layout.strip && shoot.entry !== 'similar';
+    const toggleStack = (path: string) => {
+        const cell = stacks.cells.get(path);
+        if (!cell) return;
+        // Closing hides the others, so the photo that stays on screen becomes current.
+        if (cell.open) {
+            const members = displayPhotos.filter(p => stacks.cells.get(p.Path)?.id === cell.id);
+            const keep = duplicates.similar.flatMap(g => g.shots).filter(s => s.keep).flatMap(s => s.paths);
+            const cover = members.find(p => keep.includes(p.Path)) ?? members[0];
+            if (members.some(p => p.Path === activePhotoPath) && cover) {
+                selection.select(cover.Path);
+                active.show(cover);
+            }
+        }
+        stacks.setOpen(cell.id, !cell.open);
+    };
     // In a strip up and down move by one photo, as there is one row.
     const columns = strip ? 1 : gridColumns;
     const [canvasMenu, setCanvasMenu] = useState<{ x: number; y: number; from: Element | null } | null>(null);
@@ -356,7 +383,9 @@ function App() {
         if (wanted.has(activePhotoPath)) return;
         const matches = (p: model.Photo) => wanted.has(p.Path);
         // Under All, photos moved aside as similar are on screen below the list.
-        const photo = displayPhotos.find(matches) ?? (shoot.entry === 'all' ? moved.find(matches) : undefined);
+        // One in a closed stack opens it by becoming current.
+        const photo = displayPhotos.find(matches) ?? ordered.find(matches)
+            ?? (shoot.entry === 'all' ? moved.find(matches) : undefined);
         if (photo) clickPhoto(photo, 'only'); // else the filters hide it, and they stay as they are
     });
     const similarBusy = duplicates.isRunning || duplicates.movingPaths.size > 0;
@@ -394,13 +423,21 @@ function App() {
             const next = active.step(displayPhotos, direction, columns);
             if (next) selection.extend(next.Path, shown);
         },
-        selectAll: () => selection.selectAll(shown),
+        selectAll: () => {
+            stacks.openAll();
+            selection.selectAll(ordered.map(p => p.Path));
+        },
         collapseSelection: selection.collapse,
         resizeCells: stepCell,
         togglePanels,
         showGrid: () => changeView('grid'),
         showCull: () => changeView('cull'),
-        open: openPhoto,
+        // Enter on a closed stack shows what is in it.
+        open: () => {
+            const cell = stacks.cells.get(activePhotoPath);
+            if (cell && !cell.open) stacks.setOpen(cell.id, true);
+            else openPhoto();
+        },
         back: () => {
             if (several) selection.collapse();
             else if (cameFromGrid.current) changeView('grid');
@@ -422,7 +459,8 @@ function App() {
     const startExport = () => void exporting.open({
         picked: pairs.picks(photos.filter(p => !movingPaths.has(p.Path))),
         selected: several ? staying.filter(p => targets.includes(p.Path)) : [],
-        shown: displayPhotos.filter(p => !movingPaths.has(p.Path)),
+        // With those in closed stacks: they are as much part of what is shown.
+        shown: ordered.filter(p => !movingPaths.has(p.Path)),
     });
 
     const entry = (id: ShootEntry, label: string, onSelect = () => { closePage(); shoot.select(id); }) =>
@@ -649,6 +687,8 @@ function App() {
                         rejected={rejectedPhotos}
                         exported={exportedPhotos}
                         raws={raws}
+                        stacks={stacks.cells}
+                        onToggleStack={toggleStack}
                         currentPath={activePhotoPath}
                         multiSelected={several ? selection.selected : undefined}
                         onPhotoClick={clickPhoto}
@@ -715,6 +755,8 @@ function App() {
                                 ratings={photoRatings}
                                 starNotes={pairs.starNotes}
                                 raws={raws}
+                                stacks={stacks.cells}
+                                onToggleStack={toggleStack}
                                 scores={results.scores}
                                 currentPath={activePhotoPath}
                                 multiSelected={several ? selection.selected : undefined}
