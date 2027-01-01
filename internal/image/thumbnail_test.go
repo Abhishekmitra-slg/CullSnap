@@ -39,10 +39,8 @@ func TestGetThumbnail(t *testing.T) {
 		t.Fatal("Thumbnail is nil")
 	}
 
-	// Since dummy image has no EXIF, it should hit the fallback which resizes to 300 width
-	// But our dummy is 100x100, and imaging.Resize with 300, 0 might upscale or keep it.
-	// Actually imaging.Resize(img, 300, 0) sets width to 300 and preserves aspect ratio.
-	// Check if it returned a valid image.
+	// Without EXIF the resize fallback runs, which also scales this 100x100 image up
+	// to a width of 300.
 	bounds := thumb.Bounds()
 	if bounds.Dx() == 0 || bounds.Dy() == 0 {
 		t.Error("Thumbnail has zero dimensions")

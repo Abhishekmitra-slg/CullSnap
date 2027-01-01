@@ -10,7 +10,9 @@ const (
 	MaxHello = 64 << 10
 	// Accepted is the line the app answers a good greeting with. A refusal is
 	// "no <code> <sentence>". A connection that is closed without a word means
-	// that the app is busy with too many at once, not that it is not running.
+	// that the app is busy or ending, not that it is not running. The greeting
+	// must be sent without waiting: on Windows a program that has sent nothing
+	// can miss that its connection was closed.
 	Accepted = "ok\n"
 )
 

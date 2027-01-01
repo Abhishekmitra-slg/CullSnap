@@ -70,12 +70,10 @@ func TestTokenStore_CorruptedData(t *testing.T) {
 	dir := t.TempDir()
 	store := NewTokenStore(dir)
 
-	// Create a key first
 	if _, err := store.getOrCreateKey(); err != nil {
 		t.Fatalf("getOrCreateKey failed: %v", err)
 	}
 
-	// Write garbage as encrypted token
 	if err := os.WriteFile(store.tokenPath("bad_provider"), []byte("garbage"), 0o600); err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}

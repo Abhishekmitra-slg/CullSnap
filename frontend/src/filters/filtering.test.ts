@@ -1,3 +1,4 @@
+import type { MarkMaker } from '../backend';
 import { describe, expect, it } from 'vitest';
 import {FaceCluster, Photo} from '../backend';
 import { applyFilters, inRun, filterNames, NO_FILTERS, passes, sortPhotos, type Facts, type Filters, type Order } from './filtering';
@@ -125,5 +126,46 @@ describe('the photos of one AI run', () => {
         expect(inRun('/p/a.jpg', new Set(['/p/a.cr3']), facts)).toBe(true);
         expect(inRun('/p/b.jpg', new Set(['/p/b.jpg']), facts)).toBe(true);
         expect(inRun('/p/c.jpg', new Set(['/p/a.cr3']), facts)).toBe(false);
+    });
+});
+
+describe('Marked by', () => {
+    const shots = ['/a/1.jpg', '/a/2.jpg', '/a/3.jpg'].map(Path => Photo.createFrom({ Path }));
+    const mark = (part: Partial<MarkMaker>): MarkMaker => ({ path: '', flag: '', flagBy: '', stars: 0, starsBy: '', ...part });
+    // 2.jpg stands for a RAW file, and 3.jpg has a mark that is nobody's.
+    const known: Facts = {
+        ...facts,
+        picked: new Set(['/a/1.jpg', '/a/3.jpg']),
+        rejected: new Set(),
+        ratings: { '/a/1.jpg': 2, '/a/2.jpg': 4 },
+        withRAW: new Map([['/a/2.jpg', '/a/2.cr3']]),
+        makers: {
+            '/a/1.jpg': mark({ flag: 'pick', flagBy: 'assistant', stars: 2, starsBy: 'person' }),
+            // Neither of these two is on screen: the pair is not rejected, and has
+            // the higher stars of the JPEG.
+            '/a/2.cr3': mark({ flag: 'reject', flagBy: 'assistant', stars: 1, starsBy: 'person' }),
+            '/a/2.jpg': mark({ stars: 4, starsBy: 'connection' }),
+        },
+    };
+
+    it.each([
+        ['any', ['/a/1.jpg', '/a/2.jpg', '/a/3.jpg']],
+        ['person', ['/a/1.jpg']],
+        ['assistant', ['/a/1.jpg']],
+        ['connection', ['/a/2.jpg']],
+    ] as const)('%s', (markedBy, paths) => {
+        const { shown, counts } = applyFilters(shots, { ...NO_FILTERS, markedBy }, known);
+        expect(shown.map(p => p.Path)).toEqual(paths);
+        expect(counts.markedBy).toEqual({ any: 3, person: 1, assistant: 1, connection: 1 });
+    });
+
+    it('counts a reject of a pair once both files have it', () => {
+        const both = { ...known, rejected: new Set(['/a/2.jpg']) };
+        const { shown } = applyFilters(shots, { ...NO_FILTERS, markedBy: 'assistant' }, both);
+        expect(shown.map(p => p.Path)).toEqual(['/a/1.jpg', '/a/2.jpg']);
+    });
+
+    it('is named with the other filters', () => {
+        expect(filterNames({ ...NO_FILTERS, markedBy: 'assistant' }, String)).toEqual(['marked by an assistant']);
     });
 });

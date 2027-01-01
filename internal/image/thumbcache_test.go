@@ -29,7 +29,7 @@ func createTestJpeg(path string) error {
 }
 
 func TestThumbCache(t *testing.T) {
-	// Initialize logger to discard to avoid nil pointer panics in logger.Log operations
+	// logger.Log is nil until it is initialized.
 	logger.Init(os.DevNull)
 
 	tmpDir := t.TempDir()
@@ -46,12 +46,10 @@ func TestThumbCache(t *testing.T) {
 
 	modTime := time.Now()
 
-	// 1. Should not exist yet
 	if cached := tc.GetCachedPath(srcImg, modTime); cached != "" {
 		t.Errorf("Expected GetCachedPath to return empty, got %s", cached)
 	}
 
-	// 2. Generate
 	thumbPath, err := tc.GenerateThumbnail(srcImg, modTime)
 	if err != nil {
 		t.Fatalf("GenerateThumbnail failed: %v", err)
@@ -60,12 +58,10 @@ func TestThumbCache(t *testing.T) {
 		t.Errorf("Expected thumbnail path to be inside temp dir, but got: %s", thumbPath)
 	}
 
-	// 3. Check exist
 	if cached := tc.GetCachedPath(srcImg, modTime); cached != thumbPath {
 		t.Errorf("Expected GetCachedPath to return %s, got %s", thumbPath, cached)
 	}
 
-	// 4. Generate Batch (Parallel)
 	items := []struct {
 		Path    string
 		ModTime time.Time

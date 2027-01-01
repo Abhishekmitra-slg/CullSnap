@@ -19,7 +19,6 @@ const (
 	rdfOpen = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">`
 )
 
-// doc returns a sidecar with these attributes and this content on its description.
 func doc(attrs, body string) string {
 	return head + rdfOpen + `<rdf:Description rdf:about=""` + attrs + `>` + body +
 		`</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>   `
@@ -193,8 +192,6 @@ func TestRealSidecars(t *testing.T) {
 	}
 }
 
-// requireOnlyRatingChanged fails unless out is in with a new value for its
-// rating, or with a rating added.
 func requireOnlyRatingChanged(t *testing.T, in, out []byte) {
 	t.Helper()
 	before, err := locate(in)

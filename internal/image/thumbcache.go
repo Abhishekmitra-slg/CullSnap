@@ -22,8 +22,7 @@ import (
 // extractVideoThumbnail is replaced in tests, which have no FFmpeg.
 var extractVideoThumbnail = video.ExtractThumbnail
 
-// ThumbCache manages a disk-based thumbnail cache.
-// Thumbnails are stored in a user-private directory with restricted permissions.
+// ThumbCache is a disk-based thumbnail cache in a user-private directory.
 type ThumbCache struct {
 	cacheDir      string
 	useNativeSips bool
@@ -48,8 +47,8 @@ func (tc *ThumbCache) CacheDir() string {
 	return tc.cacheDir
 }
 
-// cacheKey generates a unique filename for a given image path and modification time.
-// Uses MD5 of path+modTime to ensure cache invalidation when files change.
+// cacheKey names the thumbnail after path and modification time, so that a changed
+// file gets a new one.
 func (tc *ThumbCache) cacheKey(path string, modTime time.Time) string {
 	if raw.IsHEICExt(filepath.Ext(path)) {
 		return heic.CacheKey(path, modTime) + ".jpg"
@@ -75,8 +74,7 @@ func ThumbName(path string, modTime time.Time) string {
 	return fmt.Sprintf("%x.jpg", h)
 }
 
-// GetCachedPath returns the thumbnail path if it exists in cache.
-// Returns empty string if no cache hit.
+// GetCachedPath returns the path of the cached thumbnail, or "" if there is none.
 func (tc *ThumbCache) GetCachedPath(path string, modTime time.Time) string {
 	thumbPath := filepath.Join(tc.cacheDir, tc.cacheKey(path, modTime))
 	if Touch(thumbPath) {
@@ -85,13 +83,11 @@ func (tc *ThumbCache) GetCachedPath(path string, modTime time.Time) string {
 	return ""
 }
 
-// GenerateThumbnail creates a 300px-wide JPEG thumbnail and stores it in the cache.
-// Returns the path to the cached thumbnail.
-// File is written with 0600 permissions (owner read/write only).
+// GenerateThumbnail creates a JPEG thumbnail (300px wide for photos), readable
+// only by the user, and returns its path in the cache.
 func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string, error) {
 	thumbPath := filepath.Join(tc.cacheDir, tc.cacheKey(path, modTime))
 
-	// Check if already cached (race-safe)
 	if Touch(thumbPath) {
 		return thumbPath, nil
 	}
@@ -125,7 +121,6 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 		return thumbPath, nil
 	}
 
-	// HEIC/HEIF: convert to JPEG via sips/ffmpeg, then resize
 	if raw.IsHEICExt(ext) {
 		logger.Log.Debug("thumbcache: generating HEIC thumbnail", "path", path)
 		tempDir, err := os.MkdirTemp(tc.cacheDir, "heic-*")
@@ -163,7 +158,6 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 			return "", err
 		}
 	} else {
-		// Generate photo thumbnail using existing GetThumbnail (EXIF extraction → fallback resize)
 		thumb, err := GetThumbnail(path)
 		if err != nil {
 			return "", fmt.Errorf("thumbnail generation failed for %s: %w", filepath.Base(path), err)
@@ -269,9 +263,8 @@ type ThumbResult struct {
 	Error         error
 }
 
-// GenerateBatch generates thumbnails for multiple images in parallel using a worker pool.
-// numWorkers controls parallelism. progressFn is called for each completed item.
-// This function is safe for concurrent use and cleans up goroutines properly.
+// GenerateBatch generates thumbnails with numWorkers workers and returns their paths
+// by photo path. progressFn is called for each completed item, from the workers.
 func (tc *ThumbCache) GenerateBatch(
 	ctx context.Context,
 	items []struct {
@@ -285,7 +278,6 @@ func (tc *ThumbCache) GenerateBatch(
 	var resultMu sync.Mutex
 	var completed int
 
-	// Work channel — buffered to avoid blocking producers
 	work := make(chan struct {
 		Path    string
 		ModTime time.Time
@@ -293,20 +285,17 @@ func (tc *ThumbCache) GenerateBatch(
 
 	var wg sync.WaitGroup
 
-	// Start worker goroutines
 	for i := 0; i < numWorkers; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for item := range work {
-				// Check parent context cancellation between items.
 				select {
 				case <-ctx.Done():
 					return
 				default:
 				}
 
-				// Check cache first
 				thumbPath := tc.GetCachedPath(item.Path, item.ModTime)
 				if thumbPath == "" {
 					generate := tc.GenerateThumbnail
@@ -344,13 +333,11 @@ func (tc *ThumbCache) GenerateBatch(
 		}()
 	}
 
-	// Feed work
 	for _, item := range items {
 		work <- item
 	}
 	close(work)
 
-	// Wait for all workers to complete
 	wg.Wait()
 
 	// Go would keep the memory of the full photos until its next collection, which can be

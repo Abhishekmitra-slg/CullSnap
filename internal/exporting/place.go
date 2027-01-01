@@ -15,12 +15,11 @@ const exportDestinationKey = "export_destination"
 type Place struct {
 	// Destination is the given folder, or else the one of the last export, or empty.
 	Destination string `json:"destination"`
-	// FolderExists reports that the new folder is there already. Files are added to
-	// it and nothing in it is replaced.
+	// FolderExists: files are added to it and nothing in it is replaced.
 	FolderExists bool `json:"folderExists"`
 	// Missing reports that the destination can't be found, so nothing can go there.
 	Missing bool `json:"missing"`
-	// FreeBytes is the free space of the drive, or -1 if it can't be read.
+	// FreeBytes is -1 if the free space can't be read.
 	FreeBytes int64 `json:"freeBytes"`
 }
 
@@ -58,8 +57,8 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// rememberDestination offers this destination again at the next export. The
-// export itself must not fail for it.
+// rememberDestination offers destDir again next time; the export must not fail
+// for it.
 func (s *Service) rememberDestination(destDir string) {
 	if err := s.store.SetConfig(exportDestinationKey, destDir); err != nil {
 		logger.Log.Warn("export: failed to remember the destination", "error", err)

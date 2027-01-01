@@ -13,7 +13,6 @@ func createMockBin(t *testing.T, output string) string {
 	dir := t.TempDir()
 	binPath := filepath.Join(dir, "mock_bin.sh")
 
-	// The script will just print the output and exit with 0.
 	scriptContent := fmt.Sprintf(`#!/bin/sh
 echo "%s"
 exit 0
@@ -33,10 +32,8 @@ exit 0
 }
 
 func TestGetDuration(t *testing.T) {
-	// Mock ffprobe to output "12.34" just like it would for duration
 	mockFFprobe := createMockBin(t, "12.34")
 
-	// Temporarily replace the global ffprobePath
 	originalPath := ffprobePath
 	ffprobePath = mockFFprobe
 	defer func() { ffprobePath = originalPath }()
@@ -52,7 +49,6 @@ func TestGetDuration(t *testing.T) {
 }
 
 func TestExtractThumbnail(t *testing.T) {
-	// Mock ffmpeg to just return success
 	mockFFmpeg := createMockBin(t, "success")
 
 	originalPath := ffmpegPath
@@ -66,7 +62,6 @@ func TestExtractThumbnail(t *testing.T) {
 }
 
 func TestTrimVideo(t *testing.T) {
-	// Mock ffmpeg to just return success
 	mockFFmpeg := createMockBin(t, "trim success")
 
 	originalPath := ffmpegPath

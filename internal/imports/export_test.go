@@ -6,13 +6,10 @@ import (
 	"time"
 )
 
-// ErrDead is what every change returns after a simulated crash.
 var ErrDead = errors.New("the machine has stopped")
 
-// CopyFile is the file that a copy is written to, for tests that replace Create.
 type CopyFile = copyTarget
 
-// Ops lets tests replace the calls that change the disk.
 type Ops struct {
 	Rename    func(from, to string) error
 	Remove    func(path string) error
@@ -38,9 +35,8 @@ func (m *Mover) Replace(replace Ops) Ops {
 	return previous
 }
 
-// CrashAfter makes the disk and the journal stop working once limit changes
-// have been made, as if the machine stopped there. It returns the number of
-// changes made so far.
+// CrashAfter stops the disk and the journal after limit changes, as if the machine
+// stopped. The result counts the changes so far.
 func (m *Mover) CrashAfter(limit int) (changes func() int) {
 	count := 0
 	do := func(change func() error) error {
@@ -78,7 +74,6 @@ type crashFile struct {
 	do func(func() error) error
 }
 
-// Write stops halfway through the data when the machine stops.
 func (f *crashFile) Write(p []byte) (n int, err error) {
 	err = f.do(func() error { n, err = f.copyTarget.Write(p[:(len(p)+1)/2]); return err })
 	if err != nil {

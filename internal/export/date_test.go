@@ -18,7 +18,6 @@ import (
 func datedJPEG(t *testing.T, date string) []byte {
 	t.Helper()
 	le := binary.LittleEndian
-	// A header, a directory that points at the EXIF one, and that one with the date.
 	tiff := []byte{'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0}
 	tiff = le.AppendUint16(tiff, 0x8769)
 	tiff = le.AppendUint16(tiff, 4)

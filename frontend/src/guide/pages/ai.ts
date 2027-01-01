@@ -127,7 +127,7 @@ This is optional. Small copies of your photos go to the company you choose, and 
 5. Read what would be sent, and agree if that is fine with you.
 
 ## Ollama, LM Studio and your own server
-Ollama and LM Studio run a model on your computer. Start the program and load a model that can look at pictures, then add it with its own entry if the list offers one, or with Custom and its address: http://localhost:11434/v1 for Ollama, http://localhost:1234/v1 for LM Studio. It needs no key and costs nothing. To use one on another computer, type its address. An address in your network without encryption needs your go-ahead in the same sheet, and then your photos cross the network unprotected. Ollama’s cloud models run on ollama.com, so CullSnap refuses them. With LM Link switched on, LM Studio can run a request on another of your devices.
+Ollama and LM Studio run a model on your computer. Start the program and load a model that can look at pictures, then add it with its own entry if the list offers one, or with Custom and its address: http://localhost:11434/v1 for Ollama, http://localhost:1234/v1 for LM Studio. It needs no key and costs nothing. To use one on another computer, type its address. An address in your network without encryption needs your go-ahead in the same sheet, and then your photos cross the network unprotected. Ollama’s cloud models run on ollama.com, so CullSnap refuses them. With LM Link switched on, LM Studio can run a request on another of your devices. A program like these can be several times slower than CullSnap’s own model.
 
 ## What is sent
 A small copy of each photo you confirm, and your instructions. **Show the text that is sent** in the question about sending shows the words. Not sent are the original file, its name, the date, the place, camera data and names of people. Faces can be recognised in the copy, so think of the people in it, and of your clients.
@@ -156,7 +156,7 @@ How to start a run: [page:paid].
 First set up a provider, see [page:providers].
 
 1. Press **Analyze with AI** in the sidebar. CullSnap shows how many photos it would send and about what that costs. Nothing has been sent yet.
-2. Choose which photos: all without a description, only the picked ones of these, or all again. With photos selected or filtered, you can also send only those of them.
+2. Choose which photos: all without a description, only the picked ones of these, or all again. With photos selected or filtered, you can also send only those of them. If you stop while all are described again, the photos not done yet keep their old description and count as without one, so you can finish without paying for the others twice.
 3. Change the limit of this run if you want to.
 4. Press the button that sends them. With **Cancel** nothing is sent.
 

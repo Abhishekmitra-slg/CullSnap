@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/trace"
@@ -87,7 +88,7 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 		// version and custom-instructions hash — skip the LLM call.
 		// A ranking without photos is a failed try, which another model may do better.
 		cached, found := cachedRankings[cluster.Label]
-		matches := found && rankingMatches(&cached, &cluster, photosOf[cluster.ID])
+		matches := found && analysis.RankingMatches(&cached, &cluster, photosOf[cluster.ID])
 		usable := matches && len(cached.Rankings) > 0
 		if d.cached && matches &&
 			cached.PromptVersion == vlm.PromptVersion &&
@@ -142,6 +143,18 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 			// Made with other instructions, but better than none. The next analysis
 			// tries again.
 			logger.Log.Info("app: keeping the earlier ranking", "cluster", cluster.Label)
+			// One that was asked to be made again now counts as made, or every
+			// later run would pay for this person again.
+			if cached.PromptVersion == storage.PromptToReplace {
+				if err := a.store.KeepVLMRanking(folderPath, cluster.Label, vlm.PromptVersion, customHash); err != nil {
+					logger.Log.Warn("app: failed to keep ranking", "cluster", cluster.Label, "error", err)
+					mu.Lock()
+					out.unsaved++
+					mu.Unlock()
+				} else if d.ranked != nil {
+					d.ranked(cluster.Label)
+				}
+			}
 			progress(i)
 			return
 		}

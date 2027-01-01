@@ -84,7 +84,6 @@ func TestParseUSBDevices_FindsIPhoneAndIPad(t *testing.T) {
 		t.Fatalf("expected 2 devices, got %d", len(devices))
 	}
 
-	// Check iPhone
 	var iphone, ipad *Device
 	for i := range devices {
 		switch devices[i].Name {
@@ -212,7 +211,6 @@ func TestReconcile_ConnectDisconnect(t *testing.T) {
 		t.Fatalf("expected 0 disconnect events, got %d", len(disconnected))
 	}
 
-	// Reset trackers.
 	connected = nil
 	disconnected = nil
 
@@ -241,7 +239,6 @@ func TestReconcile_NoChangeNoDuplicate(t *testing.T) {
 
 	devices1, _ := ParseUSBDevices([]byte(testSystemProfilerOutput))
 
-	// First poll.
 	det.reconcile(devices1)
 	if connectCount != 2 {
 		t.Fatalf("expected 2 connect events, got %d", connectCount)

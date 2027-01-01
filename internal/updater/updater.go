@@ -79,7 +79,6 @@ func NewUpdater(ctx context.Context, version string, publicKey []byte, mode stri
 		return u
 	}
 
-	// Configure ECDSA validator + asset filters.
 	u.config = selfupdate.Config{
 		UniversalArch: "universal", // fallback to CullSnap-darwin-universal on macOS
 	}
@@ -88,11 +87,9 @@ func NewUpdater(ctx context.Context, version string, publicKey []byte, mode stri
 		if err != nil {
 			logger.Log.Error("Failed to parse ECDSA public key", "error", err)
 		} else {
-			// Build the same pattern as NewChecksumWithECDSAValidator but using
-			// a parsed PKIX public key (the library's helper expects a certificate PEM).
-			// This validates:
-			// 1. checksums.txt signature against checksums.txt.sig (ECDSA)
-			// 2. Each asset's SHA256 against checksums.txt
+			// NewChecksumWithECDSAValidator wants a certificate PEM, so the same chain is
+			// built from the public key: checksums.txt is checked against its ECDSA
+			// signature checksums.txt.sig, and each asset against its SHA256 in it.
 			u.config.Validator = new(selfupdate.PatternValidator).
 				Add("checksums.txt", &selfupdate.ECDSAValidator{PublicKey: ecdsaKey}).
 				Add("*", &selfupdate.ChecksumValidator{UniqueFilename: "checksums.txt"}).
@@ -100,7 +97,6 @@ func NewUpdater(ctx context.Context, version string, publicKey []byte, mode stri
 		}
 	}
 
-	// Detect Homebrew installation by resolving the executable path.
 	if exe, err := os.Executable(); err == nil {
 		if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 			u.isHomebrew = isCaskInstall(resolved, homebrewPrefixes())
@@ -245,8 +241,6 @@ func (u *Updater) Wait(ctx context.Context) bool {
 	}
 }
 
-// backgroundLoop runs an immediate check then rechecks on each interval tick
-// until the context is cancelled.
 func (u *Updater) backgroundLoop() {
 	u.check()
 
@@ -283,8 +277,6 @@ func (u *Updater) CheckNow() error {
 	return nil
 }
 
-// check performs a single update check: queries GitHub for the latest release,
-// compares it to the running version, and emits Wails events as appropriate.
 func (u *Updater) check() {
 	u.mu.Lock()
 	if !u.canTransitionTo(StateChecking) {
@@ -339,7 +331,6 @@ func (u *Updater) check() {
 		})
 	}
 
-	// In auto mode (non-Homebrew), proceed to download immediately.
 	if u.mode == "auto" && !u.isHomebrew {
 		u.download()
 	} else {
@@ -381,9 +372,7 @@ func (u *Updater) DownloadUpdate() error {
 	return nil
 }
 
-// download performs the actual binary replacement using go-selfupdate. It
-// must be called from a goroutine; state transitions and event emission are
-// handled internally.
+// download replaces the binary with go-selfupdate. Call it from a goroutine.
 func (u *Updater) download() {
 	u.mu.Lock()
 	if !u.canTransitionTo(StateDownloading) {
@@ -442,9 +431,7 @@ func (u *Updater) download() {
 // RestartForUpdate launches a new instance of the running binary and then
 // quits the current process via the Wails runtime.
 //
-// The executable path is obtained from os.Executable (the running process
-// itself), resolved through any symlinks, and validated to be absolute before
-// use — it is never derived from user input.
+// The executable path comes from os.Executable, never from user input.
 func (u *Updater) RestartForUpdate() error {
 	raw, err := os.Executable()
 	if err != nil {
@@ -457,15 +444,11 @@ func (u *Updater) RestartForUpdate() error {
 		return fmt.Errorf("failed to resolve executable path: %w", err)
 	}
 
-	// Require an absolute path as a safety invariant — os.Executable should
-	// always return one, but reject anything unexpected before passing it to
-	// exec.Command.
+	// Reject anything unexpected before it reaches exec.Command.
 	if !filepath.IsAbs(exe) {
 		return fmt.Errorf("executable path is not absolute: %q", exe)
 	}
 
-	// exe is the resolved, absolute path of the running process binary
-	// obtained from os.Executable — it is never user-supplied input.
 	cmd := exec.Command(exe) // nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

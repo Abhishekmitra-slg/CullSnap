@@ -13,7 +13,6 @@ func TestNewDetector(t *testing.T) {
 	if d == nil {
 		t.Fatal("NewDetector returned nil")
 	}
-	// Verify ConnectedDevices doesn't panic
 	devices := d.ConnectedDevices()
 	_ = devices
 }
@@ -23,14 +22,12 @@ func TestNewDetector_StartStop(t *testing.T) {
 	d := NewDetector()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // cancel immediately so Start returns quickly
-	// Verify Start/Stop don't panic
 	d.Start(ctx)
 	d.Stop()
 }
 
 func TestNewDetector_Callbacks(t *testing.T) {
 	d := NewDetector()
-	// Verify registering callbacks doesn't panic
 	d.OnConnect(func(_ Device) {})
 	d.OnDisconnect(func(_ Device) {})
 }
@@ -120,7 +117,6 @@ func TestSanitizeSerial_CrossPlatform(t *testing.T) {
 			if got != tt.want {
 				t.Errorf("SanitizeSerial(%q) = %q, want %q", tt.input, got, tt.want)
 			}
-			// Result should never contain path separators
 			if filepath.Base(got) != got {
 				t.Errorf("SanitizeSerial(%q) = %q contains path separator", tt.input, got)
 			}
@@ -131,12 +127,10 @@ func TestSanitizeSerial_CrossPlatform(t *testing.T) {
 func TestCountFiles_CrossPlatform(t *testing.T) {
 	dir := t.TempDir()
 
-	// Empty dir
 	if got := countFiles(dir); got != 0 {
 		t.Errorf("countFiles(empty) = %d, want 0", got)
 	}
 
-	// Create some files and a subdirectory
 	for _, name := range []string{"a.jpg", "b.png", "c.heic"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("test"), 0o644); err != nil {
 			t.Fatal(err)

@@ -11,10 +11,8 @@ import (
 	"time"
 )
 
-// testFolder is the subfolder that the tests move files into.
 const testFolder = "duplicates"
 
-// writeFile creates a throwaway file with known content.
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -25,7 +23,6 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-// assertContent fails unless path holds exactly want.
 func assertContent(t *testing.T, path, want string) {
 	t.Helper()
 	got, err := os.ReadFile(path)
@@ -37,17 +34,14 @@ func assertContent(t *testing.T, path, want string) {
 	}
 }
 
-// moveOne moves a photo that has a single file.
 func moveOne(src string, journal Journal) (string, error) {
 	return onlyPath(Together([]string{src}, testFolder, journal))
 }
 
-// moveTo moves a file to a chosen path.
 func moveTo(src, wanted string) (string, error) {
 	return onlyPath(moveTogether([]Move{{OriginalPath: src, MovedPath: wanted}}, nil, false))
 }
 
-// restoreOne restores a photo that has a single file.
 func restoreOne(moved, original string) (string, error) {
 	restored, err := Restore([]Move{{OriginalPath: original, MovedPath: moved}}, testFolder, nil)
 	if err != nil {
@@ -78,7 +72,6 @@ func TestMoveDuplicate_NeverOverwritesExistingFile(t *testing.T) {
 	assertContent(t, newPath, "new")
 }
 
-// listFiles returns every regular file below dir, in lexical order.
 func listFiles(t *testing.T, dir string) []string {
 	t.Helper()
 	var files []string
@@ -251,7 +244,7 @@ func TestRestoreDuplicate_NeverOverwritesNewFile(t *testing.T) {
 	assertContent(t, restored, "moved")
 }
 
-// Moving between file systems cannot use rename, so this covers the copy fallback.
+// Moving between file systems cannot rename, so this covers the copy fallback.
 func TestMoveWithoutReplacing_AcrossFileSystems(t *testing.T) {
 	otherFS, err := os.MkdirTemp("/dev/shm", "cullsnap-test-")
 	if err != nil {
@@ -377,7 +370,6 @@ func TestMove_KeepsAndReportsUnclearCopyWhenSourceVanishes(t *testing.T) {
 	assertContent(t, moves[0].MovedPath, "unexpected size")
 }
 
-// interferingJournal lets another program write to the target after it was reserved.
 type interferingJournal struct {
 	fakeJournal
 	t *testing.T
@@ -493,8 +485,6 @@ func TestMove_CleansUpWhenDeleteReallyFails(t *testing.T) {
 	}
 }
 
-// --- MoveDuplicate ---
-
 func TestMoveDuplicate_Success(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "photo.jpg")
@@ -510,12 +500,10 @@ func TestMoveDuplicate_Success(t *testing.T) {
 		t.Errorf("expected new path %s, got %s", expected, newPath)
 	}
 
-	// Original should no longer exist
 	if _, err := os.Stat(src); !os.IsNotExist(err) {
 		t.Error("expected original file to be removed after move")
 	}
 
-	// Destination should exist
 	if _, err := os.Stat(newPath); err != nil {
 		t.Errorf("expected destination file to exist: %v", err)
 	}

@@ -33,7 +33,7 @@ func AppleMakerNote(order binary.AppendByteOrder, id string) []byte {
 	note = order.AppendUint16(note, 2)                 // ASCII
 	note = order.AppendUint32(note, uint32(len(id)+1)) //nolint:gosec // short test string
 	note = order.AppendUint32(note, valueAt)
-	note = order.AppendUint32(note, 0) // no next directory
+	note = order.AppendUint32(note, 0)
 	return append(append(note, id...), 0)
 }
 
@@ -51,17 +51,17 @@ func LiveJPEG(t *testing.T, id string) []byte {
 
 	note := AppleMakerNote(binary.BigEndian, id)
 	be := binary.BigEndian
-	// A TIFF structure with the EXIF directory, which holds only the maker note.
+	// A TIFF structure whose EXIF directory holds only the maker note.
 	tiff := []byte("MM\x00*")
 	tiff = be.AppendUint32(tiff, 8)
 	tiff = be.AppendUint16(tiff, 1)
-	tiff = be.AppendUint16(tiff, 0x8769) // EXIF directory
+	tiff = be.AppendUint16(tiff, 0x8769)
 	tiff = be.AppendUint16(tiff, 4)
 	tiff = be.AppendUint32(tiff, 1)
 	tiff = be.AppendUint32(tiff, 26)
 	tiff = be.AppendUint32(tiff, 0)
 	tiff = be.AppendUint16(tiff, 1)
-	tiff = be.AppendUint16(tiff, 0x927C) // maker note
+	tiff = be.AppendUint16(tiff, 0x927C)
 	tiff = be.AppendUint16(tiff, 7)
 	tiff = be.AppendUint32(tiff, uint32(len(note))) //nolint:gosec // short test data
 	tiff = be.AppendUint32(tiff, 44)

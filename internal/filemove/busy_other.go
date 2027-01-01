@@ -2,8 +2,7 @@
 
 package filemove
 
-// isBusyError is always false: other systems let a program replace or delete a file
-// that is open elsewhere.
+// isBusyError is false: other systems let an open file be replaced or deleted.
 func isBusyError(error) bool {
 	return false
 }

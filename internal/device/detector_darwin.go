@@ -20,13 +20,11 @@ type spUSBData struct {
 	SPUSBDataType []spUSBBus `json:"SPUSBDataType"`
 }
 
-// spUSBBus represents a USB bus entry.
 type spUSBBus struct {
 	Name  string      `json:"_name"`
 	Items []spUSBItem `json:"_items"`
 }
 
-// spUSBItem represents a USB device or hub entry, which may contain nested items.
 type spUSBItem struct {
 	Name      string      `json:"_name"`
 	VendorID  string      `json:"vendor_id"`
@@ -61,7 +59,6 @@ func (d *DarwinDetector) Start(ctx context.Context) {
 	ctx, d.cancel = context.WithCancel(ctx)
 	logger.Log.Info("device: detector started, polling every 5s")
 
-	// Do an immediate poll before entering the ticker loop.
 	d.poll(ctx)
 
 	ticker := time.NewTicker(pollInterval)
@@ -110,7 +107,6 @@ func (d *DarwinDetector) ConnectedDevices() []Device {
 	return result
 }
 
-// poll runs system_profiler and reconciles the result with known devices.
 func (d *DarwinDetector) poll(ctx context.Context) {
 	var found []Device
 
@@ -131,17 +127,14 @@ func (d *DarwinDetector) poll(ctx context.Context) {
 	d.reconcile(deduplicateDevices(found))
 }
 
-// reconcile compares newly found devices against known state and fires callbacks.
 func (d *DarwinDetector) reconcile(found []Device) {
 	d.mu.Lock()
 
-	// Build a set of found serials for quick lookup.
 	foundMap := make(map[string]Device, len(found))
 	for i := range found {
 		foundMap[found[i].Serial] = found[i]
 	}
 
-	// Detect disconnects: devices we knew about that are no longer present.
 	var disconnected []Device
 	for serial := range d.devices {
 		if _, ok := foundMap[serial]; !ok {
@@ -150,7 +143,6 @@ func (d *DarwinDetector) reconcile(found []Device) {
 		}
 	}
 
-	// Detect connects: devices found that we didn't know about.
 	var connected []Device
 	for serial := range foundMap {
 		dev := foundMap[serial]
@@ -160,7 +152,7 @@ func (d *DarwinDetector) reconcile(found []Device) {
 		}
 	}
 
-	// Copy callback slices under lock so we can call them outside the lock.
+	// The callbacks are copied under the lock to run outside it.
 	onConnect := make([]func(Device), len(d.onConnect))
 	copy(onConnect, d.onConnect)
 	onDisconnect := make([]func(Device), len(d.onDisconnect))

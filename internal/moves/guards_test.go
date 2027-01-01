@@ -23,7 +23,6 @@ func (f *fakeRatings) DriveStalled(string) bool { return f.stalled }
 // Every operation that moves files writes the waiting stars first, with the files
 // locked, and moves nothing on a drive that does not answer.
 func TestEveryMoveGuardsTheRatingFiles(t *testing.T) {
-	// Each case gets a folder ready and returns the operation that moves in it.
 	tests := map[string]func(t *testing.T, a *App, dir string) func() error{
 		"move duplicates": func(t *testing.T, a *App, dir string) func() error {
 			res, err := a.FindDuplicates(dir, 8)
