@@ -169,7 +169,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
     const done = progress?.total ? Math.min(100, ((progress.downloaded ?? 0) / progress.total) * 100) : 0;
 
     return (
-        <div role="dialog" aria-modal="true" aria-label="Set up AI scoring" className={styles.cover}>
+        <div role="dialog" aria-modal="true" aria-label="Set up AI analysis" className={styles.cover}>
             <div className={styles.box}>
                 <div className={styles.header}>
                     <h2 className={styles.title}>Set up AI Description</h2>
@@ -193,7 +193,7 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                 )}
 
                 {!statusLoading && status && !status.available && (
-                    <div className={styles.unsupported}>VLM not supported on this hardware.</div>
+                    <div className={styles.unsupported}>This computer can’t run a description model.</div>
                 )}
 
                 {!statusLoading && status && status.available && !complete && (

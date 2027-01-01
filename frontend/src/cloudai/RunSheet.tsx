@@ -300,7 +300,7 @@ export function RunSheet({request, photoPath, narrowed = null, onOpenSettings, o
                         {!IN_SETTINGS.includes(est.reason) && <>
                             {est.noModels && (
                                 <p className={styles.hint}>
-                                    The AI models on this computer aren’t ready, so photos get a description only:
+                                    The face and sharpness models aren’t ready, so photos get a description only:
                                     no sharpness, faces or people.
                                     {forgetPeople && scope === 'all' && ' The people you asked to forget are still forgotten, and can’t be found again until the models work.'}
                                 </p>
@@ -308,7 +308,7 @@ export function RunSheet({request, photoPath, narrowed = null, onOpenSettings, o
                             {est.stale > 0 && (
                                 <p className={styles.hint}>
                                     {formatCount(est.stale)} {est.stale === 1 ? 'photo was' : 'photos were'} changed since
-                                    the analysis on this computer and {est.stale === 1 ? 'is' : 'are'} left out until the AI models are downloaded.
+                                    the analysis on this computer and {est.stale === 1 ? 'is' : 'are'} left out until the face and sharpness models are downloaded.
                                 </p>
                             )}
                             {left(est) && <p className={styles.hint}>Left out: {left(est)}. RAW and JPEG of one shot count once.</p>}

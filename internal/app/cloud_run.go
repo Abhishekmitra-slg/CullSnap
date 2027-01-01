@@ -704,7 +704,7 @@ func (a *App) EstimateCloudRun(folder, scope string, shown []string) (_ CloudRun
 	state, _ := a.keyState(ctx, &p, profile.NeedsKey)
 	switch {
 	case !a.config().AIScoringEnabled:
-		est.refuse("aiOff", "AI scoring is disabled. Enable it in Settings")
+		est.refuse("aiOff", "AI analysis is off. Turn it on in Settings")
 	case state == "missing":
 		est.refuse("key", string(errKeyMissing))
 	case !tested:

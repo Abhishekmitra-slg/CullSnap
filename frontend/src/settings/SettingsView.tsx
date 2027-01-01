@@ -105,7 +105,7 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
                     <span role="status" className={styles.muted}>{state?.kind === 'saved' ? 'Saved' : ''}</span>
                 </div>
                 {setting.help && <p id={helpId} className={styles.help}>{setting.help}</p>}
-                {off ? <p className={styles.help}>Turn on AI scoring to use this.</p> : context && CONTROLS[id](context)}
+                {off ? <p className={styles.help}>Turn on AI analysis to use this.</p> : context && CONTROLS[id](context)}
                 {state?.kind === 'failed' && <div role="alert" className={styles.failed}>Not saved: {state.message}</div>}
             </section>
         );

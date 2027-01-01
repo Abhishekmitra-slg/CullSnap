@@ -218,14 +218,14 @@ describe('SettingsView', () => {
         expect(screen.queryByRole('checkbox', { name: 'Use native macOS HEIC decoder' })).toBeNull();
     });
 
-    it('explains the AI settings that have no effect while AI scoring is off', async () => {
+    it('explains the AI settings that have no effect while AI analysis is off', async () => {
         const { user } = show('ai');
-        await screen.findByRole('checkbox', { name: 'Turn on AI scoring' });
-        expect(screen.queryByRole('checkbox', { name: 'Keep AI Engine Running' })).toBeNull();
+        await screen.findByRole('checkbox', { name: 'Turn on AI analysis' });
+        expect(screen.queryByRole('checkbox', { name: 'Keep the description model loaded' })).toBeNull();
 
-        await user.click(screen.getByRole('checkbox', { name: 'Turn on AI scoring' }));
+        await user.click(screen.getByRole('checkbox', { name: 'Turn on AI analysis' }));
 
-        expect(await screen.findByRole('checkbox', { name: 'Keep AI Engine Running' })).toBeTruthy();
+        expect(await screen.findByRole('checkbox', { name: 'Keep the description model loaded' })).toBeTruthy();
     });
 
     it.each([

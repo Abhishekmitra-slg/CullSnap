@@ -126,7 +126,7 @@ export function ProviderConsent({request, onAgree, onCancel, readOnly}: {request
                 'CullSnap asks again before each run and shows the expected cost.',
                 'You can withdraw this in Settings under AI at any time.',
             ]}
-            agreeLabel={`Allow sending to ${name}`}
+            agreeLabel={`Agree to send photos to ${name}`}
             onAgree={onAgree}
             onCancel={onCancel}
             readOnly={readOnly}

@@ -1,4 +1,5 @@
 // How the window names and orders background work.
+import { sendingTo } from './aiWords';
 import { formatCount } from './numbers';
 
 const NAMES: Record<string, string> = {
@@ -11,8 +12,8 @@ const NAMES: Record<string, string> = {
     rejects: 'Moving rejects',
     'rejects-undo': 'Putting rejects back',
     'cloud-download': 'Cloud download',
-    'ai-models-download': 'AI models download',
-    'vlm-model-download': 'Description model download',
+    'ai-models-download': 'Downloading face and sharpness models',
+    'vlm-model-download': 'Downloading the description model',
     'ffmpeg-download': 'Video tools download',
     'imports-move': 'Moving earlier imports',
     scan: 'Reading folder',
@@ -38,8 +39,8 @@ const STEPS: Record<string, string> = {
     filtering: 'Filtering candidates',
     scoring: 'Scoring photos',
     clustering: 'Grouping faces',
-    describe: 'Describing photos (AI)',
-    rank: 'Ranking photos (AI)',
+    describe: 'Describing photos',
+    rank: 'Ranking photos',
 };
 
 export function stepText(kind: string, step: string): string {
@@ -67,6 +68,6 @@ export function amountText(done: number, total: number, unit: string): string {
 
 /** What a job says while it sends photos out: "Describing photos · sending to OpenAI · 120 of 1,240". */
 export function sendingText(job: {kind: string; step: string; destination?: string; done: number; total: number; unit: string}): string {
-    const doing = stepText(job.kind, job.step).replace(' (AI)', '') || jobName(job.kind);
-    return [doing, `sending to ${job.destination}`, amountText(job.done, job.total, job.unit)].filter(Boolean).join(' · ');
+    const doing = stepText(job.kind, job.step) || jobName(job.kind);
+    return [doing, sendingTo(job.destination ?? ''), amountText(job.done, job.total, job.unit)].filter(Boolean).join(' · ');
 }

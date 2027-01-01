@@ -673,7 +673,7 @@ function App() {
         analysis: {
             detail: ai.isAnalyzing ? (
                 <>
-                    {modelCheck !== null && <p role="status">Checking the AI model files: {modelCheck}%. This happens only when they are new or have changed.</p>}
+                    {modelCheck !== null && <p role="status">Checking the model files: {modelCheck}%. This happens only when they are new or have changed.</p>}
                     {ai.description && <p>{baseName(ai.description.photoPath)}: {ai.description.explanation}</p>}
                 </>
             ) : summary && (

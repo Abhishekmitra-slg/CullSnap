@@ -137,7 +137,7 @@ function Reset({ refresh }: Context) {
                 <AlertDialog
                     danger
                     title="Reset the settings to their defaults?"
-                    description="This includes the AI model choice, score weights and your instructions. The imports folder, the theme and whether ratings are saved beside photos stay as they are. Your photos are not touched."
+                    description="This includes the choice of description model, score weights and your instructions. The imports folder, the theme and whether ratings are saved beside photos stay as they are. Your photos are not touched."
                     confirmLabel="Reset"
                     onConfirm={() => void reset()}
                     onClose={() => setAsked(false)}
@@ -174,7 +174,7 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
         <label className={styles.check}>
             <input type="checkbox" className={styles.switch} aria-describedby={labels['aria-describedby']}
                 checked={config.aiScoringEnabled} onChange={e => void save('aiScoringEnabled', e.target.checked)} />
-            Turn on AI scoring
+            Turn on AI analysis
         </label>
     ),
     aiDescribeWith: ({ config, providers, labels, photoPath, setupAIOpen, onSetUpAI }) => (

@@ -125,7 +125,7 @@ function usageAnswer(scene: string) {
     const paid = line('key', 'OpenAI', 'gpt-6-luna', 1_920_000, 180_000, spent);
     return {
         ...month,
-        lines: [paid, line('local', 'This computer', 'gemma-4-e4b-it', 0, 0, 0)],
+        lines: [paid, line('local', 'CullSnap’s model', 'gemma-4-e4b-it', 0, 0, 0)],
         budgets: [{sourceID: 'openai-1a2b3c', source: 'OpenAI', spentUSD: spent, limitUSD: 5, spentTokens: 2_100_000, limitTokens: 0}],
         runs: [{...paid, ended: 1_798_000_000}],
         lastRun: paid,

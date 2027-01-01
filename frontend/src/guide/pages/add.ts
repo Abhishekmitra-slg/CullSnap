@@ -79,7 +79,7 @@ The album is copied to this computer. What you mark, move or delete here changes
 CullSnap reads albums through the Photos app, and macOS asks you to allow that. If you said no, turn on Photos for CullSnap in System Settings, Privacy & Security, Automation. Photos that are only in iCloud can't be copied: in Photos, open Settings, iCloud, choose “Download Originals to this Mac”, then press **Try again**.
 
 ## Space on your disk
-Downloaded albums stay within [setting:maxCloudCacheMB]. You can remove each one, or all, under [setting:cloudAlbums]. **Disconnect** signs CullSnap out of Google Drive on this computer. To take the permission back altogether, remove CullSnap in your Google account.
+Downloaded albums stay within [setting:maxCloudCacheMB]. You can remove each one, or all, under [setting:cloudAlbums]. **Disconnect** signs CullSnap out of Google Drive on this computer. To withdraw its access altogether, remove CullSnap in your Google account.
 `,
         settings: ['maxCloudCacheMB', 'cloudAlbums'],
         methods: [
