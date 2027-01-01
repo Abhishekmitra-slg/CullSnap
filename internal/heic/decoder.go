@@ -87,7 +87,6 @@ func PixelCount(heicPath string) (int, error) {
 // ffmpegPath is replaced in tests.
 var ffmpegPath = video.FFmpegPath
 
-// convertFFmpeg is the shared FFmpeg conversion used by all platforms.
 func convertFFmpeg(heicPath, jpegPath string) error {
 	ffmpegBin := ffmpegPath()
 	if ffmpegBin == "" {

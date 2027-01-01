@@ -10,7 +10,6 @@ import (
 )
 
 func TestInitPreviewCache(t *testing.T) {
-	// Save and restore the global
 	origDir := previewCacheDir
 	defer func() { previewCacheDir = origDir }()
 
