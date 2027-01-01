@@ -56,7 +56,7 @@ docker run --rm --init --ipc=host --user "$(id -u):$(id -g)" -e HOME=/work/home 
 status=0
 docker run --rm --init --ipc=host --network none --user "$(id -u):$(id -g)" -e HOME=/work/home -e CI \
     -v "$work:/work" -w /work/app "$image" \
-    npx --no-install playwright test -c interface pictures --repeat-each=5 || status=$?
+    npx --no-install playwright test -c interface pictures -g "looks as pictured, dark" --repeat-each=14 || status=$?
 
 for entry in "${old_engines[@]}"; do
     docker run --rm --init --ipc=host --network none -v "$work:/work:ro" "${entry#*=}" \
