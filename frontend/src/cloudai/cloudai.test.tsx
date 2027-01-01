@@ -189,6 +189,24 @@ describe('the provider sheet', () => {
         expect(backend.RemoveAIProvider).toHaveBeenCalledWith('openai-1');
     });
 
+    it('brings the address of a program such as Ollama and asks for no name', async () => {
+        vi.mocked(backend.GetAIProviders).mockImplementation(async () => AIProviders.createFrom({
+            profiles: [{id: 'ollama', name: 'Ollama', baseURL: 'http://localhost:11434/v1', baseURLFixed: false, needsKey: false, notes: []}],
+            providers: [], active,
+        }));
+        const user = show();
+        const sheet = await openSheet(user, 'Add a provider…');
+
+        expect(within(sheet).getByDisplayValue('http://localhost:11434/v1')).toBeTruthy();
+        expect(within(sheet).queryByLabelText('Name')).toBeNull();
+        expect(within(sheet).queryByText('How the key is sent')).toBeNull();
+        await user.click(within(sheet).getByRole('button', {name: 'Continue without a key'}));
+
+        expect(backend.SaveAIProvider).toHaveBeenCalledWith(expect.objectContaining({
+            profile: 'ollama', name: '', auth: '', baseURL: 'http://localhost:11434/v1', plainHTTP: false,
+        }));
+    });
+
     it('sends a typed price back, but not to another model', async () => {
         stored = [info({priceSource: 'typed'})];
         const user = show();

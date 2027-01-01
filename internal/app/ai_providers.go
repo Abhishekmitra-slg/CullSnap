@@ -454,7 +454,13 @@ func (a *App) checkInput(in AIProviderInput) (checkedInput, error) {
 	if out.profile.BaseURLFixed {
 		out.BaseURL, out.PlainHTTP, out.Auth = out.profile.BaseURL, false, ""
 	} else {
-		base, err := llm.CheckBaseURL(in.BaseURL, in.PlainHTTP)
+		// A profile with an address of its own, such as Ollama, keeps it unless
+		// the person types another.
+		address := in.BaseURL
+		if strings.TrimSpace(address) == "" {
+			address = out.profile.BaseURL
+		}
+		base, err := llm.CheckBaseURL(address, in.PlainHTTP)
 		if errors.Is(err, llm.ErrNeedsTLS) {
 			return out, userError("Use https://, or allow an unencrypted connection to a computer in your network")
 		}
@@ -462,6 +468,10 @@ func (a *App) checkInput(in AIProviderInput) (checkedInput, error) {
 			return out, userError("The address must be like https://host/path, without user name, query or fragment")
 		}
 		out.BaseURL = base
+		// Only a server of the person's own has a say in how the key is sent.
+		if out.profile.ID != llm.ProfileCustom {
+			in.Auth, out.Auth = "", ""
+		}
 		switch in.Auth {
 		case "", llm.AuthBearer:
 			out.Auth = ""

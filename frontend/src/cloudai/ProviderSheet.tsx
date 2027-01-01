@@ -95,7 +95,9 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
     const [kind, setKind] = useState(provider?.profile ?? profiles[0]?.id ?? '');
     const profile = profiles.find(p => p.id === (provider?.profile ?? kind));
     const [name, setName] = useState(provider?.name ?? '');
-    const [address, setAddress] = useState(provider?.baseURL ?? '');
+    // null until typed: a profile such as Ollama brings an address of its own.
+    const [typedAddress, setAddress] = useState<string | null>(provider?.baseURL ?? null);
+    const address = typedAddress ?? profile?.baseURL ?? '';
     const [plainHTTP, setPlainHTTP] = useState(provider?.plainHTTP ?? false);
     const [auth, setAuth] = useState<'bearer' | 'api-key'>(provider?.auth === 'api-key' ? 'api-key' : 'bearer');
 
@@ -122,7 +124,10 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
         if (testing.current) CancelAITest().catch(e => reportError('cloudai: cancel test', e));
     }, []);
 
+    // Its address can be changed. Only a server of the person's own also has a
+    // name and a way to send the key to choose.
     const custom = profile !== undefined && !profile.baseURLFixed;
+    const own = profile?.id === 'custom';
     const hasKey = provider?.keyState === 'set' || provider?.keyState === 'session';
     const keyDone = !!provider && provider.keyState !== 'missing' && (hasKey || !profile?.needsKey);
 
@@ -163,8 +168,8 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
     const ensure = async () => {
         if (id) return id;
         const made = await SaveAIProvider(AIProviderInput.createFrom({
-            id: '', profile: kind, name: custom ? name : '', baseURL: custom ? address : '',
-            plainHTTP: custom && needsSwitch(address) && plainHTTP, auth: custom ? auth : '', model: '',
+            id: '', profile: kind, name: own ? name : '', baseURL: custom ? address : '',
+            plainHTTP: custom && needsSwitch(address) && plainHTTP, auth: own ? auth : '', model: '',
             priceIn: '', priceOut: '',
         }));
         added.current = true;
@@ -382,13 +387,15 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
                 <section className={styles.part} aria-label="Provider">
                     {provider
                         ? <p>Provider: <strong>{profile?.name ?? provider.profile}</strong></p>
-                        : <Select label="Provider" value={kind} onChange={next => { setKind(next); setProblem(null); setNoKeychain(false); }}
+                        : <Select label="Provider" value={kind} onChange={next => { setKind(next); setAddress(null); setProblem(null); setNoKeychain(false); }}
                             options={profiles.map(p => ({value: p.id, label: p.name}))} />}
                     {custom && (
                         <>
-                            <label className={styles.field}>Name
-                                <input type="text" value={name} maxLength={100} onChange={e => setName(e.target.value)} />
-                            </label>
+                            {own && (
+                                <label className={styles.field}>Name
+                                    <input type="text" value={name} maxLength={100} onChange={e => setName(e.target.value)} />
+                                </label>
+                            )}
                             <label className={styles.field}>Address
                                 <input type="url" value={address} placeholder="https://host/v1" onChange={e => setAddress(e.target.value)} />
                             </label>
@@ -398,8 +405,10 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
                                     <span>Allow an unencrypted connection to this computer in my network. Others in the network could read the photos and the key.</span>
                                 </label>
                             )}
-                            <Select label="How the key is sent" value={auth} onChange={setAuth}
-                                options={[{value: 'bearer', label: 'Authorization: Bearer'}, {value: 'api-key', label: 'api-key header'}]} />
+                            {own && (
+                                <Select label="How the key is sent" value={auth} onChange={setAuth}
+                                    options={[{value: 'bearer', label: 'Authorization: Bearer'}, {value: 'api-key', label: 'api-key header'}]} />
+                            )}
                             {addressChanged && (
                                 <div className={styles.row}>
                                     <Button size="small" busy={busy === 'provider'} onClick={() => void saveAddress()}>Save changes</Button>
