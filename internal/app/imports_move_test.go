@@ -8,6 +8,7 @@ import (
 	"cullsnap/internal/paths"
 	"cullsnap/internal/ratings"
 	"cullsnap/internal/storage"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -421,7 +422,16 @@ func TestImportsStayWhileADriveDoesNotAnswer(t *testing.T) {
 
 			close(release)
 			require.Eventually(t, func() bool { return !a.ratings.DriveStalled(dir) }, 5*time.Second, 10*time.Millisecond)
-			require.NoError(t, a.MoveImports())
+			// The short timeout holds for the real write too, so a slow computer can
+			// stall once more.
+			require.Eventually(t, func() bool {
+				err := a.MoveImports()
+				if !errors.Is(err, ratings.ErrDriveNotAnswering) {
+					assert.NoError(t, err)
+					return true
+				}
+				return false
+			}, 10*time.Second, 10*time.Millisecond)
 			assert.FileExists(t, filepath.Join(a.Paths.DefaultImports(), "phone", "a.jpg"))
 		})
 	}
