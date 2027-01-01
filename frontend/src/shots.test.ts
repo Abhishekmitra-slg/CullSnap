@@ -1,46 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import {Photo} from './backend';
 import { filesOf, pairMarks, pairShots, shownAs } from './shots';
+import cases from '../../internal/shoot/testdata/pairs.json';
 
 const list = (...paths: string[]) => paths.map(Path => Photo.createFrom({ Path }));
 
+// The cases that the backend's index passes too (internal/shoot), so that the two
+// cannot drift.
 describe('pairShots', () => {
-    it.each<[string, string[], string[], [string, string][]]>([
-        ['a RAW and a JPEG', ['/a/1.CR3', '/a/1.jpg'], ['/a/1.jpg'], [['/a/1.jpg', '/a/1.CR3']]],
-        ['whatever the case', ['/a/IMG_1.arw', '/a/img_1.JPEG'], ['/a/img_1.JPEG'], [['/a/img_1.JPEG', '/a/IMG_1.arw']]],
-        ['a HEIC when there is no JPEG', ['/a/1.dng', '/a/1.HEIC'], ['/a/1.HEIC'], [['/a/1.HEIC', '/a/1.dng']]],
-        ['the JPEG before the HEIC', ['/a/1.dng', '/a/1.heic', '/a/1.jpg'], ['/a/1.heic', '/a/1.jpg'], [['/a/1.jpg', '/a/1.dng']]],
-        ['not across folders that differ in case', ['/Trip/1.nef', '/trip/1.jpg'], ['/Trip/1.nef', '/trip/1.jpg'], []],
-        ['not across folders', ['/a/1.nef', '/b/1.jpg'], ['/a/1.nef', '/b/1.jpg'], []],
-        ['not with two RAW files', ['/a/1.nef', '/a/1.dng', '/a/1.jpg'], ['/a/1.nef', '/a/1.dng', '/a/1.jpg'], []],
-        ['not with two JPEGs', ['/a/1.nef', '/a/1.jpg', '/a/1.jpeg'], ['/a/1.nef', '/a/1.jpg', '/a/1.jpeg'], []],
-        ['nothing without an ending', ['/a/1', '/a/1.jpg'], ['/a/1', '/a/1.jpg'], []],
-    ])('%s', (_, paths, shown, raws) => {
+    it.each(cases.pairs)('$name', ({ paths, shown, raws }) => {
         const pairs = pairShots(list(...paths));
         expect(pairs.photos.map(p => p.Path)).toEqual(shown);
         expect([...pairs.raws]).toEqual(raws);
     });
 });
 
+interface FileCase {
+    picked?: boolean;
+    rejected?: boolean;
+    exported?: boolean;
+    stars?: number;
+}
+
 describe('pairMarks', () => {
     const raws = new Map([['j', 'r']]);
-    const marks = (of: Partial<Parameters<typeof pairMarks>[0]> = {}) =>
-        ({ picked: new Set<string>(), rejected: new Set<string>(), exported: new Set<string>(), ratings: {}, ...of });
+    const marks = (files: Record<string, FileCase> = {}) => {
+        const of = (has: (file: FileCase) => boolean | undefined) =>
+            new Set(Object.entries(files).filter(([, file]) => has(file)).map(([path]) => path));
+        return {
+            picked: of(file => file.picked),
+            rejected: of(file => file.rejected),
+            exported: of(file => file.exported),
+            ratings: Object.fromEntries(Object.entries(files).flatMap(([path, file]) => file.stars ? [[path, file.stars]] : [])),
+        };
+    };
 
-    it('takes a pick and an export from either file, and the higher stars', () => {
-        const got = pairMarks(marks({ picked: new Set(['r']), exported: new Set(['r']), ratings: { j: 2, r: 4 } }), raws);
-        expect([got.picked.has('j'), got.exported.has('j'), got.ratings.j]).toEqual([true, true, 4]);
-    });
-
-    it('leaves the hidden file out, so that the marks count photos', () => {
-        const got = pairMarks(marks({ picked: new Set(['j', 'r']), ratings: { j: 1, r: 1 } }), raws);
-        expect([...got.picked]).toEqual(['j']);
-        expect(Object.keys(got.ratings)).toEqual(['j']);
-    });
-
-    it('is rejected only if both files are', () => {
-        expect(pairMarks(marks({ rejected: new Set(['j']) }), raws).rejected.has('j')).toBe(false);
-        expect(pairMarks(marks({ rejected: new Set(['j', 'r']) }), raws).rejected.has('j')).toBe(true);
+    it.each<{ name: string; shown: FileCase; raw: FileCase; want: FileCase }>(cases.marks)('$name', ({ shown, raw, want }) => {
+        const got = pairMarks(marks({ j: shown, r: raw }), raws);
+        // The hidden file is left out, so that the marks count photos.
+        expect(got).toEqual(marks({ j: want }));
     });
 
     it('gives a mark to both files', () => {

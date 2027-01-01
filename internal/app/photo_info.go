@@ -187,7 +187,7 @@ func (a *App) photosAndInfo(dir string) ([]model.Photo, map[string]storage.Photo
 // sameContent reports whether s was read from the file that p is now. The scanner puts
 // the date of the file into TakenAt.
 func sameContent(s storage.PhotoInfo, p *model.Photo) bool {
-	return s.FileSize == p.Size && s.FileModified == p.TakenAt.UnixNano()
+	return s.Describes(p.Size, p.TakenAt)
 }
 
 // replaceInfoRead ends the reading of the folder before, and remembers how to end this

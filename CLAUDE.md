@@ -46,6 +46,7 @@ internal/
   app/               — Core Wails-bound methods (app.go, ai_methods.go, cloud.go, device.go)
   work/              — What may run and when: `Host` refuses work while closing, waits for startup, turns panics into errors and sends the events. `App` and the backend's services share it
   photofiles/        — The locks on the files of shots, and the one-scan-or-move-at-a-time lock
+  shoot/             — The photos of a folder as the window shows them (`Index`, RAW and JPEG as one photo, marks merged), for callers without a window. The rules are those of `frontend/src/shots.ts`: add a case to `testdata/pairs.json`, which both test
   ratings/           — Keeps star ratings and `.xmp` files agreeing (its worker and its questions); `App`'s rating methods only call it
   actions/           — The one list of what callers (agents, the person's own programs) can do. **Every exported method of `App` needs an entry in `list.go`** (open or `Closed`), or a test fails. `List.Invoke` is the only way a handler runs; setting keys also go into `AskableSettings`
   permission/        — What the person allows each caller, and the pure gate `Decide`. No session or connection in it
@@ -126,7 +127,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Star ratings and `.xmp` files** (`internal/ratings`): the database is written first, then one worker makes file and database agree by what the file last said (`rating_sidecars`). Whatever moves or copies shots takes `App.locks.Files`, asks `DriveStalled` and calls `WriteWaiting` first
 - **Moved photos**: duplicates and rejects go into `filemove.DuplicatesFolder` / `RejectsFolder` beside them. Walks that list photos skip both (`filemove.IsOwnFolder`), and each kind of move is undone on its own. Their flags and ratings stay at the original path; `store.MovePhotoData` follows a new name
 - **Groups of similar shots** (`internal/app/similar.go`) are stored by the search and compared with the disk each time they are read. `MoveDuplicates` takes only unchanged photos of a stored group, takes all their files along and leaves at least one photo of every group. The person's picks and stars count before the search's suggestion (`preferMarked`, on every read)
-- **RAW+JPEG as one photo** is the window's alone (`frontend/src/shots.ts`, `hooks/usePairs.ts`, layout `pairs`): the backend and the database keep marks per file, so write a mark of a shown photo to both files
+- **RAW+JPEG as one photo** is how photos are shown (`frontend/src/shots.ts`, `hooks/usePairs.ts`, layout `pairs`, and `internal/shoot` for callers without a window): the database keeps marks per file, so write a mark of a shown photo to both files
 - **Viewer** uses direct `<img src>` URLs, NOT fetch->blob (WKWebView cross-origin issue)
 - **Version embedding**: `-ldflags "-X main.version=vX.Y.Z"` in Makefile and release.yml
 - **HEIC conversion** uses `singleflight` to dedup concurrent requests
