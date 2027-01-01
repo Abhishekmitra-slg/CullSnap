@@ -48,7 +48,7 @@ import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
 import { useStacks } from './hooks/useStacks';
 import { useRejects } from './hooks/useRejects';
-import { useStartAtTop } from './hooks/useStartAtTop';
+import { useStartAtTop, useUntouched } from './hooks/useStartAtTop';
 import { RejectsDialog } from './components/RejectsDialog';
 import { shownAs } from './shots';
 import { useModelCheck } from './hooks/useModelCheck';
@@ -160,7 +160,7 @@ function App() {
     const ordered = useMemo(
         () => sortPhotos(filtered.shown, order, { ratings: orderRatings, scores: orderScores, takenAt }),
         [filtered.shown, order, orderRatings, orderScores, takenAt]);
-    const stacks = useStacks(folder.photosDir, ordered, staying, duplicates.similar, activePhotoPath);
+    const stacks = useStacks(folder.photosDir, ordered, staying, duplicates.similar);
     const displayPhotos = stacks.photos;
 
     // No key may mark a photo that can't be seen. Whatever takes the current photo
@@ -171,12 +171,21 @@ function App() {
     const showActive = active.show;
     const before = useRef<string[]>([]);
     const clickedHidden = useRef('');
+    const untouched = useUntouched(folder.photosDir);
     useLayoutEffect(() => {
         const paths = displayPhotos.map(p => p.Path);
         const last = before.current;
         before.current = paths;
         if (paths.includes(activePhotoPath) || clickedHidden.current !== activePhotoPath) clickedHidden.current = '';
         if (paths.includes(activePhotoPath)) return;
+        // A closed stack that hides it opens instead, as after an undo, a click on a
+        // face, or when the groups arrive late. Not while the folder is untouched:
+        // the photo is then nobody's choice, and the one on screen takes its place.
+        const stack = stacks.hidden.get(activePhotoPath);
+        if (stack !== undefined && !untouched.current) {
+            stacks.setOpen(stack, true);
+            return;
+        }
         if (clickedHidden.current && shoot.entry === 'all' && moved.some(p => p.Path === activePhotoPath)) return;
         const at = last.indexOf(activePhotoPath);
         const left = new Set(paths);
@@ -187,7 +196,7 @@ function App() {
         if (next === undefined && !activePhotoPath) return;
         showActive(displayPhotos.find(p => p.Path === next) ?? null);
     });
-    useStartAtTop(folder.photosDir, displayPhotos[0], activePhotoPath, showActive);
+    useStartAtTop(untouched, displayPhotos[0], activePhotoPath, showActive);
 
     const shown = displayPhotos.map(p => p.Path);
     const selection = useSelection(activePhotoPath, shown);
@@ -366,7 +375,9 @@ function App() {
         if (wanted.has(activePhotoPath)) return;
         const matches = (p: model.Photo) => wanted.has(p.Path);
         // Under All, photos moved aside as similar are on screen below the list.
-        const photo = displayPhotos.find(matches) ?? (shoot.entry === 'all' ? moved.find(matches) : undefined);
+        // One in a closed stack opens it by becoming current.
+        const photo = displayPhotos.find(matches) ?? ordered.find(matches)
+            ?? (shoot.entry === 'all' ? moved.find(matches) : undefined);
         if (photo) clickPhoto(photo, 'only'); // else the filters hide it, and they stay as they are
     });
     const similarBusy = duplicates.isRunning || duplicates.movingPaths.size > 0;

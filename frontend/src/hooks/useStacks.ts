@@ -6,20 +6,14 @@ const CLOSED: ReadonlySet<string> = new Set();
 
 /**
  * Which stacks of similar shots are open, and the photos to show with them. The
- * stack of the current photo opens by itself if it would hide it, as after an
- * undo or a click on a face. Not for the first photo, which nobody has gone to:
- * when the groups arrive with a folder, its stack stays closed and the caller
- * moves on to the photo on screen.
+ * caller opens the stack that hides the current photo.
  */
 export function useStacks(
-    dir: string, shown: model.Photo[], present: model.Photo[], groups: SimilarShots[], current: string,
+    dir: string, shown: model.Photo[], present: model.Photo[], groups: SimilarShots[],
 ) {
     const [opened, setOpened] = useState({ dir: '', ids: CLOSED });
     const open = opened.dir === dir ? opened.ids : CLOSED;
     const stacked = useMemo(() => stackPhotos(shown, present, groups, open), [shown, present, groups, open]);
-    const hides = stacked.hidden.get(current);
-    // Set during the render, so that the photo is never missing for one frame.
-    if (hides !== undefined && current !== shown[0]?.Path) setOpened({ dir, ids: new Set(open).add(hides) });
 
     return {
         ...stacked,

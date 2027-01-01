@@ -230,6 +230,31 @@ describe('similar shots', () => {
         expect(inViewer()).toBe('b.jpg');
     });
 
+    it('open for an undo whose photo a closed one hides, also the first of the list', async () => {
+        vi.mocked(backend.GetSimilarGroups).mockResolvedValue(groups('a.jpg', 'b.jpg'));
+        const user = await openFolder();
+        await user.click(screen.getByRole('button', { name: 'Show the stack of 2' }));
+        press('ArrowLeft'); // on a.jpg
+        press('x');
+        await user.click(screen.getByRole('button', { name: 'Close the stack of 2' }));
+        press('ArrowRight'); // away from b.jpg
+        expect(highlighted()).toBe('c.jpg');
+        press('z', { ctrlKey: true, metaKey: true });
+        await waitFor(() => expect(highlighted()).toBe('a.jpg'));
+        expect(shown()[0]).toBe('a.jpg');
+    });
+
+    it('that arrive late open rather than move the photo the person is on', async () => {
+        let arrive: (groups: app.SimilarGroup[]) => void = () => {};
+        vi.mocked(backend.GetSimilarGroups).mockReturnValue(new Promise(resolve => { arrive = resolve; }) as never);
+        await openFolder();
+        press('ArrowRight');
+        press('ArrowLeft'); // back on a.jpg, which its group does not show
+        await act(async () => arrive(groups('a.jpg', 'b.jpg')));
+        expect(highlighted()).toBe('a.jpg');
+        expect(shown()).toHaveLength(6);
+    });
+
     it('are all selected by Select all', async () => {
         vi.mocked(backend.GetSimilarGroups).mockResolvedValue(groups('b.jpg', 'c.jpg', 'd.jpg'));
         await openFolder();

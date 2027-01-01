@@ -201,7 +201,8 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
                 }
             }
 
-            if (open) void readSimilar(dir);
+            // Asked again: the folder may have changed while it was read once more.
+            if (now.current.folder.dir === dir) void readSimilar(dir);
 
             // A rating file written since the search goes along unasked.
             const parts = [`Moved ${result.moved.length} of ${Math.max(paths.length, result.moved.length)} files.`];
