@@ -29,7 +29,7 @@ func TestSaveAndGetVLMScore(t *testing.T) {
 		ScoredAt:      "2026-04-09T10:00:00Z",
 	}
 
-	if err := store.SaveVLMScore(score); err != nil {
+	if err := store.SaveVLMScore(actor(store), score); err != nil {
 		t.Fatalf("SaveVLMScore failed: %v", err)
 	}
 
@@ -73,7 +73,7 @@ func TestSaveVLMScoreUpsert(t *testing.T) {
 		PromptVersion: 1,
 		ScoredAt:      "2026-04-09T10:00:00Z",
 	}
-	if err := store.SaveVLMScore(first); err != nil {
+	if err := store.SaveVLMScore(actor(store), first); err != nil {
 		t.Fatalf("first SaveVLMScore failed: %v", err)
 	}
 
@@ -84,7 +84,7 @@ func TestSaveVLMScoreUpsert(t *testing.T) {
 		PromptVersion: 2,
 		ScoredAt:      "2026-04-09T11:00:00Z",
 	}
-	if err := store.SaveVLMScore(second); err != nil {
+	if err := store.SaveVLMScore(actor(store), second); err != nil {
 		t.Fatalf("second SaveVLMScore failed: %v", err)
 	}
 
@@ -116,13 +116,13 @@ func TestGetVLMScoresForFolder(t *testing.T) {
 			PromptVersion: 1,
 			ScoredAt:      "2026-04-09T10:00:00Z",
 		}
-		if err := store.SaveVLMScore(score); err != nil {
+		if err := store.SaveVLMScore(actor(store), score); err != nil {
 			t.Fatalf("SaveVLMScore(%s) failed: %v", p, err)
 		}
 	}
 
 	// Also save one in a different folder — should not appear.
-	if err := store.SaveVLMScore(VLMScoreRow{
+	if err := store.SaveVLMScore(actor(store), VLMScoreRow{
 		PhotoPath:  "/photos/other/x.jpg",
 		FolderPath: "/photos/other",
 		ScoredAt:   "2026-04-09T10:00:00Z",
@@ -161,18 +161,18 @@ func TestOutdateAIData(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			store := newTestStore(t)
 			for _, dir := range []string{folder, other} {
-				require.NoError(t, store.SaveAIScore(&AIScore{PhotoPath: dir + "/a.jpg", Provider: "onnx"}))
-				_, err := store.SaveFaceDetection(&FaceDetection{PhotoPath: dir + "/a.jpg"})
+				require.NoError(t, store.SaveAIScore(actor(store), &AIScore{PhotoPath: dir + "/a.jpg", Provider: "onnx"}))
+				_, err := store.SaveFaceDetection(actor(store), &FaceDetection{PhotoPath: dir + "/a.jpg"})
 				require.NoError(t, err)
-				_, err = store.SaveFaceCluster(&FaceCluster{FolderPath: dir, Label: "Person 1", PhotoCount: 1})
+				_, err = store.SaveFaceCluster(actor(store), &FaceCluster{FolderPath: dir, Label: "Person 1", PhotoCount: 1})
 				require.NoError(t, err)
 				for file, backend := range map[string]string{"a.jpg": "llamacpp", "b.jpg": "openai"} {
-					require.NoError(t, store.SaveVLMScore(VLMScoreRow{
+					require.NoError(t, store.SaveVLMScore(actor(store), VLMScoreRow{
 						PhotoPath: dir + "/" + file, FolderPath: dir, Backend: backend, PromptVersion: 2,
 					}))
 				}
 				for label, model := range map[string]string{"local": "local-model", "paid": "remote-model"} {
-					require.NoError(t, store.SaveVLMRanking(VLMRankingGroupRow{
+					require.NoError(t, store.SaveVLMRanking(actor(store), VLMRankingGroupRow{
 						FolderPath: dir, GroupLabel: label, ModelName: model, PromptVersion: 2,
 						Rankings: []VLMRankingRow{{PhotoPath: dir + "/a.jpg", Rank: 1}},
 					}))
@@ -182,7 +182,7 @@ func TestOutdateAIData(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, 2, paid)
 
-			require.NoError(t, store.OutdateAIData(folder, forgetPeople, local))
+			require.NoError(t, store.OutdateAIData(actor(store), folder, forgetPeople, local))
 
 			score, err := store.GetAIScore(folder + "/a.jpg")
 			require.NoError(t, err)
@@ -231,7 +231,7 @@ func TestDeleteVLMDataForFolder(t *testing.T) {
 	store := newTestStore(t)
 
 	folder := "/photos/delete-me"
-	if err := store.SaveVLMScore(VLMScoreRow{
+	if err := store.SaveVLMScore(actor(store), VLMScoreRow{
 		PhotoPath:  "/photos/delete-me/photo.jpg",
 		FolderPath: folder,
 		ScoredAt:   "2026-04-09T10:00:00Z",
@@ -239,7 +239,7 @@ func TestDeleteVLMDataForFolder(t *testing.T) {
 		t.Fatalf("SaveVLMScore failed: %v", err)
 	}
 
-	if err := store.DeleteVLMDataForFolder(folder); err != nil {
+	if err := store.DeleteVLMDataForFolder(actor(store), folder); err != nil {
 		t.Fatalf("DeleteVLMDataForFolder failed: %v", err)
 	}
 
@@ -264,7 +264,7 @@ func TestGetStaleVLMFolders(t *testing.T) {
 	store := newTestStore(t)
 
 	// Folder with prompt_version=1 (stale relative to version 2).
-	if err := store.SaveVLMScore(VLMScoreRow{
+	if err := store.SaveVLMScore(actor(store), VLMScoreRow{
 		PhotoPath:     "/photos/old/photo.jpg",
 		FolderPath:    "/photos/old",
 		PromptVersion: 1,
@@ -274,7 +274,7 @@ func TestGetStaleVLMFolders(t *testing.T) {
 	}
 
 	// Folder with prompt_version=2 (current) AND empty hash — fresh.
-	if err := store.SaveVLMScore(VLMScoreRow{
+	if err := store.SaveVLMScore(actor(store), VLMScoreRow{
 		PhotoPath:     "/photos/new/photo.jpg",
 		FolderPath:    "/photos/new",
 		PromptVersion: 2,
@@ -284,7 +284,7 @@ func TestGetStaleVLMFolders(t *testing.T) {
 	}
 
 	// Folder with current prompt_version but mismatched custom-instructions hash.
-	if err := store.SaveVLMScore(VLMScoreRow{
+	if err := store.SaveVLMScore(actor(store), VLMScoreRow{
 		PhotoPath:              "/photos/customised/photo.jpg",
 		FolderPath:             "/photos/customised",
 		PromptVersion:          2,
@@ -334,7 +334,7 @@ func TestSaveAndGetVLMRanking(t *testing.T) {
 		},
 	}
 
-	if err := store.SaveVLMRanking(group); err != nil {
+	if err := store.SaveVLMRanking(actor(store), group); err != nil {
 		t.Fatalf("SaveVLMRanking failed: %v", err)
 	}
 
@@ -406,7 +406,7 @@ func TestGetVLMRankingsForFolderMultipleGroups(t *testing.T) {
 	}
 
 	for _, g := range []VLMRankingGroupRow{group1, group2, other} {
-		if err := store.SaveVLMRanking(g); err != nil {
+		if err := store.SaveVLMRanking(actor(store), g); err != nil {
 			t.Fatalf("SaveVLMRanking %s: %v", g.GroupLabel, err)
 		}
 	}

@@ -26,6 +26,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "add the AI providers and what they were used for", apply: createAIProviders},
 	{name: "remember what the eye check saw", apply: addEyeBlink},
 	{name: "remember why a similar shot is suggested", apply: addSimilarReason},
+	{name: "record who did what on a photo", apply: createRecord},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -410,6 +411,84 @@ func addSimilarReason(tx *sql.Tx) error {
 	}
 	if _, err := tx.Exec("UPDATE similar_groups SET chosen = 1"); err != nil {
 		return fmt.Errorf("failed to keep the choices made in stored groups: %w", err)
+	}
+	return nil
+}
+
+// createRecord adds the record of who made each result, which internal/trace
+// writes. The tables have no foreign keys: released versions open the file too,
+// and the history is cut at its old end. They write with INSERT OR REPLACE,
+// which sets the new columns back to 0, so a result they made never keeps a
+// wrong maker.
+func createRecord(tx *sql.Tx) error {
+	queries := []string{
+		`CREATE TABLE IF NOT EXISTS ai_sources (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			kind TEXT NOT NULL,
+			ref TEXT NOT NULL DEFAULT '',
+			name TEXT NOT NULL DEFAULT '',
+			model TEXT NOT NULL DEFAULT '',
+			sends_to TEXT NOT NULL DEFAULT '',
+			UNIQUE (kind, ref, name, model, sends_to)
+		)`,
+		`CREATE TABLE IF NOT EXISTS ai_runs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			source_id INTEGER NOT NULL,
+			kind TEXT NOT NULL,
+			dir TEXT NOT NULL DEFAULT '',
+			part_of INTEGER NOT NULL DEFAULT 0,
+			asked_by INTEGER NOT NULL DEFAULT 0,
+			ledger_run TEXT NOT NULL DEFAULT '',
+			started_at INTEGER NOT NULL,
+			ended_at INTEGER NOT NULL DEFAULT 0,
+			outcome TEXT NOT NULL DEFAULT '',
+			photos INTEGER NOT NULL DEFAULT 0
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_ai_runs_started ON ai_runs (started_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_ai_runs_ledger ON ai_runs (ledger_run) WHERE ledger_run <> ''`,
+		`CREATE TABLE IF NOT EXISTS history_photos (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			path TEXT NOT NULL,
+			gone INTEGER NOT NULL DEFAULT 0
+		)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_history_photos_path ON history_photos (path) WHERE gone = 0`,
+		`CREATE TABLE IF NOT EXISTS photo_history (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			at INTEGER NOT NULL,
+			photo_id INTEGER NOT NULL,
+			source_id INTEGER NOT NULL,
+			run_id INTEGER NOT NULL DEFAULT 0,
+			action TEXT NOT NULL,
+			value TEXT NOT NULL DEFAULT '',
+			was TEXT NOT NULL DEFAULT '',
+			was_source INTEGER NOT NULL DEFAULT 0,
+			was_approved INTEGER NOT NULL DEFAULT 0,
+			answers INTEGER NOT NULL DEFAULT 0
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_photo_history_photo ON photo_history (photo_id, id)`,
+		`CREATE INDEX IF NOT EXISTS idx_photo_history_run ON photo_history (run_id) WHERE run_id > 0`,
+	}
+	for _, query := range queries {
+		if _, err := tx.Exec(query); err != nil {
+			return fmt.Errorf("failed to create the record tables: %w", err)
+		}
+	}
+
+	const maker = "INTEGER NOT NULL DEFAULT 0"
+	for _, table := range []string{
+		"ai_scores", "face_detections", "face_clusters", "vlm_scores", "vlm_rankings", "vlm_ranking_groups",
+		"selections", "rejected", "ratings",
+	} {
+		if err := addColumnIfMissing(tx, table, "source_id", maker); err != nil {
+			return err
+		}
+	}
+	// A mark's source is who proposed its value. approved says that the person
+	// applied the proposal.
+	for _, table := range []string{"selections", "rejected", "ratings"} {
+		if err := addColumnIfMissing(tx, table, "approved", maker); err != nil {
+			return err
+		}
 	}
 	return nil
 }

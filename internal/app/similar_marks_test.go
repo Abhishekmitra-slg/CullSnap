@@ -75,7 +75,7 @@ func TestSimilarGroupsPutStarsFirst(t *testing.T) {
 	res := searched(t, a, dir)
 	kept := res.DuplicateGroups[0].Keep.Files[0].Path
 	starred := res.DuplicateGroups[0].Duplicates[0].Files[0].Path
-	require.NoError(t, store.SaveRating(starred, 2))
+	require.NoError(t, store.SaveRating(actor(store), starred, 2))
 
 	groups, err := a.GetSimilarGroups(dir)
 	require.NoError(t, err)

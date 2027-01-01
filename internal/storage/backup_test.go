@@ -97,7 +97,7 @@ func TestDamagedDatabaseStillOpens(t *testing.T) {
 				ratings, err := store.GetRatingsInDirectory(releaseFolder)
 				require.NoError(t, err)
 				assert.Len(t, ratings, 3)
-				require.NoError(t, store.SaveRating(releasePhoto, 5))
+				require.NoError(t, store.SaveRating(actor(store), releasePhoto, 5))
 				require.NoError(t, store.Close())
 			}
 

@@ -57,9 +57,9 @@ func TestDeletingPersonClearsFacesOnEveryConnection(t *testing.T) {
 
 	var clusters []int64
 	for i := range maxOpenConns {
-		id, err := store.SaveFaceCluster(&FaceCluster{FolderPath: "/photos", Label: fmt.Sprintf("Person %d", i+1)})
+		id, err := store.SaveFaceCluster(actor(store), &FaceCluster{FolderPath: "/photos", Label: fmt.Sprintf("Person %d", i+1)})
 		require.NoError(t, err)
-		_, err = store.SaveFaceDetection(&FaceDetection{PhotoPath: fmt.Sprintf("/photos/%d.jpg", i), ClusterID: &id})
+		_, err = store.SaveFaceDetection(actor(store), &FaceDetection{PhotoPath: fmt.Sprintf("/photos/%d.jpg", i), ClusterID: &id})
 		require.NoError(t, err)
 		clusters = append(clusters, id)
 	}
@@ -109,9 +109,9 @@ func TestWriteWaitsForLockOnEveryConnection(t *testing.T) {
 func TestOpenRemovesLinksToDeletedPeople(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "cullsnap.db")
 	store := newStoreAt(t, dbPath)
-	kept, err := store.SaveFaceCluster(&FaceCluster{FolderPath: "/photos", Label: "Ana"})
+	kept, err := store.SaveFaceCluster(actor(store), &FaceCluster{FolderPath: "/photos", Label: "Ana"})
 	require.NoError(t, err)
-	_, err = store.SaveFaceDetection(&FaceDetection{PhotoPath: "/photos/kept.jpg", ClusterID: &kept})
+	_, err = store.SaveFaceDetection(actor(store), &FaceDetection{PhotoPath: "/photos/kept.jpg", ClusterID: &kept})
 	require.NoError(t, err)
 
 	ctx := context.Background()

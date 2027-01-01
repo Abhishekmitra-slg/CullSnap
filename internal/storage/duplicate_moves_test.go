@@ -14,7 +14,7 @@ func TestDuplicateMoves_RestorePathSurvivesUpgradeAndRestart(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	store, err := NewSQLiteStore(dbPath)
 	require.NoError(t, err)
-	id, err := store.RecordDuplicateMove(1, "/p", "/p/a.jpg", "/p/duplicates/a.jpg", 5)
+	id, err := store.RecordDuplicateMove(actor(store), 1, "/p", "/p/a.jpg", "/p/duplicates/a.jpg", 5)
 	require.NoError(t, err)
 	// This is how the table looked before restore_path existed.
 	_, err = store.db.Exec(`ALTER TABLE duplicate_moves DROP COLUMN restore_path`)

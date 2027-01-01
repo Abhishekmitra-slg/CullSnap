@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/trace"
 	"database/sql"
 	"database/sql/driver"
 	"errors"
@@ -14,7 +15,8 @@ import (
 var _ imports.Journal = (*SQLiteStore)(nil)
 
 // movedPathColumns are all columns that hold the path of a file or folder which
-// can be in a device folder.
+// can be in a device folder, but for those of the record of who did what, which
+// internal/trace moves: Uses and Mentions must not count old history as use.
 var movedPathColumns = []struct{ table, column string }{
 	{"selections", "path"},
 	{"selections", "session_id"},
@@ -216,7 +218,7 @@ func (s *SQLiteStore) Commit(id int64) error {
 				return fmt.Errorf("rewrite %s.%s: %w", c.table, c.column, err)
 			}
 		}
-		return nil
+		return trace.MoveFolder(tx, source, target)
 	})
 	if err != nil {
 		return fmt.Errorf("failed to commit import move: %w", err)
@@ -285,7 +287,7 @@ func (s *SQLiteStore) ReplaceFolder(oldDir, newDir string) error {
 				return fmt.Errorf("rewrite %s.%s: %w", c.table, c.column, err)
 			}
 		}
-		return nil
+		return trace.ReplaceRunFolder(tx, oldDir, newDir)
 	})
 	if err != nil {
 		return fmt.Errorf("failed to replace folder: %w", err)

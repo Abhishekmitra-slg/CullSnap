@@ -2,6 +2,7 @@ package storage
 
 import (
 	"cullsnap/internal/logger"
+	"cullsnap/internal/trace"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -110,12 +111,12 @@ func (s *SQLiteStore) clearDanglingFaceLinks() error {
 
 // SaveSelection picks a photo or takes the pick back. Either way the photo is no
 // longer rejected: a photo is never both.
-func (s *SQLiteStore) SaveSelection(path string, sessionID string, selected bool) error {
+func (s *SQLiteStore) SaveSelection(by trace.By, path, sessionID string, selected bool) error {
 	flag := FlagNone
 	if selected {
 		flag = FlagPick
 	}
-	return s.SetFlags([]string{path}, sessionID, flag)
+	return s.SetFlags(by, []string{path}, sessionID, flag)
 }
 
 func (s *SQLiteStore) GetSelections(sessionID string) (map[string]bool, error) {
@@ -181,13 +182,18 @@ func (s *SQLiteStore) GetRecents() ([]string, error) {
 	return paths, nil
 }
 
-func (s *SQLiteStore) MarkExported(path string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	query := `INSERT OR REPLACE INTO exported (path, exported_at) VALUES (?, ?)`
-	_, err := s.db.Exec(query, path, time.Now().UTC())
-	return err
+func (s *SQLiteStore) MarkExported(by trace.By, path, destination string) error {
+	err := s.record(by, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO exported (path, exported_at) VALUES (?, ?)`, path, time.Now().UTC()); err != nil {
+			return err
+		}
+		_, err := trace.Record(tx, by, trace.Entry{Path: path, Action: trace.ActionExported, Value: destination})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("failed to record the export of %s: %w", path, err)
+	}
+	return nil
 }
 
 func (s *SQLiteStore) GetExportedInDirectory(dirPath string) (map[string]bool, error) {
@@ -217,17 +223,8 @@ func (s *SQLiteStore) Close() error {
 }
 
 // SaveRating persists a star rating (0-5) for a photo path.
-func (s *SQLiteStore) SaveRating(path string, rating int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if rating <= 0 {
-		_, err := s.db.Exec("DELETE FROM ratings WHERE path = ?", path)
-		return err
-	}
-	query := `INSERT OR REPLACE INTO ratings (path, rating, updated_at) VALUES (?, ?, ?)`
-	_, err := s.db.Exec(query, path, rating, time.Now().UTC())
-	return err
+func (s *SQLiteStore) SaveRating(by trace.By, path string, rating int) error {
+	return s.SaveRatings(by, []string{path}, rating)
 }
 
 // GetRatingsInDirectory returns all ratings for photos in a directory.
@@ -505,18 +502,49 @@ type TokenUsageSummary struct {
 }
 
 // SaveAIScore inserts or replaces an AI quality score for a photo.
-func (s *SQLiteStore) SaveAIScore(score *AIScore) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.db.Exec(
-		`INSERT OR REPLACE INTO ai_scores
-		 (photo_path, overall_score, face_count, provider, scored_at,
-		  aesthetic_score, sharpness_score, best_face_sharpness, file_size, file_modified)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		score.PhotoPath, score.OverallScore, score.FaceCount, score.Provider, time.Now().UTC(),
-		score.AestheticScore, score.SharpnessScore, score.BestFaceSharpness,
-		score.FileSize, score.FileModified,
-	)
+func (s *SQLiteStore) SaveAIScore(by trace.By, score *AIScore) error {
+	err := s.record(by, func(tx *sql.Tx) error {
+		var was struct {
+			sharpness, aesthetic float64
+			source               int64
+		}
+		found, err := optionalRow(tx.QueryRow(
+			`SELECT sharpness_score, aesthetic_score, source_id FROM ai_scores WHERE photo_path = ?`, score.PhotoPath),
+			&was.sharpness, &was.aesthetic, &was.source)
+		if err != nil {
+			return err
+		}
+		// A row without a single number only holds a description: nobody measured
+		// the photo, so nobody is named for it.
+		measured := score.OverallScore != 0 || score.AestheticScore != 0 || score.SharpnessScore != 0 || score.FaceCount != 0
+		source := int64(0)
+		if measured {
+			source = by.Source()
+		}
+		if _, err := tx.Exec(
+			`INSERT OR REPLACE INTO ai_scores
+			 (photo_path, overall_score, face_count, provider, scored_at,
+			  aesthetic_score, sharpness_score, best_face_sharpness, file_size, file_modified, source_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			score.PhotoPath, score.OverallScore, score.FaceCount, score.Provider, time.Now().UTC(),
+			score.AestheticScore, score.SharpnessScore, score.BestFaceSharpness,
+			score.FileSize, score.FileModified, source,
+		); err != nil {
+			return err
+		}
+		if !measured {
+			return nil
+		}
+		entry := trace.Entry{
+			Path: score.PhotoPath, Action: trace.ActionScored,
+			Value: trace.ScoredValue(score.SharpnessScore, score.AestheticScore),
+		}
+		if found && was.source != 0 {
+			entry.Was, entry.WasSource = trace.ScoredValue(was.sharpness, was.aesthetic), was.source
+		}
+		_, err = trace.Record(tx, by, entry)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("failed to save AI score: %w", err)
 	}
@@ -638,11 +666,45 @@ func (s *SQLiteStore) GetFaceClusterPhotos(folderPath string) (map[int64][]strin
 	return photos, nil
 }
 
-// SaveFaceDetection inserts a face detection record and returns the new ID.
-func (s *SQLiteStore) SaveFaceDetection(det *FaceDetection) (int64, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return insertFaceDetection(s.db, det)
+// SaveFaceCluster adds one person to a folder. The app replaces all of them
+// at once with ReplaceFaceClusters; this is how tests set one up.
+func (s *SQLiteStore) SaveFaceCluster(by trace.By, cluster *FaceCluster) (id int64, err error) {
+	err = s.record(by, func(tx *sql.Tx) error {
+		result, err := tx.Exec(
+			`INSERT INTO face_clusters (folder_path, label, representative_path, photo_count, hidden, source_id) VALUES (?, ?, ?, ?, 0, ?)`,
+			cluster.FolderPath, cluster.Label, cluster.RepresentativePath, cluster.PhotoCount, by.Source(),
+		)
+		if err != nil {
+			return err
+		}
+		if id, err = result.LastInsertId(); err != nil {
+			return err
+		}
+		return recordPeople(tx, by, cluster.FolderPath, trace.FoundValue(1), "")
+	})
+	if err != nil {
+		return 0, fmt.Errorf("failed to save face cluster: %w", err)
+	}
+	return id, nil
+}
+
+// SaveFaceDetection adds one face to a photo. The app replaces all faces of a
+// photo with ReplaceFaceDetections; this is how tests set one up.
+func (s *SQLiteStore) SaveFaceDetection(by trace.By, det *FaceDetection) (id int64, err error) {
+	err = s.record(by, func(tx *sql.Tx) error {
+		if id, err = insertFaceDetection(tx, det); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE face_detections SET source_id = ? WHERE id = ?`, by.Source(), id); err != nil {
+			return err
+		}
+		_, err := trace.Record(tx, by, trace.Entry{Path: det.PhotoPath, Action: trace.ActionFaces, Value: trace.FacesValue(1, 0)})
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("failed to save face detection: %w", err)
+	}
+	return id, nil
 }
 
 // insertFaceDetection inserts a face through a database or a transaction.
@@ -664,25 +726,36 @@ func insertFaceDetection(db interface {
 
 // ReplaceFaceDetections stores the faces of one photo in place of the earlier ones.
 // It happens in one transaction, because names and merges hang on the earlier faces.
-func (s *SQLiteStore) ReplaceFaceDetections(photoPath string, faces []FaceDetection) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin face replace tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
-
-	if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path = ?`, photoPath); err != nil {
-		return fmt.Errorf("failed to delete face detections: %w", err)
-	}
-	for i := range faces {
-		if _, err := insertFaceDetection(tx, &faces[i]); err != nil {
+func (s *SQLiteStore) ReplaceFaceDetections(by trace.By, photoPath string, faces []FaceDetection, eyesClosed int) error {
+	err := s.record(by, func(tx *sql.Tx) error {
+		var earlier, wasSource int64
+		if err := tx.QueryRow(`SELECT COUNT(*), COALESCE(MAX(source_id), 0) FROM face_detections WHERE photo_path = ?`,
+			photoPath).Scan(&earlier, &wasSource); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path = ?`, photoPath); err != nil {
+			return fmt.Errorf("failed to delete face detections: %w", err)
+		}
+		for i := range faces {
+			id, err := insertFaceDetection(tx, &faces[i])
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE face_detections SET source_id = ? WHERE id = ?`, by.Source(), id); err != nil {
+				return err
+			}
+		}
+		entry := trace.Entry{Path: photoPath, Action: trace.ActionFaces, Value: trace.FacesValue(len(faces), eyesClosed), WasSource: wasSource}
+		if earlier > 0 {
+			entry.Was = fmt.Sprintf("faces=%d", earlier)
+		}
+		_, err := trace.Record(tx, by, entry)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("failed to replace the faces of %s: %w", photoPath, err)
 	}
-	return tx.Commit()
+	return nil
 }
 
 // GetFaceDetections retrieves all face detections for a photo.
@@ -733,20 +806,6 @@ func (s *SQLiteStore) GetFaceDetectionsForCluster(clusterID int64) ([]FaceDetect
 	return dets, nil
 }
 
-// SaveFaceCluster inserts a face cluster and returns the new ID.
-func (s *SQLiteStore) SaveFaceCluster(cluster *FaceCluster) (int64, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	result, err := s.db.Exec(
-		`INSERT INTO face_clusters (folder_path, label, representative_path, photo_count, hidden) VALUES (?, ?, ?, ?, 0)`,
-		cluster.FolderPath, cluster.Label, cluster.RepresentativePath, cluster.PhotoCount,
-	)
-	if err != nil {
-		return 0, fmt.Errorf("failed to save face cluster: %w", err)
-	}
-	return result.LastInsertId()
-}
-
 // GetFaceClusters retrieves visible (non-hidden) face clusters for a folder.
 func (s *SQLiteStore) GetFaceClusters(folderPath string) ([]FaceCluster, error) {
 	s.mu.RLock()
@@ -794,40 +853,41 @@ func scanFaceClusters(rows *sql.Rows) ([]FaceCluster, error) {
 // RenameFaceCluster updates the label for a face cluster.
 //
 // The ranking of the person's photos follows, because rankings are stored by label.
-func (s *SQLiteStore) RenameFaceCluster(clusterID int64, label string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *SQLiteStore) RenameFaceCluster(by trace.By, clusterID int64, label string) error {
+	return s.record(by, func(tx *sql.Tx) error {
+		var folderPath, oldLabel string
+		err := tx.QueryRow(`SELECT folder_path, label FROM face_clusters WHERE id = ?`, clusterID).Scan(&folderPath, &oldLabel)
+		if err != nil {
+			return fmt.Errorf("failed to look up face cluster %d: %w", clusterID, err)
+		}
+		if label == oldLabel {
+			return nil
+		}
+		if _, err := tx.Exec(`UPDATE face_clusters SET label = ? WHERE id = ?`, label, clusterID); err != nil {
+			return fmt.Errorf("failed to rename face cluster: %w", err)
+		}
+		if err := recordPeople(tx, by, folderPath, trace.PeopleValue("renamed", label), oldLabel); err != nil {
+			return err
+		}
 
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin rename tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
-
-	var folderPath, oldLabel string
-	err = tx.QueryRow(`SELECT folder_path, label FROM face_clusters WHERE id = ?`, clusterID).Scan(&folderPath, &oldLabel)
-	if err != nil {
-		return fmt.Errorf("failed to look up face cluster %d: %w", clusterID, err)
-	}
-	if label == oldLabel {
-		return nil
-	}
-	if _, err := tx.Exec(`UPDATE face_clusters SET label = ? WHERE id = ?`, label, clusterID); err != nil {
-		return fmt.Errorf("failed to rename face cluster: %w", err)
-	}
-
-	// Labels need not be unique. A ranking that may be about another person with
-	// either label stays where it is, and the next analysis sorts it out.
-	var shared int
-	err = tx.QueryRow(
-		`SELECT COUNT(*) FROM face_clusters WHERE folder_path = ? AND id <> ? AND label IN (?, ?)`,
-		folderPath, clusterID, oldLabel, label,
-	).Scan(&shared)
-	if err != nil {
-		return fmt.Errorf("failed to look up people with the same name: %w", err)
-	}
-	if shared == 0 {
+		// Labels need not be unique. A ranking that may be about another person with
+		// either label stays where it is, and the next analysis sorts it out.
+		var shared int
+		err = tx.QueryRow(
+			`SELECT COUNT(*) FROM face_clusters WHERE folder_path = ? AND id <> ? AND label IN (?, ?)`,
+			folderPath, clusterID, oldLabel, label,
+		).Scan(&shared)
+		if err != nil {
+			return fmt.Errorf("failed to look up people with the same name: %w", err)
+		}
+		if shared != 0 {
+			return nil
+		}
 		// A ranking left behind under the new label is about nobody any more.
+		if err := recordCleared(tx, by, trace.WhatRanking, trace.WhyOutdated,
+			clearedRankings+`WHERE folder_path = ? AND group_label = ?`, folderPath, label); err != nil {
+			return err
+		}
 		if err := deleteVLMRankingTx(tx, folderPath, label); err != nil {
 			return err
 		}
@@ -838,13 +898,16 @@ func (s *SQLiteStore) RenameFaceCluster(clusterID int64, label string) error {
 				return fmt.Errorf("failed to rename ranking in %s: %w", table, err)
 			}
 		}
-	}
-	return tx.Commit()
+		return nil
+	})
 }
 
 // MergeFaceClusters merges sourceID into targetID: reassigns detections, sums counts, deletes source.
 // All three mutations are wrapped in a single transaction for atomicity.
-func (s *SQLiteStore) MergeFaceClusters(sourceID, targetID int64) error {
+func (s *SQLiteStore) MergeFaceClusters(by trace.By, sourceID, targetID int64) error {
+	if err := by.Check(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -866,6 +929,15 @@ func (s *SQLiteStore) MergeFaceClusters(sourceID, targetID int64) error {
 	}
 	if found == 0 {
 		return fmt.Errorf("cannot merge person %d into %d: they are the same or no longer exist in one folder", sourceID, targetID)
+	}
+
+	var folderPath, from, into string
+	if err := tx.QueryRow(`SELECT t.folder_path, s.label, t.label FROM face_clusters t, face_clusters s WHERE t.id = ? AND s.id = ?`,
+		targetID, sourceID).Scan(&folderPath, &from, &into); err != nil {
+		return fmt.Errorf("failed to look up the people to merge: %w", err)
+	}
+	if err := recordPeople(tx, by, folderPath, trace.PeopleValue("merged", into), from); err != nil {
+		return err
 	}
 
 	// Reassign all detections from source to target.
@@ -890,18 +962,38 @@ func (s *SQLiteStore) MergeFaceClusters(sourceID, targetID int64) error {
 }
 
 // HideFaceCluster sets the hidden flag on a cluster.
-func (s *SQLiteStore) HideFaceCluster(clusterID int64, hidden bool) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	hiddenInt := 0
-	if hidden {
-		hiddenInt = 1
-	}
-	_, err := s.db.Exec(`UPDATE face_clusters SET hidden = ? WHERE id = ?`, hiddenInt, clusterID)
+func (s *SQLiteStore) HideFaceCluster(by trace.By, clusterID int64, hidden bool) error {
+	err := s.record(by, func(tx *sql.Tx) error {
+		var folderPath, label string
+		var was bool
+		found, err := optionalRow(tx.QueryRow(`SELECT folder_path, label, hidden FROM face_clusters WHERE id = ?`, clusterID),
+			&folderPath, &label, &was)
+		if err != nil || !found || was == hidden {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE face_clusters SET hidden = ? WHERE id = ?`, hidden, clusterID); err != nil {
+			return err
+		}
+		change := "shown"
+		if hidden {
+			change = "hidden"
+		}
+		return recordPeople(tx, by, folderPath, trace.PeopleValue(change, label), "")
+	})
 	if err != nil {
 		return fmt.Errorf("failed to hide face cluster: %w", err)
 	}
 	return nil
+}
+
+// recordPeople writes the line of a folder about the people in it.
+func recordPeople(tx *sql.Tx, by trace.By, folderPath, value, was string) error {
+	run, err := trace.Within(tx, by, trace.RunPeople, folderPath)
+	if err != nil {
+		return err
+	}
+	_, err = trace.Record(tx, run, trace.Entry{Action: trace.ActionPeople, Value: value, Was: was})
+	return err
 }
 
 // markScoresOutdatedQuery empties the provider of the scores under a folder, so
@@ -926,22 +1018,21 @@ func (s *SQLiteStore) MarkAIScoresOutdated(folderPath string) error {
 }
 
 // DeleteFacesForFolder forgets the faces and people of a folder, and nothing else.
-func (s *SQLiteStore) DeleteFacesForFolder(folderPath string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin face delete tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after Commit
-	if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
-		return fmt.Errorf("failed to delete face detections: %w", err)
-	}
-	if _, err := tx.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath); err != nil {
-		return fmt.Errorf("failed to delete face clusters: %w", err)
-	}
-	return tx.Commit()
+func (s *SQLiteStore) DeleteFacesForFolder(by trace.By, folderPath string) error {
+	return s.record(by, func(tx *sql.Tx) error {
+		under := dirLikePattern(folderPath)
+		if err := recordCleared(tx, by, trace.WhatFaces, trace.WhyAsked,
+			clearedFaces+`WHERE photo_path LIKE ?`+byPhoto, under); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path LIKE ?`, under); err != nil {
+			return fmt.Errorf("failed to delete face detections: %w", err)
+		}
+		if _, err := tx.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath); err != nil {
+			return fmt.Errorf("failed to delete face clusters: %w", err)
+		}
+		return nil
+	})
 }
 
 // LocalDescriptions names what the engines on this computer make. Anything else
@@ -960,7 +1051,10 @@ type LocalDescriptions struct {
 //
 // One transaction, so that a failure partway cannot leave cleared people beside
 // descriptions that still look current.
-func (s *SQLiteStore) OutdateAIData(folderPath string, forgetPeople bool, local LocalDescriptions) error {
+func (s *SQLiteStore) OutdateAIData(by trace.By, folderPath string, forgetPeople bool, local LocalDescriptions) error {
+	if err := by.Check(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -996,6 +1090,24 @@ func (s *SQLiteStore) OutdateAIData(folderPath string, forgetPeople bool, local 
 		`UPDATE vlm_ranking_groups SET prompt_version = 0 WHERE folder_path = ?`,
 	} {
 		statements = append(statements, statement{query: query, args: []any{folderPath}})
+	}
+	if forgetPeople {
+		if err := recordCleared(tx, by, trace.WhatFaces, trace.WhyAsked,
+			clearedFaces+`WHERE photo_path LIKE ?`+byPhoto, under); err != nil {
+			return err
+		}
+	}
+	for _, backend := range local.Backends {
+		if err := recordCleared(tx, by, trace.WhatDescription, trace.WhyAsked,
+			clearedDescriptions+`WHERE folder_path = ? AND backend = ?`, folderPath, backend); err != nil {
+			return err
+		}
+	}
+	for _, model := range local.Models {
+		if err := recordCleared(tx, by, trace.WhatRanking, trace.WhyAsked,
+			clearedRankings+`WHERE folder_path = ? AND model_name = ?`, folderPath, model); err != nil {
+			return err
+		}
 	}
 	for _, st := range statements {
 		if _, err := tx.Exec(st.query, st.args...); err != nil {
@@ -1042,7 +1154,10 @@ type PersonFaces struct {
 // ReplaceFaceClusters stores the people of a folder in place of the earlier ones. It
 // happens in one transaction, because names, merges and hidden people exist only in
 // the earlier ones until the new ones are saved. Scores and faces stay.
-func (s *SQLiteStore) ReplaceFaceClusters(folderPath string, people []PersonFaces) error {
+func (s *SQLiteStore) ReplaceFaceClusters(by trace.By, folderPath string, people []PersonFaces) error {
+	if err := by.Check(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1064,8 +1179,8 @@ func (s *SQLiteStore) ReplaceFaceClusters(folderPath string, people []PersonFace
 	for i := range people {
 		person := &people[i]
 		result, err := tx.Exec(
-			`INSERT INTO face_clusters (folder_path, label, representative_path, photo_count, hidden) VALUES (?, ?, ?, ?, ?)`,
-			folderPath, person.Label, person.RepresentativePath, person.PhotoCount, person.Hidden,
+			`INSERT INTO face_clusters (folder_path, label, representative_path, photo_count, hidden, source_id) VALUES (?, ?, ?, ?, ?, ?)`,
+			folderPath, person.Label, person.RepresentativePath, person.PhotoCount, person.Hidden, by.Source(),
 		)
 		if err != nil {
 			return fmt.Errorf("failed to save face cluster: %w", err)
@@ -1080,25 +1195,60 @@ func (s *SQLiteStore) ReplaceFaceClusters(folderPath string, people []PersonFace
 			}
 		}
 	}
+	if err := recordPeople(tx, by, folderPath, trace.FoundValue(len(people)), ""); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
 // SaveVLMScore inserts or replaces a VLM score for a photo.
-func (s *SQLiteStore) SaveVLMScore(score VLMScoreRow) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *SQLiteStore) SaveVLMScore(by trace.By, score VLMScoreRow) error {
+	return s.saveVLMScore(by, &score, trace.DescribedValue(score.Aesthetic, score.Composition), "")
+}
 
-	_, err := s.db.Exec(
-		`INSERT OR REPLACE INTO vlm_scores
-		 (photo_path, folder_path, aesthetic, composition, expression, technical_quality,
-		  scene_type, issues, explanation, tokens_used, model_name, model_variant,
-		  backend, prompt_version, custom_instructions_hash, scored_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		score.PhotoPath, score.FolderPath, score.Aesthetic, score.Composition, score.Expression,
-		score.TechnicalQual, score.SceneType, score.Issues, score.Explanation, score.TokensUsed,
-		score.ModelName, score.ModelVariant, score.Backend, score.PromptVersion,
-		score.CustomInstructionsHash, score.ScoredAt,
-	)
+// CopyVLMScore gives the other file of a shot the description of the file at
+// from. The result stays by whoever made that one, and the record says that it
+// was copied, not that a model looked twice.
+func (s *SQLiteStore) CopyVLMScore(by trace.By, from string, score VLMScoreRow) error {
+	return s.saveVLMScore(by, &score, trace.CopiedValue, from)
+}
+
+func (s *SQLiteStore) saveVLMScore(by trace.By, score *VLMScoreRow, value, from string) error {
+	err := s.record(by, func(tx *sql.Tx) error {
+		entry := trace.Entry{Path: score.PhotoPath, Action: trace.ActionDescribed, Value: value}
+		var aesthetic, composition float64
+		found, err := optionalRow(tx.QueryRow(
+			`SELECT aesthetic, composition, source_id FROM vlm_scores WHERE photo_path = ?`, score.PhotoPath),
+			&aesthetic, &composition, &entry.WasSource)
+		if err != nil {
+			return err
+		}
+		if found {
+			entry.Was = trace.DescribedValue(aesthetic, composition)
+		}
+		maker := by.Source()
+		if from != "" {
+			// 0 for a description from before the record, which stays that.
+			if _, err := optionalRow(tx.QueryRow(`SELECT source_id FROM vlm_scores WHERE photo_path = ?`, from), &maker); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(
+			`INSERT OR REPLACE INTO vlm_scores
+			 (photo_path, folder_path, aesthetic, composition, expression, technical_quality,
+			  scene_type, issues, explanation, tokens_used, model_name, model_variant,
+			  backend, prompt_version, custom_instructions_hash, scored_at, source_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			score.PhotoPath, score.FolderPath, score.Aesthetic, score.Composition, score.Expression,
+			score.TechnicalQual, score.SceneType, score.Issues, score.Explanation, score.TokensUsed,
+			score.ModelName, score.ModelVariant, score.Backend, score.PromptVersion,
+			score.CustomInstructionsHash, score.ScoredAt, maker,
+		); err != nil {
+			return err
+		}
+		_, err = trace.Record(tx, by, entry)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("failed to save VLM score: %w", err)
 	}
@@ -1170,25 +1320,23 @@ func (s *SQLiteStore) GetVLMScoresForFolder(folderPath string) ([]VLMScoreRow, e
 //
 // The three DELETEs share a transaction so a partial failure cannot leave
 // the folder with ranking rows whose parent scores were already removed.
-func (s *SQLiteStore) DeleteVLMDataForFolder(folderPath string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin VLM data delete tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after Commit
-
-	if err := deleteVLMDataForFolderTx(tx, folderPath); err != nil {
-		return err
-	}
-	return tx.Commit()
+func (s *SQLiteStore) DeleteVLMDataForFolder(by trace.By, folderPath string) error {
+	return s.record(by, func(tx *sql.Tx) error {
+		return deleteVLMDataForFolderTx(tx, by, folderPath)
+	})
 }
 
 // deleteVLMDataForFolderTx issues the three VLM DELETEs on an existing
 // transaction. Callers are responsible for holding s.mu and for Commit/Rollback.
-func deleteVLMDataForFolderTx(tx *sql.Tx, folderPath string) error {
+func deleteVLMDataForFolderTx(tx *sql.Tx, by trace.By, folderPath string) error {
+	if err := recordCleared(tx, by, trace.WhatDescription, trace.WhyAsked,
+		clearedDescriptions+`WHERE folder_path = ?`, folderPath); err != nil {
+		return err
+	}
+	if err := recordCleared(tx, by, trace.WhatRanking, trace.WhyAsked,
+		clearedRankings+`WHERE folder_path = ?`, folderPath); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM vlm_scores WHERE folder_path = ?`, folderPath); err != nil {
 		return fmt.Errorf("failed to delete VLM scores: %w", err)
 	}
@@ -1207,25 +1355,27 @@ func deleteVLMDataForFolderTx(tx *sql.Tx, folderPath string) error {
 }
 
 // ClearAllVLMData deletes all VLM scores, rankings, and token usage across all folders.
-func (s *SQLiteStore) ClearAllVLMData() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, err := s.db.Exec(`DELETE FROM vlm_scores`); err != nil {
-		return fmt.Errorf("failed to clear vlm_scores: %w", err)
-	}
-	if _, err := s.db.Exec(`DELETE FROM vlm_rankings`); err != nil {
-		return fmt.Errorf("failed to clear vlm_rankings: %w", err)
-	}
-	if _, err := s.db.Exec(`DELETE FROM vlm_ranking_groups`); err != nil {
-		return fmt.Errorf("failed to clear vlm_ranking_groups: %w", err)
-	}
-	if _, err := s.db.Exec(`DELETE FROM vlm_token_usage`); err != nil {
-		return fmt.Errorf("failed to clear vlm_token_usage: %w", err)
-	}
-	if _, err := s.db.Exec(`UPDATE ai_scores SET describe_failures = 0`); err != nil {
-		return fmt.Errorf("failed to reset describe failures: %w", err)
-	}
-	return nil
+func (s *SQLiteStore) ClearAllVLMData(by trace.By) error {
+	return s.record(by, func(tx *sql.Tx) error {
+		if err := recordCleared(tx, by, trace.WhatDescription, trace.WhyAsked, clearedDescriptions); err != nil {
+			return err
+		}
+		if err := recordCleared(tx, by, trace.WhatRanking, trace.WhyAsked, clearedRankings); err != nil {
+			return err
+		}
+		for _, statement := range []string{
+			`DELETE FROM vlm_scores`,
+			`DELETE FROM vlm_rankings`,
+			`DELETE FROM vlm_ranking_groups`,
+			`DELETE FROM vlm_token_usage`,
+			`UPDATE ai_scores SET describe_failures = 0`,
+		} {
+			if _, err := tx.Exec(statement); err != nil {
+				return fmt.Errorf("failed to clear the VLM data: %w", err)
+			}
+		}
+		return nil
+	})
 }
 
 // GetStaleVLMFolders returns distinct folder paths that hold VLM scores which
@@ -1259,7 +1409,10 @@ func (s *SQLiteStore) GetStaleVLMFolders(currentPromptVersion int, currentHash s
 }
 
 // SaveVLMRanking saves a ranking group and its individual photo rankings in a transaction.
-func (s *SQLiteStore) SaveVLMRanking(group VLMRankingGroupRow) error {
+func (s *SQLiteStore) SaveVLMRanking(by trace.By, group VLMRankingGroupRow) error {
+	if err := by.Check(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -1269,6 +1422,10 @@ func (s *SQLiteStore) SaveVLMRanking(group VLMRankingGroupRow) error {
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
 
+	was, err := earlierRanks(tx, group.FolderPath, group.GroupLabel)
+	if err != nil {
+		return err
+	}
 	// Otherwise photos that are no longer in the group would stay in its ranking.
 	if err := deleteVLMRankingTx(tx, group.FolderPath, group.GroupLabel); err != nil {
 		return err
@@ -1276,10 +1433,10 @@ func (s *SQLiteStore) SaveVLMRanking(group VLMRankingGroupRow) error {
 
 	_, err = tx.Exec(
 		`INSERT OR REPLACE INTO vlm_ranking_groups
-		 (folder_path, group_label, photo_count, explanation, model_name, prompt_version, custom_instructions_hash)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		 (folder_path, group_label, photo_count, explanation, model_name, prompt_version, custom_instructions_hash, source_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		group.FolderPath, group.GroupLabel, group.PhotoCount,
-		group.Explanation, group.ModelName, group.PromptVersion, group.CustomInstructionsHash,
+		group.Explanation, group.ModelName, group.PromptVersion, group.CustomInstructionsHash, by.Source(),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to save VLM ranking group: %w", err)
@@ -1288,34 +1445,66 @@ func (s *SQLiteStore) SaveVLMRanking(group VLMRankingGroupRow) error {
 	for _, r := range group.Rankings {
 		_, err = tx.Exec(
 			`INSERT OR REPLACE INTO vlm_rankings
-			 (folder_path, group_label, photo_path, rank, relative_score, notes, tokens_used, model_name, prompt_version, custom_instructions_hash)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 (folder_path, group_label, photo_path, rank, relative_score, notes, tokens_used, model_name, prompt_version, custom_instructions_hash, source_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			group.FolderPath, group.GroupLabel, r.PhotoPath, r.Rank,
 			r.RelativeScore, r.Notes, r.TokensUsed, group.ModelName, group.PromptVersion,
-			group.CustomInstructionsHash,
+			group.CustomInstructionsHash, by.Source(),
 		)
 		if err != nil {
 			return fmt.Errorf("failed to save VLM ranking row: %w", err)
 		}
 	}
 
-	return tx.Commit()
-}
-
-// DeleteVLMRanking removes the ranking of one group of photos.
-func (s *SQLiteStore) DeleteVLMRanking(folderPath, groupLabel string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin ranking delete tx: %w", err)
+	entries := make([]trace.Entry, len(group.Rankings))
+	for i, r := range group.Rankings {
+		entry := was[r.PhotoPath]
+		entry.Path, entry.Action = r.PhotoPath, trace.ActionRanked
+		entry.Value = trace.RankedValue(r.Rank, len(group.Rankings))
+		entries[i] = entry
 	}
-	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
-	if err := deleteVLMRankingTx(tx, folderPath, groupLabel); err != nil {
+	if _, err := trace.Record(tx, by, entries...); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// earlierRanks returns what the ranking of a group said about each photo, as the
+// replaced part of a line of history.
+func earlierRanks(tx *sql.Tx, folderPath, groupLabel string) (was map[string]trace.Entry, err error) {
+	rows, err := tx.Query(`SELECT photo_path, rank, source_id, COUNT(*) OVER () FROM vlm_rankings
+		WHERE folder_path = ? AND group_label = ?`, folderPath, groupLabel)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the earlier ranking: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("failed to close the query of the earlier ranking: %w", closeErr)
+		}
+	}()
+	was = map[string]trace.Entry{}
+	for rows.Next() {
+		var path string
+		var rank, of int
+		var entry trace.Entry
+		if err := rows.Scan(&path, &rank, &entry.WasSource, &of); err != nil {
+			return nil, fmt.Errorf("failed to read the earlier ranking: %w", err)
+		}
+		entry.Was = trace.RankedValue(rank, of)
+		was[path] = entry
+	}
+	return was, rows.Err()
+}
+
+// DeleteVLMRanking removes the ranking of one group of photos.
+func (s *SQLiteStore) DeleteVLMRanking(by trace.By, folderPath, groupLabel string) error {
+	return s.record(by, func(tx *sql.Tx) error {
+		if err := recordCleared(tx, by, trace.WhatRanking, trace.WhyOutdated,
+			clearedRankings+`WHERE folder_path = ? AND group_label = ?`, folderPath, groupLabel); err != nil {
+			return err
+		}
+		return deleteVLMRankingTx(tx, folderPath, groupLabel)
+	})
 }
 
 // deleteVLMRankingTx removes one ranking on an existing transaction.
@@ -1335,20 +1524,46 @@ func deleteVLMRankingTx(tx *sql.Tx, folderPath, groupLabel string) error {
 
 // DeleteVLMDataForPhoto removes the description of a photo and every ranking that
 // includes it. It is for a photo whose file was replaced or edited.
-func (s *SQLiteStore) DeleteVLMDataForPhoto(photoPath string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.deletePhotoData(photoPath, photoVLMDeletes)
+func (s *SQLiteStore) DeleteVLMDataForPhoto(by trace.By, photoPath string, why trace.Why) error {
+	return s.record(by, func(tx *sql.Tx) error {
+		return deleteVLMDataForPhotoTx(tx, by, photoPath, why)
+	})
+}
+
+func deleteVLMDataForPhotoTx(tx *sql.Tx, by trace.By, photoPath string, why trace.Why) error {
+	if err := recordCleared(tx, by, trace.WhatDescription, why, clearedDescriptions+`WHERE photo_path = ?`, photoPath); err != nil {
+		return err
+	}
+	if err := recordCleared(tx, by, trace.WhatRanking, why, clearedRankings+inGroupOfPhoto, photoPath); err != nil {
+		return err
+	}
+	for _, statement := range photoVLMDeletes {
+		if _, err := tx.Exec(statement, photoPath); err != nil {
+			return fmt.Errorf("failed to delete AI data of photo: %w", err)
+		}
+	}
+	return nil
 }
 
 // DeleteAIDataForPhoto removes everything that the AI found out about one photo.
-func (s *SQLiteStore) DeleteAIDataForPhoto(photoPath string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.deletePhotoData(photoPath, append([]string{
-		`DELETE FROM face_detections WHERE photo_path = ?`,
-		`DELETE FROM ai_scores WHERE photo_path = ?`,
-	}, photoVLMDeletes...))
+func (s *SQLiteStore) DeleteAIDataForPhoto(by trace.By, photoPath string, why trace.Why) error {
+	return s.record(by, func(tx *sql.Tx) error {
+		if err := recordCleared(tx, by, trace.WhatScores, why, clearedScores+`WHERE photo_path = ?`, photoPath); err != nil {
+			return err
+		}
+		if err := recordCleared(tx, by, trace.WhatFaces, why, clearedFaces+`WHERE photo_path = ?`+byPhoto, photoPath); err != nil {
+			return err
+		}
+		for _, statement := range []string{
+			`DELETE FROM face_detections WHERE photo_path = ?`,
+			`DELETE FROM ai_scores WHERE photo_path = ?`,
+		} {
+			if _, err := tx.Exec(statement, photoPath); err != nil {
+				return fmt.Errorf("failed to delete AI data of photo: %w", err)
+			}
+		}
+		return deleteVLMDataForPhotoTx(tx, by, photoPath, why)
+	})
 }
 
 // photoVLMDeletes remove a photo's description and rankings. The rankings come last,
@@ -1359,22 +1574,6 @@ var photoVLMDeletes = []string{
 	 (SELECT folder_path, group_label FROM vlm_rankings WHERE photo_path = ?)`,
 	`DELETE FROM vlm_rankings WHERE (folder_path, group_label) IN
 	 (SELECT folder_path, group_label FROM vlm_rankings WHERE photo_path = ?)`,
-}
-
-// deletePhotoData runs statements that take a photo path, in one transaction.
-// Callers must hold s.mu.
-func (s *SQLiteStore) deletePhotoData(photoPath string, statements []string) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin photo delete tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after commit
-	for _, statement := range statements {
-		if _, err := tx.Exec(statement, photoPath); err != nil {
-			return fmt.Errorf("failed to delete AI data of photo: %w", err)
-		}
-	}
-	return tx.Commit()
 }
 
 // GetVLMRankingsForFolder loads all ranking groups for a folder including their individual rankings.

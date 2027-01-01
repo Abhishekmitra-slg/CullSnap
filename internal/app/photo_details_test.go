@@ -130,10 +130,10 @@ func TestGetPhotoDetailsAIOpinion(t *testing.T) {
 			a := detailsApp(t)
 			path := detailsJPEG(t, "a.jpg")
 			tt.score.PhotoPath = path
-			require.NoError(t, a.store.SaveAIScore(&tt.score))
+			require.NoError(t, a.store.SaveAIScore(actor(a.store), &tt.score))
 			if tt.described != nil {
 				tt.described.PhotoPath, tt.described.FolderPath = path, filepath.Dir(path)
-				require.NoError(t, a.store.SaveVLMScore(*tt.described))
+				require.NoError(t, a.store.SaveVLMScore(actor(a.store), *tt.described))
 			}
 
 			details, err := a.GetPhotoDetails(path)

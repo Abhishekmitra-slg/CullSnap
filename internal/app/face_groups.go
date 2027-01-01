@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/trace"
 	"fmt"
 	"image"
 	"os"
@@ -131,7 +132,7 @@ func mostSimilarPerson(embedding []float32, previous []storage.FaceDetection) *i
 
 // runFaceClustering groups the stored faces of a folder by person and saves the
 // result. It returns the number of people.
-func (a *App) runFaceClustering(folderPath string) int {
+func (a *App) runFaceClustering(by trace.By, folderPath string) int {
 	scores, err := a.aiScoresForFolder(folderPath)
 	if err != nil {
 		logger.Log.Warn("app: clustering: failed to load scores", "error", err)
@@ -180,7 +181,7 @@ func (a *App) runFaceClustering(folderPath string) int {
 	for _, group := range groups {
 		people = append(people, personFromGroup(folderPath, group, overall))
 	}
-	if err := a.store.ReplaceFaceClusters(folderPath, people); err != nil {
+	if err := a.store.ReplaceFaceClusters(by, folderPath, people); err != nil {
 		logger.Log.Warn("app: clustering: failed to save people", "error", err)
 		return 0
 	}
@@ -281,7 +282,7 @@ func rankingMatches(ranking *storage.VLMRankingGroupRow, person *storage.FaceClu
 // removeOutdatedRankings deletes the rankings that no longer match a person, for
 // example after a merge or when photos were added. It returns how many there were.
 // The rankings of hidden people stay, for when they are shown again.
-func (a *App) removeOutdatedRankings(folderPath string) int {
+func (a *App) removeOutdatedRankings(by trace.By, folderPath string) int {
 	rankings, err := a.store.GetVLMRankingsForFolder(folderPath)
 	if err != nil {
 		logger.Log.Warn("app: failed to load rankings", "folder", folderPath, "error", err)
@@ -305,7 +306,7 @@ func (a *App) removeOutdatedRankings(folderPath string) int {
 		}) {
 			continue
 		}
-		if err := a.store.DeleteVLMRanking(folderPath, rankings[i].GroupLabel); err != nil {
+		if err := a.store.DeleteVLMRanking(by, folderPath, rankings[i].GroupLabel); err != nil {
 			logger.Log.Warn("app: failed to remove outdated ranking", "label", rankings[i].GroupLabel, "error", err)
 			continue
 		}

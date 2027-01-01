@@ -787,7 +787,11 @@ func (a *App) GetSelections(sessionID string) (map[string]bool, error) {
 
 // ToggleSelection sets the selection status of a photo
 func (a *App) ToggleSelection(path string, sessionID string, selected bool) error {
-	return a.store.SaveSelection(path, sessionID, selected)
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
+	return a.store.SaveSelection(by, path, sessionID, selected)
 }
 
 // GetExportedStatus returns map of exported paths under a directory
@@ -1151,7 +1155,11 @@ func (a *App) SetPhotoRating(path string, rating int) error {
 		return fmt.Errorf("rating must be between 0 and 5")
 	}
 	asked := a.ratings.AskedAbout([]string{path})
-	if err := a.store.SaveRating(path, rating); err != nil {
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
+	if err := a.store.SaveRating(by, path, rating); err != nil {
 		return err
 	}
 	a.ratings.RatedByHand([]string{path}, asked)
@@ -1170,7 +1178,11 @@ func (a *App) SetPhotoRatings(paths []string, rating int) (err error) {
 	}
 	logger.Log.Debug("app: rating photos", "photos", len(paths), "rating", rating)
 	asked := a.ratings.AskedAbout(paths)
-	if err := a.store.SaveRatings(paths, rating); err != nil {
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
+	if err := a.store.SaveRatings(by, paths, rating); err != nil {
 		return fmt.Errorf("failed to rate %d photos: %w", len(paths), err)
 	}
 	a.ratings.RatedByHand(paths, asked)
