@@ -1,6 +1,7 @@
-package app
+package analysis
 
 import (
+	"context"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/storage"
 	"fmt"
@@ -13,19 +14,15 @@ import (
 // folder cannot be read.
 const maxPictureTries = 3
 
-// GetPersonPicture returns the path of a picture that shows only the face of a
+// PersonPicture returns the path of a picture that shows only the face of a
 // person, or "" if there is none. A whole photo would not do, because several people
 // can have the same group photo as their best one.
-func (a *App) GetPersonPicture(clusterID int) (picture string, err error) {
-	ctx, end, err := a.begin("picture of a person")
-	if err != nil {
-		return "", err
-	}
-	defer end(&err)
-	if a.thumbCache == nil {
+func (s *Service) PersonPicture(ctx context.Context, clusterID int) (string, error) {
+	thumbs := s.thumbs()
+	if thumbs == nil {
 		return "", nil
 	}
-	faces, err := a.store.GetFaceDetectionsForCluster(int64(clusterID))
+	faces, err := s.store.GetFaceDetectionsForCluster(int64(clusterID))
 	if err != nil {
 		return "", fmt.Errorf("load faces of person: %w", err)
 	}
@@ -40,32 +37,32 @@ func (a *App) GetPersonPicture(clusterID int) (picture string, err error) {
 		face := &faces[i]
 		info, err := os.Stat(face.PhotoPath)
 		if err != nil {
-			logger.Log.Debug("app: no picture from missing photo", "path", face.PhotoPath, "error", err)
+			logger.Log.Debug("analysis: no picture from missing photo", "path", face.PhotoPath, "error", err)
 			continue
 		}
-		score, err := a.store.GetAIScore(face.PhotoPath)
+		score, err := s.store.GetAIScore(face.PhotoPath)
 		if err != nil {
 			return "", fmt.Errorf("load score: %w", err)
 		}
-		if score == nil || fileChanged(score, info) {
+		if score == nil || FileChanged(score, info) {
 			continue // Someone else could be at this place by now.
 		}
-		if analyzedSideways(face.PhotoPath, score.Provider) {
-			logger.Log.Debug("app: no picture from a sideways analysis", "path", face.PhotoPath)
+		if AnalyzedSideways(face.PhotoPath, score.Provider) {
+			logger.Log.Debug("analysis: no picture from a sideways analysis", "path", face.PhotoPath)
 			continue // The face is elsewhere in the upright photo.
 		}
 		if tries++; tries > maxPictureTries {
 			break
 		}
 		box := image.Rect(face.BboxX, face.BboxY, face.BboxX+face.BboxW, face.BboxY+face.BboxH)
-		picture, err := a.thumbCache.FacePicture(ctx, face.PhotoPath, info.ModTime(), box, scoringWidth)
+		picture, err := thumbs.FacePicture(ctx, face.PhotoPath, info.ModTime(), box, ScoringWidth)
 		if err == nil {
 			return picture, nil
 		}
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		logger.Log.Warn("app: could not create a picture of a person", "person", clusterID, "path", face.PhotoPath, "error", err)
+		logger.Log.Warn("analysis: could not create a picture of a person", "person", clusterID, "path", face.PhotoPath, "error", err)
 	}
 	return "", nil
 }

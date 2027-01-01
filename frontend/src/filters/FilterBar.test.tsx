@@ -6,8 +6,9 @@ import type { Counts, Filters } from './filtering';
 const counts: Counts = {
     flag: { any: 60, picked: 2, unreviewed: 56, rejected: 0 }, type: { any: 60, raw: 0, jpeg: 60, video: 0 },
     atLeast: [0, 0, 0, 0, 0], exactly: [0, 0, 0, 0, 0], noStars: 60, exported: 0, hasFaces: 0, people: {},
+    markedBy: { any: 60, person: 0, assistant: 0, connection: 0 },
 };
-const none: Filters = { stars: { mode: 'any' }, flag: 'any', type: 'any', exported: false, hasFaces: false, minScore: 0, people: [], run: [] };
+const none: Filters = { stars: { mode: 'any' }, flag: 'any', type: 'any', exported: false, hasFaces: false, minScore: 0, people: [], run: [], markedBy: 'any' };
 
 const bar = (filters: Filters) => (
     <FilterBar filters={filters} counts={counts} onChange={vi.fn()} onClear={vi.fn()} order="time" onOrder={vi.fn()}

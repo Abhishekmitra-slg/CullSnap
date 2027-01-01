@@ -4,7 +4,7 @@
 
 | Kind | Packages | Leaves the computer |
 | --- | --- | --- |
-| CullSnap's own models | `internal/scoring`, `internal/vlm` | Nothing, except through the provider's part below |
+| CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for what they found | Nothing, except through the provider's part below |
 | A provider, with the person's own key | `internal/llm`, `internal/budget`, `internal/secrets`, `internal/outbound` | Copies of photos without metadata, after consent |
 | An assistant, a program CullSnap starts | `internal/agent`, `internal/assistant` | What the person allowed that agent |
 | A connected program, which the person starts | `internal/connect` | What the person allowed that program |
@@ -30,7 +30,7 @@ Suggestions and requests wait in `internal/review` until the person decides. Not
 - **Memory**: models are loaded only while photos are scored, and `Pipeline.Unload` frees them before a description model starts. Hand freed native memory back with `returnFreedMemory`, or it grows with every analysis.
 - **The overall score** is worked out when it is read, with the person's weights, from the measured parts only. A stored 0 means not measured.
 - **People**: faces are grouped by their mean cosine similarity with a threshold of 0.35, measured with AuraFace. Beyond 2000 faces, each joins the closest group. Names, merges and hidden people carry over to the next analysis.
-- **Rankings** are stored by person. Call `removeOutdatedRankings` after grouping faces.
+- **Rankings** are stored by person. Call `RemoveOutdatedRankings` of `internal/analysis` after grouping faces.
 - **New models**: every score stores the names of its models (`Pipeline.Provider`), and photos are analyzed again once when a new name is there. Give a replaced model a new `ModelSpec.Name`.
 - **ONNX Runtime** comes through `third_party/onnxruntime-purego`, a copy with Windows support (see its `CULLSNAP.md`). On Windows it needs the Visual C++ Redistributable, which the error message names.
 
@@ -54,10 +54,10 @@ Suggestions and requests wait in `internal/review` until the person decides. Not
 - `internal/agent/acp` refuses every permission that is not for a tool of CullSnap. It goes by the agent's metadata, never by a title. `Recognise` names the rule, and a new agent needs one that was tried with the real program.
 - The pins of the known agents are in `internal/agent/catalog/catalog.json`. `heldInstalls` lists the agents CullSnap may not install.
 - An agent is offered on a system only where `internal/agent/conformance` passes. It runs other companies' programs, so run it only on a computer with nothing of worth. The workflow in `.github/workflows/agents.yml` does so for changes of agents and every night.
-- None of this is switched on for users yet.
+- None of this is switched on for users yet: `internal/app/agents.go` connects it to the window, and its methods refuse unless `CULLSNAP_AGENTS=1` is set.
 
 ## Connected programs
 
-- `internal/connect` keeps the connections of the person's own programs. Only the hash of a secret is stored, and the private socket listens only while a connection is on.
+- `internal/connect` keeps the connections of the person's own programs. Only the hash of a secret is stored, and the private socket listens only while a connection is on. What a connection may do, its limits per hour, its folders and its record are its `Scopes`.
 - `internal/connect/pipe` is what the command `cullsnap` runs. It imports the standard library only.
 - The app does not use this yet.

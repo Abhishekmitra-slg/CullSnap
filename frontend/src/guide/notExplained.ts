@@ -5,6 +5,12 @@
 /** Methods of the backend that are no feature of their own, by reason. */
 export const METHODS_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
     'starts and ends the app': ['Startup', 'Shutdown'],
+    // AG-6 puts the assistant on screen and takes this away with the page it adds.
+    'the assistant, not yet in the app': [
+        'StartAssistant', 'StopAssistant', 'AskAssistant', 'CancelAssistantTurn', 'ContinueAssistant', 'SignInAgent',
+        'GetAssistantModels', 'SetAssistantModel', 'GetProposal', 'GetOpenProposals', 'SetProposalChoices',
+        'DismissProposal', 'GetAssistantRecord',
+    ],
 };
 
 /** Files of src that show words but belong to no feature, by reason. "/" at the end is a folder. */

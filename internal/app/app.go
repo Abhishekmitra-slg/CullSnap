@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/cloudsource"
 	"cullsnap/internal/cloudsource/providers/googledrive"
 	"cullsnap/internal/cloudsource/providers/icloud"
@@ -15,6 +16,7 @@ import (
 	"cullsnap/internal/photofiles"
 	"cullsnap/internal/ratings"
 	"cullsnap/internal/raw"
+	"cullsnap/internal/review"
 	"cullsnap/internal/safely"
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/scoring"
@@ -79,23 +81,24 @@ type App struct {
 	ratings       *ratings.Service
 	moves         *moves.Service
 	exports       *exporting.Service
+	analysis      *analysis.Service
 	importsMove   importsMoveState
 	deviceImport  deviceImportState
 	preloadMu     sync.Mutex
 	preloadCancel context.CancelFunc // stops the thumbnails of the previous folder
 	infoMu        sync.Mutex
 	infoCancel    context.CancelFunc // ends ReadPhotoInfo
-	// faceCancel ends the cutting of faces of the photo looked at before; under infoMu.
-	faceCancel   context.CancelFunc
-	enrichMu     sync.Mutex
-	enrichCancel context.CancelFunc
-	enrichPaths  []string // videos of the open folder, guarded by enrichMu
-	scanMu       sync.Mutex
-	scanCancel   context.CancelFunc // stops the newest folder scan, guarded by scanMu
-	MediaURL     string             // address of the media server with its secret, set from main
-	OnAllowDir   func(dir string)   // called to register a directory with the media server allowlist
+	enrichMu      sync.Mutex
+	enrichCancel  context.CancelFunc
+	enrichPaths   []string // videos of the open folder, guarded by enrichMu
+	scanMu        sync.Mutex
+	scanCancel    context.CancelFunc // stops the newest folder scan, guarded by scanMu
+	MediaURL      string             // address of the media server with its secret, set from main
+	OnAllowDir    func(dir string)   // called to register a directory with the media server allowlist
 	// PathAllowed reports whether a file is in a folder that is open, set from main.
 	PathAllowed func(path string) bool
+	// FolderAllowed reports whether a folder is open, set from main.
+	FolderAllowed func(dir string) bool
 	// FullPicture opens a photo at its real size to cut faces from, set from main.
 	FullPicture func(path string) (io.ReadSeekCloser, error)
 	// LargePicture opens a small enough picture to measure a photo by, set from main.
@@ -127,6 +130,8 @@ type App struct {
 	jobs                    jobs.List           // background work, as the window shows it
 	cloudAI                 cloudAI             // providers with the person's own key, and their paid runs
 	usageNews               usageNotifier       // tells the window what AI has used
+	review                  *review.Service     // what assistants have suggested and asked
+	agents                  agentState          // the conversation with an assistant
 }
 
 // NewApp creates a new App application struct
@@ -134,7 +139,9 @@ func NewApp(store *storage.SQLiteStore) *App {
 	a := &App{store: store}
 	a.ratings = ratings.New(a.ratingsDeps())
 	a.moves = moves.New(a.movesDeps())
+	a.review = review.New(store, reviewWindow{a})
 	a.exports = exporting.New(a.exportingDeps())
+	a.analysis = analysis.New(a.analysisDeps())
 	return a
 }
 
@@ -321,6 +328,9 @@ func (a *App) Shutdown() {
 		return
 	}
 	a.work.Cancel()
+
+	// Before the engine: a turn may be waiting for an answer of it.
+	a.closeAssistant(ctx)
 
 	// Before waiting, because work may be waiting for an answer of the engine.
 	if a.vlmManager != nil {

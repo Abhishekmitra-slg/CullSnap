@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/dedupe"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/logger"
@@ -142,7 +143,7 @@ func readPhotoMetadata(details *PhotoDetails) {
 // photoOpinion returns what the analysis and the description model say about a photo,
 // or nil if it has not been analyzed.
 func (a *App) photoOpinion(path string) (*PhotoOpinion, error) {
-	score, err := a.aiScore(path)
+	score, err := a.analysis.Score(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get the AI score: %w", err)
 	}
@@ -164,7 +165,7 @@ func (a *App) photoOpinion(path string) (*PhotoOpinion, error) {
 			return nil, fmt.Errorf("failed to get the faces: %w", err)
 		}
 		for i := range faces {
-			if eyesVerdict(faces[i].EyeBlink) == eyesMayBeClosed {
+			if analysis.EyesVerdict(faces[i].EyeBlink) == analysis.EyesMayBeClosed {
 				opinion.EyesClosed++
 			}
 		}

@@ -1,7 +1,7 @@
 // Which photos the chips leave and in which order. Pure, so that every rule is a
 // row of a test table.
 
-import type {FaceCluster, Photo} from '../backend';
+import type {FaceCluster, MarkMaker, Photo} from '../backend';
 
 /** What the AI analysis found out about each photo, by path. */
 export type Scores = Record<string, { score: number; faceCount: number }>;
@@ -9,6 +9,8 @@ export type Scores = Record<string, { score: number; faceCount: number }>;
 export type StarFilter = { mode: 'any' } | { mode: 'atLeast' | 'exactly'; stars: number } | { mode: 'none' };
 export type FlagFilter = 'any' | 'picked' | 'unreviewed' | 'rejected';
 export type TypeFilter = 'any' | 'raw' | 'jpeg' | 'video';
+/** Who gave a mark: 'you', an assistant or a connected program. */
+export type MakerFilter = 'any' | 'person' | 'assistant' | 'connection';
 export type Order = 'time' | 'name' | 'stars' | 'score';
 
 export interface Filters {
@@ -23,10 +25,11 @@ export interface Filters {
     minScore: number;
     /** The photos of one AI run; empty shows every photo. */
     run: readonly string[];
+    markedBy: MakerFilter;
 }
 
 export const NO_FILTERS: Filters = {
-    stars: { mode: 'any' }, flag: 'any', type: 'any', exported: false, hasFaces: false, people: [], minScore: 0, run: [],
+    stars: { mode: 'any' }, flag: 'any', type: 'any', exported: false, hasFaces: false, people: [], minScore: 0, run: [], markedBy: 'any',
 };
 
 /** What is known about the photos, by path. */
@@ -39,6 +42,8 @@ export interface Facts {
     people: FaceCluster[];
     /** The photos that stand for a RAW file as well, by path. */
     withRAW?: ReadonlyMap<string, unknown>;
+    /** Who gave the marks that a photo has now. */
+    makers?: Readonly<Record<string, MarkMaker>>;
 }
 
 export type Group = keyof Filters;
@@ -54,6 +59,7 @@ export interface Counts {
     exported: number;
     hasFaces: number;
     people: Record<number, number>;
+    markedBy: Record<MakerFilter, number>;
 }
 
 function typeOf(photo: Photo): TypeFilter {
@@ -97,6 +103,7 @@ function failed(photo: Photo, filters: Filters, facts: Facts, chosenPeople: Read
     if (filters.people.length > 0 && !chosenPeople.has(path)) result.push('people');
     if (filters.minScore > 0 && !(score && score.score * 100 >= filters.minScore)) result.push('minScore');
     if (run.size > 0 && !inRun(path, run, facts)) result.push('run');
+    if (filters.markedBy !== 'any' && !markedBy(path, filters.markedBy, facts)) result.push('markedBy');
     return result;
 }
 
@@ -106,12 +113,29 @@ export function inRun(path: string, run: ReadonlySet<string>, facts: Pick<Facts,
     return run.has(path) || (typeof raw === 'string' && run.has(raw));
 }
 
+/**
+ * Reports whether a mark that the photo shows is by that maker. Of a RAW and
+ * JPEG shown as one photo, a reject of one file only and the lower stars are
+ * not shown, so they don't count.
+ */
+function markedBy(path: string, maker: MakerFilter, facts: Facts): boolean {
+    const shows = (file: string) => {
+        const mark = facts.makers?.[file];
+        if (!mark) return false;
+        const flags = mark.flag === 'pick' ? facts.picked : facts.rejected;
+        return (mark.flagBy === maker && flags.has(path)) || (mark.starsBy === maker && mark.stars === facts.ratings[path]);
+    };
+    const raw = facts.withRAW?.get(path);
+    return shows(path) || (typeof raw === 'string' && shows(raw));
+}
+
 function emptyCounts(): Counts {
     return {
         atLeast: [0, 0, 0, 0, 0], exactly: [0, 0, 0, 0, 0], noStars: 0,
         flag: { any: 0, picked: 0, unreviewed: 0, rejected: 0 },
         type: { any: 0, raw: 0, jpeg: 0, video: 0 },
         exported: 0, hasFaces: 0, people: {},
+        markedBy: { any: 0, person: 0, assistant: 0, connection: 0 },
     };
 }
 
@@ -134,6 +158,7 @@ export function filterNames(filters: Filters, personLabel: (id: number) => strin
     if (filters.people.length > 0) names.push(filters.people.map(personLabel).join(' or '));
     if (filters.minScore > 0) names.push(`AI score ${filters.minScore} or more`);
     if (filters.run.length > 0) names.push('from one AI run');
+    if (filters.markedBy !== 'any') names.push(`marked by ${{ person: 'you', assistant: 'an assistant', connection: 'a connected program' }[filters.markedBy]}`);
     return names;
 }
 
@@ -177,6 +202,12 @@ export function applyFilters(photos: Photo[], filters: Filters, facts: Facts, ke
         }
         if (countsFor('exported') && facts.exported.has(path)) counts.exported++;
         if (countsFor('hasFaces') && facts.scores[path]?.faceCount) counts.hasFaces++;
+        if (countsFor('markedBy')) {
+            counts.markedBy.any++;
+            for (const maker of ['person', 'assistant', 'connection'] as const) {
+                if (markedBy(path, maker, facts)) counts.markedBy[maker]++;
+            }
+        }
         if (countsFor('people')) {
             for (const id of peopleOf.get(path) ?? []) counts.people[id] = (counts.people[id] ?? 0) + 1;
         }

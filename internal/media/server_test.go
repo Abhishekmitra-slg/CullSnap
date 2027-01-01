@@ -12,6 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMain(m *testing.M) {
@@ -278,4 +281,27 @@ func TestStart_ServesOnlyThisComputer(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A folder is open where the server would serve what lies in it.
+func TestAllowedFolder(t *testing.T) {
+	chosen, cache, other := t.TempDir(), t.TempDir(), t.TempDir()
+	sub := filepath.Join(chosen, "day", "one")
+	require.NoError(t, os.MkdirAll(sub, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(chosen, "photo.jpg"), nil, 0o600))
+	server := NewServer(context.Background(), cache, 1, false)
+	server.AllowDirectory(chosen)
+
+	assert.True(t, server.AllowedFolder(chosen))
+	assert.True(t, server.AllowedFolder(sub+string(filepath.Separator)))
+	assert.False(t, server.AllowedFolder(cache), "the person did not open it")
+	assert.False(t, server.AllowedFolder(other))
+	assert.False(t, server.AllowedFolder(filepath.Dir(chosen)))
+	assert.False(t, server.AllowedFolder(filepath.Join(chosen, "gone")))
+	assert.False(t, server.AllowedFolder(filepath.Join(chosen, "photo.jpg")))
+
+	if err := os.Symlink(other, filepath.Join(chosen, "link")); err != nil {
+		t.Skip("links cannot be made here")
+	}
+	assert.False(t, server.AllowedFolder(filepath.Join(chosen, "link")), "the scanner does not enter it")
 }

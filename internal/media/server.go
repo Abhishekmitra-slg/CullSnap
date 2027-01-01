@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -128,6 +129,45 @@ func (h *Server) Allowed(path string) bool {
 	return h.isPathAllowed(filepath.Clean(path))
 }
 
+// AllowedFolder reports whether dir is a folder that the server serves files
+// from: an allowed directory, or a folder below one that the scanner enters. The
+// thumbnail cache is not one, because the person did not open it.
+func (h *Server) AllowedFolder(dir string) bool {
+	dir = filepath.Clean(dir)
+	info, err := os.Stat(dir) //nolint:gosec // only looks at the kind of file
+	if err != nil || !info.IsDir() {
+		logger.Log.Debug("media: not a folder", "path", dir, "error", err)
+		return false
+	}
+	h.allowedMu.RLock()
+	dirs := slices.Clone(h.allowedDirs)
+	h.allowedMu.RUnlock()
+	return slices.ContainsFunc(dirs, func(allowed string) bool {
+		return dir == allowed || isInside(allowed, dir) && entersFolders(allowed, dir)
+	})
+}
+
+// entersFolders reports whether every folder from below dir down to folder, which
+// is below dir by name, is a real folder: the scanner does not enter linked ones.
+func entersFolders(dir, folder string) bool {
+	rel, err := filepath.Rel(dir, folder)
+	if err != nil {
+		return false
+	}
+	if rel == "." {
+		return true
+	}
+	for name := range strings.SplitSeq(rel, string(filepath.Separator)) {
+		dir = filepath.Join(dir, name)
+		info, err := os.Lstat(dir) //nolint:gosec // only looks at the kind of file
+		if err != nil || !info.IsDir() {
+			logger.Log.Debug("media: not a folder that the scanner enters", "path", dir, "error", err)
+			return false
+		}
+	}
+	return true
+}
+
 // isPathAllowed reports whether filePath is a photo or video in an allowed directory or
 // in the thumbnail cache.
 func (h *Server) isPathAllowed(filePath string) bool {
@@ -147,20 +187,8 @@ func (h *Server) isPathAllowed(filePath string) bool {
 // it does not enter linked folders. Only the folders below dir are checked, because the
 // user chose dir, also if there is a link in its own path.
 func isMediaInside(dir, filePath string) bool {
-	rel, err := filepath.Rel(dir, filepath.Dir(filePath))
-	if err != nil {
+	if !entersFolders(dir, filepath.Dir(filePath)) {
 		return false
-	}
-	folder := dir
-	if rel != "." {
-		for name := range strings.SplitSeq(rel, string(filepath.Separator)) {
-			folder = filepath.Join(folder, name)
-			info, err := os.Lstat(folder) //nolint:gosec // only looks at the kind of file
-			if err != nil || !info.IsDir() {
-				logger.Log.Debug("media: not a folder that the scanner enters", "path", folder, "error", err)
-				return false
-			}
-		}
 	}
 
 	target, err := followLinks(filePath)

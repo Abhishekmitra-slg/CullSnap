@@ -1,87 +1,28 @@
-package app
+package analysis
 
 import (
-	"context"
-	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/trace"
+	"encoding/binary"
 	"fmt"
 	"image"
-	"os"
+	"math"
 	"slices"
-
-	"github.com/disintegration/imaging"
 )
 
-// scoringWidth is the width of the copy on which sharpness is measured. Face
+// ScoringWidth is the width of the copy on which sharpness is measured. Face
 // boxes are stored in its coordinates, which the viewer relies on.
-const scoringWidth = 300
-
-// loadPhotoForScoring returns a small copy of the photo to measure sharpness on
-// and a larger one to find and recognise people in. Both are the thumbnail when
-// the photo itself cannot be read.
-func (a *App) loadPhotoForScoring(ctx context.Context, photoPath string) (img, detail image.Image, err error) {
-	if a.thumbCache != nil {
-		detail, err = a.thumbCache.LoadForAnalysis(ctx, photoPath)
-		if err == nil {
-			return imaging.Resize(detail, scoringWidth, 0, imaging.Box), detail, nil
-		}
-		if ctx.Err() != nil {
-			return nil, nil, ctx.Err() // stopped: the thumbnail is no substitute
-		}
-		logger.Log.Warn("app: using the thumbnail for scoring", "path", photoPath, "error", err)
-	}
-
-	f, err := a.openThumbnailOrPhoto(photoPath)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer f.Close() //nolint:errcheck // read-only
-	decoded, err := cullImage.Decode(f)
-	if err != nil {
-		return nil, nil, fmt.Errorf("decode image: %w", err)
-	}
-	img = imaging.Resize(decoded, scoringWidth, 0, imaging.Box)
-	return img, img, nil
-}
-
-// openThumbnailOrPhoto opens a photo file for scoring, preferring the cached thumbnail.
-func (a *App) openThumbnailOrPhoto(photoPath string) (*os.File, error) {
-	// Try the thumbnail cache first — it's a 300px JPEG that's fast to decode
-	// and already handles RAW/HEIC conversion.
-	if a.thumbCache != nil {
-		info, err := os.Stat(photoPath)
-		if err == nil {
-			thumbPath := a.thumbCache.GetCachedPath(photoPath, info.ModTime())
-			if thumbPath != "" {
-				f, readErr := os.Open(thumbPath) //nolint:gosec // trusted internal path
-				if readErr == nil {
-					logger.Log.Debug("app: scoring from cached thumbnail", "path", photoPath)
-					return f, nil
-				}
-			}
-		}
-	}
-
-	// Fallback: read the original file.
-	f, err := os.Open(photoPath) //nolint:gosec // trusted internal path
-	if err != nil {
-		return nil, err
-	}
-
-	logger.Log.Debug("app: scoring from original file", "path", photoPath)
-	return f, nil
-}
+const ScoringWidth = 300
 
 // minSameFaceOverlap is the share of their joint area that two boxes have in common
 // if they mark the same face. Detectors draw boxes a little differently.
 const minSameFaceOverlap = 0.4
 
-// earlierPerson returns the person that a face belonged to when the photo was last
+// EarlierPerson returns the person that a face belonged to when the photo was last
 // analysed, or nil. This is how names, merges and hidden people carry over.
-func earlierPerson(box image.Rectangle, previous []storage.FaceDetection) *int64 {
+func EarlierPerson(box image.Rectangle, previous []storage.FaceDetection) *int64 {
 	area := func(r image.Rectangle) float64 { return float64(r.Dx()) * float64(r.Dy()) }
 	var person *int64
 	best := minSameFaceOverlap
@@ -102,20 +43,20 @@ func earlierPerson(box image.Rectangle, previous []storage.FaceDetection) *int64
 	return person
 }
 
-// similarFaces returns the earlier faces that look like the same person.
-func similarFaces(embedding []float32, previous []storage.FaceDetection) []storage.FaceDetection {
+// SimilarFaces returns the earlier faces that look like the same person.
+func SimilarFaces(embedding []float32, previous []storage.FaceDetection) []storage.FaceDetection {
 	var similar []storage.FaceDetection
 	for i := range previous {
-		if scoring.CosineSim(embedding, bytesToFloat32Slice(previous[i].Embedding)) >= scoring.DefaultClusterThreshold {
+		if scoring.CosineSim(embedding, Embedding(previous[i].Embedding)) >= scoring.DefaultClusterThreshold {
 			similar = append(similar, previous[i])
 		}
 	}
 	return similar
 }
 
-// mostSimilarPerson returns the person of the earlier face that looks most like
+// MostSimilarPerson returns the person of the earlier face that looks most like
 // this one, or nil if none looks like the same person.
-func mostSimilarPerson(embedding []float32, previous []storage.FaceDetection) *int64 {
+func MostSimilarPerson(embedding []float32, previous []storage.FaceDetection) *int64 {
 	var person *int64
 	best := scoring.DefaultClusterThreshold
 	for i := range previous {
@@ -123,25 +64,25 @@ func mostSimilarPerson(embedding []float32, previous []storage.FaceDetection) *i
 		if face.ClusterID == nil {
 			continue
 		}
-		if sim := scoring.CosineSim(embedding, bytesToFloat32Slice(face.Embedding)); sim >= best {
+		if sim := scoring.CosineSim(embedding, Embedding(face.Embedding)); sim >= best {
 			best, person = sim, face.ClusterID
 		}
 	}
 	return person
 }
 
-// runFaceClustering groups the stored faces of a folder by person and saves the
+// ClusterFaces groups the stored faces of a folder by person and saves the
 // result. It returns the number of people.
-func (a *App) runFaceClustering(by trace.By, folderPath string) int {
-	scores, err := a.aiScoresForFolder(folderPath)
+func (s *Service) ClusterFaces(by trace.By, folderPath string) int {
+	scores, err := s.FolderScores(folderPath)
 	if err != nil {
-		logger.Log.Warn("app: clustering: failed to load scores", "error", err)
+		logger.Log.Warn("analysis: clustering: failed to load scores", "error", err)
 		return 0
 	}
-	previous, err := a.store.GetAllFaceClusters(folderPath)
+	previous, err := s.store.GetAllFaceClusters(folderPath)
 	if err != nil {
 		// Going on would delete the names that the user gave.
-		logger.Log.Warn("app: clustering: failed to load earlier groups", "error", err)
+		logger.Log.Warn("analysis: clustering: failed to load earlier groups", "error", err)
 		return 0
 	}
 
@@ -151,14 +92,14 @@ func (a *App) runFaceClustering(by trace.By, folderPath string) int {
 	for i := range scores {
 		score := &scores[i]
 		overall[score.PhotoPath] = score.OverallScore
-		detections, detErr := a.store.GetFaceDetections(score.PhotoPath)
+		detections, detErr := s.store.GetFaceDetections(score.PhotoPath)
 		if detErr != nil {
 			// Going on would drop the people who are only in this photo.
-			logger.Log.Warn("app: clustering: failed to load faces", "path", score.PhotoPath, "error", detErr)
+			logger.Log.Warn("analysis: clustering: failed to load faces", "path", score.PhotoPath, "error", detErr)
 			return 0
 		}
 		for _, det := range detections {
-			embedding := bytesToFloat32Slice(det.Embedding)
+			embedding := Embedding(det.Embedding)
 			if len(embedding) == 0 {
 				continue
 			}
@@ -173,7 +114,7 @@ func (a *App) runFaceClustering(by trace.By, folderPath string) int {
 		}
 	}
 
-	logger.Log.Info("app: clustering faces", "embeddings", len(embeddings), "folder", folderPath)
+	logger.Log.Info("analysis: clustering faces", "embeddings", len(embeddings), "folder", folderPath)
 	groups := nameFaceGroups(
 		scoring.ClusterFacesAgglomerative(embeddings, scoring.DefaultClusterThreshold), previous, previousOf)
 
@@ -181,12 +122,12 @@ func (a *App) runFaceClustering(by trace.By, folderPath string) int {
 	for _, group := range groups {
 		people = append(people, personFromGroup(folderPath, group, overall))
 	}
-	if err := a.store.ReplaceFaceClusters(by, folderPath, people); err != nil {
-		logger.Log.Warn("app: clustering: failed to save people", "error", err)
+	if err := s.store.ReplaceFaceClusters(by, folderPath, people); err != nil {
+		logger.Log.Warn("analysis: clustering: failed to save people", "error", err)
 		return 0
 	}
 
-	logger.Log.Info("app: clustering complete", "clusters", len(groups), "folder", folderPath)
+	logger.Log.Info("analysis: clustering complete", "clusters", len(groups), "folder", folderPath)
 	return len(groups)
 }
 
@@ -265,9 +206,9 @@ func personFromGroup(folderPath string, group faceGroup, overall map[string]floa
 	return person
 }
 
-// rankingMatches reports whether a ranking is about the photos in which a person
+// RankingMatches reports whether a ranking is about the photos in which a person
 // appears now. The model may leave a photo out, so the count tells about additions.
-func rankingMatches(ranking *storage.VLMRankingGroupRow, person *storage.FaceCluster, photos []string) bool {
+func RankingMatches(ranking *storage.VLMRankingGroupRow, person *storage.FaceCluster, photos []string) bool {
 	if ranking.GroupLabel != person.Label || ranking.PhotoCount != len(photos) {
 		return false
 	}
@@ -279,39 +220,52 @@ func rankingMatches(ranking *storage.VLMRankingGroupRow, person *storage.FaceClu
 	return true
 }
 
-// removeOutdatedRankings deletes the rankings that no longer match a person, for
+// RemoveOutdatedRankings deletes the rankings that no longer match a person, for
 // example after a merge or when photos were added. It returns how many there were.
 // The rankings of hidden people stay, for when they are shown again.
-func (a *App) removeOutdatedRankings(by trace.By, folderPath string) int {
-	rankings, err := a.store.GetVLMRankingsForFolder(folderPath)
+func (s *Service) RemoveOutdatedRankings(by trace.By, folderPath string) int {
+	rankings, err := s.store.GetVLMRankingsForFolder(folderPath)
 	if err != nil {
-		logger.Log.Warn("app: failed to load rankings", "folder", folderPath, "error", err)
+		logger.Log.Warn("analysis: failed to load rankings", "folder", folderPath, "error", err)
 		return 0
 	}
-	people, err := a.store.GetAllFaceClusters(folderPath)
+	people, err := s.store.GetAllFaceClusters(folderPath)
 	if err != nil {
-		logger.Log.Warn("app: failed to load people for rankings", "folder", folderPath, "error", err)
+		logger.Log.Warn("analysis: failed to load people for rankings", "folder", folderPath, "error", err)
 		return 0
 	}
-	photosOf, err := a.store.GetFaceClusterPhotos(folderPath)
+	photosOf, err := s.store.GetFaceClusterPhotos(folderPath)
 	if err != nil {
-		logger.Log.Warn("app: failed to load photos of people for rankings", "folder", folderPath, "error", err)
+		logger.Log.Warn("analysis: failed to load photos of people for rankings", "folder", folderPath, "error", err)
 		return 0
 	}
 
 	removed := 0
 	for i := range rankings {
 		if slices.ContainsFunc(people, func(person storage.FaceCluster) bool {
-			return rankingMatches(&rankings[i], &person, photosOf[person.ID])
+			return RankingMatches(&rankings[i], &person, photosOf[person.ID])
 		}) {
 			continue
 		}
-		if err := a.store.DeleteVLMRanking(by, folderPath, rankings[i].GroupLabel); err != nil {
-			logger.Log.Warn("app: failed to remove outdated ranking", "label", rankings[i].GroupLabel, "error", err)
+		if err := s.store.DeleteVLMRanking(by, folderPath, rankings[i].GroupLabel); err != nil {
+			logger.Log.Warn("analysis: failed to remove outdated ranking", "label", rankings[i].GroupLabel, "error", err)
 			continue
 		}
 		removed++
 	}
-	logger.Log.Debug("app: removed outdated rankings", "folder", folderPath, "removed", removed)
+	logger.Log.Debug("analysis: removed outdated rankings", "folder", folderPath, "removed", removed)
 	return removed
+}
+
+// Embedding reads a stored face embedding, little-endian floats, or nil if the
+// bytes are not that.
+func Embedding(b []byte) []float32 {
+	if len(b)%4 != 0 {
+		return nil
+	}
+	fs := make([]float32, len(b)/4)
+	for i := range fs {
+		fs[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[i*4:]))
+	}
+	return fs
 }

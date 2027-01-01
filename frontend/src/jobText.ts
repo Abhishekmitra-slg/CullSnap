@@ -4,6 +4,7 @@ import { formatCount } from './numbers';
 
 const NAMES: Record<string, string> = {
     analysis: 'AI analysis',
+    assistant: 'Assistant',
     export: 'Export',
     import: 'Import',
     duplicates: 'Similar shots',
