@@ -21,7 +21,7 @@ The analysis gives each photo a score, finds faces and groups them by person. Th
 You can keep culling while it runs. At the end, **Activity** says what this run did: the photos it analyzed, not those done earlier. See [page:activity].
 
 ## Use the results
-- The inspector shows the score and its reasons under **AI opinion**. Where descriptions in a folder come from more than one model, it also says which one described the photo.
+- The inspector shows the score and its reasons under **AI opinion**, with who made them and on which day: CullSnap’s models, or the provider and model that wrote the description. Where both had a part, what each did is listed under its own name. Where descriptions in a folder come from more than one model on this computer, it also says which one described the photo.
 - Sort by **AI score**, or show only the best with the filter **More**.
 - **AI on this photo**, below the opinion, lists what was done to the photo and who did it: CullSnap’s models or a provider, and when. Results that were deleted are listed too. Press **Show earlier** for older ones. Results made before CullSnap kept this record are not in it.
 - **Eyes may be closed** is a hint, and it can be wrong: laughing or looking down can look like closed eyes. It never changes a score.

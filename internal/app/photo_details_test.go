@@ -2,6 +2,7 @@ package app
 
 import (
 	"cullsnap/internal/storage"
+	"cullsnap/internal/trace"
 	"image"
 	"image/jpeg"
 	"os"
@@ -170,6 +171,73 @@ func TestGetPhotoDetailsNamesTheModel(t *testing.T) {
 
 	describe(other, "gemma")
 	assert.Equal(t, "gpt-6-luna", named())
+}
+
+// Each result names who made it, also one from before the record.
+func TestGetPhotoDetailsNamesTheMakers(t *testing.T) {
+	tests := []struct {
+		name      string
+		sharpness float64
+		described storage.VLMScoreRow
+		// before says that the results were made before the record.
+		before       bool
+		wantMeasured string
+		wantBy       ResultMaker
+	}{
+		{
+			name: "one run of this computer", sharpness: 0.5,
+			described:    storage.VLMScoreRow{ModelName: "gemma", Backend: "llamacpp"},
+			wantMeasured: "own", wantBy: ResultMaker{Kind: "own", Name: "CullSnap", Model: "models"},
+		},
+		{
+			name:      "described only, so nothing measured it",
+			described: storage.VLMScoreRow{ModelName: "gpt", Backend: "openai"},
+			wantBy:    ResultMaker{Kind: "own", Name: "CullSnap", Model: "models"},
+		},
+		{
+			name: "from before the record, by a provider", sharpness: 0.5, before: true,
+			described:    storage.VLMScoreRow{ModelName: "gpt", Backend: "openai"},
+			wantMeasured: "own", wantBy: ResultMaker{Kind: "provider", Name: "OpenAI", Model: "gpt"},
+		},
+		{
+			name: "from before the record, on this computer", sharpness: 0.5, before: true,
+			described:    storage.VLMScoreRow{ModelName: "gemma", Backend: "mlx", ScoredAt: "2026-05-01 10:00:00"},
+			wantMeasured: "own", wantBy: ResultMaker{Kind: "own", Name: "CullSnap", Model: "gemma", At: 1777629600000},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := detailsApp(t)
+			path := detailsJPEG(t, "a.jpg")
+			by, err := a.store.StartRun(trace.NewRun{Source: ownMaker("models"), Kind: trace.RunScore, Dir: filepath.Dir(path)})
+			require.NoError(t, err)
+			require.NoError(t, a.store.SaveAIScore(by, &storage.AIScore{PhotoPath: path, SharpnessScore: tt.sharpness}))
+			tt.described.PhotoPath, tt.described.FolderPath = path, filepath.Dir(path)
+			require.NoError(t, a.store.SaveVLMScore(by, tt.described))
+			if tt.before {
+				change(t, a, `UPDATE ai_scores SET source_id = 0`)
+				change(t, a, `UPDATE vlm_scores SET source_id = 0`)
+			}
+
+			details, err := a.GetPhotoDetails(path)
+
+			require.NoError(t, err)
+			require.NotNil(t, details.AI)
+			if tt.wantMeasured == "" {
+				assert.Nil(t, details.AI.Measured)
+			} else {
+				require.NotNil(t, details.AI.Measured)
+				assert.Equal(t, tt.wantMeasured, details.AI.Measured.Kind)
+				assert.Positive(t, details.AI.Measured.At)
+			}
+			require.NotNil(t, details.AI.Described)
+			got := *details.AI.Described
+			if tt.wantBy.At == 0 {
+				got.At = 0
+			}
+			assert.Equal(t, tt.wantBy, got)
+		})
+	}
 }
 
 func TestGetPhotoHistory(t *testing.T) {

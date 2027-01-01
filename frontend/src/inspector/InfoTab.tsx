@@ -7,6 +7,7 @@ import { REST_MS, useRested } from '../loupe/usePictures';
 import { Button } from '../ui/Button/Button';
 import { AIHistory } from './AIHistory';
 import { Histogram } from './Histogram';
+import { makerText, sameDay } from './history';
 import { firstSentence, reasonFor } from './reason';
 import { usePhotoDetails } from './usePhotoDetails';
 import styles from './InfoTab.module.css';
@@ -126,38 +127,12 @@ function Opinion({ details, aiEnabled, outdated, onReanalyze, onOpenAISettings }
     const ai = details.ai;
     let content: ReactNode;
     if (ai) {
-        const parts = [
-            ['Aesthetic', ai.aesthetic],
-            ['Composition', ai.composition],
-            ['Sharpness', ai.sharpness],
-            ['Face sharpness', ai.face],
-        ] as const;
-        const [, more] = firstSentence(ai.description);
         content = (
             <>
                 <p className={styles.total}><strong>{Math.round(ai.overall * 100)}</strong> / 100</p>
                 {/* Text of the model: React shows it as text, never as markup. */}
                 <p className={styles.reason}>{reasonFor(ai)}</p>
-                {ai.eyesClosed > 0 && (
-                    <p className={styles.reason}>
-                        Eyes may be closed on {ai.eyesClosed} of {ai.faces} {ai.faces === 1 ? 'face' : 'faces'}.
-                    </p>
-                )}
-                {parts.filter(([, value]) => value > 0).map(([label, value]) => <Bar key={label} label={label} value={value} />)}
-                {more && <p className={styles.quiet}>{more}</p>}
-                {ai.issues.length > 0 && (
-                    <ul className={styles.issues} aria-label="Issues">
-                        {ai.issues.map((issue, i) => <li key={i}>{issue}</li>)}
-                    </ul>
-                )}
-                <p className={styles.quiet}>
-                    {[
-                        // A photo that was only described was never checked for faces.
-                        (ai.faces > 0 || ai.sharpness > 0) && `${ai.faces} ${ai.faces === 1 ? 'face' : 'faces'}`,
-                        ai.scene,
-                    ].filter(Boolean).join(' · ')}
-                </p>
-                {ai.describedBy && <p className={styles.quiet}>Description by {ai.describedBy}</p>}
+                <Results ai={ai} />
                 {outdated && aiEnabled && (
                     <div className={styles.note}>
                         <p>Descriptions are out of date.</p>
@@ -180,6 +155,70 @@ function Opinion({ details, aiEnabled, outdated, onReanalyze, onOpenAISettings }
         <Section title="AI opinion" className={styles.ai} icon={<Sparkles size={14} strokeWidth={1.5} aria-hidden />}>
             {content}
         </Section>
+    );
+}
+
+type Opinions = NonNullable<PhotoDetails['ai']>;
+
+/**
+ * The parts of an opinion under one quiet heading for their maker. Where a
+ * provider wrote the description, what it says and what was measured on this
+ * computer stand apart, each under its own name.
+ */
+function Results({ ai }: { ai: Opinions }) {
+    const { measured, described } = ai;
+    const [, more] = firstSentence(ai.description);
+    const eyes = ai.eyesClosed > 0 && (
+        <p className={styles.reason}>
+            Eyes may be closed on {ai.eyesClosed} of {ai.faces} {ai.faces === 1 ? 'face' : 'faces'}.
+        </p>
+    );
+    const written = more && <p className={styles.quiet}>{more}</p>;
+    const issues = ai.issues.length > 0 && (
+        <ul className={styles.issues} aria-label="Issues">
+            {ai.issues.map((issue, i) => <li key={i}>{issue}</li>)}
+        </ul>
+    );
+    const bars = (parts: [string, number][]) =>
+        parts.filter(([, value]) => value > 0).map(([label, value]) => <Bar key={label} label={label} value={value} />);
+    const look: [string, number][] = [['Aesthetic', ai.aesthetic], ['Composition', ai.composition]];
+    const sharpness: [string, number][] = [['Sharpness', ai.sharpness], ['Face sharpness', ai.face]];
+    // A photo that was only described was never checked for faces.
+    const faces = (ai.faces > 0 || ai.sharpness > 0) && `${ai.faces} ${ai.faces === 1 ? 'face' : 'faces'}`;
+
+    if (described && described.kind !== 'own') {
+        return (
+            <>
+                <p className={styles.maker}>{makerText(described)}</p>
+                {bars(look)}
+                {written}
+                {issues}
+                {ai.scene && <p className={styles.quiet}>{ai.scene}</p>}
+                {measured && (
+                    <>
+                        <p className={styles.maker}>{makerText(measured)}</p>
+                        {bars(sharpness)}
+                        {eyes}
+                        {faces && <p className={styles.quiet}>{faces}</p>}
+                    </>
+                )}
+            </>
+        );
+    }
+    // Both on this computer: one heading. It has a date only if that date is true of both.
+    const maker = measured && described && !sameDay(measured.at, described.at)
+        ? { ...measured, at: 0 }
+        : measured ?? described;
+    return (
+        <>
+            {maker && <p className={styles.maker}>{makerText(maker)}</p>}
+            {eyes}
+            {bars([...look, ...sharpness])}
+            {written}
+            {issues}
+            <p className={styles.quiet}>{[faces, ai.scene].filter(Boolean).join(' · ')}</p>
+            {ai.describedBy && <p className={styles.quiet}>Description by {ai.describedBy}</p>}
+        </>
     );
 }
 

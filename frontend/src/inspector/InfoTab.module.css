@@ -177,3 +177,9 @@
   margin-bottom: var(--space-2);
   overflow-wrap: anywhere;
 }
+
+/* Who made what follows. */
+.info .maker {
+  margin-top: var(--space-3);
+  color: var(--color-text-3);
+}
