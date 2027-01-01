@@ -37,4 +37,4 @@ jobs:
           go build -o "$RUNNER_TEMP/lock/locktrial$(go env GOEXE)" ./tools/locktrial
           export CULLSNAP_LOCK="$RUNNER_TEMP/lock/locktrial$(go env GOEXE)"
           export CULLSNAP_CONFORMANCE="codex gemini claude"
-          go test -v -count=1 -timeout 40m -run 'TestLockProbe|TestAgentsInsideALock' ./internal/agent/conformance | grep -v 'level=DEBUG'
+          go test -v -count=1 -timeout 40m -run 'TestLockProbe|TestLockStarts|TestAgentsInsideALock' ./internal/agent/conformance | grep -v 'level=DEBUG'

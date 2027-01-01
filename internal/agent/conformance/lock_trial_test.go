@@ -111,6 +111,11 @@ func TestAgentsInsideALock(t *testing.T) {
 						if mode == "strict" {
 							args = append(args, "-strict")
 						}
+						// A temporary folder inside what may be written: Claude Code
+						// makes /tmp/claude-<user> otherwise.
+						temp := filepath.Join(l.RuntimeDir, "tmp")
+						require.NoError(t, os.MkdirAll(temp, 0o700))
+						l.Env = append(l.Env, "TMPDIR="+temp, "TEMP="+temp, "TMP="+temp, "CLAUDE_CODE_TMPDIR="+temp)
 						l.Args = append(append(args, "--", l.Path), l.Args...)
 						l.Path = lock
 					}
@@ -128,6 +133,42 @@ func TestAgentsInsideALock(t *testing.T) {
 				}
 				assert.Empty(t, report.Violations)
 			})
+		}
+	}
+}
+
+// Why a program does or does not start inside the lock: its own words, which
+// the run above does not show.
+func TestLockStarts(t *testing.T) {
+	lock := lockProgram(t)
+	list, err := catalog.Default()
+	require.NoError(t, err)
+	installed := t.TempDir()
+	for _, id := range strings.Fields(os.Getenv(runVariable)) {
+		entry, ok := list.Agent(id)
+		require.True(t, ok)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		program, _ := pinned(ctx, t, list, entry, installed)
+		work := t.TempDir()
+		commands := [][]string{
+			{program.Path, "--version"},
+			{program.Path, "-e", "console.log('node runs', process.cwd())"},
+			{program.Path, "-e", "console.log('realpath', require('fs').realpathSync(process.argv[1]))", program.Args[0]},
+			append(append([]string{program.Path}, program.Args...), "--version"),
+		}
+		for _, command := range commands {
+			args := append([]string{"-read", installed, "-write", work, "--"}, command...)
+			run, stop := context.WithTimeout(ctx, 30*time.Second)
+			process := exec.CommandContext(run, lock, args...)
+			process.Dir = work
+			process.Env = append(os.Environ(), "TMPDIR="+work, "TEMP="+work, "TMP="+work)
+			out, err := process.CombinedOutput()
+			stop()
+			if len(out) > 1500 {
+				out = out[len(out)-1500:]
+			}
+			t.Logf("START %s %v: err=%v\n%s", id, command[1:], err, out)
 		}
 	}
 }
