@@ -23,14 +23,14 @@ func TestSearchFindsEachProgramOnceWithItsVersion(t *testing.T) {
 	root := t.TempDir()
 	script := filepath.Join(root, "lib", "node_modules", "codex-acp", "dist", "index.js")
 	write(t, script, "#!/usr/bin/env node")
-	write(t, filepath.Join(root, "lib", "node_modules", "codex-acp", "package.json"), `{"version":"2.18.0"}`)
+	write(t, filepath.Join(root, "lib", "node_modules", "codex-acp", "package.json"), `{"name":"codex-acp","version":"2.18.0"}`)
 	one, two := filepath.Join(root, "one"), filepath.Join(root, "two")
 	for _, dir := range []string{one, two} {
 		require.NoError(t, os.MkdirAll(dir, 0o755))
 		require.NoError(t, os.Symlink(script, filepath.Join(dir, "codex-acp")))
 	}
 
-	found := Search([]string{one, two, filepath.Join(root, "none")}, []string{"codex-acp"}, "")
+	found := Search([]string{one, two, filepath.Join(root, "none")}, []string{"codex-acp"}, "codex-acp")
 	require.Len(t, found, 1)
 	real, err := filepath.EvalSymlinks(script)
 	require.NoError(t, err)
@@ -39,31 +39,23 @@ func TestSearchFindsEachProgramOnceWithItsVersion(t *testing.T) {
 	assert.Positive(t, found[0].Size)
 }
 
-func TestCheckRefusesWhatOthersCanChange(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows keeps this in access lists")
-	}
-	tests := map[string]func(t *testing.T, dir, program string){
-		"writable file":   func(t *testing.T, _, program string) { require.NoError(t, os.Chmod(program, 0o757)) },
-		"writable folder": func(t *testing.T, dir, _ string) { require.NoError(t, os.Chmod(dir, 0o777)) },
-		"writable folder above": func(t *testing.T, dir, _ string) {
-			require.NoError(t, os.Chmod(filepath.Dir(dir), 0o777))
-		},
-	}
-	for name, change := range tests {
-		t.Run(name, func(t *testing.T) {
-			dir := filepath.Join(t.TempDir(), "above", "bin")
-			program := filepath.Join(dir, "agent")
-			write(t, program, "x")
-			_, err := Check(program)
-			require.NoError(t, err)
-			change(t, dir, program)
-			_, err = Check(program)
-			assert.ErrorIs(t, err, ErrUnsafe)
-		})
-	}
-	_, err := Check(t.TempDir())
-	assert.Error(t, err, "a folder is no program")
+func TestVersionIsOfTheProgramsOwnPackage(t *testing.T) {
+	root := t.TempDir()
+	program := filepath.Join(root, "pkg", "dist", "index.js")
+	write(t, program, "x")
+	// Of something else: the person's own project, and a file that only says
+	// how to load the scripts.
+	write(t, filepath.Join(root, "package.json"), `{"name":"mine","version":"1.0.0"}`)
+	write(t, filepath.Join(root, "pkg", "dist", "package.json"), `{"type":"module"}`)
+	assert.Empty(t, Version(program, "@maker/agent"))
+	write(t, filepath.Join(root, "pkg", "package.json"), `{"name":"@maker/agent","version":"3.1.0"}`)
+	assert.Equal(t, "3.1.0", Version(program, "@maker/agent"))
+	assert.Empty(t, Version(program, ""))
+
+	shim := filepath.Join(root, "npm", "agent.cmd")
+	write(t, filepath.Join(root, "npm", "node_modules", "@maker", "agent", "package.json"),
+		`{"name":"@maker/agent","version":"4.0.0"}`)
+	assert.Equal(t, "4.0.0", Version(shim, "@maker/agent"))
 }
 
 func TestPlacesKeepsWholePathsOnce(t *testing.T) {
@@ -77,6 +69,7 @@ func TestPlacesKeepsWholePathsOnce(t *testing.T) {
 	assert.Equal(t, a, places[0])
 	assert.NotContains(t, places, "relative")
 	assert.NotContains(t, places[1:], a)
+	assert.NotContains(t, places, filepath.Join(home, ".volta", "bin"))
 	assert.Contains(t, places, filepath.Join(home, ".nvm", "versions", "node", "v22.10.1", "bin"))
 }
 

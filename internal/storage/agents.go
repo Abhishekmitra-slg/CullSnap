@@ -17,7 +17,7 @@ const (
 
 // Agent is an assistant the person has added.
 type Agent struct {
-	ID     string // catalog id, or "custom-<n>"
+	ID     string // catalog id, or "custom-" and a number of its own
 	Source string // AgentInstalled, AgentFound or AgentCustom
 	Path   string // of one found or added by its command
 	Args   []string

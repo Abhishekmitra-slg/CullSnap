@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -42,23 +44,57 @@ type FoundAgent struct {
 	Path    string `json:"path"`
 	Version string `json:"version"` // "" when no file says it
 	// TooOld can't be added. NewerThanTried is a release that CullSnap has not
-	// checked for switching off the assistant's own tools.
+	// checked for switching off the assistant's own tools. VersionUnknown may be
+	// either.
 	TooOld         bool `json:"tooOld"`
 	NewerThanTried bool `json:"newerThanTried"`
+	VersionUnknown bool `json:"versionUnknown"`
 }
 
 // foundProgram is what stands behind the id of a FoundAgent.
 type foundProgram struct {
 	FoundAgent
 	program find.Program
+	// chosen came from the file dialog, and stays when the computer is searched
+	// again.
+	chosen bool
+}
+
+// described is what is said of a program that is a known assistant.
+func described(entry *catalog.Agent, program find.Program) FoundAgent {
+	found := FoundAgent{Agent: entry.ID, Name: entry.Name, Path: program.Path, Version: program.Version}
+	if program.Version == "" {
+		found.VersionUnknown = true
+		return found
+	}
+	found.TooOld = entry.Find.MinVersion != "" && find.Compare(program.Version, entry.Find.MinVersion) < 0
+	found.NewerThanTried = entry.Lockdown.CheckedUpTo != "" &&
+		find.Compare(program.Version, entry.Lockdown.CheckedUpTo) > 0
+	return found
+}
+
+// packageName is the npm package of an assistant, "" for one that is none.
+func packageName(entry *catalog.Agent) string {
+	parts := strings.Split(path.Clean(entry.Launch.Entry), "/")
+	switch {
+	case len(parts) > 2 && parts[0] == "node_modules" && strings.HasPrefix(parts[1], "@"):
+		return path.Join(parts[1:3]...)
+	case len(parts) > 1 && parts[0] == "node_modules":
+		return parts[1]
+	}
+	return ""
+}
+
+// programName is a program's file name without its extension.
+func programName(file string) string {
+	return strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 }
 
 // customEntry is what is known of an assistant added by its command: nothing but
 // that. Without a rule to recognise CullSnap's tools, every permission it asks
 // for is refused.
 func customEntry(added storage.Agent) catalog.Agent {
-	name := strings.TrimSuffix(filepath.Base(added.Path), filepath.Ext(added.Path))
-	return catalog.Agent{ID: added.ID, Name: name, SignIn: catalog.SignIn{Kind: "agent"}}
+	return catalog.Agent{ID: added.ID, Name: programName(added.Path), SignIn: catalog.SignIn{Kind: "agent"}}
 }
 
 // ownState says whether the program of an assistant the person installed can
@@ -66,9 +102,13 @@ func customEntry(added storage.Agent) catalog.Agent {
 func ownState(info *AgentInfo, added storage.Agent) {
 	info.Path = added.Path
 	program, err := find.Check(added.Path)
+	switch {
+	case errors.Is(err, find.ErrUnsafe):
+		info.State = assistantUnsafe
+		return
 	// Only the file that was added: a path that now leads elsewhere is another
 	// program, which the person has to add.
-	if err != nil || program.Path != added.Path {
+	case err != nil || program.Path != added.Path:
 		info.State = assistantMissing
 		return
 	}
@@ -140,7 +180,7 @@ func (a *App) withSearchPath(ctx context.Context, variables []string) []string {
 }
 
 // offer keeps a program under a new id for the window.
-func (a *App) offer(found FoundAgent, program find.Program) FoundAgent {
+func (a *App) offer(found FoundAgent, program find.Program, chosen bool) FoundAgent {
 	a.agents.mu.Lock()
 	defer a.agents.mu.Unlock()
 	if a.agents.found == nil {
@@ -148,7 +188,7 @@ func (a *App) offer(found FoundAgent, program find.Program) FoundAgent {
 	}
 	a.agents.offered++
 	found.ID = "p" + strconv.Itoa(a.agents.offered)
-	a.agents.found[found.ID] = foundProgram{FoundAgent: found, program: program}
+	a.agents.found[found.ID] = foundProgram{FoundAgent: found, program: program, chosen: chosen}
 	return found
 }
 
@@ -172,32 +212,38 @@ func (a *App) FindAgents() (agents []FoundAgent, err error) {
 		}
 		dirs = find.Places(home, os.Getenv("PATH"), a.loginSearchPath(ctx))
 	}
+	a.agents.mu.Lock()
+	maps.DeleteFunc(a.agents.found, func(_ string, offered foundProgram) bool { return !offered.chosen })
+	a.agents.mu.Unlock()
 	agents = []FoundAgent{}
 	for i := range known.Agents {
 		entry := &known.Agents[i]
-		for _, program := range find.Search(dirs, entry.Find.Commands, packageDir(entry)) {
-			found := FoundAgent{Agent: entry.ID, Name: entry.Name, Path: program.Path, Version: program.Version}
-			if program.Version != "" {
-				found.TooOld = entry.Find.MinVersion != "" && find.Compare(program.Version, entry.Find.MinVersion) < 0
-				found.NewerThanTried = entry.Lockdown.CheckedUpTo != "" &&
-					find.Compare(program.Version, entry.Lockdown.CheckedUpTo) > 0
-			}
-			agents = append(agents, a.offer(found, program))
+		for _, program := range find.Search(dirs, entry.Find.Commands, packageName(entry)) {
+			agents = append(agents, a.offer(described(entry, program), program, false))
 		}
 	}
 	return agents, nil
 }
 
-// packageDir is where an npm assistant's package lies below node_modules' parent.
-func packageDir(entry *catalog.Agent) string {
-	parts := strings.Split(path.Clean(entry.Launch.Entry), "/")
-	switch {
-	case len(parts) > 2 && parts[0] == "node_modules" && strings.HasPrefix(parts[1], "@"):
-		return path.Join(parts[:3]...)
-	case len(parts) > 1 && parts[0] == "node_modules":
-		return path.Join(parts[:2]...)
+// knownProgram returns the assistant that a chosen program is, going by the name
+// of the chosen file or by its package, so that it keeps that assistant's
+// switching off of its own tools.
+func (a *App) knownProgram(chosen string, program find.Program) (FoundAgent, find.Program, error) {
+	known, err := a.assistantCatalog()
+	if err != nil {
+		return FoundAgent{}, program, fmt.Errorf("failed to read the list of assistants: %w", err)
 	}
-	return ""
+	for i := range known.Agents {
+		entry := &known.Agents[i]
+		program.Version = find.Version(program.Path, packageName(entry))
+		named := slices.ContainsFunc(entry.Find.Commands, func(command string) bool {
+			return strings.EqualFold(command, programName(chosen)) || strings.EqualFold(command, programName(program.Path))
+		})
+		if named || program.Version != "" {
+			return described(entry, program), program, nil
+		}
+	}
+	return FoundAgent{Name: programName(program.Path), Path: program.Path}, program, nil
 }
 
 // AddFoundAgent adds a program that FindAgents offered, after the person agreed
@@ -222,7 +268,8 @@ func (a *App) AddFoundAgent(foundID string, consent int) (err error) {
 }
 
 // ChooseCustomAgent asks for the program of another assistant in a file dialog.
-// It returns nothing when the person closes it.
+// It returns nothing when the person closes it. A known assistant comes back as
+// that one, to be added with AddFoundAgent.
 func (a *App) ChooseCustomAgent() (chosen *FoundAgent, err error) {
 	_, end, err := a.beginAgents("choosing an assistant's program")
 	if err != nil {
@@ -252,8 +299,11 @@ func (a *App) ChooseCustomAgent() (chosen *FoundAgent, err error) {
 	case err != nil:
 		return nil, errNotAProgram
 	}
-	name := strings.TrimSuffix(filepath.Base(program.Path), filepath.Ext(program.Path))
-	found := a.offer(FoundAgent{Name: name, Path: program.Path}, program)
+	found, program, err := a.knownProgram(file, program)
+	if err != nil {
+		return nil, err
+	}
+	found = a.offer(found, program, true)
 	return &found, nil
 }
 
@@ -277,16 +327,10 @@ func (a *App) AddCustomAgent(foundID string, args []string, consent int) (err er
 	}) {
 		return errTooManyArguments
 	}
-	stored, err := a.store.Agents()
-	if err != nil {
-		return err
-	}
-	number := 1
-	for slices.ContainsFunc(stored, func(s storage.Agent) bool { return s.ID == customPrefix+strconv.Itoa(number) }) {
-		number++
-	}
+	// By the time, so that the id of a removed one is never given again: the
+	// record of what was done holds it.
 	return a.addOwn(ctx, storage.Agent{
-		ID: customPrefix + strconv.Itoa(number), Source: storage.AgentCustom, Args: args,
+		ID: customPrefix + strconv.FormatInt(time.Now().UnixNano(), 36), Source: storage.AgentCustom, Args: args,
 	}, program, consent)
 }
 

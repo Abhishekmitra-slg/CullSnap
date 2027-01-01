@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -109,7 +111,8 @@ func TestAProgramOthersCanChangeIsNotStarted(t *testing.T) {
 
 	assert.ErrorIs(t, talk(t, f, "codex"), errProgramUnsafe)
 	assert.Empty(t, runner.launch.Path)
-	assert.Equal(t, assistantMissing, infoOf(t, f, "codex").State)
+	assert.Equal(t, assistantUnsafe, infoOf(t, f, "codex").State)
+	assert.ErrorIs(t, f.EnableAgent("codex", agent.ConsentVersion), errProgramUnsafe)
 }
 
 // A path that leads to another file by now is another program.
@@ -140,26 +143,148 @@ func TestACustomAssistantIsAddedFromTheDialogAlone(t *testing.T) {
 	require.NoError(t, err)
 	assert.ErrorIs(t, f.AddFoundAgent(chosen.ID, agent.ConsentVersion), errNotFound)
 	assert.ErrorIs(t, f.AddCustomAgent(chosen.ID, make([]string, maxArguments+1), agent.ConsentVersion), errTooManyArguments)
-	require.NoError(t, f.AddCustomAgent(chosen.ID, []string{"--acp"}, agent.ConsentVersion))
+	args := []string{"--acp", "{home}"}
+	require.NoError(t, f.AddCustomAgent(chosen.ID, args, agent.ConsentVersion))
 	require.NoError(t, f.AddCustomAgent(chosen.ID, nil, agent.ConsentVersion))
 
-	info := infoOf(t, f, "custom-1")
+	added := customAssistants(t, f)
+	require.Len(t, added, 2)
+	first := added[0]
+	if len(first.Args) == 0 {
+		first = added[1]
+	}
+	assert.NotEqual(t, added[0].ID, added[1].ID)
+	info := infoOf(t, f, first.ID)
 	assert.True(t, info.Custom)
 	assert.True(t, info.SetUp)
 	assert.Equal(t, "mine", info.Name)
-	assert.Equal(t, "custom-2", infoOf(t, f, "custom-2").ID)
 
-	require.NoError(t, talk(t, f, "custom-1"))
+	require.NoError(t, talk(t, f, first.ID))
 	assert.Equal(t, own, runner.launch.Path)
-	assert.Equal(t, []string{"--acp"}, runner.launch.Args)
+	assert.Equal(t, args, runner.launch.Args, "what the person typed stays as it is")
 	assert.Equal(t, agent.RecogniseNothing, runner.launch.Recognise, "every permission it asks for is refused")
 
-	require.NoError(t, f.RemoveAgent("custom-1"))
-	_, found, err := f.store.Agent("custom-1")
+	require.NoError(t, f.RemoveAgent(first.ID))
+	_, found, err := f.store.Agent(first.ID)
 	require.NoError(t, err)
 	assert.False(t, found)
 	assert.FileExists(t, own, "CullSnap deletes nothing of the person's")
 	assert.ErrorIs(t, f.RemoveAgent("custom-9"), errUnknownAssistant)
+
+	// The id of the removed one stays its own.
+	require.NoError(t, f.AddCustomAgent(chosen.ID, nil, agent.ConsentVersion))
+	for _, again := range customAssistants(t, f) {
+		assert.NotEqual(t, first.ID, again.ID)
+	}
+}
+
+func customAssistants(t *testing.T, f *assistantApp) []storage.Agent {
+	t.Helper()
+	stored, err := f.store.Agents()
+	require.NoError(t, err)
+	return slices.DeleteFunc(stored, func(a storage.Agent) bool { return a.Source != storage.AgentCustom })
+}
+
+// Picked in the dialog, a known assistant is still that one, with its own tools
+// switched off.
+func TestAKnownAssistantChosenInTheDialogIsThatOne(t *testing.T) {
+	f, runner, codex := newFoundApp(t)
+	dist := filepath.Join(t.TempDir(), "pkg", "dist")
+	require.NoError(t, os.MkdirAll(dist, 0o755))
+	script := program(t, dist, "index.js", "x")
+	describe(t, filepath.Dir(dist), "2.18.0")
+	for _, file := range []string{codex, script} {
+		f.agents.pick = func() (string, error) { return file, nil }
+		chosen, err := f.ChooseCustomAgent()
+		require.NoError(t, err)
+		assert.Equal(t, "codex", chosen.Agent)
+		assert.ErrorIs(t, f.AddCustomAgent(chosen.ID, nil, agent.ConsentVersion), errNotFound)
+		// A new search forgets what the last one offered, not what was chosen.
+		_, err = f.FindAgents()
+		require.NoError(t, err)
+		require.NoError(t, f.AddFoundAgent(chosen.ID, agent.ConsentVersion))
+		require.NoError(t, talk(t, f, "codex"))
+		assert.Equal(t, file, runner.launch.Path)
+		assert.Equal(t, agent.RecogniseCodex, runner.launch.Recognise)
+	}
+}
+
+// describe writes the package.json of Codex's package into a folder.
+func describe(t *testing.T, dir, version string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"),
+		[]byte(`{"name":"@agentclientprotocol/codex-acp","version":"`+version+`"}`), 0o644))
+}
+
+func TestWhatIsSaidOfAFoundVersion(t *testing.T) {
+	f, _, codex := newFoundApp(t)
+	search := func() FoundAgent {
+		found, err := f.FindAgents()
+		require.NoError(t, err)
+		require.Len(t, found, 1)
+		return found[0]
+	}
+
+	unknown := search()
+	assert.True(t, unknown.VersionUnknown)
+	assert.False(t, unknown.TooOld || unknown.NewerThanTried)
+
+	describe(t, filepath.Dir(codex), "1.0.0")
+	old := search()
+	assert.True(t, old.TooOld)
+	assert.ErrorIs(t, f.AddFoundAgent(old.ID, agent.ConsentVersion), errTooOld)
+	assert.ErrorIs(t, f.AddFoundAgent(unknown.ID, agent.ConsentVersion), errNotFound, "of an earlier search")
+
+	describe(t, filepath.Dir(codex), "999.0.0")
+	newer := search()
+	assert.True(t, newer.NewerThanTried)
+	assert.False(t, newer.VersionUnknown)
+
+	describe(t, filepath.Dir(codex), "2.18.0")
+	require.NoError(t, f.AddFoundAgent(search().ID, agent.ConsentVersion))
+	assert.False(t, infoOf(t, f, "codex").NewerThanTried)
+	// An update after adding is looked at again.
+	describe(t, filepath.Dir(codex), "999.0.0")
+	assert.True(t, infoOf(t, f, "codex").NewerThanTried)
+}
+
+func TestAFoundProgramGetsTheLoginShellsPath(t *testing.T) {
+	f, runner, _ := newFoundApp(t)
+	login := t.TempDir()
+	f.agents.searchPath = login
+	found, err := f.FindAgents()
+	require.NoError(t, err)
+	require.NoError(t, f.AddFoundAgent(found[0].ID, agent.ConsentVersion))
+	require.NoError(t, talk(t, f, "codex"))
+	assert.True(t, slices.ContainsFunc(runner.launch.Env, func(v string) bool {
+		name, value, _ := strings.Cut(v, "=")
+		return strings.EqualFold(name, "PATH") && strings.HasPrefix(value, login+string(os.PathListSeparator))
+	}), runner.launch.Env)
+}
+
+// What is offered under an id is that file, not whatever its path leads to by
+// the time of the yes.
+func TestAnOfferedProgramThatWasSwappedIsNotAdded(t *testing.T) {
+	f, _, codex := newFoundApp(t)
+	found, err := f.FindAgents()
+	require.NoError(t, err)
+	other := program(t, t.TempDir(), "other", "x")
+	require.NoError(t, os.Remove(codex))
+	if err := os.Symlink(other, codex); err != nil {
+		t.Skip("links need rights here")
+	}
+	assert.ErrorIs(t, f.AddFoundAgent(found[0].ID, agent.ConsentVersion), errNotFound)
+}
+
+func TestAddingWaitsForAnotherChange(t *testing.T) {
+	f, _, _ := newFoundApp(t)
+	found, err := f.FindAgents()
+	require.NoError(t, err)
+	f.agents.changing.Store(true)
+	assert.ErrorIs(t, f.AddFoundAgent(found[0].ID, agent.ConsentVersion), errSetupBusy)
+	_, added, err := f.store.Agent("codex")
+	require.NoError(t, err)
+	assert.False(t, added)
 }
 
 // Adding takes the place of what was there, and ends its conversation.

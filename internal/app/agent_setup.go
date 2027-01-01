@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/agent"
 	"cullsnap/internal/agent/catalog"
+	"cullsnap/internal/agent/find"
 	"cullsnap/internal/agent/install"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/storage"
@@ -22,6 +23,8 @@ const (
 	// assistantMissing was found or added by its command, and its program can't
 	// be started any more.
 	assistantMissing = "missing"
+	// assistantUnsafe has a program that other users of the computer can change.
+	assistantUnsafe = "unsafe"
 )
 
 const (
@@ -66,6 +69,11 @@ type AgentInfo struct {
 	// program changed since it was added.
 	Path    string `json:"path"`
 	Updated bool   `json:"updated"`
+	// TooOld, NewerThanTried and VersionUnknown are as FoundAgent's, for the
+	// version a found one has now.
+	TooOld         bool `json:"tooOld"`
+	NewerThanTried bool `json:"newerThanTried"`
+	VersionUnknown bool `json:"versionUnknown"`
 	// Custom was added by its command: CullSnap knows nothing of it.
 	Custom bool `json:"custom"`
 }
@@ -153,6 +161,10 @@ func (a *App) GetAgents() (agents []AgentInfo, err error) {
 		}
 		if found && added.Source == storage.AgentFound {
 			ownState(&info, added)
+			if info.State == assistantFound {
+				now := described(entry, find.Program{Version: find.Version(added.Path, packageName(entry))})
+				info.TooOld, info.NewerThanTried, info.VersionUnknown = now.TooOld, now.NewerThanTried, now.VersionUnknown
+			}
 		}
 		if found && added.Source == storage.AgentInstalled {
 			info.State = assistantOutdated
@@ -371,8 +383,13 @@ func (a *App) EnableAgent(id string, consent int) (err error) {
 		if _, current, _ := installer.State(id); !current || added.AgreementVersion != entry.Agreement.Version {
 			return errInstallFirst
 		}
-	} else if ownState(&info, added); info.State != assistantFound {
-		return errProgramGone
+	} else {
+		switch ownState(&info, added); info.State {
+		case assistantUnsafe:
+			return errProgramUnsafe
+		case assistantMissing:
+			return errProgramGone
+		}
 	}
 	return a.store.SetAgentConsent(id, consent)
 }

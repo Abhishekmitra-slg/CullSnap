@@ -695,6 +695,9 @@ export namespace app {
 	    leftovers: boolean;
 	    path: string;
 	    updated: boolean;
+	    tooOld: boolean;
+	    newerThanTried: boolean;
+	    versionUnknown: boolean;
 	    custom: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -715,6 +718,9 @@ export namespace app {
 	        this.leftovers = source["leftovers"];
 	        this.path = source["path"];
 	        this.updated = source["updated"];
+	        this.tooOld = source["tooOld"];
+	        this.newerThanTried = source["newerThanTried"];
+	        this.versionUnknown = source["versionUnknown"];
 	        this.custom = source["custom"];
 	    }
 	}
@@ -1017,6 +1023,7 @@ export namespace app {
 	    version: string;
 	    tooOld: boolean;
 	    newerThanTried: boolean;
+	    versionUnknown: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new FoundAgent(source);
@@ -1031,6 +1038,7 @@ export namespace app {
 	        this.version = source["version"];
 	        this.tooOld = source["tooOld"];
 	        this.newerThanTried = source["newerThanTried"];
+	        this.versionUnknown = source["versionUnknown"];
 	    }
 	}
 	export class HistoryLine {

@@ -31,6 +31,11 @@ type Program struct {
 // ErrUnsafe reports a program that another user of this computer could change.
 var ErrUnsafe = errors.New("other users of this computer can change this program")
 
+// versionManagers are programs that many commands link to, and that tell by the
+// name they were started with which one is meant. Starting the file itself, as
+// CullSnap does, would not be that command.
+var versionManagers = []string{"volta-shim", "mise"}
+
 // Places returns the folders to look in, without double or relative ones. paths
 // are search paths as PATH holds them: the app's own is short when it was started
 // from the Dock, so the login shell's belongs here too.
@@ -47,7 +52,7 @@ func Places(home string, paths ...string) []string {
 		dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin")
 	}
 	if home != "" {
-		for _, folder := range []string{".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin"} {
+		for _, folder := range []string{".local/bin", ".npm-global/bin", ".bun/bin"} {
 			dirs = append(dirs, filepath.Join(home, filepath.FromSlash(folder)))
 		}
 		if newest := newestNode(filepath.Join(home, ".nvm", "versions", "node")); newest != "" {
@@ -89,9 +94,8 @@ func Compare(a, b string) int {
 }
 
 // Search returns the programs of these names in dirs, each file once and only
-// ones that Check accepts. packageDir is where the command's npm package lies
-// below a folder of programs, such as "node_modules/@scope/name", or "".
-func Search(dirs, commands []string, packageDir string) []Program {
+// ones that Check accepts. pkg is the name of the command's npm package, or "".
+func Search(dirs, commands []string, pkg string) []Program {
 	var found []Program
 	seen := map[string]bool{}
 	for _, dir := range dirs {
@@ -102,7 +106,7 @@ func Search(dirs, commands []string, packageDir string) []Program {
 					continue
 				}
 				seen[program.Path] = true
-				program.Version = version(program.Path, dir, packageDir)
+				program.Version = Version(program.Path, pkg)
 				found = append(found, program)
 			}
 		}
@@ -132,8 +136,9 @@ func Check(path string) (Program, error) {
 	if err != nil {
 		return Program{}, fmt.Errorf("failed to read the program: %w", err)
 	}
-	if !info.Mode().IsRegular() {
-		return Program{}, fmt.Errorf("%s is not a program", filepath.Base(real))
+	name := strings.TrimSuffix(filepath.Base(real), filepath.Ext(real))
+	if !info.Mode().IsRegular() || !executable(info) || slices.Contains(versionManagers, strings.ToLower(name)) {
+		return Program{}, fmt.Errorf("%s is not a program that can be started", filepath.Base(real))
 	}
 	if err := safe(real, info); err != nil {
 		return Program{}, err
@@ -141,15 +146,20 @@ func Check(path string) (Program, error) {
 	return Program{Path: real, Size: info.Size(), Modified: info.ModTime().UnixNano()}, nil
 }
 
-// version reads the version of the npm package the program belongs to: above the
-// file itself, or for a shim of Windows below the shim's folder.
-func version(path, dir, packageDir string) string {
+// Version reads the version of the npm package pkg that the program belongs to:
+// above the file itself, or for a shim of Windows below the shim's folder. It is
+// "" where no package.json of that name says one: others nearby, such as one in
+// the home folder, are of something else.
+func Version(path, pkg string) string {
+	if pkg == "" {
+		return ""
+	}
 	var folders []string
 	for folder, i := filepath.Dir(path), 0; i < 4; folder, i = filepath.Dir(folder), i+1 {
 		folders = append(folders, folder)
 	}
-	if packageDir != "" && strings.EqualFold(filepath.Ext(path), ".cmd") {
-		folders = []string{filepath.Join(dir, filepath.FromSlash(packageDir))}
+	if strings.EqualFold(filepath.Ext(path), ".cmd") {
+		folders = []string{filepath.Join(filepath.Dir(path), "node_modules", filepath.FromSlash(pkg))}
 	}
 	for _, folder := range folders {
 		file, err := os.Open(filepath.Join(folder, "package.json"))
@@ -157,14 +167,14 @@ func version(path, dir, packageDir string) string {
 			continue
 		}
 		var described struct {
+			Name    string `json:"name"`
 			Version string `json:"version"`
 		}
 		err = json.NewDecoder(io.LimitReader(file, 1<<20)).Decode(&described)
 		_ = file.Close()
-		if err == nil && len(described.Version) <= 40 {
+		if err == nil && described.Name == pkg && len(described.Version) <= 40 {
 			return described.Version
 		}
-		return ""
 	}
 	return ""
 }
