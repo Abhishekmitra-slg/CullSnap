@@ -18,6 +18,10 @@ const (
 	// assistantOutdated is added but has to be installed again: CullSnap pins
 	// another version now, its terms changed, or its files are gone.
 	assistantOutdated = "outdated"
+	assistantFound    = "found" // one the person installed themselves
+	// assistantMissing was found or added by its command, and its program can't
+	// be started any more.
+	assistantMissing = "missing"
 )
 
 const (
@@ -31,6 +35,12 @@ const (
 	errInstallFirst     = userError("Install this assistant first")
 	errStillRunning     = userError("The assistant did not stop in time. Try again")
 	errRemoveFailed     = userError("Some of the assistant's files could not be deleted. Remove it again")
+	errNotFound         = userError("Look for the assistant again")
+	errTooOld           = userError("This version is too old. Update the assistant, then look again")
+	errProgramGone      = userError("The assistant's program is not where it was. Add it again in Settings")
+	errProgramUnsafe    = userError("Other users of this computer can change the assistant's program, so CullSnap does not start it")
+	errNotAProgram      = userError("This is not a program CullSnap can start")
+	errTooManyArguments = userError("The command is too long")
 	errSheetChanged     = userError("What the assistant sees has changed. Read it again")
 )
 
@@ -52,6 +62,12 @@ type AgentInfo struct {
 	// Leftovers says that files lie there although the assistant is not added,
 	// as after a removal that could not delete them. Removing again does.
 	Leftovers bool `json:"leftovers"`
+	// Path is of one the person installed themselves, and Updated that its
+	// program changed since it was added.
+	Path    string `json:"path"`
+	Updated bool   `json:"updated"`
+	// Custom was added by its command: CullSnap knows nothing of it.
+	Custom bool `json:"custom"`
 }
 
 // AgentAgreement is what the person reads before CullSnap installs an assistant,
@@ -135,6 +151,9 @@ func (a *App) GetAgents() (agents []AgentInfo, err error) {
 			ID: entry.ID, Name: entry.Name, Publisher: entry.Publisher, SendsTo: entry.SendsTo,
 			Version: entry.Install.Version, State: assistantAvailable, Held: held, Offered: offered,
 		}
+		if found && added.Source == storage.AgentFound {
+			ownState(&info, added)
+		}
 		if found && added.Source == storage.AgentInstalled {
 			info.State = assistantOutdated
 			if current && added.AgreementVersion == entry.Agreement.Version {
@@ -142,7 +161,22 @@ func (a *App) GetAgents() (agents []AgentInfo, err error) {
 			}
 		}
 		info.Leftovers = files && info.State == assistantAvailable
-		info.SetUp = info.State == assistantInstalled && added.ConsentVersion == agent.ConsentVersion
+		info.SetUp = (info.State == assistantInstalled || info.State == assistantFound) &&
+			added.ConsentVersion == agent.ConsentVersion
+		agents = append(agents, info)
+	}
+	stored, err := a.store.Agents()
+	if err != nil {
+		return nil, err
+	}
+	for i := range stored {
+		added := stored[i]
+		if added.Source != storage.AgentCustom {
+			continue
+		}
+		info := AgentInfo{ID: added.ID, Name: customEntry(added).Name, Custom: true}
+		ownState(&info, added)
+		info.SetUp = info.State == assistantFound && added.ConsentVersion == agent.ConsentVersion
 		agents = append(agents, info)
 	}
 	return agents, nil
@@ -269,8 +303,17 @@ func (a *App) RemoveAgent(id string) (err error) {
 		return err
 	}
 	defer end(&err)
-	if _, err := a.knownAssistant(id); err != nil {
-		return err
+	// One added by its command has no entry in the catalog and no files of
+	// CullSnap's.
+	_, unknown := a.knownAssistant(id)
+	if unknown != nil {
+		added, found, err := a.store.Agent(id)
+		if err != nil {
+			return err
+		}
+		if !found || added.Source != storage.AgentCustom {
+			return unknown
+		}
 	}
 	installer, err := a.installer()
 	if err != nil {
@@ -287,6 +330,9 @@ func (a *App) RemoveAgent(id string) (err error) {
 	a.agents.fresh.Delete(id)
 	// Both are tried: files must not stay because the program was slow to end.
 	ended := a.endConversationWith(ctx, id)
+	if unknown != nil {
+		return ended
+	}
 	if err := installer.Remove(id); err != nil {
 		logger.Log.Warn("app: failed to remove an assistant", slog.String("assistant", id), slog.Any("error", err))
 		return errRemoveFailed
@@ -302,24 +348,31 @@ func (a *App) EnableAgent(id string, consent int) (err error) {
 		return err
 	}
 	defer end(&err)
-	entry, err := a.knownAssistant(id)
-	if err != nil {
-		return err
-	}
 	if consent != agent.ConsentVersion {
 		return errSheetChanged
-	}
-	installer, err := a.installer()
-	if err != nil {
-		return err
 	}
 	added, found, err := a.store.Agent(id)
 	if err != nil {
 		return err
 	}
-	_, current, _ := installer.State(id)
-	if !found || added.Source != storage.AgentInstalled || !current || added.AgreementVersion != entry.Agreement.Version {
+	if !found {
 		return errInstallFirst
+	}
+	var info AgentInfo
+	if added.Source == storage.AgentInstalled {
+		entry, err := a.knownAssistant(id)
+		if err != nil {
+			return err
+		}
+		installer, err := a.installer()
+		if err != nil {
+			return err
+		}
+		if _, current, _ := installer.State(id); !current || added.AgreementVersion != entry.Agreement.Version {
+			return errInstallFirst
+		}
+	} else if ownState(&info, added); info.State != assistantFound {
+		return errProgramGone
 	}
 	return a.store.SetAgentConsent(id, consent)
 }

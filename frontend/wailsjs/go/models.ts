@@ -693,6 +693,9 @@ export namespace app {
 	    held: boolean;
 	    offered: boolean;
 	    leftovers: boolean;
+	    path: string;
+	    updated: boolean;
+	    custom: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AgentInfo(source);
@@ -710,6 +713,9 @@ export namespace app {
 	        this.held = source["held"];
 	        this.offered = source["offered"];
 	        this.leftovers = source["leftovers"];
+	        this.path = source["path"];
+	        this.updated = source["updated"];
+	        this.custom = source["custom"];
 	    }
 	}
 	export class SystemProbe {
@@ -1003,6 +1009,30 @@ export namespace app {
 	    }
 	}
 	
+	export class FoundAgent {
+	    id: string;
+	    agent: string;
+	    name: string;
+	    path: string;
+	    version: string;
+	    tooOld: boolean;
+	    newerThanTried: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FoundAgent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.agent = source["agent"];
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.version = source["version"];
+	        this.tooOld = source["tooOld"];
+	        this.newerThanTried = source["newerThanTried"];
+	    }
+	}
 	export class HistoryLine {
 	    id: number;
 	    at: number;

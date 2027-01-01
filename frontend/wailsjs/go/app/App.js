@@ -6,6 +6,14 @@ export function AcknowledgeWhatsNew() {
   return window['go']['app']['App']['AcknowledgeWhatsNew']();
 }
 
+export function AddCustomAgent(arg1, arg2, arg3) {
+  return window['go']['app']['App']['AddCustomAgent'](arg1, arg2, arg3);
+}
+
+export function AddFoundAgent(arg1, arg2) {
+  return window['go']['app']['App']['AddFoundAgent'](arg1, arg2);
+}
+
 export function AgreeToAIProvider(arg1, arg2, arg3) {
   return window['go']['app']['App']['AgreeToAIProvider'](arg1, arg2, arg3);
 }
@@ -72,6 +80,10 @@ export function CheckInstructions(arg1) {
 
 export function CheckRatingFiles(arg1) {
   return window['go']['app']['App']['CheckRatingFiles'](arg1);
+}
+
+export function ChooseCustomAgent() {
+  return window['go']['app']['App']['ChooseCustomAgent']();
 }
 
 export function ChooseImportsFolder() {
@@ -160,6 +172,10 @@ export function EstimateExport(arg1, arg2) {
 
 export function ExportPhotos(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['ExportPhotos'](arg1, arg2, arg3, arg4);
+}
+
+export function FindAgents() {
+  return window['go']['app']['App']['FindAgents']();
 }
 
 export function FindDuplicates(arg1, arg2) {
