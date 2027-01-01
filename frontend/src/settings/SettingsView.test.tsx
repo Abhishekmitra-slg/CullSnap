@@ -239,6 +239,30 @@ describe('SettingsView', () => {
         expect(backend[call]).toHaveBeenCalledOnce();
     });
 
+    it.each([
+        ['/tmp/record.csv', 'Saved to /tmp/record.csv'],
+        ['', null],
+    ])('saves the record of AI use to "%s"', async (path, said) => {
+        vi.mocked(backend.ExportAIRecord).mockResolvedValue(path);
+        const { user } = show('ai');
+
+        const button = await screen.findByRole('button', { name: 'Save the record of AI use…' });
+        await user.click(button);
+
+        expect(backend.ExportAIRecord).toHaveBeenCalledOnce();
+        if (said) expect((await screen.findByText(said)).getAttribute('role')).toBe('status');
+        else expect(screen.queryByText(/^Saved to/)).toBeNull();
+    });
+
+    it('says why the record was not saved', async () => {
+        vi.mocked(backend.ExportAIRecord).mockRejectedValue('Give the file a name that ends in .csv');
+        const { user } = show('ai');
+
+        await user.click(await screen.findByRole('button', { name: 'Save the record of AI use…' }));
+
+        expect((await screen.findByRole('alert')).textContent).toContain('ends in .csv');
+    });
+
     it('says what clearing costs when a provider made descriptions', async () => {
         vi.mocked(backend.GetAIStorageInfo).mockResolvedValue({ paidDescriptions: 12 } as never);
         const { user } = show('ai');

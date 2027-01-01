@@ -92,6 +92,8 @@ export function EstimateCloudRun(arg1:string,arg2:string,arg3:Array<string>):Pro
 
 export function EstimateExport(arg1:Array<string>,arg2:model.ExportOptions):Promise<model.ExportContents>;
 
+export function ExportAIRecord():Promise<string>;
+
 export function ExportPhotos(arg1:Array<model.Photo>,arg2:string,arg3:string,arg4:model.ExportOptions):Promise<model.ExportResult>;
 
 export function FindDuplicates(arg1:string,arg2:number):Promise<moves.DedupeResult>;
