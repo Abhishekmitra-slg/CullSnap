@@ -88,5 +88,9 @@
   "run-sheet-light": {},
   "run-sheet-low-light": {},
   "run-sheet-unpriced-light": {},
-  "run-sending-light": {}
+  "run-sending-light": {},
+  "stack-dark": {},
+  "stack-open-dark": {},
+  "stack-light": {},
+  "stack-open-light": {}
 }

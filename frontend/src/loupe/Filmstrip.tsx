@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
 import type { model } from '../../wailsjs/go/models';
 import { GridCell, type ClickKind } from '../grid/GridCell';
+import type { StackCell } from '../stacks';
 import { useFocusFollows } from '../grid/useFocusFollows';
 import { Button } from '../ui/Button/Button';
 import styles from './Filmstrip.module.css';
@@ -19,6 +20,8 @@ export interface FilmstripProps {
     ratings: Record<string, number>;
     starNotes?: ReadonlyMap<string, string>;
     raws?: ReadonlyMap<string, string>;
+    stacks?: ReadonlyMap<string, StackCell>;
+    onToggleStack?: (path: string) => void;
     scores?: Record<string, { score: number }>;
     currentPath: string;
     /** Set while two or more photos are selected. */
@@ -43,6 +46,7 @@ export function Filmstrip(props: FilmstripProps) {
     useLayoutEffect(() => { latest.current = props; });
     const onClick = useCallback((photo: model.Photo, how: ClickKind) => latest.current.onPhotoClick(photo, how), []);
     const onRate = useCallback((path: string, stars: number) => latest.current.onRate(path, stars), []);
+    const onToggleStack = useCallback((path: string) => latest.current.onToggleStack?.(path), []);
     // A double click shows the photo large, which it already is.
     const onOpen = useCallback(() => {}, []);
 
@@ -102,11 +106,14 @@ export function Filmstrip(props: FilmstripProps) {
                                     rating={props.ratings[photo.Path] || 0}
                                     starNote={props.starNotes?.get(photo.Path)}
                                     score={props.scores?.[photo.Path]?.score}
+                                    stackOpen={props.stacks?.get(photo.Path)?.open}
+                                    stackCount={props.stacks?.get(photo.Path)?.count}
                                     pairedWith={props.raws?.has(photo.Path) ? (/\.hei[cf]$/i.test(photo.Path) ? 'HEIC' : 'JPEG') : undefined}
                                     scrolling={virtualizer.isScrolling}
                                     onClick={onClick}
                                     onOpen={onOpen}
                                     onRate={onRate}
+                                    onToggleStack={onToggleStack}
                                 />
                             </div>
                         );
