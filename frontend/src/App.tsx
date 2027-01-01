@@ -299,7 +299,6 @@ function App() {
 
     // Escape goes back to the grid only if the photo was opened from there.
     const cameFromGrid = useRef(false);
-    // Settings and People both lie over the photos.
     // The photos that Compare shows, with the folder they are of.
     const [comparing, setComparing] = useState<{ dir: string; paths: string[]; start: string } | null>(null);
     const comparePhotos = useMemo(() => {
@@ -308,11 +307,16 @@ function App() {
         return comparing.paths.flatMap(path => byPath.get(path) ?? []);
     }, [comparing, folder.photosDir, staying]);
     const compareOpen = comparePhotos.length > 0;
+    // The inspector tells of the photo that has the focus in Compare.
+    const [compareFocus, setCompareFocus] = useState('');
+    const inspected = (compareOpen ? comparePhotos.find(p => p.Path === compareFocus) : undefined) ?? active.photo;
+    const inspectedPath = inspected?.Path ?? '';
     const openCompare = () => {
         if (!folder.photosDir || dialogs.isOpen('people') || dialogs.isOpen('settings')) return;
         const chosen = new Set(several ? targets : []);
+        const present = new Set(staying.map(p => p.Path));
         const group = duplicates.similar
-            .map(g => g.shots.flatMap(shot => shot.paths.filter(p => staying.some(s => s.Path === p)).slice(0, 1)))
+            .map(g => g.shots.flatMap(shot => shot.paths.filter(p => present.has(p)).slice(0, 1)))
             .find(members => members.includes(activePhotoPath)) ?? [];
         const members = new Set(group);
         // In the order of the list, whatever is selected or grouped.
@@ -333,6 +337,7 @@ function App() {
         selection.select(photo.Path);
         active.show(photo);
     };
+    // Settings, People and Compare all lie over the photos.
     const closePage = () => {
         setComparing(null);
         dialogs.close('people');
@@ -854,17 +859,23 @@ function App() {
                         onRate={(path, stars) => pairs.rate([path], stars)}
                         onClearRating={path => pairs.setRating([path], 0)}
                         onWin={(winner, others) => {
-                            marks.asOneStep(() => {
+                            const step = marks.asOneStep(() => {
                                 void marks.setFlag(filesOf([winner], raws), 'pick');
                                 void marks.setFlag(filesOf(others, raws), 'reject');
                             });
                             toast.show({
                                 title: others.length === 0 ? 'Picked 1' : `Picked 1, rejected ${others.length}`,
-                                kind: 'success', about: 'history', action: { label: 'Undo', onClick: () => void history.undo() },
+                                kind: 'success', about: 'history',
+                                // Undo takes back the newest step, so it is the win only until another mark.
+                                action: step ? { label: 'Undo', onClick: () => {
+                                    if (marks.history.next('undo') === step) void history.undo();
+                                    else toast.show({ title: 'Not undone', detail: 'You marked photos after that. Cmd/Ctrl+Z takes back one step at a time.', about: 'history' });
+                                } } : undefined,
                             });
                         }}
                         onUndo={() => void history.undo()}
                         onRedo={() => void history.redo()}
+                        onFocus={setCompareFocus}
                         onClose={closeCompare}
                     />
                 ) : dialogs.isOpen('people') ? (
@@ -910,11 +921,11 @@ function App() {
                     <Tabs label="Inspector" value={inspectorTab} onChange={setInspectorTab} tabs={[
                         { value: 'info', label: 'Info', content: (
                             <InfoTab
-                                path={activePhotoPath || ''}
-                                isRAW={!!active.photo?.isRAW}
-                                isVideo={!!active.photo?.IsVideo}
+                                path={inspectedPath}
+                                isRAW={!!inspected?.isRAW}
+                                isVideo={!!inspected?.IsVideo}
                                 open={aiPanelVisible && inspectorTab === 'info'}
-                                revision={[results.scores[activePhotoPath]?.score, ratings[activePhotoPath], ai.analyzingDir].join('|')}
+                                revision={[results.scores[inspectedPath]?.score, ratings[inspectedPath], ai.analyzingDir].join('|')}
                                 aiEnabled={ai.enabled}
                                 onReanalyze={confirmReanalyze}
                                 onOpenAISettings={() => openSettings('ai')}
@@ -922,17 +933,18 @@ function App() {
                         ) },
                         { value: 'people', label: 'People', content: (
                             <FacesTab
-                                path={activePhotoPath || ''}
-                                isRAW={!!active.photo?.isRAW}
-                                isVideo={!!active.photo?.IsVideo}
+                                path={inspectedPath}
+                                isRAW={!!inspected?.isRAW}
+                                isVideo={!!inspected?.IsVideo}
                                 open={aiPanelVisible && inspectorTab === 'people'}
                                 // Merging gives faces another person.
-                                revision={[results.scores[activePhotoPath]?.score, ai.analyzingDir, results.people.map(c => c.id)].join('|')}
-                                analyzed={!!results.scores[activePhotoPath]}
+                                revision={[results.scores[inspectedPath]?.score, ai.analyzingDir, results.people.map(c => c.id)].join('|')}
+                                analyzed={!!results.scores[inspectedPath]}
                                 names={personNames}
                                 onShowFace={face => {
+                                    if (compareOpen) closeCompare(inspectedPath);
                                     if (layout.view !== 'cull') setView('cull');
-                                    setFaceRequest({ path: activePhotoPath, x: face.x, y: face.y });
+                                    setFaceRequest({ path: inspectedPath, x: face.x, y: face.y });
                                 }}
                                 onShowPeople={openPeople}
                             />

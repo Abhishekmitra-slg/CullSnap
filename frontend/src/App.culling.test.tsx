@@ -286,6 +286,18 @@ describe('compare', () => {
         expect(highlighted()).toBe('b.jpg');
     });
 
+    it('offers an Undo that never takes back a later mark', async () => {
+        const user = await openFolder();
+        press('c');
+        press('Enter');
+        const undo = await screen.findByRole('button', { name: 'Undo' });
+        press('3');
+        await user.click(undo);
+        expect(await screen.findByText('Not undone')).toBeTruthy();
+        expect(pane(/^a\.jpg, picked, 3 stars/)).toBeTruthy();
+        expect(pane(/^b\.jpg, rejected/)).toBeTruthy();
+    });
+
     it('marks only the focused photo, also with several selected', async () => {
         await openFolder();
         press('ArrowRight', { shiftKey: true });

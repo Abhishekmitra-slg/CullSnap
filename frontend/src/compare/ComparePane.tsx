@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Star, X } from 'lucide-react';
 import type { model } from '../../wailsjs/go/models';
-import { originalURL, screenURL } from '../loupe/usePictures';
+import { originalURL, ORIGINAL_MS, screenURL, useRested } from '../loupe/usePictures';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
 import { zoomBox, type Point, type Size } from '../zoom';
@@ -25,7 +25,7 @@ export interface ComparePaneProps {
     rating: number;
     actualSize: boolean;
     center: Point;
-    /** At 100%, whether this pane gets the original file. */
+    /** Whether this pane may load the original file, which takes much memory. */
     original: boolean;
     onFocus: (path: string) => void;
     /** A drag, in screen pixels the photo moved by. alone is for Alt: only this pane. */
@@ -42,6 +42,10 @@ export function ComparePane(props: ComparePaneProps) {
     const [loaded, setLoaded] = useState<Size | null>(null);
     const drag = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
     const natural = size ?? loaded;
+    // The screen picture can fail where the original works.
+    const [failed, setFailed] = useState(false);
+    // No original is asked for while photos change places or the focus moves fast.
+    const rested = useRested(original ? photo.Path : '', ORIGINAL_MS) && original;
 
     useEffect(() => {
         if (!element) return;
@@ -61,9 +65,11 @@ export function ComparePane(props: ComparePaneProps) {
     }, [photo.Path, fullWidth, fullHeight, view, onGeometry]);
 
     const place = box ? { left: box.left, top: box.top, width: box.width, height: box.height } : undefined;
-    const wantOriginal = !size || (zoomed && original);
+    const wantOriginal = rested && (!size || zoomed || failed);
     // The screen picture has at most 2,560 pixels along its long edge.
     const preview = zoomed && !original && natural !== null && Math.max(natural.width, natural.height) > 2560;
+    // Until there is a size to place them by, pictures fill the pane.
+    const picture = box ? styles.picture : `${styles.picture} ${styles.fill}`;
 
     const state = [
         props.picked && 'picked', props.rejected && 'rejected',
@@ -102,14 +108,14 @@ export function ComparePane(props: ComparePaneProps) {
                     onWheel: (e: React.WheelEvent) => props.onPan(photo.Path, e.deltaX, e.deltaY, e.altKey),
                 }}
             >
-                {/* The thumbnail stands behind until the sharper picture is there. */}
-                {photo.ThumbnailPath && <img className={styles.picture} style={place} src={mediaURL(photo.ThumbnailPath)} alt="" draggable={false} />}
-                <img className={styles.picture} style={place} src={size ? screenURL(photo) : originalURL(photo)} alt={baseName(photo.Path)} draggable={false}
+                {/* The thumbnail stands behind until a sharper picture is there. */}
+                {photo.ThumbnailPath && <img className={picture} style={place} src={mediaURL(photo.ThumbnailPath)} alt={size ? '' : baseName(photo.Path)} draggable={false} />}
+                {size && <img className={picture} style={place} src={screenURL(photo)} alt={baseName(photo.Path)} draggable={false} onError={() => setFailed(true)} />}
+                {wantOriginal && <img className={picture} style={place} src={originalURL(photo)} alt="" draggable={false}
                     onLoad={e => {
                         const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
                         if (!size && width > 0 && height > 0) setLoaded({ width, height });
-                    }} />
-                {size && wantOriginal && <img className={styles.picture} style={place} src={originalURL(photo)} alt="" draggable={false} />}
+                    }} />}
             </div>
             <div className={styles.line} aria-hidden="true">
                 {props.picked && <span className={`${styles.flag} ${styles.pick}`}><Check size={12} strokeWidth={3} /></span>}
@@ -118,7 +124,7 @@ export function ComparePane(props: ComparePaneProps) {
                     <span className={styles.stars}>{Array.from({ length: props.rating }, (_, i) => <Star key={i} size={12} fill="currentColor" />)}</span>
                 )}
                 <span className={styles.name}>{baseName(photo.Path)}</span>
-                {preview && <span className={styles.preview}>Screen size, not 100%</span>}
+                {preview && <span className={styles.preview}>{size ? 'Screen size' : 'Thumbnail'}, not 100%</span>}
             </div>
         </div>
     );

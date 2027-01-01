@@ -66,12 +66,20 @@ export class History {
         return this.openStep;
     }
 
-    /** Makes every mark recorded during act one step. act must not wait for anything. */
-    asOneStep(act: () => void): void {
-        if (this.open) return act();
+    /**
+     * Makes every mark recorded during act one step. act must not wait for
+     * anything. Returns that step, or null if nothing was recorded (also when
+     * called within another one).
+     */
+    asOneStep(act: () => void): Step | null {
+        if (this.open) {
+            act();
+            return null;
+        }
         this.open = [];
         try {
             act();
+            return this.openStep;
         } finally {
             this.open = null;
             this.openStep = null;

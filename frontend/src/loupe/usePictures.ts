@@ -7,7 +7,7 @@ import { PictureStore } from './pictureStore';
 export const REST_MS = 120;
 
 /** How long a photo has to be shown before a very large pane gets the original. */
-const ORIGINAL_MS = 300;
+export const ORIGINAL_MS = 300;
 
 /** The long edge of the prepared screen picture (image.SizeScreen in the backend). */
 const SCREEN_EDGE = 2560;

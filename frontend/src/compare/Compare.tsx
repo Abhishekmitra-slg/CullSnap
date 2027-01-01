@@ -40,6 +40,8 @@ export interface CompareProps {
     onWin: (winner: string, losers: string[]) => void;
     onUndo: () => void;
     onRedo: () => void;
+    /** Says which photo has the focus, for the inspector. */
+    onFocus: (path: string) => void;
     /** Goes back; focused is the photo that had the focus. */
     onClose: (focused: string) => void;
 }
@@ -77,6 +79,8 @@ export function Compare(props: CompareProps) {
     const [offsets, setOffsets] = useState<ReadonlyMap<string, Point>>(new Map());
     const geometry = useRef(new Map<string, PaneGeometry>());
     const face = useRef({ path: '', index: -1 });
+    // Counts what makes an answer about faces come too late.
+    const asked = useRef(0);
     const section = useRef<HTMLElement>(null);
 
     // A photo that has left the folder leaves its place.
@@ -89,6 +93,11 @@ export function Compare(props: CompareProps) {
     const empty = places.length === 0;
     useEffect(() => { if (empty) onClose(''); }, [empty, onClose]);
 
+    const { onFocus } = props;
+    const placed = places.join('\n');
+    useEffect(() => { asked.current++; }, [focused, placed]);
+    useEffect(() => onFocus(focused), [focused, onFocus]);
+
     const focusPath = (path: string) => setFocus(places.indexOf(path));
     const offsetOf = (path: string) => offsets.get(path) ?? { x: 0, y: 0 };
     const centerOf = (path: string) => {
@@ -96,16 +105,28 @@ export function Compare(props: CompareProps) {
         return { x: center.x + offset.x, y: center.y + offset.y };
     };
     const fit = () => {
+        asked.current++;
         setActualSize(false);
         setOffsets(new Map());
     };
+    // Several moves can arrive before the next draw, so each builds on the last.
     const pan = (path: string, dx: number, dy: number, alone: boolean) => {
         const pane = geometry.current.get(path);
         if (!actualSize || !pane) return;
-        const to = panCenter(centerOf(path), dx, dy, pane.full, pane.view);
+        const move = (from: Point) => panCenter(from, dx, dy, pane.full, pane.view);
+        if (alone) {
+            setOffsets(all => {
+                const offset = all.get(path) ?? { x: 0, y: 0 };
+                const to = move({ x: center.x + offset.x, y: center.y + offset.y });
+                return new Map(all).set(path, { x: to.x - center.x, y: to.y - center.y });
+            });
+            return;
+        }
         const offset = offsetOf(path);
-        if (alone) setOffsets(new Map(offsets).set(path, { x: to.x - center.x, y: to.y - center.y }));
-        else setCenter({ x: to.x - offset.x, y: to.y - offset.y });
+        setCenter(from => {
+            const to = move({ x: from.x + offset.x, y: from.y + offset.y });
+            return { x: to.x - offset.x, y: to.y - offset.y };
+        });
     };
     const onGeometry = useCallback((path: string, pane: PaneGeometry | null) => {
         if (pane) geometry.current.set(path, pane);
@@ -115,14 +136,16 @@ export function Compare(props: CompareProps) {
     // F: every pane on the face of the same person, else on its own largest face.
     const nextFace = async () => {
         const shown = [...places];
+        const request = ++asked.current;
         const found = await Promise.all(shown.map(facesOf));
+        if (request !== asked.current) return;
         const own = found[shown.indexOf(focused)] ?? [];
         if (own.length === 0) return;
         const index = face.current.path === focused ? (face.current.index + 1) % own.length : 0;
         face.current = { path: focused, index };
         const chosen = own[index];
         const points = shown.map((path, i) => {
-            const match = found[i].find(f => chosen.cluster !== undefined && f.cluster === chosen.cluster)
+            const match = found[i].find(f => !!chosen.cluster && f.cluster === chosen.cluster)
                 ?? [...found[i]].sort((a, b) => b.area - a.area)[0];
             const size = sizes.get(path);
             const aspect = size ? size.width / size.height : 1;
@@ -184,8 +207,9 @@ export function Compare(props: CompareProps) {
         if (isShortcutBlocked(e, { withModifier: chord, overPages: true })) return;
         // The command box and the sheet of keys are the main screen's to open.
         if (command.overPages) return;
-        // On a button, Enter is that button's own.
-        if (command.id === 'go.open' && e.target instanceof Element && e.target.closest('button')) return;
+        // Enter belongs to whatever else has the focus: a button, a pane divider.
+        if (command.id === 'go.open' && e.target instanceof Element && e.target !== document.body
+            && (!section.current?.contains(e.target) || e.target.closest('button'))) return;
         if (chord || e.key.startsWith('Arrow')) e.preventDefault();
         if (runsOn(command, e)) run(command);
     });
@@ -224,7 +248,8 @@ export function Compare(props: CompareProps) {
                         rating={marks.ratings[path] || 0}
                         actualSize={actualSize}
                         center={centerOf(path)}
-                        original={originals.has(path)}
+                        // A photo of unknown size could be huge, so only the focused one is loaded.
+                        original={sizes.has(path) ? originals.has(path) : path === focused}
                         onFocus={focusPath}
                         onPan={pan}
                         onGeometry={onGeometry}
