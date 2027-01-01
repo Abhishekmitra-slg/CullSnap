@@ -76,6 +76,7 @@ import { Activity, type JobNote } from './shell/Activity';
 import { Shell } from './shell/Shell';
 import { SourceList } from './shell/SourceList';
 import { StatusLine } from './shell/StatusLine';
+import { UsageStatus } from './usage/UsageStatus';
 import { Toolbar } from './shell/Toolbar';
 import { useLayout } from './shell/useLayout';
 import { Button } from './ui/Button/Button';
@@ -983,7 +984,10 @@ function App() {
 
             <StatusLine
                 onOpenActivity={openActivity}
-                extras={<SystemStatus vlmStatus={ai.vlmStatus} onVLMClick={() => openSettings('ai')} />}
+                extras={<>
+                    <SystemStatus vlmStatus={ai.vlmStatus} onVLMClick={() => openSettings('ai')} />
+                    <UsageStatus aiEnabled={ai.enabled} onOpenSettings={() => openSettings('ai')} />
+                </>}
             >
                 {one(photos).length} photos • {pickedPhotos.size} picked
                 {folder.thumbProgress?.heicCount ? (

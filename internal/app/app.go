@@ -131,6 +131,7 @@ type App struct {
 	analysesRunning         atomic.Int32        // includes cancelled runs that are still winding down
 	jobs                    jobs.List           // background work, as the window shows it
 	cloudAI                 cloudAI             // providers with the person's own key, and their paid runs
+	usageNews               usageNotifier       // tells the window what AI has used
 }
 
 // NewApp creates a new App application struct

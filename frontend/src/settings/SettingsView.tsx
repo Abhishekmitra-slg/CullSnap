@@ -98,7 +98,7 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
             refresh: () => { void reload(); setVersion(v => v + 1); },
         };
         return (
-            <section key={id} className={styles.row} aria-labelledby={titleId}>
+            <section key={id} className={setting.wide ? `${styles.row} ${styles.wide}` : styles.row} aria-labelledby={titleId}>
                 <div className={styles.heading}>
                     <h3 id={titleId}>{setting.title}</h3>
                     <span role="status" className={styles.muted}>{state?.kind === 'saved' ? 'Saved' : ''}</span>

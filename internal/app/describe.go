@@ -485,6 +485,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 			TokensOutput: out.tokens,
 			PhotoCount:   out.described,
 		})
+		a.usageChanged()
 	}
 	return out.described, engineOK
 }

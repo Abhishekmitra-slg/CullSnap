@@ -1477,21 +1477,24 @@ func (s *SQLiteStore) RecordTokenUsage(usage TokenUsageRow) error {
 	return nil
 }
 
-// GetTokenUsageSummary returns aggregated token usage grouped by provider.
-func (s *SQLiteStore) GetTokenUsageSummary() ([]TokenUsageSummary, error) {
+// localMonth is the month of a recorded_at in local time, as the ledger of the
+// providers counts it.
+const localMonth = `strftime('%Y-%m', recorded_at, 'localtime')`
+
+// TokenUsageOfMonth returns what the local engine used in a month written as
+// "2026-12", by provider. SessionCount is the number of records.
+func (s *SQLiteStore) TokenUsageOfMonth(month string) (summaries []TokenUsageSummary, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	rows, err := s.db.Query(
 		`SELECT provider, SUM(tokens_input), SUM(tokens_output), SUM(photo_count), COUNT(*)
-		 FROM vlm_token_usage GROUP BY provider`,
-	)
+		 FROM vlm_token_usage WHERE `+localMonth+` = ? GROUP BY provider ORDER BY provider`, month)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get token usage summary: %w", err)
+		return nil, fmt.Errorf("failed to get the token usage of a month: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() { err = errors.Join(err, rows.Close()) }()
 
-	var summaries []TokenUsageSummary
 	for rows.Next() {
 		var s TokenUsageSummary
 		if err := rows.Scan(&s.Provider, &s.TotalInput, &s.TotalOutput, &s.TotalPhotos, &s.SessionCount); err != nil {
@@ -1499,7 +1502,28 @@ func (s *SQLiteStore) GetTokenUsageSummary() ([]TokenUsageSummary, error) {
 		}
 		summaries = append(summaries, s)
 	}
-	return summaries, nil
+	return summaries, rows.Err()
+}
+
+// TokenUsageMonths returns the months in which the local engine was used.
+func (s *SQLiteStore) TokenUsageMonths() (months []string, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(`SELECT DISTINCT ` + localMonth + ` FROM vlm_token_usage`)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the months of token usage: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+
+	for rows.Next() {
+		var month string
+		if err := rows.Scan(&month); err != nil {
+			return nil, fmt.Errorf("failed to read a month of token usage: %w", err)
+		}
+		months = append(months, month)
+	}
+	return months, rows.Err()
 }
 
 // RemoveRecent takes a folder off the list of recent folders. The folder itself and
