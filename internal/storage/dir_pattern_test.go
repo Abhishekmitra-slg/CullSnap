@@ -16,7 +16,7 @@ func TestDirectoryQueries_NativeSeparator(t *testing.T) {
 	inside := filepath.Join(root, "trip", "a.jpg")
 	sibling := filepath.Join(root, "trip2", "b.jpg")
 	for _, path := range []string{inside, sibling} {
-		if err := store.SaveRating(path, 4); err != nil {
+		if err := store.SaveRating(actor(store), path, 4); err != nil {
 			t.Fatalf("failed to save rating: %v", err)
 		}
 	}

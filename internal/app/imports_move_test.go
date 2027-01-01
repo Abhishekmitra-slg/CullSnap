@@ -49,18 +49,18 @@ func TestStartupMovesEverythingSaved(t *testing.T) {
 	writePhoto(t, photo, "photo a")
 
 	store := a.store
-	require.NoError(t, store.SaveSelection(photo, source, true))
+	require.NoError(t, store.SaveSelection(actor(store), photo, source, true))
 	require.NoError(t, store.AddRecent(source))
 	require.NoError(t, store.AddRecent(old))
-	require.NoError(t, store.MarkExported(photo))
-	require.NoError(t, store.SaveRating(photo, 4))
-	require.NoError(t, store.SaveAIScore(&storage.AIScore{PhotoPath: photo, OverallScore: 0.5, Provider: "p"}))
-	person, err := store.SaveFaceCluster(&storage.FaceCluster{FolderPath: source, Label: "Ann", RepresentativePath: photo, PhotoCount: 1})
+	require.NoError(t, store.MarkExported(actor(store), photo, "/exports"))
+	require.NoError(t, store.SaveRating(actor(store), photo, 4))
+	require.NoError(t, store.SaveAIScore(actor(store), &storage.AIScore{PhotoPath: photo, OverallScore: 0.5, Provider: "p"}))
+	person, err := store.SaveFaceCluster(actor(store), &storage.FaceCluster{FolderPath: source, Label: "Ann", RepresentativePath: photo, PhotoCount: 1})
 	require.NoError(t, err)
-	_, err = store.SaveFaceDetection(&storage.FaceDetection{PhotoPath: photo, ClusterID: &person})
+	_, err = store.SaveFaceDetection(actor(store), &storage.FaceDetection{PhotoPath: photo, ClusterID: &person})
 	require.NoError(t, err)
-	require.NoError(t, store.SaveVLMScore(storage.VLMScoreRow{PhotoPath: photo, FolderPath: source, Aesthetic: 1}))
-	require.NoError(t, store.SaveVLMRanking(storage.VLMRankingGroupRow{
+	require.NoError(t, store.SaveVLMScore(actor(store), storage.VLMScoreRow{PhotoPath: photo, FolderPath: source, Aesthetic: 1}))
+	require.NoError(t, store.SaveVLMRanking(actor(store), storage.VLMRankingGroupRow{
 		FolderPath: source, GroupLabel: "g", PhotoCount: 1,
 		Rankings: []storage.VLMRankingRow{{PhotoPath: photo, Rank: 1}},
 	}))
@@ -167,7 +167,7 @@ func TestMoveKeepsDuplicateMoves(t *testing.T) {
 			dir := filepath.Join(a.config().CacheDir, "imports", "phone")
 			photo := filepath.Join(dir, "a.jpg")
 			writePhoto(t, photo, "photo a")
-			require.NoError(t, a.store.SaveRating(photo, 5))
+			require.NoError(t, a.store.SaveRating(actor(a.store), photo, 5))
 			tt.run(t, a, dir, photo)
 
 			a.moveImportsAtStartup(t.Context())

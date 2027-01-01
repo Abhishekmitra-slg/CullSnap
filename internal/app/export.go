@@ -68,7 +68,7 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	}
 
 	// Also for an export that was cut short: these files are already on disk.
-	markExported(a.store, result.Exported)
+	markExported(a.store, result.Exported, sessionDir)
 
 	if errors.Is(exportErr, context.Canceled) && appCtx.Err() == nil {
 		logger.Log.Info("export: stopped by the user", "dest", sessionDir, "exported", len(result.Exported))
@@ -103,9 +103,14 @@ func (a *App) EstimateExport(paths []string, options model.ExportOptions) (conte
 // markExported records that photos arrived in an export. Their picks stay: the two
 // are separate marks. A bookkeeping error is logged rather than reported as a failed
 // export, because the files are there.
-func markExported(store *storage.SQLiteStore, paths []string) {
+func markExported(store *storage.SQLiteStore, paths []string, destination string) {
+	by, err := store.Person()
+	if err != nil {
+		logger.Log.Warn("export: failed to mark files exported", "error", err)
+		return
+	}
 	for _, path := range paths {
-		if err := store.MarkExported(path); err != nil {
+		if err := store.MarkExported(by, path, destination); err != nil {
 			logger.Log.Warn("export: failed to mark file exported", "path", path, "error", err)
 		}
 	}

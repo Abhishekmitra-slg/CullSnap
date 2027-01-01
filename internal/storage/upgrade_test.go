@@ -322,7 +322,7 @@ func TestUpgradeFromRejectFlag(t *testing.T) {
 func TestUpgradeKeepsChoicesInStoredSimilarGroups(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "cullsnap.db")
 	db := openRaw(t, dbPath)
-	before := len(upgradeSteps) - 1
+	before := 12 // the steps before addSimilarReason
 	require.NoError(t, upgradeDatabase(db, dbPath, upgradeSteps[:before]))
 	_, err := db.Exec("INSERT INTO similar_groups (folder_path, group_no, photo_path, keep) VALUES ('/photos', 0, '/photos/a.jpg', 1)")
 	require.NoError(t, err)

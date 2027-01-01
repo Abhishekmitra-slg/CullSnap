@@ -34,7 +34,7 @@ func TestGetPersonPicture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := a.store.SaveAIScore(&storage.AIScore{
+		if err := a.store.SaveAIScore(actor(a.store), &storage.AIScore{
 			PhotoPath: path, FileSize: info.Size(), FileModified: info.ModTime().UnixNano(),
 		}); err != nil {
 			t.Fatal(err)
@@ -43,7 +43,7 @@ func TestGetPersonPicture(t *testing.T) {
 	}
 	person := func(label string) int64 {
 		t.Helper()
-		id, err := a.store.SaveFaceCluster(&storage.FaceCluster{FolderPath: folder, Label: label})
+		id, err := a.store.SaveFaceCluster(actor(a.store), &storage.FaceCluster{FolderPath: folder, Label: label})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +51,7 @@ func TestGetPersonPicture(t *testing.T) {
 	}
 	face := func(person int64, path string, x, size int) {
 		t.Helper()
-		if _, err := a.store.SaveFaceDetection(&storage.FaceDetection{
+		if _, err := a.store.SaveFaceDetection(actor(a.store), &storage.FaceDetection{
 			PhotoPath: path, ClusterID: &person, BboxX: x, BboxY: 20, BboxW: size, BboxH: size,
 		}); err != nil {
 			t.Fatal(err)
@@ -144,11 +144,11 @@ func TestGetPersonPictureSkipsSidewaysAnalysis(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	person, err := a.store.SaveFaceCluster(&storage.FaceCluster{FolderPath: filepath.Dir(photo), Label: "Mia"})
+	person, err := a.store.SaveFaceCluster(actor(a.store), &storage.FaceCluster{FolderPath: filepath.Dir(photo), Label: "Mia"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.store.SaveFaceDetection(&storage.FaceDetection{
+	if _, err := a.store.SaveFaceDetection(actor(a.store), &storage.FaceDetection{
 		PhotoPath: photo, ClusterID: &person, BboxX: 50, BboxY: 20, BboxW: 60, BboxH: 60,
 	}); err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestGetPersonPictureSkipsSidewaysAnalysis(t *testing.T) {
 		provider string
 		want     bool
 	}{{"models", false}, {"models" + uprightMark, true}} {
-		if err := a.store.SaveAIScore(&storage.AIScore{
+		if err := a.store.SaveAIScore(actor(a.store), &storage.AIScore{
 			PhotoPath: photo, Provider: tt.provider, FileSize: info.Size(), FileModified: info.ModTime().UnixNano(),
 		}); err != nil {
 			t.Fatal(err)

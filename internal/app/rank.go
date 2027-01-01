@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/trace"
 	"cullsnap/internal/vlm"
 	"errors"
 	"sync"
@@ -14,6 +15,8 @@ type rankOutcome struct {
 	groups, tokens, cacheHits int
 	failed                    int   // people who could not be ranked
 	stop                      error // why the run stopped early, or nil
+	unsaved                   int   // rankings that could not be stored
+	photos                    int   // in the rankings that were stored
 }
 
 // rankPeople compares the photos of each person of a folder.
@@ -61,6 +64,17 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 		next++
 		return next - 1, true
 	}
+
+	if len(clusters) == 0 {
+		return out
+	}
+	by, err := a.startRun(trace.RunRank, d.source, folderPath, d.ledgerRun, d.partOf)
+	if err != nil {
+		logger.Log.Error("app: comparisons are not recorded, so none are made", "folder", folderPath, "error", err)
+		out.stop = err
+		return out
+	}
+	defer func() { a.endRun(ctx, by, stepOutcome(out.stop, out.failed+out.unsaved), out.photos) }()
 
 	one := func(i int) {
 		cluster := clusters[i]
@@ -149,7 +163,7 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 				Notes:         r.Notes,
 			}
 		}
-		saveErr := a.store.SaveVLMRanking(storage.VLMRankingGroupRow{
+		saveErr := a.store.SaveVLMRanking(by, storage.VLMRankingGroupRow{
 			FolderPath:             folderPath,
 			GroupLabel:             cluster.Label,
 			PhotoCount:             cluster.PhotoCount, // tells later whether photos were added
@@ -161,8 +175,16 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 		})
 		if saveErr != nil {
 			logger.Log.Warn("app: failed to save ranking", "cluster", cluster.Label, "error", saveErr)
-		} else if d.ranked != nil {
-			d.ranked(cluster.Label)
+			mu.Lock()
+			out.unsaved++
+			mu.Unlock()
+		} else {
+			mu.Lock()
+			out.photos += len(rankings)
+			mu.Unlock()
+			if d.ranked != nil {
+				d.ranked(cluster.Label)
+			}
 		}
 		progress(i)
 	}
@@ -213,7 +235,7 @@ func (a *App) rankInput(cluster storage.FaceCluster, group []string, d *describi
 }
 
 // runVLMStage5 ranks photos within face clusters using the VLM.
-func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *bool) {
+func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *bool, partOf trace.By) {
 	clusters, err := a.store.GetFaceClusters(folderPath)
 	if err != nil || len(clusters) == 0 {
 		logger.Log.Debug("app: VLM Stage 5 skipped — no clusters")
@@ -224,6 +246,7 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *b
 	logger.Log.Info("app: VLM Stage 5 starting", "groups", len(clusters))
 
 	d := a.localDescribing(nil, engineUsed)
+	d.partOf = partOf
 	out := a.rankPeople(ctx, folderPath, clusters, d)
 	if ctx.Err() != nil {
 		return

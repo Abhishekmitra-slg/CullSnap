@@ -86,11 +86,11 @@ func shootFolder(t *testing.T, names ...string) (*Service, *storage.SQLiteStore,
 func TestIndexListsPhotosWithTheirMarks(t *testing.T) {
 	s, store, dir := shootFolder(t, "a.CR3", "a.jpg", "b.jpg", "c.mp4", filepath.Join("day2", "d.jpg"))
 	path := func(name string) string { return filepath.Join(dir, name) }
-	require.NoError(t, store.SetFlags([]string{path("a.CR3")}, dir, storage.FlagPick))
-	require.NoError(t, store.SetFlags([]string{path("b.jpg")}, dir, storage.FlagReject))
-	require.NoError(t, store.SaveRatings([]string{path("a.jpg")}, 2))
-	require.NoError(t, store.SaveRatings([]string{path("a.CR3")}, 4))
-	require.NoError(t, store.MarkExported(path(filepath.Join("day2", "d.jpg"))))
+	require.NoError(t, store.SetFlags(actor(store), []string{path("a.CR3")}, dir, storage.FlagPick))
+	require.NoError(t, store.SetFlags(actor(store), []string{path("b.jpg")}, dir, storage.FlagReject))
+	require.NoError(t, store.SaveRatings(actor(store), []string{path("a.jpg")}, 2))
+	require.NoError(t, store.SaveRatings(actor(store), []string{path("a.CR3")}, 4))
+	require.NoError(t, store.MarkExported(actor(store), path(filepath.Join("day2", "d.jpg")), "/exports"))
 
 	// One capture time still fits its file, the other is of a file that has changed.
 	taken := time.Date(2026, 5, 1, 12, 0, 0, 0, time.Local)
@@ -127,7 +127,7 @@ func TestIndexListsPhotosWithTheirMarks(t *testing.T) {
 
 func TestIndexWithoutPairsListsFiles(t *testing.T) {
 	s, store, dir := shootFolder(t, "a.CR3", "a.jpg")
-	require.NoError(t, store.SetFlags([]string{filepath.Join(dir, "a.CR3")}, dir, storage.FlagReject))
+	require.NoError(t, store.SetFlags(actor(store), []string{filepath.Join(dir, "a.CR3")}, dir, storage.FlagReject))
 
 	index, err := s.Index(context.Background(), dir, false)
 	require.NoError(t, err)

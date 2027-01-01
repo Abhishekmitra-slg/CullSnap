@@ -153,7 +153,7 @@ func runAll(t *testing.T, m *imports.Mover) imports.Result {
 func TestMoveByRename(t *testing.T) {
 	e := newEnv(t)
 	source := e.addDevice("phone", device)
-	require.NoError(t, e.store.SaveRating(join(source, "a.jpg"), 5))
+	require.NoError(t, e.store.SaveRating(actor(e.store), join(source, "a.jpg"), 5))
 
 	res, err := e.mover().MoveByRename(context.Background())
 	require.NoError(t, err)
@@ -181,7 +181,7 @@ func TestNothingToMoveCreatesNothing(t *testing.T) {
 func TestNewImportWhileFolderWaits(t *testing.T) {
 	e := newEnv(t)
 	source := e.addDevice("phone", map[string]string{"a.jpg": "old"})
-	require.NoError(t, e.store.SaveRating(join(source, "a.jpg"), 1))
+	require.NoError(t, e.store.SaveRating(actor(e.store), join(source, "a.jpg"), 1))
 	m := e.copyOnly(e.mover())
 	res, err := m.MoveByRename(context.Background())
 	require.NoError(t, err)
@@ -189,7 +189,7 @@ func TestNewImportWhileFolderWaits(t *testing.T) {
 
 	imported := filepath.Join(e.to, "phone")
 	write(t, join(imported, "a.jpg"), "new")
-	require.NoError(t, e.store.SaveRating(join(imported, "a.jpg"), 5))
+	require.NoError(t, e.store.SaveRating(actor(e.store), join(imported, "a.jpg"), 5))
 	require.NoError(t, os.RemoveAll(source)) // the system empties the cache
 
 	res = runAll(t, m)
@@ -254,7 +254,7 @@ func TestCrashAtEveryStep(t *testing.T) {
 			for limit := 0; ; limit++ {
 				e := newEnv(t)
 				sources := []string{e.addDevice("one", files), e.addDevice("two", map[string]string{"c.jpg": "photo c"})}
-				require.NoError(t, e.store.SaveRating(join(sources[0], "sub/b.jpg"), 3))
+				require.NoError(t, e.store.SaveRating(actor(e.store), join(sources[0], "sub/b.jpg"), 3))
 				require.NoError(t, e.store.AddRecent(e.old))
 
 				m := e.mover()
@@ -315,8 +315,8 @@ func TestNames(t *testing.T) {
 			write(t, filepath.Join(e.to, "my_phone"), "a file")
 			for i, name := range names {
 				dir := e.addDevice(name, map[string]string{"p.jpg": name})
-				require.NoError(t, e.store.SaveRating(join(dir, "p.jpg"), i%5+1))
-				require.NoError(t, e.store.SaveSelection(join(dir, "p.jpg"), dir, true))
+				require.NoError(t, e.store.SaveRating(actor(e.store), join(dir, "p.jpg"), i%5+1))
+				require.NoError(t, e.store.SaveSelection(actor(e.store), join(dir, "p.jpg"), dir, true))
 			}
 			m := e.mover()
 			if route == "copy" {
@@ -475,7 +475,7 @@ func TestCopyFailures(t *testing.T) {
 			// Larger than one chunk, so that a copy can stop inside it.
 			big := strings.Repeat("abcd", 600_000)
 			source := e.addDevice("phone", map[string]string{"a.jpg": "photo a", "big.mov": big})
-			require.NoError(t, e.store.SaveRating(join(source, "a.jpg"), 2))
+			require.NoError(t, e.store.SaveRating(actor(e.store), join(source, "a.jpg"), 2))
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			m := e.copyOnly(e.mover())
@@ -587,7 +587,7 @@ func TestResume(t *testing.T) {
 			e := newEnv(t)
 			require.NoError(t, os.MkdirAll(e.to, 0o755))
 			source, target := filepath.Join(e.old, "phone"), filepath.Join(e.to, "phone")
-			require.NoError(t, e.store.SaveRating(join(source, "a.jpg"), 4))
+			require.NoError(t, e.store.SaveRating(actor(e.store), join(source, "a.jpg"), 4))
 			id, err := e.store.Plan(source, target)
 			require.NoError(t, err)
 			switch tt.state {
@@ -676,7 +676,7 @@ func TestStaleCopyWithALinkIsKept(t *testing.T) {
 func TestNameWithSavedRatingsIsNotUsed(t *testing.T) {
 	e := newEnv(t)
 	e.addDevice("phone", map[string]string{"a.jpg": "photo a"})
-	require.NoError(t, e.store.SaveRating(join(e.to, "phone/a.jpg"), 5))
+	require.NoError(t, e.store.SaveRating(actor(e.store), join(e.to, "phone/a.jpg"), 5))
 
 	res := runAll(t, e.mover())
 	require.Len(t, res.Moved, 1)

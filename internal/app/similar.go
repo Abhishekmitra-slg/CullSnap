@@ -82,7 +82,11 @@ func (a *App) SetSimilarKeep(dirPath, photoPath string, keep bool) (err error) {
 					chosen[g.Shots[j].Files[k].Path] = g.Shots[j].Keep
 				}
 			}
-			return a.store.SetSimilarKeep(dir, chosen)
+			by, err := a.store.Person()
+			if err != nil {
+				return err
+			}
+			return a.store.SetSimilarKeep(by, dir, chosen)
 		}
 	}
 	return errors.New("the photo is not in a group of similar shots")

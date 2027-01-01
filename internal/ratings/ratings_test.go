@@ -73,7 +73,7 @@ func (f *fixture) SetPhotoRating(path string, stars int) error {
 
 func (f *fixture) SetPhotoRatings(paths []string, stars int) error {
 	asked := f.AskedAbout(paths)
-	if err := f.store.SaveRatings(paths, stars); err != nil {
+	if err := f.store.SaveRatings(actor(f.store), paths, stars); err != nil {
 		return err
 	}
 	f.RatedByHand(paths, asked)
@@ -187,7 +187,7 @@ func TestRatingsThatDifferAreAskedAbout(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, dir, photos := ratingFixture(t, "a.CR3")
 			side := filepath.Join(dir, "a.xmp")
-			require.NoError(t, s.store.SaveRating(photos[0], 2))
+			require.NoError(t, s.store.SaveRating(actor(s.store), photos[0], 2))
 			writeSidecar(t, side, 4)
 
 			s.syncForTest(photos)
@@ -211,7 +211,7 @@ func TestRatingsThatDifferAreAskedAbout(t *testing.T) {
 func TestRatingAgainByHandDecides(t *testing.T) {
 	s, dir, photos := ratingFixture(t, "a.CR3")
 	side := filepath.Join(dir, "a.xmp")
-	require.NoError(t, s.store.SaveRating(photos[0], 2))
+	require.NoError(t, s.store.SaveRating(actor(s.store), photos[0], 2))
 	writeSidecar(t, side, 4)
 	s.syncForTest(photos)
 	seeQuestion(t, s, dir)
@@ -226,7 +226,7 @@ func TestRatingAgainByHandDecides(t *testing.T) {
 func TestOlderRatingsAreOnlySavedOnAsking(t *testing.T) {
 	s, dir, photos := ratingFixture(t, "a.CR3", "b.JPG")
 	for _, photo := range photos {
-		require.NoError(t, s.store.SaveRating(photo, 3))
+		require.NoError(t, s.store.SaveRating(actor(s.store), photo, 3))
 	}
 
 	s.syncForTest(photos)
@@ -351,7 +351,7 @@ func TestAnOfferNeverOverwritesStars(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, dir, photos := ratingFixture(t, "a.CR3")
 			side := filepath.Join(dir, "a.xmp")
-			require.NoError(t, s.store.SaveRating(photos[0], 3))
+			require.NoError(t, s.store.SaveRating(actor(s.store), photos[0], 3))
 			s.syncForTest(photos)
 			require.Equal(t, 1, stateOf(t, s, dir).Unsaved)
 			writeSidecar(t, side, 5) // another program, after the offer
@@ -393,7 +393,7 @@ func TestUsingFilesThatSayNothingKeepsTheStars(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, dir, photos := ratingFixture(t, "a.CR3")
 			side := filepath.Join(dir, "a.xmp")
-			require.NoError(t, s.store.SaveRating(photos[0], 2))
+			require.NoError(t, s.store.SaveRating(actor(s.store), photos[0], 2))
 			writeSidecar(t, side, 4)
 			s.syncForTest(photos)
 			require.Equal(t, 1, stateOf(t, s, dir).ToDecide)
@@ -440,7 +440,7 @@ func TestRatingsStayQueuedWhenCutOff(t *testing.T) {
 func TestAnsweringAnOfferDoesNotAnswerAConflict(t *testing.T) {
 	s, dir, photos := ratingFixture(t, "a.CR3")
 	side := filepath.Join(dir, "a.xmp")
-	require.NoError(t, s.store.SaveRating(photos[0], 3))
+	require.NoError(t, s.store.SaveRating(actor(s.store), photos[0], 3))
 	s.syncForTest(photos) // offered
 	require.NoError(t, s.SetPhotoRating(photos[0], 2))
 	writeSidecar(t, side, 5) // and compared before the rating is written
@@ -472,7 +472,7 @@ func TestAnswerDoesNotCoverLaterStarsOfTheFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, dir, photos := ratingFixture(t, "a.CR3")
 			side := filepath.Join(dir, "a.xmp")
-			require.NoError(t, s.store.SaveRating(photos[0], 2))
+			require.NoError(t, s.store.SaveRating(actor(s.store), photos[0], 2))
 			writeSidecar(t, side, 4)
 			s.syncForTest(photos)
 			seeQuestion(t, s, dir)
@@ -520,7 +520,7 @@ func TestKeyPressDoesNotDecideWhatWasNotAsked(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, dir, photos := ratingFixture(t, "a.CR3")
 			side := filepath.Join(dir, "a.xmp")
-			require.NoError(t, s.store.SaveRating(photos[0], 2))
+			require.NoError(t, s.store.SaveRating(actor(s.store), photos[0], 2))
 			writeSidecar(t, side, 4)
 			s.syncForTest(photos)
 			file, stars := change(t, s, dir, side)
@@ -539,7 +539,7 @@ func TestFileThatKeepsChangingIsNotSaved(t *testing.T) {
 	s, dir, photos := ratingFixture(t, "a.CR3")
 	side := filepath.Join(dir, "a.xmp")
 	writeSidecar(t, side, 1)
-	require.NoError(t, s.store.SaveRating(photos[0], 1))
+	require.NoError(t, s.store.SaveRating(actor(s.store), photos[0], 1))
 	s.syncForTest(photos)
 
 	writes := 0
@@ -605,7 +605,7 @@ func TestOnlyTheQuestionOnScreenIsAnswered(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, dir, photos := ratingFixture(t, "a.CR3")
 			side := filepath.Join(dir, "a.xmp")
-			require.NoError(t, s.store.SaveRating(photos[0], 2))
+			require.NoError(t, s.store.SaveRating(actor(s.store), photos[0], 2))
 			writeSidecar(t, side, 4)
 			s.syncForTest(photos)
 			stateOf(t, s, dir)
@@ -641,7 +641,7 @@ func TestAbandonedWriteDoesNotReplace(t *testing.T) {
 func TestSettledQuestionIsNotAnsweredAgain(t *testing.T) {
 	s, dir, photos := ratingFixture(t, "a.CR3")
 	side := filepath.Join(dir, "a.xmp")
-	require.NoError(t, s.store.SaveRating(photos[0], 2))
+	require.NoError(t, s.store.SaveRating(actor(s.store), photos[0], 2))
 	writeSidecar(t, side, 4)
 	s.syncForTest(photos)
 	seeQuestion(t, s, dir)

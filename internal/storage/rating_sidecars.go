@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cullsnap/internal/trace"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -130,19 +131,23 @@ func (s *SQLiteStore) GetRating(path string) (int, error) {
 func (s *SQLiteStore) TakeRating(path string, compared, stars int) (bool, error) {
 	taken := false
 	err := s.inTransaction(func(tx *sql.Tx) error {
-		var now int
-		if err := tx.QueryRow(`SELECT rating FROM ratings WHERE path = ?`, path).Scan(&now); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		now, maker, err := currentRating(tx, path)
+		if err != nil || now != compared {
 			return err
 		}
-		if now != compared {
-			return nil
+		stars = max(stars, 0)
+		if stars != now {
+			// Whoever set them did so in another program.
+			by, err := trace.File(tx)
+			if err != nil {
+				return err
+			}
+			if _, err := trace.Record(tx, by, starsEntry(path, now, stars, maker)); err != nil {
+				return err
+			}
+			maker = markMaker{source: by.Source()}
 		}
-		var err error
-		if stars <= 0 {
-			_, err = tx.Exec(`DELETE FROM ratings WHERE path = ?`, path)
-		} else {
-			_, err = tx.Exec(`INSERT OR REPLACE INTO ratings (path, rating, updated_at) VALUES (?, ?, ?)`, path, stars, time.Now().UTC())
-		}
+		err = writeRating(tx, path, stars, maker, time.Now().UTC())
 		taken = err == nil
 		return err
 	})

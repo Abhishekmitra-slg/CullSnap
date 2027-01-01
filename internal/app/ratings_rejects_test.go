@@ -84,7 +84,7 @@ func TestUndoNeverTakesStarsFromAnotherPhotosFile(t *testing.T) {
 		app.syncForTest([]string{moved}) // as opening the folder of rejects does
 		// A clear that has not reached the file, as when the app quits at once or
 		// the file could not be written.
-		require.NoError(t, app.store.SaveRating(moved, 0))
+		require.NoError(t, app.store.SaveRating(actor(app.store), moved, 0))
 		undoRejected(t, app, dir)
 		require.NoError(t, os.MkdirAll(rejects, 0o755))
 

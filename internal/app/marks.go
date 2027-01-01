@@ -26,7 +26,11 @@ func (a *App) SetMarks(sessionID string, changes []storage.MarkChange) (left []s
 			rated = append(rated, changes[i].Path)
 		}
 	}
-	left, err = a.store.ChangeMarks(sessionID, changes)
+	by, err := a.store.Person()
+	if err != nil {
+		return nil, err
+	}
+	left, err = a.store.ChangeMarks(by, sessionID, changes)
 	if err != nil {
 		return nil, fmt.Errorf("failed to change the marks of %d files: %w", len(changes), err)
 	}

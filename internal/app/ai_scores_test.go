@@ -17,7 +17,7 @@ func TestOverallScoreFollowsDescriptionsAndWeights(t *testing.T) {
 		{PhotoPath: soft, OverallScore: 0.1, SharpnessScore: 0.5},
 		{PhotoPath: old, OverallScore: 0.42},
 	} {
-		if err := a.store.SaveAIScore(&score); err != nil {
+		if err := a.store.SaveAIScore(actor(a.store), &score); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -44,7 +44,7 @@ func TestOverallScoreFollowsDescriptionsAndWeights(t *testing.T) {
 	}
 	check("before descriptions", map[string]float64{sharp: 1, soft: 0.5, old: 0.42})
 
-	if err := a.store.SaveVLMScore(storage.VLMScoreRow{
+	if err := a.store.SaveVLMScore(actor(a.store), storage.VLMScoreRow{
 		PhotoPath: sharp, FolderPath: "/photos", Aesthetic: 0.2, Composition: 0.4,
 	}); err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestComparableScores(t *testing.T) {
 	a := newVLMTestApp(t)
 	const sharper, blurrier, unknown = "/photos/sharper.jpg", "/photos/blurrier.jpg", "/photos/unknown.jpg"
 	for path, quality := range map[string]float64{sharper: 0.95, blurrier: 0.85} {
-		if err := a.store.SaveAIScore(&storage.AIScore{
+		if err := a.store.SaveAIScore(actor(a.store), &storage.AIScore{
 			PhotoPath: path, FaceCount: 1, SharpnessScore: quality, BestFaceSharpness: quality,
 		}); err != nil {
 			t.Fatal(err)
@@ -76,7 +76,7 @@ func TestComparableScores(t *testing.T) {
 	}
 	describe := func(path string, score float64) {
 		t.Helper()
-		if err := a.store.SaveVLMScore(storage.VLMScoreRow{
+		if err := a.store.SaveVLMScore(actor(a.store), storage.VLMScoreRow{
 			PhotoPath: path, FolderPath: "/photos", Aesthetic: score, Composition: score,
 		}); err != nil {
 			t.Fatal(err)
