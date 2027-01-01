@@ -1008,6 +1008,7 @@ export namespace app {
 	    eyesClosed: number;
 	    measured?: ResultMaker;
 	    described?: ResultMaker;
+	    outdated: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new PhotoOpinion(source);
@@ -1028,6 +1029,7 @@ export namespace app {
 	        this.eyesClosed = source["eyesClosed"];
 	        this.measured = this.convertValues(source["measured"], ResultMaker);
 	        this.described = this.convertValues(source["described"], ResultMaker);
+	        this.outdated = source["outdated"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

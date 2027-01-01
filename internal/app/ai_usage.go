@@ -20,6 +20,9 @@ const (
 	usageLocal = "local"
 )
 
+// ownModelName is what the window calls CullSnap's own model, as aiWords.ts does.
+const ownModelName = "CullSnap’s model"
+
 // usageEvery is the least time between two events about the use of AI.
 const usageEvery = time.Second
 
@@ -29,8 +32,8 @@ const usageStageTest = "test"
 // AIUsageLine is what one source of AI has used.
 type AIUsageLine struct {
 	Kind         string  `json:"kind"`     // "key" or "local"
-	SourceID     string  `json:"sourceID"` // a provider's id, "" for this computer
-	Source       string  `json:"source"`   // "OpenAI", "This computer"
+	SourceID     string  `json:"sourceID"` // a provider's id, "" for CullSnap’s own
+	Source       string  `json:"source"`   // "OpenAI", "CullSnap’s model"
 	Model        string  `json:"model"`    // "" if unknown
 	Requests     int64   `json:"requests"`
 	Photos       int64   `json:"photos"`
@@ -77,17 +80,21 @@ type usageSource interface {
 }
 
 func (a *App) usageSources() []usageSource {
-	return []usageSource{ledgerUsage{a.store}, localUsage{a.store}}
+	return []usageSource{ledgerUsage{a.store, a.runningPaidRuns}, localUsage{a.store}}
 }
 
 // ledgerUsage counts what providers with the person's own key were asked.
-type ledgerUsage struct{ store *storage.SQLiteStore }
+type ledgerUsage struct {
+	store   *storage.SQLiteStore
+	running func() []string // the ids of the paid runs at work
+}
 
 func (u ledgerUsage) usage(month string) ([]AIUsageLine, error) {
 	rows, err := u.store.AIUsageRows(month, month)
 	if err != nil {
 		return nil, err
 	}
+	countHeld(rows, u.running())
 	return sumRows(rows, func(r *budget.UsageRow) string { return r.ProviderID + "\x00" + r.Model }), nil
 }
 
@@ -120,7 +127,7 @@ func (u localUsage) usage(month string) ([]AIUsageLine, error) {
 		}
 		in, out := int64(r.TotalInput), int64(r.TotalOutput)
 		line := AIUsageLine{
-			Kind: usageLocal, Source: "This computer", Model: model,
+			Kind: usageLocal, Source: ownModelName, Model: model,
 			// A record is of a step of a run, so requests are not known.
 			Photos:      int64(r.TotalPhotos),
 			TotalTokens: in + out, CostKnown: true,
@@ -134,6 +141,21 @@ func (u localUsage) usage(month string) ([]AIUsageLine, error) {
 }
 
 func (u localUsage) months() ([]string, error) { return u.store.TokenUsageMonths() }
+
+// countHeld adds what is still held for runs that are over: requests that were
+// cut off, by a stop or a crash, and may have been billed. The budget counts
+// them as spent, so the use shown must not be less. A run at work keeps them
+// apart, because they are the worst case of requests that are still out.
+//
+// The held tokens are not split into input and output, so they are added to the
+// total alone.
+func countHeld(rows []budget.UsageRow, running []string) {
+	for i := range rows {
+		if slices.Contains(running, rows[i].RunID) {
+			rows[i].ReservedCost, rows[i].ReservedTokens = 0, 0
+		}
+	}
+}
 
 // sumRows adds up the rows that have the same key, in the order of the first.
 func sumRows(rows []budget.UsageRow, key func(*budget.UsageRow) string) []AIUsageLine {
@@ -155,10 +177,10 @@ func sumRows(rows []budget.UsageRow, key func(*budget.UsageRow) string) []AIUsag
 		line.Photos += r.Photos
 		line.InputTokens += r.InputTokens
 		line.OutputTokens += r.OutputTokens
-		line.TotalTokens += r.InputTokens + r.OutputTokens
-		line.CostUSD += usd(r.Cost)
+		line.TotalTokens += r.InputTokens + r.OutputTokens + r.ReservedTokens
+		line.CostUSD += usd(r.Cost + r.ReservedCost)
 		// An unknown price leaves the cost too low, but only if something was billed.
-		if !r.Priced && r.Requests > 0 {
+		if !r.Priced && (r.Requests > 0 || r.ReservedTokens > 0) {
 			line.CostKnown = false
 		}
 	}
@@ -222,12 +244,13 @@ func (a *App) GetAIUsage(month string) (AIUsage, error) {
 	if err != nil {
 		return AIUsage{}, fmt.Errorf("failed to list the runs: %w", err)
 	}
+	running := a.runningPaidRuns()
+	countHeld(rows, running)
 	runs, ids := runsOf(rows)
 	out.Runs = append(out.Runs, runs...)
 	if month != current {
 		return out, nil
 	}
-	running := a.runningPaidRuns()
 	for i, id := range ids {
 		line := runs[i].AIUsageLine
 		switch {

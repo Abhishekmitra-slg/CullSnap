@@ -1,8 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { Sparkles } from 'lucide-react';
-import { GetStaleVLMStatus } from '../../wailsjs/go/app/App';
 import type {PhotoDetails} from '../backend';
-import { reportError } from '../errorLog';
 import { REST_MS, useRested } from '../loupe/usePictures';
 import { Button } from '../ui/Button/Button';
 import { AIHistory } from './AIHistory';
@@ -31,7 +29,6 @@ export interface InfoTabProps {
 export function InfoTab(props: InfoTabProps) {
     const { path, open, revision, isRAW, isVideo } = props;
     const { details, failed } = usePhotoDetails(open ? path : '', revision);
-    const outdated = useOutdated(open && !!details?.ai, revision);
     // Counting decodes the photo, so not for the ones that a held arrow key passes.
     const rested = useRested(path, REST_MS);
 
@@ -45,32 +42,13 @@ export function InfoTab(props: InfoTabProps) {
                 <>
                     {!isVideo && <Camera details={details} />}
                     <File details={details} />
-                    {!isVideo && <Opinion {...props} details={details} outdated={outdated} />}
+                    {!isVideo && <Opinion {...props} details={details} />}
                     {/* Its own key, so that it is closed again at the next photo. */}
                     {!isVideo && <AIHistory key={details.path} path={details.path} revision={revision} />}
                 </>
             )}
         </div>
     );
-}
-
-/** Whether descriptions were written with older instructions than today's. */
-function useOutdated(open: boolean, revision: string): boolean {
-    const [outdated, setOutdated] = useState(false);
-    useEffect(() => {
-        if (!open) return;
-        let cancelled = false;
-        (async () => {
-            try {
-                const status = await GetStaleVLMStatus();
-                if (!cancelled) setOutdated(!!status?.stale);
-            } catch (e) {
-                reportError('outdated descriptions', e);
-            }
-        })();
-        return () => { cancelled = true; };
-    }, [open, revision]);
-    return outdated;
 }
 
 function Camera({ details }: { details: PhotoDetails }) {
@@ -121,9 +99,9 @@ function File({ details }: { details: PhotoDetails }) {
     );
 }
 
-type OpinionProps = InfoTabProps & { details: PhotoDetails; outdated: boolean };
+type OpinionProps = InfoTabProps & { details: PhotoDetails };
 
-function Opinion({ details, aiEnabled, outdated, onReanalyze, onOpenAISettings }: OpinionProps) {
+function Opinion({ details, aiEnabled, onReanalyze, onOpenAISettings }: OpinionProps) {
     const ai = details.ai;
     let content: ReactNode;
     if (ai) {
@@ -133,9 +111,9 @@ function Opinion({ details, aiEnabled, outdated, onReanalyze, onOpenAISettings }
                 {/* Text of the model: React shows it as text, never as markup. */}
                 <p className={styles.reason}>{reasonFor(ai)}</p>
                 <Results ai={ai} />
-                {outdated && aiEnabled && (
+                {ai.outdated && aiEnabled && (
                     <div className={styles.note}>
-                        <p>Descriptions are out of date.</p>
+                        <p>This description is out of date.</p>
                         <Button size="small" onClick={onReanalyze}>Re-analyze</Button>
                     </div>
                 )}

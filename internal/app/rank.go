@@ -248,6 +248,18 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *b
 	d := a.localDescribing(nil, engineUsed)
 	d.partOf = partOf
 	out := a.rankPeople(ctx, folderPath, clusters, d)
+	// Before a stopped run is left: what it compared was used all the same.
+	if out.groups > 0 {
+		modelInfo := d.by.ProviderModelInfo()
+		_ = a.store.RecordTokenUsage(storage.TokenUsageRow{
+			Provider:     modelInfo.Backend + "/" + modelInfo.Name,
+			FolderPath:   folderPath,
+			Stage:        "stage5",
+			TokensOutput: out.tokens,
+			PhotoCount:   out.groups,
+		})
+		a.usageChanged()
+	}
 	if ctx.Err() != nil {
 		return
 	}
@@ -262,17 +274,4 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *b
 		"cacheHits", out.cacheHits,
 		"tokens", out.tokens,
 	)
-
-	// Record token usage.
-	if out.groups > 0 {
-		modelInfo := d.by.ProviderModelInfo()
-		_ = a.store.RecordTokenUsage(storage.TokenUsageRow{
-			Provider:     modelInfo.Backend + "/" + modelInfo.Name,
-			FolderPath:   folderPath,
-			Stage:        "stage5",
-			TokensOutput: out.tokens,
-			PhotoCount:   out.groups,
-		})
-		a.usageChanged()
-	}
 }
