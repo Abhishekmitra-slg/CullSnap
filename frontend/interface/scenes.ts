@@ -49,6 +49,18 @@ const runSheet = async (page: Page) => {
     await page.mouse.move(0, 0);
 };
 
+// Opens the settings and searches them. Their titles are not drawn before the
+// search: Chromium can leave behind the soft edge of a letter that hangs out to
+// the left of its text when the text goes away, which put two pixels beside the
+// list into the picture on one run in many. Drawing the page anew afterwards did
+// not clear them, so they must never be drawn.
+async function searchSettings(page: Page, words: string) {
+    const untitled = await page.addStyleTag({content: '[id^="setting-"] { visibility: hidden }'});
+    await page.getByRole('button', {name: 'Settings', exact: true}).click();
+    await page.getByRole('searchbox', {name: 'Search settings'}).fill(words);
+    await untitled.evaluate(style => (style as HTMLStyleElement).remove());
+}
+
 export const scenes: Scene[] = [
     {name: 'empty'},
     {name: 'photos', folder: true},
@@ -91,8 +103,7 @@ export const scenes: Scene[] = [
         await expect(page.getByRole('checkbox', {name: 'Save star ratings beside the photos'})).toBeVisible();
     }},
     {name: 'settings-search', folder: true, open: async page => {
-        await page.getByRole('button', {name: 'Settings', exact: true}).click();
-        await page.getByRole('searchbox', {name: 'Search settings'}).fill('cloud');
+        await searchSettings(page, 'cloud');
         await expect(page.getByText(/512\.0 MB|500\.0 MB/)).toBeVisible();
     }},
     // A provider with the person's own key: the settings block, the sheet and the agreement.
@@ -173,20 +184,16 @@ export const scenes: Scene[] = [
         await expect(page.getByRole('button', {name: /^AI this month/})).toBeVisible();
     }},
     {name: 'ai-usage-settings', backend: 'ai-usage', folder: true, open: async page => {
-        await page.getByRole('button', {name: 'Settings', exact: true}).click();
-        await page.getByRole('searchbox', {name: 'Search settings'}).fill('tokens');
+        await searchSettings(page, 'tokens');
         await expect(page.getByRole('table', {name: 'By source'})).toBeVisible();
     }},
     // The person's own instructions, and the whole prompt they are part of.
     {name: 'ai-instructions', backend: 'ai-instructions', folder: true, open: async page => {
-        await page.getByRole('button', {name: 'Settings', exact: true}).click();
-        await page.getByRole('searchbox', {name: 'Search settings'}).fill('prompt');
+        await searchSettings(page, 'prompt');
         await expect(page.getByText(/tokens per photo/)).toBeVisible();
-        await repaint(page);
     }},
     {name: 'ai-prompt', backend: 'ai-prompt', folder: true, open: async page => {
-        await page.getByRole('button', {name: 'Settings', exact: true}).click();
-        await page.getByRole('searchbox', {name: 'Search settings'}).fill('prompt');
+        await searchSettings(page, 'prompt');
         await page.getByRole('button', {name: 'Show the full prompt'}).click();
         await expect(page.getByRole('tab', {name: 'Describe'})).toBeVisible();
         await page.mouse.move(0, 0);
@@ -312,18 +319,6 @@ export const scenes: Scene[] = [
 ];
 
 export type Theme = 'dark' | 'light';
-
-// Chromium can leave behind the soft edge of a letter that hangs out to the left
-// of its text, when the text goes away: the "A" of two settings that the search
-// for "prompt" hides did so by one pixel each, on one run in many. A change of
-// the window's size draws everything anew.
-async function repaint(page: Page) {
-    const size = page.viewportSize();
-    if (!size) return;
-    await page.setViewportSize({width: size.width + 1, height: size.height});
-    await page.setViewportSize(size);
-    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-}
 
 /**
  * Opens a scene and waits until it is still. The returned list collects every
