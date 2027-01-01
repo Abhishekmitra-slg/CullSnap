@@ -141,7 +141,8 @@ type Mover struct {
 	Journal Journal
 	// Root returns the imports folder, ready for use, only called if there is work.
 	// If it fails, nothing changes.
-	Root     func() (string, error)
+	Root func() (string, error)
+	// Sources are the old folders, each holding one folder per device.
 	Sources  []string
 	LockPath string
 	// BeforeMove runs before a folder moves. An error leaves the folder where it is.
@@ -162,7 +163,8 @@ type run struct {
 	byCopy bool
 	res    Result
 
-	progress    func(done, total int64)
+	progress func(done, total int64)
+	// Bytes read; each file is read twice.
 	done, total int64
 }
 
@@ -209,6 +211,7 @@ func (m *Mover) move(ctx context.Context, byCopy bool, progress func(done, total
 		}
 		for _, dir := range sources {
 			_, bytes, _ := measure(dir)
+			// Each file is read twice: to copy it and to compare the copy.
 			r.total += 2 * bytes
 		}
 	}

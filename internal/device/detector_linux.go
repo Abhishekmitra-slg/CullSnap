@@ -144,6 +144,7 @@ func (d *LinuxDetector) reconcile(found []Device) {
 		}
 	}
 
+	// The callbacks are copied under the lock to run outside it.
 	onConnect := make([]func(Device), len(d.onConnect))
 	copy(onConnect, d.onConnect)
 	onDisconnect := make([]func(Device), len(d.onDisconnect))

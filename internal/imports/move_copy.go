@@ -419,6 +419,7 @@ func (r *run) clearSource(row Move) {
 		shown := left[:min(len(left), 3)]
 		r.res.problem("%d files or links were left in %s (%s).", len(left), row.SourceDir, strings.Join(shown, ", "))
 	}
+	// After an error the next start tries again.
 	if !failed {
 		r.finish(row)
 	}

@@ -218,6 +218,7 @@ func (s *Service) findRejectsIn(ctx context.Context, folder string, rejected []s
 			if err != nil {
 				return err
 			}
+			// The flag is the moved photo's, not this file's.
 			isRejected[path] = !newcomer
 		} else if movedBefore[path] == nil {
 			found.notFound = append(found.notFound, path)
@@ -280,6 +281,7 @@ func (s *Service) findRejectsIn(ctx context.Context, folder string, rejected []s
 		if isRejected[video] && !moving[video] {
 			files := append([]string{video}, shots.EditsOf(video, sidecars, others)...)
 			if named[raw.ShotKeyOf(video)] == 1 {
+				// clip.xmp is the video's if no other file is called clip.
 				for _, sidecar := range sidecars {
 					_, ext := raw.SplitShotPath(sidecar)
 					if strings.EqualFold(ext, raw.SidecarExt) && raw.ShotKeyOf(sidecar) == raw.ShotKeyOf(video) {

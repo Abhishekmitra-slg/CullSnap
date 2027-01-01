@@ -394,6 +394,7 @@ func (s *Service) runWorker(ctx context.Context, wake <-chan struct{}) {
 			continue
 		}
 		s.emitChanged(func() []string {
+			// Deferred, so that a panic cannot leave exports and moves waiting.
 			defer s.locks.Files.Unlock()
 			changed := s.write(ctx, s.takeWaiting(time.Now()))
 			batch, current := s.takeCompare()
@@ -790,6 +791,7 @@ func (s *Service) sync(ctx context.Context, folders *folderCache, photo string, 
 	case how == syncSave && old.Problem == storage.SidecarConflict,
 		how == syncDecided && old.Problem == storage.SidecarConflict:
 		action = ratingWrite
+	// syncOffered asks too: the offer was made when the file had no stars.
 	case how == syncSave, how == syncOffered:
 		action = ratingAsk
 		if f == 0 || f == d {

@@ -73,6 +73,7 @@ func plan(ctx context.Context, photos []model.Photo, options Options) ([]*unit, 
 	byShot := make(map[*shots.Shot]*unit)
 	seen := make(map[string]bool, len(photos))
 	var videos []model.Photo
+	// Photos come first, so that a picked video can join its Live Photo.
 	for i := range photos {
 		p := photos[i]
 		path := filepath.Clean(p.Path)
