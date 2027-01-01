@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/llm/llmtest"
+	"cullsnap/internal/llm/openaicompat"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,6 +49,10 @@ func sent(t *testing.T, s *llmtest.Server) []map[string]json.RawMessage {
 // A call, its result with a picture, and what comes back with them.
 func TestChatRoundTrip(t *testing.T) {
 	for _, p := range llm.Profiles() {
+		// Other adapters hold no conversations yet.
+		if p.Adapter != openaicompat.Adapter {
+			continue
+		}
 		t.Run(p.ID, func(t *testing.T) {
 			s := llmtest.New(t)
 			s.Script(llmtest.Complete(llmtest.Completion{
