@@ -30,6 +30,11 @@ cp wails.json seen.json
 exit "${FAKE_GO_EXIT:-0}"
 `
 
+// fakeTool is a script that stands in for a command and ends with status.
+func fakeTool(output, status string) []byte {
+	return []byte("#!/bin/sh\necho " + output + "\nexit " + status + "\n")
+}
+
 func TestWailsScript(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("bash on Windows runners may be WSL; CI runs the script itself there")
@@ -45,6 +50,8 @@ func TestWailsScript(t *testing.T) {
 		wantVersion string // productVersion while Wails ran
 		wantErr     bool
 		wantNoRun   bool
+		webKit41    bool   // WebKitGTK 4.1 is installed
+		wantTags    string // what the script adds to the Wails command
 	}{
 		{name: "release tag", version: "v1.2.3", command: "build", wantVersion: "1.2.3"},
 		{name: "no v prefix", version: "1.2.3", command: "build", wantVersion: "1.2.3"},
@@ -53,6 +60,8 @@ func TestWailsScript(t *testing.T) {
 		{name: "dev version", version: "dev", command: "build", wantVersion: "0.0.0"},
 		{name: "other commands are not stamped", version: "v1.2.3", command: "dev", wantVersion: "0.0.0"},
 		{name: "failed build still restores", version: "v1.2.3", command: "build", exitCode: "1", wantVersion: "1.2.3", wantErr: true},
+		{name: "build with WebKitGTK 4.1", command: "build", webKit41: true, wantVersion: "0.0.0", wantTags: " -tags webkit2_41"},
+		{name: "dev with WebKitGTK 4.1", command: "dev", webKit41: true, wantVersion: "0.0.0", wantTags: " -tags webkit2_41"},
 		{name: "malformed version", version: "v1.2", command: "build", wantErr: true, wantNoRun: true},
 		{name: "version with sed characters", version: "v1.2.3/e", command: "build", wantErr: true, wantNoRun: true},
 	}
@@ -65,6 +74,13 @@ func TestWailsScript(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(root, "scripts", "wails.sh"), script, 0o644))
 			require.NoError(t, os.WriteFile(filepath.Join(root, "wails.json"), []byte(projectFile), 0o644))
 			require.NoError(t, os.WriteFile(filepath.Join(bin, "go"), []byte(fakeGo), 0o755))
+			// The machine that runs the test must not decide what the script adds.
+			pkgConfig := "1"
+			if tt.webKit41 {
+				pkgConfig = "0"
+			}
+			require.NoError(t, os.WriteFile(filepath.Join(bin, "uname"), fakeTool("Linux", "0"), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(bin, "pkg-config"), fakeTool("", pkgConfig), 0o755))
 
 			cmd := exec.Command("bash", filepath.Join(root, "scripts", "wails.sh"), tt.command)
 			cmd.Env = append(os.Environ(),
@@ -89,7 +105,7 @@ func TestWailsScript(t *testing.T) {
 			}
 			ran, err := os.ReadFile(filepath.Join(root, "ran.txt"))
 			require.NoError(t, err)
-			assert.Equal(t, "run github.com/wailsapp/wails/v2/cmd/wails@v2.0.0-test "+tt.command+"\n", string(ran))
+			assert.Equal(t, "run github.com/wailsapp/wails/v2/cmd/wails@v2.0.0-test "+tt.command+tt.wantTags+"\n", string(ran))
 
 			seen, err := os.ReadFile(filepath.Join(root, "seen.json"))
 			require.NoError(t, err)

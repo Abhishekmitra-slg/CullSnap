@@ -11,6 +11,8 @@ describe('the licence list', () => {
     it('names the font and the parts of the window', () => {
         const names = licences.map(entry => entry.name);
         expect(names).toEqual(expect.arrayContaining(['@base-ui/react', '@fontsource-variable/inter', 'react']));
+        // Apache-2.0 asks that the notice reaches whoever gets the app.
+        expect(names.some(name => name.startsWith('MediaPipe Face Mesh'))).toBe(true);
         expect(licences.every(entry => entry.text.length > 200)).toBe(true);
     });
 });

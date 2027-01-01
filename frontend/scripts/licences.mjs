@@ -37,6 +37,7 @@ function entry(name) {
 }
 
 const samples = '../internal/xmp/testdata/';
+const eyeModels = '../internal/scoring/eyemodels/';
 const entries = [
     ...shippedPackages().map(entry),
     {
@@ -44,6 +45,12 @@ const entries = [
         version: '',
         license: 'Apache-2.0',
         text: `${read(`${samples}NOTICE`)}\n\n${read(`${samples}LICENSE`)}`,
+    },
+    {
+        name: 'MediaPipe Face Mesh V2 and Blendshape V2 (eye check models, by Google)',
+        version: '',
+        license: 'Apache-2.0',
+        text: `${read(`${eyeModels}NOTICE`)}\n\n${read(`${eyeModels}LICENSE`)}`,
     },
 ];
 const written = `${JSON.stringify(entries, null, 2)}\n`;

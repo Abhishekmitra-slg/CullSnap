@@ -6,7 +6,6 @@ import (
 	"context"
 	"cullsnap/internal/budget"
 	"cullsnap/internal/llm"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,7 +36,10 @@ func New(e llm.Endpoint) (*Provider, error) {
 }
 
 // reserved are the fields that a profile's body can't set.
-var reserved = []string{"model", "messages", "response_format", llm.MaxTokens, llm.MaxCompletionTokens, "reasoning_effort"}
+var reserved = []string{
+	"model", "messages", "response_format", llm.MaxTokens, llm.MaxCompletionTokens, "reasoning_effort",
+	"tools", "tool_choice", "stream",
+}
 
 type message struct {
 	Role    string `json:"role"`
@@ -72,16 +74,7 @@ func (p *Provider) body(req llm.Request) ([]byte, error) {
 		return nil, errors.New("openaicompat: a request needs a model and an output limit")
 	}
 
-	content := make([]part, 0, len(req.Pictures)+1)
-	for _, picture := range req.Pictures {
-		url := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(picture)
-		var image any = imageURL{URL: url, Detail: profile.Detail}
-		if profile.PictureForm == llm.PictureString {
-			image = url
-		}
-		content = append(content, part{Type: "image_url", ImageURL: image})
-	}
-	content = append(content, part{Type: "text", Text: req.Text})
+	content := append(p.pictures(req.Pictures), part{Type: "text", Text: req.Text})
 
 	var messages []message
 	if req.System != "" {
