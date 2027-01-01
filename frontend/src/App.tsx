@@ -11,6 +11,7 @@ import { Menu } from './ui/Menu/Menu';
 import type { ClickKind } from './grid/PhotoGrid';
 import actionBarStyles from './loupe/ActionBar.module.css';
 import { SettingsView } from './settings/SettingsView';
+import { RunSheetHost } from './cloudai/RunSheet';
 import type { SectionId } from './settings/settings';
 import { AddSheet, type AddRequest, type AddTab } from './add/AddSheet';
 import { CloudResultDialog } from './add/CloudResultDialog';
@@ -531,9 +532,12 @@ function App() {
                 </Button>
             )}
             {partly && <p>{formatCount(left.count)} {left.count === 1 ? 'photo' : 'photos'} {left.what}</p>}
+            {/* No spinner while an analysis runs: the words say it, and the status line how far it is. */}
             {ai.enabled && (
-                <Button size="small" icon={<Sparkles {...actionIcon} />} busy={ai.analyzingDir === currentDir} disabled={photos.length === 0} onClick={ai.start}>
-                    {analyzeLabel}
+                <Button size="small" icon={<Sparkles {...actionIcon} />} disabled={photos.length === 0}
+                    aria-disabled={ai.analyzingDir === currentDir || undefined}
+                    onClick={ai.analyzingDir === currentDir ? undefined : ai.start}>
+                    {ai.analyzingDir === currentDir ? 'Analyzing…' : analyzeLabel}
                 </Button>
             )}
             {ai.enabled && Object.keys(results.scores).length > 0 && !ai.isAnalyzing && (
@@ -832,6 +836,7 @@ function App() {
                         onOpenWhatsNew={() => showDialog('whatsNew')}
                         setupAIOpen={dialogs.isOpen('aiOnboarding')}
                         onSetUpAI={() => showDialog('aiOnboarding')}
+                        photoPath={activePhotoPath || ''}
                         onClose={closePage}
                     />
                 )}
@@ -971,6 +976,7 @@ function App() {
                     onClose={imports.closeResult}
                 />
             )}
+            <RunSheetHost photoPath={activePhotoPath || ''} onOpenSettings={() => openSettings('ai')} />
             <ImportsMoveModal onShowFolder={showInFileManager} onMoved={followMoves} />
             {dialogs.isOpen('whatsNew') && <WhatsNewModal onClose={() => dialogs.close('whatsNew')} />}
 

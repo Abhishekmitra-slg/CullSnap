@@ -39,3 +39,10 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.sending {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
