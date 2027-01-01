@@ -150,6 +150,8 @@ describe('ComboSelect', () => {
         );
         await user.click(await screen.findByRole('combobox', {name: 'Model'}));
         await screen.findByRole('listbox');
+        // Before the list has the focus, Escape belongs to the dialog.
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox', {name: 'Filter'})));
 
         await user.keyboard('{Escape}');
 

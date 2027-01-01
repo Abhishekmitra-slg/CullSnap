@@ -367,7 +367,7 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
     const keyInput = !hasKey || replacing;
 
     return (
-        <Dialog title={provider ? `Set up ${provider.name}` : 'Add a provider'} onClose={close}
+        <Dialog guide="providers" title={provider ? `Set up ${provider.name}` : 'Add a provider'} onClose={close}
             footer={<>
                 {provider && !added.current && <Button kind="quiet" className={styles.apart} onClick={() => setRemoving(true)}>Remove provider…</Button>}
                 <Button onClick={close}>Close</Button>

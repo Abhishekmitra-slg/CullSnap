@@ -75,7 +75,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
 
     return (
         // Nothing closes it while the facts are still loading.
-        <Dialog title="About CullSnap" dismissible={about !== null} onClose={onClose}>
+        <Dialog guide="updates" title="About CullSnap" dismissible={about !== null} onClose={onClose}>
             {!about ? <p className={styles.secondary}>Loading...</p> : (
                 <div className={styles.sections}>
                     {/* App Info */}

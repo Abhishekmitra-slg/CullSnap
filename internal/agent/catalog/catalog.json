@@ -36,6 +36,7 @@
       "id": "codex",
       "name": "Codex",
       "publisher": "OpenAI",
+      "sendsTo": "OpenAI",
       "license": "Apache-2.0",
       "agreement": {
         "version": "2026-12-31",
@@ -901,6 +902,7 @@
       "id": "gemini",
       "name": "Gemini CLI",
       "publisher": "Google",
+      "sendsTo": "Google",
       "license": "Apache-2.0",
       "agreement": {
         "version": "2026-12-31",
@@ -1218,6 +1220,7 @@
       "id": "claude",
       "name": "Claude Code",
       "publisher": "Anthropic",
+      "sendsTo": "Anthropic",
       "license": "Apache-2.0 (adapter); Claude Code under Anthropic's terms",
       "agreement": {
         "version": "2026-12-31",

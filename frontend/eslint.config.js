@@ -9,7 +9,6 @@ import tseslint from 'typescript-eslint';
 const notYetAccessible = [
     'src/components/AIPanel.tsx',
     'src/components/Grid.tsx',
-    'src/components/HelpModal.tsx',
     'src/loupe/Viewer.tsx',
 ];
 

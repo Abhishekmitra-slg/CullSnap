@@ -194,6 +194,7 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 | `Ctrl/⌘+O` | Open a folder |
 | `Ctrl/⌘+K` | Command box |
 | `?` | This list of keys |
+| `F1` `Ctrl/⌘+?` | The guide, at the page for what is on the screen |
 | `Ctrl/⌘+,` | Settings |
 <!-- keys:end -->
 

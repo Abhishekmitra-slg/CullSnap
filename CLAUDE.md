@@ -24,6 +24,8 @@ cd frontend && npm ci        # Install deps
 cd frontend && npx tsc --noEmit  # Type check
 cd frontend && npm test          # Vitest + React Testing Library
 cd frontend && npm run lint      # ESLint, including the React hooks and accessibility rules
+cd frontend && npm run guide:check     # Is every feature in the guide? Part of `npm run build`, so CI and releases stop on a gap
+cd frontend && npm run guide:reviewed  # After reading the pages that guide:check names: record that they still fit
 
 # Interface tests (Docker): pictures, accessibility, idle, and the WebKit of macOS 12
 scripts/interface-tests.sh            # CI job "Interface"
@@ -44,6 +46,7 @@ internal/
   app/               — Core Wails-bound methods (app.go, ai_methods.go, cloud.go, device.go)
   actions/           — The one list of what callers (agents, the person's own programs) can do. **Every exported method of `App` needs an entry in `list.go`** (open or `Closed`), or a test fails. `List.Invoke` is the only way a handler runs; setting keys also go into `AskableSettings`
   permission/        — What the person allows each caller, and the pure gate `Decide`. No session or connection in it
+  boundaries/        — Only a test: which packages each kind of AI (own models, provider, assistant, connected program) must never import. A new AI package gets a rule there
   agent/             — AI agents (not yet used by the app): the package itself is what the app sees of them (Runner, Conversation, Session with its states and limits, Prepare, which writes an agent's own home anew and builds its environment); acp/ (runs an agent over the Agent Client Protocol, the only code that knows that SDK; it refuses every permission that is not for a CullSnap tool, going by the agent's metadata and never by a title, and ends the conversation when another tool ran anyway; `Lockdown.Recognise` names the rule, and a new agent needs one verified with the real program); bridge/ (the `--agent-bridge` process an agent starts; standard library only, and main() calls it first), toolserver/ (private Unix socket with a secret per listener, and the MCP server over it, the only code that knows the MCP SDK), proc/ (starts an agent's program with a built-up environment and ends everything it started), catalog/ (the known agents with their pins, embedded `catalog.json`, written only by `go run ./tools/agentcatalog`), install/ (downloads an agent against the pins and checks the whole folder before every start; `heldInstalls` lists those CullSnap may not install), conformance/ (tries the real agent programs with a stand-in model and a planted configuration; the "Agents" workflow runs it for the pins on agent changes and nightly also for the newest releases. A catalog entry is offered on a system only where this passes; run by hand with `CULLSNAP_CONFORMANCE="codex gemini"`, on a computer with nothing of worth, because it runs other companies' programs)
   cloudsource/       — Cloud framework: OAuth2 PKCE, token store (keychain + AES-256-GCM), mirror manager
     providers/       — googledrive/ (REST API), icloud/ (osascript + Photos.app)
@@ -70,6 +73,7 @@ internal/
   safely/            — Turns a panic in background work into an error, so that it can't end the app
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
+  macmenu/           — Points Undo and Redo of the Mac's Edit menu at the page (menu:undo, menu:redo)
   licences/          — The licence texts of the Go modules in the app (tools/golicences writes them). A licence it does not know, the GPL family included, stops it: ask the person
   budget/            — Spending limits for AI providers: the worst case is reserved in the database before a request is sent
   secrets/           — Provider API keys, in the system keychain or in memory only, never in a file or log
@@ -101,6 +105,7 @@ frontend/src/
   filters/           — Which photos the grid shows, and in which order: the chips in the toolbar; filtering.ts is pure
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useHistory, useTheme, useBackendEvent, useZoom, useModelCheck
   history.ts         — The steps undo can take back, per file. useMarks records them; make several marks one step with marks.asOneStep
+  guide/             — The guide in the app (F1, Help menu). pages/*.ts holds the text, and each page lists the commands, settings, `App` methods and files it explains; check with `scripts/guide.ts`. `notExplained.ts` holds what needs no page, with the reason. A dialog or view names its page with `guide` / `data-guide`
   commands.ts        — Every command and its keys. The key handlers and the README table come from it: add a key here
   theme.ts           — The saved theme choice (dark, light, follow system), read before the first draw
   main.tsx           — React entry point
@@ -156,6 +161,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Cmd/Ctrl keys of menu entries** belong to the application menu (`buildAppMenu` in `main.go`), which sends the page a `menu:*` event. Don't listen for those in the page too (Cmd+A and Cmd+D have no entry of their own and stay in `useShortcuts`)
 - **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`). A view that covers the photos sets `data-takes-keys`
 - **A new setting** needs an entry in `appSettings` (Go), in `settings.ts` and in `controls.tsx`; a test fails for a value of AppConfig that the list lacks
+- **Every feature needs a place in the guide** (`frontend/src/guide/pages/`): the build fails for a command, setting, `App` method or file with visible words that no page lists, for a page that names a label or key that is gone, and when words on screen changed. Then read the named pages, correct them and run `npm run guide:reviewed`. Don't run it without reading: it is the only check of whether the text is true. A change of behaviour that changes no word on screen is not noticed, so update the page yourself
 - **Wails' `EventsOff(name)`** removes the listeners of every component for that event. Subscribe with `useBackendEvent` (`frontend/src/hooks/`), or keep the function `EventsOn` returns. ESLint forbids `EventsOff`
 - **Interface errors** reach `cullsnap.log` through `reportError` (`frontend/src/errorLog.ts`); `console.error` alone is invisible to users
 - **SanitizeID** must reject "." and ".." to prevent path traversal via public Wails endpoints
