@@ -4,6 +4,7 @@ package vlm
 
 import (
 	"context"
+	"cullsnap/internal/describe"
 	"errors"
 )
 
@@ -33,14 +34,14 @@ func (b *MLXBackend) Stop(_ context.Context) error { return nil }
 func (b *MLXBackend) Health(_ context.Context) error { return errMLXNotAvailable }
 
 // ModelInfo returns a minimal ModelInfo with the mlx backend tag.
-func (b *MLXBackend) ModelInfo() ModelInfo { return ModelInfo{Backend: "mlx"} }
+func (b *MLXBackend) ModelInfo() describe.ModelInfo { return describe.ModelInfo{Backend: "mlx"} }
 
 // ScorePhoto returns a platform-unavailability error.
-func (b *MLXBackend) ScorePhoto(_ context.Context, _ ScoreRequest) (*VLMScore, error) {
+func (b *MLXBackend) ScorePhoto(_ context.Context, _ describe.ScoreRequest) (*describe.VLMScore, error) {
 	return nil, errors.New("MLX not available")
 }
 
 // RankPhotos returns a platform-unavailability error.
-func (b *MLXBackend) RankPhotos(_ context.Context, _ RankRequest) (*RankingResult, error) {
+func (b *MLXBackend) RankPhotos(_ context.Context, _ describe.RankRequest) (*describe.RankingResult, error) {
 	return nil, errors.New("MLX not available")
 }

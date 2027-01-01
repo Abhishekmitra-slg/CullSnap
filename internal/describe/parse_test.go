@@ -1,4 +1,4 @@
-package vlm
+package describe
 
 import (
 	"testing"

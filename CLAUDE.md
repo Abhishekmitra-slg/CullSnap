@@ -97,7 +97,8 @@ internal/
   llm/               — Asks AI providers with the person's own key: one guarded transport, errors, profiles, prices, connection test, retry rules, and conversations with tools (`Chatter`, for the assistant; a cut off answer runs no call, and a call that `CheckCalls` refused must be answered, never run). openaicompat/ and anthropic/ are the adapters (anthropic/ sends the model's blocks back exactly as they came, its sealed thoughts among them), providers/ puts them together, llmtest/ is the fake server, conformance/ (build tag) tries real keys by hand
   model/             — Shared types
   scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (AuraFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
-  vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
+  describe/          — What describing and ranking photos means, here or elsewhere: requests and answers, prompts, answer schemas, the parser. No provider, key or money; describe/provider/ asks the person's AI provider (with budget and outbound)
+  vlm/               — CullSnap's own description model: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, model registry, provisioner
 frontend/src/
   App.tsx            — Main screen: only composes hooks and components
   shell/             — The frame: Toolbar, SourceList (sidebar), resizable panes (Shell knows nothing about photos), saved through SaveLayout, not localStorage. Status line and Activity show the backend's jobs through jobsStore.ts, which is not React state, so that progress renders neither grid nor photo
