@@ -73,6 +73,21 @@ type Place struct {
 	IDs    *IDs   // never nil
 }
 
+// Watcher is a Scope that is told about each call, to count it, record it and
+// show it.
+type Watcher interface {
+	// Began is told the action before it runs. It refuses it with an *Error, for
+	// instance at a limit. done is told once how the call ended.
+	Began(ctx context.Context, action Spec) (done func(Ended), err error)
+}
+
+// Ended is how a call ended.
+type Ended struct {
+	Verdict  permission.Verdict // empty when it ended before the gate was asked
+	Pictures int                // pictures in the answer
+	Failed   bool
+}
+
 // Call is one call of an action, as its handler sees it.
 type Call struct {
 	Scope    Scope
@@ -127,6 +142,20 @@ func (l *List) Invoke(ctx context.Context, scope Scope, tool string, raw []byte)
 				return Errorf(CodeFolderNeeded, "a folder has to be opened in CullSnap first")
 			}
 			c.Folder = place.Folder
+		}
+		if watcher, ok := scope.(Watcher); ok {
+			done, err := watcher.Began(ctx, a.Spec())
+			if err != nil {
+				return err
+			}
+			// Also told about a handler that panics.
+			ended := Ended{Failed: true}
+			defer func() { done(ended) }()
+			defer func() { ended.Verdict = c.Decision.Verdict }()
+			reply, err = a.run(ctx, c, a.Operation(caller.Kind.Origin()), raw)
+			ended.Pictures, ended.Failed = len(reply.Images), err != nil
+			verdict = c.Decision.Verdict
+			return err
 		}
 		reply, err = a.run(ctx, c, a.Operation(caller.Kind.Origin()), raw)
 		verdict = c.Decision.Verdict

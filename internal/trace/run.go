@@ -181,3 +181,13 @@ func ContinueRun(tx *sql.Tx, by By, dir string) (bool, error) {
 	}
 	return true, nil
 }
+
+// TurnUse is what one turn of an assistant used. A nil number was not
+// reported, which is not the same as zero.
+type TurnUse struct {
+	Run                              int64
+	Calls, Pictures                  int
+	TokensIn, TokensOut, TokensTotal *int64
+	Cost                             *float64
+	CostCurrency                     string
+}

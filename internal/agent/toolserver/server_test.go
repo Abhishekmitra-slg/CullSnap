@@ -231,3 +231,33 @@ func TestServerRunsFewCallsAtOnce(t *testing.T) {
 	calls.Wait()
 	assert.Equal(t, maxCalls, most)
 }
+
+// A read of a drive that does not answer must not hold the caller for ever, and
+// what is left behind keeps its place until it returns.
+func TestACallThatTakesTooLongIsLeftBehind(t *testing.T) {
+	release := make(chan struct{})
+	hang := actions.Define(actions.Spec{
+		ID: "test.hang", Title: "Hang", Description: "Does not return.", Effect: actions.Read,
+		Group: permission.Lists, Folder: actions.NoFolder, Undo: actions.UndoNone,
+		Exposure: actions.Open(
+			actions.ForAssistants(permission.Allow, permission.Allow),
+			actions.ForConnections(permission.Allow, permission.Allow)),
+	}, func(context.Context, *actions.Call, echoParams) (echoResult, error) {
+		<-release
+		return echoResult{}, nil
+	})
+	list, err := actions.NewList(hang)
+	require.NoError(t, err)
+	server, err := NewServer(context.Background(), list, &fakeScope{ids: actions.NewIDs()}, "1")
+	require.NoError(t, err)
+	server.limit = 20 * time.Millisecond
+
+	server.slots <- struct{}{}
+	_, err = server.invoke(context.Background(), "test_hang", []byte(`{"text":"a"}`))
+	var refused *actions.Error
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, actions.CodeFailed, refused.Code)
+	assert.Len(t, server.slots, 1, "the call still runs")
+	close(release)
+	require.Eventually(t, func() bool { return len(server.slots) == 0 }, 5*time.Second, time.Millisecond)
+}

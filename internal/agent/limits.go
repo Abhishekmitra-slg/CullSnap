@@ -22,3 +22,11 @@ const (
 	CancelGrace = 5 * time.Second
 	CloseGrace  = 2 * time.Second
 )
+
+// How much one conversation may ask of CullSnap (design-agents.md 7.5). The
+// person can grant the same amount again.
+const (
+	CallsPerTurn       = 200
+	CallsPerSession    = 2000
+	PicturesPerSession = 300
+)

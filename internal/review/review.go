@@ -23,11 +23,11 @@ const (
 	flagNone   = "none"
 )
 
-// The limits of suggestions, counted in files, so that both files of a RAW and
+// MarksPerTurn and maxPerDay are the limits of suggestions, counted in files, so that both files of a RAW and
 // JPEG pair count. They are not settings.
 const (
-	maxPerTurn = 5_000
-	maxPerDay  = 50_000
+	MarksPerTurn = 5_000
+	maxPerDay    = 50_000
 )
 
 // Store is what the service needs of the database.
@@ -160,7 +160,7 @@ func (d *Desk) Mark(ctx context.Context, folder string, _ bool, marks []actions.
 	if err != nil {
 		return actions.Marked{}, err
 	}
-	waiting, unchanged, err := d.service.store.AddSuggestions(now.By, folder, files, suggest.Limits{PerRun: maxPerTurn, PerDay: maxPerDay})
+	waiting, unchanged, err := d.service.store.AddSuggestions(now.By, folder, files, suggest.Limits{PerRun: MarksPerTurn, PerDay: maxPerDay})
 	if errors.Is(err, suggest.ErrRunOver) {
 		return actions.Marked{}, actions.Errorf(actions.CodeRefused, "this turn is over")
 	}
