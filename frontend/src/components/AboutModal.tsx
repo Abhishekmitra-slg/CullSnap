@@ -4,6 +4,7 @@ import { GetAboutInfo, CheckForUpdate } from '../../wailsjs/go/app/App';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 import { Button } from '../ui/Button/Button';
 import { Dialog } from '../ui/Dialog/Dialog';
+import { Logo } from '../ui/Logo/Logo';
 import { Licences } from './Licences';
 import styles from './AboutModal.module.css';
 
@@ -80,6 +81,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
                 <div className={styles.sections}>
                     {/* App Info */}
                     <section className={styles.app}>
+                        <Logo size={72} />
                         <h3 className={styles.name}>CullSnap</h3>
                         <p className={styles.motto}>Your photos, curated with precision.</p>
                         <span className={styles.secondary}>{about.version}</span>

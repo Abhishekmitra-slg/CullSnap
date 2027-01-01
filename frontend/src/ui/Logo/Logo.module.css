@@ -1,0 +1,7 @@
+.blades {
+  fill: var(--color-text);
+}
+
+.picked {
+  fill: var(--color-pick);
+}
