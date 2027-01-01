@@ -336,20 +336,27 @@ function App() {
     useBackendEvent('menu:sidebar', behindNoDialog(toggleSidebar));
     useBackendEvent('menu:panels', behindNoDialog(togglePanels));
 
-    const inFolder = useMemo(() => new Set(photos.map(p => p.Path)), [photos]);
+    const inFolder = useMemo(() => new Set(everyFile.map(p => p.Path)), [everyFile]);
+    // The files of a step that was just taken back or done again. The view goes to
+    // them once the list with the changed marks is drawn, as a filter may have
+    // hidden their photo until then.
+    const sought = useRef<ReadonlySet<string> | null>(null);
+    useLayoutEffect(() => {
+        const wanted = sought.current;
+        if (!wanted) return;
+        sought.current = null;
+        if (wanted.has(activePhotoPath)) return;
+        const matches = (p: model.Photo) => wanted.has(p.Path);
+        // Under All, photos moved aside as similar are on screen below the list.
+        const photo = displayPhotos.find(matches) ?? (shoot.entry === 'all' ? moved.find(matches) : undefined);
+        if (photo) clickPhoto(photo, 'only'); // else the filters hide it, and they stay as they are
+    });
     const similarBusy = duplicates.isRunning || duplicates.movingPaths.size > 0;
     const history = useHistory(marks, {
         count: paths => new Set(paths.map(path => shownAs(path, raws))).size,
         present: path => inFolder.has(path) && !movingPaths.has(path),
-        // Brings the view to a photo of the step, unless one is on screen.
-        show: paths => {
-            const wanted = new Set(paths.map(path => shownAs(path, raws)));
-            if (wanted.has(activePhotoPath)) return;
-            const photo = displayPhotos.find(p => wanted.has(p.Path));
-            if (!photo) return; // the filters hide it, and they stay as they are
-            selection.select(photo.Path);
-            active.show(photo);
-        },
+        // Brings the view to a photo of the step, unless one is current.
+        show: paths => { sought.current = new Set(paths.map(path => shownAs(path, raws))); },
         moves: {
             rejects: { busy: rejects.busy, undo: rejects.undo },
             similar: { busy: similarBusy, undo: async () => duplicates.undo(openFolder) },

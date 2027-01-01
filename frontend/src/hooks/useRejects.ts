@@ -37,6 +37,15 @@ export function useRejects(folder: RejectsFolder, leave: string[], history: Hist
     const planned = useRef(0);
     const waiting = useRef(false);
     const counted = useRef(0);
+    // The toast of each folder's last move. Its Undo puts back whatever is latest,
+    // so it must go once that is no longer the batch the toast speaks of.
+    const offers = useRef(new Map<string, string>());
+    const withdraw = (dir: string) => {
+        const id = offers.current.get(dir);
+        if (id === undefined) return;
+        offers.current.delete(dir);
+        toast.close(id);
+    };
 
     // Asked from the backend, never worked out here: after one of two moves is
     // undone, or part of one, files are still in the rejects folder.
@@ -101,6 +110,7 @@ export function useRejects(folder: RejectsFolder, leave: string[], history: Hist
     // puts back the latest batch, so its step must not stay in the history.
     const undo = async (dir: string) => {
         history.dropMove(dir, 'rejects');
+        withdraw(dir);
         setBusy(true);
         try {
             const result = await UndoRejectMove(dir);
@@ -138,11 +148,13 @@ export function useRejects(folder: RejectsFolder, leave: string[], history: Hist
             if (result.skipped.length > 0) parts.push(`${result.skipped.length} had changed and stayed.`);
             if (result.cancelled) parts.push('You cancelled the rest.');
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be moved: ${result.errors[0]}`);
-            toast.show({
+            withdraw(dir);
+            const offer = toast.show({
                 title: 'Rejects', detail: parts.join(' '), kind: result.errors.length > 0 ? 'error' : 'success',
                 duration: result.errors.length > 0 ? 0 : 10_000,
                 action: result.moved.length > 0 ? { label: 'Undo', onClick: () => void undo(dir) } : undefined,
             });
+            if (result.moved.length > 0) offers.current.set(dir, offer);
         } catch (e) {
             failed('Could not move the rejects', e);
         } finally {

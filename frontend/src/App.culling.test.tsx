@@ -681,4 +681,90 @@ describe('undo', () => {
         await act(async () => { press('z', { metaKey: true }); });
         expect(counts()).toBe(1);
     });
+
+    const shot = (name: string) => ({ files: [photo(name)], sidecars: [] });
+    const similar = (name: string) => {
+        vi.mocked(backend.FindDuplicates).mockResolvedValue(app.DedupeResult.createFrom({
+            uniquePhotos: [], notCompared: 0, duplicateGroups: [{ keep: shot('a.jpg'), duplicates: [shot(name)] }],
+        }));
+        return app.MoveDuplicatesResult.createFrom({
+            moved: [{ originalPath: `/photos/${name}`, movedPath: `/photos/duplicates/${name}` }], errors: [], cancelled: false,
+        });
+    };
+    const sources = () => within(screen.getByRole('navigation', { name: 'Sources' }));
+    async function moveSimilar(user: ReturnType<typeof userEvent.setup>) {
+        await user.click(sources().getByRole('button', { name: /Similar shots/ }));
+        await user.click(await screen.findByRole('button', { name: /^Move 1 duplicate/i }));
+    }
+
+    it('withdraws the Undo of the rejects notice once Command+Z has put them back', async () => {
+        vi.mocked(backend.PlanRejects).mockResolvedValue(app.RejectPlan.createFrom(
+            { id: 'one', shots: [{ photo: '/photos/a.jpg', files: ['/photos/a.jpg'] }], files: 1, bytes: 5, partnersStay: 0, notFound: [] }));
+        vi.mocked(backend.MoveRejects).mockResolvedValue(app.MoveRejectsResult.createFrom(
+            { moved: [{ originalPath: '/photos/a.jpg', movedPath: '/photos/r/a.jpg' }], skipped: [], errors: [], cancelled: false }));
+        vi.mocked(backend.UndoRejectMove).mockResolvedValue(app.UndoDuplicatesResult.createFrom(
+            { restored: 1, renamed: [], missing: [], errors: [], cancelled: false }));
+        const user = await openFolder();
+        press('x');
+        await user.click(sources().getByRole('button', { name: /^Rejected/ }));
+        await user.click(screen.getByRole('button', { name: /^Move 1 reject…/ }));
+        await user.click(await screen.findByRole('button', { name: 'Move rejects' }));
+        expect(await screen.findByRole('button', { name: 'Undo' })).toBeTruthy();
+
+        await act(async () => { press('z', { metaKey: true }); });
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull());
+        expect(counts()).toBe(1);
+    });
+
+    it('offers no Undo for a move of similar shots that ended in a folder no longer open', async () => {
+        const result = similar('b.jpg');
+        let finish: () => void = () => {};
+        vi.mocked(backend.MoveDuplicates).mockReturnValue(new Promise(resolve => {
+            finish = () => resolve(result);
+        }) as never);
+        const user = await openFolder();
+        await moveSimilar(user);
+        vi.mocked(backend.SelectDirectory).mockResolvedValue('/other');
+        vi.mocked(backend.ScanDirectory).mockResolvedValue([model.Photo.createFrom(
+            { Path: '/other/z.jpg', ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 })]);
+        press('o', { metaKey: true });
+        await send('menu:open-folder');
+        await waitFor(() => expect(shown()).toEqual(['z.jpg']));
+
+        await act(async () => finish());
+        expect(await screen.findByText('Moved 1 of 1 files.')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    });
+
+    it('goes to the photo of the step when a filter had hidden it', async () => {
+        vi.mocked(backend.SetMarks).mockResolvedValue([]);
+        const user = await openFolder();
+        await user.click(sources().getByRole('button', { name: /^Unreviewed/ }));
+        (document.activeElement as HTMLElement).blur();
+        press('ArrowRight');
+        press('P', { shiftKey: true });
+        press('ArrowRight');
+        expect(shown()).not.toContain('b.jpg');
+        expect(highlighted()).toBe('d.jpg');
+
+        await act(async () => { press('z', { metaKey: true }); });
+        expect(highlighted()).toBe('b.jpg');
+    });
+
+    it('takes back a mark on a photo under Similar shots', async () => {
+        vi.mocked(backend.SetMarks).mockResolvedValue([]);
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(similar('b.jpg'));
+        const user = await openFolder();
+        await moveSimilar(user);
+        await screen.findByText('Moved 1 of 1 files.');
+        await user.click(sources().getByRole('button', { name: /^Similar shots/ }));
+        expect(shown()).toEqual(['b.jpg']);
+        (document.activeElement as HTMLElement).blur();
+        press('p');
+
+        await act(async () => { press('z', { metaKey: true }); });
+        expect(backend.SetMarks).toHaveBeenLastCalledWith('/photos', [expect.objectContaining(
+            { path: '/photos/duplicates/b.jpg', flagFrom: 'pick', flagTo: 'none' })]);
+        expect(screen.queryByText(/no longer in this folder/)).toBeNull();
+    });
 });

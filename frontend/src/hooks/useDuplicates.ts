@@ -56,8 +56,9 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
     const [movingPaths, setMovingPaths] = useState(NOTHING);
     const [notice, setNotice] = useState<string | null>(null);
     const [noticeIsProblem, setNoticeIsProblem] = useState(false);
-    // The notice is about a move that can be put back.
-    const [noticeCanUndo, setNoticeCanUndo] = useState(false);
+    // The folder of the move the notice is about, while it can be put back. Undo
+    // puts back the latest batch of the open folder, so it is offered there only.
+    const [undoableDir, setUndoableDir] = useState<string | null>(null);
     const [isRunning, setIsRunning] = useState(false);
     // Work ends long after it started, when another folder may be open and the
     // person has moved on, so it asks for what is current then.
@@ -95,7 +96,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
         setIsRunning(true);
         setNotice(null);
         setNoticeIsProblem(false);
-        setNoticeCanUndo(false);
+        setUndoableDir(null);
         try {
             await operation();
         } catch (e) {
@@ -179,7 +180,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
             if (result.moved.length > 0) {
                 const n = result.moved.length;
                 history.recordMove(dir, 'similar', `Move ${n} similar ${n === 1 ? 'file' : 'files'}`);
-                setNoticeCanUndo(true);
+                setUndoableDir(dir);
             }
             setNoticeIsProblem(result.errors.length > 0);
             setNotice(parts.join(' '));
@@ -208,7 +209,8 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
     };
 
     return {
-        groups, completed, undoCount, plan, notice, noticeIsProblem, noticeCanUndo, isRunning, movingPaths,
+        groups, completed, undoCount, plan, notice, noticeIsProblem, isRunning, movingPaths,
+        noticeCanUndo: undoableDir === folder.dir,
         notComparedNote: here?.note ?? '',
         waiting: found && !here ? { dir: found.dir, groups: found.groups.length } : null,
         dismissNotice: () => setNotice(null),
