@@ -183,10 +183,10 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 	run(broken)
 	check("failed with new instructions", 0, 0, 1, 0, false)
 
-	if err := a.store.ClearAllVLMData(); err != nil {
+	if err := a.store.ClearAllVLMData(actor(a.store)); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.store.ClearAllVLMData(); err != nil {
+	if err := a.store.ClearAllVLMData(actor(a.store)); err != nil {
 		t.Fatal(err)
 	}
 	// The user stops the engine in Settings while a photo is described. It fails for
@@ -211,14 +211,14 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 		}
 	}
 
-	if err := a.store.ClearAllVLMData(); err != nil {
+	if err := a.store.ClearAllVLMData(actor(a.store)); err != nil {
 		t.Fatal(err)
 	}
 	run(func(context.CancelFunc) error { return nil })
 	check("after clearing the descriptions", 0, 4, 0, 0, false)
 
 	// Reading damaged models takes long, so only the first run may find it out.
-	if err := a.store.ClearAllVLMData(); err != nil {
+	if err := a.store.ClearAllVLMData(actor(a.store)); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []int{1, 0} {
@@ -258,7 +258,7 @@ func TestAnalysisRanksPeople(t *testing.T) {
 
 	run("without people", 0, 0)
 	for _, name := range []string{"1.png", "2.png"} {
-		if _, err := a.store.SaveFaceDetection(&storage.FaceDetection{
+		if _, err := a.store.SaveFaceDetection(actor(a.store), &storage.FaceDetection{
 			PhotoPath: filepath.Join(folder, name), Embedding: float32SliceToBytes(personVector(0)),
 		}); err != nil {
 			t.Fatal(err)
@@ -288,7 +288,7 @@ func TestAnalysisRanksPeople(t *testing.T) {
 
 	// The user stops the engine while the last photo is described. Ranking is
 	// another step, but may not start the engine again either.
-	if err := a.store.ClearAllVLMData(); err != nil {
+	if err := a.store.ClearAllVLMData(actor(a.store)); err != nil {
 		t.Fatal(err)
 	}
 	describer.onPhoto = func() error {

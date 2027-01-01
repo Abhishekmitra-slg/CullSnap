@@ -175,3 +175,24 @@ func Clear(tx *sql.Tx, by By) error {
 	logger.Log.Info("trace: the record of who did what was cleared")
 	return nil
 }
+
+// MakerOf returns who had made value, the last time it was replaced on the photo
+// at path. It is read from what was replaced and not from who wrote a line,
+// because a line of an undo is written by the person who undoes and gives the
+// mark back to another. found is false where the history never saw the value
+// replaced.
+func MakerOf(tx *sql.Tx, path string, action Action, value string) (source int64, found bool, err error) {
+	photo, err := knownPhoto(tx, path)
+	if err != nil || photo == 0 {
+		return 0, false, err
+	}
+	err = tx.QueryRow(`SELECT was_source FROM photo_history WHERE photo_id = ? AND action = ? AND was = ?
+		ORDER BY id DESC LIMIT 1`, photo, string(action), value).Scan(&source)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("failed to look up who had made a mark: %w", err)
+	}
+	return source, true, nil
+}

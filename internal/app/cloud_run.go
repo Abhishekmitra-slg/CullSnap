@@ -10,6 +10,7 @@ import (
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/shots"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/trace"
 	"cullsnap/internal/vlm"
 	"errors"
 	"fmt"
@@ -1101,8 +1102,12 @@ func (a *App) prepareCloudRun(run *cloudRun) error {
 	if !run.first || !t.forgetPeople && t.scope != scopeAll {
 		return nil
 	}
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
 	if t.forgetPeople {
-		if err := a.store.DeleteFacesForFolder(t.folder); err != nil {
+		if err := a.store.DeleteFacesForFolder(by, t.folder); err != nil {
 			return err
 		}
 	}
@@ -1110,34 +1115,35 @@ func (a *App) prepareCloudRun(run *cloudRun) error {
 		if !t.forgetPeople {
 			return nil
 		}
-		a.removeOutdatedRankings(t.folder)
+		a.removeOutdatedRankings(by, t.folder)
 		return a.clearFacePictures()
 	}
 	// Without their faces, photos have to be scored again as well.
 	if err := a.store.MarkAIScoresOutdated(t.folder); err != nil {
 		return err
 	}
-	if err := a.forgetMissingPhotos(t.folder); err != nil {
+	if err := a.forgetMissingPhotos(by, t.folder); err != nil {
 		return err
 	}
 	return a.clearFacePictures()
 }
 
-// copyDescription gives the other files of a shot the description of one.
-func (a *App) copyDescription(folderPath string, row storage.VLMScoreRow, files []string, describeOnly bool) {
+// copyDescription gives the other files of a shot the description of one, which
+// stays by whoever made it.
+func (a *App) copyDescription(by trace.By, folderPath string, row storage.VLMScoreRow, files []string, describeOnly bool) {
 	for _, file := range files {
 		if file == row.PhotoPath {
 			continue
 		}
 		if describeOnly {
-			if err := a.ensureScoreRow(file); err != nil {
+			if err := a.ensureScoreRow(by, file); err != nil {
 				logger.Log.Warn("app: a description is not copied", "path", file, "error", err)
 				continue
 			}
 		}
-		copied := row
+		copied, from := row, row.PhotoPath
 		copied.PhotoPath, copied.FolderPath = file, folderPath
-		if err := a.store.SaveVLMScore(copied); err != nil {
+		if err := a.store.CopyVLMScore(by, from, copied); err != nil {
 			logger.Log.Warn("app: failed to copy a description", "path", file, "error", err)
 			continue
 		}
@@ -1173,7 +1179,11 @@ func (a *App) sendable(run *cloudRun) (photos []model.Photo, shotFiles map[strin
 			}
 		}
 		if run.describeOnly {
-			if err := a.ensureScoreRow(shot.path); err != nil {
+			by, err := a.store.Person()
+			if err == nil {
+				err = a.ensureScoreRow(by, shot.path)
+			}
+			if err != nil {
 				logger.Log.Warn("app: a photo is not sent", "path", shot.path, "error", err)
 				continue
 			}
@@ -1222,6 +1232,8 @@ func (a *App) cloudDescribing(ctx context.Context, run *cloudRun, photos []model
 	}
 	return &describing{
 		by:           run.remote,
+		source:       providerMaker(t, profile),
+		ledgerRun:    t.id,
 		photos:       photos,
 		workers:      max(profile.Workers, 1),
 		maxGroup:     profile.MaxPictures,
@@ -1230,8 +1242,8 @@ func (a *App) cloudDescribing(ctx context.Context, run *cloudRun, photos []model
 		inferScore:   run.remote.ScorePhoto,
 		inferRank:    run.remote.RankPhotos,
 		classify:     classifyRemote,
-		saved: func(folderPath string, row storage.VLMScoreRow) {
-			a.copyDescription(folderPath, row, shotFiles[row.PhotoPath], run.describeOnly)
+		saved: func(by trace.By, folderPath string, row storage.VLMScoreRow) {
+			a.copyDescription(by, folderPath, row, shotFiles[row.PhotoPath], run.describeOnly)
 			t.done(row.PhotoPath)
 		},
 		group: func(_ storage.FaceCluster, photos []string) ([]string, bool) {
@@ -1276,16 +1288,20 @@ func classifyRemote(err error) failureKind {
 
 // runCloudSteps describes and ranks the photos of a confirmed run. It returns how
 // many got a description, what is left and the photos that were to be described.
-func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRun) (described int, missing missingDescriptions, photos []model.Photo) {
+func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRun, partOf trace.By) (described int, missing missingDescriptions, photos []model.Photo) {
 	t := run.ticket
 	run.mu.Lock()
 	run.job = analysisJob(ctx)
 	run.mu.Unlock()
 
+	copier, err := a.store.Person()
+	if err != nil {
+		logger.Log.Warn("app: descriptions are not copied to the other file of a shot", "error", err)
+	}
 	for _, shot := range t.copies {
 		for _, file := range shot.files {
 			if row, err := a.currentDescription(file); err == nil && row != nil {
-				a.copyDescription(folderPath, *row, slices.DeleteFunc(slices.Clone(shot.files), func(f string) bool {
+				a.copyDescription(copier, folderPath, *row, slices.DeleteFunc(slices.Clone(shot.files), func(f string) bool {
 					found, err := a.currentDescription(f)
 					return err == nil && found != nil
 				}), run.describeOnly)
@@ -1296,6 +1312,7 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 
 	photos, shotFiles := a.sendable(run)
 	d := a.cloudDescribing(ctx, run, photos, shotFiles)
+	d.partOf = partOf
 	var out describeOutcome
 	if len(photos) > 0 && ctx.Err() == nil {
 		a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "describe", Total: len(photos)})

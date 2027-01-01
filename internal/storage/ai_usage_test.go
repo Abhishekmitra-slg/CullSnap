@@ -44,7 +44,7 @@ func TestAIUsage(t *testing.T) {
 
 	// Removing the provider and clearing the descriptions keep the record.
 	require.NoError(t, store.DeleteAIProvider("p"))
-	require.NoError(t, store.ClearAllVLMData())
+	require.NoError(t, store.ClearAllVLMData(actor(store)))
 	got, err = store.AIUsageOfMonth("p", "2026-12")
 	require.NoError(t, err)
 	assert.Equal(t, budget.Money(140), got.Cost)

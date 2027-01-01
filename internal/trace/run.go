@@ -87,3 +87,26 @@ func EndRun(tx *sql.Tx, by By, outcome Outcome, photos int) error {
 	logger.Log.Debug("trace: run ended", "run", by.run, "outcome", outcome, "photos", photos)
 	return nil
 }
+
+// Within returns by with a run of its own about dir, for a change that is about a
+// folder and not about one photo: the line of history has no other way to name
+// it. A by that already has a run keeps it.
+func Within(tx *sql.Tx, by By, kind RunKind, dir string) (By, error) {
+	if err := by.Check(); err != nil {
+		return By{}, err
+	}
+	if by.run != 0 {
+		return by, nil
+	}
+	now := time.Now().Unix()
+	result, err := tx.Exec(`INSERT INTO ai_runs (source_id, kind, dir, started_at, ended_at, outcome) VALUES (?, ?, ?, ?, ?, ?)`,
+		by.source, string(kind), dir, now, now, string(OutcomeDone))
+	if err != nil {
+		return By{}, fmt.Errorf("failed to record a change of a folder: %w", err)
+	}
+	run, err := result.LastInsertId()
+	if err != nil {
+		return By{}, fmt.Errorf("failed to read the id of a run: %w", err)
+	}
+	return By{source: by.source, run: run}, nil
+}

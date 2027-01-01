@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/budget"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/safely"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/trace"
 	"cullsnap/internal/vlm"
 	"errors"
 	"fmt"
@@ -22,10 +24,15 @@ const maxDescribeAttempts = 3
 
 // describing is who describes the photos of one run, and how.
 type describing struct {
-	by       vlm.Describer
-	photos   []model.Photo // to describe
-	workers  int           // 1 for the local engine
-	maxGroup int           // most photos in one ranking
+	by vlm.Describer
+	// source is who the results are by. Each step that has something to do
+	// starts a run of it, which is part of the run partOf.
+	source    trace.Source
+	partOf    trace.By
+	ledgerRun string
+	photos    []model.Photo // to describe
+	workers   int           // 1 for the local engine
+	maxGroup  int           // most photos in one ranking
 	// cached skips what was made with today's prompt and instructions. A paid run
 	// decided with its estimate what to send, and sends all of that.
 	cached       bool
@@ -39,7 +46,7 @@ type describing struct {
 	// classify says what a failed request means.
 	classify func(error) failureKind
 	// saved is called after a description is stored; may be nil.
-	saved func(folderPath string, row storage.VLMScoreRow)
+	saved func(by trace.By, folderPath string, row storage.VLMScoreRow)
 	// group says whether a person is compared, and in which files; nil for any.
 	group func(cluster storage.FaceCluster, photos []string) (paths []string, ok bool)
 	// ranked is called after the ranking of a person is stored; may be nil.
@@ -64,6 +71,20 @@ type describeOutcome struct {
 	failed                       []string // photos to count a failed try for
 	unsaved                      int      // no description, for whatever reason
 	stop                         error    // why the run stopped early, or nil
+}
+
+// stepOutcome says how a step that describes or compares ended.
+func stepOutcome(stop error, unsaved int) trace.Outcome {
+	switch {
+	case errors.Is(stop, budget.ErrLimit):
+		return trace.OutcomeLimit
+	case stop != nil:
+		return trace.OutcomeFailed
+	case unsaved > 0:
+		return trace.OutcomePartial
+	default:
+		return trace.OutcomeDone
+	}
 }
 
 // describePhotos describes d.photos. It returns early when ctx ends.
@@ -109,6 +130,17 @@ func (a *App) describePhotos(ctx context.Context, folderPath string, d *describi
 		next++
 		return &d.photos[next-1]
 	}
+
+	if total == 0 {
+		return out
+	}
+	by, err := a.startRun(trace.RunDescribe, d.source, folderPath, d.ledgerRun, d.partOf)
+	if err != nil {
+		logger.Log.Error("app: descriptions are not recorded, so none are made", "folder", folderPath, "error", err)
+		out.unsaved, out.stop = total, err
+		return out
+	}
+	defer func() { a.endRun(ctx, by, stepOutcome(out.stop, out.unsaved), out.described) }()
 
 	one := func(photo *model.Photo) {
 		// Cache hit: previous score with matching prompt version AND custom
@@ -197,7 +229,7 @@ func (a *App) describePhotos(ctx context.Context, folderPath string, d *describi
 			PromptVersion:          vlm.PromptVersion,
 			CustomInstructionsHash: customHash,
 		}
-		if err := a.store.SaveVLMScore(row); err != nil {
+		if err := a.store.SaveVLMScore(by, row); err != nil {
 			logger.Log.Warn("app: failed to save photo description", "path", photo.Path, "error", err)
 			without(photo.Path, failSkip)
 			return
@@ -206,7 +238,7 @@ func (a *App) describePhotos(ctx context.Context, folderPath string, d *describi
 		out.described++
 		mu.Unlock()
 		if d.saved != nil {
-			d.saved(folderPath, row)
+			d.saved(by, folderPath, row)
 		}
 		a.emitDescribed(row)
 		progress(photo.Path)
@@ -379,6 +411,7 @@ func engineGone(err error) bool {
 func (a *App) localDescribing(photos []model.Photo, engineUsed *bool) *describing {
 	return &describing{
 		by:       a.vlmManager,
+		source:   localMaker(a.vlmManager.ProviderModelInfo()),
 		photos:   photos,
 		workers:  1,
 		maxGroup: 5,
@@ -413,7 +446,7 @@ func (a *App) localDescribing(photos []model.Photo, engineUsed *bool) *describin
 
 // runVLMStage4 scores individual photos via the VLM, selecting top-N by ONNX score.
 // It returns false when the engine could not start, so later stages can be skipped.
-func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []model.Photo, plan vlm.ExecutionPlan, engineUsed *bool) (described int, engineOK bool) {
+func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []model.Photo, plan vlm.ExecutionPlan, engineUsed *bool, partOf trace.By) (described int, engineOK bool) {
 	// Adaptive threshold: only send top N photos to VLM based on ONNX scores.
 	vlmPhotos := photos
 	if plan.Stage4Count > 0 && plan.Stage4Count < len(photos) {
@@ -443,6 +476,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 	logger.Log.Info("app: VLM Stage 4 starting", "photos", len(vlmPhotos))
 
 	d := a.localDescribing(vlmPhotos, engineUsed)
+	d.partOf = partOf
 	modelInfo := d.by.ProviderModelInfo()
 	stage4Start := time.Now()
 	out := a.describePhotos(ctx, folderPath, d)

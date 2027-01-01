@@ -4,14 +4,21 @@ import (
 	"cullsnap/internal/storage"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
 func newTestStore(t *testing.T) (*storage.SQLiteStore, error) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	return storage.NewSQLiteStore(dbPath)
+	store, err := storage.NewSQLiteStore(dbPath)
+	testDBPaths.Store(store, dbPath)
+	return store, err
 }
+
+// testDBPaths leads from a test store to its file, for tests that read what no
+// method returns yet.
+var testDBPaths sync.Map
 
 func TestParseContributors_SingleEntry(t *testing.T) {
 	raw := `- name: Alice Smith

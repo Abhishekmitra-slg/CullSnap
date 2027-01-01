@@ -114,7 +114,7 @@ func TestCommitIsAllOrNothingAndRestoresTheConnection(t *testing.T) {
 	store.db.SetMaxOpenConns(1) // so that the next query gets the same connection
 	root := t.TempDir()
 	source, target := filepath.Join(root, "old"), filepath.Join(root, "new")
-	if err := store.SaveRating(filepath.Join(source, "p.jpg"), 3); err != nil {
+	if err := store.SaveRating(actor(store), filepath.Join(source, "p.jpg"), 3); err != nil {
 		t.Fatal(err)
 	}
 	id, err := store.Plan(source, target)

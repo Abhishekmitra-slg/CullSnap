@@ -25,10 +25,10 @@ func TestSQLiteStore(t *testing.T) {
 	path2 := "/path/to/photo2.jpg"
 
 	// Test SaveSelection (Select)
-	if err := store.SaveSelection(path1, sessionID, true); err != nil {
+	if err := store.SaveSelection(actor(store), path1, sessionID, true); err != nil {
 		t.Fatalf("Failed to save selection: %v", err)
 	}
-	if err := store.SaveSelection(path2, sessionID, true); err != nil {
+	if err := store.SaveSelection(actor(store), path2, sessionID, true); err != nil {
 		t.Fatalf("Failed to save selection: %v", err)
 	}
 
@@ -46,7 +46,7 @@ func TestSQLiteStore(t *testing.T) {
 	}
 
 	// Test SaveSelection (Deselect)
-	if err := store.SaveSelection(path1, sessionID, false); err != nil {
+	if err := store.SaveSelection(actor(store), path1, sessionID, false); err != nil {
 		t.Fatalf("Failed to deselect: %v", err)
 	}
 
@@ -134,7 +134,7 @@ func TestExportedStatus(t *testing.T) {
 	file1 := dir + "/img1.jpg"
 	file2 := dir + "/img2.jpg"
 
-	if err := store.MarkExported(file1); err != nil {
+	if err := store.MarkExported(actor(store), file1, "/exports"); err != nil {
 		t.Fatalf("Failed to mark exported: %v", err)
 	}
 
@@ -217,7 +217,7 @@ func TestSQLiteConcurrentReads(t *testing.T) {
 	defer store.Close()
 
 	for i := 0; i < 10; i++ {
-		err := store.SaveSelection(fmt.Sprintf("/photos/img_%d.jpg", i), "session1", true)
+		err := store.SaveSelection(actor(store), fmt.Sprintf("/photos/img_%d.jpg", i), "session1", true)
 		if err != nil {
 			t.Fatalf("failed to save selection: %v", err)
 		}
@@ -251,10 +251,10 @@ func TestRatings(t *testing.T) {
 	img1 := dir + "/1.jpg"
 	img2 := dir + "/2.jpg"
 
-	if err := store.SaveRating(img1, 5); err != nil {
+	if err := store.SaveRating(actor(store), img1, 5); err != nil {
 		t.Fatalf("Failed to save rating: %v", err)
 	}
-	if err := store.SaveRating(img2, 3); err != nil {
+	if err := store.SaveRating(actor(store), img2, 3); err != nil {
 		t.Fatalf("Failed to save rating: %v", err)
 	}
 
@@ -271,7 +271,7 @@ func TestRatings(t *testing.T) {
 		t.Errorf("Expected img1 rating 5, got %d", ratings[img1])
 	}
 
-	if err := store.SaveRating(img1, 0); err != nil {
+	if err := store.SaveRating(actor(store), img1, 0); err != nil {
 		t.Fatalf("Failed to save rating (delete): %v", err)
 	}
 

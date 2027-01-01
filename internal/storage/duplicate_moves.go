@@ -2,6 +2,7 @@ package storage
 
 import (
 	"cullsnap/internal/logger"
+	"cullsnap/internal/trace"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -34,35 +35,70 @@ type DuplicateMove struct {
 
 // RecordDuplicateMove stores a move so that it can be undone after a restart.
 // Moves that the user confirmed together share a batchID.
-func (s *SQLiteStore) RecordDuplicateMove(batchID int64, folderPath, originalPath, movedPath string, size int64) (int64, error) {
-	return s.RecordMove(MoveDuplicate, batchID, folderPath, originalPath, movedPath, size)
+func (s *SQLiteStore) RecordDuplicateMove(by trace.By, batchID int64, folderPath, originalPath, movedPath string, size int64) (int64, error) {
+	return s.RecordMove(by, MoveDuplicate, batchID, folderPath, originalPath, movedPath, size)
 }
 
 // RecordMove is RecordDuplicateMove for a move of any kind.
-func (s *SQLiteStore) RecordMove(kind MoveKind, batchID int64, folderPath, originalPath, movedPath string, size int64) (int64, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	res, err := s.db.Exec(
-		`INSERT INTO duplicate_moves (kind, batch_id, folder_path, original_path, moved_path, size) VALUES (?, ?, ?, ?, ?, ?)`,
-		kind, batchID, folderPath, originalPath, movedPath, size,
-	)
+func (s *SQLiteStore) RecordMove(by trace.By, kind MoveKind, batchID int64, folderPath, originalPath, movedPath string, size int64) (id int64, err error) {
+	value := "duplicates"
+	if kind == MoveReject {
+		value = "rejects"
+	}
+	err = s.record(by, func(tx *sql.Tx) error {
+		res, err := tx.Exec(
+			`INSERT INTO duplicate_moves (kind, batch_id, folder_path, original_path, moved_path, size) VALUES (?, ?, ?, ?, ?, ?)`,
+			kind, batchID, folderPath, originalPath, movedPath, size,
+		)
+		if err != nil {
+			return err
+		}
+		if id, err = res.LastInsertId(); err != nil {
+			return err
+		}
+		_, err = trace.Record(tx, by, trace.Entry{Path: originalPath, Action: trace.ActionMoved, Value: value})
+		return err
+	})
 	if err != nil {
 		return 0, fmt.Errorf("failed to record duplicate move: %w", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return 0, fmt.Errorf("failed to read duplicate move id: %w", err)
 	}
 	return id, nil
 }
 
-// DeleteDuplicateMove removes a move that was undone or never happened.
-func (s *SQLiteStore) DeleteDuplicateMove(id int64) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// MoveEnd says why a move leaves the journal.
+type MoveEnd int
 
-	if _, err := s.db.Exec(`DELETE FROM duplicate_moves WHERE id = ?`, id); err != nil {
+// The ways a move ends.
+const (
+	// MovedBack: the file is at its old place again.
+	MovedBack MoveEnd = iota + 1
+	// NotMoved: the file never left, or can't be told to have been moved.
+	NotMoved
+)
+
+// EndMove removes a move from the journal and records how it ended.
+func (s *SQLiteStore) EndMove(by trace.By, id int64, end MoveEnd) error {
+	action := trace.ActionMovedBack
+	switch end {
+	case MovedBack:
+	case NotMoved:
+		action = trace.ActionNotMoved
+	default:
+		return fmt.Errorf("failed to end a move: unknown end %d", end)
+	}
+	err := s.record(by, func(tx *sql.Tx) error {
+		var path string
+		found, err := optionalRow(tx.QueryRow(`SELECT original_path FROM duplicate_moves WHERE id = ?`, id), &path)
+		if err != nil || !found {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM duplicate_moves WHERE id = ?`, id); err != nil {
+			return err
+		}
+		_, err = trace.Record(tx, by, trace.Entry{Path: path, Action: action})
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("failed to delete duplicate move: %w", err)
 	}
 	return nil
@@ -227,7 +263,7 @@ func (s *SQLiteStore) MovePhotoData(oldPath, newPath string, markedBefore time.T
 				return fmt.Errorf("failed to rewrite %s.%s: %w", c.table, c.column, err)
 			}
 		}
-		return nil
+		return trace.Rename(tx, oldPath, newPath, markedBefore)
 	})
 	if err != nil {
 		return fmt.Errorf("failed to move the data of %s: %w", oldPath, err)
@@ -310,7 +346,7 @@ func (s *SQLiteStore) CarryMarks(movedPath, path, sessionID string, since time.T
 				}
 			}
 		}
-		return nil
+		return trace.Carry(tx, movedPath, path, since)
 	})
 	if err != nil {
 		return fmt.Errorf("failed to carry the marks of %s: %w", movedPath, err)
@@ -322,9 +358,9 @@ func (s *SQLiteStore) CarryMarks(movedPath, path, sessionID string, since time.T
 // gone. Marks made after batchID are about a file that has the name now. So are
 // those made until an earlier move from path that can still be undone: they belong
 // to the photo moved then, which gets its reject flag back if it was moved as one.
-func (s *SQLiteStore) ClearMarks(path string, batchID int64) error {
+func (s *SQLiteStore) ClearMarks(by trace.By, path string, batchID int64) error {
 	until := time.Unix(0, batchID)
-	err := s.inTransaction(func(tx *sql.Tx) error {
+	err := s.record(by, func(tx *sql.Tx) error {
 		if err := forgetRatingFiles(tx, path); err != nil {
 			return err
 		}
@@ -338,6 +374,7 @@ func (s *SQLiteStore) ClearMarks(path string, batchID int64) error {
 		if earlier.Valid {
 			after = time.Unix(0, earlier.Int64)
 		}
+		var cleared []int64
 		for _, c := range photoPathColumns {
 			if c.markedAt == "" {
 				continue
@@ -353,16 +390,36 @@ func (s *SQLiteStore) ClearMarks(path string, batchID int64) error {
 			case marked.After(until), earlier.Valid && !marked.After(after):
 				continue
 			}
+			if c.table != "exported" {
+				var source int64
+				//nolint:gosec // G201: the names come from a fixed list
+				query = fmt.Sprintf(`SELECT source_id FROM %s WHERE %s = ?`, c.table, c.column)
+				if err := tx.QueryRow(query, path).Scan(&source); err != nil {
+					return fmt.Errorf("failed to read who made the mark: %w", err)
+				}
+				cleared = append(cleared, source)
+			}
 			//nolint:gosec // G201: the names come from a fixed list
 			query = fmt.Sprintf(`DELETE FROM %s WHERE %s = ?`, c.table, c.column)
 			if _, err := tx.Exec(query, path); err != nil {
 				return fmt.Errorf("failed to clear %s: %w", c.table, err)
 			}
 		}
+		for _, source := range cleared {
+			if _, err := trace.Record(tx, by, trace.Entry{
+				Path: path, Action: trace.ActionCleared, Value: trace.ClearedValue(trace.WhatMarks, trace.WhyPhotoGone), WasSource: source,
+			}); err != nil {
+				return err
+			}
+		}
 		if earlierReject.Valid {
 			// A flag that is left is about a file that has the name now.
-			_, err := tx.Exec(`INSERT OR IGNORE INTO rejected (path, rejected_at) VALUES (?, ?)`,
-				path, time.Unix(0, earlierReject.Int64).UTC())
+			maker, err := restoredMaker(tx, by, path, trace.ActionFlag, string(FlagReject))
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(`INSERT OR IGNORE INTO rejected (path, rejected_at, source_id) VALUES (?, ?, ?)`,
+				path, time.Unix(0, earlierReject.Int64).UTC(), maker.source)
 			if err != nil {
 				return fmt.Errorf("failed to restore the reject flag: %w", err)
 			}

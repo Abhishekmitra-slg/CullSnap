@@ -38,12 +38,12 @@ func TestSidewaysAnalysisIsRedone(t *testing.T) {
 
 	save := func(provider string) {
 		t.Helper()
-		if err := a.store.SaveAIScore(&storage.AIScore{PhotoPath: photo, Provider: provider}); err != nil {
+		if err := a.store.SaveAIScore(actor(a.store), &storage.AIScore{PhotoPath: photo, Provider: provider}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	faces := []scoring.FaceRegion{{BoundingBox: image.Rect(10, 10, 60, 70)}}
-	if _, err := a.saveFaces(photo, &scoring.CompositeScore{FaceCount: 1, Faces: faces}, false, false); err != nil {
+	if _, err := a.saveFaces(actor(a.store), photo, &scoring.CompositeScore{FaceCount: 1, Faces: faces}, false, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -88,13 +88,13 @@ func TestSidewaysReanalysisKeepsPeople(t *testing.T) {
 	}
 	sidewaysBox, uprightBox := image.Rect(10, 200, 80, 260), image.Rect(200, 20, 260, 90)
 
-	if _, err := a.saveFaces(photo, found(sidewaysBox, true), false, false); err != nil {
+	if _, err := a.saveFaces(actor(a.store), photo, found(sidewaysBox, true), false, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.store.SaveAIScore(&storage.AIScore{PhotoPath: photo, FaceCount: 1}); err != nil {
+	if err := a.store.SaveAIScore(actor(a.store), &storage.AIScore{PhotoPath: photo, FaceCount: 1}); err != nil {
 		t.Fatal(err)
 	}
-	a.runFaceClustering(folder)
+	a.runFaceClustering(actor(a.store), folder)
 	people, err := a.store.GetFaceClusters(folder)
 	if err != nil || len(people) != 1 {
 		t.Fatalf("people = %v, error %v", people, err)
@@ -103,14 +103,14 @@ func TestSidewaysReanalysisKeepsPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	kept, err := a.saveFaces(photo, found(uprightBox, false), false, true)
+	kept, err := a.saveFaces(actor(a.store), photo, found(uprightBox, false), false, true)
 	if err != nil || !kept {
 		t.Fatalf("without recognition: kept = %v, error %v", kept, err)
 	}
-	if kept, err = a.saveFaces(photo, found(uprightBox, true), false, true); err != nil || kept {
+	if kept, err = a.saveFaces(actor(a.store), photo, found(uprightBox, true), false, true); err != nil || kept {
 		t.Fatalf("with recognition: kept = %v, error %v", kept, err)
 	}
-	a.runFaceClustering(folder)
+	a.runFaceClustering(actor(a.store), folder)
 
 	people, err = a.store.GetFaceClusters(folder)
 	if err != nil || len(people) != 1 || people[0].Label != "Mia" {
