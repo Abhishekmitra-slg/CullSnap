@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // The tools that only read. They answer with ids, never with the name or path of
@@ -171,8 +172,11 @@ type instructionsResult struct {
 	Instructions string `json:"instructions" sees:"instructions"`
 }
 
-// reader holds what the reading tools read from.
-type reader struct{ library Library }
+// reader holds what the tools read from, and which callers wait for a request.
+type reader struct {
+	library Library
+	waiting *sync.Map // by caller id
+}
 
 func flagOf(photo *Photo) string {
 	switch {
@@ -255,10 +259,15 @@ func (p *listParams) wanted() (start int, err error) {
 		return 0, Errorf(CodeInvalid, "limit is 1 to %d", maxPageRows)
 	}
 	p.Limit = cmp.Or(p.Limit, pageRows)
-	if p.Cursor == "" {
+	return cursorStart(p.Cursor)
+}
+
+// cursorStart returns the row a cursor stands for.
+func cursorStart(cursor string) (int, error) {
+	if cursor == "" {
 		return 0, nil
 	}
-	start, err = strconv.Atoi(p.Cursor)
+	start, err := strconv.Atoi(cursor)
 	if err != nil || start < 0 {
 		return 0, Errorf(CodeInvalid, "the cursor is not one that an answer gave")
 	}
