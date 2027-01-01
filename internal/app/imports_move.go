@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/paths"
+	"cullsnap/internal/ratings"
 	"cullsnap/internal/storage"
 	"encoding/json"
 	"errors"
@@ -226,12 +227,32 @@ func (a *App) moveImportsAtStartup(ctx context.Context) {
 		}
 		return
 	}
+	if stalled, err := a.importsDriveStalled(); stalled || err != nil {
+		// The next start goes on.
+		logger.Log.Warn("imports: not moving earlier imports, a drive is not answering", "error", err)
+		return
+	}
 	res, err := mover.MoveByRename(ctx)
 	if err != nil {
 		logger.Log.Error("imports: moving earlier imports failed", "error", err)
 		res.Problems = append(res.Problems, err.Error())
 	}
 	a.setImportsMoveProblems(res.Problems)
+}
+
+// importsDriveStalled reports whether a rating file of a folder that the move
+// reads or writes is still being written. That call can finish at any time, and
+// must not do so into a folder that has moved in between.
+func (a *App) importsDriveStalled() (bool, error) {
+	dirs, err := a.earlierImportsDirs()
+	if err != nil {
+		return false, err
+	}
+	target, _, err := a.importsDir()
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(append(dirs, target), a.ratings.DriveStalled), nil
 }
 
 // asksBeforeMove reports whether earlier imports must wait for the user because a
@@ -359,6 +380,13 @@ func (a *App) MoveImports() (err error) {
 	}
 	if mover == nil {
 		return userError("CullSnap is still starting. Try again in a moment.")
+	}
+	stalled, err := a.importsDriveStalled()
+	if err != nil {
+		return err
+	}
+	if stalled {
+		return ratings.ErrDriveNotAnswering
 	}
 
 	ctx, cancel := context.WithCancel(appCtx)

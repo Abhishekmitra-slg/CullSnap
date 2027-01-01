@@ -6,11 +6,13 @@ import (
 	"cullsnap/internal/filemove"
 	"cullsnap/internal/imports"
 	"cullsnap/internal/paths"
+	"cullsnap/internal/ratings"
 	"cullsnap/internal/storage"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -360,4 +362,35 @@ func TestRedirectedAppLeavesUnfinishedMovesAlone(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A rating call that has not returned may still write into the imports folder.
+func TestImportsStayWhileADriveDoesNotAnswer(t *testing.T) {
+	a := newMoveApp(t)
+	cfg := *a.config()
+	cfg.RatingsInXMP = true
+	a.settings.current.Store(&cfg)
+	release := make(chan struct{})
+	deps := a.ratingsDeps()
+	deps.Delay, deps.Timeout = time.Hour, 50*time.Millisecond
+	deps.BeforeSync = func(string) { <-release }
+	a.ratings = ratings.New(deps)
+
+	slow := filepath.Join(a.Paths.DefaultImports(), "card", "b.jpg")
+	writePhoto(t, slow, "photo b")
+	require.NoError(t, a.SetPhotoRating(slow, 4))
+	a.syncForTest(nil)
+	require.True(t, a.ratings.DriveStalled(a.Paths.DefaultImports()))
+
+	source := filepath.Join(a.config().CacheDir, "imports", "phone")
+	writePhoto(t, filepath.Join(source, "a.jpg"), "photo a")
+	a.moveImportsAtStartup(t.Context())
+	assert.FileExists(t, filepath.Join(source, "a.jpg"))
+	require.ErrorIs(t, a.MoveImports(), ratings.ErrDriveNotAnswering)
+	assert.FileExists(t, filepath.Join(source, "a.jpg"))
+
+	close(release)
+	require.Eventually(t, func() bool { return !a.ratings.DriveStalled(a.Paths.DefaultImports()) }, 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, a.MoveImports())
+	assert.FileExists(t, filepath.Join(a.Paths.DefaultImports(), "phone", "a.jpg"))
 }
