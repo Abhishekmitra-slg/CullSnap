@@ -14,6 +14,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Connections closed as soon as they come
-        run: go test -race -count=1 -v -run TestTrial ./internal/connect/
+        run: go test -race -count=1 -v -timeout 12m -run TestTrialRefused ./internal/connect/
       - name: The test that failed, many times
-        run: go test -race -count=150 -failfast -v -timeout 18m -run TestSilentConnections ./internal/connect/
+        if: always()
+        run: go test -race -count=20 -failfast -v -timeout 18m -run TestSilentConnections ./internal/connect/

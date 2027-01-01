@@ -1,68 +1,77 @@
 package connect
 
 import (
+	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
 
-// A trial, not to be merged: does a program notice that its connection was
-// closed as soon as it was accepted?
+// A trial, not to be merged: which way of closing a connection as soon as it was
+// accepted does the program at the other end always notice?
 func TestTrialRefusedAtOnce(t *testing.T) {
-	for _, pause := range []time.Duration{0, time.Millisecond, 20 * time.Millisecond} {
-		ln, err := net.Listen("unix", filepath.Join(t.TempDir(), "s.sock"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		closed := make(chan time.Time, 1)
-		go func() {
-			for {
-				conn, err := ln.Accept()
-				if err != nil {
-					return
-				}
-				time.Sleep(pause)
-				if err := conn.Close(); err != nil {
-					t.Log("close:", err)
-				}
-				closed <- time.Now()
-			}
-		}()
-		missed := 0
-		for i := range 3000 {
-			conn, err := net.Dial("unix", ln.Addr().String())
+	unix := func(c net.Conn) *net.UnixConn { return c.(*net.UnixConn) }
+	ways := map[string]func(c net.Conn) []error{
+		"close": func(c net.Conn) []error { return []error{c.Close()} },
+		"write then close": func(c net.Conn) []error {
+			_, err := c.Write([]byte("no busy\n"))
+			return []error{err, c.Close()}
+		},
+		"shut down writing then close": func(c net.Conn) []error {
+			return []error{unix(c).CloseWrite(), c.Close()}
+		},
+		"shut down both then close": func(c net.Conn) []error {
+			return []error{unix(c).CloseWrite(), unix(c).CloseRead(), c.Close()}
+		},
+		"wait 1ms then close": func(c net.Conn) []error {
+			time.Sleep(time.Millisecond)
+			return []error{c.Close()}
+		},
+	}
+	for name, way := range ways {
+		for _, greets := range []bool{false, true} {
+			ln, err := net.Listen("unix", filepath.Join(t.TempDir(), "s.sock"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
-				t.Fatal(err)
-			}
-			start := time.Now()
-			n, err := conn.Read(make([]byte, 1))
-			if took := time.Since(start); took > time.Second {
-				missed++
-				var at time.Duration
-				select {
-				case when := <-closed:
-					at = when.Sub(start)
-				case <-time.After(time.Second):
-					at = -1
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				for {
+					conn, err := ln.Accept()
+					if err != nil {
+						return
+					}
+					for _, err := range way(conn) {
+						if err != nil {
+							t.Log(name, err)
+						}
+					}
 				}
-				_, again := conn.Write([]byte("x"))
-				t.Logf("pause %v try %d: read %d %v after %v; server closed at %v; write then: %v", pause, i, n, err, took, at, again)
-			} else {
-				<-closed
+			}()
+			missed, tries := 0, 0
+			for start := time.Now(); tries < 30000 && missed < 20 && time.Since(start) < 40*time.Second; tries++ {
+				conn, err := net.Dial("unix", ln.Addr().String())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				if greets {
+					_, _ = conn.Write([]byte("hello\n"))
+				}
+				if _, err := conn.Read(make([]byte, 16)); errors.Is(err, os.ErrDeadlineExceeded) {
+					missed++
+				}
+				_ = conn.Close()
 			}
-			_ = conn.Close()
-			if missed == 5 || (pause > 0 && i == 500) {
-				break
-			}
+			t.Logf("RESULT %-30s greets=%v: %d of %d not noticed", name, greets, missed, tries)
+			_ = ln.Close()
+			<-done
 		}
-		if missed > 0 {
-			t.Errorf("pause %v: %d closings not noticed", pause, missed)
-		}
-		_ = ln.Close()
 	}
 }
 
