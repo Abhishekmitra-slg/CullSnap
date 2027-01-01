@@ -5,8 +5,8 @@ import styles from './AboutModal.module.css';
 type Licence = (typeof import('./licences.json'))[number];
 
 /**
- * The licences of what is built into the window, which most of them require to
- * go along with the app. The texts are loaded only when asked for, to keep them
+ * The licences of what is built into the app, which most of them require to go
+ * along with it: the parts of the window, then the Go code of the program. The texts are loaded only when asked for, to keep them
  * out of what the app reads at its start.
  */
 export function Licences() {
@@ -16,8 +16,8 @@ export function Licences() {
     const load = () => {
         if (list) return;
         setFailed(false);
-        import('./licences.json')
-            .then(module => setList(module.default))
+        Promise.all([import('./licences.json'), import('./licences-go.json')])
+            .then(([window, program]) => setList([...window.default, ...program.default]))
             .catch(err => {
                 setFailed(true);
                 reportError('Loading the licences', err);

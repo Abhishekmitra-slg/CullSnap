@@ -28,6 +28,7 @@ describe('AboutModal', () => {
         render(<AboutModal onClose={vi.fn()} />);
         await userEvent.click(await screen.findByText('Licences'));
         expect(await screen.findByText(/^@base-ui\/react .*\(MIT\)$/)).toBeTruthy();
+        expect(screen.getByText(/^github\.com\/wailsapp\/wails\/v2 .*\(MIT\)$/)).toBeTruthy();
     });
 
     it('gives the focus back', async () => {
