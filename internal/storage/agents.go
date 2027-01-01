@@ -92,6 +92,58 @@ func (s *SQLiteStore) SetAgentModel(id, model string) error {
 	return nil
 }
 
+// SetAgentInstalled records that CullSnap installed the assistant after the
+// person accepted its maker's agreement. The model and the yes to sending photos
+// stay as they are.
+func (s *SQLiteStore) SetAgentInstalled(id, agreementVersion string) error {
+	now := time.Now().Unix()
+	err := s.inTransaction(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO agents (id, source, path, args, model, agreement_version, agreement_at,
+			consent_version, added_at) VALUES (?, ?, '', '[]', '', ?, ?, 0, ?)
+			ON CONFLICT (id) DO UPDATE SET source = excluded.source, path = '', args = '[]',
+			agreement_version = excluded.agreement_version, agreement_at = excluded.agreement_at`,
+			id, AgentInstalled, agreementVersion, now, now)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("failed to record an assistant's install: %w", err)
+	}
+	return nil
+}
+
+// SetAgentConsent keeps the version of the setup sheet that the person agreed to.
+// It changes only an assistant that is still there, so that a late yes can't add
+// a removed one again.
+func (s *SQLiteStore) SetAgentConsent(id string, version int) error {
+	err := s.inTransaction(func(tx *sql.Tx) error {
+		result, err := tx.Exec(`UPDATE agents SET consent_version = ? WHERE id = ?`, version, id)
+		if err != nil {
+			return err
+		}
+		changed, err := result.RowsAffected()
+		if err == nil && changed == 0 {
+			err = sql.ErrNoRows
+		}
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("failed to keep the yes for an assistant: %w", err)
+	}
+	return nil
+}
+
+// DeleteAgent forgets an added assistant and with it every yes given for it.
+func (s *SQLiteStore) DeleteAgent(id string) error {
+	err := s.inTransaction(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`DELETE FROM agents WHERE id = ?`, id)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("failed to remove an assistant: %w", err)
+	}
+	return nil
+}
+
 // RunFolder returns the folder of a run, "" for a run there is none of.
 func (s *SQLiteStore) RunFolder(run int64) (dir string, err error) {
 	s.mu.RLock()

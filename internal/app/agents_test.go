@@ -109,7 +109,14 @@ func newAssistantApp(t *testing.T) *assistantApp {
 	f.agents.verify = func(context.Context, string) (install.Program, error) {
 		return install.Program{Path: filepath.Join(data, "codex")}, nil
 	}
-	require.NoError(t, f.store.SaveAgent(storage.Agent{ID: "codex", Source: storage.AgentInstalled, ConsentVersion: agent.ConsentVersion}))
+	known, err := f.assistantCatalog()
+	require.NoError(t, err)
+	codex, ok := known.Agent("codex")
+	require.True(t, ok)
+	require.NoError(t, f.store.SaveAgent(storage.Agent{
+		ID: "codex", Source: storage.AgentInstalled, ConsentVersion: agent.ConsentVersion,
+		AgreementVersion: codex.Agreement.Version,
+	}))
 	t.Cleanup(func() { f.closeAssistant(context.Background()) })
 	return f
 }
@@ -277,7 +284,10 @@ func TestAssistantAsksToSignInAndKeepsTheChosenModel(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, models.Models, 2)
 	require.Error(t, f.SetAssistantModel("codex", "huge"))
-	require.NoError(t, f.store.SaveAgent(storage.Agent{ID: "gemini", Source: storage.AgentInstalled, ConsentVersion: agent.ConsentVersion}))
+	require.NoError(t, f.store.SaveAgent(storage.Agent{
+		ID: "gemini", Source: storage.AgentInstalled, ConsentVersion: agent.ConsentVersion,
+		AgreementVersion: infoTerms(t, f, "gemini"),
+	}))
 	require.ErrorIs(t, f.SetAssistantModel("gemini", "large"), errNoConversation, "the models are Codex's")
 	require.NoError(t, f.SetAssistantModel("codex", "large"))
 

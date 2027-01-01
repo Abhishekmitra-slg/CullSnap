@@ -73,6 +73,7 @@ type Manager struct {
 	deps Deps
 
 	mu      sync.Mutex
+	opened  int64 // conversations so far
 	current *conversation
 	closed  bool
 	// work counts what Close waits for: turns that still write to the record,
@@ -95,6 +96,8 @@ func (m *Manager) Start(ctx context.Context, who Assistant, dir string) error {
 	c := newConversation(m, who, dir)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.opened++
+	c.number = m.opened
 	if m.closed {
 		return ErrClosed
 	}
@@ -108,10 +111,23 @@ func (m *Manager) Start(ctx context.Context, who Assistant, dir string) error {
 
 // Stop ends the conversation and everything it started. Its suggestions stay.
 func (m *Manager) Stop(ctx context.Context) error {
+	return m.stop(ctx, func(*conversation) bool { return true })
+}
+
+// StopIf ends the conversation if it is with the assistant of this id, as one
+// that the person removes has to end at once.
+func (m *Manager) StopIf(ctx context.Context, id string) error {
+	return m.stop(ctx, func(c *conversation) bool { return c.who.ID == id })
+}
+
+func (m *Manager) stop(ctx context.Context, ends func(*conversation) bool) error {
 	m.mu.Lock()
 	c := m.current
-	m.current = nil
+	if c != nil && !ends(c) {
+		c = nil
+	}
 	if c != nil {
+		m.current = nil
 		m.work.Add(1)
 	}
 	m.mu.Unlock()
@@ -148,6 +164,14 @@ func (m *Manager) Close(ctx context.Context) error {
 	case <-ctx.Done():
 		return errors.Join(err, fmt.Errorf("the conversation has not ended: %w", ctx.Err()))
 	}
+}
+
+// Number tells conversations apart: it differs for each one, and is 0 without one.
+func (m *Manager) Number() int64 {
+	if c := m.conversation(); c != nil {
+		return c.number
+	}
+	return 0
 }
 
 // Folder returns the folder of the conversation, or "".

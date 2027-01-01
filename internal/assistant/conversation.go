@@ -24,6 +24,7 @@ import (
 // caller its tools see (actions.Scope), with the desk its suggestions wait at,
 // and the Sink of the program that runs it.
 type conversation struct {
+	number int64 // of the Manager, set once
 	*review.Desk
 
 	m       *Manager

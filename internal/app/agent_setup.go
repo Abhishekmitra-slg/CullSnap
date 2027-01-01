@@ -1,0 +1,307 @@
+package app
+
+import (
+	"context"
+	"cullsnap/internal/agent"
+	"cullsnap/internal/agent/catalog"
+	"cullsnap/internal/agent/install"
+	"cullsnap/internal/logger"
+	"cullsnap/internal/storage"
+	"errors"
+	"fmt"
+	"log/slog"
+)
+
+// The states of an assistant, as Settings shows it.
+const (
+	assistantAvailable = "available" // not added
+	assistantInstalled = "installed"
+	// assistantOutdated is added but has to be installed again: CullSnap pins
+	// another version now, its terms changed, or its files are gone.
+	assistantOutdated = "outdated"
+)
+
+const (
+	errUnknownAssistant = userError("There is no such assistant")
+	errInstallHeld      = userError("CullSnap can't install this assistant for you yet")
+	errInstallNotHere   = userError("CullSnap can't install this assistant on this system")
+	errAgreementOld     = userError("The terms changed. Read them again before installing")
+	errSetupBusy        = userError("Wait until the other assistant is installed or removed")
+	errInstallStopped   = userError("Installing was stopped")
+	errInstallFailed    = userError("Installing did not work. Check your connection and free space, then try again")
+	errInstallFirst     = userError("Install this assistant first")
+	errSheetChanged     = userError("What the assistant sees has changed. Read it again")
+)
+
+// AgentInfo is one assistant that CullSnap knows.
+type AgentInfo struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Publisher string `json:"publisher"`
+	// SendsTo is the company that gets what the assistant sees.
+	SendsTo string `json:"sendsTo"`
+	Version string `json:"version"`
+	State   string `json:"state"`
+	// SetUp says that a conversation can be started.
+	SetUp bool `json:"setUp"`
+	// Held is set for an assistant whose install CullSnap leaves to the person,
+	// and Offered for one that it can install on this system.
+	Held    bool `json:"held"`
+	Offered bool `json:"offered"`
+}
+
+// AgentAgreement is what the person reads before CullSnap installs an assistant,
+// or to install it themselves. Its texts and links are the maker's.
+type AgentAgreement struct {
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	Publisher  string         `json:"publisher"`
+	Version    string         `json:"version"`
+	Agreement  string         `json:"agreement"` // what InstallAgent is told
+	Summary    string         `json:"summary"`
+	License    string         `json:"license"`
+	Links      []catalog.Link `json:"links"`
+	DownloadMB int            `json:"downloadMB"`
+	DiskMB     int            `json:"diskMB"`
+	Folder     string         `json:"folder"`
+	// Command installs it by hand. CullSnap never runs it.
+	Command string `json:"command"`
+	Needs   string `json:"needs"`
+	Held    bool   `json:"held"`
+	Offered bool   `json:"offered"`
+}
+
+// installer is the one installer of the app, as it lets one change of the
+// installed files happen at a time.
+func (a *App) installer() (assistantInstaller, error) {
+	layout, err := a.layout()
+	if err != nil {
+		return nil, err
+	}
+	known, err := a.assistantCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the list of assistants: %w", err)
+	}
+	a.agents.mu.Lock()
+	defer a.agents.mu.Unlock()
+	if a.agents.install == nil {
+		a.agents.install = install.New(known, layout.Runtime)
+	}
+	return a.agents.install, nil
+}
+
+// knownAssistant returns the catalog's entry of an assistant.
+func (a *App) knownAssistant(id string) (catalog.Agent, error) {
+	known, err := a.assistantCatalog()
+	if err != nil {
+		return catalog.Agent{}, fmt.Errorf("failed to read the list of assistants: %w", err)
+	}
+	entry, ok := known.Agent(id)
+	if !ok {
+		return catalog.Agent{}, errUnknownAssistant
+	}
+	return entry, nil
+}
+
+// GetAgents lists the assistants CullSnap knows and what the person has of each.
+func (a *App) GetAgents() (agents []AgentInfo, err error) {
+	_, end, err := a.beginAgents("listing assistants")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	known, err := a.assistantCatalog()
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the list of assistants: %w", err)
+	}
+	installer, err := a.installer()
+	if err != nil {
+		return nil, err
+	}
+	agents = []AgentInfo{}
+	for i := range known.Agents {
+		entry := &known.Agents[i]
+		added, found, err := a.store.Agent(entry.ID)
+		if err != nil {
+			return nil, err
+		}
+		offered, current, _ := installer.State(entry.ID)
+		_, held := install.Held(entry.ID)
+		info := AgentInfo{
+			ID: entry.ID, Name: entry.Name, Publisher: entry.Publisher, SendsTo: entry.SendsTo,
+			Version: entry.Install.Version, State: assistantAvailable, Held: held, Offered: offered,
+		}
+		if found && added.Source == storage.AgentInstalled {
+			info.State = assistantOutdated
+			if current && added.AgreementVersion == entry.Agreement.Version {
+				info.State = assistantInstalled
+			}
+		}
+		info.SetUp = info.State == assistantInstalled && added.ConsentVersion == agent.ConsentVersion
+		agents = append(agents, info)
+	}
+	return agents, nil
+}
+
+// GetAgentAgreement returns the maker's terms of an assistant and what
+// installing it takes.
+func (a *App) GetAgentAgreement(id string) (agreement *AgentAgreement, err error) {
+	_, end, err := a.beginAgents("reading an assistant's terms")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	entry, err := a.knownAssistant(id)
+	if err != nil {
+		return nil, err
+	}
+	installer, err := a.installer()
+	if err != nil {
+		return nil, err
+	}
+	offered, _, _ := installer.State(id)
+	downloadMB, diskMB, dir := installer.Sizes(id)
+	_, held := install.Held(id)
+	return &AgentAgreement{
+		ID: entry.ID, Name: entry.Name, Publisher: entry.Publisher, Version: entry.Install.Version,
+		Agreement: entry.Agreement.Version, Summary: entry.Agreement.Summary, License: entry.Agreement.Text,
+		Links: entry.Agreement.Links, DownloadMB: downloadMB, DiskMB: diskMB, Folder: dir,
+		Command: entry.Manual.Command, Needs: entry.Manual.Needs, Held: held, Offered: offered,
+	}, nil
+}
+
+// InstallAgent installs an assistant after the person accepted its maker's terms,
+// of which agreement is the version. It shows as a job that can be stopped. It is
+// not a yes to sending photos, see EnableAgent.
+func (a *App) InstallAgent(id, agreement string) (err error) {
+	ctx, end, err := a.beginAgents("installing an assistant")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	entry, err := a.knownAssistant(id)
+	if err != nil {
+		return err
+	}
+	installer, err := a.installer()
+	if err != nil {
+		return err
+	}
+	// Refused before a job shows.
+	switch offered, _, _ := installer.State(id); {
+	case heldInstall(id):
+		return errInstallHeld
+	case agreement != entry.Agreement.Version:
+		return errAgreementOld
+	case !offered:
+		return errInstallNotHere
+	}
+	if !a.agents.changing.CompareAndSwap(false, true) {
+		return errSetupBusy
+	}
+	defer a.agents.changing.Store(false)
+	// Its files are replaced, which a running program would not survive.
+	if err := a.endConversationWith(ctx, id); err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	job := a.jobs.Start(jobAssistantInstall, "", unitBytes, cancel)
+	defer job.Finish(ctx, &err)
+	err = installer.Install(ctx, id, agreement, func(done, total int64) { job.Progress(done, total, entry.Name) })
+	switch {
+	case ctx.Err() != nil:
+		return errInstallStopped
+	case err != nil:
+		logger.Log.Warn("app: failed to install an assistant", slog.String("assistant", id), slog.Any("error", err))
+		return errInstallFailed
+	}
+	if err := a.store.SetAgentInstalled(id, agreement); err != nil {
+		return err
+	}
+	a.agents.fresh.Store(id, true)
+	// What an earlier pin left behind. No program runs from those folders.
+	if err := installer.CleanUp(); err != nil {
+		logger.Log.Warn("app: failed to remove old versions of assistants", slog.Any("error", err))
+	}
+	return nil
+}
+
+func heldInstall(id string) bool {
+	_, held := install.Held(id)
+	return held
+}
+
+// endConversationWith ends a running conversation with the assistant.
+func (a *App) endConversationWith(ctx context.Context, id string) error {
+	manager := a.conversationManager()
+	if manager == nil {
+		return nil
+	}
+	stop, cancel := endingContext(ctx)
+	defer cancel()
+	if err := manager.StopIf(stop, id); err != nil {
+		return fmt.Errorf("failed to end the conversation: %w", err)
+	}
+	return nil
+}
+
+// RemoveAgent takes back every yes given for an assistant, ends a conversation
+// with it and deletes what CullSnap installed. Its suggestions and the
+// assistant's own data elsewhere stay.
+func (a *App) RemoveAgent(id string) (err error) {
+	ctx, end, err := a.beginAgents("removing an assistant")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	if _, err := a.knownAssistant(id); err != nil {
+		return err
+	}
+	installer, err := a.installer()
+	if err != nil {
+		return err
+	}
+	if !a.agents.changing.CompareAndSwap(false, true) {
+		return errSetupBusy
+	}
+	defer a.agents.changing.Store(false)
+	// The yes first: from here on no program of it can be prepared.
+	if err := a.store.DeleteAgent(id); err != nil {
+		return err
+	}
+	a.agents.fresh.Delete(id)
+	// Both are tried: files must not stay because the program was slow to end.
+	return errors.Join(a.endConversationWith(ctx, id), installer.Remove(id))
+}
+
+// EnableAgent records the person's yes to what the assistant sees, which its
+// setup sheet showed in the version consent.
+func (a *App) EnableAgent(id string, consent int) (err error) {
+	_, end, err := a.beginAgents("setting up an assistant")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	entry, err := a.knownAssistant(id)
+	if err != nil {
+		return err
+	}
+	if consent != agent.ConsentVersion {
+		return errSheetChanged
+	}
+	installer, err := a.installer()
+	if err != nil {
+		return err
+	}
+	added, found, err := a.store.Agent(id)
+	if err != nil {
+		return err
+	}
+	_, current, _ := installer.State(id)
+	if !found || added.Source != storage.AgentInstalled || !current || added.AgreementVersion != entry.Agreement.Version {
+		return errInstallFirst
+	}
+	return a.store.SetAgentConsent(id, consent)
+}
