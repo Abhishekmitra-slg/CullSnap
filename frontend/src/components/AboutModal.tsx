@@ -4,6 +4,7 @@ import { GetAboutInfo, CheckForUpdate } from '../../wailsjs/go/app/App';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 import { Button } from '../ui/Button/Button';
 import { Dialog } from '../ui/Dialog/Dialog';
+import { Licences } from './Licences';
 import styles from './AboutModal.module.css';
 
 interface Contributor {
@@ -128,6 +129,8 @@ export function AboutModal({ onClose }: AboutModalProps) {
                             ))}
                         </div>
                     </section>
+
+                    <Licences />
                 </div>
             )}
         </Dialog>
