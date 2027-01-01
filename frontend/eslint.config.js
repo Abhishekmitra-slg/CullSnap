@@ -19,6 +19,19 @@ const eventsOff = {
     message: 'Use useBackendEvent, or the function that EventsOn returns.',
 };
 
+// cloudai/runRequest.ts is the one that starts an analysis: with a provider chosen
+// it asks first, in the run sheet.
+const runAnalysis = {
+    group: ['**/wailsjs/go/app/App'],
+    importNames: ['RunAIAnalysis'],
+    message: 'Start an analysis with requestAnalysis of src/cloudai/runRequest.ts.',
+};
+
+const baseUI = {
+    group: ['@base-ui/*'],
+    message: 'Use the components in src/ui, so that the library can be replaced in one place.',
+};
+
 const colourValue = String.raw`/#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?)\(/`;
 const colourName = '/^(white|black|red|green|blue|yellow|orange|purple|gray|grey)$/';
 const useToken = 'Colour values live in src/styles/tokens.css. Use var(--color-…).';
@@ -51,12 +64,14 @@ export default tseslint.config(
                     message: 'Use useBackendEvent, or the function that EventsOn returns.',
                 })),
             ],
-            'no-restricted-imports': ['error', {
-                patterns: [eventsOff, {
-                    group: ['@base-ui/*'],
-                    message: 'Use the components in src/ui, so that the library can be replaced in one place.',
-                }],
-            }],
+            'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis, baseUI]}],
+        },
+    },
+    {
+        // The gallery only names the type of the whole backend, to stand in for it.
+        files: ['src/cloudai/runRequest.ts', 'src/gallery/fakeBackend.ts'],
+        rules: {
+            'no-restricted-imports': ['error', {patterns: [eventsOff, baseUI]}],
         },
     },
     {
@@ -64,7 +79,7 @@ export default tseslint.config(
         files: ['src/ui/**/*.{ts,tsx}'],
         ignores: ['src/**/*.test.{ts,tsx}'],
         rules: {
-            'no-restricted-imports': ['error', {patterns: [eventsOff]}],
+            'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis]}],
         },
     },
     {
@@ -76,6 +91,22 @@ export default tseslint.config(
                 {selector: `TemplateElement[value.raw=${colourValue}]`, message: useToken},
                 {selector: `Property[key.name=/color|background|fill|stroke/i] Literal[value=${colourName}]`, message: useToken},
                 {selector: `JSXAttribute[name.name=/^(color|fill|stroke)$/] > Literal[value=${colourName}]`, message: useToken},
+            ],
+        },
+    },
+    {
+        // Styles are in CSS files. What stays in style={{…}} is a size or a place
+        // that is measured while the app runs. Viewer.tsx is rebuilt with Compare,
+        // and the screen for a crash must look right without any style sheet.
+        files: ['src/**/*.tsx'],
+        ignores: ['src/**/*.test.tsx', 'src/loupe/Viewer.tsx', 'src/components/ErrorBoundary.tsx', 'src/gallery/**'],
+        rules: {
+            'no-restricted-syntax': ['error',
+                {selector: `Literal[value=${colourValue}]`, message: useToken},
+                {selector: `TemplateElement[value.raw=${colourValue}]`, message: useToken},
+                {selector: `Property[key.name=/color|background|fill|stroke/i] Literal[value=${colourName}]`, message: useToken},
+                {selector: `JSXAttribute[name.name=/^(color|fill|stroke)$/] > Literal[value=${colourName}]`, message: useToken},
+                {selector: "JSXAttribute[name.name='style'] ObjectExpression > Property > Literal.value", message: 'Put fixed styles in a CSS file.'},
             ],
         },
     },

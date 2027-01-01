@@ -258,10 +258,30 @@ export function AIStorage({ version }: { version: number }) {
     );
 }
 
+/** What clearing costs when descriptions came from a provider. */
+function paidNote(paid: number): string {
+    if (paid === 0) return '';
+    const came = paid === 1 ? '1 description came' : `${paid.toLocaleString()} descriptions came`;
+    return `${came} from an AI provider, and making ${paid === 1 ? 'it' : 'them'} again costs money. What you spent stays counted. `;
+}
+
 export function AIData({ onDeleted }: { onDeleted: () => void }) {
     const [asked, setAsked] = useState<'scores' | 'model' | null>(null);
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
+    const [paid, setPaid] = useState(0);
+
+    // Counted before the dialog opens, so that it never asks without saying.
+    const askScores = async () => {
+        setProblem(null);
+        try {
+            setPaid((await GetAIStorageInfo())?.paidDescriptions ?? 0);
+            setAsked('scores');
+        } catch (e) {
+            console.error('[settings] failed to count the descriptions:', e);
+            setProblem(`The AI data could not be counted: ${messageOf(e)}`);
+        }
+    };
 
     const remove = async (what: 'scores' | 'model') => {
         setAsked(null);
@@ -280,7 +300,7 @@ export function AIData({ onDeleted }: { onDeleted: () => void }) {
     return (
         <div className={styles.block}>
             <div className={styles.buttons}>
-                <Button size="small" busy={busy} onClick={() => setAsked('scores')}>Clear AI data</Button>
+                <Button size="small" busy={busy} onClick={() => void askScores()}>Clear AI data</Button>
                 <Button size="small" busy={busy} onClick={() => setAsked('model')}>Delete model</Button>
             </div>
             {problem && <div role="alert" className={styles.failed}>{problem}</div>}
@@ -290,7 +310,7 @@ export function AIData({ onDeleted }: { onDeleted: () => void }) {
                     title={asked === 'model' ? 'Delete the model and the engine?' : 'Clear the AI data?'}
                     description={asked === 'model'
                         ? 'The downloaded model and engine files are deleted. They can be downloaded again. Your photos are not touched.'
-                        : 'All descriptions, rankings and token counts are deleted and can’t be brought back. Your photos are not touched.'}
+                        : `All descriptions, rankings and token counts are deleted and can’t be brought back. ${paidNote(paid)}Your photos are not touched.`}
                     confirmLabel={asked === 'model' ? 'Delete' : 'Clear'}
                     onConfirm={() => void remove(asked)}
                     onClose={() => setAsked(null)}

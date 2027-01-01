@@ -326,6 +326,9 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 		return err
 	}
 	defer end(&err)
+	if err := a.refuseClearingDuringPaidRun(); err != nil {
+		return err
+	}
 
 	logger.Log.Info("app: clearing AI data", "folder", folderPath, "forgetPeople", forgetPeople)
 	// Before anything is deleted: a drive that is not connected has not lost its
@@ -339,17 +342,9 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 		logger.Log.Error("app: AI data not cleared, folder is empty", "folder", folderPath)
 		return errors.New("the folder is empty. If it is on a drive, check that the drive is connected")
 	}
-	if forgetPeople {
-		if err := a.store.DeleteAIDataForFolder(folderPath); err != nil {
-			logger.Log.Error("app: failed to clear AI data", "error", err)
-			return fmt.Errorf("clear AI data: %w", err)
-		}
-		return a.clearFacePictures()
-	}
-
 	// The scores stay until they are replaced, because a photo that cannot be
 	// analysed this time, or is not reached before a cancel, would lose its people.
-	if err := a.store.MarkAIDataOutdated(folderPath); err != nil {
+	if err := a.store.OutdateAIData(folderPath, forgetPeople, localDescriptions()); err != nil {
 		logger.Log.Error("app: failed to mark AI data as outdated", "error", err)
 		return fmt.Errorf("clear AI data: %w", err)
 	}
@@ -357,6 +352,21 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 		return err
 	}
 	return a.clearFacePictures()
+}
+
+// localDescriptions is what can be made again without paying.
+func localDescriptions() storage.LocalDescriptions {
+	return storage.LocalDescriptions{Backends: vlm.LocalBackends(), Models: vlm.LocalModelNames()}
+}
+
+// refuseClearingDuringPaidRun keeps data from being deleted under a run that
+// sends photos to a provider, which would go on to pay for what was just cleared.
+func (a *App) refuseClearingDuringPaidRun() error {
+	if !a.paidRunGoing() {
+		return nil
+	}
+	logger.Log.Warn("app: refused to clear AI data while photos are sent to a provider")
+	return userError("Photos are being described by an AI provider. Stop that run, or wait until it ends")
 }
 
 // clearFacePictures removes the cached pictures of faces, which would otherwise stay
@@ -630,9 +640,11 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	worked := toScore
 	described := 0
 	var missing missingDescriptions
+	var paid *AIPaidResult
 	if cloud != nil {
 		var sent []model.Photo
 		described, missing, sent = a.runCloudSteps(ctx, folderPath, cloud)
+		paid = cloud.paidResult()
 		if len(toScore) == 0 {
 			worked = sent
 		}
@@ -683,6 +695,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		Described:     described,
 		Undescribed:   missing.retry,
 		Undescribable: missing.givenUp,
+		Paid:          paid,
 	})
 	logger.Log.Info("app: AI analysis ended",
 		"folder", folderPath,
@@ -1174,7 +1187,19 @@ func (a *App) GetAIStorageInfo() AIStorageInfo {
 		TotalMB:        (modelSize + runtimeSize + dbSize) / (1024 * 1024),
 		ModelName:      modelName,
 		RuntimeName:    runtimeName,
+
+		PaidDescriptions: a.paidDescriptions(),
 	}
+}
+
+// paidDescriptions is 0 when they can't be counted: the dialog that shows it
+// has to open all the same.
+func (a *App) paidDescriptions() int {
+	paid, err := a.store.CountPaidDescriptions(localDescriptions())
+	if err != nil {
+		logger.Log.Warn("app: failed to count paid descriptions", "error", err)
+	}
+	return paid
 }
 
 // dirSizeBytes returns the total size of all files in a directory tree.
@@ -1192,12 +1217,18 @@ func dirSizeBytes(path string) int64 {
 
 // ClearVLMData deletes VLM scores and rankings for a specific folder.
 func (a *App) ClearVLMData(folderPath string) error {
+	if err := a.refuseClearingDuringPaidRun(); err != nil {
+		return err
+	}
 	logger.Log.Info("app: clearing VLM data", "folder", folderPath)
 	return a.store.DeleteVLMDataForFolder(folderPath)
 }
 
 // ClearAllVLMData deletes all VLM scores, rankings, and token usage data.
 func (a *App) ClearAllVLMData() error {
+	if err := a.refuseClearingDuringPaidRun(); err != nil {
+		return err
+	}
 	logger.Log.Info("app: clearing all VLM data")
 	return a.store.ClearAllVLMData()
 }

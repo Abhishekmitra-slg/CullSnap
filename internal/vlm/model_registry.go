@@ -4,6 +4,7 @@ import (
 	"cullsnap/internal/logger"
 	"fmt"
 	"runtime"
+	"slices"
 )
 
 // UnreleasedMLXSentinel marks MLX entries whose download pipeline is not yet
@@ -124,6 +125,20 @@ var builtinModels = []ModelEntry{
 		Filename:  "gemma-4-e2b-it-mlx-4bit",
 		Available: false,
 	},
+}
+
+// LocalBackends names the engines that run models on this computer.
+func LocalBackends() []string { return []string{llamaCppBackendName, "mlx"} }
+
+// LocalModelNames lists the models that the local engines run.
+func LocalModelNames() []string {
+	var names []string
+	for i := range builtinModels {
+		if name := builtinModels[i].Name; !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // llamaServerRelease is the pinned llama.cpp build. It names the archive's root

@@ -64,3 +64,9 @@ export function amountText(done: number, total: number, unit: string): string {
     if (unit === 'bytes') return `${Math.round(done / 1e6)} of ${Math.round(total / 1e6)} MB`;
     return `${formatCount(done)} of ${formatCount(total)}`;
 }
+
+/** What a job says while it sends photos out: "Describing photos · sending to OpenAI · 120 of 1,240". */
+export function sendingText(job: {kind: string; step: string; destination?: string; done: number; total: number; unit: string}): string {
+    const doing = stepText(job.kind, job.step).replace(' (AI)', '') || jobName(job.kind);
+    return [doing, `sending to ${job.destination}`, amountText(job.done, job.total, job.unit)].filter(Boolean).join(' · ');
+}

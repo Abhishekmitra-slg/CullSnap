@@ -545,7 +545,7 @@ func TestClearAIData(t *testing.T) {
 			if err := a.RenameFaceCluster(int(people[0].ID), "Mia"); err != nil {
 				t.Fatal(err)
 			}
-			if err := a.store.SaveVLMScore(storage.VLMScoreRow{PhotoPath: photos[0], FolderPath: folder}); err != nil {
+			if err := a.store.SaveVLMScore(storage.VLMScoreRow{PhotoPath: photos[0], FolderPath: folder, Backend: "llamacpp"}); err != nil {
 				t.Fatal(err)
 			}
 

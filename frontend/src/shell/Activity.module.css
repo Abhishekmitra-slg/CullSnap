@@ -70,3 +70,23 @@
   padding: var(--space-3);
   color: var(--color-text-2);
 }
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.progress > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.progress > svg {
+  flex: none;
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

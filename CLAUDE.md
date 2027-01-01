@@ -92,6 +92,7 @@ frontend/src/
   compare/           — Two to six photos side by side with one zoom for all (C), in the place of the photos; compare.ts holds the pure rules (which photos, what Enter rejects, which panes load originals)
   people/            — The People view (rename, merge, hide, "best first" per person) in the place of the photos, and the faces of the current photo at 100% in the inspector (GetFaceCrops)
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts
+  cloudai/           — Own AI keys: who describes photos (settings block, provider and consent sheets) and the run sheet. runRequest.ts is the one entry for every analysis start (ESLint keeps RunAIAnalysis out of other files)
   settings/          — The settings view in the place of the photos, with search. settings.ts lists every setting; each saves at once through SetSetting
   components/        — AboutModal, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
   filters/           — Which photos the grid shows, and in which order: the chips in the toolbar; filtering.ts is pure

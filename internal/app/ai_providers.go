@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"math"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -29,10 +28,6 @@ import (
 )
 
 const (
-	// cloudAIEnv shows the feature while its screens are not built. Without it,
-	// every method of the feature refuses and nothing is ever sent.
-	cloudAIEnv = "CULLSNAP_CLOUD_AI"
-
 	// consentVersion is the version of the text the person agrees to. Raise it
 	// when more or something else is sent: everyone is then asked again.
 	consentVersion = 1
@@ -47,7 +42,6 @@ const (
 )
 
 var (
-	errCloudAIHidden = userError("Using your own AI keys is not available yet")
 	// errNoKeychain is what the window recognizes to offer a key until CullSnap closes.
 	errNoKeychain       = userError("This computer has no keychain that CullSnap can use")
 	errProviderChanged  = userError("The provider was changed in the meantime. Look at it again")
@@ -75,18 +69,6 @@ type cloudAI struct {
 	// Replaced by tests only.
 	newProvider func(llm.Endpoint) (llm.Provider, error)
 	newGate     func(workers int) *llm.Gate
-}
-
-func cloudAIEnabled() bool { return os.Getenv(cloudAIEnv) == "1" }
-
-// beginCloudAI is begin for a method of the own-keys feature, which the window
-// can call whether or not a screen shows it.
-func (a *App) beginCloudAI(what string) (context.Context, func(err *error), error) {
-	if !cloudAIEnabled() {
-		logger.Log.Debug("app: refused, the AI provider feature is off", "what", what)
-		return nil, nil, errCloudAIHidden
-	}
-	return a.begin(what)
 }
 
 func (a *App) keyStore() secrets.Store {
@@ -230,7 +212,7 @@ func (a *App) changeProvider(id string, change func(*storage.AIProvider) error) 
 // activeProvider is the provider that describes photos, if it is not this computer.
 func (a *App) activeProvider() (storage.AIProvider, bool) {
 	id := a.config().AIProvider
-	if !cloudAIEnabled() || id == "" || id == localAIProvider {
+	if id == "" || id == localAIProvider {
 		return storage.AIProvider{}, false
 	}
 	p, err := a.store.GetAIProvider(id)
@@ -364,7 +346,7 @@ type AIProviders struct {
 
 // GetAIProviders returns the kinds of providers, those set up and the chosen one.
 func (a *App) GetAIProviders() (_ AIProviders, err error) {
-	ctx, end, err := a.beginCloudAI("AI providers")
+	ctx, end, err := a.begin("AI providers")
 	if err != nil {
 		return AIProviders{}, err
 	}
@@ -543,7 +525,7 @@ func (a *App) apply(p *storage.AIProvider, in *checkedInput) {
 // SaveAIProvider adds or changes a provider and returns its id. A changed address
 // deletes the key, the test and the agreement, a changed model the test and price.
 func (a *App) SaveAIProvider(in AIProviderInput) (_ string, err error) {
-	ctx, end, err := a.beginCloudAI("saving an AI provider")
+	ctx, end, err := a.begin("saving an AI provider")
 	if err != nil {
 		return "", err
 	}
@@ -619,7 +601,7 @@ func (a *App) SaveAIProvider(in AIProviderInput) (_ string, err error) {
 // Keep the key a plain string beside plain values: Wails prints a whole call,
 // arguments included, if it can't read them or if the method panics.
 func (a *App) SaveAIProviderKey(id, key string, untilQuit bool) (err error) {
-	ctx, end, err := a.beginCloudAI("saving an AI key")
+	ctx, end, err := a.begin("saving an AI key")
 	if err != nil {
 		return err
 	}
@@ -705,7 +687,7 @@ func providerProblem(name string, err error) string {
 
 // ListAIModels returns every model that the provider lists.
 func (a *App) ListAIModels(id string) (_ []AIModel, err error) {
-	ctx, end, err := a.beginCloudAI("listing AI models")
+	ctx, end, err := a.begin("listing AI models")
 	if err != nil {
 		return nil, err
 	}
@@ -763,6 +745,9 @@ type AITestResult struct {
 	Works   bool    `json:"works"`
 	Seconds float64 `json:"seconds"`
 	Problem string  `json:"problem"` // why it does not work
+	// Kind is the part of the set-up that has to be changed: "key", "model",
+	// "budget", "provider" (its address), or "" for none of them.
+	Kind string `json:"kind"`
 	// Quote is the provider's own words, for this dialog only.
 	Quote string `json:"quote"`
 }
@@ -798,7 +783,7 @@ func monthLimits(l *budget.Limits, p *storage.AIProvider, price llm.Price) {
 // TestAIProvider sends a drawing, never a photo, to find out whether the key and
 // model work. It costs a little and counts in the month's budget.
 func (a *App) TestAIProvider(id string) (_ AITestResult, err error) {
-	ctx, end, err := a.beginCloudAI("testing an AI provider")
+	ctx, end, err := a.begin("testing an AI provider")
 	if err != nil {
 		return AITestResult{}, err
 	}
@@ -892,15 +877,15 @@ func (a *App) failedTest(p *storage.AIProvider, err error) AITestResult {
 	gone := false
 	switch {
 	case errors.Is(err, budget.ErrLimit):
-		result.Problem = "This month's budget is used up, so the test was not sent"
+		result.Problem, result.Kind = "This month's budget is used up, so the test was not sent", "budget"
 	case errors.Is(err, llm.ErrCantSee):
-		result.Problem, gone = "This model doesn't seem to see pictures", true
+		result.Problem, result.Kind, gone = "This model doesn't seem to see pictures", "model", true
 	case errors.Is(err, llm.ErrUnreadable):
-		result.Problem, gone = "The model's answer can't be read. Try another model", true
+		result.Problem, result.Kind, gone = "The model's answer can't be read. Try another model", "model", true
 	default:
 		result.Problem = providerProblem(p.Name, err)
 		if errors.As(err, &failed) {
-			result.Quote = failed.Detail()
+			result.Quote, result.Kind = failed.Detail(), partToChange(failed.Kind)
 			gone = failed.Kind == llm.Auth || failed.Kind == llm.NoModel || failed.Kind == llm.BadRequest
 		}
 	}
@@ -917,9 +902,22 @@ func (a *App) failedTest(p *storage.AIProvider, err error) AITestResult {
 	return result
 }
 
+// partToChange is the Kind of a test that a provider's answer failed.
+func partToChange(kind llm.Kind) string {
+	switch kind {
+	case llm.Auth, llm.NoCredit:
+		return "key"
+	case llm.NoModel:
+		return "model"
+	case llm.Redirect:
+		return "provider"
+	}
+	return ""
+}
+
 // CancelAITest ends a running connection test, for when its sheet closes.
 func (a *App) CancelAITest() (err error) {
-	_, end, err := a.beginCloudAI("cancelling an AI test")
+	_, end, err := a.begin("cancelling an AI test")
 	if err != nil {
 		return err
 	}
@@ -957,7 +955,7 @@ type AIConsentRequest struct {
 // GetAIConsent returns what sending to a provider means, with photoPath as the
 // sample if it is a photo of an open folder. "" leaves the sample out.
 func (a *App) GetAIConsent(id, photoPath string) (_ AIConsentRequest, err error) {
-	ctx, end, err := a.beginCloudAI("AI consent")
+	ctx, end, err := a.begin("AI consent")
 	if err != nil {
 		return AIConsentRequest{}, err
 	}
@@ -1002,7 +1000,7 @@ func (a *App) GetAIConsent(id, photoPath string) (_ AIConsentRequest, err error)
 // AgreeToAIProvider records that the person agreed to send photos to a provider.
 // version is that of the text they saw, host the address it named.
 func (a *App) AgreeToAIProvider(id string, version int, host string) (err error) {
-	_, end, err := a.beginCloudAI("AI agreement")
+	_, end, err := a.begin("AI agreement")
 	if err != nil {
 		return err
 	}
@@ -1028,7 +1026,7 @@ func (a *App) AgreeToAIProvider(id string, version int, host string) (err error)
 // WithdrawAIConsent takes the agreement back, stops a run to the provider and, if
 // it describes photos, chooses this computer instead.
 func (a *App) WithdrawAIConsent(id string) (err error) {
-	_, end, err := a.beginCloudAI("AI agreement withdrawal")
+	_, end, err := a.begin("AI agreement withdrawal")
 	if err != nil {
 		return err
 	}
@@ -1052,7 +1050,7 @@ func (a *App) WithdrawAIConsent(id string) (err error) {
 // UseAIProvider chooses who describes photos: a provider that was tested and
 // agreed to, or "local" for this computer.
 func (a *App) UseAIProvider(id string) (err error) {
-	_, end, err := a.beginCloudAI("choosing an AI provider")
+	_, end, err := a.begin("choosing an AI provider")
 	if err != nil {
 		return err
 	}
@@ -1085,7 +1083,7 @@ func (a *App) UseAIProvider(id string) (err error) {
 // RemoveAIProvider deletes the provider's key and then the provider. What it was
 // used for stays.
 func (a *App) RemoveAIProvider(id string) (err error) {
-	ctx, end, err := a.beginCloudAI("removing an AI provider")
+	ctx, end, err := a.begin("removing an AI provider")
 	if err != nil {
 		return err
 	}

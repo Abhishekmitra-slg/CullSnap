@@ -314,6 +314,7 @@ export namespace app {
 	    totalMB: number;
 	    modelName: string;
 	    runtimeName: string;
+	    paidDescriptions: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIStorageInfo(source);
@@ -327,12 +328,14 @@ export namespace app {
 	        this.totalMB = source["totalMB"];
 	        this.modelName = source["modelName"];
 	        this.runtimeName = source["runtimeName"];
+	        this.paidDescriptions = source["paidDescriptions"];
 	    }
 	}
 	export class AITestResult {
 	    works: boolean;
 	    seconds: number;
 	    problem: string;
+	    kind: string;
 	    quote: string;
 	
 	    static createFrom(source: any = {}) {
@@ -344,6 +347,7 @@ export namespace app {
 	        this.works = source["works"];
 	        this.seconds = source["seconds"];
 	        this.problem = source["problem"];
+	        this.kind = source["kind"];
 	        this.quote = source["quote"];
 	    }
 	}
@@ -533,6 +537,7 @@ export namespace app {
 	}
 	export class CloudRunEstimate {
 	    id: string;
+	    providerID: string;
 	    provider: string;
 	    host: string;
 	    model: string;
@@ -540,6 +545,9 @@ export namespace app {
 	    rejected: number;
 	    videos: number;
 	    groups: number;
+	    missingPhotos: number;
+	    pickedPhotos: number;
+	    allPhotos: number;
 	    described: number;
 	    otherModel: number;
 	    otherText: number;
@@ -566,6 +574,7 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
+	        this.providerID = source["providerID"];
 	        this.provider = source["provider"];
 	        this.host = source["host"];
 	        this.model = source["model"];
@@ -573,6 +582,9 @@ export namespace app {
 	        this.rejected = source["rejected"];
 	        this.videos = source["videos"];
 	        this.groups = source["groups"];
+	        this.missingPhotos = source["missingPhotos"];
+	        this.pickedPhotos = source["pickedPhotos"];
+	        this.allPhotos = source["allPhotos"];
 	        this.described = source["described"];
 	        this.otherModel = source["otherModel"];
 	        this.otherText = source["otherText"];

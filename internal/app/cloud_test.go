@@ -79,7 +79,6 @@ type cloudFixture struct {
 // chosen. The requests of the set-up are not counted by sent.
 func newCloudApp(t *testing.T, photos int) *cloudFixture {
 	t.Helper()
-	t.Setenv(cloudAIEnv, "1")
 	keyring.MockInit()
 	f := &cloudFixture{t: t, server: llmtest.New(t), local: &fakeDescriber{onPhoto: func() error { return nil }}}
 	a, folder, _, _ := newDescribingApp(t, f.local, photos)
@@ -218,36 +217,6 @@ func (f *cloudFixture) samePerson() {
 		require.NoError(f.t, err)
 	}
 	f.a.runFaceClustering(f.folder)
-}
-
-func TestCloudAIHiddenRefusesEveryMethod(t *testing.T) {
-	f := newCloudApp(t, 1)
-	t.Setenv(cloudAIEnv, "")
-	a := f.a
-	before := len(f.server.Requests())
-	calls := map[string]func() error{
-		"GetAIProviders":    func() error { _, err := a.GetAIProviders(); return err },
-		"SaveAIProvider":    func() error { _, err := a.SaveAIProvider(AIProviderInput{Profile: "openai"}); return err },
-		"SaveAIProviderKey": func() error { return a.SaveAIProviderKey(f.id, testKey, false) },
-		"ListAIModels":      func() error { _, err := a.ListAIModels(f.id); return err },
-		"TestAIProvider":    func() error { _, err := a.TestAIProvider(f.id); return err },
-		"CancelAITest":      a.CancelAITest,
-		"GetAIConsent":      func() error { _, err := a.GetAIConsent(f.id, ""); return err },
-		"AgreeToAIProvider": func() error { return a.AgreeToAIProvider(f.id, consentVersion, "api.openai.com") },
-		"WithdrawAIConsent": func() error { return a.WithdrawAIConsent(f.id) },
-		"UseAIProvider":     func() error { return a.UseAIProvider(localAIProvider) },
-		"RemoveAIProvider":  func() error { return a.RemoveAIProvider(f.id) },
-		"EstimateCloudRun":  func() error { _, err := a.EstimateCloudRun(f.folder, scopeMissing); return err },
-		"StartCloudRun":     func() error { return a.StartCloudRun("x", CloudRunOptions{}) },
-		"PausedCloudRun":    func() error { _, err := a.PausedCloudRun(f.folder); return err },
-		"ContinueCloudRun":  func() error { return a.ContinueCloudRun(f.folder) },
-	}
-	for name, call := range calls {
-		assert.ErrorIs(t, call(), errCloudAIHidden, name)
-	}
-	assert.Len(t, f.server.Requests(), before)
-	// Hidden, a chosen provider is as if it were not there.
-	assert.False(t, a.cloudActive())
 }
 
 func TestCloudRunDescribesAndRanks(t *testing.T) {
@@ -961,4 +930,153 @@ func TestCloudRunPhotoAddedAfterTheEstimate(t *testing.T) {
 
 	assert.Equal(t, jobs.Done, f.run(scopeMissing).State)
 	assert.Equal(t, 1, rankings())
+}
+
+// Nothing is cleared under a run that is paying for what it makes.
+func TestClearingIsRefusedDuringAPaidRun(t *testing.T) {
+	f := newCloudApp(t, 3)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	f.server.Default(llmtest.Delay(100*time.Millisecond, llmtest.Answer(goodAnswer)))
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeMissing).ID, CloudRunOptions{}))
+	require.Eventually(t, f.a.paidRunGoing, time.Minute, time.Millisecond)
+
+	var shown userError
+	for name, clearData := range map[string]func() error{
+		"ClearAIData":     func() error { return f.a.ClearAIData(f.folder, false) },
+		"ClearVLMData":    func() error { return f.a.ClearVLMData(f.folder) },
+		"ClearAllVLMData": f.a.ClearAllVLMData,
+	} {
+		assert.ErrorAs(t, clearData(), &shown, name)
+	}
+	f.wait()
+	assert.Len(t, f.described(), 3)
+
+	// "Clear AI data" in Settings is the person's wish, with a provider chosen too.
+	assert.Equal(t, 3, f.a.GetAIStorageInfo().PaidDescriptions)
+	require.NoError(t, f.a.ClearAllVLMData())
+	assert.Empty(t, f.described())
+	assert.NotEmpty(t, f.usage(), "what was spent stays counted")
+}
+
+// "Analyze again" never throws paid descriptions away: without a local engine
+// they all stay, and with one each is replaced by its successor.
+func TestAnalyzeAgainKeepsPaidDescriptions(t *testing.T) {
+	for name, forgetPeople := range map[string]bool{"people kept": false, "people forgotten": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newCloudApp(t, 2)
+			f.samePerson()
+			require.Equal(t, jobs.Done, f.run(scopeMissing).State)
+			paid := f.described()
+			require.Len(t, paid, 2)
+			require.NoError(t, f.a.UseAIProvider(localAIProvider))
+			f.a.vlmHWProfile.Tier = vlm.TierBasic // a computer that can run the engine
+			engine := f.a.vlmManager
+			again := func() {
+				require.NoError(t, f.a.ClearAIData(f.folder, forgetPeople))
+				require.NoError(t, f.a.RunAIAnalysis(f.folder))
+				f.wait()
+			}
+
+			require.NoError(t, f.a.ClearAIData(f.folder, forgetPeople))
+			rankings, err := f.a.store.GetVLMRankingsForFolder(f.folder)
+			require.NoError(t, err)
+			assert.Len(t, rankings, 1)
+
+			f.a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), nil)
+			again()
+			kept := f.described()
+			require.Len(t, kept, 2)
+			for i := range kept {
+				assert.Equal(t, paid[i].Backend, kept[i].Backend)
+				assert.Equal(t, paid[i].Explanation, kept[i].Explanation)
+			}
+
+			f.a.vlmManager = engine
+			again()
+			replaced := f.described()
+			require.Len(t, replaced, 2)
+			for i := range replaced {
+				assert.NotEqual(t, paid[i].Backend, replaced[i].Backend)
+			}
+		})
+	}
+}
+
+// The window says at the end of a paid run what it used and why it stopped.
+func TestPaidRunReportsItsUse(t *testing.T) {
+	f := newCloudApp(t, 3)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	completed := func() AICompleteEvent {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for i := len(f.events) - 1; i >= 0; i-- {
+			if payload, ok := strings.CutPrefix(f.events[i], "ai:complete "); ok {
+				var got []AICompleteEvent
+				require.NoError(t, json.Unmarshal([]byte(payload), &got))
+				return got[0]
+			}
+		}
+		t.Fatal("no ai:complete event")
+		return AICompleteEvent{}
+	}
+	assert.Nil(t, completed().Paid, "nothing was sent")
+
+	est := f.estimate(scopeMissing)
+	assert.Equal(t, [3]int{3, 0, 3}, [3]int{est.MissingPhotos, est.PickedPhotos, est.AllPhotos})
+	assert.Equal(t, f.id, est.ProviderID)
+	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
+	f.wait()
+	paid := completed().Paid
+	require.NotNil(t, paid)
+	assert.True(t, paid.Priced)
+	assert.Positive(t, paid.SpentUSD)
+	assert.Positive(t, paid.SpentTokens)
+	assert.Empty(t, paid.Limit)
+	assert.Zero(t, paid.Left)
+
+	// The answer takes all of a small budget, so the run stops there.
+	limit := 0.01
+	f.server.Default(llmtest.Delay(50*time.Millisecond, llmtest.Complete(llmtest.Completion{
+		Text: goodAnswer, PromptTokens: 200_000, CompletionTokens: 10,
+	})))
+	f.a.cloudAI.newGate = func(int) *llm.Gate { return llm.NewGate(1) }
+	est = f.estimate(scopeAll)
+	before := f.sent()
+	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
+	require.Eventually(t, func() bool { return f.sent() > before }, time.Minute, time.Millisecond)
+	_, err := f.a.SaveAIProvider(AIProviderInput{ID: f.id, Profile: "openai", Model: "gpt-6-luna", LimitUSD: &limit})
+	require.NoError(t, err)
+	f.wait()
+	paid = completed().Paid
+	require.NotNil(t, paid)
+	assert.Equal(t, "month", paid.Limit)
+	assert.Positive(t, paid.Left)
+}
+
+// A release offers only profiles that passed with a real key, and a custom one.
+func TestReleaseOffersOnlyTestedProfiles(t *testing.T) {
+	f := newCloudApp(t, 1)
+	f.a.Version = "v3.0.0"
+	got, err := f.a.GetAIProviders()
+	require.NoError(t, err)
+	for _, p := range got.Profiles {
+		profile, ok := llm.ProfileByID(p.ID)
+		require.True(t, ok)
+		assert.True(t, profile.Tested != "" || p.ID == llm.ProfileCustom, p.ID)
+	}
+	assert.NotEmpty(t, got.Profiles)
+}
+
+// The window puts a failed test at the part that has to be changed.
+func TestFailedTestNamesThePartToChange(t *testing.T) {
+	f := newCloudApp(t, 1)
+	for status, want := range map[int]string{401: "key", 402: "key", 404: "model", 500: ""} {
+		f.server.Default(llmtest.Error(status, "", ""))
+		result, err := f.a.TestAIProvider(f.id)
+		require.NoError(t, err)
+		assert.False(t, result.Works)
+		assert.Equal(t, want, result.Kind, "status %d", status)
+	}
 }
