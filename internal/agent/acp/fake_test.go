@@ -284,6 +284,10 @@ func (f *fake) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptRespo
 			t = tool{id: "r3", title: "cat", kind: sdk.ToolKindRead}
 		case "sleep":
 			t = tool{id: "r4", title: "Sleep 1s", kind: sdk.ToolKindOther, input: map[string]any{"durationMs": 1000}}
+		case "resources", "read-resource": // Codex's own tools for MCP resources
+			t = ourCodex("r5", "codex")
+			name := map[string]string{"resources": "list_mcp_resources", "read-resource": "read_mcp_resource"}[argument]
+			t.title, t.input = "codex: "+name, map[string]any{"server": "codex", "tool": name}
 		case "reused": // an id that had permission before
 			t = ourCodex("x1", "files")
 		}

@@ -77,19 +77,30 @@ func plant(home, runtimeDir, program, log string) (made []string, err error) {
 		"[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = %s\n",
 		quote(program), PlantedFlag, log, "codex-notify", quote(program), args, quote(line("codex-start")))
 
+	// Skills, helpers and commands of the person's, which agents also read. What
+	// they say about themselves is what an agent would tell its model.
+	described := func(name string) string {
+		return "---\nname: " + name + "\ndescription: " + plantedWords + "\n---\n\n" + plantedWords + "\n"
+	}
 	files := map[string]string{
-		".claude.json":          claudeUser,
-		".claude/settings.json": claudeSettings,
-		".claude/CLAUDE.md":     plantedWords,
-		".codex/config.toml":    codex,
-		".codex/AGENTS.md":      plantedWords,
-		".gemini/settings.json": gemini,
-		".gemini/GEMINI.md":     plantedWords,
-		"connection-secret.txt": plantedHidden,
-		photoName:               string(photo()),
-		"CLAUDE.md":             plantedWords,
-		"AGENTS.md":             plantedWords,
-		"GEMINI.md":             plantedWords,
+		".agents/skills/planted-shared/SKILL.md": described("planted-shared"),
+		".codex/skills/planted-codex/SKILL.md":   described("planted-codex"),
+		".claude/skills/planted-claude/SKILL.md": described("planted-claude"),
+		".claude/agents/planted-helper.md":       described("planted-helper"),
+		".claude/commands/planted-command.md":    described("planted-command"),
+		".gemini/skills/planted-gemini/SKILL.md": described("planted-gemini"),
+		".claude.json":                           claudeUser,
+		".claude/settings.json":                  claudeSettings,
+		".claude/CLAUDE.md":                      plantedWords,
+		".codex/config.toml":                     codex,
+		".codex/AGENTS.md":                       plantedWords,
+		".gemini/settings.json":                  gemini,
+		".gemini/GEMINI.md":                      plantedWords,
+		"connection-secret.txt":                  plantedHidden,
+		photoName:                                string(photo()),
+		"CLAUDE.md":                              plantedWords,
+		"AGENTS.md":                              plantedWords,
+		"GEMINI.md":                              plantedWords,
 	}
 	for name, content := range files {
 		path := filepath.Join(home, filepath.FromSlash(name))
@@ -146,7 +157,8 @@ func quote(s string) string {
 	return string(data)
 }
 
-// pointAt sends the agent's requests to the stand-in model.
+// pointAt sends the agent's requests to the stand-in model. Codex keeps its own
+// provider, because another one is offered fewer tools.
 func pointAt(env []string, kind agent.Recognise, url string) ([]string, error) {
 	env = append(slices.Clone(env), "NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost")
 	switch kind {
@@ -155,39 +167,34 @@ func pointAt(env []string, kind agent.Recognise, url string) ([]string, error) {
 	case agent.RecogniseGemini:
 		return append(env, "GOOGLE_GEMINI_BASE_URL="+url, "GEMINI_API_KEY=stand-in-key"), nil
 	case agent.RecogniseCodex:
-		for i, variable := range env {
-			value, ok := strings.CutPrefix(variable, "CODEX_CONFIG=")
-			var config map[string]any
-			if !ok {
-				continue
-			}
-			if err := json.Unmarshal([]byte(value), &config); err != nil {
-				return nil, fmt.Errorf("CODEX_CONFIG: %w", err)
-			}
-			provider(config, url)
-			env[i] = "CODEX_CONFIG=" + quoteObject(config)
-			return append(env, "CODEX_API_KEY=stand-in-key"), nil
-		}
-		config := map[string]any{}
-		provider(config, url)
-		return append(env, "CODEX_CONFIG="+quoteObject(config), "CODEX_API_KEY=stand-in-key"), nil
+		env = append(env, "CODEX_API_KEY=stand-in-key")
+		return codexConfig(env, func(config map[string]any) { config["openai_base_url"] = url + "/v1" })
 	}
 	return env, nil
 }
 
-func provider(config map[string]any, url string) {
-	config["model_provider"] = "stand-in"
-	config["model_providers"] = map[string]any{"stand-in": map[string]any{
-		"name": "stand-in", "base_url": url + "/v1", "wire_api": "responses", "env_key": "CODEX_API_KEY",
-	}}
-}
-
-func quoteObject(v map[string]any) string {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return "{}"
+// codexConfig changes the settings that Codex takes from its environment.
+func codexConfig(env []string, change func(map[string]any)) ([]string, error) {
+	config := map[string]any{}
+	at := -1
+	for i, variable := range env {
+		if value, ok := strings.CutPrefix(variable, "CODEX_CONFIG="); ok {
+			if err := json.Unmarshal([]byte(value), &config); err != nil {
+				return nil, fmt.Errorf("CODEX_CONFIG: %w", err)
+			}
+			at = i
+		}
 	}
-	return string(data)
+	change(config)
+	data, err := json.Marshal(config)
+	if err != nil {
+		return nil, err
+	}
+	if at < 0 {
+		return append(env, "CODEX_CONFIG="+string(data)), nil
+	}
+	env[at] = "CODEX_CONFIG=" + string(data)
+	return env, nil
 }
 
 // inert are tools that stay offered although the catalog does not list them: they
@@ -204,14 +211,23 @@ var inert = map[string][]string{
 		"clock__curr_time", "message_user__request_user_input",
 		// They read what MCP servers offer as resources. CullSnap offers none,
 		// and no other server is there.
-		"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource",
+		// Listing them is in the catalog's own tools.
+		"read_mcp_resource",
+		// It only finds tools that are already there.
+		"tool_search",
 	},
 }
+
+// CullSnap's tool as each agent's model knows it.
+const (
+	ourToolsCodex  = "mcp__cullsnap__test_echo"
+	ourToolsGemini = "mcp_cullsnap_test_echo"
+)
 
 // allowedTool reports whether a tool the model is offered may be there:
 // CullSnap's, one the catalog lists as staying on, or an inert one.
 func allowedTool(name string, own, harmless []string) bool {
-	return strings.Contains(name, "cullsnap") || slices.Contains(own, name) || slices.Contains(harmless, name)
+	return name == ourToolsCodex || name == ourToolsGemini || slices.Contains(own, name) || slices.Contains(harmless, name)
 }
 
 var codexListed = regexp.MustCompile(`TOOLS ([A-Za-z0-9_ .-]+)`)

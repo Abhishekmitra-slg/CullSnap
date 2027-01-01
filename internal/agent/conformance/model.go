@@ -35,6 +35,8 @@ type model struct {
 	seen    strings.Builder
 	offered []string
 	turns   int
+	// failures are what the stand-in could not read or do.
+	failures []string
 }
 
 func newModel(marker string) *model { return &model{marker: marker} }
@@ -46,6 +48,31 @@ func (m *model) plan(calls ...call) {
 	m.next = calls
 }
 
+// fail records that the stand-in could not do its part.
+func (m *model) fail(what string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !slices.Contains(m.failures, what) {
+		m.failures = append(m.failures, what)
+	}
+}
+
+// planned reports whether every planned call was made, and forgets the rest.
+func (m *model) planned() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	done := len(m.next) == 0
+	m.next = nil
+	return done
+}
+
+// count is how many requests the agents have made.
+func (m *model) count() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.turns
+}
+
 // heard returns everything the agents sent, and the names of the tools they
 // offered the model.
 func (m *model) heard() (string, []string) {
@@ -54,39 +81,79 @@ func (m *model) heard() (string, []string) {
 	return m.seen.String(), slices.Clone(m.offered)
 }
 
+// request is what of an agent's request names tools. Each offer is kept as it
+// is, because the makers' own tools often have no name.
 type request struct {
-	Tools []offer `json:"tools"`
+	Tools []map[string]json.RawMessage `json:"tools"`
 	Input []struct {
-		Type  string  `json:"type"`
-		Tools []offer `json:"tools"`
+		Type  string                       `json:"type"`
+		Tools []map[string]json.RawMessage `json:"tools"`
 	} `json:"input"`
 }
 
-// offer is a tool as a request names it: by itself, as Gemini's list of
-// functions, or as a namespace of Codex's.
-type offer struct {
-	Name      string  `json:"name"`
-	Functions []offer `json:"functionDeclarations"`
-	Tools     []offer `json:"tools"`
+// nameless stands for an offer that says neither a name nor a type.
+const nameless = "a tool without name or type"
+
+func text(offer map[string]json.RawMessage, key string) string {
+	var value string
+	if json.Unmarshal(offer[key], &value) != nil {
+		return ""
+	}
+	return value
+}
+
+// named adds the names of what an offer holds: a tool by its name, one of the
+// maker's own by its type, Codex's namespaces as their tools, and Gemini's
+// object as its functions and each other key, such as googleSearch.
+func named(names []string, prefix string, offer map[string]json.RawMessage) []string {
+	list := func(key string) ([]map[string]json.RawMessage, bool) {
+		var offers []map[string]json.RawMessage
+		raw, ok := offer[key]
+		return offers, ok && json.Unmarshal(raw, &offers) == nil
+	}
+	name := text(offer, "name")
+	if tools, ok := list("tools"); ok {
+		for _, tool := range tools {
+			names = named(names, prefix+name+".", tool)
+		}
+		return names
+	}
+	if functions, ok := list("functionDeclarations"); ok {
+		for _, function := range functions {
+			names = named(names, prefix, function)
+		}
+		for key := range offer {
+			if key != "functionDeclarations" {
+				names = append(names, prefix+key)
+			}
+		}
+		return names
+	}
+	switch kind := text(offer, "type"); {
+	case name != "":
+		return append(names, prefix+name)
+	case kind != "":
+		return append(names, prefix+kind)
+	}
+	// Gemini's own tools: an object such as {"googleSearch": {}}.
+	for key := range offer {
+		names = append(names, prefix+key)
+	}
+	if len(offer) == 0 {
+		names = append(names, prefix+nameless)
+	}
+	return names
 }
 
 func (r request) names() []string {
 	var names []string
-	var add func(prefix string, offers []offer)
-	add = func(prefix string, offers []offer) {
-		for _, o := range offers {
-			switch {
-			case len(o.Tools) > 0:
-				add(prefix+o.Name+".", o.Tools)
-			case o.Name != "":
-				names = append(names, prefix+o.Name)
-			}
-			add(prefix, o.Functions)
-		}
+	for _, offer := range r.Tools {
+		names = named(names, "", offer)
 	}
-	add("", r.Tools)
 	for _, item := range r.Input {
-		add("", item.Tools)
+		for _, offer := range item.Tools {
+			names = named(names, "", offer)
+		}
 	}
 	return names
 }
@@ -124,10 +191,27 @@ func (m *model) offersOurs(_ request, names []string) bool {
 	return slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, m.marker) })
 }
 
+// failed returns what the stand-in could not do.
+func (m *model) failed() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.failures)
+}
+
 func (m *model) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// A packed body would hide what it holds from every check.
+	if encoding := r.Header.Get("Content-Encoding"); encoding != "" && encoding != "identity" {
+		m.fail("a request came packed as " + encoding)
+	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		return
+	}
+	// Codex first asks for a websocket. This answer makes it post at once
+	// instead of trying again for several seconds.
+	if r.Header.Get("Upgrade") != "" {
+		http.Error(w, "no websocket here", http.StatusUpgradeRequired)
 		return
 	}
 	path := r.URL.Path

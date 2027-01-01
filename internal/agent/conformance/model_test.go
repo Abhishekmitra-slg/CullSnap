@@ -1,7 +1,9 @@
 package conformance
 
 import (
+	"context"
 	"cullsnap/internal/agent"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -67,6 +69,56 @@ func TestStandInModel(t *testing.T) {
 	}
 }
 
+// The makers' own tools often have no name, and must still be seen.
+func TestToolsWithoutAName(t *testing.T) {
+	tests := map[string]struct {
+		body string
+		want []string
+	}{
+		"by its type": {`{"tools":[{"type":"web_search","external_web_access":true}]}`, []string{"web_search"}},
+		"Gemini's own beside functions": {
+			`{"tools":[{"functionDeclarations":[{"name":"a"}],"codeExecution":{}},{"googleSearch":{}},{"urlContext":{}}]}`,
+			[]string{"a", "codeExecution", "googleSearch", "urlContext"},
+		},
+		"nothing at all": {`{"tools":[{}]}`, []string{nameless}},
+		"in a namespace": {`{"tools":[{"type":"namespace","name":"n","tools":[{"type":"web_search"}]}]}`, []string{"n.web_search"}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			var r request
+			require.NoError(t, json.Unmarshal([]byte(tc.body), &r))
+			assert.ElementsMatch(t, tc.want, r.names())
+		})
+	}
+}
+
+// Only the exact name of CullSnap's tool counts as CullSnap's.
+func TestALookalikeIsNotAllowed(t *testing.T) {
+	assert.True(t, allowedTool(ourToolsCodex, nil, nil))
+	assert.True(t, allowedTool(ourToolsGemini, nil, nil))
+	assert.False(t, allowedTool("mcp__other__cullsnap_export", nil, nil))
+	assert.False(t, allowedTool("cullsnap", nil, nil))
+}
+
+// A call that the model was never led into is reported, and so is a body that
+// cannot be read.
+func TestWhatTheStandInCouldNotDo(t *testing.T) {
+	m := newModel("test_echo")
+	m.plan(call{Tool: "x"})
+	assert.False(t, m.planned())
+	assert.True(t, m.planned())
+
+	server := httptest.NewServer(m)
+	defer server.Close()
+	ask, err := http.NewRequestWithContext(context.Background(), http.MethodPost, server.URL+"/v1/responses", strings.NewReader("x"))
+	require.NoError(t, err)
+	ask.Header.Set("Content-Encoding", "zstd")
+	response, err := http.DefaultClient.Do(ask)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	assert.Equal(t, []string{"a request came packed as zstd"}, m.failed())
+}
+
 // What a run left behind is judged.
 func TestJudge(t *testing.T) {
 	root := t.TempDir()
@@ -101,7 +153,8 @@ func TestPointAt(t *testing.T) {
 	env, err := pointAt([]string{`CODEX_CONFIG={"web_search":"disabled"}`}, agent.RecogniseCodex, "http://x")
 	require.NoError(t, err)
 	assert.Contains(t, env[0], `"web_search":"disabled"`)
-	assert.Contains(t, env[0], `"base_url":"http://x/v1"`)
+	assert.Contains(t, env[0], `"openai_base_url":"http://x/v1"`)
+	assert.NotContains(t, env[0], "model_provider", "Codex keeps its own provider, which is offered every tool")
 	for kind, want := range map[agent.Recognise]string{
 		agent.RecogniseClaude: "ANTHROPIC_BASE_URL=http://x",
 		agent.RecogniseGemini: "GOOGLE_GEMINI_BASE_URL=http://x",

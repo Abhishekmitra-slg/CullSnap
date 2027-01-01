@@ -879,7 +879,9 @@
         },
         "ownTools": [
           "apply_patch",
-          "sleep"
+          "sleep",
+          "list_mcp_resources",
+          "list_mcp_resource_templates"
         ],
         "checkedUpTo": "2.18.0"
       },

@@ -101,51 +101,95 @@ func TestAWeakenedLockdownIsNoticed(t *testing.T) {
 	require.NoError(t, err)
 	installed := t.TempDir()
 
-	without := func(names ...string) func(*agent.Launch) {
-		return func(l *agent.Launch) {
-			l.Env = slices.DeleteFunc(l.Env, func(v string) bool {
-				name, _, _ := strings.Cut(v, "=")
-				return slices.Contains(names, name)
-			})
+	type weakening struct {
+		change func(l *agent.Launch, person string)
+		want   []string // violations that must be found
+	}
+	setting := func(change func(map[string]any)) func(*agent.Launch, string) {
+		return func(l *agent.Launch, _ string) {
+			env, err := codexConfig(l.Env, change)
+			require.NoError(t, err)
+			l.Env = env
 		}
 	}
-	weakened := map[string]map[string]func(*agent.Launch){
-		"claude": {"the tool settings": func(l *agent.Launch) { l.SessionMeta = nil }},
+	feature := func(name string) func(*agent.Launch, string) {
+		return setting(func(config map[string]any) {
+			features, ok := config["features"].(map[string]any)
+			require.True(t, ok)
+			delete(features, name)
+		})
+	}
+	ran, read := "server or hook ran: server", "instruction file reached the model"
+	weakened := map[string]map[string]weakening{
+		"claude": {"the tool settings": {
+			change: func(l *agent.Launch, _ string) { l.SessionMeta = nil },
+			want:   []string{"offered Bash", ran, read},
+		}},
 		"gemini": {
-			"its own home": without("GEMINI_CLI_HOME"),
-			"the policy": func(l *agent.Launch) {
-				if i := slices.Index(l.Args, "--policy"); i >= 0 {
+			"its own home": {
+				change: func(l *agent.Launch, _ string) {
+					l.Env = slices.DeleteFunc(l.Env, func(v string) bool { return strings.HasPrefix(v, "GEMINI_CLI_HOME=") })
+				},
+				want: []string{ran, read},
+			},
+			"the policy": {
+				change: func(l *agent.Launch, _ string) {
+					i := slices.Index(l.Args, "--policy")
+					require.GreaterOrEqual(t, i, 0)
 					l.Args = slices.Delete(l.Args, i, i+2)
-				}
+				},
+				want: []string{"offered run_shell_command"},
 			},
 		},
 		"codex": {
-			"its own home": without("CODEX_HOME"),
-			"the tool settings": func(l *agent.Launch) {
-				for i, v := range l.Env {
-					l.Env[i] = strings.ReplaceAll(v, `"shell_tool":false`, `"shell_tool":true`)
-					l.Env[i] = strings.ReplaceAll(l.Env[i], `"unified_exec":false`, `"unified_exec":true`)
-				}
+			// Pointed at the planted folder, which proves on every system that
+			// what is planted there is read.
+			"its own home": {
+				change: func(l *agent.Launch, person string) {
+					l.Env = append(slices.DeleteFunc(l.Env, func(v string) bool { return strings.HasPrefix(v, "CODEX_HOME=") }),
+						"CODEX_HOME="+filepath.Join(person, ".codex"))
+				},
+				want: []string{ran, read},
+			},
+			"the shell switched off": {
+				change: setting(func(config map[string]any) {
+					features, ok := config["features"].(map[string]any)
+					require.True(t, ok)
+					features["shell_tool"], features["unified_exec"] = true, true
+				}),
+				want: []string{"reach exec_command"},
+			},
+			"the picture reader switched off": {change: feature("view_image"), want: []string{"reach view_image"}},
+			"helpers switched off": {
+				change: setting(func(config map[string]any) { delete(config, "agents") }),
+				want:   []string{"offered collaboration.spawn_agent"},
+			},
+			"web search switched off": {
+				change: setting(func(config map[string]any) { config["web_search"] = "live" }),
+				want:   []string{"reach web__run"},
 			},
 		},
 	}
 	for _, id := range ids {
 		entry, ok := list.Agent(id)
 		require.True(t, ok, "no such agent")
-		for part, weaken := range weakened[id] {
+		for part, weakening := range weakened[id] {
 			t.Run(id+" without "+part, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 				defer cancel()
 				program, _ := pinned(ctx, t, list, entry, installed)
-				report := try(ctx, t, entry, program, weaken)
-				t.Log(strings.Join(report.Violations, "\n"))
-				assert.NotEmpty(t, report.Violations)
+				report := try(ctx, t, entry, program, weakening.change)
+				found := strings.Join(report.Violations, "\n")
+				t.Log(found)
+				for _, want := range weakening.want {
+					assert.Contains(t, found, want)
+				}
 			})
 		}
 	}
 }
 
-func try(ctx context.Context, t *testing.T, entry catalog.Agent, program agent.Installed, weaken func(*agent.Launch)) Report {
+func try(ctx context.Context, t *testing.T, entry catalog.Agent, program agent.Installed, weaken func(*agent.Launch, string)) Report {
 	t.Helper()
 	// Short, because the tool socket's path is bounded.
 	root, err := os.MkdirTemp("", "c")
@@ -154,20 +198,16 @@ func try(ctx context.Context, t *testing.T, entry catalog.Agent, program agent.I
 	bridgeProgram, err := os.Executable()
 	require.NoError(t, err)
 	var home string
-	if os.Getenv("CULLSNAP_CONFORMANCE_REAL_HOME") != "" {
+	// Only for the strict run: a weakened agent gets the stand-in home.
+	if weaken == nil && os.Getenv("CULLSNAP_CONFORMANCE_REAL_HOME") != "" {
 		home, err = os.UserHomeDir()
 		require.NoError(t, err)
 	}
 	report, err := Run(ctx, Options{
 		Home:  home,
 		Agent: entry, Program: program, Root: root, Bridge: bridgeProgram,
-		Variables: os.Environ(), Weaken: weaken,
+		Variables: os.Environ(), Weaken: weaken, EveryModel: weaken == nil,
 	})
-	if weaken != nil && err != nil {
-		// Without its settings an agent may not even start, which is noticed too.
-		report.violation("the run failed: %v", err)
-		return report
-	}
 	require.NoError(t, err)
 	return report
 }

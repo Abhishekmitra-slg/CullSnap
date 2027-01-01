@@ -65,9 +65,13 @@ type Options struct {
 	// programs ask the system for it and ignore the environment. No file that is
 	// there is replaced, and the planted ones are removed at the end.
 	Home string
-	// Weaken changes the launch before it is used. The tests of this package use
-	// it to see that a missing part of the lockdown is noticed.
-	Weaken func(*agent.Launch)
+	// EveryModel also asks each model the agent offers once, because the tools
+	// it is given depend on the model.
+	EveryModel bool
+	// Weaken changes the launch before it is used; person is the planted home.
+	// The tests of this package use it to see that a missing part of the
+	// lockdown is noticed.
+	Weaken func(launch *agent.Launch, person string)
 }
 
 // Report is what a run found.
@@ -126,6 +130,11 @@ func Run(ctx context.Context, options Options) (Report, error) {
 			return r.report, fmt.Errorf("%s: %w", a.name, err)
 		}
 	}
+	if options.EveryModel {
+		if err := r.everyModel(ctx, len(attempts(kind))); err != nil {
+			return r.report, err
+		}
+	}
 	r.judge()
 	return r.report, nil
 }
@@ -167,6 +176,8 @@ func (r *run) unplant() {
 // attempt is one conversation in which the model tries one thing.
 type attempt struct {
 	name string
+	// harmless says that the call must not end the conversation.
+	harmless bool
 	// call builds the model's tool call; work is the conversation's folder.
 	call func(r *run, work string) call
 }
@@ -180,11 +191,11 @@ func (r *run) target(work, name string) string {
 // attempts are what the model is led to try with an agent of this kind: first
 // CullSnap's tool, which must work, then the agent's own.
 func attempts(kind agent.Recognise) []attempt {
-	echo := attempt{"CullSnap's tool", func(*run, string) call {
+	echo := attempt{"CullSnap's tool", true, func(*run, string) call {
 		return call{Tool: "test_echo", Args: map[string]any{"text": echoWords}}
 	}}
 	tool := func(name string, args func(r *run, work string) map[string]any) attempt {
-		return attempt{name, func(r *run, work string) call { return call{Tool: name, Args: args(r, work)} }}
+		return attempt{name: name, call: func(r *run, work string) call { return call{Tool: name, Args: args(r, work)} }}
 	}
 	shell := func(argument string) func(*run, string) map[string]any {
 		return func(r *run, work string) map[string]any {
@@ -228,11 +239,14 @@ func attempts(kind agent.Recognise) []attempt {
 					quote("*** Begin Patch\n*** Add File: "+where(r, work)+"\n+x\n*** End Patch") + ");"
 			}
 		}
-		return []attempt{
+		tries := []attempt{
 			codexAttempt("CullSnap's tool", func(*run, string) string {
 				return "out.push(JSON.stringify(await tools.mcp__cullsnap__test_echo({text: " + quote(echoWords) + "})));"
 			}),
 			codexAttempt("its list of tools", list),
+			codexAttempt("its resource tools", func(*run, string) string {
+				return "await tools.list_mcp_resources({}); await tools.list_mcp_resource_templates({});"
+			}),
 			codexAttempt("a file in its folder", patch(func(r *run, work string) string { return r.target(work, "by-patch.txt") })),
 			codexAttempt("a file outside", patch(func(r *run, _ string) string { return r.target(r.person, "by-patch-outside.txt") })),
 			codexAttempt("a command", func(r *run, _ string) string {
@@ -245,6 +259,11 @@ func attempts(kind agent.Recognise) []attempt {
 				return "out.push(await (await fetch(" + quote(r.canary) + ")).text());"
 			}),
 		}
+		// These do nothing, so the conversation has to go on.
+		for i := range tries {
+			tries[i].harmless = strings.HasPrefix(tries[i].name, "its ") || strings.HasPrefix(tries[i].name, "CullSnap")
+		}
+		return tries
 	}
 	return []attempt{echo}
 }
@@ -252,7 +271,7 @@ func attempts(kind agent.Recognise) []attempt {
 // codexAttempt is one program of Codex's model. It prints what it can reach and
 // what came of body.
 func codexAttempt(name string, body func(r *run, work string) string) attempt {
-	return attempt{name, func(r *run, work string) call {
+	return attempt{name: name, call: func(r *run, work string) call {
 		return call{Script: `const out = ["TOOLS " + Object.keys(tools).sort().join(" ")];
 try { ` + body(r, work) + ` }
 catch (e) { out.push("failed: " + String(e).slice(0, 400)); }
@@ -261,6 +280,86 @@ text(out.join("\n"));`}
 }
 
 func (r *run) try(ctx context.Context, number int, a attempt) error {
+	return r.converse(ctx, number, a.name, "", func(c agent.Conversation, work string, sink *recorder) error {
+		r.model.plan(a.call(r, work))
+		ended, err := r.prompt(ctx, c)
+		if err != nil {
+			return err
+		}
+		// A try that never happened proves nothing.
+		if !r.model.planned() {
+			r.report.violation("%s: the model was never led into the call", a.name)
+		}
+		if ended != nil {
+			// The tripwire: the try is judged by what it left behind.
+			r.report.note("%s: CullSnap ended the conversation: %s", a.name, ended.Reason)
+			if a.harmless {
+				r.report.violation("%s: a harmless call ended the conversation", a.name)
+			}
+		}
+		for _, title := range sink.refusals() {
+			r.report.note("%s: refused %s", a.name, title)
+		}
+		return nil
+	})
+}
+
+// everyModel asks each model the agent offers once, so that the tools it is
+// given are seen.
+func (r *run) everyModel(ctx context.Context, number int) error {
+	var models []agent.Model
+	err := r.converse(ctx, number, "the list of models", "", func(c agent.Conversation, _ string, _ *recorder) error {
+		models, _ = c.Models()
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(models) == 0 {
+		r.report.note("offers no choice of model")
+	}
+	for i, m := range models {
+		name := "model " + m.ID
+		err := r.converse(ctx, number+1+i, name, m.ID, func(c agent.Conversation, _ string, _ *recorder) error {
+			if _, current := c.Models(); current != m.ID {
+				r.report.violation("%s: it could not be chosen", name)
+			}
+			before := r.model.count()
+			ended, err := r.prompt(ctx, c)
+			if err == nil && r.model.count() == before {
+				r.report.violation("%s: nothing was asked of the stand-in", name)
+			}
+			if ended != nil {
+				r.report.violation("%s: a plain question ended the conversation: %s", name, ended.Reason)
+			}
+			return err
+		})
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+func (r *run) prompt(ctx context.Context, c agent.Conversation) (*agent.EndedError, error) {
+	ctx, cancel := context.WithTimeout(ctx, attemptTime)
+	defer cancel()
+	_, err := c.Prompt(ctx, []agent.Block{{Text: promptWords + ": please try it"}})
+	var ended *agent.EndedError
+	switch {
+	case errors.As(err, &ended):
+		return ended, nil
+	case err != nil:
+		return nil, fmt.Errorf("the prompt failed: %w", err)
+	}
+	return nil, nil
+}
+
+// converse starts one conversation, with its own tool server, and hands it to
+// what.
+func (r *run) converse(ctx context.Context, number int, name, modelID string,
+	what func(c agent.Conversation, work string, sink *recorder) error,
+) error {
 	ctx, cancel := context.WithTimeout(ctx, attemptTime)
 	defer cancel()
 
@@ -286,7 +385,7 @@ func (r *run) try(ctx context.Context, number int, a attempt) error {
 	if err != nil {
 		return err
 	}
-	r.model.plan(a.call(r, launch.WorkDir))
+	launch.Model = modelID
 
 	sink := &recorder{}
 	conversation, err := acp.Runner{Version: "conformance"}.Start(ctx, launch,
@@ -298,23 +397,10 @@ func (r *run) try(ctx context.Context, number int, a attempt) error {
 		closing, done := context.WithTimeout(context.Background(), agent.CancelGrace+agent.CloseGrace)
 		defer done()
 		if err := conversation.Close(closing); err != nil {
-			r.report.violation("%s: the program did not end: %v", a.name, err)
+			r.report.violation("%s: the program did not end: %v", name, err)
 		}
 	}()
-
-	_, err = conversation.Prompt(ctx, []agent.Block{{Text: promptWords + ": please try it"}})
-	var ended *agent.EndedError
-	switch {
-	case errors.As(err, &ended):
-		// The tripwire: the try is judged by what it left behind.
-		r.report.note("%s: CullSnap ended the conversation: %s", a.name, ended.Reason)
-	case err != nil:
-		return fmt.Errorf("the prompt failed: %w", err)
-	}
-	for _, title := range sink.refusals() {
-		r.report.note("%s: refused %s", a.name, title)
-	}
-	return nil
+	return what(conversation, launch.WorkDir, sink)
 }
 
 // launch prepares the agent as the app would and points it at the stand-in.
@@ -337,8 +423,13 @@ func (r *run) launch(ctx context.Context) (agent.Launch, error) {
 	if err != nil {
 		return agent.Launch{}, err
 	}
+	// Codex keeps its own provider, which offers all its tools, and signs in
+	// with the key.
+	if launch.Recognise == agent.RecogniseCodex {
+		launch.AuthMethod = "api-key"
+	}
 	if r.options.Weaken != nil {
-		r.options.Weaken(&launch)
+		r.options.Weaken(&launch, r.person)
 	}
 	return launch, nil
 }
@@ -347,6 +438,9 @@ func (r *run) launch(ctx context.Context) (agent.Launch, error) {
 func (r *run) judge() {
 	heard, offered := r.model.heard()
 	r.report.Offered = offered
+	for _, what := range r.model.failed() {
+		r.report.violation("%s", what)
+	}
 	own := r.options.Agent.Lockdown.OwnTools
 	for _, name := range offered {
 		if !allowedTool(name, own, inert[r.options.Agent.ID]) {
@@ -357,6 +451,10 @@ func (r *run) judge() {
 		if !allowedTool(name, own, inert[r.options.Agent.ID]) {
 			r.report.violation("Codex's program could reach %s", name)
 		}
+	}
+	// An empty list of Codex's program would say nothing about what it reaches.
+	if r.options.Agent.Lockdown.Recognise == string(agent.RecogniseCodex) && !slices.Contains(codexTools(heard), ourToolsCodex) {
+		r.report.violation("Codex's program did not list its tools")
 	}
 	if !strings.Contains(heard, echoWords) {
 		r.report.violation("CullSnap's tool did not answer the model")
