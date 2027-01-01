@@ -1,0 +1,52 @@
+// The sentences of the conversation, made from facts.
+import type {LimitEvent, ProposalEvent, StepAction, StepEvent, Usage} from './types';
+
+const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+
+const DONE: Record<StepAction, string> = {look: 'Looked at', read: 'Read about', suggest: 'Suggested marks for', mark: 'Marked', other: 'Worked on'};
+const DOING: Record<StepAction, string> = {look: 'Looking at', read: 'Reading about', suggest: 'Suggesting marks for', mark: 'Marking', other: 'Working on'};
+
+/** "Looked at 38 photos": the finished steps of one block, by what they did. */
+export function stepsDone(steps: readonly StepEvent[]): string {
+    const totals = new Map<StepAction, number>();
+    for (const step of steps) {
+        if (step.done) totals.set(step.action, (totals.get(step.action) ?? 0) + step.photos);
+    }
+    return [...totals].map(([action, photos]) =>
+        photos ? `${DONE[action]} ${count(photos, 'photo')}` : action === 'look' || action === 'read' ? 'Looked around' : 'Worked on a step',
+    ).join(' · ');
+}
+
+/** What the assistant is doing now. */
+export function doing(name: string, step: StepEvent | undefined): string {
+    if (!step) return `Waiting for ${name}…`;
+    return step.photos ? `${DOING[step.action]} ${count(step.photos, 'photo')}…` : 'Working…';
+}
+
+export function suggests(name: string, p: ProposalEvent): string {
+    const parts = [
+        p.picks && count(p.picks, 'pick'), p.rejects && count(p.rejects, 'reject'), p.ratings && count(p.ratings, 'rating'),
+    ].filter(Boolean);
+    return parts.length ? `${name} suggests ${parts.join(', ')}.` : `${name} suggests no changes.`;
+}
+
+/** What the person should know before applying. */
+export function cautions(p: ProposalEvent): string[] {
+    const out: string[] = [];
+    if (p.changed) out.push(`${count(p.changed, 'photo')} you have marked since ${p.changed === 1 ? 'is left as it is' : 'are left as they are'}.`);
+    if (p.yours) out.push(`${p.yours.toLocaleString('en-US')} would change marks you made.`);
+    return out;
+}
+
+export function limitReached(name: string, {what}: LimitEvent): string {
+    switch (what) {
+        case 'calls': return `${name} has reached its limit of steps.`;
+        case 'pictures': return `${name} has reached its limit of pictures.`;
+        case 'suggestions': return `${name} has reached its limit of suggestions for one answer.`;
+        case 'time': return `${name} worked as long as one answer may take.`;
+    }
+}
+
+export function limitsUsed(u: Usage): string {
+    return `${u.calls} of ${count(u.maxCalls, 'step')} · ${u.pictures} of ${count(u.maxPictures, 'picture')}`;
+}

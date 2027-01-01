@@ -1,0 +1,68 @@
+// The assistant's conversation on a page of its own, at the width of the
+// inspector, until the app has the tab. It is fed as the backend's events would.
+import {StrictMode} from 'react';
+import {createRoot} from 'react-dom/client';
+import '@fontsource-variable/inter/wght.css';
+import '../index.css';
+import {
+    addPrompt, receiveLimit, receiveProposal, receiveRequest, receiveState, receiveStep, receiveText, receiveUsage,
+} from '../assistant/assistantStore';
+import {Conversation, type ConversationActions} from '../assistant/Conversation';
+
+const nothing = () => {};
+const actions: ConversationActions = {
+    onSend: nothing, onStop: nothing, onContinue: nothing, onSignIn: nothing, onTryAgain: nothing, onStartNew: nothing,
+    onLeave: nothing, onReview: nothing, onApplyAll: nothing, onDismiss: nothing, onUndo: nothing, onShow: nothing,
+    onOpen: nothing, onDecline: nothing,
+};
+
+function answer() {
+    addPrompt('Suggest picks for this shoot');
+    receiveState({state: 'working'});
+    receiveUsage({calls: 4, maxCalls: 200, pictures: 38, maxPictures: 300});
+    receiveStep({turn: 1, id: 'a', action: 'look', photos: 38, done: true});
+    receiveText({turn: 1, text: [
+        '## Harbour, Saturday',
+        '',
+        'The **sharpest** frames are in the *second* half. Two things stood out:',
+        '',
+        '- the boats at dusk, `IMG_0412` above all',
+        '- three frames with closed eyes',
+        '',
+        '| Group | Best | Why |',
+        '| --- | --- | --- |',
+        '| Boats | 0412 | sharp, level horizon |',
+        '| People | 0377 | everybody looks |',
+        '',
+        'How sharpness is judged: [about focus](https://example.com/focus).',
+    ].join('\n')});
+}
+
+function cards() {
+    answer();
+    receiveProposal({turn: 1, run: 1, picks: 24, rejects: 61, ratings: 8, yours: 2, changed: 3, state: 'open'});
+    receiveRequest({turn: 1, id: 'r1', title: 'Claude asks to move 43 rejected photos aside.', reason: 'They are all out of focus.', state: 'open'});
+    receiveRequest({turn: 1, id: 'r2', title: 'Claude asks to export 24 picks.', state: 'closed', outcome: 'Declined'});
+    receiveLimit({turn: 1, what: 'pictures'});
+    receiveState({state: 'ended', reason: 'Claude stopped answering.'});
+}
+
+/** Shows the conversation in the given theme. */
+export function showAssistant(theme: string, scene: string): void {
+    document.documentElement.dataset.theme = theme;
+    if (scene === 'assistant') {
+        answer();
+        receiveStep({turn: 1, id: 'b', action: 'look', photos: 4, done: false});
+    } else {
+        cards();
+    }
+    createRoot(document.getElementById('root')!).render(
+        <StrictMode>
+            <main style={{width: 340, height: '100%', borderRight: '1px solid var(--color-line)'}}>
+                <h1 style={{position: 'absolute', left: 360, top: 16, fontSize: 'var(--font-15)'}}>Assistant</h1>
+                <Conversation name="Claude" folder="Harbour" actions={actions}
+                    where="Small copies and close-ups of faces go to Anthropic, through Claude, a separate program" />
+            </main>
+        </StrictMode>,
+    );
+}

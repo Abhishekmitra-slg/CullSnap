@@ -1,0 +1,87 @@
+// The cards of a conversation: one sentence and few buttons. None takes the
+// focus by itself, and none can open or answer a dialog on its own.
+import type {ReactNode} from 'react';
+import {Button} from '../ui/Button/Button';
+import {cautions, limitReached, suggests} from './sentences';
+import {visible} from './markdown';
+import type {LimitEvent, ProposalEvent, RequestEvent} from './types';
+import styles from './assistant.module.css';
+
+export function Card({label, children, actions}: {label: string; children: ReactNode; actions?: ReactNode}) {
+    return (
+        <section className={styles.card} aria-label={label}>
+            {children}
+            {actions && <div className={styles.actions}>{actions}</div>}
+        </section>
+    );
+}
+
+export interface ProposalActions {
+    onReview: (run: number) => void;
+    onApplyAll: (run: number) => void;
+    onDismiss: (run: number) => void;
+    onUndo: (run: number) => void;
+    onShow: (run: number) => void;
+}
+
+export function ProposalCard({name, proposal: p, actions}: {name: string; proposal: ProposalEvent; actions: ProposalActions}) {
+    const small = (label: string, run: () => void, kind: 'primary' | 'quiet' = 'quiet') =>
+        <Button size="small" kind={kind} onClick={run}>{label}</Button>;
+    let buttons: ReactNode = null;
+    if (p.state === 'open') {
+        buttons = <>
+            {small('Review', () => actions.onReview(p.run), 'primary')}
+            {small('Apply all', () => actions.onApplyAll(p.run))}
+            {small('Dismiss', () => actions.onDismiss(p.run))}
+        </>;
+    } else if (p.state === 'applied') {
+        buttons = <>
+            {small('Undo', () => actions.onUndo(p.run))}
+            {small('Show them', () => actions.onShow(p.run))}
+        </>;
+    }
+    return (
+        <Card label="Suggestions" actions={buttons}>
+            <p className={styles.suggestion}>{suggests(name, p)}</p>
+            {p.state === 'open' && cautions(p).map(line => <p key={line} className={styles.note}>{line}</p>)}
+            {p.state === 'applied' && <p className={styles.note}>Applied {(p.applied ?? 0).toLocaleString('en-US')}</p>}
+            {p.state === 'dismissed' && <p className={styles.note}>Dismissed</p>}
+            {p.state === 'outdated' && <p className={styles.note}>Nothing is left to apply</p>}
+        </Card>
+    );
+}
+
+export interface RequestActions {
+    /** Opens the usual dialog or sheet; the person decides there. */
+    onOpen: (id: string) => void;
+    onDecline: (id: string) => void;
+}
+
+export function RequestsCard({name, requests, actions}: {name: string; requests: readonly RequestEvent[]; actions: RequestActions}) {
+    return (
+        <Card label={`Requests of ${name}`}>
+            <ul className={styles.requests}>
+                {requests.map(r => (
+                    <li key={r.id}>
+                        <p>{r.title}</p>
+                        {r.reason && <p className={styles.note}>{name}’s reason: {visible(r.reason)}</p>}
+                        {r.state === 'open' ? (
+                            <div className={styles.actions}>
+                                <Button size="small" onClick={() => actions.onOpen(r.id)}>Review…</Button>
+                                <Button size="small" kind="quiet" onClick={() => actions.onDecline(r.id)}>Decline</Button>
+                            </div>
+                        ) : <p className={styles.note}>{r.outcome}</p>}
+                    </li>
+                ))}
+            </ul>
+        </Card>
+    );
+}
+
+export function LimitCard({name, limit, onContinue}: {name: string; limit: LimitEvent; onContinue?: () => void}) {
+    return (
+        <Card label="Limit reached" actions={onContinue && <Button size="small" onClick={onContinue}>Continue</Button>}>
+            <p>{limitReached(name, limit)}</p>
+        </Card>
+    );
+}
