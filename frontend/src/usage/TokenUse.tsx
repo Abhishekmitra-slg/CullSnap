@@ -70,8 +70,10 @@ export function TokenUse() {
 
     return (
         <div className={styles.section}>
-            <Select label="Month" value={usage.month} onChange={setMonth}
-                options={usage.months.map(value => ({value, label: monthName(value)}))} />
+            <div className={styles.month}>
+                <Select label="Month" value={usage.month} onChange={setMonth}
+                    options={usage.months.map(value => ({value, label: monthName(value)}))} />
+            </div>
             {usage.lines.length === 0 ? <div className={styles.muted}>No AI was used in this month.</div> : (
                 <Table caption="By source" first="Source" rows={usage.lines.map(line => (
                     {...line, key: `${line.kind} ${line.sourceID} ${line.model}`, label: name(line)}

@@ -134,6 +134,12 @@
 .table td.text {
   text-align: left;
   white-space: normal;
+  font-variant-numeric: normal;
+}
+
+.month {
+  align-self: flex-start;
+  width: 200px;
 }
 
 .table thead th {
