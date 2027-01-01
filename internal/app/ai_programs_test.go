@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"cullsnap/internal/llm"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -47,4 +49,18 @@ func TestProgramProfiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A program on this computer can pass photos on to another one. Such a model is
+// neither saved, listed, tested nor run.
+func TestModelThatRunsElsewhereIsRefused(t *testing.T) {
+	f := newCloudApp(t, 1)
+	_, err := f.a.SaveAIProvider(AIProviderInput{Profile: "custom", Name: "Mine", BaseURL: "http://localhost:11434/v1", Model: "gpt-oss:120b-cloud"})
+	assert.ErrorIs(t, err, errRunsElsewhere)
+
+	id, err := f.a.SaveAIProvider(AIProviderInput{Profile: "custom", Name: "Mine", BaseURL: "http://localhost:11434/v1", Model: "alias"})
+	require.NoError(t, err)
+	f.a.cloudAI.runsHere = func(context.Context, llm.Endpoint, string) error { return llm.ErrRunsElsewhere }
+	_, err = f.a.TestAIProvider(id)
+	assert.ErrorIs(t, err, errRunsElsewhere)
 }

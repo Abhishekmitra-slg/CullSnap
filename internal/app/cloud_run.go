@@ -1033,6 +1033,9 @@ func (a *App) runTicket(ctx context.Context, t *cloudTicket, first bool) (err er
 	if err != nil {
 		return err
 	}
+	if err := a.checkRunsHere(ctx, endpoint, &t.provider, t.provider.Model); err != nil {
+		return err
+	}
 	asked, err := a.providerFor(endpoint)
 	if err != nil {
 		return fmt.Errorf("failed to reach the provider: %w", err)

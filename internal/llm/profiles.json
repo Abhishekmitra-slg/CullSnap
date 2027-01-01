@@ -129,7 +129,7 @@
     "maxPictures": 5,
     "workers": 1,
     "suggested": [],
-    "notes": [],
+    "notes": ["ollamaCloud"],
     "tested": ""
   },
   {
@@ -147,7 +147,7 @@
     "maxPictures": 5,
     "workers": 1,
     "suggested": [],
-    "notes": [],
+    "notes": ["lmLink"],
     "tested": ""
   },
   {

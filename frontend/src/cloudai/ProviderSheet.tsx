@@ -242,10 +242,11 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
     });
 
     const saveAddress = () => change('provider', {
-        name, baseURL: address, plainHTTP: needsSwitch(address) && plainHTTP, auth,
+        name: own ? name : '', baseURL: address, plainHTTP: needsSwitch(address) && plainHTTP, auth: own ? auth : '',
     }).then(saved => { if (saved) setModels(null); });
     const addressChanged = !!provider && custom
-        && (name !== provider.name || address !== provider.baseURL || auth !== (provider.auth || 'bearer')
+        // A profile with a name of its own has no field for the name or the key.
+        && (own && (name !== provider.name || auth !== (provider.auth || 'bearer')) || address !== provider.baseURL
             || (needsSwitch(address) && plainHTTP) !== provider.plainHTTP);
 
     const test = async () => {

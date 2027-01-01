@@ -207,6 +207,25 @@ describe('the provider sheet', () => {
         }));
     });
 
+    it('has nothing left to save once a program such as Ollama is added', async () => {
+        vi.mocked(backend.GetAIProviders).mockImplementation(async () => AIProviders.createFrom({
+            profiles: [{id: 'ollama', name: 'Ollama', baseURL: 'http://localhost:11434/v1', baseURLFixed: false, needsKey: false, notes: []}],
+            providers: stored, active,
+        }));
+        vi.mocked(backend.SaveAIProvider).mockImplementation(async () => {
+            stored = [info({id: 'ollama-1', profile: 'ollama', name: 'Ollama', baseURL: 'http://localhost:11434/v1'})];
+            return 'ollama-1';
+        });
+        stored = [];
+        const user = show();
+        const sheet = await openSheet(user, 'Add a provider…');
+
+        await user.click(within(sheet).getByRole('button', {name: 'Continue without a key'}));
+
+        await within(sheet).findByRole('button', {name: 'Test connection'});
+        expect(within(sheet).queryByRole('button', {name: 'Save changes'})).toBeNull();
+    });
+
     it('sends a typed price back, but not to another model', async () => {
         stored = [info({priceSource: 'typed'})];
         const user = show();
