@@ -69,6 +69,7 @@ type cloudAI struct {
 	// Replaced by tests only.
 	newProvider func(llm.Endpoint) (llm.Provider, error)
 	newGate     func(workers int) *llm.Gate
+	runsHere    func(context.Context, llm.Endpoint, string) error
 }
 
 func (a *App) keyStore() secrets.Store {
@@ -454,7 +455,13 @@ func (a *App) checkInput(in AIProviderInput) (checkedInput, error) {
 	if out.profile.BaseURLFixed {
 		out.BaseURL, out.PlainHTTP, out.Auth = out.profile.BaseURL, false, ""
 	} else {
-		base, err := llm.CheckBaseURL(in.BaseURL, in.PlainHTTP)
+		// A profile with an address of its own, such as Ollama, keeps it unless
+		// the person types another.
+		address := in.BaseURL
+		if strings.TrimSpace(address) == "" {
+			address = out.profile.BaseURL
+		}
+		base, err := llm.CheckBaseURL(address, in.PlainHTTP)
 		if errors.Is(err, llm.ErrNeedsTLS) {
 			return out, userError("Use https://, or allow an unencrypted connection to a computer in your network")
 		}
@@ -462,6 +469,10 @@ func (a *App) checkInput(in AIProviderInput) (checkedInput, error) {
 			return out, userError("The address must be like https://host/path, without user name, query or fragment")
 		}
 		out.BaseURL = base
+		// Only a server of the person's own has a say in how the key is sent.
+		if out.profile.ID != llm.ProfileCustom {
+			in.Auth, out.Auth = "", ""
+		}
 		switch in.Auth {
 		case "", llm.AuthBearer:
 			out.Auth = ""
@@ -469,6 +480,10 @@ func (a *App) checkInput(in AIProviderInput) (checkedInput, error) {
 		default:
 			return out, userError("Choose how the key is sent")
 		}
+	}
+
+	if llm.CloudModelName(out.Model) && (llm.Endpoint{BaseURL: out.BaseURL, PlainHTTP: out.PlainHTTP}).Local() {
+		return out, errRunsElsewhere
 	}
 
 	if in.PriceIn != "" || in.PriceOut != "" {
@@ -686,6 +701,28 @@ func providerProblem(name string, err error) string {
 	}
 }
 
+// errRunsElsewhere is llm.ErrRunsElsewhere in words.
+var errRunsElsewhere = userError("This model does not run on this computer: it passes photos on to another one, as Ollama’s cloud models do. Choose a model that runs here")
+
+// checkRunsHere refuses a model that only seems to run on the person's computer.
+func (a *App) checkRunsHere(ctx context.Context, endpoint llm.Endpoint, p *storage.AIProvider, model string) error {
+	ask := llm.CheckRunsHere
+	if a.cloudAI.runsHere != nil {
+		ask = a.cloudAI.runsHere
+	}
+	err := ask(ctx, endpoint, model)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, llm.ErrRunsElsewhere):
+		logger.Log.Warn("app: a model that runs elsewhere was refused", "provider", p.ID)
+		return errRunsElsewhere
+	default:
+		logger.Log.Warn("app: the server could not be asked about the model", "provider", p.ID, "error", err)
+		return userError(providerProblem(p.Name, err))
+	}
+}
+
 // ListAIModels returns every model that the provider lists.
 func (a *App) ListAIModels(id string) (_ []AIModel, err error) {
 	ctx, end, err := a.begin("listing AI models")
@@ -722,6 +759,9 @@ func (a *App) ListAIModels(id string) (_ []AIModel, err error) {
 	listed := map[string]budget.Price{}
 	out := make([]AIModel, 0, len(models))
 	for _, m := range models {
+		if endpoint.Local() && llm.CloudModelName(m.ID) {
+			continue // see llm.ErrRunsElsewhere
+		}
 		price := llm.ResolvePrice(endpoint, m.ID, budget.Price{}, m.Price)
 		model := AIModel{ID: m.ID, Name: m.Name, Pictures: m.Pictures.String(), Why: why[m.ID], PriceSource: string(price.Source)}
 		if price.Known {
@@ -798,6 +838,9 @@ func (a *App) TestAIProvider(id string) (_ AITestResult, err error) {
 	}
 	endpoint, err := a.endpoint(ctx, &p)
 	if err != nil {
+		return AITestResult{}, err
+	}
+	if err := a.checkRunsHere(ctx, endpoint, &p, p.Model); err != nil {
 		return AITestResult{}, err
 	}
 	asked, err := a.providerFor(endpoint)

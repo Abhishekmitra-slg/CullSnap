@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/llm/llmtest"
@@ -109,6 +110,8 @@ func newCloudApp(t *testing.T, photos int) *cloudFixture {
 	}
 	clock := &hurriedClock{now: time.Now()}
 	a.cloudAI.newGate = func(workers int) *llm.Gate { return llm.NewGateWithClock(workers, clock) }
+	// The addresses of programs on this computer that tests use have nothing behind them.
+	a.cloudAI.runsHere = func(context.Context, llm.Endpoint, string) error { return nil }
 
 	f.id = f.addProvider("openai", "gpt-6-luna", testKey)
 	require.NoError(t, a.UseAIProvider(f.id))
