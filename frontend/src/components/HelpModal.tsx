@@ -32,7 +32,7 @@ function GettingStartedTab() {
         },
         {
             title: '4. Find duplicates',
-            text: 'Click Similar shots in the sidebar to automatically detect near-identical photos using perceptual hashing. A RAW file and the JPEG or HEIC with the same name count as one photo and always stay together, along with their .xmp edit files. You review the result before anything moves. Confirmed duplicates go to a "duplicates" folder, and Undo Last Move puts them back.',
+            text: 'Click Similar shots in the sidebar to automatically detect near-identical photos using perceptual hashing. A RAW file and the JPEG or HEIC with the same name count as one photo and always stay together, along with their .xmp edit files. The groups then open one after the other side by side: N goes to the next, K keeps a photo or not, and nothing moves until you confirm "Move similar shots". Moved photos go to a "duplicates" folder, and Undo Last Move puts them back.',
         },
         {
             title: '5. Export',

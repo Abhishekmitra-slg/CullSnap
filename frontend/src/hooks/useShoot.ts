@@ -10,7 +10,7 @@ import { usePhotoDates } from './usePhotoDates';
 /** Puts the open folder, the marks on its photos, the active photo and the duplicates together. */
 export function useShoot() {
     const active = useActivePhoto();
-    const folder = useFolder(active.show);
+    const folder = useFolder(active.follow);
     const marks = useMarks(folder.photosDir);
     const duplicates = useDuplicates(folder, active, marks.history);
     const dates = usePhotoDates();

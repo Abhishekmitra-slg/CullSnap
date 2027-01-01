@@ -40,13 +40,13 @@ it('keeps what was found in a folder that is no longer open until it is opened a
     rerender({ ...folder, dir: '/other' });
     await act(async () => { finish(found); await search; });
 
-    expect(result.current.plan).toBeNull();
+    expect(result.current.found).toBe(false);
     expect(result.current.waiting).toEqual({ dir: '/p', groups: 1 });
 
     rerender(folder);
     // Reading the folder again must not wipe what waits for it.
     await act(() => result.current.restore({ dir: '/p', isStale: () => false, photos: () => [] }));
 
-    expect(result.current.plan).toHaveLength(1);
+    expect(result.current.found).toBe(true);
     expect(result.current.waiting).toBeNull();
 });

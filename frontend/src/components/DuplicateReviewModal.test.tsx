@@ -9,17 +9,17 @@ vi.mock('../mediaURL', () => ({ mediaURL: (path: string) => path }));
 
 afterEach(cleanup);
 
-const groups = [
-    app.DuplicateGroup.createFrom({
-        keep: { files: [{ Path: '/p/IMG_1.HEIC' }], sidecars: ['/p/IMG_1.MOV'] },
-        duplicates: [{ files: [{ Path: '/p/IMG_2.HEIC' }], sidecars: ['/p/IMG_2.MOV', '/p/IMG_2.xmp'] }],
-    }),
-];
+const shot = (file: string, sidecars: string[]) => app.DuplicateShot.createFrom({ files: [{ Path: file }], sidecars });
+const groups = [{
+    stays: [shot('/p/IMG_1.HEIC', ['/p/IMG_1.MOV'])],
+    move: [shot('/p/IMG_2.HEIC', ['/p/IMG_2.MOV', '/p/IMG_2.xmp'])],
+}];
 
 const renderModal = (selected: string[], ratings: Record<string, number> = {}) =>
     render(
         <DuplicateReviewModal
             groups={groups}
+            rejected={0}
             selectedPaths={new Set(selected)}
             ratings={ratings}
             note=""
@@ -50,11 +50,11 @@ describe('DuplicateReviewModal', () => {
 
     it('is answered with its buttons only, and gives the focus back', async () => {
         await expectFocusReturn(close => (
-            <DuplicateReviewModal groups={groups} selectedPaths={new Set()} ratings={{}} note="" onConfirm={close} onCancel={close} />
+            <DuplicateReviewModal groups={groups} rejected={0} selectedPaths={new Set()} ratings={{}} note="" onConfirm={close} onCancel={close} />
         ), 'Cancel');
         cleanup();
         const onCancel = vi.fn();
-        render(<DuplicateReviewModal groups={groups} selectedPaths={new Set()} ratings={{}} note="" onConfirm={vi.fn()} onCancel={onCancel} />);
+        render(<DuplicateReviewModal groups={groups} rejected={0} selectedPaths={new Set()} ratings={{}} note="" onConfirm={vi.fn()} onCancel={onCancel} />);
         await userEvent.keyboard('{Escape}');
         expect(onCancel).not.toHaveBeenCalled();
     });
