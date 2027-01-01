@@ -20,6 +20,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const preserve = "--preserve-symlinks --preserve-symlinks-main"
+
 func lockProgram(t *testing.T) string {
 	t.Helper()
 	path := os.Getenv("CULLSNAP_LOCK")
@@ -116,6 +118,11 @@ func TestAgentsInsideALock(t *testing.T) {
 						temp := filepath.Join(l.RuntimeDir, "tmp")
 						require.NoError(t, os.MkdirAll(temp, 0o700))
 						l.Env = append(l.Env, "TMPDIR="+temp, "TEMP="+temp, "TMP="+temp, "CLAUDE_CODE_TMPDIR="+temp)
+						if runtime.GOOS == "windows" {
+							// Node resolves the real path of every file, which asks
+							// for C:\, closed to a container.
+							l.Env = append(l.Env, "NODE_OPTIONS="+preserve)
+						}
 						l.Args = append(append(args, "--", l.Path), l.Args...)
 						l.Path = lock
 					}
@@ -162,7 +169,7 @@ func TestLockStarts(t *testing.T) {
 			run, stop := context.WithTimeout(ctx, 30*time.Second)
 			process := exec.CommandContext(run, lock, args...)
 			process.Dir = work
-			process.Env = append(os.Environ(), "TMPDIR="+work, "TEMP="+work, "TMP="+work)
+			process.Env = append(os.Environ(), "TMPDIR="+work, "TEMP="+work, "TMP="+work, "NODE_OPTIONS="+preserve)
 			out, err := process.CombinedOutput()
 			stop()
 			if len(out) > 1500 {
