@@ -42,9 +42,16 @@ func (c *call) note(rule agent.Recognise, ownTools []string, s seen) {
 		if flag(s.meta, "is_mcp_tool_call") {
 			var input struct {
 				Server string `json:"server"`
+				Tool   string `json:"tool"`
 			}
 			if json.Unmarshal(s.rawInput, &input) == nil {
 				c.ours = input.Server == server
+				// Codex reports its own tools for MCP resources as calls of a
+				// server of its own. Its home is CullSnap's, so no server of the
+				// person's can carry that name.
+				if input.Server == "codex" {
+					c.harmless = slices.Contains(ownTools, input.Tool)
+				}
 			}
 		}
 		// Codex's clock, which only waits.

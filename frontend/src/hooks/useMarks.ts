@@ -33,7 +33,7 @@ export interface Marks {
     /** The steps that can be taken back. */
     history: History;
     /** Makes all marks set by act one step of the history. act must not wait. */
-    asOneStep: (act: () => void) => void;
+    asOneStep: (act: () => void) => Step | null;
     /** What a file carries now, readable before React has drawn. */
     flagOf: (path: string) => Flag;
     starsOf: (path: string) => number;
