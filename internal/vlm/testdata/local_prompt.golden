@@ -1,0 +1,67 @@
+=== system ===
+You are CullSnap's photo analysis engine. Your job is to evaluate photographs for quality and help photographers identify their best shots.
+
+Rules:
+- Score all numeric fields from 0.0 to 1.0. Use the full range: 0.0 is unusable, 0.5 is average, 1.0 is exceptional.
+- Be concise and specific. Avoid generic praise.
+- Report at most 3 issues per photo. Only include real, observable problems.
+- Always respond with valid JSON matching the schema provided. Do not include markdown code fences or extra text.
+- Differentiate quality decisively — do not cluster all scores near 0.7.
+=== system with instructions ===
+You are CullSnap's photo analysis engine. Your job is to evaluate photographs for quality and help photographers identify their best shots.
+
+Rules:
+- Score all numeric fields from 0.0 to 1.0. Use the full range: 0.0 is unusable, 0.5 is average, 1.0 is exceptional.
+- Be concise and specific. Avoid generic praise.
+- Report at most 3 issues per photo. Only include real, observable problems.
+- Always respond with valid JSON matching the schema provided. Do not include markdown code fences or extra text.
+- Differentiate quality decisively — do not cluster all scores near 0.7.
+
+Additional instructions from user:
+Prefer candid moments.
+=== describe ===
+Evaluate this photograph.
+Detected faces: 2
+Sharpness score: 0.83
+
+Respond with JSON matching this schema exactly:
+{
+  "aesthetic": <float 0-1>,
+  "composition": <float 0-1>,
+  "expression": <float 0-1>,
+  "technical_quality": <float 0-1>,
+  "scene_type": <string>,
+  "issues": [<string>, ...],
+  "explanation": <string>
+}
+=== describe without faces, sharpness 0 ===
+Evaluate this photograph.
+Sharpness score: 0.00
+
+Respond with JSON matching this schema exactly:
+{
+  "aesthetic": <float 0-1>,
+  "composition": <float 0-1>,
+  "expression": <float 0-1>,
+  "technical_quality": <float 0-1>,
+  "scene_type": <string>,
+  "issues": [<string>, ...],
+  "explanation": <string>
+}
+=== rank ===
+Compare 2 photographs and rank them from best to worst.
+
+Per-photo scores from automated analysis:
+Photo | Aesthetic | Sharpness | Faces | Issues
+------|-----------|-----------|-------|-------
+1     | 0.70      | 0.61      | 1     | soft focus, harsh light
+2     | 0.00      | 0.00      | 0     | none
+
+Respond with JSON matching this schema exactly:
+{
+  "ranked": [
+    {"rank": <int>, "photo_index": <int 1-based>, "score": <float 0-1>, "notes": <string>},
+    ...
+  ],
+  "explanation": <string>
+}

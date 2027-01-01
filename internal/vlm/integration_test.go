@@ -47,7 +47,7 @@ func TestEndToEndScoring(t *testing.T) {
 	content, tokens, err := client.ChatCompletion(
 		context.Background(),
 		SystemPrompt(""),
-		Stage4Prompt(Stage4Input{FaceCount: 1, SharpnessScore: 0.90}),
+		Stage4Prompt(Stage4Input{FaceCount: 1, SharpnessScore: 0.90, SharpnessKnown: true}),
 		nil,
 		256,
 	)
