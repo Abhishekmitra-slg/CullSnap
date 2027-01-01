@@ -1,6 +1,7 @@
 package vlm
 
 import (
+	"cullsnap/internal/describe"
 	"encoding/json"
 	"os"
 	"strings"
@@ -20,14 +21,14 @@ func TestLocalPromptsUnchanged(t *testing.T) {
 
 	var b strings.Builder
 	section := func(name, text string) { b.WriteString("=== " + name + " ===\n" + text + "\n") }
-	system, user := localScorePrompts(ScoreRequest{FaceCount: 2, Sharpness: 0.8349})
+	system, user := localScorePrompts(describe.ScoreRequest{FaceCount: 2, Sharpness: 0.8349})
 	section("system", system)
-	withText, _ := localScorePrompts(ScoreRequest{CustomInstructions: "Prefer candid moments."})
+	withText, _ := localScorePrompts(describe.ScoreRequest{CustomInstructions: "Prefer candid moments."})
 	section("system with instructions", withText)
 	section("describe", user)
-	_, bare := localScorePrompts(ScoreRequest{})
+	_, bare := localScorePrompts(describe.ScoreRequest{})
 	section("describe without faces, sharpness 0", bare)
-	_, rank := rankPrompts(RankRequest{PhotoScores: []PhotoContext{
+	_, rank := describe.RankPrompts(describe.RankRequest{PhotoScores: []describe.PhotoContext{
 		{Aesthetic: 0.7, Sharpness: 0.615, FaceCount: 1, Issues: []string{"soft focus", "harsh light"}}, {},
 	}}, "")
 	section("rank", rank)
@@ -36,8 +37,8 @@ func TestLocalPromptsUnchanged(t *testing.T) {
 }
 
 func TestStage4PromptWithoutSharpness(t *testing.T) {
-	known := Stage4Prompt(Stage4Input{SharpnessScore: 0.5, SharpnessKnown: true})
-	unknown := Stage4Prompt(Stage4Input{SharpnessScore: 0.5})
+	known := describe.Stage4Prompt(describe.Stage4Input{SharpnessScore: 0.5, SharpnessKnown: true})
+	unknown := describe.Stage4Prompt(describe.Stage4Input{SharpnessScore: 0.5})
 	assert.Equal(t, strings.Replace(known, "Sharpness score: 0.50\n", "", 1), unknown)
 	assert.NotContains(t, unknown, "Sharpness")
 }
@@ -64,7 +65,7 @@ func TestSchemasAreStrict(t *testing.T) {
 			check(t, p.(map[string]any))
 		}
 	}
-	for name, schema := range map[string]json.RawMessage{"score": scoreSchema, "ranking": rankingSchema} {
+	for name, schema := range map[string]json.RawMessage{"score": describe.ScoreSchema, "ranking": describe.RankingSchema} {
 		t.Run(name, func(t *testing.T) {
 			var node map[string]any
 			require.NoError(t, json.Unmarshal(schema, &node))

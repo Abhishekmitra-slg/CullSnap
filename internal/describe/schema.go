@@ -1,4 +1,4 @@
-package vlm
+package describe
 
 import "encoding/json"
 
@@ -6,11 +6,11 @@ import "encoding/json"
 // required and no other is allowed. There is no minimum, maximum or maxItems,
 // which some providers refuse: the ranges are in the descriptions.
 const (
-	scoreSchemaName   = "photo_score"
-	rankingSchemaName = "photo_ranking"
+	ScoreSchemaName   = "photo_score"
+	RankingSchemaName = "photo_ranking"
 )
 
-var scoreSchema = json.RawMessage(`{"type":"object","additionalProperties":false,` +
+var ScoreSchema = json.RawMessage(`{"type":"object","additionalProperties":false,` +
 	`"required":["aesthetic","composition","expression","technical_quality","scene_type","issues","explanation"],"properties":{` +
 	`"aesthetic":{"type":"number","description":"from 0.0 to 1.0"},` +
 	`"composition":{"type":"number","description":"from 0.0 to 1.0"},` +
@@ -20,7 +20,7 @@ var scoreSchema = json.RawMessage(`{"type":"object","additionalProperties":false
 	`"issues":{"type":"array","items":{"type":"string"},"description":"at most 3 observable problems, or none"},` +
 	`"explanation":{"type":"string","description":"not empty"}}}`)
 
-var rankingSchema = json.RawMessage(`{"type":"object","additionalProperties":false,` +
+var RankingSchema = json.RawMessage(`{"type":"object","additionalProperties":false,` +
 	`"required":["ranked","explanation"],"properties":{` +
 	`"ranked":{"type":"array","description":"each photo once, best first","items":{` +
 	`"type":"object","additionalProperties":false,"required":["rank","photo_index","score","notes"],"properties":{` +

@@ -11,23 +11,24 @@ import (
 
 // The kinds of work in the list of jobs. The window names and orders them.
 const (
-	jobScan          = "scan"
-	jobThumbnails    = "thumbnails"
-	jobDuplicates    = moves.JobDuplicates
-	jobDuplicateMove = moves.JobDuplicateMove
-	jobDuplicateUndo = moves.JobDuplicateUndo
-	jobRejects       = moves.JobRejects
-	jobRejectsUndo   = moves.JobRejectsUndo
-	jobAnalysis      = "analysis"
-	jobExport        = exporting.JobExport
-	jobImport        = "import"
-	jobCloudDownload = "cloud-download"
-	jobImportsMove   = "imports-move"
-	jobFFmpeg        = "ffmpeg-download"
-	jobAIModels      = "ai-models-download"
-	jobVLMModel      = "vlm-model-download"
-	jobDates         = "dates"
-	jobAssistant     = "assistant"
+	jobScan             = "scan"
+	jobThumbnails       = "thumbnails"
+	jobDuplicates       = moves.JobDuplicates
+	jobDuplicateMove    = moves.JobDuplicateMove
+	jobDuplicateUndo    = moves.JobDuplicateUndo
+	jobRejects          = moves.JobRejects
+	jobRejectsUndo      = moves.JobRejectsUndo
+	jobAnalysis         = "analysis"
+	jobExport           = exporting.JobExport
+	jobImport           = "import"
+	jobCloudDownload    = "cloud-download"
+	jobImportsMove      = "imports-move"
+	jobFFmpeg           = "ffmpeg-download"
+	jobAIModels         = "ai-models-download"
+	jobVLMModel         = "vlm-model-download"
+	jobDates            = "dates"
+	jobAssistant        = "assistant"
+	jobAssistantInstall = "assistant-install"
 )
 
 const (

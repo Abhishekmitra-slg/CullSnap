@@ -1,4 +1,4 @@
-package vlm
+package provider
 
 import (
 	"context"

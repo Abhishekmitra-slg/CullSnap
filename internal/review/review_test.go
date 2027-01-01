@@ -285,3 +285,22 @@ func TestWaitEndsWithTheAnswer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, actions.RequestWaiting, found.State)
 }
+
+// Only the files asked about are looked at: a folder can lie on a slow drive.
+func TestGoneAnswersForTheFilesAskedAbout(t *testing.T) {
+	f := setup(t)
+	kept, lost := f.photo(t, "kept.jpg"), f.photo(t, "lost.jpg")
+	_, err := f.desk.Mark(context.Background(), f.folder, false, []actions.NewMark{
+		{Files: []string{kept}, Flag: actions.FlagPicked}, {Files: []string{lost}, Flag: actions.FlagPicked},
+	})
+	require.NoError(t, err)
+	run := f.turn.acting.By.Run()
+	require.NoError(t, os.Remove(lost))
+
+	gone, err := f.service.Gone(run, []string{kept})
+	require.NoError(t, err)
+	assert.Empty(t, gone)
+	gone, err = f.service.Gone(run, []string{lost})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{lost: true}, gone)
+}
