@@ -398,10 +398,18 @@ func addEyeBlink(tx *sql.Tx) error {
 
 // addSimilarReason keeps why the search would keep a photo of a group, and
 // whether the person has chosen which photos of the group stay. Groups that are
-// stored already suggest nothing until the next search.
+// stored already suggest nothing until the next search. Whether the person chose
+// in them was not recorded, so all count as chosen: a mark may then keep more of
+// their photos, but can never take back a Keep.
 func addSimilarReason(tx *sql.Tx) error {
 	if err := addColumnIfMissing(tx, "similar_groups", "reason", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
-	return addColumnIfMissing(tx, "similar_groups", "chosen", "INTEGER NOT NULL DEFAULT 0")
+	if err := addColumnIfMissing(tx, "similar_groups", "chosen", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE similar_groups SET chosen = 1"); err != nil {
+		return fmt.Errorf("failed to keep the choices made in stored groups: %w", err)
+	}
+	return nil
 }

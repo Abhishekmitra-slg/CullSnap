@@ -670,6 +670,19 @@ describe('duplicates', () => {
         await waitFor(() => expect(shown()).toEqual(names));
     });
 
+    it('offers the duplicates folder where there is no record to undo from', async () => {
+        vi.mocked(backend.CheckDedupStatus).mockResolvedValue(app.DedupStatus.createFrom({
+            hasDuplicates: true, duplicateCount: 2, undoCount: 0,
+            duplicates: [{ Path: '/photos/duplicates/x.jpg' }, { Path: '/photos/duplicates/y.jpg' }],
+        }));
+        const user = await openFolder();
+
+        expect(await screen.findByText('2 photos are in the folder “duplicates”')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Undo Last Move' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Show duplicates folder' }));
+        expect(backend.OpenFolderInFinder).toHaveBeenCalledWith('/photos/duplicates');
+    });
+
     it('takes the photos out of reach while they move, and can\'t export them meanwhile', async () => {
         let finish: (result: unknown) => void = () => {};
         vi.mocked(backend.MoveDuplicates).mockReturnValue(new Promise(resolve => { finish = resolve; }) as never);

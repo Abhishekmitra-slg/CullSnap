@@ -122,7 +122,12 @@ export function planMoves(
         for (const shot of shots) {
             const marked = (set: ReadonlySet<string>) => shot.files.some(f => set.has(f.Path));
             if (marked(marks.rejected)) rejected++;
-            else (shot.keep || marked(marks.picked) || shot.files.some(f => marks.ratings[f.Path]) ? stays : move).push(pictured(shot) as app.DuplicateShot);
+            else {
+                // A Live Photo's video is not among the files, and can be marked on its own.
+                const all = [...shot.files.map(f => f.Path), ...shot.sidecars];
+                const wanted = shot.keep || all.some(path => marks.picked.has(path) || marks.ratings[path]);
+                (wanted ? stays : move).push(pictured(shot) as app.DuplicateShot);
+            }
         }
         if (stays.length > 0 && move.length > 0) plan.push({ stays, move });
     }

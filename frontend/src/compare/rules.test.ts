@@ -76,6 +76,15 @@ describe('similar shots', () => {
         expect(plan.flatMap(g => g.move.map(s => s.files[0].Path))).not.toContain('d');
     });
 
+    it('do not move a Live Photo whose video is starred', () => {
+        const live = reviewGroups(stored, present);
+        const shot = live.flatMap(g => g.shots).find(s => s.files[0].Path === 'd')!;
+        shot.sidecars = ['d.mov'];
+        const marks = { picked: new Set<string>(), rejected: new Set<string>(), ratings: { 'd.mov': 2 } };
+        const { plan } = planMoves(live, marks, present);
+        expect(plan.flatMap(g => g.move.map(s => s.files[0].Path))).not.toContain('d');
+    });
+
     it('take nothing from a group where nothing would stay', () => {
         const kept = reviewGroups(stored, present).flatMap(g => [...g.kept]);
         const marks = { picked: new Set<string>(), rejected: new Set(kept), ratings: {} };

@@ -88,7 +88,7 @@ import { useFolderDrop } from './welcome/useFolderDrop';
 import { useKeysHint } from './welcome/useKeysHint';
 import { Welcome } from './welcome/Welcome';
 import { Tabs } from './ui/Tabs/Tabs';
-import { Ban, Layers, Sparkles, Undo2 } from 'lucide-react';
+import { Ban, FolderOpen, Layers, Sparkles, Undo2 } from 'lucide-react';
 
 const NO_SIZES: ReadonlyMap<string, { width: number; height: number }> = new Map();
 
@@ -599,6 +599,16 @@ function App() {
                     disabled={rejects.busy} onClick={() => void duplicates.undo(openFolder)}>
                     Undo Last Move
                 </Button>
+            )}
+            {/* Moved by an earlier version, so there is no record to undo from. */}
+            {duplicates.undoCount === 0 && duplicates.movedAside && (
+                <>
+                    <p>{formatCount(duplicates.movedAside.count)} {duplicates.movedAside.count === 1 ? 'photo is' : 'photos are'} in the folder “duplicates”</p>
+                    <Button kind="quiet" size="small" icon={<FolderOpen {...actionIcon} />}
+                        onClick={() => showInFileManager(duplicates.movedAside!.path)}>
+                        Show duplicates folder
+                    </Button>
+                </>
             )}
             {partly && <p>{formatCount(left.count)} {left.count === 1 ? 'photo' : 'photos'} {left.what}</p>}
             {/* No spinner while an analysis runs: the words say it, and the status line how far it is. */}

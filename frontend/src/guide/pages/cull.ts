@@ -112,7 +112,7 @@ With more than six photos, the rest are in a row below. The up and down arrows s
 
 To go on later, press **Similar shots** again. Rejected photos are not moved here, see [page:rejects].
 
-Moved photos go to a folder named “duplicates” beside the originals. Nothing is deleted. **Undo Last Move** in the sidebar puts them back.
+Moved photos go to a folder named “duplicates” beside the originals. Nothing is deleted. **Undo Last Move** in the sidebar puts them back. For photos that an earlier version of CullSnap moved there is no record to undo from: the sidebar then says how many are in the folder, and **Show duplicates folder** opens it.
 
 ## Stacks
 In the grid, similar shots lie on one pile with their number. Click the number to open the pile, and again to close it. Press [key:go.open] on a pile to go through its group as above.

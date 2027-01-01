@@ -156,7 +156,7 @@ func (a *App) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, er
 		unchanged[row.Path] = model.Photo{Path: row.Path, Size: row.Size, TakenAt: info.ModTime()}
 	}
 
-	flags, ratings, err := a.similarMarks(dir, rows)
+	flags, ratings, err := a.similarMarks(dir, rows, photoOf)
 	if err != nil {
 		return nil, err
 	}
@@ -177,11 +177,15 @@ func (a *App) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, er
 	return groups, nil
 }
 
-// similarMarks reads the picks, rejects and stars of the stored files.
-func (a *App) similarMarks(dir string, rows []storage.SimilarFile) (map[string]storage.Flag, map[string]int, error) {
-	paths := make([]string, len(rows))
+// similarMarks reads the picks, rejects and stars of the stored files and of what
+// goes with them, as a Live Photo's video can be marked on its own.
+func (a *App) similarMarks(dir string, rows []storage.SimilarFile, photoOf map[string]*dedupe.PhotoInfo) (map[string]storage.Flag, map[string]int, error) {
+	paths := make([]string, 0, len(rows))
 	for i := range rows {
-		paths[i] = rows[i].Path
+		paths = append(paths, rows[i].Path)
+		if photo := photoOf[rows[i].Path]; photo != nil {
+			paths = append(paths, photo.Sidecars...)
+		}
 	}
 	flags, err := a.store.FlagsOf(paths)
 	if err != nil {
@@ -217,6 +221,10 @@ func preferMarked(group *SimilarGroup, flags map[string]storage.Flag, ratings ma
 			stars = max(stars, ratings[file.Path])
 			picked = picked || flags[file.Path] == storage.FlagPick
 			rejected = rejected || flags[file.Path] == storage.FlagReject
+		}
+		for _, path := range group.Shots[i].Sidecars {
+			stars = max(stars, ratings[path])
+			picked = picked || flags[path] == storage.FlagPick
 		}
 		switch {
 		case rejected:

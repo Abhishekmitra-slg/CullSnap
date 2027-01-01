@@ -37,6 +37,10 @@ func TestPreferMarked(t *testing.T) {
 			ratings: map[string]int{"b": 5}, keep: []bool{true, false, false}, reasons: []string{"Sharpest", "", ""},
 		},
 		{
+			name: "a Live Photo's video can be the marked file", flags: map[string]storage.Flag{"c.mov": storage.FlagPick},
+			keep: []bool{false, false, true}, reasons: []string{"", "", "Your pick"},
+		},
+		{
 			name: "the person's choice stays", chosen: []bool{true, false, true}, ratings: map[string]int{"b": 1},
 			keep: []bool{true, true, true}, reasons: []string{"", "Your stars", ""},
 		},
@@ -45,7 +49,7 @@ func TestPreferMarked(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			group := SimilarGroup{chosen: tt.chosen != nil}
 			for i, path := range []string{"a", "b", "c"} {
-				shot := SimilarShot{Keep: i == 0, DuplicateShot: DuplicateShot{Files: []model.Photo{{Path: path}}}}
+				shot := SimilarShot{Keep: i == 0, DuplicateShot: DuplicateShot{Files: []model.Photo{{Path: path}}, Sidecars: []string{path + ".mov"}}}
 				if i == 0 {
 					shot.Reason = "Sharpest"
 				}
