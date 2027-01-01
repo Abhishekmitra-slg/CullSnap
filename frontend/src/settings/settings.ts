@@ -30,6 +30,8 @@ export interface Setting {
     macOnly?: boolean;
     /** Has no effect while AI scoring is off. */
     needsAI?: boolean;
+    /** Holds a table, which takes the width of the view. */
+    wide?: boolean;
 }
 
 export const SETTINGS = [
@@ -72,7 +74,7 @@ export const SETTINGS = [
         help: 'Weights are brought to 100% in total. The score only counts what was measured.', words: 'aesthetic sharpness face composition', needsAI: true },
     { id: 'aiInstructions', section: 'ai', title: 'Custom instructions',
         help: 'Added to every description request. Changes apply to new analyses only.', words: 'prompt', needsAI: true },
-    { id: 'aiTokens', section: 'ai', title: 'Token use', words: 'tokens usage', needsAI: true },
+    { id: 'aiTokens', section: 'ai', title: 'Token use', words: 'tokens usage', needsAI: true, wide: true },
     { id: 'aiData', section: 'ai', title: 'AI scores and model', help: 'Delete what the analysis made, or the model itself.', words: 'clear delete remove' },
 
     { id: 'maxCloudCacheMB', section: 'storage', key: 'maxCloudCacheMB', title: 'Cloud cache limit', words: 'google drive icloud size gb' },

@@ -97,10 +97,10 @@ Write it under [setting:aiInstructions], for example that you prefer natural lig
 ## Memory
 The model needs several gigabytes of memory while it works. With [setting:keepAIEngineRunning] it stays there, so that the next analysis starts faster.
 `,
-        settings: ['aiEngine', 'keepAIEngineRunning', 'aiInstructions', 'aiTokens'],
+        settings: ['aiEngine', 'keepAIEngineRunning', 'aiInstructions'],
         methods: [
             'GetVLMStatus', 'GetVLMDetailedStatus', 'GetStaleVLMStatus', 'DownloadVLMModel', 'DeleteVLMModel', 'StartVLMEngine', 'StopVLMEngine',
-            'GetVLMCustomInstructions', 'SetVLMCustomInstructions', 'GetTokenUsageSummary',
+            'GetVLMCustomInstructions', 'SetVLMCustomInstructions',
         ],
         sources: ['components/AIOnboardingModal.tsx', 'components/SystemStatus.tsx', 'settings/ai.tsx'],
     },
@@ -123,7 +123,7 @@ This is optional. Small copies of your photos go to the company you choose, and 
 A small copy of each photo you confirm, and your instructions. Not sent are the original file, its name, the date, the place, camera data and names of people. Faces can be recognised in the copy, so think of the people in it, and of your clients.
 
 ## Money
-CullSnap stops at your budget. It counts for itself and can be a little off, so also set a limit at the provider.
+CullSnap stops at your budget. It counts for itself and can be a little off, so also set a limit at the provider. See [page:usage] for what you have used.
 
 Your key is stored in the keychain of your system. **Withdraw permission** stops any sending. **Remove provider…** also deletes the key.
 
@@ -159,5 +159,28 @@ The run stops. The photos it finished keep their descriptions. Press **Continue*
 `,
         methods: ['EstimateCloudRun', 'StartCloudRun', 'PausedCloudRun', 'ContinueCloudRun'],
         sources: ['cloudai/RunSheet.tsx', 'cloudai/estimate.ts', 'shell/Activity.tsx'],
+    },
+    {
+        id: 'usage',
+        group: 'AI',
+        title: 'What AI has used',
+        summary: 'Tokens, costs and budgets, at the bottom of the window.',
+        words: 'tokens cost money spend price budget usage month bill statistics',
+        text: `
+**AI this month** at the bottom of the window shows the tokens used since the first of the month. With an AI provider it also shows the cost, if CullSnap knows the price of the model. Click it for each source, its budget, and the run that is going on or was the last.
+
+A token is a small piece of text or picture. Models count their work in tokens, and providers bill by them. What your own computer does costs nothing.
+
+## Near the limit
+CullSnap tells you when 80% of a budget is used, and when it is used up. Then no more photos go to that provider this month, unless you raise the budget, see [page:providers].
+
+## Every month and run
+[setting:aiTokens] lists each month by source, and each run of a provider with its photos, tokens and cost. **price unknown** means that CullSnap has no price for that model, so look at the bill of the provider.
+
+The costs are CullSnap's own count. The bill of the provider is what counts.
+`,
+        settings: ['aiTokens'],
+        methods: ['GetAIUsage'],
+        sources: ['usage/', 'settings/ai.tsx'],
     },
 ];

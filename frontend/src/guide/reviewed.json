@@ -1365,7 +1365,7 @@
   "1 description came",
   "A model was downloaded but could not be loaded. The log says why.",
   "Aesthetic (AI)",
-  "All descriptions, rankings and token counts are deleted and can’t be brought back.",
+  "All descriptions, rankings and the token counts of this computer are deleted and can’t be brought back.",
   "Change model",
   "Checking the model:",
   "Clear",
@@ -1383,7 +1383,6 @@
   "MB · Scores",
   "Model",
   "Models ready",
-  "No descriptions yet",
   "Reset weights",
   "Scoring is ready, but the eye check could not be installed. The log says why.",
   "Set up AI model",
@@ -1405,9 +1404,7 @@
   "e.g. Prefer photos with natural lighting. Penalise motion blur.",
   "from an AI provider, and making",
   "in total",
-  "photos",
   "tier",
-  "tokens in,",
   "· Restarts:"
  ],
  "settings/controls.tsx": [
@@ -1508,6 +1505,42 @@
   "Dark",
   "Follow system",
   "Light"
+ ],
+ "usage/TokenUse.tsx": [
+  "By source",
+  "Cost",
+  "Month",
+  "No AI was used in this month.",
+  "Out",
+  "Photos",
+  "Requests",
+  "Run",
+  "Runs of providers",
+  "Source",
+  "Tokens in",
+  "Total"
+ ],
+ "usage/UsageStatus.tsx": [
+  "AI this month",
+  "AI use this month",
+  "All use and budgets",
+  "Last paid run:",
+  "Nothing used yet.",
+  "Stop",
+  "This run:",
+  "budget used",
+  "budget:"
+ ],
+ "usage/summary.ts": [
+  "Budget used up",
+  "no cost",
+  "price unknown",
+  "tokens · on this computer"
+ ],
+ "usage/usageStore.ts": [
+  ", this month",
+  "80% of the budget used",
+  "Budget used up"
  ],
  "welcome/KeysHint.tsx": [
   "All shortcuts",
