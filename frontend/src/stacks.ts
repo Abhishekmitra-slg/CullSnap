@@ -1,6 +1,6 @@
 // Similar shots as one cell each. Pure, so that every rule is a row of a test table.
 
-import type { model } from '../wailsjs/go/models';
+import type {Photo} from './backend';
 
 /** A group of similar shots as the last search stored it. */
 export interface SimilarShots {
@@ -19,7 +19,7 @@ export interface StackCell {
 
 export interface Stacked {
     /** The photos to show, each stack at the place of its first one. */
-    photos: model.Photo[];
+    photos: Photo[];
     /** By the path of the shown photo. */
     cells: ReadonlyMap<string, StackCell>;
     /** The stack of every photo that is hidden in a closed one, by its path. */
@@ -35,7 +35,7 @@ const NONE = new Map<string, never>();
  * two photos left in the folder is no stack.
  */
 export function stackPhotos(
-    shown: model.Photo[], present: model.Photo[], groups: SimilarShots[], open: ReadonlySet<string>,
+    shown: Photo[], present: Photo[], groups: SimilarShots[], open: ReadonlySet<string>,
 ): Stacked {
     if (groups.length === 0) return { photos: shown, cells: NONE, hidden: NONE };
     const inFolder = new Set(present.map(p => p.Path));
@@ -50,7 +50,7 @@ export function stackPhotos(
         const id = group.shots[0].paths[0];
         for (const m of members) stackOf.set(m.path, { id, total: members.length, keep: m.keep });
     }
-    const inStack = new Map<string, model.Photo[]>();
+    const inStack = new Map<string, Photo[]>();
     for (const photo of shown) {
         const id = stackOf.get(photo.Path)?.id;
         if (id === undefined) continue;
@@ -59,7 +59,7 @@ export function stackPhotos(
         else inStack.set(id, [photo]);
     }
 
-    const photos: model.Photo[] = [];
+    const photos: Photo[] = [];
     const cells = new Map<string, StackCell>();
     const hidden = new Map<string, string>();
     const placed = new Set<string>();

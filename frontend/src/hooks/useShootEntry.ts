@@ -1,4 +1,4 @@
-import type { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 import type { FlagFilter } from '../filters/filtering';
 import { inEntry, type Marks, type ShootEntry } from '../shootEntries';
 
@@ -7,7 +7,7 @@ import { inEntry, type Marks, type ShootEntry } from '../shootEntries';
  * are the same state as their chips, so that the two can't disagree.
  */
 export function useShootEntry(
-    photos: model.Photo[], marks: Marks, flag: FlagFilter, setFlag: (flag: FlagFilter) => void,
+    photos: Photo[], marks: Marks, flag: FlagFilter, setFlag: (flag: FlagFilter) => void,
 ) {
     const entry: ShootEntry = flag === 'any' ? 'all' : flag;
 

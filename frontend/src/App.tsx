@@ -41,7 +41,7 @@ import { RatingFilesNotice } from './components/RatingFilesNotice';
 import { SelectionBar } from './components/SelectionBar';
 import { ExportFailuresModal } from './components/ExportFailuresModal';
 import { SystemStatus } from './components/SystemStatus';
-import type { model, storage } from '../wailsjs/go/models';
+import type {ExportResult, FaceCluster, Photo} from './backend';
 import { alongText } from './export/alongText';
 import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
@@ -234,7 +234,7 @@ function App() {
         if (canvasMenu?.from instanceof HTMLElement) canvasMenu.from.focus({ preventScroll: true });
         setCanvasMenu(null);
     };
-    const clickPhoto = (photo: model.Photo, how: ClickKind) => {
+    const clickPhoto = (photo: Photo, how: ClickKind) => {
         if (how === 'range') selection.extend(photo.Path, shown);
         else if (how === 'add') selection.toggle(photo.Path);
         else selection.select(photo.Path);
@@ -394,7 +394,7 @@ function App() {
         setView('cull');
     };
 
-    const toPerson = (c: storage.FaceCluster) => ({
+    const toPerson = (c: FaceCluster) => ({
         id: c.id,
         label: c.label,
         count: c.photoCount,
@@ -450,7 +450,7 @@ function App() {
         if (!wanted) return;
         sought.current = null;
         if (wanted.has(activePhotoPath)) return;
-        const matches = (p: model.Photo) => wanted.has(p.Path);
+        const matches = (p: Photo) => wanted.has(p.Path);
         // One in a closed stack opens it by becoming current.
         const photo = displayPhotos.find(matches) ?? ordered.find(matches);
         if (photo) clickPhoto(photo, 'only'); // else the filters hide it, and they stay as they are
@@ -518,7 +518,7 @@ function App() {
 
     // Update state in place instead of reloading the folder: a reload drops the trim
     // points of files that failed, so a retry would export the untrimmed video.
-    const handleExportComplete = ({ exported, contents, stopped }: model.ExportResult) => {
+    const handleExportComplete = ({ exported, contents, stopped }: ExportResult) => {
         if (exported.length > 0) marks.markExported(exported);
         const items = `${exported.length} ${exported.length === 1 ? 'item' : 'items'}`;
         const along = alongText(contents);

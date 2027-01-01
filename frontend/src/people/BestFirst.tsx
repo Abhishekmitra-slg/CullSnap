@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
-import type { storage } from '../../wailsjs/go/models';
+import type {VLMRankingGroupRow} from '../backend';
 import { baseName } from '../paths';
 import { takeFocus } from './people';
 import { Button } from '../ui/Button/Button';
@@ -7,7 +7,7 @@ import styles from './PeopleView.module.css';
 
 interface BestFirstProps {
     name: string;
-    ranking: storage.VLMRankingGroupRow;
+    ranking: VLMRankingGroupRow;
     /** The small picture of a photo. */
     pictureOf: (path: string) => string;
     onShowPhoto: (path: string) => void;

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {RecentShoot} from '../backend';
 import { newChoice } from '../hooks/latestChoice';
 import { CHECK_LIMIT_MS } from './useRecentShoots';
 import { Welcome } from './Welcome';
@@ -11,7 +11,7 @@ vi.mock('../../wailsjs/runtime/runtime');
 vi.mock('../mediaURL', () => ({ mediaURL: (path: string) => `media:${path}` }));
 
 const shoot = (path: string, photos = 212, cover = '/cache/a.jpg') =>
-    app.RecentShoot.createFrom({ path, photos, date: '2026-05-03T12:00:00Z', cover });
+    RecentShoot.createFrom({ path, photos, date: '2026-05-03T12:00:00Z', cover });
 
 beforeEach(() => {
     vi.mocked(backend.GetRecentShoots).mockResolvedValue([shoot('/shoots/Harbour'), shoot('/shoots/Studio', 1, '')]);
@@ -39,7 +39,7 @@ describe('Welcome', () => {
     it('describes each recent shoot with what is known', async () => {
         vi.mocked(backend.GetRecentShoots).mockResolvedValue([
             shoot('/shoots/Harbour'),
-            app.RecentShoot.createFrom({ path: '/shoots/Old', photos: -1, date: '', cover: '' }),
+            RecentShoot.createFrom({ path: '/shoots/Old', photos: -1, date: '', cover: '' }),
         ]);
         const { container } = show();
 

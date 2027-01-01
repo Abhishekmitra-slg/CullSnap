@@ -1,6 +1,6 @@
 import {useEffect, useState, type ReactNode} from 'react';
 import {GetVLMDetailedStatus, UseAIProvider, WithdrawAIConsent} from '../../wailsjs/go/app/App';
-import type {app} from '../../wailsjs/go/models';
+import type {AIProviderInfo, VLMDetailedStatus} from '../backend';
 import {reportError} from '../errorLog';
 import type {Labels} from '../settings/fields';
 import {messageOf} from '../settings/useSettings';
@@ -15,7 +15,7 @@ import styles from './cloudai.module.css';
 const LOCAL = 'local';
 
 /** What a provider still lacks before it can describe photos, and the step that adds it. */
-function missing(p: app.AIProviderInfo): {text: string; step: string; consent?: boolean} | null {
+function missing(p: AIProviderInfo): {text: string; step: string; consent?: boolean} | null {
     if (p.keyState === 'missing') return {text: 'Key missing', step: 'Enter key'};
     if (!p.model) return {text: 'No model chosen', step: 'Choose model'};
     if (!p.tested) return {text: 'Not tested yet', step: 'Test'};
@@ -41,7 +41,7 @@ interface DescribeWithProps {
 
 /** Who describes photos: this computer, or a provider with the person's own key. */
 export function DescribeWith({providers: {data, problem, reload}, labels, photoPath, scoring, setupOpen, onSetUp}: DescribeWithProps) {
-    const [engine, setEngine] = useState<app.VLMDetailedStatus | null>(null);
+    const [engine, setEngine] = useState<VLMDetailedStatus | null>(null);
     // The id of the provider whose sheet is open, '' to add one.
     const [editing, setEditing] = useState<string | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
@@ -64,7 +64,7 @@ export function DescribeWith({providers: {data, problem, reload}, labels, photoP
     };
 
     const failure = (failed ?? problem) && <div role="alert" className={styles.failed}>{failed ?? problem}</div>;
-    const withdraw = (p: app.AIProviderInfo) => (
+    const withdraw = (p: AIProviderInfo) => (
         <Button size="small" kind="quiet" aria-label={`Withdraw permission for ${p.name}`} onClick={() => void run(() => WithdrawAIConsent(p.id))}>
             Withdraw permission
         </Button>

@@ -1,14 +1,14 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { model } from '../../wailsjs/go/models';
+import {Photo} from '../backend';
 import { emit, reset } from './fakeRuntime';
 import { useFolder, type FolderLoad } from './useFolder';
 
 vi.mock('../../wailsjs/go/app/App');
 vi.mock('../../wailsjs/runtime/runtime', () => import('./fakeRuntime'));
 
-const photo = (path: string) => model.Photo.createFrom({ Path: path, ThumbnailPath: '' });
+const photo = (path: string) => Photo.createFrom({ Path: path, ThumbnailPath: '' });
 
 beforeEach(() => {
     vi.mocked(backend.ScanDirectory).mockImplementation(async dir => [photo(`${dir}/a.jpg`)]);

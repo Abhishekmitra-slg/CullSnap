@@ -44,6 +44,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 main.go              — Entry point, wires the parts together
 internal/
   app/               — Core Wails-bound methods (app.go, ai_methods.go, cloud.go, device.go)
+  work/              — What may run and when: `Host` refuses work while closing, waits for startup, turns panics into errors and sends the events. `App` and the backend's services share it
+  photofiles/        — The locks on the files of shots, and the one-scan-or-move-at-a-time lock
   actions/           — The one list of what callers (agents, the person's own programs) can do. **Every exported method of `App` needs an entry in `list.go`** (open or `Closed`), or a test fails. `List.Invoke` is the only way a handler runs; setting keys also go into `AskableSettings`
   permission/        — What the person allows each caller, and the pure gate `Decide`. No session or connection in it
   boundaries/        — Only a test: which packages each kind of AI (own models, provider, assistant, connected program) must never import. A new AI package gets a rule there
@@ -111,6 +113,7 @@ frontend/src/
   commands.ts        — Every command and its keys. The key handlers and the README table come from it: add a key here
   theme.ts           — The saved theme choice (dark, light, follow system), read before the first draw
   main.tsx           — React entry point
+  backend.ts         — The backend's types by name. Nothing else imports `wailsjs/go/models` (ESLint), so a type that moves to another Go package changes one line
 frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI runs tsc before wails build)
 ```
 
@@ -119,7 +122,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Media server** bound to 127.0.0.1 with directory allowlist and a secret per start. Build its URLs with `mediaURL()` in the frontend, and never log them or add CORS headers
 - **Content-Security-Policy** (`internal/media/policy.go`, not in `make dev`; on Linux only with WebKitGTK 4.1, which `scripts/wails.sh` picks when installed): the page loads scripts from the app only and connects to the app and the media server only. A new outside address (a picture, a request) has to be added there, or the built app blocks it and logs "content security policy" in cullsnap.log. The interface tests do not see the policy, so try such a change in a built app
 - **Imports folder** holds the user's originals: nothing may delete or replace files in it. The one exception is an `.xmp` file whose star rating changes (`internal/sidecar`)
-- **Star ratings and `.xmp` files** (`internal/app/ratings.go`): the database is written first, then one worker makes file and database agree by what the file last said (`rating_sidecars`). Whatever moves or copies shots takes `App.photoFiles` and calls `writeWaitingRatings` first
+- **Star ratings and `.xmp` files** (`internal/app/ratings.go`): the database is written first, then one worker makes file and database agree by what the file last said (`rating_sidecars`). Whatever moves or copies shots takes `App.locks.Files` and calls `writeWaitingRatings` first
 - **Moved photos**: duplicates and rejects go into `filemove.DuplicatesFolder` / `RejectsFolder` beside them. Walks that list photos skip both (`filemove.IsOwnFolder`), and each kind of move is undone on its own. Their flags and ratings stay at the original path; `store.MovePhotoData` follows a new name
 - **Groups of similar shots** (`internal/app/similar.go`) are stored by the search and compared with the disk each time they are read. `MoveDuplicates` takes only unchanged photos of a stored group, takes all their files along and leaves at least one photo of every group. The person's picks and stars count before the search's suggestion (`preferMarked`, on every read)
 - **RAW+JPEG as one photo** is the window's alone (`frontend/src/shots.ts`, `hooks/usePairs.ts`, layout `pairs`): the backend and the database keep marks per file, so write a mark of a shown photo to both files
@@ -173,7 +176,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **VLM pipeline slice passing**: Pass full `toScore` slice to VLM stages, not `toScore[:scored]` — `scored` is an atomic counter, not an index
 - **App.Shutdown()**: Must call `vlmManager.Close` before it closes `vlmEvents`, and wait for all work before the database closes. Wails never cancels its own context
 - **Bound methods**: Every exported method of `App` can be called by the window, also before `Startup` is over. After a panic Wails never answers the call. Methods that take time start with `ctx, end, err := a.begin("...")` and `defer end(&err)`
-- **In `internal/app`**: `a.runInBackground` instead of `go`, `a.emit` instead of `EventsEmit`, and `a.config()` to read settings, a snapshot that must not be changed
+- **In `internal/app`**: `a.runInBackground` instead of `go`, `a.emit` instead of `EventsEmit`, and `a.config()` to read settings, a snapshot that must not be changed. The wrappers are `internal/work.Host`; whatever moves or copies shots takes `a.locks`
 - **Long work is a job**: `job := a.jobs.Start(...)` then `defer job.Finish(ctx, &err)`, so that it shows in the window's list and always ends. An error meant for the user is a `userError`
 
 ## CI (GitHub Actions)

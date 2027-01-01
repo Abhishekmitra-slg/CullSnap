@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { model } from '../../wailsjs/go/models';
+import {Photo} from '../backend';
 import { nearby, REST_MS } from './usePictures';
 import { Viewer } from './Viewer';
 
 vi.mock('../../wailsjs/go/app/App');
 
-const photos = Array.from({ length: 2000 }, (_, i) => model.Photo.createFrom(
+const photos = Array.from({ length: 2000 }, (_, i) => Photo.createFrom(
     { Path: `/p/${i}.jpg`, ThumbnailPath: `/t/${i}.jpg`, Size: 1, TakenAt: '', TrimStart: 0, TrimEnd: 0 }));
 const sizes = new Map(photos.map(p => [p.Path, { width: 6000, height: 4000 }]));
 

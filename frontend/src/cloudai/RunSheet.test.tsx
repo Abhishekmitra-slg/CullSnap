@@ -2,7 +2,7 @@ import {act, cleanup, render, screen, waitFor, within} from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import {app} from '../../wailsjs/go/models';
+import {AIConsentRequest, AppConfig, CloudRunEstimate} from '../backend';
 import {emit, reset} from '../hooks/fakeRuntime';
 import {toast} from '../ui/Toast/toast';
 import {endText, RunSheetHost} from './RunSheet';
@@ -11,7 +11,7 @@ import {closeRunSheet, requestAnalysis} from './runRequest';
 vi.mock('../../wailsjs/go/app/App');
 vi.mock('../../wailsjs/runtime/runtime', () => import('../hooks/fakeRuntime'));
 
-const estimate = (changes: Partial<app.CloudRunEstimate> = {}) => app.CloudRunEstimate.createFrom({
+const estimate = (changes: Partial<CloudRunEstimate> = {}) => CloudRunEstimate.createFrom({
     id: 'ticket-1', providerID: 'openai-1', provider: 'OpenAI', host: 'api.openai.com', model: 'gpt-6-luna',
     photos: 1240, rejected: 35, videos: 2, groups: 90, described: 70, otherModel: 0, otherText: 0,
     missingPhotos: 1240, pickedPhotos: 212, allPhotos: 1310, priced: true, local: false,
@@ -24,7 +24,7 @@ const onSettings = vi.fn();
 beforeEach(() => {
     for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockReset().mockResolvedValue(undefined);
     onSettings.mockReset();
-    vi.mocked(backend.GetAppConfig).mockResolvedValue(app.AppConfig.createFrom({aiProvider: 'openai-1'}));
+    vi.mocked(backend.GetAppConfig).mockResolvedValue(AppConfig.createFrom({aiProvider: 'openai-1'}));
     vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ready: true, hasModels: true} as never);
     vi.mocked(backend.EstimateCloudRun).mockResolvedValue(estimate());
 });
@@ -48,7 +48,7 @@ const button = (name: string | RegExp) => screen.getByRole('button', {name});
 
 describe('the one way an analysis starts', () => {
     it('starts at once with the engine on this computer', async () => {
-        vi.mocked(backend.GetAppConfig).mockResolvedValue(app.AppConfig.createFrom({aiProvider: 'local'}));
+        vi.mocked(backend.GetAppConfig).mockResolvedValue(AppConfig.createFrom({aiProvider: 'local'}));
         render(<RunSheetHost photoPath="" onOpenSettings={onSettings} />);
         await act(() => requestAnalysis('/p', {scope: 'all', forgetPeople: true}));
 
@@ -222,7 +222,7 @@ describe('the run sheet', () => {
     });
 
     it('shows what is sent, read-only', async () => {
-        vi.mocked(backend.GetAIConsent).mockResolvedValue(app.AIConsentRequest.createFrom({
+        vi.mocked(backend.GetAIConsent).mockResolvedValue(AIConsentRequest.createFrom({
             version: 1, name: 'OpenAI', host: 'api.openai.com', local: false, sent: ['picture'], notSent: ['names'], notes: [],
         }));
         const {user} = await open();

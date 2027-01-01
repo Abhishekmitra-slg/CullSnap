@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
-import type { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 import { GridCell, type ClickKind } from '../grid/GridCell';
 import type { StackCell } from '../stacks';
 import { useFocusFollows } from '../grid/useFocusFollows';
@@ -13,7 +13,7 @@ const PICTURE = 52;
 const GAP = 4;
 
 export interface FilmstripProps {
-    photos: model.Photo[];
+    photos: Photo[];
     picked: ReadonlySet<string>;
     rejected: ReadonlySet<string>;
     exported: ReadonlySet<string>;
@@ -26,7 +26,7 @@ export interface FilmstripProps {
     currentPath: string;
     /** Set while two or more photos are selected. */
     multiSelected?: ReadonlySet<string>;
-    onPhotoClick: (photo: model.Photo, how: ClickKind) => void;
+    onPhotoClick: (photo: Photo, how: ClickKind) => void;
     onRate: (path: string, stars: number) => void;
     /** Why there is nothing to show. */
     emptyText?: string;
@@ -44,7 +44,7 @@ export function Filmstrip(props: FilmstripProps) {
     // The same functions every time, so that a mark draws one cell again.
     const latest = useRef(props);
     useLayoutEffect(() => { latest.current = props; });
-    const onClick = useCallback((photo: model.Photo, how: ClickKind) => latest.current.onPhotoClick(photo, how), []);
+    const onClick = useCallback((photo: Photo, how: ClickKind) => latest.current.onPhotoClick(photo, how), []);
     const onRate = useCallback((path: string, stars: number) => latest.current.onRate(path, stars), []);
     const onToggleStack = useCallback((path: string) => latest.current.onToggleStack?.(path), []);
     // A double click shows the photo large, which it already is.

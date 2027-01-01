@@ -2,7 +2,7 @@
 // events arrive up to four times a second, and only what shows them may render.
 import { useSyncExternalStore } from 'react';
 import { GetJobs } from '../wailsjs/go/app/App';
-import type { jobs } from '../wailsjs/go/models';
+import type {Job as BackendJob} from './backend';
 import { EventsOn } from '../wailsjs/runtime/runtime';
 
 /** How far back the time left looks, and how long it waits before it says anything. */
@@ -10,7 +10,7 @@ const WINDOW_MS = 20_000;
 const SETTLE_MS = 5_000;
 
 /** A job with what the window works out about it. */
-export interface Job extends jobs.Job {
+export interface Job extends BackendJob {
     /** Seconds, or null while it can't be told. */
     timeLeft: number | null;
 }
@@ -32,7 +32,7 @@ function publish(next: State) {
 }
 
 // The speed of the last 20 seconds of the current step.
-function timeLeft(job: jobs.Job, now: number): number | null {
+function timeLeft(job: BackendJob, now: number): number | null {
     if (job.state !== 'running' || job.total <= 0) {
         samples.delete(job.id);
         return null;
@@ -49,7 +49,7 @@ function timeLeft(job: jobs.Job, now: number): number | null {
     return (job.total - job.done) * elapsed / (job.done - first.done) / 1000;
 }
 
-function receive(list: jobs.Job[] | null) {
+function receive(list: BackendJob[] | null) {
     const now = Date.now();
     publish({ ...state, jobs: (list ?? []).map(job => ({ ...job, timeLeft: timeLeft(job, now) }) as Job) });
 }
@@ -58,7 +58,7 @@ function subscribe(listener: () => void): () => void {
     listeners.add(listener);
     if (!stopListening) {
         let heard = false;
-        stopListening = EventsOn('jobs-changed', (list: jobs.Job[]) => {
+        stopListening = EventsOn('jobs-changed', (list: BackendJob[]) => {
             heard = true;
             receive(list);
         });

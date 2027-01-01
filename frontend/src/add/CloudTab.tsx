@@ -1,5 +1,5 @@
 import { LogOut, RefreshCw } from 'lucide-react';
-import type { cloudsource } from '../../wailsjs/go/models';
+import type {CloudSourceStatus} from '../backend';
 import { Button } from '../ui/Button/Button';
 import { IconButton } from '../ui/IconButton/IconButton';
 import { CloudAlbums } from './CloudAlbums';
@@ -14,7 +14,7 @@ interface CloudTabProps {
 }
 
 function Provider({ provider, current, connecting, onBrowse, onConnect, onDisconnect }: {
-    provider: cloudsource.CloudSourceStatus;
+    provider: CloudSourceStatus;
     current: boolean;
     connecting: boolean;
     onBrowse: () => void;

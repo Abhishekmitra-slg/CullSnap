@@ -138,7 +138,6 @@ func TestLoadOrInitConfig_FirstRun(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
-	a.ctx = context.Background()
 
 	cfg := a.loadOrInitConfig("/nonexistent/ffmpeg")
 	if cfg == nil {
@@ -242,25 +241,19 @@ func TestCancelDeduplicate_WithActiveCancel(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
+	ctx, finish, err := a.locks.StartRun(context.Background())
+	if err != nil {
+		t.Fatalf("failed to start a run: %v", err)
+	}
+	defer finish()
 
-	// Set up a cancel function as if dedup were running
-	ctx, cancel := context.WithCancel(context.Background())
-	a.dedupeCancel = cancel
-
-	// Should not panic and should call cancel
 	a.CancelDeduplicate()
 
-	// Verify context was cancelled
 	select {
 	case <-ctx.Done():
 		// Expected
 	default:
 		t.Error("expected context to be cancelled")
-	}
-
-	// dedupeCancel should be nil after cancellation
-	if a.dedupeCancel != nil {
-		t.Error("expected dedupeCancel to be nil after CancelDeduplicate")
 	}
 }
 
@@ -272,7 +265,6 @@ func TestSaveAppConfig(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
-	a.ctx = context.Background()
 	a.settings.current.Store(&AppConfig{
 		MaxConnections:       20,
 		ThumbnailWorkers:     4,
@@ -330,7 +322,6 @@ func TestResetAppConfig(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
-	a.ctx = context.Background()
 
 	// Pre-populate store with custom config
 	_ = store.SetConfig("maxConnections", "99")
@@ -365,7 +356,6 @@ func TestPersistConfig(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
-	a.ctx = context.Background()
 
 	cfg := &AppConfig{
 		MaxConnections:       22,
@@ -419,7 +409,6 @@ func TestAutoUpdateConfigPersistence(t *testing.T) {
 
 	a := NewApp(store)
 	cfg := &AppConfig{AutoUpdate: "auto"}
-	a.ctx = context.Background()
 
 	if err := a.persistConfig(cfg); err != nil {
 		t.Fatal(err)
@@ -455,7 +444,6 @@ func TestKeepAIEngineRunning(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
-	a.ctx = context.Background()
 	a.settings.current.Store(&AppConfig{})
 	a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), nil)
 

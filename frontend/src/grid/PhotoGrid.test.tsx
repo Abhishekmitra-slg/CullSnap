@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { model } from '../../wailsjs/go/models';
+import {Photo} from '../backend';
 import { PhotoGrid } from './PhotoGrid';
 
 // One card is enough for what it says about its picture.
 function gridWith(activePhotoPath: string) {
-    const photo = model.Photo.createFrom({ Path: '/photos/a.jpg' });
+    const photo = Photo.createFrom({ Path: '/photos/a.jpg' });
     // jsdom has no layout, and the grid only draws the rows that fit its size.
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(2000);
     return (
@@ -61,7 +61,7 @@ describe('thumbnail shimmer', () => {
 });
 
 describe('cells', () => {
-    const photos = ['a.jpg', 'b.jpg', 'c.jpg'].map(name => model.Photo.createFrom({ Path: `/photos/${name}` }));
+    const photos = ['a.jpg', 'b.jpg', 'c.jpg'].map(name => Photo.createFrom({ Path: `/photos/${name}` }));
 
     beforeEach(() => {
         vi.stubGlobal('ResizeObserver', class {

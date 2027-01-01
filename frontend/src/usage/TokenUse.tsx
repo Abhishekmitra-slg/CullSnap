@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {GetAIUsage} from '../../wailsjs/go/app/App';
-import type {app} from '../../wailsjs/go/models';
+import type {AIUsage, AIUsageLine} from '../backend';
 import {reportError} from '../errorLog';
 import {useBackendEvent} from '../hooks/useBackendEvent';
 import {Select} from '../ui/Select/Select';
@@ -16,10 +16,10 @@ const when = (seconds: number) => new Date(seconds * 1000).toLocaleString('en-US
     {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
 
 // An engine that tells only a total must not read as one that took nothing in.
-const split = (n: number, line: app.AIUsageLine) =>
+const split = (n: number, line: AIUsageLine) =>
     line.inputTokens === 0 && line.totalTokens > 0 ? '—' : n.toLocaleString('en-US');
 
-type Row = app.AIUsageLine & {key: string; label: string; source2?: string};
+type Row = AIUsageLine & {key: string; label: string; source2?: string};
 
 // A run has its date first, and what it went to beside it.
 function Table({caption, first, second, rows}: {caption: string; first: string; second?: string; rows: Row[]}) {
@@ -52,12 +52,12 @@ function Table({caption, first, second, rows}: {caption: string; first: string; 
     );
 }
 
-const name = (line: app.AIUsageLine) => line.model ? `${line.source} · ${line.model}` : line.source;
+const name = (line: AIUsageLine) => line.model ? `${line.source} · ${line.model}` : line.source;
 
 /** Settings, "Token use": every count of a month, and its runs. */
 export function TokenUse() {
     const [month, setMonth] = useState('');
-    const [usage, setUsage] = useState<app.AIUsage | null>(null);
+    const [usage, setUsage] = useState<AIUsage | null>(null);
     const [changes, setChanges] = useState(0);
     useBackendEvent('ai:usage', () => setChanges(n => n + 1));
     useEffect(() => {

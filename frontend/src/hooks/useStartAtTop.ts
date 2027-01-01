@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import type { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 
 // What shows that the person has taken over.
 const INPUT = ['keydown', 'pointerdown', 'wheel'] as const;
@@ -33,7 +33,7 @@ export function useUntouched(dir: string): RefObject<boolean> {
  * the capture times, which the order goes by, arrive later.
  */
 export function useStartAtTop(
-    untouched: RefObject<boolean>, first: model.Photo | undefined, current: string, show: (photo: model.Photo) => void,
+    untouched: RefObject<boolean>, first: Photo | undefined, current: string, show: (photo: Photo) => void,
 ) {
     useLayoutEffect(() => {
         if (untouched.current && first && first.Path !== current) show(first);

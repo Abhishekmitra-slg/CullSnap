@@ -1,5 +1,5 @@
 import { Users } from 'lucide-react';
-import type { app } from '../../wailsjs/go/models';
+import type {PhotoFace} from '../backend';
 import { mediaURL } from '../mediaURL';
 import { Button } from '../ui/Button/Button';
 import { useFaceCrops } from './useFaceCrops';
@@ -18,7 +18,7 @@ export interface FacesTabProps {
     /** The name of each person by id, hidden ones included. */
     names: ReadonlyMap<number, string>;
     /** Shows the large photo at 100% on a face. */
-    onShowFace: (face: app.PhotoFace) => void;
+    onShowFace: (face: PhotoFace) => void;
     onShowPeople: () => void;
 }
 

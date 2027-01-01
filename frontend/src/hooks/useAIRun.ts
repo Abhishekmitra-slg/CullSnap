@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GetAIScoringStatus } from '../../wailsjs/go/app/App';
-import type { app } from '../../wailsjs/go/models';
+import type {AIScoringStatus} from '../backend';
 import { requestAnalysis, type Scope } from '../cloudai/runRequest';
 import { useRunningAnalysisDir } from '../jobsStore';
 import { useBackendEvent } from './useBackendEvent';
@@ -73,7 +73,7 @@ export function useAIRun(dir: string, onCleared: () => void): AIRun {
     const isAnalyzing = analyzingDir !== '';
 
     const refreshStatus = useCallback(() => {
-        GetAIScoringStatus().then((status: app.AIScoringStatus) => {
+        GetAIScoringStatus().then((status: AIScoringStatus) => {
             console.log('[ai] status refreshed:', status);
             setEnabled(status?.enabled ?? false);
             if (status?.plugins && status.plugins.length > 0) {

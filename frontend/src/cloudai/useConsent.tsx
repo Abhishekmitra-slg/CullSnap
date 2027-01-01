@@ -1,12 +1,12 @@
 import {useState} from 'react';
 import {AgreeToAIProvider, GetAIConsent} from '../../wailsjs/go/app/App';
-import type {app} from '../../wailsjs/go/models';
+import type {AIConsentRequest} from '../backend';
 import {reportError} from '../errorLog';
 import {messageOf} from '../settings/useSettings';
 import {ProviderConsent} from './ConsentSheet';
 
 /** What sending to a provider means, with the open photo as the sample if it can be one. */
-export async function loadConsent(id: string, photoPath: string): Promise<app.AIConsentRequest> {
+export async function loadConsent(id: string, photoPath: string): Promise<AIConsentRequest> {
     try {
         return await GetAIConsent(id, photoPath);
     } catch (e) {
@@ -22,7 +22,7 @@ export async function loadConsent(id: string, photoPath: string): Promise<app.AI
  * photo as the sample; sheet is what to render.
  */
 export function useConsent(photoPath: string, onAgreed: () => Promise<void>, onProblem: (message: string) => void) {
-    const [asked, setAsked] = useState<{id: string; request: app.AIConsentRequest} | null>(null);
+    const [asked, setAsked] = useState<{id: string; request: AIConsentRequest} | null>(null);
     const ask = async (id: string) => {
         try {
             setAsked({id, request: await loadConsent(id, photoPath)});

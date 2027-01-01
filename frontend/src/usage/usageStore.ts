@@ -2,7 +2,7 @@
 // run, and only what shows it may render.
 import {useSyncExternalStore} from 'react';
 import {GetAIUsage} from '../../wailsjs/go/app/App';
-import type {app} from '../../wailsjs/go/models';
+import type {AIUsage} from '../backend';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {reportError} from '../errorLog';
 import {toast} from '../ui/Toast/toast';
@@ -11,13 +11,13 @@ import {crossed} from './summary';
 /** While a run goes on, the figures change no faster than this. */
 export const HOLD_MS = 2_000;
 
-let state: app.AIUsage | null = null;
+let state: AIUsage | null = null;
 const listeners = new Set<() => void>();
 let stopListening: (() => void) | null = null;
 let shownAt = 0;
 let waiting: ReturnType<typeof setTimeout> | undefined;
 
-function publish(next: app.AIUsage) {
+function publish(next: AIUsage) {
     clearTimeout(waiting);
     waiting = undefined;
     shownAt = Date.now();
@@ -27,7 +27,7 @@ function publish(next: app.AIUsage) {
 
 // Says once, as it happens, that a budget is nearly or wholly used. The first
 // counts say nothing: they are not news.
-function warn(next: app.AIUsage) {
+function warn(next: AIUsage) {
     if (!state) return;
     for (const {source, usedUp} of crossed(state, next)) {
         toast.show({
@@ -38,7 +38,7 @@ function warn(next: app.AIUsage) {
     }
 }
 
-function receive(next: app.AIUsage) {
+function receive(next: AIUsage) {
     warn(next);
     const wait = shownAt + HOLD_MS - Date.now();
     if (next.running && wait > 0) {
@@ -62,7 +62,7 @@ export async function reloadUsage(): Promise<void> {
 function subscribe(listener: () => void): () => void {
     listeners.add(listener);
     if (!stopListening) {
-        stopListening = EventsOn('ai:usage', (usage: app.AIUsage) => receive(usage));
+        stopListening = EventsOn('ai:usage', (usage: AIUsage) => receive(usage));
         void reloadUsage();
     }
     return () => {
@@ -75,7 +75,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** This month's use, null until it is known. */
-export function useUsage(): app.AIUsage | null {
+export function useUsage(): AIUsage | null {
     return useSyncExternalStore(subscribe, () => state);
 }
 

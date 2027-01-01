@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { GetPhotoAIScore } from '../../wailsjs/go/app/App';
-import type { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 import { commandFor, runsOn, type Command } from '../commands';
 import { reportError } from '../errorLog';
 import { mediaURL } from '../mediaURL';
@@ -42,7 +42,7 @@ export interface Review {
 export interface CompareProps {
     review?: Review;
     /** The photos to compare, in order. */
-    candidates: model.Photo[];
+    candidates: Photo[];
     /** The one that has the focus at first. */
     start: string;
     marks: Marked;

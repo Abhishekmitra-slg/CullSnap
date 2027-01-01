@@ -23,6 +23,13 @@ const baseUI = {
     message: 'Use the components in src/ui, so that the library can be replaced in one place.',
 };
 
+// src/backend.ts names the backend's types, so that a type that moves to another
+// Go package changes one line there and no component.
+const backendTypes = {
+    group: ['**/wailsjs/go/models'],
+    message: 'Import the type from src/backend.ts, and add it there if it is missing.',
+};
+
 const colourValue = String.raw`/#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?)\(/`;
 const colourName = '/^(white|black|red|green|blue|yellow|orange|purple|gray|grey)$/';
 const useToken = 'Colour values live in src/styles/tokens.css. Use var(--color-…).';
@@ -55,14 +62,22 @@ export default tseslint.config(
                     message: 'Use useBackendEvent, or the function that EventsOn returns.',
                 })),
             ],
-            'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis, baseUI]}],
+            'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis, baseUI, backendTypes]}],
         },
+    },
+    {
+        files: ['src/**/*.test.{ts,tsx}'],
+        rules: { 'no-restricted-imports': ['error', {patterns: [backendTypes]}] },
+    },
+    {
+        files: ['src/backend.ts'],
+        rules: { 'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis, baseUI]}] },
     },
     {
         // The gallery only names the type of the whole backend, to stand in for it.
         files: ['src/cloudai/runRequest.ts', 'src/gallery/fakeBackend.ts'],
         rules: {
-            'no-restricted-imports': ['error', {patterns: [eventsOff, baseUI]}],
+            'no-restricted-imports': ['error', {patterns: [eventsOff, baseUI, backendTypes]}],
         },
     },
     {
@@ -70,7 +85,7 @@ export default tseslint.config(
         files: ['src/ui/**/*.{ts,tsx}'],
         ignores: ['src/**/*.test.{ts,tsx}'],
         rules: {
-            'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis]}],
+            'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis, backendTypes]}],
         },
     },
     {

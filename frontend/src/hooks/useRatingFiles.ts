@@ -3,7 +3,7 @@ import {
     AnnouncedRatingFiles, CheckRatingFiles, GetRatingFiles, ResolveRatings, SaveOlderRatings,
     ShownRatingQuestion,
 } from '../../wailsjs/go/app/App';
-import type { app } from '../../wailsjs/go/models';
+import type {RatingFiles as BackendRatingFiles} from '../backend';
 import { useBackendEvent } from './useBackendEvent';
 
 /** What the user has to know or decide about the .xmp files of a folder. */
@@ -39,7 +39,7 @@ interface State {
 }
 
 // One question at a time: what is new first, then what needs an answer.
-function questions(dir: string, files: app.RatingFiles, reading: number): RatingQuestion[] {
+function questions(dir: string, files: BackendRatingFiles, reading: number): RatingQuestion[] {
     const about = (kind: RatingQuestion['kind'], state: string, count: number): RatingQuestion => {
         const photos = Object.keys(files.photos ?? {}).filter(path => files.photos[path] === state).sort();
         return { kind, count, reading, key: [dir, kind, count, ...photos].join('\n') };

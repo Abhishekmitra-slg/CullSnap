@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {Gauge, TriangleAlert} from 'lucide-react';
 import {StopJob} from '../../wailsjs/go/app/App';
-import type {app} from '../../wailsjs/go/models';
+import type {AIBudget, AIUsageLine} from '../backend';
 import {money, tokens} from '../cloudai/format';
 import {reportError} from '../errorLog';
 import {useJobs} from '../jobsStore';
@@ -17,9 +17,9 @@ interface UsageStatusProps {
     onOpenSettings: () => void;
 }
 
-const figures = (line: app.AIUsageLine) => `${tokens(line.totalTokens)} tokens · ${costText(line)}`;
+const figures = (line: AIUsageLine) => `${tokens(line.totalTokens)} tokens · ${costText(line)}`;
 
-function Budget({budget}: {budget: app.AIBudget}) {
+function Budget({budget}: {budget: AIBudget}) {
     const share = budgetShare(budget);
     const text = budget.limitUSD > 0
         ? `${money(budget.spentUSD)} of ${money(budget.limitUSD)}`
@@ -34,7 +34,7 @@ function Budget({budget}: {budget: app.AIBudget}) {
 }
 
 // The run that is going on can be stopped here, as in Activity.
-function ActiveRun({line}: {line: app.AIUsageLine}) {
+function ActiveRun({line}: {line: AIUsageLine}) {
     const {jobs} = useJobs();
     const job = jobs.find(j => j.kind === 'analysis' && j.ended === 0 && j.destination);
     return (

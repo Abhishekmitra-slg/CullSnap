@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {CheckInstructions, GetVLMCustomInstructions, SetVLMCustomInstructions} from '../../wailsjs/go/app/App';
-import type {app} from '../../wailsjs/go/models';
+import type {InstructionCheck} from '../backend';
 import {aboutDollars} from '../cloudai/format';
 import {PromptDialog} from '../cloudai/PromptDialog';
 import {reportError} from '../errorLog';
@@ -19,7 +19,7 @@ interface InstructionsProps {
 
 const number = (n: number) => n.toLocaleString('en-US');
 
-function figures(length: number, check: app.InstructionCheck | null): string {
+function figures(length: number, check: InstructionCheck | null): string {
     let text = `${number(length)} / ${number(MAX_CHARACTERS)}`;
     if (!check || check.tokensPerPhoto === 0) return text;
     text += ` · adds about ${number(check.tokensPerPhoto)} tokens per photo`;
@@ -38,7 +38,7 @@ function leftOut(lines: string[]): string {
 /** The person's own text, which is added to CullSnap's prompts. */
 export function Instructions({report, labels}: InstructionsProps) {
     const [text, setText] = useState('');
-    const [check, setCheck] = useState<app.InstructionCheck | null>(null);
+    const [check, setCheck] = useState<InstructionCheck | null>(null);
     const [dropped, setDropped] = useState<string[]>([]);
     const [shown, setShown] = useState(false);
     const saved = useRef('');

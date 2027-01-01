@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {GetPromptPreview} from '../../wailsjs/go/app/App';
-import type {app} from '../../wailsjs/go/models';
+import type {PromptPreview} from '../backend';
 import {ClipboardSetText} from '../../wailsjs/runtime/runtime';
 import {reportError} from '../errorLog';
 import {messageOf} from '../settings/useSettings';
@@ -14,9 +14,9 @@ const STEPS = [
     {value: 'compare', label: 'Compare', message: 'Sent with the photos that are compared'},
 ];
 
-type Prompts = Record<string, app.PromptPreview>;
+type Prompts = Record<string, PromptPreview>;
 
-function parts(prompt: app.PromptPreview, message: string) {
+function parts(prompt: PromptPreview, message: string) {
     return [
         {title: 'CullSnap’s instructions', text: prompt.system},
         {title: 'Your instructions', text: prompt.yours || 'None'},

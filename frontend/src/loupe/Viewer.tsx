@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, type CSSProperties } from 'react';
 import { Check, Eye, EyeOff } from 'lucide-react';
-import { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
 import { useZoom } from '../hooks/useZoom';
@@ -31,7 +31,7 @@ interface ViewerProps {
     goTo?: FaceRequest | null;
     /** Called once the face of goTo is shown, so that it is not shown again. */
     onWent?: () => void;
-    photo: model.Photo | null;
+    photo: Photo | null;
     onTrimChange?: (path: string, start: number, end: number) => void;
     isSelected?: boolean;
     faceDetections?: FaceDetection[];
@@ -40,12 +40,12 @@ interface ViewerProps {
     /** With no photo, say nothing: something else already says why. */
     blank?: boolean;
     /** The photos the arrow keys move through, whose pictures are made ready. */
-    photos?: model.Photo[];
+    photos?: Photo[];
     /** The size of each photo as far as it is read, upright, by path. */
     sizes?: ReadonlyMap<string, Size>;
 }
 
-const NO_PHOTOS: model.Photo[] = [];
+const NO_PHOTOS: Photo[] = [];
 const NO_SIZES: ReadonlyMap<string, Size> = new Map();
 
 // Thumbnail width used by ThumbCache for coordinate mapping

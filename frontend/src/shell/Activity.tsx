@@ -1,7 +1,7 @@
 import { AlertTriangle, CloudUpload } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PauseJob, PausedCloudRun, StopJob } from '../../wailsjs/go/app/App';
-import type { app } from '../../wailsjs/go/models';
+import type {PausedCloudRun as BackendPausedCloudRun} from '../backend';
 import { capDollars, tokenWords } from '../cloudai/format';
 import { cloudChosen, continuePaidRun, requestAnalysis } from '../cloudai/runRequest';
 import { reportError } from '../errorLog';
@@ -33,7 +33,7 @@ function doing(job: Job): string {
     return stepText(job.kind, job.step);
 }
 
-function continueLabel(cloud: boolean, paid: app.PausedCloudRun | null): string {
+function continueLabel(cloud: boolean, paid: BackendPausedCloudRun | null): string {
     if (!cloud) return 'Continue';
     // The sheet opens, to confirm a new run.
     if (!paid?.canContinue) return 'Continue…';
@@ -46,7 +46,7 @@ function Continue({ dir, waiting }: { dir: string; waiting: boolean }) {
     const [problem, setProblem] = useState('');
     const [asked, setAsked] = useState(false);
     const [cloud, setCloud] = useState(false);
-    const [paid, setPaid] = useState<app.PausedCloudRun | null>(null);
+    const [paid, setPaid] = useState<BackendPausedCloudRun | null>(null);
     // Again when another run has ended: it can have used up the month's budget.
     useEffect(() => {
         let gone = false;

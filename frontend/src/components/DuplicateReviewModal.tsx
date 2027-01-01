@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { app, model } from '../../wailsjs/go/models';
+import type {DuplicateShot, Photo} from '../backend';
 import type { MovePlan } from '../hooks/useDuplicates';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
@@ -18,7 +18,7 @@ interface DuplicateReviewModalProps {
     onCancel: () => void;
 }
 
-function ReviewFile({ file, keep, selected, rating }: { file: model.Photo; keep: boolean; selected: boolean; rating: number }) {
+function ReviewFile({ file, keep, selected, rating }: { file: Photo; keep: boolean; selected: boolean; rating: number }) {
     const src = mediaURL(file.ThumbnailPath || file.Path);
     const name = baseName(file.Path);
     return (
@@ -37,7 +37,7 @@ function ReviewFile({ file, keep, selected, rating }: { file: model.Photo; keep:
 }
 
 // Names the formats of a shot, such as "RAW + JPEG".
-function shotFormats(shot: app.DuplicateShot) {
+function shotFormats(shot: DuplicateShot) {
     const formats: string[] = shot.files.map(f => f.isRAW ? 'RAW' : /\.hei[cf]$/i.test(f.Path) ? 'HEIC' : 'JPEG');
     return ['RAW', 'JPEG', 'HEIC'].filter(format => formats.includes(format)).join(' + ');
 }
@@ -66,7 +66,7 @@ export function DuplicateReviewModal({ groups, rejected, selectedPaths, ratings,
     ).length;
 
     // All files of a shot are shown, so that a RAW with a different picture stands out.
-    const reviewShot = (shot: app.DuplicateShot, keep: boolean) => (
+    const reviewShot = (shot: DuplicateShot, keep: boolean) => (
         <div key={shot.files[0].Path} className={`${styles.shot} ${shot.files.length > 1 ? styles.pair : ''}`}>
             {shot.files.length > 1 && <div className={styles.note}>{shotFormats(shot)}, stay together</div>}
             {shot.files.map(f => (

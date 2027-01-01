@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GetRejectUndoCount, MoveRejects, PlanRejects, UndoRejectMove } from '../../wailsjs/go/app/App';
-import type { app } from '../../wailsjs/go/models';
+import type {RejectPlan} from '../backend';
 import { reportError } from '../errorLog';
 import type { History } from '../history';
 import { toast } from '../ui/Toast/toast';
@@ -26,7 +26,7 @@ const files = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'file' : 
  * photo they are part of is not shown as rejected.
  */
 export function useRejects(folder: RejectsFolder, leave: string[], history: History) {
-    const [asked, setAsked] = useState<{ dir: string; plan: app.RejectPlan; partners: boolean } | null>(null);
+    const [asked, setAsked] = useState<{ dir: string; plan: RejectPlan; partners: boolean } | null>(null);
     const [planning, setPlanning] = useState(false);
     const [undoable, setUndoable] = useState({ dir: '', files: 0 });
     const [movingPaths, setMovingPaths] = useState(NOTHING);

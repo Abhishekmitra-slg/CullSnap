@@ -1,4 +1,4 @@
-import type { app } from '../../wailsjs/go/models';
+import type {AppConfig} from '../backend';
 
 export type SectionId = 'general' | 'appearance' | 'import' | 'export' | 'ai' | 'storage' | 'diagnostics';
 
@@ -14,7 +14,7 @@ export const SECTIONS: { id: SectionId; title: string; guide: string }[] = [
 ];
 
 /** A name of AppConfig, the settings that the backend keeps. */
-export type ConfigKey = Exclude<keyof app.AppConfig, 'convertValues'>;
+export type ConfigKey = Exclude<keyof AppConfig, 'convertValues'>;
 
 /** One setting as the view lists it. Its control is in controls.tsx, under the same id. */
 export interface Setting {

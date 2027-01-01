@@ -1,13 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GetRejectUndoCount, MoveRejects, PlanRejects, UndoRejectMove } from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {MoveRejectsResult, RejectPlan} from '../backend';
 import { History } from '../history';
 import { useRejects } from './useRejects';
 
 vi.mock('../../wailsjs/go/app/App');
 
-const plan = (of: Partial<app.RejectPlan> = {}) => app.RejectPlan.createFrom({
+const plan = (of: Partial<RejectPlan> = {}) => RejectPlan.createFrom({
     id: 'p1', shots: [{ photo: '/a/1.jpg', files: ['/a/1.jpg', '/a/1.cr3'] }], files: 2, bytes: 5, partnersStay: 0,
     notFound: [], undoCount: 0, ...of,
 });
@@ -36,7 +36,7 @@ describe('useRejects', () => {
     });
 
     it('moves what the plan on screen lists, and takes it off the list', async () => {
-        vi.mocked(MoveRejects).mockResolvedValue(app.MoveRejectsResult.createFrom({
+        vi.mocked(MoveRejects).mockResolvedValue(MoveRejectsResult.createFrom({
             moved: [{ originalPath: '/a/1.jpg', movedPath: '/a/CullSnap Rejects/1.jpg' }], skipped: [], errors: [],
         }));
         const { result, folder } = setup();
@@ -78,7 +78,7 @@ describe('useRejects', () => {
     it('does not move the old plan while the one for the partners is on its way', async () => {
         const { result } = setup();
         await act(async () => result.current.ask());
-        let arrive: (p: app.RejectPlan) => void = () => undefined;
+        let arrive: (p: RejectPlan) => void = () => undefined;
         vi.mocked(PlanRejects).mockReturnValue(new Promise(resolve => { arrive = resolve; }));
 
         await act(async () => result.current.setPartners(true));

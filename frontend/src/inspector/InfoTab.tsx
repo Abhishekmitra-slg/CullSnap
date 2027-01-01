@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Sparkles } from 'lucide-react';
 import { GetStaleVLMStatus } from '../../wailsjs/go/app/App';
-import type { app } from '../../wailsjs/go/models';
+import type {PhotoDetails} from '../backend';
 import { reportError } from '../errorLog';
 import { REST_MS, useRested } from '../loupe/usePictures';
 import { Button } from '../ui/Button/Button';
@@ -69,7 +69,7 @@ function useOutdated(open: boolean, revision: string): boolean {
     return outdated;
 }
 
-function Camera({ details }: { details: app.PhotoDetails }) {
+function Camera({ details }: { details: PhotoDetails }) {
     const rows = [
         ['Camera', details.camera],
         ['Lens', details.lens],
@@ -100,7 +100,7 @@ const RATING_FILE: Record<string, string> = {
     unsaved: 'The stars are not saved beside the file yet.',
 };
 
-function File({ details }: { details: app.PhotoDetails }) {
+function File({ details }: { details: PhotoDetails }) {
     const rows = [
         ['Name', details.name],
         ['Size', `${(details.size / 1024 / 1024).toFixed(1)} MB`],
@@ -117,7 +117,7 @@ function File({ details }: { details: app.PhotoDetails }) {
     );
 }
 
-type OpinionProps = InfoTabProps & { details: app.PhotoDetails; outdated: boolean };
+type OpinionProps = InfoTabProps & { details: PhotoDetails; outdated: boolean };
 
 function Opinion({ details, aiEnabled, outdated, onReanalyze, onOpenAISettings }: OpinionProps) {
     const ai = details.ai;

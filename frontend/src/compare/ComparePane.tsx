@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Star, X } from 'lucide-react';
-import type { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 import { originalURL, ORIGINAL_MS, screenURL, useRested } from '../loupe/usePictures';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
@@ -17,7 +17,7 @@ export interface PaneGeometry {
 }
 
 export interface ComparePaneProps {
-    photo: model.Photo;
+    photo: Photo;
     size: Size | undefined;
     focused: boolean;
     picked: boolean;

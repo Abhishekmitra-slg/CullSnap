@@ -2,12 +2,12 @@ import { expectFocusReturn } from '../focusReturn.testing';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { model } from '../../wailsjs/go/models';
+import {ExportFailure} from '../backend';
 import { ExportFailuresModal } from './ExportFailuresModal';
 
 afterEach(cleanup);
 
-const failure = (path: string, reason: string) => model.ExportFailure.createFrom({ path, reason });
+const failure = (path: string, reason: string) => ExportFailure.createFrom({ path, reason });
 
 describe('ExportFailuresModal', () => {
     it('lists each failed file by name with its reason', () => {

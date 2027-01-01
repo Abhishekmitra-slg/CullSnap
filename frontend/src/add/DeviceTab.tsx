@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Camera, HardDrive, RefreshCw, Smartphone } from 'lucide-react';
 import { GetConnectedDevices, GetImportsStatus, OpenImageCapture } from '../../wailsjs/go/app/App';
-import type { app, device } from '../../wailsjs/go/models';
+import type {Device, ImportsStatus} from '../backend';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 import { Button } from '../ui/Button/Button';
 import { IconButton } from '../ui/IconButton/IconButton';
@@ -19,8 +19,8 @@ const ICONS: Record<string, typeof Camera> = { camera: Camera, storage: HardDriv
 
 // The connected devices and the folder their photos go to.
 function useDevices() {
-    const [devices, setDevices] = useState<device.Device[] | null>(null);
-    const [imports, setImports] = useState<app.ImportsStatus | null>(null);
+    const [devices, setDevices] = useState<Device[] | null>(null);
+    const [imports, setImports] = useState<ImportsStatus | null>(null);
     const [problem, setProblem] = useState('');
 
     const load = useCallback(() => {

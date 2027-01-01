@@ -2,7 +2,7 @@ import {act, cleanup, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import {app} from '../../wailsjs/go/models';
+import {AIUsage, type AIBudget, type AIUsageLine} from '../backend';
 import {emit, reset} from '../hooks/fakeRuntime';
 import {resetJobs} from '../jobsStore';
 import {toast} from '../ui/Toast/toast';
@@ -14,7 +14,7 @@ import {HOLD_MS, resetUsage} from './usageStore';
 vi.mock('../../wailsjs/go/app/App');
 vi.mock('../../wailsjs/runtime/runtime', () => import('../hooks/fakeRuntime'));
 
-const line = (changes: Partial<app.AIUsageLine> = {}) => ({
+const line = (changes: Partial<AIUsageLine> = {}) => ({
     kind: 'key', sourceID: 'openai-1', source: 'OpenAI', model: 'gpt-6-luna', requests: 12, photos: 10,
     inputTokens: 2_000_000, outputTokens: 100_000, totalTokens: 2_100_000, costUSD: 0.42, costKnown: true, ...changes,
 });
@@ -22,10 +22,10 @@ const local = line({
     kind: 'local', sourceID: '', source: 'This computer', model: 'gemma-4-e4b-it',
     inputTokens: 0, outputTokens: 0, totalTokens: 310_000, costUSD: 0,
 });
-const budget = (changes: Partial<app.AIBudget> = {}) => ({
+const budget = (changes: Partial<AIBudget> = {}) => ({
     sourceID: 'openai-1', source: 'OpenAI', spentUSD: 0.42, limitUSD: 5, spentTokens: 2_100_000, limitTokens: 0, ...changes,
 });
-const usage = (changes: object = {}) => app.AIUsage.createFrom({
+const usage = (changes: object = {}) => AIUsage.createFrom({
     month: '2026-12', months: ['2026-12', '2026-11'], lines: [line()], budgets: [budget()], runs: [], ...changes,
 });
 

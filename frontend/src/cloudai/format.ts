@@ -1,4 +1,4 @@
-import type {app} from '../../wailsjs/go/models';
+import type {AIProviderInfo} from '../backend';
 
 export const money = (usd: number) => `$${usd.toFixed(2)}`;
 
@@ -17,7 +17,7 @@ export function day(date: string): string {
 }
 
 /** What a provider has used this month, against its budget. */
-export function monthUse(p: app.AIProviderInfo): string {
+export function monthUse(p: AIProviderInfo): string {
     if (p.local) return `${tokens(p.spentTokens)} tokens this month · no cost`;
     if (p.priceIn === '') {
         return p.limitTokens > 0

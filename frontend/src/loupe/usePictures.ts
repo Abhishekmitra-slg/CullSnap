@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 import { mediaURL } from '../mediaURL';
 import { PictureStore } from './pictureStore';
 
@@ -17,17 +17,17 @@ const SCREEN_EDGE = 2560;
  * without asking the server, so the size and time make the address new when a scan
  * finds a replaced file.
  */
-export function originalURL(photo: model.Photo): string {
+export function originalURL(photo: Photo): string {
     return `${mediaURL(photo.Path)}&v=${photo.Size}-${encodeURIComponent(String(photo.TakenAt))}`;
 }
 
-export const screenURL = (photo: model.Photo) => `${originalURL(photo)}&size=screen`;
+export const screenURL = (photo: Photo) => `${originalURL(photo)}&size=screen`;
 
 /**
  * The photos whose pictures are worth keeping: the current one first, then those
  * likely to be next. direction is where the person last went, 0 if nowhere.
  */
-export function nearby(photos: model.Photo[], current: model.Photo, direction: number): model.Photo[] {
+export function nearby(photos: Photo[], current: Photo, direction: number): Photo[] {
     const at = photos.findIndex(p => p.Path === current.Path);
     if (at < 0) return [current];
     const offsets = direction === 0 ? [1, -1, 2, -2] : [1, 2, 3, -1].map(o => o * direction);
@@ -35,7 +35,7 @@ export function nearby(photos: model.Photo[], current: model.Photo, direction: n
 }
 
 // Which way the last move through the list went.
-function useDirection(photos: model.Photo[], path: string): number {
+function useDirection(photos: Photo[], path: string): number {
     const [last, setLast] = useState({ path: '', direction: 0 });
     if (path !== last.path) {
         const from = photos.findIndex(p => p.Path === last.path);
@@ -57,9 +57,9 @@ export function useRested(key: string, ms: number): boolean {
 
 interface Wanted {
     /** The photo in the pane, null for none or a video. */
-    photo: model.Photo | null;
+    photo: Photo | null;
     /** The list the arrow keys move through. */
-    photos: model.Photo[];
+    photos: Photo[];
     /** Whether the size of a photo is known. Without it, only the original will do. */
     sized: (path: string) => boolean;
     zoomed: boolean;

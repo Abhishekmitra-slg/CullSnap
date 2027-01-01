@@ -1,5 +1,5 @@
 import {useRef, useState, type ReactNode} from 'react';
-import type {app} from '../../wailsjs/go/models';
+import type {AIConsentRequest} from '../backend';
 import {messageOf} from '../settings/useSettings';
 import {PromptDialog} from './PromptDialog';
 import {Button} from '../ui/Button/Button';
@@ -98,7 +98,7 @@ const NOTES: Record<string, string> = {
 const onThisComputer = (host: string) => /^(localhost|127(\.\d+){3}|\[::1\])(:\d+)?$/i.test(host);
 
 /** The consent sheet of one provider, from what the backend says about it. */
-export function ProviderConsent({request, onAgree, onCancel, readOnly}: {request: app.AIConsentRequest; onAgree: () => Promise<void>; onCancel: () => void; readOnly?: boolean}) {
+export function ProviderConsent({request, onAgree, onCancel, readOnly}: {request: AIConsentRequest; onAgree: () => Promise<void>; onCancel: () => void; readOnly?: boolean}) {
     const {name, host, local, sample} = request;
     const [prompt, setPrompt] = useState(false);
     const words = (keys: string[], table: Record<string, string>) => keys.map(key => table[key] ?? key);
