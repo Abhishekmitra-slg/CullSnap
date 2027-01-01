@@ -47,6 +47,8 @@ Click the first, then hold Shift and click the last. To add single photos, hold 
 3. Press [key:view.face] to jump to the next face. This needs an AI analysis first, see [page:ai].
 4. Press [key:view.zoom.end] or [key:view.zoom] to see the whole photo again.
 
+- With the inspector open, **Face boxes** at the top left of the photo draws a box around each face. Choose a box to see only that person's photos.
+
 ## Make it yours
 - [key:view.cells.larger] and [key:view.cells.smaller] change the size of the photos in the grid.
 - [setting:strip] puts the photos in one row below the large one.

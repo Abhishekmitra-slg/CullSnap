@@ -284,7 +284,7 @@ func buildAppMenu(appContext func() context.Context) *menu.Menu {
 	windowMenu.AddText("Zoom", nil, withContext(wailsRuntime.WindowToggleMaximise))
 
 	helpMenu := appMenu.AddSubmenu("Help")
-	helpMenu.AddText("CullSnap Guide", keys.CmdOrCtrl("?"), send("menu:help"))
+	helpMenu.AddText("CullSnap Guide", keys.CmdOrCtrl("/"), send("menu:help"))
 	helpMenu.AddText("About CullSnap", nil, send("menu:about"))
 	helpMenu.AddText("Open Logs", nil, send("menu:logs"))
 

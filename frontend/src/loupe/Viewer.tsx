@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, type CSSProperties } from 'react';
 import { Check, Eye, EyeOff } from 'lucide-react';
 import { model } from '../../wailsjs/go/models';
 import { mediaURL } from '../mediaURL';
@@ -7,6 +7,7 @@ import { useZoom } from '../hooks/useZoom';
 import type { Size } from '../zoom';
 import { originalURL, REST_MS, usePictures, useRested } from './usePictures';
 import { ZoomControls } from './ZoomControls';
+import styles from './Viewer.module.css';
 
 interface FaceDetection {
     bboxX: number;
@@ -52,7 +53,10 @@ const THUMB_WIDTH = 300;
 
 export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPanelVisible, onFaceClick, blank, photos = NO_PHOTOS, sizes = NO_SIZES, goTo, onWent }: ViewerProps) {
     const [showFaceOverlay, setShowFaceOverlay] = useState(false);
-    const [hoveredFace, setHoveredFace] = useState<number | null>(null);
+    // Named with its photo, so that no label shows on the next photo's faces.
+    const [hoveredFace, setHoveredFace] = useState<{ path: string; face: number } | null>(null);
+    // A press focuses a face too, and must not move the zoom.
+    const pressed = useRef(false);
     const videoRef = useRef<HTMLVideoElement>(null);
     const [loadedVideo, setLoadedVideo] = useState({ path: '', duration: 0 });
 
@@ -87,13 +91,13 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
             <div className="viewer-panel">
                 <div className="viewer-image-container">
                     {!blank && (
-                        <div style={{ color: 'var(--color-text-3)', textAlign: 'center' }}>
-                            <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.3 }}>
+                        <div className={styles.blank}>
+                            <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" className={styles.blankIcon}>
                                 <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                                 <circle cx="8.5" cy="8.5" r="1.5" />
                                 <polyline points="21 15 16 10 5 21" />
                             </svg>
-                            <p style={{ marginTop: 12, fontSize: 'var(--font-13)' }}>Select a photo to view</p>
+                            <p className={styles.blankText}>Select a photo to view</p>
                         </div>
                     )}
                 </div>
@@ -174,7 +178,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
     const hasFaces = faceDetections && faceDetections.length > 0 && !photo.IsVideo;
 
     return (
-        <div className="viewer-panel" style={{ position: 'relative' }}>
+        <div className={`viewer-panel ${styles.relative}`}>
             <div className={`viewer-selected-bar ${isSelected ? 'visible' : ''}`}>
                 <Check size={14} />
                 Picked
@@ -182,9 +186,14 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
             {/* Main media */}
             <div
                 ref={zoom.viewRef}
-                className="viewer-image-container"
-                style={{ position: 'relative' }}
+                className={`viewer-image-container ${styles.relative}`}
                 onWheel={photo.IsVideo ? undefined : zoom.onWheel}
+                // The zoom places the photo itself. A web view that scrolls to a focused
+                // face would move it away from where the zoom takes it to be.
+                onScroll={e => {
+                    e.currentTarget.scrollLeft = 0;
+                    e.currentTarget.scrollTop = 0;
+                }}
             >
                 {photo.isRAW && photo.rawFormat && (
                     <div className="viewer-raw-badge">
@@ -192,15 +201,16 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                     </div>
                 )}
                 {photo.IsVideo ? (
+                    // The person's own clips come without captions.
+                    // eslint-disable-next-line jsx-a11y-x/media-has-caption
                     <video
                         key={photo.Path}
                         ref={videoRef}
                         src={rested ? mediaURL(photo.Path) : undefined}
                         poster={photo.ThumbnailPath ? mediaURL(photo.ThumbnailPath) : undefined}
-                        className="viewer-image" // reuse CSS
+                        className={`viewer-image ${styles.video}`}
                         controls
                         onDurationChange={e => setLoadedVideo({ path: photo.Path, duration: e.currentTarget.duration })}
-                        style={{ maxHeight: 'calc(100vh - 120px)' }}
                     />
                 ) : (
                     // Until the first photo has loaded its size is unknown, so CSS fits it.
@@ -225,68 +235,39 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                         />
                         {/* Face bounding box overlay */}
                         {hasFaces && showFaceOverlay && zoom.ready && zoom.box && (
-                            <div
-                                style={{
-                                    position: 'absolute',
-                                    top: 0,
-                                    left: 0,
-                                    width: zoom.box.width,
-                                    height: zoom.box.height,
-                                    pointerEvents: 'none',
-                                }}
-                            >
+                            <div className={styles.faces} style={{ width: zoom.box.width, height: zoom.box.height }}>
                                 {faceDetections!.map((face, idx) => {
                                     const scaled = scaleFaceBox(face, zoom.box!.width);
                                     const color = faceBoxColor(face.eyeSharpness);
-                                    const isHovered = hoveredFace === idx;
+                                    const isHovered = hoveredFace?.path === photo.Path && hoveredFace.face === idx;
+                                    const person = face.clusterId != null;
+                                    const sharpness = face.eyeSharpness > 0 ? `${Math.round(face.eyeSharpness * 100)}% sharpness` : '';
                                     return (
-                                        <div
+                                        <button
                                             key={idx}
-                                            style={{
-                                                position: 'absolute',
-                                                left: scaled.left,
-                                                top: scaled.top,
-                                                width: scaled.width,
-                                                height: scaled.height,
-                                                border: `2px solid ${color}`,
-                                                borderRadius: 3,
-                                                boxShadow: isHovered ? `0 0 0 1px ${color}` : undefined,
-                                                cursor: face.clusterId != null ? 'pointer' : 'default',
-                                                pointerEvents: 'all',
-                                                transition: 'box-shadow 0.15s ease',
-                                            }}
+                                            type="button"
+                                            className={`${styles.face} ${person ? styles.person : ''}`}
+                                            aria-label={[person ? 'Show this person' : 'Face', sharpness].filter(Boolean).join(', ')}
+                                            style={{ ...scaled, '--face': color } as CSSProperties}
                                             // A press on a face picks the person, not the zoom.
-                                            onPointerDown={e => e.stopPropagation()}
-                                            onPointerUp={e => e.stopPropagation()}
-                                            onMouseEnter={() => setHoveredFace(idx)}
+                                            onPointerDown={e => { pressed.current = true; e.stopPropagation(); }}
+                                            onPointerUp={e => { pressed.current = false; e.stopPropagation(); }}
+                                            onMouseEnter={() => setHoveredFace({ path: photo.Path, face: idx })}
                                             onMouseLeave={() => setHoveredFace(null)}
+                                            onFocus={() => {
+                                                setHoveredFace({ path: photo.Path, face: idx });
+                                                // At 100% the face may be outside the view, so go to it, as F does.
+                                                if (zoom.zoomed && !pressed.current) zoomToFace(faceCenters[idx]);
+                                            }}
+                                            onBlur={() => { pressed.current = false; setHoveredFace(null); }}
                                             onClick={() => {
                                                 if (face.clusterId != null && onFaceClick) {
                                                     onFaceClick(face.clusterId);
                                                 }
                                             }}
                                         >
-                                            {/* Hover label */}
-                                            {isHovered && face.eyeSharpness > 0 && (
-                                                <div
-                                                    style={{
-                                                        position: 'absolute',
-                                                        bottom: '100%',
-                                                        left: 0,
-                                                        marginBottom: 4,
-                                                        background: 'var(--color-overlay)',
-                                                        color: 'var(--color-on-overlay)',
-                                                        fontSize: 'var(--font-11)',
-                                                        padding: '2px 6px',
-                                                        borderRadius: 4,
-                                                        whiteSpace: 'nowrap',
-                                                        pointerEvents: 'none',
-                                                    }}
-                                                >
-                                                    {Math.round(face.eyeSharpness * 100)}% sharpness
-                                                </div>
-                                            )}
-                                        </div>
+                                            {isHovered && sharpness && <span className={styles.faceLabel}>{sharpness}</span>}
+                                        </button>
                                     );
                                 })}
                             </div>
@@ -298,27 +279,12 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
             {/* Face overlay toggle — top-left of viewer, only shown when the inspector is open and faces are present */}
             {hasFaces && aiPanelVisible && (
                 <button
+                    type="button"
+                    className={styles.facesToggle}
                     onClick={() => setShowFaceOverlay(v => !v)}
                     title={showFaceOverlay ? 'Hide face boxes' : 'Show face boxes'}
-                    style={{
-                        position: 'absolute',
-                        top: 12,
-                        left: 12,
-                        background: 'var(--color-overlay)',
-                        border: '1px solid var(--color-overlay-line)',
-                        borderRadius: 6,
-                        color: 'var(--color-on-overlay)',
-                        width: 32,
-                        height: 32,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                        zIndex: 10,
-                        transition: 'background 0.15s ease',
-                    }}
-                    onMouseEnter={e => (e.currentTarget.style.borderColor = 'var(--color-on-overlay)')}
-                    onMouseLeave={e => (e.currentTarget.style.borderColor = 'var(--color-overlay-line)')}
+                    aria-label="Face boxes"
+                    aria-pressed={showFaceOverlay}
                 >
                     {showFaceOverlay ? <Eye size={16} /> : <EyeOff size={16} />}
                 </button>
@@ -340,14 +306,14 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
 
             {/* Video Trimmer UI - Docked at bottom when viewing video */}
             {photo.IsVideo && (
-                <div className="video-trim-panel glass-panel" style={{ position: 'absolute', bottom: 20, left: '50%', transform: 'translateX(-50%)', padding: '12px 20px', borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 12, width: '400px', maxWidth: '90%' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-2)' }}>Trim Export</span>
-                        <div style={{ display: 'flex', gap: 8 }}>
-                            <button className="btn outline" style={{ padding: '4px 10px', fontSize: 'var(--font-12)' }} onClick={handleSetStart}>
+                <div className={`video-trim-panel glass-panel ${styles.trim}`}>
+                    <div className={styles.trimHead}>
+                        <span className={styles.trimTitle}>Trim Export</span>
+                        <div className={styles.trimButtons}>
+                            <button className={`btn outline ${styles.trimButton}`} onClick={handleSetStart}>
                                 Set Start
                             </button>
-                            <button className="btn outline" style={{ padding: '4px 10px', fontSize: 'var(--font-12)' }} onClick={handleSetEnd}>
+                            <button className={`btn outline ${styles.trimButton}`} onClick={handleSetEnd}>
                                 Set End
                             </button>
                         </div>
@@ -359,19 +325,15 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                         const effectiveEnd = photo.TrimEnd > 0 ? photo.TrimEnd : dur;
                         return (
                             <>
-                                <div style={{ position: 'relative', height: 24, display: 'flex', alignItems: 'center', margin: '4px 0' }}>
+                                <div className={styles.range}>
                                     {/* Background track */}
-                                    <div style={{ position: 'absolute', width: '100%', height: 4, background: 'var(--color-line)', borderRadius: 2 }} />
+                                    <div className={styles.track} />
 
                                     {/* Selected range highlight */}
                                     {dur > 0 && (
-                                        <div style={{
-                                            position: 'absolute',
-                                            height: 4,
-                                            background: 'var(--color-primary)',
-                                            borderRadius: 2,
+                                        <div className={styles.chosen} style={{
                                             left: `${(photo.TrimStart / dur) * 100}%`,
-                                            width: `${(effectiveEnd - photo.TrimStart) / dur * 100}%`
+                                            width: `${(effectiveEnd - photo.TrimStart) / dur * 100}%`,
                                         }} />
                                     )}
 
@@ -384,7 +346,7 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                         step={0.1}
                                         value={photo.TrimStart}
                                         onChange={(e) => handleSliderChange(e, true)}
-                                        style={{ position: 'absolute', width: '100%', background: 'transparent', zIndex: 2 }}
+                                        aria-label="Trim start"
                                         className="trim-slider"
                                     />
 
@@ -397,12 +359,12 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                         step={0.1}
                                         value={effectiveEnd}
                                         onChange={(e) => handleSliderChange(e, false)}
-                                        style={{ position: 'absolute', width: '100%', background: 'transparent', zIndex: 3 }}
+                                        aria-label="Trim end"
                                         className="trim-slider end-slider"
                                     />
                                 </div>
 
-                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--font-11)', color: 'var(--color-text-3)' }}>
+                                <div className={styles.times}>
                                     <span>Start: {photo.TrimStart.toFixed(1)}s</span>
                                     <span>End: {effectiveEnd.toFixed(1)}s</span>
                                 </div>
@@ -414,10 +376,10 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
 
             {/* Filename overlay — top right */}
             <div className="viewer-info-overlay glass-panel">
-                <div style={{ fontWeight: 600, color: 'var(--color-text)', wordBreak: 'break-all', fontSize: 'var(--font-13)' }}>
+                <div className={styles.name}>
                     {filename}
                 </div>
-                <div style={{ color: 'var(--color-text-2)', fontSize: 'var(--font-12)' }}>{mbSize} MB</div>
+                <div className={styles.size}>{mbSize} MB</div>
             </div>
 
         </div>

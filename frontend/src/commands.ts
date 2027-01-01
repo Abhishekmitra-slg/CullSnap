@@ -112,7 +112,7 @@ export const COMMANDS: readonly Command[] = [
 
     { id: 'app.commands', title: 'Command box', group: 'App', keys: ['mod+k'], overPages: true, fromText: true, run: a => a.openCommandBox() },
     { id: 'app.shortcuts', title: 'Keyboard shortcuts', group: 'App', keys: ['?'], overPages: true, words: ['keys', 'help'], run: a => a.openShortcuts() },
-    { id: 'app.guide', title: 'Guide', group: 'App', keys: ['f1'], menuKeys: ['mod+?'], overPages: true, fromText: true, overDialogs: true, words: ['help', 'manual', 'how to'], run: a => a.openGuide() },
+    { id: 'app.guide', title: 'Guide', group: 'App', keys: ['f1'], menuKeys: ['mod+/'], overPages: true, fromText: true, overDialogs: true, words: ['help', 'manual', 'how to'], run: a => a.openGuide() },
     { id: 'app.settings', title: 'Settings', group: 'App', menuKeys: ['mod+,'] },
     { id: 'app.close', title: 'Close CullSnap', group: 'App', menuKeys: ['mod+w'] },
     { id: 'app.minimise', title: 'Minimise the window', group: 'App', menuKeys: ['mod+m'] },
