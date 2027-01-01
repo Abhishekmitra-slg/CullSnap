@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/moves"
 	"cullsnap/internal/ratings"
 	"cullsnap/internal/xmp"
 	"os"
@@ -24,6 +25,7 @@ func ratingApp(t *testing.T, names ...string) (app *App, dir string, photos []st
 	deps := app.ratingsDeps()
 	deps.Delay = time.Hour
 	app.ratings = ratings.New(deps)
+	app.moves = moves.New(app.movesDeps())
 	dir = t.TempDir()
 	for _, name := range names {
 		path := filepath.Join(dir, name)
@@ -85,6 +87,7 @@ func TestNothingMovesWhileARatingCallIsOut(t *testing.T) {
 	deps.Delay, deps.Timeout = time.Hour, 50*time.Millisecond
 	deps.BeforeSync = func(string) { <-release }
 	app.ratings = ratings.New(deps)
+	app.moves = moves.New(app.movesDeps())
 
 	require.NoError(t, app.SetPhotoRating(photos[0], 4))
 	app.syncForTest(nil)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/logger"
-	"cullsnap/internal/storage"
 	"cullsnap/internal/trace"
 	"cullsnap/internal/vlm"
 )
@@ -48,23 +47,4 @@ func (a *App) endRun(ctx context.Context, by trace.By, outcome trace.Outcome, ph
 	if err := a.store.EndRun(by, outcome, photos); err != nil {
 		logger.Log.Warn("app: the end of a run is not recorded", "run", by.Run(), "error", err)
 	}
-}
-
-// endMove takes a move out of the journal and records how it ended, as the
-// person's doing.
-func (a *App) endMove(id int64, end storage.MoveEnd, at string) error {
-	by, err := a.store.Person()
-	if err != nil {
-		return err
-	}
-	return a.store.EndMove(by, id, end, at)
-}
-
-// clearMarks drops the marks of a photo that is gone.
-func (a *App) clearMarks(path string, batchID int64) error {
-	by, err := a.store.Person()
-	if err != nil {
-		return err
-	}
-	return a.store.ClearMarks(by, path, batchID)
 }

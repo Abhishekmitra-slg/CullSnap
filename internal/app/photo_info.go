@@ -160,7 +160,7 @@ func (a *App) ReadPhotoInfo(dir string) (err error) {
 	}
 	save()
 	if failed > 0 {
-		reportFailures(ctx, job, read-failed, "The date and size of "+countedPhotos(failed)+" could not be read.")
+		job.ReportFailures(ctx, read-failed, "The date and size of "+countedPhotos(failed)+" could not be read.")
 	}
 	if saveErr != nil {
 		return saveErr

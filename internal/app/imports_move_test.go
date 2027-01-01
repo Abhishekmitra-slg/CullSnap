@@ -6,11 +6,13 @@ import (
 	"cullsnap/internal/filemove"
 	"cullsnap/internal/imports"
 	"cullsnap/internal/paths"
+	"cullsnap/internal/ratings"
 	"cullsnap/internal/storage"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -132,11 +134,11 @@ func TestMoveKeepsDuplicateMoves(t *testing.T) {
 		run func(t *testing.T, a *App, dir, photo string)
 	}{
 		{name: "finished move", run: func(t *testing.T, a *App, dir, photo string) {
-			_, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &moveJournal{store: a.store, kind: storage.MoveDuplicate, batchID: 1, dir: dir})
+			_, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &testJournal{store: a.store, dir: dir})
 			require.NoError(t, err)
 		}},
 		{name: "interrupted move", run: func(t *testing.T, a *App, dir, photo string) {
-			journal := &moveJournal{store: a.store, kind: storage.MoveDuplicate, batchID: 1, dir: dir}
+			journal := &testJournal{store: a.store, dir: dir}
 			assert.Panics(t, func() {
 				_, _ = filemove.Together([]string{photo}, dedupe.DuplicatesDirName, crashJournal{func(original, moved string) {
 					_, err := journal.RecordMove(original, moved, 7)
@@ -145,12 +147,12 @@ func TestMoveKeepsDuplicateMoves(t *testing.T) {
 			})
 		}},
 		{name: "undo interrupted before it saved its name", run: func(t *testing.T, a *App, dir, photo string) {
-			moves, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &moveJournal{store: a.store, kind: storage.MoveDuplicate, batchID: 1, dir: dir})
+			moves, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &testJournal{store: a.store, dir: dir})
 			require.NoError(t, err)
 			assert.Panics(t, func() { _, _ = filemove.Restore(moves, dedupe.DuplicatesDirName, crashJournal{}) })
 		}},
 		{name: "undo interrupted after it saved its name", run: func(t *testing.T, a *App, dir, photo string) {
-			moves, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &moveJournal{store: a.store, kind: storage.MoveDuplicate, batchID: 1, dir: dir})
+			moves, err := filemove.Together([]string{photo}, dedupe.DuplicatesDirName, &testJournal{store: a.store, dir: dir})
 			require.NoError(t, err)
 			saved, err := a.store.GetLastDuplicateMoves(dir)
 			require.NoError(t, err)
@@ -173,7 +175,7 @@ func TestMoveKeepsDuplicateMoves(t *testing.T) {
 			a.moveImportsAtStartup(t.Context())
 
 			target := filepath.Join(a.Paths.DefaultImports(), "phone")
-			_, err := a.undoDuplicateMove(context.Background(), target, noProgress)
+			_, err := a.moves.UndoDuplicateMove(context.Background(), target)
 			require.NoError(t, err)
 			content, err := os.ReadFile(filepath.Join(target, "a.jpg"))
 			require.NoError(t, err)
@@ -359,5 +361,68 @@ func TestRedirectedAppLeavesUnfinishedMovesAlone(t *testing.T) {
 				assert.Equal(t, before, after)
 			})
 		}
+	}
+}
+
+// A rating call that has not returned may still write into a folder that the move
+// reads or writes.
+func TestImportsStayWhileADriveDoesNotAnswer(t *testing.T) {
+	tests := []struct {
+		name string
+		// slow returns the folder of the photo whose rating call hangs.
+		slow func(t *testing.T, a *App) string
+	}{
+		{name: "in the imports folder", slow: func(_ *testing.T, a *App) string {
+			return filepath.Join(a.Paths.DefaultImports(), "card")
+		}},
+		// The rating files leave the current cache folder alone, so a call can only
+		// hang in an old folder that was the cache once.
+		{name: "in a folder to be moved", slow: func(t *testing.T, a *App) string {
+			layout, err := a.layout()
+			require.NoError(t, err)
+			cfg := *a.config()
+			cfg.CacheDir = t.TempDir()
+			a.settings.current.Store(&cfg)
+			return filepath.Join(layout.Thumbs(), "imports", "card")
+		}},
+		{name: "in the folder of an unfinished move", slow: func(t *testing.T, a *App) string {
+			dir := filepath.Join(t.TempDir(), "imports", "card")
+			_, err := a.store.Plan(dir, filepath.Join(a.Paths.DefaultImports(), "card"))
+			require.NoError(t, err)
+			return dir
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := newMoveApp(t)
+			cfg := *a.config()
+			cfg.RatingsInXMP = true
+			a.settings.current.Store(&cfg)
+			release := make(chan struct{})
+			deps := a.ratingsDeps()
+			deps.Delay, deps.Timeout = time.Hour, 50*time.Millisecond
+			deps.BeforeSync = func(string) { <-release }
+			a.ratings = ratings.New(deps)
+
+			dir := tt.slow(t, a)
+			slow := filepath.Join(dir, "b.jpg")
+			writePhoto(t, slow, "photo b")
+			require.NoError(t, a.SetPhotoRating(slow, 4))
+			a.syncForTest(nil)
+			require.True(t, a.ratings.DriveStalled(dir))
+
+			source := filepath.Join(a.config().CacheDir, "imports", "phone")
+			photo := filepath.Join(source, "a.jpg")
+			writePhoto(t, photo, "photo a")
+			a.moveImportsAtStartup(t.Context())
+			assert.FileExists(t, photo)
+			require.ErrorIs(t, a.MoveImports(), ratings.ErrDriveNotAnswering)
+			assert.FileExists(t, photo)
+
+			close(release)
+			require.Eventually(t, func() bool { return !a.ratings.DriveStalled(dir) }, 5*time.Second, 10*time.Millisecond)
+			require.NoError(t, a.MoveImports())
+			assert.FileExists(t, filepath.Join(a.Paths.DefaultImports(), "phone", "a.jpg"))
+		})
 	}
 }

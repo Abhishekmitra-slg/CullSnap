@@ -1,4 +1,4 @@
-package app
+package moves
 
 import (
 	"context"
@@ -29,17 +29,12 @@ type SimilarGroup struct {
 	key    string        // the first file stored for it: the numbers start over with every search
 }
 
-// GetSimilarGroups returns the groups that the last search of dirPath found,
+// SimilarGroups returns the groups that the last search of dirPath found,
 // without searching again. Photos that have changed or are gone are left out, and
 // so is a group with one photo left. Nothing is deleted for that: the photos are
 // back in their group after an undo, or when their drive is plugged in again.
-func (a *App) GetSimilarGroups(dirPath string) (_ []SimilarGroup, err error) {
-	ctx, end, err := a.begin("similar shots")
-	if err != nil {
-		return nil, err
-	}
-	defer end(&err)
-	groups, err := a.similarGroups(ctx, filepath.Clean(dirPath))
+func (s *Service) SimilarGroups(ctx context.Context, dirPath string) ([]SimilarGroup, error) {
+	groups, err := s.similarGroups(ctx, filepath.Clean(dirPath))
 	if err != nil {
 		return nil, err
 	}
@@ -49,20 +44,19 @@ func (a *App) GetSimilarGroups(dirPath string) (_ []SimilarGroup, err error) {
 	return groups, nil
 }
 
+// Key names a group for as long as its stored files stay the same: the numbers
+// of the groups start over with every search.
+func (g *SimilarGroup) Key() string { return g.key }
+
 // SetSimilarKeep says whether the photo that photoPath belongs to stays when the
 // others of its group are moved. One photo of every group always stays.
-func (a *App) SetSimilarKeep(dirPath, photoPath string, keep bool) (err error) {
-	ctx, end, err := a.begin("choice of the photo that stays")
-	if err != nil {
-		return err
-	}
-	defer end(&err)
+func (s *Service) SetSimilarKeep(ctx context.Context, dirPath, photoPath string, keep bool) error {
 	// Two choices at once could together leave a group without a photo that stays.
-	a.similarKeepMu.Lock()
-	defer a.similarKeepMu.Unlock()
+	s.similarKeepMu.Lock()
+	defer s.similarKeepMu.Unlock()
 
 	dir := filepath.Clean(dirPath)
-	groups, err := a.similarGroups(ctx, dir)
+	groups, err := s.similarGroups(ctx, dir)
 	if err != nil {
 		return err
 	}
@@ -82,18 +76,18 @@ func (a *App) SetSimilarKeep(dirPath, photoPath string, keep bool) (err error) {
 					chosen[g.Shots[j].Files[k].Path] = g.Shots[j].Keep
 				}
 			}
-			by, err := a.store.Person()
+			by, err := s.store.Person()
 			if err != nil {
 				return err
 			}
-			return a.store.SetSimilarKeep(by, dir, chosen)
+			return s.store.SetSimilarKeep(by, dir, chosen)
 		}
 	}
 	return errors.New("the photo is not in a group of similar shots")
 }
 
 // saveSimilarGroups stores what a search of dir found.
-func (a *App) saveSimilarGroups(dir string, groups []DuplicateGroup) error {
+func (s *Service) saveSimilarGroups(dir string, groups []DuplicateGroup) error {
 	var rows []storage.SimilarFile
 	for g := range groups {
 		add := func(shot *DuplicateShot, keep bool) {
@@ -115,12 +109,12 @@ func (a *App) saveSimilarGroups(dir string, groups []DuplicateGroup) error {
 			add(&groups[g].Duplicates[i], false)
 		}
 	}
-	return a.store.ReplaceSimilarGroups(dir, rows)
+	return s.store.ReplaceSimilarGroups(dir, rows)
 }
 
 // similarGroups compares the stored groups of dir with the files on disk.
-func (a *App) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, error) {
-	rows, err := a.store.SimilarFiles(dir)
+func (s *Service) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, error) {
+	rows, err := s.store.SimilarFiles(dir)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
@@ -161,7 +155,7 @@ func (a *App) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, er
 		unchanged[row.Path] = model.Photo{Path: row.Path, Size: row.Size, TakenAt: info.ModTime()}
 	}
 
-	flags, ratings, err := a.similarMarks(dir, rows, photoOf)
+	flags, ratings, err := s.similarMarks(dir, rows, photoOf)
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +179,7 @@ func (a *App) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, er
 
 // similarMarks reads the picks, rejects and stars of the stored files and of what
 // goes with them, as a Live Photo's video can be marked on its own.
-func (a *App) similarMarks(dir string, rows []storage.SimilarFile, photoOf map[string]*dedupe.PhotoInfo) (map[string]storage.Flag, map[string]int, error) {
+func (s *Service) similarMarks(dir string, rows []storage.SimilarFile, photoOf map[string]*dedupe.PhotoInfo) (map[string]storage.Flag, map[string]int, error) {
 	paths := make([]string, 0, len(rows))
 	for i := range rows {
 		paths = append(paths, rows[i].Path)
@@ -193,11 +187,11 @@ func (a *App) similarMarks(dir string, rows []storage.SimilarFile, photoOf map[s
 			paths = append(paths, photo.Sidecars...)
 		}
 	}
-	flags, err := a.store.FlagsOf(paths)
+	flags, err := s.store.FlagsOf(paths)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to read the marks of the similar shots: %w", err)
 	}
-	ratings, err := a.store.GetRatingsInDirectory(dir)
+	ratings, err := s.store.GetRatingsInDirectory(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to read the stars of the similar shots: %w", err)
 	}
@@ -330,11 +324,11 @@ func describeSimilar(photo model.Photo, files []string) model.Photo {
 // as the search saw them, and none that is meant to stay. One photo of every
 // group always is, so a group can never be emptied: Wails exposes the move to the
 // whole page, so this is checked here.
-func (a *App) selectSimilar(ctx context.Context, dir string, paths []string) ([][]string, error) {
+func (s *Service) selectSimilar(ctx context.Context, dir string, paths []string) ([][]string, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("no photos were chosen to move")
 	}
-	groups, err := a.similarGroups(ctx, dir)
+	groups, err := s.similarGroups(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -344,13 +338,13 @@ func (a *App) selectSimilar(ctx context.Context, dir string, paths []string) ([]
 	type place struct{ group, shot int }
 	placeOf := map[string]place{}
 	for g := range groups {
-		for s := range groups[g].Shots {
-			shot := &groups[g].Shots[s]
+		for n := range groups[g].Shots {
+			shot := &groups[g].Shots[n]
 			for i := range shot.Files {
-				placeOf[shot.Files[i].Path] = place{g, s}
+				placeOf[shot.Files[i].Path] = place{g, n}
 			}
 			for _, sidecar := range shot.Sidecars {
-				placeOf[sidecar] = place{g, s}
+				placeOf[sidecar] = place{g, n}
 			}
 		}
 	}
