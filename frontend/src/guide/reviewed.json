@@ -1422,10 +1422,8 @@
  ],
  "settings/Diagnostics.tsx": [
   "CPU",
-  "Description model memory",
   "Disk read / write",
   "KB/s",
-  "MB",
   "MB/s",
   "Network sent / received"
  ],

@@ -2,7 +2,9 @@ package vlm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -416,4 +418,34 @@ type sizedProvider struct{ mockProvider }
 
 func (p *sizedProvider) ModelInfo() ModelInfo {
 	return ModelInfo{Name: "mock-model", RAMUsage: 3 << 20}
+}
+
+// The window shows the model from these events alone once a run has begun.
+func TestManagerEventsNameTheModel(t *testing.T) {
+	events := make(chan ManagerEvent, 16)
+	cfg := DefaultManagerConfig()
+	cfg.KeepAlive = true
+	m := NewManager(cfg, events)
+	m.SetProvider(&sizedProvider{})
+
+	if err := m.EnsureRunning(context.Background()); err != nil {
+		t.Fatalf("EnsureRunning: %v", err)
+	}
+	if err := m.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+
+	if len(events) == 0 {
+		t.Fatal("no events")
+	}
+	for len(events) > 0 {
+		evt := <-events
+		encoded, err := json.Marshal(evt)
+		if err != nil {
+			t.Fatalf("Marshal: %v", err)
+		}
+		if !strings.Contains(string(encoded), `"modelName":"mock-model"`) {
+			t.Errorf("%s event %s does not name the model", evt.State, encoded)
+		}
+	}
 }
