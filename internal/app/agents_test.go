@@ -30,12 +30,13 @@ type standIn struct {
 	done   chan struct{}
 	once   sync.Once
 	model  string
+	first  bool // the last start was told it is the first
 }
 
 func (p *standIn) Start(_ context.Context, launch agent.Launch, _ agent.Tools, sink agent.Sink) (agent.Conversation, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.sink, p.done, p.once, p.model = sink, make(chan struct{}), sync.Once{}, launch.Model
+	p.sink, p.done, p.once, p.model, p.first = sink, make(chan struct{}), sync.Once{}, launch.Model, launch.FirstStart
 	return p, nil
 }
 

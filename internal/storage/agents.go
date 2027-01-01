@@ -93,15 +93,17 @@ func (s *SQLiteStore) SetAgentModel(id, model string) error {
 }
 
 // SetAgentInstalled records that CullSnap installed the assistant after the
-// person accepted its maker's agreement. The model and the yes to sending photos
-// stay as they are.
+// person accepted its maker's agreement. The model stays. The yes to sending
+// photos stays only for one that was installed before: a yes given for another
+// program of the same name does not carry over.
 func (s *SQLiteStore) SetAgentInstalled(id, agreementVersion string) error {
 	now := time.Now().Unix()
 	err := s.inTransaction(func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO agents (id, source, path, args, model, agreement_version, agreement_at,
 			consent_version, added_at) VALUES (?, ?, '', '[]', '', ?, ?, 0, ?)
 			ON CONFLICT (id) DO UPDATE SET source = excluded.source, path = '', args = '[]',
-			agreement_version = excluded.agreement_version, agreement_at = excluded.agreement_at`,
+			agreement_version = excluded.agreement_version, agreement_at = excluded.agreement_at,
+			consent_version = CASE source WHEN excluded.source THEN consent_version ELSE 0 END`,
 			id, AgentInstalled, agreementVersion, now, now)
 		return err
 	})

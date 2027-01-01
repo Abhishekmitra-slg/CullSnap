@@ -635,6 +635,7 @@ export namespace app {
 	    setUp: boolean;
 	    held: boolean;
 	    offered: boolean;
+	    leftovers: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AgentInfo(source);
@@ -651,6 +652,7 @@ export namespace app {
 	        this.setUp = source["setUp"];
 	        this.held = source["held"];
 	        this.offered = source["offered"];
+	        this.leftovers = source["leftovers"];
 	    }
 	}
 	export class SystemProbe {

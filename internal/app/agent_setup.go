@@ -7,7 +7,6 @@ import (
 	"cullsnap/internal/agent/install"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/storage"
-	"errors"
 	"fmt"
 	"log/slog"
 )
@@ -30,6 +29,8 @@ const (
 	errInstallStopped   = userError("Installing was stopped")
 	errInstallFailed    = userError("Installing did not work. Check your connection and free space, then try again")
 	errInstallFirst     = userError("Install this assistant first")
+	errStillRunning     = userError("The assistant did not stop in time. Try again")
+	errRemoveFailed     = userError("Some of the assistant's files could not be deleted. Remove it again")
 	errSheetChanged     = userError("What the assistant sees has changed. Read it again")
 )
 
@@ -48,6 +49,9 @@ type AgentInfo struct {
 	// and Offered for one that it can install on this system.
 	Held    bool `json:"held"`
 	Offered bool `json:"offered"`
+	// Leftovers says that files lie there although the assistant is not added,
+	// as after a removal that could not delete them. Removing again does.
+	Leftovers bool `json:"leftovers"`
 }
 
 // AgentAgreement is what the person reads before CullSnap installs an assistant,
@@ -125,7 +129,7 @@ func (a *App) GetAgents() (agents []AgentInfo, err error) {
 		if err != nil {
 			return nil, err
 		}
-		offered, current, _ := installer.State(entry.ID)
+		offered, current, files := installer.State(entry.ID)
 		_, held := install.Held(entry.ID)
 		info := AgentInfo{
 			ID: entry.ID, Name: entry.Name, Publisher: entry.Publisher, SendsTo: entry.SendsTo,
@@ -137,6 +141,7 @@ func (a *App) GetAgents() (agents []AgentInfo, err error) {
 				info.State = assistantInstalled
 			}
 		}
+		info.Leftovers = files && info.State == assistantAvailable
 		info.SetUp = info.State == assistantInstalled && added.ConsentVersion == agent.ConsentVersion
 		agents = append(agents, info)
 	}
@@ -210,8 +215,10 @@ func (a *App) InstallAgent(id, agreement string) (err error) {
 	job := a.jobs.Start(jobAssistantInstall, "", unitBytes, cancel)
 	defer job.Finish(ctx, &err)
 	err = installer.Install(ctx, id, agreement, func(done, total int64) { job.Progress(done, total, entry.Name) })
+	// The error first: a stop that comes once the files are in place is too late,
+	// and they must not lie there unrecorded.
 	switch {
-	case ctx.Err() != nil:
+	case err != nil && ctx.Err() != nil:
 		return errInstallStopped
 	case err != nil:
 		logger.Log.Warn("app: failed to install an assistant", slog.String("assistant", id), slog.Any("error", err))
@@ -221,6 +228,7 @@ func (a *App) InstallAgent(id, agreement string) (err error) {
 		return err
 	}
 	a.agents.fresh.Store(id, true)
+	job.End(nil) // done, also if a stop was pressed meanwhile
 	// What an earlier pin left behind. No program runs from those folders.
 	if err := installer.CleanUp(); err != nil {
 		logger.Log.Warn("app: failed to remove old versions of assistants", slog.Any("error", err))
@@ -241,8 +249,13 @@ func (a *App) endConversationWith(ctx context.Context, id string) error {
 	}
 	stop, cancel := endingContext(ctx)
 	defer cancel()
+	if a.agents.stopWithin > 0 {
+		stop, cancel = context.WithTimeout(stop, a.agents.stopWithin)
+		defer cancel()
+	}
 	if err := manager.StopIf(stop, id); err != nil {
-		return fmt.Errorf("failed to end the conversation: %w", err)
+		logger.Log.Warn("app: failed to end the assistant", slog.String("assistant", id), slog.Any("error", err))
+		return errStillRunning
 	}
 	return nil
 }
@@ -273,7 +286,12 @@ func (a *App) RemoveAgent(id string) (err error) {
 	}
 	a.agents.fresh.Delete(id)
 	// Both are tried: files must not stay because the program was slow to end.
-	return errors.Join(a.endConversationWith(ctx, id), installer.Remove(id))
+	ended := a.endConversationWith(ctx, id)
+	if err := installer.Remove(id); err != nil {
+		logger.Log.Warn("app: failed to remove an assistant", slog.String("assistant", id), slog.Any("error", err))
+		return errRemoveFailed
+	}
+	return ended
 }
 
 // EnableAgent records the person's yes to what the assistant sees, which its

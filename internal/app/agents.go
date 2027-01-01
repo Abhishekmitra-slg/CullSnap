@@ -65,6 +65,8 @@ type agentState struct {
 	changing atomic.Bool
 	// install is made on first use, see installer.
 	install assistantInstaller
+	// stopWithin replaces assistantStop in a test of a program that does not end.
+	stopWithin time.Duration
 	// fresh holds the assistants installed since the app started: their first
 	// start may take longer.
 	fresh sync.Map
@@ -264,7 +266,9 @@ func (a *App) prepareAssistant(ctx context.Context, id, authMethod string) (assi
 		return assistant.Prepared{}, fmt.Errorf("failed to prepare the assistant: %w", err)
 	}
 	launch.Model, launch.AuthMethod = added.Model, authMethod
-	_, launch.FirstStart = a.agents.fresh.LoadAndDelete(id)
+	// Cleared once a turn has worked, see assistantTurn: a start that failed is
+	// still the first one.
+	_, launch.FirstStart = a.agents.fresh.Load(id)
 	runner := a.agents.runner
 	if runner == nil {
 		runner = acp.Runner{Version: a.Version}
@@ -385,7 +389,10 @@ func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, tur
 	// with a Stop that would end the turn of the first.
 	// Each conversation by itself: one that was just stopped may still be
 	// writing its last turn down.
-	number := manager.Number()
+	number, id := manager.Number(), manager.AssistantID()
+	if number == 0 {
+		return nil, errNoConversation // stopped just now
+	}
 	last := a.agents.asking.Load()
 	if last == number || !a.agents.asking.CompareAndSwap(last, number) {
 		return nil, errAssistantBusy
@@ -394,6 +401,9 @@ func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, tur
 	job := a.jobs.Start(jobAssistant, manager.Folder(), "", manager.Cancel)
 	defer job.Finish(ctx, &err)
 	_, err = turn()
+	if err == nil {
+		a.agents.fresh.Delete(id)
+	}
 
 	var needsSignIn *agent.SignInError
 	var ended *agent.EndedError

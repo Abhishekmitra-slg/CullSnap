@@ -68,6 +68,12 @@ type Deps struct {
 	RuntimeDir, Program, Version string
 }
 
+// ending is the ending of one conversation's program.
+type ending struct {
+	done chan struct{} // closed once it is over
+	err  error         // set before done closes
+}
+
 // Manager holds the one conversation.
 type Manager struct {
 	deps Deps
@@ -75,7 +81,9 @@ type Manager struct {
 	mu      sync.Mutex
 	opened  int64 // conversations so far
 	current *conversation
-	closed  bool
+	// ending holds the conversations whose programs are still being ended.
+	ending map[*conversation]*ending
+	closed bool
 	// work counts what Close waits for: turns that still write to the record,
 	// and stops and sign-ins, which start or end the program.
 	work sync.WaitGroup
@@ -114,10 +122,32 @@ func (m *Manager) Stop(ctx context.Context) error {
 	return m.stop(ctx, func(*conversation) bool { return true })
 }
 
-// StopIf ends the conversation if it is with the assistant of this id, as one
-// that the person removes has to end at once.
+// StopIf ends the conversation if it is with the assistant of this id, and waits
+// also for one that another call is ending: the caller is about to delete or
+// replace the program's files, which must not run by then.
 func (m *Manager) StopIf(ctx context.Context, id string) error {
-	return m.stop(ctx, func(c *conversation) bool { return c.who.ID == id })
+	if err := m.stop(ctx, func(c *conversation) bool { return c.who.ID == id }); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	var others []*ending
+	for c, e := range m.ending {
+		if c.who.ID == id {
+			others = append(others, e)
+		}
+	}
+	m.mu.Unlock()
+	for _, e := range others {
+		select {
+		case <-e.done:
+			if e.err != nil {
+				return fmt.Errorf("failed to end the conversation: %w", e.err)
+			}
+		case <-ctx.Done():
+			return fmt.Errorf("failed to wait for the conversation to end: %w", ctx.Err())
+		}
+	}
+	return nil
 }
 
 func (m *Manager) stop(ctx context.Context, ends func(*conversation) bool) error {
@@ -126,18 +156,31 @@ func (m *Manager) stop(ctx context.Context, ends func(*conversation) bool) error
 	if c != nil && !ends(c) {
 		c = nil
 	}
+	var e *ending
 	if c != nil {
 		m.current = nil
 		m.work.Add(1)
+		e = &ending{done: make(chan struct{})}
+		if m.ending == nil {
+			m.ending = map[*conversation]*ending{}
+		}
+		m.ending[c] = e
 	}
 	m.mu.Unlock()
 	if c == nil {
 		return nil
 	}
 	defer m.work.Done()
+	defer func() {
+		m.mu.Lock()
+		delete(m.ending, c)
+		m.mu.Unlock()
+		close(e.done)
+	}()
 	// From now on its tools are refused, also while the program is ending.
 	c.finish()
 	err := c.session.Close(ctx)
+	e.err = err
 	m.deps.Review.Requests().Close(c.who.ID)
 	if err != nil {
 		return fmt.Errorf("failed to end the conversation: %w", err)
@@ -164,6 +207,14 @@ func (m *Manager) Close(ctx context.Context) error {
 	case <-ctx.Done():
 		return errors.Join(err, fmt.Errorf("the conversation has not ended: %w", ctx.Err()))
 	}
+}
+
+// AssistantID says which assistant the conversation is with, "" without one.
+func (m *Manager) AssistantID() string {
+	if c := m.conversation(); c != nil {
+		return c.who.ID
+	}
+	return ""
 }
 
 // Number tells conversations apart: it differs for each one, and is 0 without one.

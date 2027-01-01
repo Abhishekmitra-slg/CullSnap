@@ -2,12 +2,19 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/actions"
 	"cullsnap/internal/agent"
 	"cullsnap/internal/agent/install"
 	"cullsnap/internal/jobs"
+	"cullsnap/internal/review"
+	"cullsnap/internal/storage"
+	"cullsnap/internal/trace"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,6 +26,7 @@ type fakeInstaller struct {
 	install   func(ctx context.Context, progress func(done, total int64)) error
 	removed   []string
 	cleaned   int
+	onRemove  func() error
 }
 
 func (f *fakeInstaller) State(id string) (offered, current, any bool) {
@@ -44,6 +52,11 @@ func (f *fakeInstaller) Verify(context.Context, string) (install.Program, error)
 }
 
 func (f *fakeInstaller) Remove(id string) error {
+	if f.onRemove != nil {
+		if err := f.onRemove(); err != nil {
+			return err
+		}
+	}
 	delete(f.installed, id)
 	f.removed = append(f.removed, id)
 	return nil
@@ -229,3 +242,247 @@ func TestTheNextConversationDoesNotWaitForTheLast(t *testing.T) {
 	_, err = f.AskAssistant(AssistantPrompt{Text: "first of the new one"})
 	assert.NoError(t, err)
 }
+
+// watched is a program that looks, when it is ended, at what must still be so.
+type watched struct {
+	*standIn
+	onClose func()
+	hang    chan struct{} // if set, ending waits for it
+	closing chan struct{} // if set, closed when ending begins
+	once    sync.Once
+}
+
+func (p *watched) Start(ctx context.Context, l agent.Launch, tools agent.Tools, sink agent.Sink) (agent.Conversation, error) {
+	if _, err := p.standIn.Start(ctx, l, tools, sink); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func (p *watched) Close(ctx context.Context) error {
+	p.once.Do(func() {
+		if p.closing != nil {
+			close(p.closing)
+		}
+	})
+	if p.hang != nil {
+		select {
+		case <-p.hang:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if p.onClose != nil {
+		p.onClose()
+	}
+	return p.standIn.Close(ctx)
+}
+
+// newTalkingApp has Codex installed, set up and in a conversation.
+func newTalkingApp(t *testing.T) (*assistantApp, *fakeInstaller, *watched, string) {
+	t.Helper()
+	f, installer, terms := newSetupApp(t)
+	require.NoError(t, f.InstallAgent("codex", terms))
+	require.NoError(t, f.EnableAgent("codex", agent.ConsentVersion))
+	program := &watched{standIn: f.program}
+	f.agents.runner = program
+	f.program.script = func(agent.Sink, []agent.Block) error { return nil }
+	require.NoError(t, f.StartAssistant("codex", f.dir))
+	_, err := f.AskAssistant(AssistantPrompt{Text: "hello"})
+	require.NoError(t, err)
+	return f, installer, program, terms
+}
+
+func ended(p *watched) bool {
+	select {
+	case <-p.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// The yes goes before the program is ended, and the files after.
+func TestRemovingIsInOrder(t *testing.T) {
+	f, installer, program, _ := newTalkingApp(t)
+	var looked bool
+	program.onClose = func() {
+		looked = true
+		_, found, err := f.store.Agent("codex")
+		assert.NoError(t, err)
+		assert.False(t, found, "the yes is still there")
+		assert.Empty(t, installer.removed, "the files are gone")
+	}
+	require.NoError(t, f.RemoveAgent("codex"))
+	assert.True(t, looked)
+}
+
+func TestInstallingAgainEndsTheConversationFirst(t *testing.T) {
+	f, installer, program, terms := newTalkingApp(t)
+	installer.install = func(context.Context, func(done, total int64)) error {
+		assert.True(t, ended(program), "its files are replaced while it runs")
+		return nil
+	}
+	require.NoError(t, f.InstallAgent("codex", terms))
+	assert.True(t, ended(program))
+}
+
+func TestAProgramThatDoesNotEndStopsTheInstall(t *testing.T) {
+	f, installer, program, terms := newTalkingApp(t)
+	program.hang = make(chan struct{}) // never released
+	f.agents.stopWithin = 100 * time.Millisecond
+	installer.install = func(context.Context, func(done, total int64)) error {
+		t.Error("installed over a running program")
+		return nil
+	}
+	assert.ErrorIs(t, f.InstallAgent("codex", terms), errStillRunning)
+}
+
+// Removing one assistant leaves the conversation with another.
+func TestRemovingAnotherAssistantEndsNothing(t *testing.T) {
+	f, _, program, _ := newTalkingApp(t)
+	require.NoError(t, f.RemoveAgent("gemini"))
+	assert.False(t, ended(program))
+	_, err := f.AskAssistant(AssistantPrompt{Text: "still there"})
+	assert.NoError(t, err)
+}
+
+// A conversation that was just stopped is waited for before its files go.
+func TestRemovingWaitsForAProgramThatIsBeingEnded(t *testing.T) {
+	f, installer, program, _ := newTalkingApp(t)
+	program.hang, program.closing = make(chan struct{}), make(chan struct{})
+	installer.onRemove = func() error {
+		assert.True(t, ended(program), "the files are deleted while it runs")
+		return nil
+	}
+	stopped := make(chan error, 1)
+	go func() { stopped <- f.StopAssistant() }()
+	<-program.closing
+	time.AfterFunc(200*time.Millisecond, func() { close(program.hang) })
+	require.NoError(t, f.RemoveAgent("codex"))
+	require.NoError(t, <-stopped)
+	assert.Equal(t, []string{"codex"}, installer.removed)
+}
+
+// Removed while the files are being checked, the program never starts.
+func TestRemovingDuringTheCheckStartsNothing(t *testing.T) {
+	f, _, terms := newSetupApp(t)
+	require.NoError(t, f.InstallAgent("codex", terms))
+	require.NoError(t, f.EnableAgent("codex", agent.ConsentVersion))
+	checking := make(chan struct{})
+	f.agents.verify = func(ctx context.Context, _ string) (install.Program, error) {
+		close(checking)
+		<-ctx.Done()
+		return install.Program{}, ctx.Err()
+	}
+	f.program.script = func(agent.Sink, []agent.Block) error { return nil }
+	require.NoError(t, f.StartAssistant("codex", f.dir))
+	over := make(chan struct{})
+	go func() {
+		defer close(over)
+		_, _ = f.AskAssistant(AssistantPrompt{Text: "hello"})
+	}()
+	<-checking
+	require.NoError(t, f.RemoveAgent("codex"))
+	<-over
+	assert.Nil(t, f.program.done, "a program started")
+}
+
+func TestTheFirstStartIsTheOneThatWorks(t *testing.T) {
+	f, _, terms := newSetupApp(t)
+	require.NoError(t, f.InstallAgent("codex", terms))
+	require.NoError(t, f.EnableAgent("codex", agent.ConsentVersion))
+	ask := func() {
+		require.NoError(t, f.StartAssistant("codex", f.dir))
+		_, _ = f.AskAssistant(AssistantPrompt{Text: "hello"})
+	}
+	f.program.script = func(agent.Sink, []agent.Block) error { return &agent.SignInError{} }
+	ask()
+	assert.True(t, f.program.first)
+	f.program.script = func(agent.Sink, []agent.Block) error { return nil }
+	ask()
+	assert.True(t, f.program.first, "the start before did not work")
+	ask()
+	assert.False(t, f.program.first)
+}
+
+func TestAStopAfterTheInstallIsTooLate(t *testing.T) {
+	f, installer, terms := newSetupApp(t)
+	installer.install = func(context.Context, func(done, total int64)) error {
+		running := f.jobs.Jobs()
+		f.jobs.Stop(running[len(running)-1].ID)
+		return nil
+	}
+	require.NoError(t, f.InstallAgent("codex", terms))
+	assert.Equal(t, assistantInstalled, infoOf(t, f, "codex").State)
+	done := f.jobs.Jobs()
+	assert.Equal(t, jobs.Done, done[len(done)-1].State)
+}
+
+func TestFilesThatStayCanBeRemovedAgain(t *testing.T) {
+	f, installer, terms := newSetupApp(t)
+	require.NoError(t, f.InstallAgent("codex", terms))
+	installer.onRemove = func() error { return assert.AnError }
+	assert.ErrorIs(t, f.RemoveAgent("codex"), errRemoveFailed)
+	info := infoOf(t, f, "codex")
+	assert.Equal(t, assistantAvailable, info.State)
+	assert.True(t, info.Leftovers)
+
+	installer.onRemove = nil
+	require.NoError(t, f.RemoveAgent("codex"))
+	assert.False(t, infoOf(t, f, "codex").Leftovers)
+}
+
+func TestAnotherSourceDoesNotInheritTheYes(t *testing.T) {
+	f, _, terms := newSetupApp(t)
+	require.NoError(t, f.store.SaveAgent(storage.Agent{ID: "codex", Source: "found", ConsentVersion: agent.ConsentVersion}))
+	require.NoError(t, f.InstallAgent("codex", terms))
+	added, _, err := f.store.Agent("codex")
+	require.NoError(t, err)
+	assert.Zero(t, added.ConsentVersion)
+}
+
+func TestAMessageJustAfterAStopHasNoConversation(t *testing.T) {
+	f, _, _, _ := newTalkingApp(t)
+	manager := f.conversationManager()
+	require.NoError(t, f.StopAssistant())
+	_, err := f.assistantTurn(context.Background(), manager, func() (agent.Turn, error) {
+		t.Error("a turn ran")
+		return agent.Turn{}, nil
+	})
+	assert.ErrorIs(t, err, errNoConversation)
+}
+
+// A turn that ends leaves the mark of a newer conversation's message.
+func TestAnEndedTurnLeavesTheNextOnesMessage(t *testing.T) {
+	f, _, _, _ := newTalkingApp(t)
+	_, err := f.assistantTurn(context.Background(), f.conversationManager(), func() (agent.Turn, error) {
+		f.agents.asking.Store(99)
+		return agent.Turn{}, nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(99), f.agents.asking.Load())
+}
+
+func TestOpenProposalsAreBounded(t *testing.T) {
+	f := newAssistantApp(t)
+	for i := range maxOpenProposals + 1 {
+		path := filepath.Join(f.dir, fmt.Sprintf("p%d.jpg", i))
+		require.NoError(t, os.WriteFile(path, []byte("photo"), 0o600))
+		by, err := f.store.StartRun(trace.NewRun{
+			Source: trace.Source{Kind: trace.KindAssistant, Ref: "codex"}, Kind: trace.RunTurn, Dir: f.dir,
+		})
+		require.NoError(t, err)
+		turn := oneTurn{review.Acting{By: by, Kind: trace.KindAssistant, Ref: "codex", Folder: f.dir}}
+		_, err = f.review.Desk("codex", turn).Mark(context.Background(), f.dir, false,
+			[]actions.NewMark{{Files: []string{path}, Flag: actions.FlagPicked}})
+		require.NoError(t, err)
+	}
+	waiting, err := f.GetOpenProposals(f.dir)
+	require.NoError(t, err)
+	assert.Len(t, waiting, maxOpenProposals)
+}
+
+type oneTurn struct{ acting review.Acting }
+
+func (t oneTurn) Now(context.Context) (review.Acting, error) { return t.acting, nil }
