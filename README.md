@@ -116,15 +116,15 @@ make dev
 
 CullSnap includes an on-device AI scoring pipeline that runs entirely locally — no cloud APIs, no data leaves your machine.
 
-### Included Models (Auto-Downloaded)
+### Included Models
 
 | Model | Purpose | Size | Source |
 |-------|---------|------|--------|
 | **YuNet** | Face detection with 5-point landmarks | ~230 KB | [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT) |
 | **AuraFace v1** | Face identity embeddings (512D) for grouping photos by person | ~260 MB | [fal](https://huggingface.co/fal/AuraFace-v1) (Apache 2.0) |
-| **MediaPipe Face Mesh v2 + Blendshapes** | Says when eyes may be closed. Never changes a score. Misses on real photos are not measured | ~7 MB | [Google](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (Apache 2.0) |
+| **MediaPipe Face Mesh v2 + Blendshapes** | Says when eyes may be closed. Never changes a score. Misses on real photos are not measured. Part of the app, not downloaded | ~4 MB | [Google](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (Apache 2.0) |
 
-These models are downloaded automatically when you click **Download Models** in Settings → AI Scoring.
+YuNet and AuraFace are downloaded when you click **Download Models** in Settings → AI Scoring. The eye models come with CullSnap.
 
 ### Quick Start
 

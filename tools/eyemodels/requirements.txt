@@ -1,0 +1,9 @@
+# For convert.py, with Python 3.12.
+ai-edge-litert==2.5.1
+numpy==2.0.2
+onnx==1.17.0
+onnxruntime==1.32.0
+tensorflow-cpu==2.19.1
+tf2onnx==1.17.0
+flatbuffers==26.12.11
+protobuf==5.29.6
