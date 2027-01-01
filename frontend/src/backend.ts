@@ -41,6 +41,7 @@ export const ExportPlace = app.ExportPlace;
 export type ExportPlace = app.ExportPlace;
 export type HistoryLine = app.HistoryLine;
 export type ResultMaker = app.ResultMaker;
+export type RunLine = app.RunLine;
 export type ImportsFolderMove = app.ImportsFolderMove;
 export const ImportsMoveStatus = app.ImportsMoveStatus;
 export type ImportsMoveStatus = app.ImportsMoveStatus;

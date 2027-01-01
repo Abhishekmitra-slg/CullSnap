@@ -56,7 +56,7 @@ describe('StatusLine', () => {
         send(job(1, 'export', { state: 'failed', ended: Date.now() }));
         expect(screen.getByRole('button').textContent).toBe('Export failed');
 
-        render(<Activity notes={{}} />);
+        render(<Activity notes={{}} onShowPhotos={() => false} />);
 
         expect(screen.queryByRole('button', { name: 'Export failed' })).toBeNull();
     });
@@ -65,7 +65,7 @@ describe('StatusLine', () => {
         line();
         await act(async () => {});
         send(job(1, 'export'), job(2, 'import', { state: 'done', ended: Date.now() }));
-        render(<Activity notes={{}} />);
+        render(<Activity notes={{}} onShowPhotos={() => false} />);
         cleanup();
         line();
         send(job(1, 'export', { state: 'failed', ended: Date.now() }), job(2, 'import', { state: 'done', ended: Date.now() }));
@@ -97,7 +97,7 @@ describe('StatusLine', () => {
 describe('Activity', () => {
     it('asks for the list once, and can stop running work', async () => {
         vi.mocked(backend.GetJobs).mockResolvedValue([job(7, 'analysis', { step: 'scoring', done: 2, total: 4 })] as never);
-        render(<Activity notes={{}} />);
+        render(<Activity notes={{}} onShowPhotos={() => false} />);
 
         await userEvent.click(await screen.findByRole('button', { name: 'Stop AI analysis' }));
 
@@ -107,7 +107,7 @@ describe('Activity', () => {
     });
 
     it('pauses an analysis, and continues the last paused run of a folder', async () => {
-        render(<Activity notes={{}} />);
+        render(<Activity notes={{}} onShowPhotos={() => false} />);
         await act(async () => {});
         send(job(7, 'analysis', { dir: '/photos', canPause: true }));
         expect(screen.getByText('Starting')).toBeTruthy();
@@ -134,7 +134,7 @@ describe('Activity', () => {
 
     it('works out the time left after five seconds', async () => {
         vi.useFakeTimers();
-        render(<Activity notes={{}} />);
+        render(<Activity notes={{}} onShowPhotos={() => false} />);
         await act(async () => {});
         send(job(1, 'analysis', { total: 100 }));
         act(() => { vi.advanceTimersByTime(4000); });
@@ -149,7 +149,7 @@ describe('Activity', () => {
 
     it('lists what has finished, newest first, with its note and action', async () => {
         const onClick = vi.fn();
-        render(<Activity notes={{ duplicates: { detail: '2 groups in Goa', action: { label: 'Review', onClick } } }} />);
+        render(<Activity notes={{ duplicates: { detail: '2 groups in Goa', action: { label: 'Review', onClick } } }} onShowPhotos={() => false} />);
         await act(async () => {});
         const ended = { ended: Date.now(), canStop: false };
         send(job(1, 'scan', { state: 'done', ...ended }), job(2, 'duplicates', { state: 'done', ...ended }),
@@ -167,7 +167,7 @@ describe('Activity', () => {
 });
 
 it.each(['done', 'cancelled'])('does not keep thumbnails that ended as %s', async state => {
-    render(<Activity notes={{}} />);
+    render(<Activity notes={{}} onShowPhotos={() => false} />);
     await act(async () => {});
 
     send(job(1, 'thumbnails', { state, ended: Date.now(), canStop: false }));
@@ -178,7 +178,7 @@ it.each(['done', 'cancelled'])('does not keep thumbnails that ended as %s', asyn
 describe('with an AI provider', () => {
     const analysis = (state: string) => job(1, 'analysis', {dir: '/photos', state, ended: Date.now()});
     const listed = async (state: string) => {
-        render(<Activity notes={{}} />);
+        render(<Activity notes={{}} onShowPhotos={() => false} />);
         await act(async () => {});
         send(analysis(state));
         await act(async () => {});
@@ -223,7 +223,7 @@ describe('with an AI provider', () => {
     });
 
     it('says where photos are sent, in Activity and in the status line', async () => {
-        render(<><Activity notes={{}} /><StatusLine onOpenActivity={vi.fn()}>8 photos</StatusLine></>);
+        render(<><Activity notes={{}} onShowPhotos={() => false} /><StatusLine onOpenActivity={vi.fn()}>8 photos</StatusLine></>);
         await act(async () => {});
         send(job(1, 'analysis', {step: 'describe', done: 120, total: 1240, destination: 'OpenAI'}));
 

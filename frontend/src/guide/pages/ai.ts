@@ -24,6 +24,7 @@ You can keep culling while it runs. At the end, **Activity** says what this run 
 - The inspector shows the score and its reasons under **AI opinion**, with who made them and on which day: CullSnap’s models, or the provider and model that wrote the description. Where both had a part, what each did is listed under its own name. Where descriptions in a folder come from more than one model on this computer, it also says which one described the photo.
 - Sort by **AI score**, or show only the best with the filter **More**.
 - **AI on this photo**, below the opinion, lists what was done to the photo and who did it: CullSnap’s models or a provider, and when. Results that were deleted are listed too. Press **Show earlier** for older ones. Results made before CullSnap kept this record are not in it.
+- **Earlier AI work**, at the end of **Activity**, lists each time AI worked: what it did (**Scoring**, **Describing**, **Comparing**), who did it, on how many photos, what it cost where that is known, and when. Press **Show these photos** to see only those of the open folder. While they are shown, the filter bar has **One AI run**; press it to see everything again.
 - **Eyes may be closed** is a hint, and it can be wrong: laughing or looking down can look like closed eyes. It never changes a score.
 
 The AI only gives an opinion. It never picks, rejects or moves a photo.
@@ -36,10 +37,10 @@ Sharpness is measured wherever CullSnap’s models work; a photo that only a pro
         settings: ['aiScoringEnabled', 'aiModels', 'aiWeights', 'aiData'],
         methods: [
             'SetAIScoringEnabled', 'GetAIScoringStatus', 'DownloadAIModels', 'RunAIAnalysis', 'CancelAIAnalysis', 'GetAIResults',
-            'GetPhotoAIScore', 'GetPhotoHistory', 'GetAIWeights', 'SetAIWeights', 'ClearAIData', 'ClearVLMData', 'ClearAllVLMData',
+            'GetPhotoAIScore', 'GetPhotoHistory', 'GetAIRuns', 'GetRunPhotos', 'GetAIWeights', 'SetAIWeights', 'ClearAIData', 'ClearVLMData', 'ClearAllVLMData',
         ],
         sources: [
-            'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'components/AnalysisCounts.tsx', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'inspector/AIHistory.tsx', 'inspector/history.ts', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',
+            'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'components/AnalysisCounts.tsx', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'inspector/AIHistory.tsx', 'inspector/history.ts', 'shell/PastRuns.tsx', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',
             'settings/ai.tsx',
         ],
     },

@@ -149,7 +149,7 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
     }];
 
     const moreCount = [filters.exported, filters.hasFaces, filters.minScore > 0].filter(Boolean).length + filters.people.length;
-    const count = moreCount + [stars.mode !== 'any', filters.flag !== 'any', filters.type !== 'any'].filter(Boolean).length;
+    const count = moreCount + [stars.mode !== 'any', filters.flag !== 'any', filters.type !== 'any', filters.run.length > 0].filter(Boolean).length;
     const starsName = stars.mode === 'any' ? 'Stars'
         : stars.mode === 'none' ? 'No stars'
             : `${stars.mode === 'atLeast' ? '≥ ' : ''}${stars.stars} ★`;
@@ -199,6 +199,11 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
                     />
                     <ChoiceMenu label="More filters" trigger={trigger(moreCount > 0 ? `More (${moreCount})` : 'More', moreCount > 0)} groups={moreGroups} />
                 </>
+            )}
+            {filters.run.length > 0 && (
+                <Button kind="quiet" size="small" className={styles.active} aria-pressed onClick={() => onChange({ run: [] })}>
+                    One AI run
+                </Button>
             )}
             {count > 0 && (
                 <IconButton label="Clear filters" icon={<X {...icon} />} onClick={() => onClear()} />
