@@ -314,6 +314,7 @@ export namespace app {
 	    totalMB: number;
 	    modelName: string;
 	    runtimeName: string;
+	    paidDescriptions: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIStorageInfo(source);
@@ -327,6 +328,7 @@ export namespace app {
 	        this.totalMB = source["totalMB"];
 	        this.modelName = source["modelName"];
 	        this.runtimeName = source["runtimeName"];
+	        this.paidDescriptions = source["paidDescriptions"];
 	    }
 	}
 	export class AITestResult {

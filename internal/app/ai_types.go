@@ -123,6 +123,8 @@ type AIStorageInfo struct {
 	TotalMB        int64  `json:"totalMB"`
 	ModelName      string `json:"modelName"`
 	RuntimeName    string `json:"runtimeName"`
+	// PaidDescriptions is how many descriptions came from an AI provider.
+	PaidDescriptions int `json:"paidDescriptions"`
 }
 
 // VLMStaleStatus reports whether VLM scores for a folder are outdated.

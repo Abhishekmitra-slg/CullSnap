@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -904,30 +905,14 @@ func (s *SQLiteStore) HideFaceCluster(clusterID int64, hidden bool) error {
 	return nil
 }
 
-// MarkAIDataOutdated empties the provider of every score in a folder, so that all
-// photos are analysed again, and removes the descriptions and rankings. Scores,
-// people and faces stay until the new analysis replaces them.
-func (s *SQLiteStore) MarkAIDataOutdated(folderPath string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("begin AI data outdate tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after Commit
-
-	if _, err := tx.Exec(`UPDATE ai_scores SET provider = '' WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
-		return fmt.Errorf("failed to mark AI scores as outdated: %w", err)
-	}
-	if err := deleteVLMDataForFolderTx(tx, folderPath); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
+// markScoresOutdatedQuery empties the provider of the scores under a folder, so
+// that the photos are scored again.
+const markScoresOutdatedQuery = `UPDATE ai_scores SET describe_failures = 0,
+	provider = CASE WHEN provider LIKE '%+upright' THEN 'outdated:+upright' ELSE '' END
+	WHERE photo_path LIKE ?`
 
 // MarkAIScoresOutdated makes the next analysis score every photo of a folder
-// again, like MarkAIDataOutdated, but keeps the descriptions and rankings: a paid
+// again, but keeps the descriptions and rankings: a paid
 // description is only replaced once the new one has arrived. A score made from a
 // turned RAW photo that was read upright stays marked as such, or the next
 // analysis would take it for a sideways one and drop the description.
@@ -935,9 +920,7 @@ func (s *SQLiteStore) MarkAIScoresOutdated(folderPath string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, err := s.db.Exec(`UPDATE ai_scores SET describe_failures = 0,
-		provider = CASE WHEN provider LIKE '%+upright' THEN 'outdated:+upright' ELSE '' END
-		WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
+	if _, err := s.db.Exec(markScoresOutdatedQuery, dirLikePattern(folderPath)); err != nil {
 		return fmt.Errorf("failed to mark AI scores as outdated: %w", err)
 	}
 	return nil
@@ -962,37 +945,93 @@ func (s *SQLiteStore) DeleteFacesForFolder(folderPath string) error {
 	return tx.Commit()
 }
 
-// DeleteAIDataForFolder removes every trace of AI analysis for a folder —
-// ONNX outputs (face detections, face clusters, ai_scores) and VLM outputs
-// (vlm_scores, vlm_rankings, vlm_ranking_groups). The six DELETEs run inside
-// a single transaction so a failure partway through cannot leave users with
-// e.g. cleared face data but stale VLM explanations still showing in the UI.
+// LocalDescriptions names what the engines on this computer make. Anything else
+// came from an AI provider and was paid for.
+type LocalDescriptions struct {
+	Backends []string // of descriptions
+	Models   []string // of rankings, which don't record their backend
+}
+
+// OutdateAIData makes the next analysis process every photo of a folder again.
+// Descriptions and rankings of the local engine are removed. Those of a provider
+// cost money to make, so they stay, marked as made with an earlier prompt: the
+// local engine replaces each one only once its own is ready, and they all remain
+// on a computer that has no engine. Scores stay until they are replaced, and so
+// do people, unless forgetPeople is set.
 //
-// Calls deleteVLMDataForFolderLocked for the VLM half rather than the public
-// DeleteVLMDataForFolder to avoid re-entering s.mu (which would deadlock).
-func (s *SQLiteStore) DeleteAIDataForFolder(folderPath string) error {
+// One transaction, so that a failure partway cannot leave cleared people beside
+// descriptions that still look current.
+func (s *SQLiteStore) OutdateAIData(folderPath string, forgetPeople bool, local LocalDescriptions) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	tx, err := s.db.Begin()
 	if err != nil {
-		return fmt.Errorf("begin AI data delete tx: %w", err)
+		return fmt.Errorf("begin AI data outdate tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after Commit
 
-	if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
-		return fmt.Errorf("failed to delete face detections: %w", err)
+	type statement struct {
+		query string
+		args  []any
 	}
-	if _, err := tx.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath); err != nil {
-		return fmt.Errorf("failed to delete face clusters: %w", err)
+	under := dirLikePattern(folderPath)
+	statements := []statement{{query: markScoresOutdatedQuery, args: []any{under}}}
+	if forgetPeople {
+		statements = append(statements,
+			statement{query: `DELETE FROM face_detections WHERE photo_path LIKE ?`, args: []any{under}},
+			statement{query: `DELETE FROM face_clusters WHERE folder_path = ?`, args: []any{folderPath}})
 	}
-	if _, err := tx.Exec(`DELETE FROM ai_scores WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
-		return fmt.Errorf("failed to delete AI scores: %w", err)
+	for _, backend := range local.Backends {
+		statements = append(statements,
+			statement{query: `DELETE FROM vlm_scores WHERE folder_path = ? AND backend = ?`, args: []any{folderPath, backend}})
 	}
-	if err := deleteVLMDataForFolderTx(tx, folderPath); err != nil {
-		return err
+	for _, model := range local.Models {
+		statements = append(statements,
+			statement{query: `DELETE FROM vlm_rankings WHERE folder_path = ? AND model_name = ?`, args: []any{folderPath, model}},
+			statement{query: `DELETE FROM vlm_ranking_groups WHERE folder_path = ? AND model_name = ?`, args: []any{folderPath, model}})
+	}
+	for _, query := range []string{
+		`UPDATE vlm_scores SET prompt_version = 0 WHERE folder_path = ?`,
+		`UPDATE vlm_rankings SET prompt_version = 0 WHERE folder_path = ?`,
+		`UPDATE vlm_ranking_groups SET prompt_version = 0 WHERE folder_path = ?`,
+	} {
+		statements = append(statements, statement{query: query, args: []any{folderPath}})
+	}
+	for _, st := range statements {
+		if _, err := tx.Exec(st.query, st.args...); err != nil {
+			return fmt.Errorf("failed to mark AI data as outdated: %w", err)
+		}
 	}
 	return tx.Commit()
+}
+
+// CountPaidDescriptions returns how many descriptions came from a provider.
+func (s *SQLiteStore) CountPaidDescriptions(local LocalDescriptions) (int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(`SELECT backend, COUNT(*) FROM vlm_scores WHERE backend != '' GROUP BY backend`)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count paid descriptions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	paid := 0
+	for rows.Next() {
+		var backend string
+		var count int
+		if err := rows.Scan(&backend, &count); err != nil {
+			return 0, fmt.Errorf("failed to count paid descriptions: %w", err)
+		}
+		if !slices.Contains(local.Backends, backend) {
+			paid += count
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("failed to count paid descriptions: %w", err)
+	}
+	return paid, nil
 }
 
 // PersonFaces is a person along with the faces that belong to them.
@@ -1149,9 +1188,7 @@ func (s *SQLiteStore) DeleteVLMDataForFolder(folderPath string) error {
 }
 
 // deleteVLMDataForFolderTx issues the three VLM DELETEs on an existing
-// transaction. Callers are responsible for holding s.mu (if applicable) and
-// for Commit/Rollback. Shared by DeleteVLMDataForFolder and
-// DeleteAIDataForFolder to keep the delete list in one place.
+// transaction. Callers are responsible for holding s.mu and for Commit/Rollback.
 func deleteVLMDataForFolderTx(tx *sql.Tx, folderPath string) error {
 	if _, err := tx.Exec(`DELETE FROM vlm_scores WHERE folder_path = ?`, folderPath); err != nil {
 		return fmt.Errorf("failed to delete VLM scores: %w", err)

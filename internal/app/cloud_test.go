@@ -932,27 +932,75 @@ func TestCloudRunPhotoAddedAfterTheEstimate(t *testing.T) {
 	assert.Equal(t, 1, rankings())
 }
 
-// Paid descriptions can't be cleared away while a provider describes photos.
-func TestClearingIsRefusedWhileAProviderDescribes(t *testing.T) {
-	f := newCloudApp(t, 2)
-	f.samePerson()
-	require.Equal(t, jobs.Done, f.run(scopeMissing).State)
-	before := f.described()
-	require.Len(t, before, 2)
+// Nothing is cleared under a run that is paying for what it makes.
+func TestClearingIsRefusedDuringAPaidRun(t *testing.T) {
+	f := newCloudApp(t, 3)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	f.server.Default(llmtest.Delay(100*time.Millisecond, llmtest.Answer(goodAnswer)))
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeMissing).ID, CloudRunOptions{}))
+	require.Eventually(t, f.a.paidRunGoing, time.Minute, time.Millisecond)
 
 	var shown userError
 	for name, clearData := range map[string]func() error{
-		"ClearAIData":             func() error { return f.a.ClearAIData(f.folder, false) },
-		"ClearAIData with people": func() error { return f.a.ClearAIData(f.folder, true) },
-		"ClearVLMData":            func() error { return f.a.ClearVLMData(f.folder) },
-		"ClearAllVLMData":         f.a.ClearAllVLMData,
+		"ClearAIData":     func() error { return f.a.ClearAIData(f.folder, false) },
+		"ClearVLMData":    func() error { return f.a.ClearVLMData(f.folder) },
+		"ClearAllVLMData": f.a.ClearAllVLMData,
 	} {
 		assert.ErrorAs(t, clearData(), &shown, name)
 	}
-	assert.Equal(t, before, f.described())
+	f.wait()
+	assert.Len(t, f.described(), 3)
 
-	require.NoError(t, f.a.UseAIProvider(localAIProvider))
-	require.NoError(t, f.a.ClearAIData(f.folder, true))
+	// "Clear AI data" in Settings is the person's wish, with a provider chosen too.
+	assert.Equal(t, 3, f.a.GetAIStorageInfo().PaidDescriptions)
+	require.NoError(t, f.a.ClearAllVLMData())
+	assert.Empty(t, f.described())
+	assert.NotEmpty(t, f.usage(), "what was spent stays counted")
+}
+
+// "Analyze again" never throws paid descriptions away: without a local engine
+// they all stay, and with one each is replaced by its successor.
+func TestAnalyzeAgainKeepsPaidDescriptions(t *testing.T) {
+	for name, forgetPeople := range map[string]bool{"people kept": false, "people forgotten": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newCloudApp(t, 2)
+			f.samePerson()
+			require.Equal(t, jobs.Done, f.run(scopeMissing).State)
+			paid := f.described()
+			require.Len(t, paid, 2)
+			require.NoError(t, f.a.UseAIProvider(localAIProvider))
+			f.a.vlmHWProfile.Tier = vlm.TierBasic // a computer that can run the engine
+			engine := f.a.vlmManager
+			again := func() {
+				require.NoError(t, f.a.ClearAIData(f.folder, forgetPeople))
+				require.NoError(t, f.a.RunAIAnalysis(f.folder))
+				f.wait()
+			}
+
+			require.NoError(t, f.a.ClearAIData(f.folder, forgetPeople))
+			rankings, err := f.a.store.GetVLMRankingsForFolder(f.folder)
+			require.NoError(t, err)
+			assert.Len(t, rankings, 1)
+
+			f.a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), nil)
+			again()
+			kept := f.described()
+			require.Len(t, kept, 2)
+			for i := range kept {
+				assert.Equal(t, paid[i].Backend, kept[i].Backend)
+				assert.Equal(t, paid[i].Explanation, kept[i].Explanation)
+			}
+
+			f.a.vlmManager = engine
+			again()
+			replaced := f.described()
+			require.Len(t, replaced, 2)
+			for i := range replaced {
+				assert.NotEqual(t, paid[i].Backend, replaced[i].Backend)
+			}
+		})
+	}
 }
 
 // The window says at the end of a paid run what it used and why it stopped.

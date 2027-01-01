@@ -216,6 +216,16 @@ describe('SettingsView', () => {
         expect(backend[call]).toHaveBeenCalledOnce();
     });
 
+    it('says what clearing costs when a provider made descriptions', async () => {
+        vi.mocked(backend.GetAIStorageInfo).mockResolvedValue({ paidDescriptions: 12 } as never);
+        const { user } = show('ai');
+
+        await user.click(await screen.findByRole('button', { name: 'Clear AI data' }));
+
+        expect(screen.getByRole('alertdialog').textContent).toContain(
+            '12 descriptions came from an AI provider, and making them again costs money. What you spent stays counted.');
+    });
+
     it('saves the custom instructions when the view is closed in the middle of typing', async () => {
         stored.aiScoringEnabled = true;
         vi.mocked(backend.SetVLMCustomInstructions).mockImplementation(async text => text);

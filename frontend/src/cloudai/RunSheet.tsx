@@ -113,7 +113,8 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
         setNews('');
         try {
             await StartCloudRun(est.id, app.CloudRunOptions.createFrom({
-                forgetPeople,
+                // Only for all photos: the other choices don't say that names go.
+                forgetPeople: forgetPeople && scope === 'all',
                 capUSD: est.priced && capValue !== null ? capValue : 0,
                 capTokens: !est.priced && capValue !== null ? Math.round(capValue) : 0,
             }));

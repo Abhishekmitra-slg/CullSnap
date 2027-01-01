@@ -190,6 +190,13 @@ func (a *App) endCloudRun(run *cloudRun, job *jobs.Handle) {
 	logger.Log.Debug("app: a paid run can be continued", "folder", run.ticket.folder)
 }
 
+// paidRunGoing reports whether a run to a provider is under way.
+func (a *App) paidRunGoing() bool {
+	a.cloudAI.mu.Lock()
+	defer a.cloudAI.mu.Unlock()
+	return len(a.cloudAI.running) > 0
+}
+
 // stopCloudRuns ends the runs to a provider, or all for "", and drops their
 // tickets.
 func (a *App) stopCloudRuns(providerID string) {

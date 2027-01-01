@@ -91,7 +91,7 @@ describe('the run sheet', () => {
     });
 
     it('sends what was estimated, with the typed limit', async () => {
-        const {user} = await open('missing', true);
+        const {user} = await open('all', true);
 
         await user.click(button('Change the limit of this run'));
         const field = screen.getByRole('textbox', {name: 'Limit of this run in dollars'});
@@ -108,6 +108,15 @@ describe('the run sheet', () => {
 
         expect(backend.StartCloudRun).toHaveBeenCalledWith('ticket-1', {forgetPeople: true, capUSD: 1.5, capTokens: 0});
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+
+    it('keeps the people when the choice moves off all photos', async () => {
+        const {user} = await open('all', true);
+
+        await user.click(screen.getByRole('radio', {name: /^Photos without a description/}));
+        await user.click(await screen.findByRole('button', {name: 'Send 1,240 photos'}));
+
+        expect(backend.StartCloudRun).toHaveBeenCalledWith('ticket-1', {forgetPeople: false, capUSD: 0, capTokens: 0});
     });
 
     it('takes a token limit where the price is unknown', async () => {
