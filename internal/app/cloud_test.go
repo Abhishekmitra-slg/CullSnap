@@ -454,23 +454,32 @@ func TestCloudRunPauseContinueStop(t *testing.T) {
 	}
 
 	est := f.estimate(scopeMissing)
-	// A pause breaks off up to four requests, and each stays counted with its worst
-	// case. The estimate's own cap has room for one such pause, not for two.
-	capUSD := 3 * est.CapUSD
-	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{CapUSD: capUSD}))
+	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
 	reach(1)
 	pause()
+	// What was out finished and counts at its price. A cut-off request would
+	// count at its worst case, and two pauses could then use up the run.
+	noHolds := func() {
+		month := time.Now().Format("2006-01")
+		rows, err := f.a.store.AIUsageRows(month, month)
+		require.NoError(t, err)
+		for i := range rows {
+			assert.Zero(t, rows[i].ReservedCost, "the pause left a hold behind")
+		}
+	}
+	noHolds()
 	for i := range 2 {
 		state, err := f.a.PausedCloudRun(f.folder)
 		require.NoError(t, err)
 		require.True(t, state.CanContinue, state.Reason)
 		assert.Positive(t, state.LeftUSD)
-		assert.Less(t, state.LeftUSD, capUSD)
+		assert.Less(t, state.LeftUSD, est.CapUSD)
 		assert.Equal(t, 12-len(f.described()), state.Photos)
 		require.NoError(t, f.a.ContinueCloudRun(f.folder))
 		if i == 0 {
 			reach(len(f.described()) + 1)
 			pause()
+			noHolds()
 		}
 	}
 	f.wait()

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 )
 
 const (
@@ -79,6 +80,9 @@ type RemoteConfig struct {
 	Profile  string    // the id of the provider's profile
 	Name     string    // "OpenAI", for the log
 	Sending  func(int) // +1 and -1 around each request; may be nil
+	// Finishing says, once the run's context has ended, whether the requests that
+	// are out may still finish, as after a pause. Nil: they are cut off.
+	Finishing func() bool
 }
 
 // Remote asks a provider that the person has a key for. It serves one run and is
@@ -282,7 +286,9 @@ func (r *Remote) send(ctx context.Context, req llm.Request, hold *budget.Hold, p
 		r.cfg.Sending(1)
 		defer r.cfg.Sending(-1)
 	}
-	resp, err := r.cfg.Provider.Complete(ctx, req)
+	reqCtx, done := r.requestContext(ctx)
+	defer done()
+	resp, err := r.cfg.Provider.Complete(reqCtx, req)
 
 	out.err = err
 	if err == nil {
@@ -307,16 +313,49 @@ func (r *Remote) send(ctx context.Context, req llm.Request, hold *budget.Hold, p
 			counted = photos
 		}
 		r.record(hold.Settle(amount, counted))
-	case ctx.Err() != nil:
-		// Stopped by the person: the provider may bill it all the same.
-		r.record(hold.Keep())
+	// A request that never left is free, also when it was cut off. Of a cut one,
+	// an error that says nothing leaves that open.
 	case errors.As(err, &failed) && failed.Billed == llm.BilledNo,
-		err != nil && !errors.As(err, &failed):
+		err != nil && !errors.As(err, &failed) && reqCtx.Err() == nil:
 		r.record(hold.Release())
 	default:
 		r.record(hold.Keep())
 	}
 	return out
+}
+
+// finishGrace is the longest that a request may go on after a pause, and
+// finishPoll how often it is asked whether it still may.
+const (
+	finishGrace = 30 * time.Second
+	finishPoll  = 100 * time.Millisecond
+)
+
+// requestContext is the context of one request. A request that is cut off counts
+// at its worst case, since the provider may bill it, and a few of those use up
+// what was confirmed for a run. So while Finishing, one that is out is waited for.
+func (r *Remote) requestContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	out, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, func() {
+		defer cancel()
+		grace := time.NewTimer(finishGrace)
+		defer grace.Stop()
+		poll := time.NewTicker(finishPoll)
+		defer poll.Stop()
+		for r.cfg.Finishing != nil && r.cfg.Finishing() {
+			select {
+			case <-out.Done():
+				return
+			case <-grace.C:
+				return
+			case <-poll.C:
+			}
+		}
+	})
+	return out, func() {
+		stop()
+		cancel()
+	}
 }
 
 // record logs a hold that could not be ended; it then counts in full.

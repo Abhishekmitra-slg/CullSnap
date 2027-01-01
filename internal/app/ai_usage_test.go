@@ -39,7 +39,7 @@ func TestAIUsage(t *testing.T) {
 	assert.True(t, paid.CostKnown)
 	assert.Equal(t, AIUsageLine{
 		Kind: usageLocal, Source: "This computer", Model: "gemma-4-e4b-it",
-		Requests: 1, Photos: 3, TotalTokens: 700, CostKnown: true,
+		Photos: 3, TotalTokens: 700, CostKnown: true,
 	}, local)
 
 	require.Len(t, usage.Runs, 1, "the connection test is no run")

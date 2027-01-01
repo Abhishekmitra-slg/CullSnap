@@ -128,12 +128,19 @@ Respond with JSON matching this schema exactly:
 // localScorePrompts are the system and user prompts that the engines on this
 // computer get to describe a photo. They always name the sharpness.
 func localScorePrompts(req ScoreRequest) (system, user string) {
-	return SystemPrompt(req.CustomInstructions), Stage4Prompt(Stage4Input{
+	return SystemPrompt(LocalInstructions(req.CustomInstructions)), Stage4Prompt(Stage4Input{
 		Context:        req.Context,
 		FaceCount:      req.FaceCount,
 		SharpnessScore: req.Sharpness,
 		SharpnessKnown: true,
 	})
+}
+
+// localRankPrompts are rankPrompts for the engines on this computer, which get
+// only as much of the instructions as fits in their context.
+func localRankPrompts(req RankRequest) (system, user string) {
+	req.CustomInstructions = LocalInstructions(req.CustomInstructions)
+	return rankPrompts(req, req.UseCase)
 }
 
 // rankPrompts are the system and user prompts to rank the photos of a request.
