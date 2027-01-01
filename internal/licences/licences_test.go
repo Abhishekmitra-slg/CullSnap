@@ -20,10 +20,17 @@ func TestClassify(t *testing.T) {
 		{"bsd 2", "Redistribution and use in source and binary forms", "BSD-2-Clause"},
 		{"bsd 3", "Redistribution and use in source and binary forms ... Neither the name of", "BSD-3-Clause"},
 		{"both", "Permission is hereby granted, free of charge. Apache License, Version 2.0", "MIT AND Apache-2.0"},
-		{"mpl naming the gpl", "Mozilla Public License Version 2.0 ... GNU General Public License", "MPL-2.0"},
 		{"gpl", "GNU GENERAL PUBLIC LICENSE Version 3", ""},
 		{"lgpl", "GNU LESSER GENERAL PUBLIC LICENSE", ""},
 		{"unknown", "All rights reserved.", ""},
+		{"gpl in mixed case", "Permission is hereby granted, free of charge, or under the GNU General Public License", ""},
+		{
+			"the mpl's secondary licences",
+			"Mozilla Public License 2.0. \"Secondary License\" means either the GNU General Public License, Version 2.0,\n" +
+				"the GNU Lesser General Public License, Version 2.1, the GNU Affero General Public License, Version 3.0,\n" +
+				"or any later versions of those licenses.",
+			"MPL-2.0",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -43,6 +50,30 @@ func TestEntryNeedsALicenceFile(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "NOTICE"), []byte("notice"), 0o600))
 	_, err := entry(module{path: "example.com/x", dir: dir})
 	require.ErrorContains(t, err, "no licence file")
+}
+
+func TestEntryReadsTheLicencesOfLinkedParts(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		file := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o700))
+		require.NoError(t, os.WriteFile(file, []byte(text), 0o600))
+	}
+	write("LICENSE", "Permission is hereby granted, free of charge")
+	write("internal/LICENSE", "Apache License Version 2.0")
+	write("internal/deep/LICENSE.txt", "Permission to use, copy, modify, and distribute")
+	write("unused/LICENSE", "GNU GENERAL PUBLIC LICENSE")
+	m := module{path: "example.com/x", dir: dir, packages: []string{dir, filepath.Join(dir, "internal", "deep")}}
+
+	got, err := entry(m)
+	require.NoError(t, err)
+	require.Equal(t, "MIT AND Apache-2.0 AND ISC", got.License)
+	require.Contains(t, got.Text, "For the part in internal/deep:")
+	require.NotContains(t, got.Text, "GNU")
+
+	write("internal/NOTICE", "Also under the GNU Lesser General Public License")
+	_, err = entry(m)
+	require.ErrorIs(t, err, errUnknownLicence)
 }
 
 // Fails when a dependency was added, removed or updated without renewing the
