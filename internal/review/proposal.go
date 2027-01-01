@@ -83,6 +83,27 @@ func (s *Service) Proposal(run int64) (*Proposal, error) {
 	return proposal, nil
 }
 
+// Gone returns those of paths whose suggestion of this run is about a file that
+// is missing or no longer the one that was looked at. Applying leaves them out.
+// Only these files are read, as a folder can lie on a slow drive.
+func (s *Service) Gone(run int64, paths []string) (map[string]bool, error) {
+	rows, err := s.store.SuggestionsOfRun(run)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read a proposal: %w", err)
+	}
+	asked := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		asked[path] = true
+	}
+	gone := map[string]bool{}
+	for i := range rows {
+		if asked[rows[i].Path] && statusOf(&rows[i]) == StatusGone {
+			gone[rows[i].Path] = true
+		}
+	}
+	return gone, nil
+}
+
 // Open returns the runs of a folder that still have something to decide, the
 // newest first.
 func (s *Service) Open(dir string) ([]int64, error) {

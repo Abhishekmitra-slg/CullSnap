@@ -227,16 +227,35 @@ func (m *Manager) Models() (models []agent.Model, current string) {
 	return nil, ""
 }
 
-// SetModel chooses a model for the next turns. Only one of the list is taken.
-func (m *Manager) SetModel(ctx context.Context, id string) error {
+// SetModel chooses a model of the assistant who for the next turns. Only one of
+// its list is taken. It returns ErrNoSession where that assistant does not run.
+func (m *Manager) SetModel(ctx context.Context, who, id string) error {
 	c := m.conversation()
-	if c == nil || c.session.Conversation() == nil {
+	if c == nil || c.who.ID != who {
 		return ErrNoSession
 	}
-	if err := c.session.Conversation().SetModel(ctx, id); err != nil {
+	running := c.session.Conversation()
+	if running == nil {
+		return ErrNoSession
+	}
+	if err := running.SetModel(ctx, id); err != nil {
 		return fmt.Errorf("failed to choose the model: %w", err)
 	}
 	return nil
+}
+
+// PhotoIDs returns the ids under which the assistant knows these photos of its
+// folder, which is how CullSnap names photos to it.
+func (m *Manager) PhotoIDs(files []string) []string {
+	c := m.conversation()
+	if c == nil {
+		return nil
+	}
+	ids := make([]string, len(files))
+	for i, file := range files {
+		ids[i] = c.ids.Photo(file)
+	}
+	return ids
 }
 
 // Suggested tells the window how the suggestions of a run stand now. A run of
