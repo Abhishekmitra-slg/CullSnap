@@ -400,6 +400,11 @@ func TestSummary(t *testing.T) {
 		},
 		{"applied", []review.Row{row("applied", ""), row("replaced", "")}, ProposalEvent{Applied: 1, State: "applied"}},
 		{"dismissed", []review.Row{row("dismissed", "")}, ProposalEvent{State: "dismissed"}},
+		{
+			"only rows marked otherwise since",
+			[]review.Row{row("open", review.StatusChanged)},
+			ProposalEvent{Changed: 1, State: "open"},
+		},
 		{"nothing left", []review.Row{row("open", review.StatusGone)}, ProposalEvent{State: "outdated"}},
 	}
 	for _, tt := range tests {
@@ -614,4 +619,45 @@ func TestAPanicLeavesNoTurnOpen(t *testing.T) {
 	require.Error(t, err)
 	f.script(func(*program) {})
 	f.ask(t)
+}
+
+// callRecord notes how each call was written down.
+type callRecord struct {
+	Record
+	mu      sync.Mutex
+	results []string
+}
+
+func (r *callRecord) SaveAgentAction(run int64, action, decision string, photos int, result string) error {
+	r.mu.Lock()
+	r.results = append(r.results, action+" "+result)
+	r.mu.Unlock()
+	return r.Record.SaveAgentAction(run, action, decision, photos, result)
+}
+
+func TestACallStillRunningIsRecordedAsUnfinished(t *testing.T) {
+	f := setup(t)
+	record := &callRecord{Record: f.m.deps.Record}
+	f.m.deps.Record = record
+	release, returned := f.leaveBehind(t)
+	assert.Equal(t, []string{"marks.set unfinished"}, record.results)
+	close(release)
+	require.Error(t, <-returned)
+	assert.Len(t, record.results, 1, "the late return writes nothing")
+}
+
+func TestAStopBeforeTheSessionHasTheTurnSendsNoPrompt(t *testing.T) {
+	f := setup(t)
+	prompted := false
+	f.script(func(*program) { prompted = true })
+	f.ask(t)
+	prompted = false
+	c := f.m.conversation()
+	turn, err := c.begin()
+	require.NoError(t, err)
+	c.halt()
+	result, err := c.prompt(context.Background(), turn, nil)
+	require.NoError(t, err)
+	assert.Equal(t, agent.StopCancelled, result.Stop)
+	assert.False(t, prompted)
 }

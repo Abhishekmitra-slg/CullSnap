@@ -25,3 +25,18 @@ func TestTheRecordOfATurn(t *testing.T) {
 	assert.Nil(t, tokensOut, "not reported is not zero")
 	assert.Equal(t, 1, actions)
 }
+
+// The calls an assistant made are not kept for ever.
+func TestOldCallsAreDropped(t *testing.T) {
+	s := newTestStore(t)
+	claude := turn(t, s, "claude")
+	require.NoError(t, s.SaveAgentAction(claude.Run(), "photo.view", "run", 1, "ok"))
+	require.NoError(t, s.SaveAgentAction(claude.Run(), "marks.set", "run", 0, "ok"))
+	_, err := s.db.Exec(`UPDATE agent_actions SET at = at - ? WHERE action = 'photo.view'`, int64(suggestionsKept.Seconds())+60)
+	require.NoError(t, err)
+
+	require.NoError(t, s.SettleSuggestions(claude.Run()))
+	var kept string
+	require.NoError(t, s.db.QueryRow(`SELECT group_concat(action) FROM agent_actions`).Scan(&kept))
+	assert.Equal(t, "marks.set", kept)
+}

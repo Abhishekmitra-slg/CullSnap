@@ -138,20 +138,26 @@ func (c *conversation) open(ctx context.Context, authMethod string) (agent.Conve
 }
 
 // ask runs one turn and writes it down.
-func (c *conversation) ask(ctx context.Context, blocks []agent.Block) (result agent.Turn, err error) {
+func (c *conversation) ask(ctx context.Context, blocks []agent.Block) (agent.Turn, error) {
 	turn, err := c.begin()
 	if err != nil {
 		return agent.Turn{}, err
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	return c.prompt(ctx, turn, blocks)
+}
+
+// prompt gives a begun turn to the program and ends it.
+func (c *conversation) prompt(ctx context.Context, turn *turnState, blocks []agent.Block) (result agent.Turn, err error) {
+	// The turn's context is the parent, so that a stop counts at once, also one
+	// that comes before the session has taken the turn.
+	bound, cancel := context.WithCancel(turn.ctx)
 	defer cancel()
-	// A stop that comes before the session has taken the turn must reach it too.
-	defer context.AfterFunc(turn.ctx, cancel)()
+	defer context.AfterFunc(ctx, cancel)()
 
 	// Deferred, so that a panic does not leave the turn open for the tools.
 	failure := errPanicked
 	defer func() { c.end(turn, result, failure) }()
-	result, err = c.session.Prompt(ctx, blocks)
+	result, err = c.session.Prompt(bound, blocks)
 	failure = err
 	if err != nil {
 		return result, fmt.Errorf("the turn failed: %w", err)
