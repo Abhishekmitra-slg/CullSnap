@@ -1,5 +1,5 @@
 // Package pipe is what `cullsnap` does: reach the running app, prove which
-// connection it is, and copy bytes. It imports the standard library only, so that
+// connection it is, and copy bytes. It imports next to nothing, so that
 // it starts fast and never touches the app's data.
 package pipe
 
