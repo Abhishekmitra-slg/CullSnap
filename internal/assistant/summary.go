@@ -17,6 +17,9 @@ const (
 // conversation has.
 func Summarize(turn int, proposal *review.Proposal) ProposalEvent { return summary(turn, proposal) }
 
+// Waits reports whether anything of the proposal is still to be decided.
+func (e ProposalEvent) Waits() bool { return e.State == proposalOpen }
+
 // summary counts a proposal for its card. What is still open is counted by what
 // it would do; rows that are marked so already are not counted.
 func summary(turn int, proposal *review.Proposal) ProposalEvent {
