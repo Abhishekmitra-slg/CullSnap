@@ -48,11 +48,13 @@ type Photo struct {
 	TakenAt      string
 	DateFromFile bool
 	Size         int64 // of Shown
-	Video        bool
-	Picked       bool
-	Rejected     bool
-	Exported     bool
-	Stars        int
+	// Width and Height are of Shown, upright; 0 until the window has read them.
+	Width, Height int
+	Video         bool
+	Picked        bool
+	Rejected      bool
+	Exported      bool
+	Stars         int
 }
 
 // Index is the photos of one folder and the folders below it.
@@ -111,7 +113,12 @@ func (s *Service) Index(ctx context.Context, dir string, pairs bool) (*Index, er
 			carried = pairMarks(carried, marked(partner))
 		}
 		photo.Picked, photo.Rejected, photo.Exported, photo.Stars = carried.Picked, carried.Rejected, carried.Exported, carried.Stars
-		if info, ok := infos[file.Path]; ok && info.TakenAt != "" && info.Describes(file.Size, file.TakenAt) {
+		info, read := infos[file.Path]
+		read = read && info.Describes(file.Size, file.TakenAt)
+		if read {
+			photo.Width, photo.Height = info.Width, info.Height
+		}
+		if read && info.TakenAt != "" {
 			photo.TakenAt = info.TakenAt
 		} else {
 			// The scanner puts the date of the file into TakenAt.

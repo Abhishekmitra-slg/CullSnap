@@ -197,8 +197,17 @@ type Decision struct {
 // Effective returns the value that holds for an operation: the person's rule, or
 // else the start, and never more than the group and the action allow. A group
 // that is only on or off takes a stored Ask as off, so that the list of tools and
-// the gate agree.
+// the gate agree. Faces are off while the photos are, as the person is told.
 func Effective(op Operation, p Policy) (Value, *Rule) {
+	if op.Group == Faces {
+		photos, ok := Limits(Photos, p.Origin)
+		if !ok {
+			return Deny, nil
+		}
+		if value, rule := Effective(Operation{Group: Photos, Range: photos}, p); value == Deny {
+			return Deny, rule
+		}
+	}
 	groupRange, ok := Limits(op.Group, p.Origin)
 	if !ok {
 		return Deny, nil
