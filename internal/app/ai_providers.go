@@ -530,6 +530,7 @@ func (a *App) SaveAIProvider(in AIProviderInput) (_ string, err error) {
 		return "", err
 	}
 	defer end(&err)
+	defer a.usageChanged() // the budgets shown may be other ones now
 	checked, err := a.checkInput(in)
 	if err != nil {
 		return "", err
@@ -827,7 +828,7 @@ func (a *App) TestAIProvider(id string) (_ AITestResult, err error) {
 		return AITestResult{}, err
 	}
 	price := priceOf(&p, endpoint.Profile)
-	run, err := budget.NewRun(a.store, budget.Entry{RunID: runID, ProviderID: p.ID, ProviderName: p.Name, Model: p.Model},
+	run, err := budget.NewRun(a.ledger(), budget.Entry{RunID: runID, ProviderID: p.ID, ProviderName: p.Name, Model: p.Model},
 		price.Price, func() (budget.Limits, error) {
 			fresh, err := a.provider(id)
 			l := budget.Limits{RunTokens: testRunTokens}
@@ -1088,6 +1089,7 @@ func (a *App) RemoveAIProvider(id string) (err error) {
 		return err
 	}
 	defer end(&err)
+	defer a.usageChanged() // the budgets shown may be other ones now
 	a.stopCloudRuns(id)
 	a.cloudAI.edit.Lock()
 	defer a.cloudAI.edit.Unlock()

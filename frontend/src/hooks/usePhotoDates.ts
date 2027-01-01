@@ -53,12 +53,15 @@ export function usePhotoDates(): PhotoDates {
     const [state, setState] = useState<State>({ dir: '', takenAt: null, reading: false, sizes: NONE });
 
     const stored = useCallback(async (load: FolderLoad) => {
-        setState({ dir: load.dir, takenAt: null, reading: false, sizes: NONE });
+        // Those of the same folder hold until the new ones are there, so that
+        // reading it again does not change the order twice.
+        setState(before => before.dir === load.dir ? { ...before, reading: false }
+            : { dir: load.dir, takenAt: null, reading: false, sizes: NONE });
         const { times, sizes } = await read(load.dir);
         if (load.isStale()) return false;
         // Videos have no capture time of their own, so they are not waited for.
         const missing = load.photos().some(p => !p.IsVideo && !times.has(p.Path));
-        setState({ dir: load.dir, takenAt: missing ? null : times, reading: missing, sizes });
+        setState(before => ({ dir: load.dir, takenAt: missing ? before.takenAt : times, reading: missing, sizes }));
         return missing;
     }, []);
 
