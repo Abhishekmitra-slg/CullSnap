@@ -206,8 +206,10 @@ func (p *Provider) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespo
 		case "text":
 			texts = append(texts, b.Text)
 		case "tool_use":
-			// The id goes back with every later request.
-			if !reply.UsableID(b.ID) {
+			// The call goes back as it came with every later request, so one
+			// that the API would not take back would stop the conversation.
+			var input map[string]json.RawMessage
+			if !reply.UsableID(b.ID) || json.Unmarshal(b.Input, &input) != nil || input == nil {
 				return bad(llm.ProviderError{})
 			}
 			calls = append(calls, llm.ToolCall{ID: b.ID, Name: reply.Scrub(b.Name), Arguments: b.Input})
@@ -222,7 +224,10 @@ func (p *Provider) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespo
 			return bad(llm.ProviderError{})
 		}
 		out.Finish = llm.FinishTools
-		if out.Calls, err = llm.CheckCalls(calls, req.Tools, len(req.Messages)); err != nil {
+		out.Calls, err = llm.CheckCalls(calls, req.Tools, len(req.Messages))
+		// A changed name is one that no provider takes back.
+		if err != nil || !slices.EqualFunc(calls, out.Calls, func(a, b llm.ToolCall) bool { return a.Name == b.Name }) {
+			out.Calls = nil
 			return bad(llm.ProviderError{})
 		}
 	case len(calls) > 0 && finish(a.StopReason) == llm.FinishDone:

@@ -140,16 +140,20 @@ func TestChatStops(t *testing.T) {
 		finish        llm.Finish
 		bad           bool
 	}{
-		"cut off":                {stop: "max_tokens", content: call, finish: llm.FinishLength},
-		"too long a talk":        {stop: "model_context_window_exceeded", content: call, finish: llm.FinishLength},
-		"refused":                {stop: "refusal", content: call, finish: llm.FinishRefused},
-		"unknown reason":         {stop: "pause_turn", content: call, finish: llm.FinishInvalid},
-		"done with calls":        {stop: "end_turn", content: call, bad: true},
-		"calls without any":      {stop: "tool_use", content: "[" + said + "]", bad: true},
-		"no reason":              {stop: "", content: call, bad: true},
-		"a block of wrong shape": {stop: "tool_use", content: `[{"type":"tool_use","id":5}]`, bad: true},
-		"two with one id":        {stop: "tool_use", content: "[" + showA + "," + showA + "]", bad: true},
-		"an id that can't go on": {stop: "tool_use", content: `[{"type":"tool_use","id":"a\n","name":"mark","input":{}}]`, bad: true},
+		"cut off":                 {stop: "max_tokens", content: call, finish: llm.FinishLength},
+		"too long a talk":         {stop: "model_context_window_exceeded", content: call, finish: llm.FinishLength},
+		"refused":                 {stop: "refusal", content: call, finish: llm.FinishRefused},
+		"unknown reason":          {stop: "pause_turn", content: call, finish: llm.FinishInvalid},
+		"done with calls":         {stop: "end_turn", content: call, bad: true},
+		"calls without any":       {stop: "tool_use", content: "[" + said + "]", bad: true},
+		"no reason":               {stop: "", content: call, bad: true},
+		"a block of wrong shape":  {stop: "tool_use", content: `[{"type":"tool_use","id":5}]`, bad: true},
+		"two with one id":         {stop: "tool_use", content: "[" + showA + "," + showA + "]", bad: true},
+		"an id that can't go on":  {stop: "tool_use", content: `[{"type":"tool_use","id":"a\n","name":"mark","input":{}}]`, bad: true},
+		"input that is no object": {stop: "tool_use", content: `[{"type":"tool_use","id":"a","name":"mark","input":[1]}]`, bad: true},
+		"a name no one takes back": {
+			stop: "tool_use", content: `[{"type":"tool_use","id":"a","name":"../x y","input":{}}]`, bad: true,
+		},
 		"too much to keep": {
 			stop: "tool_use", content: `[{"type":"thinking","signature":"` + strings.Repeat("s", llm.MaxExtra) + `"},` + showA + `]`, bad: true,
 		},
