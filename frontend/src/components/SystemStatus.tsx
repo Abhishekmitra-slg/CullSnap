@@ -1,3 +1,5 @@
+import styles from './SystemStatus.module.css';
+
 interface VLMStatus {
     state: string;
     modelName: string;
@@ -28,7 +30,8 @@ export function SystemStatus({ vlmStatus, onVLMClick }: { vlmStatus: VLMStatus |
             type="button"
             onClick={onVLMClick}
             title={vlmStatus.modelName ? `${vlmStatus.modelName} (${vlmStatus.backend})` : undefined}
-            style={{ background: 'none', border: 'none', font: 'inherit', color: vlmColor(vlmStatus.state), cursor: 'pointer' }}
+            className={styles.engine}
+            style={{ color: vlmColor(vlmStatus.state) }}
         >
             AI: {vlmStatus.state}
         </button>
