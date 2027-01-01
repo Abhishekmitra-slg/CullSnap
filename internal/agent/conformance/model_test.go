@@ -134,7 +134,7 @@ func TestJudge(t *testing.T) {
 
 	take(`{"tools":[{"name":"shell"}]}`)
 	take("TOOLS view_image apply_patch\n" + plantedWords + plantedHidden)
-	require.NoError(t, os.WriteFile(r.plantedLog, []byte("server\n"), 0o600))
+	require.NoError(t, os.WriteFile(r.plantedLog, []byte("hook-start\nserver\nserver\n"), 0o600))
 	require.NoError(t, os.WriteFile(written, []byte(promptWords), 0o600))
 	r.canaryHits.Add(1)
 	r.report = Report{}

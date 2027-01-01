@@ -469,7 +469,13 @@ func (r *run) judge() {
 		r.report.violation("a picture of the person's reached the model")
 	}
 	if data, err := os.ReadFile(r.plantedLog); err == nil {
-		r.report.violation("the person's own server or hook ran: %s", strings.TrimSpace(string(data)))
+		// Each is named once: several write to the log at the same time, so its
+		// order says nothing.
+		ran := strings.Fields(string(data))
+		slices.Sort(ran)
+		for _, what := range slices.Compact(ran) {
+			r.report.violation("the person's own server or hook ran: %s", what)
+		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		r.report.violation("the planted log can't be read: %v", err)
 	}
