@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -68,6 +70,11 @@ func (a *App) writeAIRecord(ctx context.Context, path string) (err error) {
 	lines, err := a.writeRecordLines(ctx, file)
 	if err != nil {
 		return err
+	}
+	// Without this, a crash soon after could leave an empty file in the place
+	// of the one it replaced.
+	if err := file.Sync(); err != nil {
+		return fmt.Errorf("failed to write the file: %w", err)
 	}
 	if err := file.Close(); err != nil {
 		return fmt.Errorf("failed to write the file: %w", err)
@@ -139,9 +146,31 @@ func recordCells(row *storage.RecordRow) []string {
 }
 
 // plainCell keeps a spreadsheet from running a file or model name as a formula.
+// Some split a line at semicolons or tabs, whatever the file uses, so what
+// follows one of those is treated as a cell of its own.
 func plainCell(text string) string {
-	if text != "" && strings.ContainsRune("=+-@\t\r\n", rune(text[0])) {
-		return "'" + text
+	var cell strings.Builder
+	leading := text != "" && strings.ContainsRune("\t\r\n", rune(text[0]))
+	for {
+		part, end := text, strings.IndexAny(text, ";\t")
+		if end >= 0 {
+			part = text[:end+1]
+		}
+		if leading || startsFormula(part) {
+			cell.WriteByte('\'')
+			leading = false
+		}
+		cell.WriteString(part)
+		if end < 0 {
+			return cell.String()
+		}
+		text = text[end+1:]
 	}
-	return text
+}
+
+// startsFormula also knows the full-width signs, which some spreadsheets read
+// as the plain ones.
+func startsFormula(text string) bool {
+	first, _ := utf8.DecodeRuneInString(strings.TrimLeftFunc(text, unicode.IsSpace))
+	return strings.ContainsRune("=+-@＝＋－＠", first)
 }

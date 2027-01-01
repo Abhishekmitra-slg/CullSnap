@@ -17,6 +17,10 @@ func TestPlainCell(t *testing.T) {
 	for in, want := range map[string]string{
 		"": "", "DSC_1.jpg": "DSC_1.jpg", "=1+1": "'=1+1", "+a": "'+a", "-a": "'-a", "@a": "'@a",
 		"\ta": "'\ta", "\na": "'\na", "\ra": "'\ra",
+		" =1": "' =1", "\u00a0=1": "'\u00a0=1", "\r=1": "'\r=1",
+		"＝1": "'＝1", "＋a": "'＋a", "－a": "'－a", "＠a": "'＠a",
+		"a;=1+1": "a;'=1+1", "a; @b;c": "a;' @b;c", "a\t=1": "a\t'=1", ";=1": ";'=1",
+		"a;b - c": "a;b - c", "Shoot - day 2": "Shoot - day 2",
 	} {
 		assert.Equal(t, want, plainCell(in), "%q", in)
 	}
