@@ -54,6 +54,7 @@ internal/
   actions/           — The one list of what callers (agents, the person's own programs) can do. **Every exported method of `App` needs an entry in `list.go`** (open or `Closed`), or a test fails. `List.Invoke` is the only way a handler runs; setting keys also go into `AskableSettings`. Tools read the app only through `actions.Library` (`internal/app/agent_library.go`) and put things before the person only through `actions.Desk`, which a caller's `Scope` implements; they answer with ids, never with a file's name or path, and every field of an answer has a `sees` tag naming its line of the setup sheet
   actiongen/         — Writes what follows from `actions` (run by `tools/actiongen`) and compares the tools with an older version
   connect/command/   — What a command is, apart so that the generator builds without its own output
+  connect/           — Connections of the person's own programs (not yet used by the app): their secrets (only the hash is stored) and the private socket, which listens only while one is on. `connect/pipe` is what `cullsnap` runs and imports the standard library only; `connection/` holds the types
   connect/cli/       — The commands of `cullsnap` for the person's own programs, generated (the program itself does not exist yet)
   review/            — What assistants and connected programs put before the person: suggested marks (compared with the photos on every read; nothing is marked until the person applies, through `ChangeMarks` with `Proposal`), offers and requests. Implements `actions.Desk`. Must not import `storage`
   suggest/           — The types of a stored suggestion, apart so that `review` needs no database package
@@ -208,6 +209,25 @@ After changing the list run `make generate` and commit `internal/actions/testdat
 - gosec exclusions documented inline (G107, G110, G115, G204, G301, G302, G304, G401, G501) — all justified for desktop app context
 - Always include debug logging in new code
 - Test files excluded from gosec/errcheck
+
+### Comments
+
+Write a comment only when the code cannot say it. Keep:
+
+- why something surprising is done
+- a safety, security or threading condition
+- licence notices
+- directives that tools read: `//go:build`, `//go:embed`, `//go:generate`, `//nolint` with its reason, ESLint and TypeScript directives
+- a short doc comment on Go packages and exported Go names (no linter asks for it, so look for it in review)
+
+Don't restate the code, tell its history (git does that), or mark sections that a name already shows. Keep each comment as short as its reason allows. In a generated file, change the comment in its generator.
+
+### Where tests live
+
+- **Go**: `x_test.go` beside `x.go`. A folder is a package in Go, so only a test in the same folder reaches what is not exported, and `_test.go` files are never built into the app. Don't export something only so that a test elsewhere can reach it
+- **Frontend**: `X.test.ts(x)` beside `X.ts(x)`
+- **Tests across several parts** may have a folder of their own: a package below `internal/` that holds only tests (such as `internal/boundaries`), so that `go test ./internal/...` runs it, and `frontend/interface/` for the whole interface
+- Test data goes into `testdata/` of the package that reads it
 
 ## Model Selection for Token Optimization
 
