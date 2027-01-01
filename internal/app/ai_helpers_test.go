@@ -98,7 +98,7 @@ func TestAnalysisPreflight(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := analysisPreflight(tc.enabled, tc.plugin, tc.files)
+			err := analysisPreflight(tc.enabled, tc.plugin, tc.files, false)
 			if tc.wantSubstr == "" {
 				if err != nil {
 					t.Fatalf("analysisPreflight() = %v, want nil", err)

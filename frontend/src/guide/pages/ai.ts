@@ -157,7 +157,12 @@ First set up a provider, see [page:providers].
 
 To save money, cull first and send only the picked photos. Rejected photos and videos are never sent.
 
+The sheet also says when the AI models on this computer aren't ready, and how many photos are left out because they were changed since those models measured them.
+
 **Skip descriptions and score on this computer only** runs the analysis without the provider.
+
+## Without the AI models
+A provider can describe photos even where the models of [setting:aiModels] aren't downloaded or can't work. The photos then get a description and a score from it, but no sharpness, faces or people. Once the models work, **Analyze with AI** adds those and keeps the descriptions.
 
 ## Pause
 **Pause** under **Activity** sends nothing new and waits up to half a minute for what is already on its way, so that it counts at its real price. **Stop** cuts off at once.

@@ -3,8 +3,11 @@ package app
 import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
+	"cullsnap/internal/raw"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
+	"fmt"
+	"os"
 )
 
 // The overall score is worked out whenever scores are read. The stored one was
@@ -81,6 +84,64 @@ func (a *App) bestPhoto(photos []model.Photo) (path string, best float64) {
 		}
 	}
 	return path, best
+}
+
+// localScoring reports whether the models of this computer can score photos.
+func (a *App) localScoring() bool {
+	return a.registry != nil && a.registry.Available()
+}
+
+// unmeasured reports whether a row holds no result at all: it was stored for a
+// photo that a provider describes where the models of this computer can't work.
+// Its provider is not that of any model, so such a photo is analyzed once the
+// models can.
+func unmeasured(s *storage.AIScore) bool {
+	return (s.Provider == "" || s.Provider == unmeasuredTurned) && s.OverallScore == 0 &&
+		s.AestheticScore == 0 && s.CompositionScore == 0 && s.SharpnessScore == 0 && s.FaceCount == 0
+}
+
+// unmeasuredTurned is the provider of such a row for a turned RAW photo. As after
+// MarkAIScoresOutdated, it keeps the later analysis from dropping the
+// description as one of a sideways reading.
+const unmeasuredTurned = "outdated:" + uprightMark
+
+// staleMeasurement reports whether a row has results of the file as it was
+// before it was changed. Only the models of this computer may replace it.
+func staleMeasurement(s *storage.AIScore, info os.FileInfo) bool {
+	if s == nil || !fileChanged(s, info) {
+		return false
+	}
+	// The join gives a row the description's numbers, which are not its own.
+	return s.SharpnessScore != 0 || s.FaceCount != 0 || s.Provider != "" && s.Provider != unmeasuredTurned
+}
+
+// ensureScoreRow gives a photo the row that its description hangs on, where the
+// models of this computer can't make one. It never replaces a result.
+func (a *App) ensureScoreRow(photoPath string) error {
+	info, err := os.Stat(photoPath)
+	if err != nil {
+		return fmt.Errorf("failed to look up photo: %w", err)
+	}
+	earlier, err := a.dropOutdatedDescription(photoPath, info)
+	if err != nil {
+		return err
+	}
+	if earlier != nil && !fileChanged(earlier, info) {
+		return nil
+	}
+	if staleMeasurement(earlier, info) {
+		return fmt.Errorf("the photo was changed since it was analyzed: %s", photoPath)
+	}
+	provider := ""
+	if raw.IsTurned(photoPath) {
+		provider = unmeasuredTurned
+	}
+	if err := a.store.SaveAIScore(&storage.AIScore{
+		PhotoPath: photoPath, Provider: provider, FileSize: info.Size(), FileModified: info.ModTime().UnixNano(),
+	}); err != nil {
+		return fmt.Errorf("failed to store the row of a photo: %w", err)
+	}
+	return nil
 }
 
 func (a *App) scoreWeights() scoring.ScoreWeights {

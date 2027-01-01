@@ -127,6 +127,9 @@ type cloudRun struct {
 	first  bool
 	remote *vlm.Remote
 	budget *budget.Run
+	// describeOnly: the models of this computer can't work, so this part of the
+	// run scores and groups nothing.
+	describeOnly bool
 
 	// Guarded by App.cloudAI.mu.
 	cancel    context.CancelFunc
@@ -281,6 +284,12 @@ type CloudRunEstimate struct {
 	MonthLeftTokens int64   `json:"monthLeftTokens"`
 	SpentTokens     int64   `json:"spentTokens"`
 
+	// NoModels: the models of this computer can't work, so photos get a
+	// description only. Stale counts those that are left out for it: they were
+	// changed since the models measured them, and only the models renew that.
+	NoModels bool `json:"noModels"`
+	Stale    int  `json:"stale"`
+
 	Enough  int    `json:"enough"`  // photos that the budget allows, if fewer than Photos
 	Problem string `json:"problem"` // why nothing can be sent
 	// Reason is Problem for the window to act on: "noProvider", "aiOff", "key",
@@ -306,6 +315,7 @@ type counting struct {
 	rejected, videos, described, otherModel, otherText int
 	// The photos that each scope would describe.
 	missing, picked, all int
+	stale                int // shots left out, see CloudRunEstimate.Stale
 }
 
 // currentDescription returns a description of the file, unless the file was
@@ -386,6 +396,19 @@ func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instr
 			c.rejected++
 			continue
 		}
+		if !a.localScoring() {
+			stale, err := a.staleShot(shot)
+			if err != nil {
+				return c, err
+			}
+			if stale {
+				c.stale++
+				for _, file := range shot.files {
+					c.unsent[file] = true
+				}
+				continue
+			}
+		}
 		var description *storage.VLMScoreRow
 		lacking := 0
 		for _, file := range shot.files {
@@ -446,6 +469,24 @@ func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instr
 		c.todo = append(c.todo, shot)
 	}
 	return c, nil
+}
+
+// staleShot reports whether a file of a shot has results from before it was
+// changed.
+func (a *App) staleShot(shot sentShot) (bool, error) {
+	for _, file := range shot.files {
+		score, err := a.store.GetAIScore(file)
+		if err != nil {
+			return false, fmt.Errorf("failed to load the score of a photo: %w", err)
+		}
+		if score == nil {
+			continue
+		}
+		if info, err := os.Stat(file); err == nil && staleMeasurement(score, info) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // shotsOfPerson returns the files to compare for one person: one for each shot
@@ -512,7 +553,7 @@ func (a *App) countGroups(folder, scope, modelName, instructions string, c *coun
 	if err != nil {
 		return 0, 0, err
 	}
-	if len(scores) == 0 {
+	if len(scores) == 0 && a.localScoring() {
 		return len(c.todo) / photosPerGuessedGroup, min(3, maxGroup), nil
 	}
 	people, err := a.store.GetFaceClusters(folder)
@@ -665,6 +706,7 @@ func (a *App) EstimateCloudRun(folder, scope string) (_ CloudRunEstimate, err er
 	}
 	est.Photos, est.Groups = len(c.todo), groups
 	est.Rejected, est.Videos, est.Described = c.rejected, c.videos, c.described
+	est.NoModels, est.Stale = !a.localScoring(), c.stale
 	est.OtherModel, est.OtherText = c.otherModel, c.otherText
 	est.MissingPhotos, est.PickedPhotos, est.AllPhotos = c.missing, c.picked, c.all
 
@@ -971,8 +1013,8 @@ func (a *App) ContinueCloudRun(folder string) (err error) {
 // runTicket starts the analysis of a ticket's folder with a describer that sends.
 // Nothing else builds one. Each part of a run has its own.
 func (a *App) runTicket(ctx context.Context, t *cloudTicket, first bool) (err error) {
-	pluginsReady := a.registry != nil && a.registry.Available()
-	if err := analysisPreflight(a.config().AIScoringEnabled, pluginsReady, a.registry != nil && a.hasModelFiles()); err != nil {
+	localReady := a.localScoring()
+	if err := analysisPreflight(a.config().AIScoringEnabled, localReady, a.registry != nil && a.hasModelFiles(), true); err != nil {
 		return userError(err.Error())
 	}
 	if a.thumbCache == nil {
@@ -1005,7 +1047,7 @@ func (a *App) runTicket(ctx context.Context, t *cloudTicket, first bool) (err er
 	if a.cloudAI.newGate != nil {
 		newGate = a.cloudAI.newGate
 	}
-	run := &cloudRun{ticket: t, first: first, budget: spending}
+	run := &cloudRun{ticket: t, first: first, budget: spending, describeOnly: !localReady}
 	run.remote, err = vlm.NewRemote(vlm.RemoteConfig{
 		Provider: asked,
 		Probe:    t.probe,
@@ -1051,10 +1093,11 @@ func (a *App) runLimits(t *cloudTicket) func() (budget.Limits, error) {
 }
 
 // prepareCloudRun marks, before a new run, what it replaces. Descriptions stay
-// until their replacement has arrived.
+// until their replacement has arrived. Where the models of this computer can't
+// work, people and scores stay: nothing could make them again.
 func (a *App) prepareCloudRun(run *cloudRun) error {
 	t := run.ticket
-	if !run.first || !t.forgetPeople && t.scope != scopeAll {
+	if run.describeOnly || !run.first || !t.forgetPeople && t.scope != scopeAll {
 		return nil
 	}
 	if t.forgetPeople {
@@ -1073,10 +1116,16 @@ func (a *App) prepareCloudRun(run *cloudRun) error {
 }
 
 // copyDescription gives the other files of a shot the description of one.
-func (a *App) copyDescription(folderPath string, row storage.VLMScoreRow, files []string) {
+func (a *App) copyDescription(folderPath string, row storage.VLMScoreRow, files []string, describeOnly bool) {
 	for _, file := range files {
 		if file == row.PhotoPath {
 			continue
+		}
+		if describeOnly {
+			if err := a.ensureScoreRow(file); err != nil {
+				logger.Log.Warn("app: a description is not copied", "path", file, "error", err)
+				continue
+			}
 		}
 		copied := row
 		copied.PhotoPath, copied.FolderPath = file, folderPath
@@ -1090,7 +1139,8 @@ func (a *App) copyDescription(folderPath string, row storage.VLMScoreRow, files 
 
 // sendable returns the shots of a run that still are as confirmed, and need what
 // they would be sent for.
-func (a *App) sendable(t *cloudTicket) (photos []model.Photo, shotFiles map[string][]string) {
+func (a *App) sendable(run *cloudRun) (photos []model.Photo, shotFiles map[string][]string) {
+	t := run.ticket
 	shotFiles = map[string][]string{}
 	todo := t.remaining()
 	paths := make([]string, 0, len(t.files))
@@ -1111,6 +1161,12 @@ func (a *App) sendable(t *cloudTicket) (photos []model.Photo, shotFiles map[stri
 		if t.scope != scopeAll {
 			if found, err := a.currentDescription(shot.path); err == nil && found != nil {
 				t.done(shot.path) // another run described it meanwhile
+				continue
+			}
+		}
+		if run.describeOnly {
+			if err := a.ensureScoreRow(shot.path); err != nil {
+				logger.Log.Warn("app: a photo is not sent", "path", shot.path, "error", err)
 				continue
 			}
 		}
@@ -1167,7 +1223,7 @@ func (a *App) cloudDescribing(ctx context.Context, run *cloudRun, photos []model
 		inferRank:    run.remote.RankPhotos,
 		classify:     classifyRemote,
 		saved: func(folderPath string, row storage.VLMScoreRow) {
-			a.copyDescription(folderPath, row, shotFiles[row.PhotoPath])
+			a.copyDescription(folderPath, row, shotFiles[row.PhotoPath], run.describeOnly)
 			t.done(row.PhotoPath)
 		},
 		group: func(_ storage.FaceCluster, photos []string) ([]string, bool) {
@@ -1224,13 +1280,13 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 				a.copyDescription(folderPath, *row, slices.DeleteFunc(slices.Clone(shot.files), func(f string) bool {
 					found, err := a.currentDescription(f)
 					return err == nil && found != nil
-				}))
+				}), run.describeOnly)
 				break
 			}
 		}
 	}
 
-	photos, shotFiles := a.sendable(t)
+	photos, shotFiles := a.sendable(run)
 	d := a.cloudDescribing(ctx, run, photos, shotFiles)
 	var out describeOutcome
 	if len(photos) > 0 && ctx.Err() == nil {
