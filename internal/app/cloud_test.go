@@ -454,7 +454,10 @@ func TestCloudRunPauseContinueStop(t *testing.T) {
 	}
 
 	est := f.estimate(scopeMissing)
-	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
+	// A pause breaks off up to four requests, and each stays counted with its worst
+	// case. The estimate's own cap has room for one such pause, not for two.
+	capUSD := 3 * est.CapUSD
+	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{CapUSD: capUSD}))
 	reach(1)
 	pause()
 	for i := range 2 {
@@ -462,7 +465,7 @@ func TestCloudRunPauseContinueStop(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, state.CanContinue, state.Reason)
 		assert.Positive(t, state.LeftUSD)
-		assert.Less(t, state.LeftUSD, est.CapUSD)
+		assert.Less(t, state.LeftUSD, capUSD)
 		assert.Equal(t, 12-len(f.described()), state.Photos)
 		require.NoError(t, f.a.ContinueCloudRun(f.folder))
 		if i == 0 {
