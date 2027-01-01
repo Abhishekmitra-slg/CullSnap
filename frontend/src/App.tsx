@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useLayoutEffect } from 'react';
 import { FilterBar } from './filters/FilterBar';
-import { applyFilters, filterNames, passes, sortPhotos, type FlagFilter } from './filters/filtering';
+import { applyFilters, filterNames, inRun, NO_FILTERS, passes, sortPhotos, type FlagFilter } from './filters/filtering';
 import { PhotoGrid } from './grid/PhotoGrid';
 import { SizeSlider } from './grid/SizeSlider';
 import { Viewer } from './loupe/Viewer';
@@ -664,6 +664,12 @@ function App() {
         setView('cull');
     };
 
+    // Every other filter is cleared, so that none of them hides a photo of the run.
+    const showRunPhotos = (paths: string[]) => {
+        if (!staying.some(photo => inRun(photo.Path, paths, facts))) return false;
+        photoFilters.set({ ...NO_FILTERS, run: paths });
+        return true;
+    };
     const openActivity = () => {
         setInspectorTab('activity');
         showInspector();
@@ -1009,7 +1015,7 @@ function App() {
                             />
                         ) },
                         // Only while it is on screen, so that what finishes unseen stays unseen.
-                        { value: 'activity', label: 'Activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} /> },
+                        { value: 'activity', label: 'Activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} onShowPhotos={showRunPhotos} /> },
                     ]} />
                 )}
             />

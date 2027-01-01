@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {FaceCluster, Photo} from '../backend';
-import { applyFilters, filterNames, NO_FILTERS, passes, sortPhotos, type Facts, type Filters, type Order } from './filtering';
+import { applyFilters, inRun, filterNames, NO_FILTERS, passes, sortPhotos, type Facts, type Filters, type Order } from './filtering';
 
 const photo = (name: string, extra: Partial<Photo> = {}) => Photo.createFrom({ Path: `/p/${name}`, ...extra });
 const photos = [
@@ -116,5 +116,14 @@ describe('a photo that stands for its RAW file', () => {
         const raw = applyFilters(photos, { ...NO_FILTERS, type: 'raw' }, facts);
         expect(raw.shown.map(p => p.Path)).toEqual(['/a/1.jpg']);
         expect(raw.counts.type).toEqual({ any: 2, raw: 1, jpeg: 2, video: 0 });
+    });
+});
+
+describe('the photos of one AI run', () => {
+    it('are found by their own path or that of the RAW file they stand for', () => {
+        const facts = {withRAW: new Map([['/p/a.jpg', '/p/a.cr3']])};
+        expect(inRun('/p/a.jpg', ['/p/a.cr3'], facts)).toBe(true);
+        expect(inRun('/p/b.jpg', ['/p/b.jpg'], facts)).toBe(true);
+        expect(inRun('/p/c.jpg', ['/p/a.cr3'], facts)).toBe(false);
     });
 });

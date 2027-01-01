@@ -21,10 +21,12 @@ export interface Filters {
     people: number[];
     /** From 0 to 100; 0 shows every photo, also those without a score. */
     minScore: number;
+    /** The photos of one AI run; empty shows every photo. */
+    run: readonly string[];
 }
 
 export const NO_FILTERS: Filters = {
-    stars: { mode: 'any' }, flag: 'any', type: 'any', exported: false, hasFaces: false, people: [], minScore: 0,
+    stars: { mode: 'any' }, flag: 'any', type: 'any', exported: false, hasFaces: false, people: [], minScore: 0, run: [],
 };
 
 /** What is known about the photos, by path. */
@@ -94,7 +96,14 @@ function failed(photo: Photo, filters: Filters, facts: Facts, chosenPeople: Read
     if (filters.hasFaces && !score?.faceCount) result.push('hasFaces');
     if (filters.people.length > 0 && !chosenPeople.has(path)) result.push('people');
     if (filters.minScore > 0 && !(score && score.score * 100 >= filters.minScore)) result.push('minScore');
+    if (filters.run.length > 0 && !inRun(path, filters.run, facts)) result.push('run');
     return result;
+}
+
+/** Reports whether a run worked on the photo, or on the RAW file it stands for. */
+export function inRun(path: string, run: readonly string[], facts: Pick<Facts, 'withRAW'>): boolean {
+    const raw = facts.withRAW?.get(path);
+    return run.includes(path) || (typeof raw === 'string' && run.includes(raw));
 }
 
 function emptyCounts(): Counts {
@@ -124,6 +133,7 @@ export function filterNames(filters: Filters, personLabel: (id: number) => strin
     if (filters.hasFaces) names.push('has faces');
     if (filters.people.length > 0) names.push(filters.people.map(personLabel).join(' or '));
     if (filters.minScore > 0) names.push(`AI score ${filters.minScore} or more`);
+    if (filters.run.length > 0) names.push('from one AI run');
     return names;
 }
 
