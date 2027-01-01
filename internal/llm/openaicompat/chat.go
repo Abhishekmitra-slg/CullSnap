@@ -1,6 +1,7 @@
 package openaicompat
 
 import (
+	"bytes"
 	"context"
 	"cullsnap/internal/llm"
 	"encoding/base64"
@@ -14,8 +15,22 @@ import (
 
 var _ llm.Chatter = (*Provider)(nil)
 
-// maxExtra bounds what is kept of a provider's own fields to send back.
-const maxExtra = 256 << 10
+const (
+	// maxExtra bounds what is kept of a provider's own fields to send back.
+	maxExtra = 256 << 10
+	// maxID bounds the id of a call, which is sent back and paid for with every
+	// later request.
+	maxID = 128
+)
+
+// extra is what a message of the assistant gets back with it.
+type extra struct {
+	// ReasoningDetails are OpenRouter's sealed thoughts.
+	ReasoningDetails json.RawMessage `json:"reasoning_details,omitempty"`
+	// ReasoningContent is DeepSeek's thinking, which it refuses to go on without.
+	// It is readable: never shown, stored or logged.
+	ReasoningContent json.RawMessage `json:"reasoning_content,omitempty"`
+}
 
 // pictureFollows is the result of a tool that returns pictures. A result can
 // only hold text in this API, so the pictures come in the next message.
@@ -37,8 +52,7 @@ type chatMessage struct {
 	Content    any        `json:"content"`
 	ToolCalls  []chatCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
-	// OpenRouter's sealed thoughts.
-	ReasoningDetails json.RawMessage `json:"reasoning_details,omitempty"`
+	extra
 }
 
 // pictures returns the parts for JPEG pictures.
@@ -84,7 +98,11 @@ func (p *Provider) conversation(req llm.ChatRequest) []chatMessage {
 			out = append(out, chatMessage{Role: "tool", ToolCallID: m.CallID, Content: text})
 		case llm.RoleAssistant:
 			flush()
-			message := chatMessage{Role: "assistant", Content: m.Text, ReasoningDetails: m.Extra}
+			message := chatMessage{Role: "assistant", Content: m.Text}
+			// This package wrote it; anything else is left out.
+			if len(m.Extra) > 0 && json.Unmarshal(m.Extra, &message.extra) != nil {
+				message.extra = extra{}
+			}
 			for _, call := range m.Calls {
 				c := chatCall{ID: call.ID, Type: "function", ExtraContent: call.Extra}
 				c.Function.Name, c.Function.Arguments = call.Name, string(call.Arguments)
@@ -161,7 +179,61 @@ type answeredCall struct {
 
 // finished are the reasons with which an answer that holds calls is complete.
 // Any other is taken as cut off: a call that is not complete must not run.
-var finished = []string{"tool_calls", "stop", "function_call", "tool_use", "end_turn", ""}
+var finished = []string{"tool_calls", "stop", "function_call", "tool_use", "end_turn"}
+
+// asking are the reasons that announce calls.
+var asking = []string{"tool_calls", "function_call", "tool_use"}
+
+// holdsKey reports whether the key is in JSON, as written or as it is read: a
+// server can write it with escapes, in a value or in a name.
+func holdsKey(reply *llm.Reply, raw []byte) bool {
+	if reply.Scrub(string(raw)) != string(raw) {
+		return true
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return false // the end, or no JSON: then the text above is all there is
+		}
+		if s, ok := token.(string); ok && reply.Scrub(s) != s {
+			return true
+		}
+	}
+}
+
+// usableID reports whether an id can be sent back as it is.
+func usableID(reply *llm.Reply, id string) bool {
+	return len(id) <= maxID && reply.Scrub(id) == id &&
+		strings.IndexFunc(id, func(r rune) bool { return r < ' ' || r > '~' }) < 0
+}
+
+// toolCall reads one call. What can't be used as the model wrote it is refused
+// or replaced, never changed and run.
+func toolCall(reply *llm.Reply, a answeredCall) (llm.ToolCall, bool) {
+	call := llm.ToolCall{Name: reply.Scrub(a.Function.Name)}
+	if usableID(reply, a.ID) {
+		call.ID = a.ID
+	}
+	if present(a.ExtraContent) {
+		if len(a.ExtraContent) > maxExtra || holdsKey(reply, a.ExtraContent) {
+			return llm.ToolCall{}, false
+		}
+		call.Extra = a.ExtraContent
+	}
+	arguments := string(a.Function.Arguments)
+	var text string
+	if json.Unmarshal(a.Function.Arguments, &text) == nil {
+		arguments = strings.TrimSpace(text)
+	}
+	if holdsKey(reply, []byte(arguments)) {
+		call.Refused = "The arguments can't be used."
+		arguments = "{}"
+	}
+	call.Arguments = json.RawMessage(arguments)
+	return call, true
+}
 
 // Chat sends the conversation once.
 func (p *Provider) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatResponse, error) {
@@ -181,8 +253,8 @@ func (p *Provider) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespo
 	var calls struct {
 		Choices []struct {
 			Message struct {
-				ToolCalls        []answeredCall  `json:"tool_calls"`
-				ReasoningDetails json.RawMessage `json:"reasoning_details"`
+				ToolCalls []answeredCall `json:"tool_calls"`
+				extra
 			} `json:"message"`
 		} `json:"choices"`
 	}
@@ -211,50 +283,61 @@ func (p *Provider) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespo
 		out.Text = reply.Scrub(*choice.Message.Content)
 	}
 	answer := calls.Choices[0].Message
+	reason := choice.FinishReason
+	// With no reason at all, only the billed output tells that nothing is missing.
+	complete := slices.Contains(finished, reason) || reason == "" && out.Usage.Known
 	cut := len(answer.ToolCalls) > 0 &&
-		(!slices.Contains(finished, choice.FinishReason) || out.Usage.Known && out.Usage.Output >= int64(req.MaxOutput))
+		(!complete || out.Usage.Known && out.Usage.Output >= int64(req.MaxOutput))
 	switch {
-	case choice.Message.Refusal != nil && *choice.Message.Refusal != "", choice.FinishReason == "content_filter":
+	case choice.Message.Refusal != nil && *choice.Message.Refusal != "", reason == "content_filter":
 		out.Finish = llm.FinishRefused
-	case choice.FinishReason == "length" || cut:
+	case reason == "length" || cut:
 		out.Finish = llm.FinishLength
 	case len(answer.ToolCalls) > 0:
 		out.Finish = llm.FinishTools
-		// What is kept and sent back later must not hold the key.
-		keep := func(raw json.RawMessage) (json.RawMessage, bool) {
-			if !present(raw) {
-				return nil, true
-			}
-			return raw, len(raw) <= maxExtra && reply.Scrub(string(raw)) == string(raw)
-		}
-		var ok bool
-		if out.Extra, ok = keep(answer.ReasoningDetails); !ok {
-			return bad(nil)
-		}
 		found := make([]llm.ToolCall, 0, len(answer.ToolCalls))
 		for _, a := range answer.ToolCalls {
-			extra, ok := keep(a.ExtraContent)
+			call, ok := toolCall(reply, a)
 			if !ok {
 				return bad(nil)
 			}
-			arguments := string(a.Function.Arguments)
-			var text string
-			if json.Unmarshal(a.Function.Arguments, &text) == nil {
-				arguments = strings.TrimSpace(text)
-			}
-			found = append(found, llm.ToolCall{
-				ID: reply.Scrub(a.ID), Name: reply.Scrub(a.Function.Name),
-				Arguments: json.RawMessage(reply.Scrub(arguments)), Extra: extra,
-			})
+			found = append(found, call)
 		}
 		if out.Calls, err = llm.CheckCalls(found, req.Tools, len(req.Messages)); err != nil {
 			return bad(nil)
 		}
-	case choice.FinishReason == "tool_calls":
+	case slices.Contains(asking, reason):
 		return bad(nil)
 	default:
 		out.Finish = llm.FinishDone
 	}
+	if out.Finish == llm.FinishTools || out.Finish == llm.FinishDone {
+		var ok bool
+		// Calls can't be continued without it; a finished answer is still worth
+		// having.
+		if out.Extra, ok = keep(reply, answer.extra); !ok && out.Finish == llm.FinishTools {
+			return llm.ChatResponse{Usage: out.Usage}, reply.Fail(llm.BadAnswer, llm.BilledMaybe, llm.ProviderError{})
+		}
+	}
 	reply.Done(out.Usage)
 	return out, nil
+}
+
+// keep packs what goes back with the assistant's message. It fails if that is
+// too large or holds the key.
+func keep(reply *llm.Reply, e extra) (json.RawMessage, bool) {
+	if !present(e.ReasoningDetails) {
+		e.ReasoningDetails = nil
+	}
+	if !present(e.ReasoningContent) {
+		e.ReasoningContent = nil
+	}
+	if e.ReasoningDetails == nil && e.ReasoningContent == nil {
+		return nil, true
+	}
+	data, err := json.Marshal(e)
+	if err != nil || len(data) > maxExtra || holdsKey(reply, data) {
+		return nil, false
+	}
+	return data, true
 }

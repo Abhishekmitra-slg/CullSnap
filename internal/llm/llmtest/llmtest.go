@@ -177,6 +177,9 @@ type Completion struct {
 	Calls []ToolCall
 	// Reasoning is OpenRouter's reasoning_details, a JSON value.
 	Reasoning string
+	// Thinking is DeepSeek's reasoning_content.
+	Thinking string
+	NoFinish bool // send no finish reason
 }
 
 // ToolCall is a call of a tool that the answer asks for.
@@ -228,7 +231,14 @@ func Complete(c Completion) Step {
 	if c.Reasoning != "" {
 		msg["reasoning_details"] = json.RawMessage(c.Reasoning)
 	}
-	body := map[string]any{"choices": []any{map[string]any{"index": 0, "message": msg, "finish_reason": c.Finish}}}
+	if c.Thinking != "" {
+		msg["reasoning_content"] = c.Thinking
+	}
+	choice := map[string]any{"index": 0, "message": msg, "finish_reason": c.Finish}
+	if c.NoFinish {
+		delete(choice, "finish_reason")
+	}
+	body := map[string]any{"choices": []any{choice}}
 	if !c.NoUsage {
 		usage := map[string]any{
 			"prompt_tokens": c.PromptTokens, "completion_tokens": c.CompletionTokens, "total_tokens": c.TotalTokens,

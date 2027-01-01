@@ -10,6 +10,7 @@
     "privacyPage": "https://openai.com/policies/",
     "auth": "bearer",
     "dialect": {"answer": "schema", "maxTokens": "max_completion_tokens", "effort": "none"},
+    "toolEffort": "none",
     "detail": "high",
     "pictureForm": "object",
     "body": {"store": false},

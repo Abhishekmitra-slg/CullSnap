@@ -187,6 +187,8 @@ func TestChatBadAnswers(t *testing.T) {
 		"too many calls": llmtest.Complete(llmtest.Completion{Calls: many}),
 		"one id twice":   llmtest.Complete(llmtest.Completion{Calls: []llmtest.ToolCall{one, one}}),
 		"calls, no call": llmtest.Complete(llmtest.Completion{Finish: "tool_calls"}),
+		"old form":       llmtest.Complete(llmtest.Completion{Finish: "function_call"}),
+		"announced":      llmtest.Complete(llmtest.Completion{Finish: "tool_use"}),
 		"key in extra": llmtest.Complete(llmtest.Completion{
 			Calls: []llmtest.ToolCall{one}, Reasoning: `["` + marker + `"]`,
 		}),
@@ -270,4 +272,121 @@ func TestChatProfileBody(t *testing.T) {
 	assert.NotContains(t, body, "tool_choice")
 	assert.NotContains(t, body, "stream")
 	assert.Equal(t, false, body["store"])
+}
+
+// escaped writes every character of s as a JSON escape.
+func escaped(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		fmt.Fprintf(&b, `\u%04x`, r)
+	}
+	return b.String()
+}
+
+// Arguments run as the model wrote them or not at all, also if the key is in
+// them in a form that only reading the JSON shows.
+func TestChatKeyInArguments(t *testing.T) {
+	for name, arguments := range map[string]string{
+		"a part":        `{"reason":"see ` + marker[:10] + ` ok"}`,
+		"escaped value": `{"reason":"` + escaped(marker) + `"}`,
+		"escaped name":  `{"` + escaped(marker) + `":1}`,
+		"nested":        `{"a":[{"b":"` + escaped(marker) + `"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := llmtest.New(t)
+			s.Script(llmtest.Complete(llmtest.Completion{Calls: []llmtest.ToolCall{{ID: "a", Name: "mark", Arguments: arguments}}}))
+			p := profile(t, "openai")
+			got, err := chatter(t, s, p).Chat(context.Background(), conversation(p))
+			require.NoError(t, err)
+			require.Len(t, got.Calls, 1)
+			assert.NotEmpty(t, got.Calls[0].Refused)
+			assert.JSONEq(t, `{}`, string(got.Calls[0].Arguments))
+		})
+	}
+}
+
+// What goes back to the provider never holds the key, however it is written.
+func TestChatKeyInExtra(t *testing.T) {
+	call := llmtest.ToolCall{ID: "a", Name: "mark", Arguments: `{}`}
+	withExtra := call
+	withExtra.Extra = `{"x":"` + escaped(marker) + `"}`
+	for name, answer := range map[string]llmtest.Completion{
+		"of a call":     {Calls: []llmtest.ToolCall{withExtra}},
+		"of the answer": {Calls: []llmtest.ToolCall{call}, Reasoning: `[{"` + escaped(marker) + `":1}]`},
+		"thinking":      {Calls: []llmtest.ToolCall{call}, Thinking: "the key is " + marker},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := llmtest.New(t)
+			s.Script(llmtest.Complete(answer))
+			p := profile(t, "openai")
+			_, err := chatter(t, s, p).Chat(context.Background(), conversation(p))
+			var failed *llm.Error
+			require.ErrorAs(t, err, &failed)
+			assert.Equal(t, llm.BadAnswer, failed.Kind)
+		})
+	}
+	// An answer without calls is still worth having; what can't go back is dropped.
+	s := llmtest.New(t)
+	s.Script(llmtest.Complete(llmtest.Completion{Text: "done", Thinking: marker}))
+	p := profile(t, "openai")
+	got, err := chatter(t, s, p).Chat(context.Background(), conversation(p))
+	require.NoError(t, err)
+	assert.Equal(t, "done", got.Text)
+	assert.Empty(t, got.Extra)
+}
+
+// DeepSeek wants its thinking back, also of answers without a call.
+func TestChatThinking(t *testing.T) {
+	s := llmtest.New(t)
+	s.Script(llmtest.Complete(llmtest.Completion{Text: "one", Thinking: "I think"}), llmtest.Answer("two"))
+	p := profile(t, "custom")
+	c := chatter(t, s, p)
+	req := conversation(p)
+	first, err := c.Chat(context.Background(), req)
+	require.NoError(t, err)
+	req.Messages = append(req.Messages,
+		llm.Message{Role: llm.RoleAssistant, Text: first.Text, Extra: first.Extra},
+		llm.Message{Role: llm.RoleUser, Text: "go on"})
+	_, err = c.Chat(context.Background(), req)
+	require.NoError(t, err)
+	assert.JSONEq(t, `"I think"`, string(sent(t, s)[2]["reasoning_content"]))
+}
+
+// Without a finish reason, only the billed output says that nothing is missing.
+func TestChatNoFinishReason(t *testing.T) {
+	call := []llmtest.ToolCall{{ID: "a", Name: "mark", Arguments: `{}`}}
+	for name, test := range map[string]struct {
+		noUsage bool
+		want    llm.Finish
+	}{
+		"with usage": {false, llm.FinishTools},
+		"without":    {true, llm.FinishLength},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := llmtest.New(t)
+			s.Script(llmtest.Complete(llmtest.Completion{Calls: call, NoFinish: true, NoUsage: test.noUsage}))
+			p := profile(t, "openai")
+			got, err := chatter(t, s, p).Chat(context.Background(), conversation(p))
+			require.NoError(t, err)
+			assert.Equal(t, test.want, got.Finish)
+			assert.Equal(t, test.want == llm.FinishTools, len(got.Calls) == 1)
+		})
+	}
+}
+
+// An id is sent back and paid for with every request, so an odd one is replaced.
+func TestChatOddIDs(t *testing.T) {
+	for name, id := range map[string]string{
+		"long": strings.Repeat("i", 129), "not ASCII": "é", "control": "a\nb", "the key": marker,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := llmtest.New(t)
+			s.Script(llmtest.Complete(llmtest.Completion{Calls: []llmtest.ToolCall{{ID: id, Name: "mark", Arguments: `{}`}}}))
+			p := profile(t, "openai")
+			got, err := chatter(t, s, p).Chat(context.Background(), conversation(p))
+			require.NoError(t, err)
+			require.Len(t, got.Calls, 1)
+			assert.Equal(t, "call_1_0", got.Calls[0].ID)
+		})
+	}
 }

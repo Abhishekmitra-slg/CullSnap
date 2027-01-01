@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"time"
 )
 
@@ -26,6 +28,8 @@ var toolProbeTool = ToolSpec{
 
 // ToolProbe is what the test of tools found out.
 type ToolProbe struct {
+	// Dialect is how to ask with tools, which can differ from how to ask without.
+	Dialect Dialect `json:"dialect"`
 	// PictureTokens is an upper bound for one picture that a tool returns.
 	PictureTokens int64   `json:"pictureTokens"`
 	Seconds       float64 `json:"seconds"`
@@ -38,10 +42,13 @@ const ToolProbeVersion = 1
 
 // TestTools finds out whether the model calls a tool and sees the picture that
 // the tool returns, which an assistant needs. It is the step after Test, which
-// found d. The picture is a drawing, never a photo. A failed request is
-// returned as its *Error, except that a refused one means ErrNoTools: the same
-// model answered the same way of asking without tools.
-func TestTools(ctx context.Context, c Chatter, model string, d Dialect, reserve Reserver) (ToolProbe, error) {
+// found d. If the first request is refused and toolEffort, of the profile, is
+// another effort than d's, that one is tried once. The picture is a drawing,
+// never a photo. A failed request is returned as its *Error; a refused one also
+// is ErrNoTools, because the same model answered when asked without tools.
+func TestTools(
+	ctx context.Context, c Chatter, model string, d Dialect, toolEffort string, reserve Reserver,
+) (ToolProbe, error) {
 	began := time.Now()
 	req := ChatRequest{
 		Model: model, System: toolProbeSystem, Tools: []ToolSpec{toolProbeTool},
@@ -51,6 +58,10 @@ func TestTools(ctx context.Context, c Chatter, model string, d Dialect, reserve 
 	text := len(toolProbeSystem) + len(toolProbeText) + len(toolProbeTool.Schema) + len(toolProbeTool.Description)
 
 	first, err := askOnce(ctx, c, req, int64(text+2*probeMessageTokens), reserve)
+	if errors.Is(err, ErrNoTools) && toolEffort != "" && req.Dialect.Effort != toolEffort {
+		req.Dialect.Effort = toolEffort
+		first, err = askOnce(ctx, c, req, int64(text+2*probeMessageTokens), reserve)
+	}
 	if err != nil {
 		return ToolProbe{}, err
 	}
@@ -67,6 +78,10 @@ func TestTools(ctx context.Context, c Chatter, model string, d Dialect, reserve 
 		pictures = nil
 	}
 	before := first.Usage.Input + first.Usage.Output
+	if !first.Usage.Known {
+		before = probeMaxOutput
+	}
+	before += int64(len(first.Extra))
 	bound := probePictureTokens + before + int64(text+4*probeMessageTokens)
 	second, err := askOnce(ctx, c, req, bound, reserve)
 	if err != nil {
@@ -84,7 +99,7 @@ func TestTools(ctx context.Context, c Chatter, model string, d Dialect, reserve 
 		tokens = second.Usage.Input - first.Usage.Input
 	}
 	return ToolProbe{
-		PictureTokens: tokens, Seconds: time.Since(began).Seconds(), Model: model, Version: ToolProbeVersion,
+		Dialect: req.Dialect, PictureTokens: tokens, Seconds: time.Since(began).Seconds(), Model: model, Version: ToolProbeVersion,
 	}, nil
 }
 
@@ -97,8 +112,12 @@ func askOnce(ctx context.Context, c Chatter, req ChatRequest, maxInput int64, re
 	resp, err := c.Chat(ctx, req)
 	end(held, resp.Usage, err)
 	var failed *Error
-	if errors.As(err, &failed) && failed.Kind == BadRequest {
-		return resp, ErrNoTools
+	// OpenRouter says "no such model" (404) when a model has no endpoint with
+	// tools. The other codes are about the moment, not about tools.
+	if errors.As(err, &failed) && (failed.Kind == BadRequest || failed.Kind == NoModel) &&
+		failed.Status != http.StatusRequestTimeout && failed.Status != http.StatusConflict &&
+		failed.Status != http.StatusTooEarly {
+		return resp, fmt.Errorf("%w: %w", ErrNoTools, failed)
 	}
 	return resp, err
 }
