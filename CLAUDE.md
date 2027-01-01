@@ -194,7 +194,7 @@ After changing the list run `make generate` and commit `internal/actions/testdat
 - **VLM JSON parsing**: Non-greedy regex `\{.*?\}` breaks on nested objects — use brace-depth counting (`extractFirstJSONObject`)
 - **SQLiteStore mutex**: Every write method MUST acquire `s.mu.Lock()` — a missing one was a review finding
 - **VLM pipeline slice passing**: Pass full `toScore` slice to VLM stages, not `toScore[:scored]` — `scored` is an atomic counter, not an index
-- **App.Shutdown()**: Must call `vlmManager.Close` before it closes `vlmEvents`, and wait for all work before the database closes. Wails never cancels its own context
+- **App.Shutdown()**: Must call `engine.Close` (the description engine) before it waits for other work, which may be waiting for the engine, and wait for all work before the database closes. Wails never cancels its own context
 - **Bound methods**: Every exported method of `App` can be called by the window, also before `Startup` is over. After a panic Wails never answers the call. Methods that take time start with `ctx, end, err := a.begin("...")` and `defer end(&err)`
 - **In `internal/app`**: `a.runInBackground` instead of `go`, `a.emit` instead of `EventsEmit`, and `a.config()` to read settings, a snapshot that must not be changed. The wrappers are `internal/work.Host`; whatever moves or copies shots takes `a.locks`
 - **Long work is a job**: `job := a.jobs.Start(...)` then `defer job.Finish(ctx, &err)`, so that it shows in the window's list and always ends. An error meant for the user is a `userError`

@@ -5,6 +5,8 @@ import (
 	"cullsnap/internal/export"
 	"cullsnap/internal/exporting"
 	"cullsnap/internal/model"
+	"cullsnap/internal/paths"
+	"cullsnap/internal/vlm"
 	"errors"
 	"os"
 	"path/filepath"
@@ -317,4 +319,27 @@ func TestShortenedExportIsRecorded(t *testing.T) {
 			assert.Len(t, exported, 1)
 		})
 	}
+}
+
+// An engine that is left running holds gigabytes of memory after the app has ended.
+func TestShutdownStopsTheEngine(t *testing.T) {
+	a, _ := newRunningApp(t)
+	manager := vlm.NewManager(vlm.DefaultManagerConfig(), nil)
+	manager.SetProvider(&fakeDescriber{})
+	a.engine.Use(manager, vlm.HardwareProfile{})
+	require.NoError(t, a.StartVLMEngine())
+
+	within(t, 5*time.Second, "Shutdown", a.Shutdown)
+
+	assert.Equal(t, vlm.StateOff, manager.State())
+	assert.Error(t, manager.EnsureRunning(t.Context()), "a closed engine must not start again")
+}
+
+// The model files must not change under an analysis that may be using them.
+func TestModelStaysWhileAnAnalysisRuns(t *testing.T) {
+	a := newVLMTestApp(t)
+	a.Paths = paths.Layout{Runtime: t.TempDir()}
+	a.analysesRunning.Add(1)
+
+	assert.ErrorContains(t, a.DeleteVLMModel(), "an AI analysis is still running")
 }
