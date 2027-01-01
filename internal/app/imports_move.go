@@ -211,7 +211,7 @@ func (a *App) moveImportsAtStartup(ctx context.Context) {
 		return
 	}
 	defer a.locks.Files.Unlock()
-	a.writeWaitingRatings(ctx)
+	a.ratings.WriteWaiting(ctx)
 
 	mover, err := a.importsMover()
 	if mover == nil {
@@ -352,7 +352,7 @@ func (a *App) MoveImports() (err error) {
 		return fmt.Errorf("failed to wait for the files: %w", err)
 	}
 	defer a.locks.Files.Unlock()
-	a.writeWaitingRatings(appCtx)
+	a.ratings.WriteWaiting(appCtx)
 	mover, err := a.importsMover()
 	if err != nil {
 		return err

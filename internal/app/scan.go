@@ -119,7 +119,7 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 	a.saveShootSummary(path, shoot)
 
 	// After the photos are on their way: their ratings can take a while.
-	a.openedRatingFolder(path, photoPaths)
+	a.ratings.OpenedFolder(path, photoPaths)
 
 	// Enrich video durations ONCE (not in PreloadThumbnails)
 	if len(videoPaths) > 0 {
