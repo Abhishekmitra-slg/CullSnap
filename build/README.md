@@ -8,6 +8,12 @@ The structure is:
 * darwin - macOS specific files
 * windows - Windows specific files
 
+## Logo
+
+`appicon.png` (the Mac icon, also shown in the README), `windows/icon.ico` and the other icon files of the app all
+come from the drawing in `internal/logo`. Change it there and run `go run ./tools/logo`. A test fails while a file
+does not match the drawing.
+
 ## Mac
 
 The `darwin` directory holds files specific to Mac builds.
@@ -26,9 +32,8 @@ The `windows` directory contains the manifest and rc files used when building wi
 These may be customised for your application. To return these files to the default state, simply delete them and
 build with `wails build`.
 
-- `icon.ico` - The icon used for the application. This is used when building using `wails build`. If you wish to
-  use a different icon, simply replace this file with your own. If it is missing, a new `icon.ico` file
-  will be created using the `appicon.png` file in the build directory.
+- `icon.ico` - The icon of the program and its installer. Written by `go run ./tools/logo`, with its own drawing
+  for the small sizes, so do not replace it by hand.
 - `installer/*` - The files used to create the Windows installer. These are used when building using `wails build`.
 - `info.json` - Application details used for Windows builds. The data here will be used by the Windows installer,
   as well as the application itself (right click the exe -> properties -> details)
