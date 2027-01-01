@@ -601,13 +601,20 @@ describe('duplicates', () => {
     const stored = (...files: string[]) => [app.SimilarGroup.createFrom({
         shots: files.map((name, i) => ({ keep: i === 0, files: [photo(name)], sidecars: [] })),
     })];
+    // The backend lists a group until its photos have been moved. It is read more
+    // than once before that, such as after a mark.
+    const untilMoved = (groups: app.SimilarGroup[]) => {
+        vi.mocked(backend.MoveDuplicates).mockClear();
+        vi.mocked(backend.GetSimilarGroups).mockImplementation(async () =>
+            vi.mocked(backend.MoveDuplicates).mock.calls.length ? [] : groups);
+    };
     const moved = (...files: string[]) => files.map(name =>
         ({ originalPath: `/photos/${name}`, movedPath: `/photos/duplicates/${name}` }));
 
     async function find() {
         vi.mocked(backend.FindDuplicates).mockResolvedValue(found);
         const user = await openFolder();
-        vi.mocked(backend.GetSimilarGroups).mockResolvedValueOnce(stored('a.jpg', 'b.jpg', 'c.jpg')).mockResolvedValue([]);
+        untilMoved(stored('a.jpg', 'b.jpg', 'c.jpg'));
         await user.click(screen.getByRole('button', { name: /similar shots/i }));
         await user.click(await screen.findByRole('button', { name: /^Move 2 similar shots/ }));
         const dialog = await screen.findByRole('dialog', { name: /move 2 similar shots/i });
@@ -902,9 +909,15 @@ describe('undo', () => {
         });
     };
     // What the search stored, read once and gone afterwards, as after a move.
-    const storedOnce = (name: string) => vi.mocked(backend.GetSimilarGroups).mockResolvedValueOnce([app.SimilarGroup.createFrom({
-        shots: ['a.jpg', name].map((file, i) => ({ keep: i === 0, files: [photo(file)], sidecars: [] })),
-    })]).mockResolvedValue([]);
+    // Listed until its photo has been moved; it is read more than once before that.
+    const storedOnce = (name: string) => {
+        const moves = vi.mocked(backend.MoveDuplicates).mock.calls.length;
+        const group = app.SimilarGroup.createFrom({
+            shots: ['a.jpg', name].map((file, i) => ({ keep: i === 0, files: [photo(file)], sidecars: [] })),
+        });
+        vi.mocked(backend.GetSimilarGroups).mockImplementation(async () =>
+            vi.mocked(backend.MoveDuplicates).mock.calls.length > moves ? [] : [group]);
+    };
     async function confirmMove(user: ReturnType<typeof userEvent.setup>) {
         await user.click(await screen.findByRole('button', { name: /^Move 1 similar shot…/ }));
         await user.click(await screen.findByRole('button', { name: 'Move 1 similar shot' }));
