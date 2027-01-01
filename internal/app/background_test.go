@@ -27,26 +27,26 @@ func newRunningApp(t *testing.T) (a *App, events func() []string) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	a = NewApp(store)
-	a.ctx, a.cancel = context.WithCancel(t.Context())
+	a.work.Start(t.Context(), nil)
 	// Work that outlives the test, such as the report of AI use, would still read the
 	// database when it is closed and removed. Windows can't remove an open file.
 	t.Cleanup(func() {
-		a.cancel()
-		a.work.close()
+		a.work.Cancel()
+		a.work.Close()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if !a.work.wait(ctx) {
+		if !a.work.Wait(ctx) {
 			t.Error("background work did not stop")
 		}
 	})
 
 	var mu sync.Mutex
 	var sent []string
-	a.emitEvent = func(name string, _ ...any) {
+	a.work.SetEmitter(func(name string, _ ...any) {
 		mu.Lock()
 		defer mu.Unlock()
 		sent = append(sent, name)
-	}
+	})
 	return a, func() []string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -162,8 +162,7 @@ func TestCallsWaitForStartup(t *testing.T) {
 				t.Fatalf("answered %v before startup was over", err)
 			case <-time.After(50 * time.Millisecond):
 			}
-			a.startupErr = tt.failure
-			close(a.ready)
+			a.work.Started(tt.failure)
 			within(t, 5*time.Second, "the answer", func() {
 				if err := <-answered; !errors.Is(err, tt.failure) {
 					t.Errorf("error = %v, want %v", err, tt.failure)
@@ -281,7 +280,7 @@ func TestShortenedExportIsRecorded(t *testing.T) {
 		stopped bool
 		wantErr error
 	}{
-		{name: "app quits", cut: func(a *App) { a.cancel() }, wantErr: context.Canceled},
+		{name: "app quits", cut: func(a *App) { a.work.Cancel() }, wantErr: context.Canceled},
 		{name: "user stops the job", cut: func(a *App) {
 			for _, job := range a.GetJobs() {
 				a.StopJob(job.ID)
@@ -298,14 +297,14 @@ func TestShortenedExportIsRecorded(t *testing.T) {
 				require.NoError(t, os.WriteFile(photo, []byte("x"), 0o600))
 				photos = append(photos, model.Photo{Path: photo})
 			}
-			a.emitEvent = func(name string, data ...any) {
+			a.work.SetEmitter(func(name string, data ...any) {
 				if name != exportProgressEvent {
 					return
 				}
 				if progress, ok := data[0].(model.ExportProgress); ok && progress.Photos == 1 {
 					tt.cut(a)
 				}
-			}
+			})
 
 			result, err := a.ExportPhotos(photos, t.TempDir(), "out", testExportOptions)
 

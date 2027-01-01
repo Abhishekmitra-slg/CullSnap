@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
-import { app, model } from '../wailsjs/go/models';
+import {ExportPlace, ExportResult, Photo} from './backend';
 import App from './App';
 import { emit, reset } from './hooks/fakeRuntime';
 import { resetJobs } from './jobsStore';
@@ -15,7 +15,7 @@ vi.mock('../wailsjs/runtime/runtime', () => import('./hooks/fakeRuntime'));
 vi.mock('./mediaURL', () => ({ mediaURL: vi.fn((path: string) => path) }));
 
 const photo = (name: string) =>
-    model.Photo.createFrom({ Path: `/photos/${name}`, ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
+    Photo.createFrom({ Path: `/photos/${name}`, ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
 const names = ['a.jpg', 'b.jpg', 'c.jpg'];
 
 beforeEach(() => {
@@ -254,9 +254,9 @@ describe('background work', () => {
 
     it('can show again from Activity what an export could not copy', async () => {
         vi.mocked(backend.GetExportPlace).mockResolvedValue(
-            app.ExportPlace.createFrom({ destination: '/out', folderExists: false, freeBytes: -1 }));
+            ExportPlace.createFrom({ destination: '/out', folderExists: false, freeBytes: -1 }));
         vi.mocked(backend.ExportPhotos).mockResolvedValue(
-            model.ExportResult.createFrom({ exported: [], failures: [{ path: '/photos/a.jpg', reason: 'disk full' }] }));
+            ExportResult.createFrom({ exported: [], failures: [{ path: '/photos/a.jpg', reason: 'disk full' }] }));
         const user = await openFolder();
         press('s');
         await user.click(screen.getByRole('button', { name: 'Export (1)' }));

@@ -1,4 +1,4 @@
-import type { model } from '../wailsjs/go/models';
+import type {Photo} from './backend';
 
 /** The parts of a shoot that the sidebar lists and that filter the photos. */
 export type ShootEntry = 'all' | 'picked' | 'unreviewed' | 'rejected';
@@ -12,7 +12,7 @@ export interface Marks {
 }
 
 /** Reports whether a photo of the folder belongs to an entry. */
-export function inEntry(photo: model.Photo, entry: ShootEntry, marks: Marks): boolean {
+export function inEntry(photo: Photo, entry: ShootEntry, marks: Marks): boolean {
     switch (entry) {
     case 'all': return true;
     case 'picked': return marks.picked.has(photo.Path);

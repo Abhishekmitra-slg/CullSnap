@@ -193,7 +193,7 @@ func TestJobsOfTheImportsMove(t *testing.T) {
 func TestJobsAfterQuitting(t *testing.T) {
 	a, _ := newRunningApp(t)
 	folder := scanFolder(t, 3)
-	a.cancel()
+	a.work.Cancel()
 
 	_, _ = a.ScanDirectory(folder, "1")
 	assert.Equal(t, jobs.Cancelled, lastJob(t, a, jobScan).State)
@@ -296,9 +296,9 @@ func TestJobsOfACloudDownload(t *testing.T) {
 func TestJobsOfModelDownloadsCutShort(t *testing.T) {
 	a := newVLMTestApp(t)
 	a.Paths = paths.Layout{Runtime: t.TempDir()} // never the real data folders
-	a.ctx, a.cancel = context.WithCancel(t.Context())
+	a.work.Start(t.Context(), nil)
 	a.registry = scoring.NewRegistry()
-	a.cancel()
+	a.work.Cancel()
 
 	require.Error(t, a.DownloadAIModels())
 	assert.Equal(t, jobs.Cancelled, lastJob(t, a, jobAIModels).State)
@@ -350,11 +350,11 @@ func TestEstimateExport(t *testing.T) {
 func TestCloudDownloadResultSaysStoppedAndCounts(t *testing.T) {
 	a, _ := newRunningApp(t)
 	var sent map[string]interface{}
-	a.emitEvent = func(name string, data ...any) {
+	a.work.SetEmitter(func(name string, data ...any) {
 		if name == "cloud-download-result" {
 			sent, _ = data[0].(map[string]interface{})
 		}
-	}
+	})
 	a.cloudRegistry = cloudsource.NewRegistry()
 	stop := true
 	a.cloudRegistry.Register(fakeCloud{download: func(ctx context.Context, path string) error {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PreloadThumbnailsForPhotos, ScanDirectory } from '../../wailsjs/go/app/App';
-import { model } from '../../wailsjs/go/models';
+import {Photo} from '../backend';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { useBackendEvent } from './useBackendEvent';
 
@@ -18,13 +18,13 @@ export interface FolderLoad {
     /** Reports whether a newer load has started. A stale load must not change any state. */
     isStale: () => boolean;
     /** Everything found so far. */
-    photos: () => model.Photo[];
+    photos: () => Photo[];
 }
 
 /** The open folder and its photos. */
 export interface Folder {
     dir: string;
-    photos: model.Photo[];
+    photos: Photo[];
     /**
      * The folder that the shown photos came from. It stays behind dir while a new
      * folder is read, and the old photos are still on screen.
@@ -43,7 +43,7 @@ export interface Folder {
     finish: (load: FolderLoad) => Promise<void>;
     /** Gives up a load after one of its later steps has failed. */
     fail: (load: FolderLoad, reason: unknown) => void;
-    update: (change: (photos: model.Photo[]) => model.Photo[]) => void;
+    update: (change: (photos: Photo[]) => Photo[]) => void;
 }
 
 /**
@@ -54,9 +54,9 @@ export interface Folder {
  * onSwitch is called when the list changes over to the photos of a new load, in
  * the same update, so that no key can act on a photo of the previous list.
  */
-export function useFolder(onSwitch?: (photos: model.Photo[], again: boolean) => void): Folder {
+export function useFolder(onSwitch?: (photos: Photo[], again: boolean) => void): Folder {
     const [dir, setDir] = useState('');
-    const [photos, setPhotos] = useState<model.Photo[]>([]);
+    const [photos, setPhotos] = useState<Photo[]>([]);
     const [photosDir, setPhotosDir] = useState('');
     const [loading, setLoading] = useState(false);
     const [thumbProgress, setThumbProgress] = useState<ThumbProgress | null>(null);
@@ -64,7 +64,7 @@ export function useFolder(onSwitch?: (photos: model.Photo[], again: boolean) => 
     const [videoToolsMissing, setVideoToolsMissing] = useState(false);
 
     // Streaming scan: accumulate batches in ref, flush to state via rAF
-    const scanPhotosRef = useRef<model.Photo[]>([]);
+    const scanPhotosRef = useRef<Photo[]>([]);
     const scanRafRef = useRef<number>(0);
     // Counts folder loads. A load that is no longer the newest must not touch the state.
     const loadSeqRef = useRef(0);
@@ -102,7 +102,7 @@ export function useFolder(onSwitch?: (photos: model.Photo[], again: boolean) => 
     }, [stopScan, stopVideoLengths, stopThumbProgress]);
 
     // The list and the collected photos always change together.
-    const update = useCallback((change: (list: model.Photo[]) => model.Photo[]) => {
+    const update = useCallback((change: (list: Photo[]) => Photo[]) => {
         scanPhotosRef.current = change(scanPhotosRef.current);
         setPhotos(change);
     }, []);
@@ -118,10 +118,10 @@ export function useFolder(onSwitch?: (photos: model.Photo[], again: boolean) => 
         onSwitch?.(scanPhotosRef.current, againRef.current);
     }, [onSwitch]);
 
-    const appendBatch = (batch: model.Photo[], from: string, showNow: boolean) => {
+    const appendBatch = (batch: Photo[], from: string, showNow: boolean) => {
         if (!batch || batch.length === 0) return;
         // Wails events deliver raw objects — wrap them as Photo instances
-        const wrapped = batch.map(p => model.Photo.createFrom(p));
+        const wrapped = batch.map(p => Photo.createFrom(p));
         scanPhotosRef.current = [...scanPhotosRef.current, ...wrapped];
         if (showNow && !scanRafRef.current) {
             scanRafRef.current = requestAnimationFrame(() => {
@@ -136,7 +136,7 @@ export function useFolder(onSwitch?: (photos: model.Photo[], again: boolean) => 
         const offReady = EventsOn('video-duration-ready', (data: any) => {
             const { path, duration } = data;
             update(list => list.map(p =>
-                p.Path === path ? model.Photo.createFrom({ ...p, Duration: duration }) : p
+                p.Path === path ? Photo.createFrom({ ...p, Duration: duration }) : p
             ));
         });
         const offComplete = EventsOn('video-duration-complete', stopVideoLengths);
@@ -145,7 +145,7 @@ export function useFolder(onSwitch?: (photos: model.Photo[], again: boolean) => 
 
     // Creates the thumbnails of the open folder and shows them. A newer call replaces an
     // older one, in the backend too, so it has to include what the older one had left.
-    const loadThumbnails = async (missing: model.Photo[]) => {
+    const loadThumbnails = async (missing: Photo[]) => {
         const folder = loadSeqRef.current;
         const seq = ++thumbSeqRef.current;
         const isNewest = () => folder === loadSeqRef.current && seq === thumbSeqRef.current;
@@ -162,7 +162,7 @@ export function useFolder(onSwitch?: (photos: model.Photo[], again: boolean) => 
                 // lengths, trims, the order, or another folder.
                 const thumbs = new Map(thumbPhotos.map(p => [p.Path, p.ThumbnailPath]));
                 update(list => list.map(p =>
-                    thumbs.get(p.Path) ? model.Photo.createFrom({ ...p, ThumbnailPath: thumbs.get(p.Path) }) : p
+                    thumbs.get(p.Path) ? Photo.createFrom({ ...p, ThumbnailPath: thumbs.get(p.Path) }) : p
                 ));
             }
         } catch (e) {
@@ -223,7 +223,7 @@ export function useFolder(onSwitch?: (photos: model.Photo[], again: boolean) => 
             const firstBatch = await ScanDirectory(next, scanId);
             if (isStale()) return null;
             whole = false;
-            const wrapped = (firstBatch || []).map(p => model.Photo.createFrom(p));
+            const wrapped = (firstBatch || []).map(p => Photo.createFrom(p));
 
             // Merge first batch into accumulator and flush at once (don't wait for rAF)
             scanPhotosRef.current = [...scanPhotosRef.current, ...wrapped];

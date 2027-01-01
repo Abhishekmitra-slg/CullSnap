@@ -19,7 +19,6 @@ func (picture) Close() error { return nil }
 
 func TestGetHistogram(t *testing.T) {
 	a := photoInfoApp(t)
-	a.ctx = context.Background()
 	_, err := a.GetHistogram("/p/a.jpg")
 	require.Error(t, err, "nothing reads photos")
 

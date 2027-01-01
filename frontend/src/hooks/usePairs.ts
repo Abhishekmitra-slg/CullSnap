@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 import { filesOf, pairMarks, pairShots } from '../shots';
 import type { Marks } from './useMarks';
 
@@ -10,7 +10,7 @@ const NONE: ReadonlyMap<string, string> = new Map();
  * files are hidden, the marks as the shown photos carry them, and marking that
  * writes to both files.
  */
-export function usePairs(on: boolean, files: model.Photo[], marks: Marks) {
+export function usePairs(on: boolean, files: Photo[], marks: Marks) {
     const raws = useMemo(() => on ? pairShots(files).raws : NONE, [on, files]);
     // The shown photo of each hidden file.
     const hidden = useMemo(() => new Map([...raws].map(([shownPath, raw]) => [raw, shownPath])), [raws]);
@@ -30,7 +30,7 @@ export function usePairs(on: boolean, files: model.Photo[], marks: Marks) {
         return [[shownPath, `Stars differ: ${ending(shownPath)} ${own}, ${ending(raw)} ${other}`] as const];
     })), [raws, ratings]);
     const one = useMemo(
-        () => (photos: model.Photo[]) => hidden.size === 0 ? photos : photos.filter(p => !hidden.has(p.Path)),
+        () => (photos: Photo[]) => hidden.size === 0 ? photos : photos.filter(p => !hidden.has(p.Path)),
         [hidden]);
 
     // Two files of one photo can carry different marks from before they were shown
@@ -67,7 +67,7 @@ export function usePairs(on: boolean, files: model.Photo[], marks: Marks) {
          * pair is its JPEG or HEIC, and the export sheet says whether the RAW goes
          * along. A RAW that alone was picked was meant, so it is taken too.
          */
-        picks: (all: model.Photo[]) => all.filter(p => {
+        picks: (all: Photo[]) => all.filter(p => {
             const partner = hidden.get(p.Path);
             return partner === undefined ? shown.picked.has(p.Path) : picked.has(p.Path) && !picked.has(partner);
         }),

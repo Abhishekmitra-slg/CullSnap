@@ -18,11 +18,14 @@ import (
 	"runtime"
 	"strconv"
 
+	icons "cullsnap/internal/assets"
+
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/menu"
 	"github.com/wailsapp/wails/v2/pkg/menu/keys"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -224,6 +227,12 @@ func main() {
 			// and macOS draws it all the time.
 			WindowIsTranslucent: false,
 		},
+		Linux: &linux.Options{
+			Icon: icons.IconBytes,
+			// What Wails uses without these options. Left out here, it would turn
+			// on hardware acceleration, which breaks the page on some computers.
+			WebviewGpuPolicy: linux.WebviewGpuPolicyNever,
+		},
 	})
 	if err != nil {
 		logger.Log.Error("Error starting Wails", "error", err)
@@ -275,7 +284,7 @@ func buildAppMenu(appContext func() context.Context) *menu.Menu {
 	windowMenu.AddText("Zoom", nil, withContext(wailsRuntime.WindowToggleMaximise))
 
 	helpMenu := appMenu.AddSubmenu("Help")
-	helpMenu.AddText("CullSnap Guide", keys.CmdOrCtrl("?"), send("menu:help"))
+	helpMenu.AddText("CullSnap Guide", keys.CmdOrCtrl("/"), send("menu:help"))
 	helpMenu.AddText("About CullSnap", nil, send("menu:about"))
 	helpMenu.AddText("Open Logs", nil, send("menu:logs"))
 

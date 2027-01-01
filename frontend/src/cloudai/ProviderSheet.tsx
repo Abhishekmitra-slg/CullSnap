@@ -3,7 +3,7 @@ import {CircleAlert, CircleCheck} from 'lucide-react';
 import {
     CancelAITest, ListAIModels, RemoveAIProvider, SaveAIProvider, SaveAIProviderKey, TestAIProvider,
 } from '../../wailsjs/go/app/App';
-import {app} from '../../wailsjs/go/models';
+import {AIProviderInput, type AIModel, type AIProfileInfo, type AIProviderInfo, type AITestResult} from '../backend';
 import {reportError} from '../errorLog';
 import {messageOf} from '../settings/useSettings';
 import {AlertDialog} from '../ui/AlertDialog/AlertDialog';
@@ -55,8 +55,8 @@ function Failure({text, quote}: {text: string; quote?: string}) {
 const WHY: Record<string, string> = {cheapest: 'lowest cost', stronger: 'stronger'};
 
 /** The models as the menu lists them: those suggested first, those that can't see pictures last. */
-function groups(models: app.AIModel[], local: boolean, of: (m: app.AIModel) => number | null): ComboSelectGroup[] {
-    const option = (m: app.AIModel): ComboSelectOption => {
+function groups(models: AIModel[], local: boolean, of: (m: AIModel) => number | null): ComboSelectGroup[] {
+    const option = (m: AIModel): ComboSelectOption => {
         const cost = of(m);
         return {
             value: m.id,
@@ -78,8 +78,8 @@ const needsSwitch = (address: string) =>
     /^\s*http:\/\//i.test(address) && !/^\s*http:\/\/(localhost|127(\.\d+){3}|\[::1\])([:/]|\s*$)/i.test(address);
 
 interface ProviderSheetProps {
-    profiles: app.AIProfileInfo[];
-    providers: app.AIProviderInfo[];
+    profiles: AIProfileInfo[];
+    providers: AIProviderInfo[];
     /** The provider to change, '' to add one. */
     providerID: string;
     reload: () => Promise<void>;
@@ -106,14 +106,14 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
     const [keyTyped, setKeyTyped] = useState(false);
     const [noKeychain, setNoKeychain] = useState(false);
 
-    const [models, setModels] = useState<app.AIModel[] | null>(null);
+    const [models, setModels] = useState<AIModel[] | null>(null);
     const [typing, setTyping] = useState<string | null>(null);
     const [prices, setPrices] = useState<{in: string; out: string} | null>(null);
     const [otherBudget, setOtherBudget] = useState<string | null>(null);
 
     const [busy, setBusy] = useState<Part | null>(null);
     const [problem, setProblem] = useState<{part: Part; text: string} | null>(null);
-    const [result, setResult] = useState<app.AITestResult | null>(null);
+    const [result, setResult] = useState<AITestResult | null>(null);
     const [removing, setRemoving] = useState(false);
     // A provider that this sheet added and that got no key is taken back on closing.
     const added = useRef(false);
@@ -144,10 +144,10 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
     };
 
     /** Saves the saved provider with a change. A typed price goes back with it, for the same model. */
-    const change = (part: Part, changes: Partial<app.AIProviderInput>) => run(part, async () => {
+    const change = (part: Part, changes: Partial<AIProviderInput>) => run(part, async () => {
         if (!provider) return;
         const keeps = provider.priceSource === 'typed' && (changes.model ?? provider.model) === provider.model;
-        await SaveAIProvider(app.AIProviderInput.createFrom({
+        await SaveAIProvider(AIProviderInput.createFrom({
             id: provider.id, profile: provider.profile, name: provider.name, baseURL: provider.baseURL,
             plainHTTP: provider.plainHTTP, auth: provider.auth, model: provider.model,
             priceIn: keeps ? provider.priceIn : '', priceOut: keeps ? provider.priceOut : '',
@@ -162,7 +162,7 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
     /** Adds the provider if it is not there yet, and returns its id. */
     const ensure = async () => {
         if (id) return id;
-        const made = await SaveAIProvider(app.AIProviderInput.createFrom({
+        const made = await SaveAIProvider(AIProviderInput.createFrom({
             id: '', profile: kind, name: custom ? name : '', baseURL: custom ? address : '',
             plainHTTP: custom && needsSwitch(address) && plainHTTP, auth: custom ? auth : '', model: '',
             priceIn: '', priceOut: '',
@@ -215,7 +215,7 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
 
     const loadModels = async () => {
         if (!provider) return;
-        let found: app.AIModel[] = [];
+        let found: AIModel[] = [];
         if (!await run('model', async () => { found = await ListAIModels(provider.id) ?? []; })) {
             setModels([]);
             return;

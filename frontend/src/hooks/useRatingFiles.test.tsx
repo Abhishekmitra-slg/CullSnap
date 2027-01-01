@@ -5,7 +5,7 @@ import {
     AnnouncedRatingFiles, CheckRatingFiles, GetRatingFiles, GetRatingsForDirectory, ResolveRatings, SaveOlderRatings, SetPhotoRatings,
     ShownRatingQuestion,
 } from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {RatingFiles} from '../backend';
 import { RatingFilesNotice } from '../components/RatingFilesNotice';
 import { emit, reset } from './fakeRuntime';
 import { useMarks } from './useMarks';
@@ -28,7 +28,7 @@ vi.mock('../../wailsjs/go/app/App', () => ({
 }));
 vi.mock('../../wailsjs/runtime/runtime', () => import('./fakeRuntime'));
 
-const counts = (some: Partial<app.RatingFiles>) => app.RatingFiles.createFrom(
+const counts = (some: Partial<RatingFiles>) => RatingFiles.createFrom(
     { saved: 0, waiting: 0, failed: 0, toDecide: 0, unsaved: 0, photos: {}, announce: false, ...some });
 
 afterEach(() => { cleanup(); reset(); vi.clearAllMocks(); });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GetPhotoDetails } from '../../wailsjs/go/app/App';
-import type { app } from '../../wailsjs/go/models';
+import type {PhotoDetails} from '../backend';
 import { reportError } from '../errorLog';
 import { REST_MS } from '../loupe/usePictures';
 import { useBackendEvent } from '../hooks/useBackendEvent';
@@ -10,7 +10,7 @@ export const ASK_AGAIN_MS = 1000;
 
 export interface PhotoDetailsState {
     /** Null until the answer for this very photo is here. */
-    details: app.PhotoDetails | null;
+    details: PhotoDetails | null;
     failed: boolean;
 }
 
@@ -20,7 +20,7 @@ export interface PhotoDetailsState {
  * it is asked for again.
  */
 export function usePhotoDetails(path: string, revision: string): PhotoDetailsState {
-    const [answer, setAnswer] = useState<{ path: string; details: app.PhotoDetails | null } | null>(null);
+    const [answer, setAnswer] = useState<{ path: string; details: PhotoDetails | null } | null>(null);
     // Counts the writes of rating files, which change what is said about the stars.
     const [written, setWritten] = useState(0);
     useBackendEvent('ratings-changed', () => setWritten(n => n + 1));

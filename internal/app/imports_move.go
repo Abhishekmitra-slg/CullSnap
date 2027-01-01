@@ -201,15 +201,16 @@ func (a *App) moveImportsAtStartup(ctx context.Context) {
 		return
 	}
 	defer a.importsMu.Unlock()
-	if !a.dedupeRunMu.TryLock() {
+	resume, ok := a.locks.TryPause()
+	if !ok {
 		return
 	}
-	defer a.dedupeRunMu.Unlock()
+	defer resume()
 	// The ratings go into their files first, and none is written during the move.
-	if err := a.photoFiles.LockContext(ctx); err != nil {
+	if err := a.locks.Files.LockContext(ctx); err != nil {
 		return
 	}
-	defer a.photoFiles.Unlock()
+	defer a.locks.Files.Unlock()
 	a.writeWaitingRatings(ctx)
 
 	mover, err := a.importsMover()
@@ -341,15 +342,16 @@ func (a *App) MoveImports() (err error) {
 	}
 	defer a.importsMu.Unlock()
 	// Find Duplicates must not move files that are being copied.
-	if !a.dedupeRunMu.TryLock() {
+	resume, ok := a.locks.TryPause()
+	if !ok {
 		return userError("The search for similar shots is still running. Try again when it has finished.")
 	}
-	defer a.dedupeRunMu.Unlock()
+	defer resume()
 	// The ratings go into their files first, and none is written during the move.
-	if err := a.photoFiles.LockContext(appCtx); err != nil {
+	if err := a.locks.Files.LockContext(appCtx); err != nil {
 		return fmt.Errorf("failed to wait for the files: %w", err)
 	}
-	defer a.photoFiles.Unlock()
+	defer a.locks.Files.Unlock()
 	a.writeWaitingRatings(appCtx)
 	mover, err := a.importsMover()
 	if err != nil {

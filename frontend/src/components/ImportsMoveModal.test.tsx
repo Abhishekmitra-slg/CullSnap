@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CancelImportsMove, DismissImportsMoveNotice, GetImportsMove, MoveImports } from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {ImportsMoveStatus} from '../backend';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { ImportsMoveModal } from './ImportsMoveModal';
 
@@ -17,7 +17,7 @@ vi.mock('../../wailsjs/runtime/runtime', () => ({ EventsOn: vi.fn() }));
 
 afterEach(cleanup);
 
-const status = (overrides: Record<string, unknown> = {}) => app.ImportsMoveStatus.createFrom({
+const status = (overrides: Record<string, unknown> = {}) => ImportsMoveStatus.createFrom({
     moved: [], pendingPhotos: 0, pendingBytes: 0, targetDir: '/pictures/CullSnap Imports', problems: [], running: false,
     ...overrides,
 });

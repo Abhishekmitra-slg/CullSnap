@@ -2,12 +2,12 @@
 // camera wrote beside it. Pure, so that every rule is a row of a test table.
 // The backend moves and exports them by the same rule (internal/shots).
 
-import type { model } from '../wailsjs/go/models';
+import type {Photo} from './backend';
 
 /** The list with each pair as one photo. */
 export interface Pairs {
     /** The photos to show: a pair is there as its JPEG or HEIC. */
-    photos: model.Photo[];
+    photos: Photo[];
     /** The RAW of each shown photo that has one, by the shown photo's path. */
     raws: ReadonlyMap<string, string>;
 }
@@ -31,7 +31,7 @@ function split(path: string): [string, string] {
  * folder, whatever the case. With two RAW files or two JPEGs of a name, all stay
  * separate: there is no telling which belongs to which.
  */
-export function pairShots(photos: model.Photo[]): Pairs {
+export function pairShots(photos: Photo[]): Pairs {
     const named = new Map<string, { raws: string[]; jpegs: string[]; heics: string[] }>();
     for (const photo of photos) {
         const [name, ending] = split(photo.Path);

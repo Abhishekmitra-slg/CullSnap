@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Star, TriangleAlert } from 'lucide-react';
-import type { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 import { Thumbnail } from '../components/Thumbnail';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
@@ -13,7 +13,7 @@ import { useLargePicture } from './useLargePicture';
 export type ClickKind = 'only' | 'range' | 'add';
 
 export interface GridCellProps {
-    photo: model.Photo;
+    photo: Photo;
     /** The place in the shown list, from 0. */
     index: number;
     total: number;
@@ -42,8 +42,8 @@ export interface GridCellProps {
     /** 'JPEG' or 'HEIC' for a photo that stands for its RAW file too. */
     pairedWith?: string;
     scrolling: boolean;
-    onClick: (photo: model.Photo, how: ClickKind) => void;
-    onOpen: (photo: model.Photo) => void;
+    onClick: (photo: Photo, how: ClickKind) => void;
+    onOpen: (photo: Photo) => void;
     onRate: (path: string, stars: number) => void;
 }
 

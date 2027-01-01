@@ -11,6 +11,7 @@ import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/paths"
+	"cullsnap/internal/photofiles"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/safely"
 	"cullsnap/internal/scanner"
@@ -19,6 +20,7 @@ import (
 	"cullsnap/internal/updater"
 	"cullsnap/internal/video"
 	"cullsnap/internal/vlm"
+	"cullsnap/internal/work"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,22 +69,15 @@ type AboutInfo struct {
 type App struct {
 	metrics metricsWatch // sends the system figures while Settings shows them
 
-	ctx           context.Context // set by Startup, ends when Shutdown begins
-	cancel        context.CancelFunc
-	ready         chan struct{} // closed when Startup is over, see HoldUntilStarted
-	startupErr    error         // set before ready closes
-	work          backgroundWork
-	emitEvent     func(name string, data ...any) // sends to the window, nil in tests
+	work          work.Host // what may run, and the events to the window
 	store         *storage.SQLiteStore
 	similarKeepMu sync.Mutex // one choice of the photo that stays at a time
-	dedupeMutex   sync.Mutex
-	dedupeCancel  context.CancelFunc
-	rejectsPlans  []rejectsPlan // latest PlanRejects results, guarded by dedupeMutex
-	dedupeRunMu   sync.Mutex    // held while a scan, move or undo runs
+	rejectsMu     sync.Mutex
+	rejectsPlans  []rejectsPlan // latest PlanRejects results, guarded by rejectsMu
 	thumbCache    *cullImage.ThumbCache
 	settings      settings
-	importsMu     sync.Mutex // held during an import or a change of imports folder
-	photoFiles    fileLock   // held while the files of shots are read or changed together
+	importsMu     sync.Mutex       // held during an import or a change of imports folder
+	locks         photofiles.Locks // the photos of the open folders
 	ratingFiles   ratingFiles
 	importsMove   importsMoveState
 	deviceImport  deviceImportState
@@ -144,7 +139,7 @@ func NewApp(store *storage.SQLiteStore) *App {
 // because Wails lets the window call every exported one, and a late call would make all
 // methods wait forever.
 func HoldUntilStarted(a *App) {
-	a.ready = make(chan struct{})
+	a.work.Hold()
 }
 
 // layout returns the data folders that main set. An App built without them, as in
@@ -164,21 +159,15 @@ func (a *App) layout() (paths.Layout, error) {
 // Startup is called when the app starts. Methods that the window calls meanwhile wait
 // for it. If it panics, they return an error instead of ending the app.
 func (a *App) Startup(ctx context.Context) {
-	a.emitEvent = func(name string, data ...any) { wailsRuntime.EventsEmit(ctx, name, data...) }
 	// Wails never cancels its context, so background work would not notice the end.
-	a.ctx, a.cancel = context.WithCancel(ctx)
+	a.work.Start(ctx, func(name string, data ...any) { wailsRuntime.EventsEmit(ctx, name, data...) })
 	watchJobs(a)
 
 	err := safely.Do("startup", func() error {
 		a.startup()
 		return nil
 	})
-	if err != nil {
-		a.startupErr = errStartupFailed
-	}
-	if a.ready != nil {
-		close(a.ready)
-	}
+	a.work.Started(err)
 	// The window can load before this point.
 	a.emit("app-ready")
 }
@@ -204,7 +193,7 @@ func (a *App) startup() {
 
 	// Move the photos of earlier versions out of the cache. It needs the config,
 	// and has to be done before the window shows folders.
-	a.moveImportsAtStartup(a.ctx)
+	a.moveImportsAtStartup(a.appContext())
 
 	// An App without folders from main, as in tests, must not delete real files.
 	if a.Paths != (paths.Layout{}) {
@@ -221,7 +210,7 @@ func (a *App) startup() {
 	}
 
 	// Start auto-update checker
-	a.updater = updater.NewUpdater(a.ctx, a.Version, a.UpdatePublicKey, cfg.AutoUpdate)
+	a.updater = updater.NewUpdater(a.appContext(), a.Version, a.UpdatePublicKey, cfg.AutoUpdate)
 	a.updater.Start()
 
 	// Initialize cloud source infrastructure
@@ -322,18 +311,12 @@ func (a *App) Shutdown() {
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 
-	a.work.close()
-	if a.ready != nil {
-		select {
-		case <-a.ready:
-		case <-ctx.Done():
-			logger.Log.Warn("app: closing although startup has not finished")
-			return
-		}
+	a.work.Close()
+	if !a.work.AwaitStart(ctx) {
+		logger.Log.Warn("app: closing although startup has not finished")
+		return
 	}
-	if a.cancel != nil {
-		a.cancel()
-	}
+	a.work.Cancel()
 
 	// Before waiting, because work may be waiting for an answer of the engine.
 	if a.vlmManager != nil {
@@ -347,7 +330,7 @@ func (a *App) Shutdown() {
 	if a.updater != nil && !a.updater.Wait(ctx) {
 		logger.Log.Warn("app: update check did not stop in time")
 	}
-	if !a.work.wait(ctx) {
+	if !a.work.Wait(ctx) {
 		logger.Log.Warn("app: background work did not stop in time")
 	}
 	logger.Log.Debug("app: shutdown complete", "duration", time.Since(start))
@@ -663,7 +646,7 @@ func (a *App) SelectDirectory() (string, error) {
 	if err := a.waitReady(); err != nil {
 		return "", err
 	}
-	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+	dir, err := wailsRuntime.OpenDirectoryDialog(a.appContext(), wailsRuntime.OpenDialogOptions{
 		Title: "Select Folder to Cull",
 	})
 	if err != nil {
@@ -683,7 +666,7 @@ func (a *App) SelectExportDirectory() (string, error) {
 	if err := a.waitReady(); err != nil {
 		return "", err
 	}
-	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+	dir, err := wailsRuntime.OpenDirectoryDialog(a.appContext(), wailsRuntime.OpenDialogOptions{
 		Title: "Select Export Destination",
 	})
 	return dir, err
@@ -1156,12 +1139,7 @@ type DuplicateShot struct {
 
 // CancelDeduplicate allows the frontend to abort an ongoing deduplication process.
 func (a *App) CancelDeduplicate() {
-	a.dedupeMutex.Lock()
-	defer a.dedupeMutex.Unlock()
-	if a.dedupeCancel != nil {
-		a.dedupeCancel()
-		a.dedupeCancel = nil
-	}
+	a.locks.CancelRun()
 }
 
 // SetPhotoRating persists a star rating (0-5) for a photo.
@@ -1277,7 +1255,7 @@ func (a *App) FindDuplicates(path string, similarityThreshold int) (_ *DedupeRes
 		return nil, err
 	}
 	defer end(&err)
-	ctx, finish, err := a.startDedupeRun(appCtx)
+	ctx, finish, err := a.locks.StartRun(appCtx)
 	if err != nil {
 		return nil, err
 	}

@@ -2,14 +2,14 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {AppConfig, ImportsStatus} from '../backend';
 import { NOT_OFFERED, search, SECTIONS, SETTINGS, type SectionId } from './settings';
 import { SettingsView } from './SettingsView';
 
 vi.mock('../../wailsjs/go/app/App');
 vi.mock('../../wailsjs/runtime/runtime', () => ({ EventsOn: vi.fn(() => () => {}) }));
 
-const status = (overrides: Partial<app.ImportsStatus> = {}) => app.ImportsStatus.createFrom({
+const status = (overrides: Partial<ImportsStatus> = {}) => ImportsStatus.createFrom({
     dir: '/pictures/CullSnap Imports', isDefault: true, exists: true, syncProvider: '', problem: '', totalBytes: 2048,
     deviceStats: { 'device-serial-1': 2048 },
     devicePaths: { 'device-serial-1': '/pictures/CullSnap Imports/device-serial-1' },
@@ -23,7 +23,7 @@ beforeEach(() => {
     stored = { autoUpdate: 'notify', ratingsInXMP: true, useNativeSips: true, maxCloudCacheMB: 10240, maxConnections: 20,
         thumbnailWorkers: 4, scannerWorkers: 2, exportSidecars: true, probe: { OS: 'windows' } };
     for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockReset().mockResolvedValue(undefined);
-    vi.mocked(backend.GetAppConfig).mockImplementation(async () => app.AppConfig.createFrom(stored));
+    vi.mocked(backend.GetAppConfig).mockImplementation(async () => AppConfig.createFrom(stored));
     vi.mocked(backend.SetSetting).mockImplementation(async (key, value) => {
         const parsed = typeof stored[key] === 'number' ? Number(value) : typeof stored[key] === 'string' ? value : value === 'true';
         stored = { ...stored, [key]: parsed };
@@ -49,7 +49,7 @@ describe('the list of settings', () => {
         const listed = SETTINGS.flatMap(setting => 'key' in setting ? [setting.key] : []);
         const all = [...listed, ...Object.keys(NOT_OFFERED)].sort();
         expect(new Set(all).size).toBe(all.length);
-        expect(all).toEqual(Object.keys(app.AppConfig.createFrom({ probe: {} })).sort());
+        expect(all).toEqual(Object.keys(AppConfig.createFrom({ probe: {} })).sort());
     });
 
     it('has ids and sections that exist', () => {
@@ -125,6 +125,20 @@ describe('SettingsView', () => {
         await user.keyboard('{Escape}');
 
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    // Token use opens over the settings. It is on top, so Escape is its own.
+    it('leaves Escape to an open panel', async () => {
+        const user = userEvent.setup();
+        const panel = document.body.appendChild(document.createElement('div'));
+        panel.setAttribute('data-popover', '');
+        const { onClose } = show();
+        await user.keyboard('{Escape}');
+        expect(onClose).not.toHaveBeenCalled();
+
+        panel.remove();
+        await user.keyboard('{Escape}');
+        expect(onClose).toHaveBeenCalledOnce();
     });
 
     it('leaves Escape to an open theme list', async () => {

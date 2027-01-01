@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {AppConfig} from '../backend';
 import { useSaveStates, useSettings } from './useSettings';
 
 vi.mock('../../wailsjs/go/app/App');
@@ -35,14 +35,14 @@ describe('answers that arrive late', () => {
     });
 
     it('does not put back the value from before a newer choice', async () => {
-        const stored = (maxConnections: number) => app.AppConfig.createFrom({ maxConnections });
+        const stored = (maxConnections: number) => AppConfig.createFrom({ maxConnections });
         vi.mocked(backend.GetAppConfig).mockResolvedValue(stored(10));
         vi.mocked(backend.SetSetting).mockResolvedValue(undefined);
         const report = async (_: string, change: () => Promise<unknown>) => { await change(); return true; };
         const { result } = renderHook(() => useSettings(report));
         await act(async () => {});
 
-        const old = later<app.AppConfig>();
+        const old = later<AppConfig>();
         vi.mocked(backend.GetAppConfig).mockReturnValueOnce(old.promise as ReturnType<typeof backend.GetAppConfig>);
         await act(async () => { void result.current.save('maxConnections', 20); });
         const newer = later<void>();

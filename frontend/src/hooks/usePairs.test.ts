@@ -1,10 +1,10 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { model } from '../../wailsjs/go/models';
+import {Photo} from '../backend';
 import type { Marks } from './useMarks';
 import { usePairs } from './usePairs';
 
-const files = ['/a/1.cr3', '/a/1.jpg', '/a/2.jpg'].map(Path => model.Photo.createFrom({ Path }));
+const files = ['/a/1.cr3', '/a/1.jpg', '/a/2.jpg'].map(Path => Photo.createFrom({ Path }));
 
 function setup(picked: string[] = [], ratings: Record<string, number> = {}, on = true, rejected: string[] = []) {
     const marks = {
@@ -15,7 +15,7 @@ function setup(picked: string[] = [], ratings: Record<string, number> = {}, on =
     return { pairs: result.current, marks };
 }
 
-const paths = (photos: model.Photo[]) => photos.map(p => p.Path);
+const paths = (photos: Photo[]) => photos.map(p => p.Path);
 
 describe('usePairs', () => {
     it('shows a pair as its JPEG and marks both files', () => {

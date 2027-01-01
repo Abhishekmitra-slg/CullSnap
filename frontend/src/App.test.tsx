@@ -2,14 +2,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
-import { app, model } from '../wailsjs/go/models';
+import {ExportPlace, ExportResult, ImportsMoveStatus, Photo} from './backend';
 import * as runtime from '../wailsjs/runtime/runtime';
 import App from './App';
 
 vi.mock('../wailsjs/go/app/App');
 vi.mock('../wailsjs/runtime/runtime');
 
-const photo = model.Photo.createFrom({ Path: '/photos/a.jpg', ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
+const photo = Photo.createFrom({ Path: '/photos/a.jpg', ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
 
 beforeEach(() => {
     // jsdom has no layout, so it lacks ResizeObserver.
@@ -22,7 +22,7 @@ beforeEach(() => {
     for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockResolvedValue(undefined);
     vi.mocked(backend.SelectDirectory).mockResolvedValue('/photos');
     vi.mocked(backend.GetExportPlace).mockResolvedValue(
-        app.ExportPlace.createFrom({ destination: '/exports', folderExists: false, freeBytes: -1 }));
+        ExportPlace.createFrom({ destination: '/exports', folderExists: false, freeBytes: -1 }));
     vi.mocked(backend.ScanDirectory).mockResolvedValue([photo]);
     vi.mocked(runtime.EventsOn).mockReturnValue(() => {});
 });
@@ -120,7 +120,7 @@ describe('selection', () => {
 });
 
 describe('several photos', () => {
-    const second = model.Photo.createFrom({ Path: '/photos/b.jpg', ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
+    const second = Photo.createFrom({ Path: '/photos/b.jpg', ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
 
     beforeEach(() => vi.mocked(backend.ScanDirectory).mockResolvedValue([photo, second]));
 
@@ -165,7 +165,7 @@ describe('export results', () => {
 
     it('keeps the pick of what was exported and says how many', async () => {
         vi.mocked(backend.ExportPhotos).mockResolvedValue(
-            model.ExportResult.createFrom({ exported: ['/photos/a.jpg'], failures: [] }));
+            ExportResult.createFrom({ exported: ['/photos/a.jpg'], failures: [] }));
         await exportSelected();
 
         expect(await screen.findByText('Exported 1 item')).toBeTruthy();
@@ -174,7 +174,7 @@ describe('export results', () => {
 
     it('lists failed files and keeps them selected', async () => {
         vi.mocked(backend.ExportPhotos).mockResolvedValue(
-            model.ExportResult.createFrom({ exported: [], failures: [{ path: '/photos/a.jpg', reason: 'disk full' }] }));
+            ExportResult.createFrom({ exported: [], failures: [{ path: '/photos/a.jpg', reason: 'disk full' }] }));
         await exportSelected();
 
         expect((await screen.findByRole('alertdialog')).textContent).toContain('disk full');
@@ -191,8 +191,8 @@ describe('first start', () => {
             if (name === event) handler(data);
         }
     });
-    const clip = model.Photo.createFrom({ Path: '/photos/b.mov', ThumbnailPath: '', IsVideo: true, Duration: 0 });
-    const ready = model.Photo.createFrom({ ...photo, ThumbnailPath: '/thumbs/a.jpg' });
+    const clip = Photo.createFrom({ Path: '/photos/b.mov', ThumbnailPath: '', IsVideo: true, Duration: 0 });
+    const ready = Photo.createFrom({ ...photo, ThumbnailPath: '/thumbs/a.jpg' });
 
     beforeEach(() => {
         vi.mocked(backend.ScanDirectory).mockResolvedValue([photo, clip]);
@@ -275,7 +275,7 @@ describe('move of earlier imports', () => {
 
     it('asks first and keeps shortcuts off meanwhile', async () => {
         await openFolder();
-        vi.mocked(backend.GetImportsMove).mockResolvedValue(app.ImportsMoveStatus.createFrom({
+        vi.mocked(backend.GetImportsMove).mockResolvedValue(ImportsMoveStatus.createFrom({
             moved: [], pendingPhotos: 2, pendingBytes: 10, targetDir: '/Pictures', problems: [], running: false,
         }));
         await emit('app-ready');

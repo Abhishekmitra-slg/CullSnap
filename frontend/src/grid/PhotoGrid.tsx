@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
-import type { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 import { PANES_SETTLED } from '../shell/Shell';
 import { Button } from '../ui/Button/Button';
 import { GridCell, type ClickKind } from './GridCell';
@@ -12,7 +12,7 @@ import { arrange, GAP } from './gridLayout';
 export type { ClickKind };
 
 export interface PhotoGridProps {
-    photos: model.Photo[];
+    photos: Photo[];
     picked: ReadonlySet<string>;
     rejected: ReadonlySet<string>;
     exported: ReadonlySet<string>;
@@ -30,9 +30,9 @@ export interface PhotoGridProps {
     /** The chosen width of a cell. */
     cellSize: number;
     /** 'range' for a Shift click, 'add' for a Cmd or Ctrl click. */
-    onPhotoClick: (photo: model.Photo, how: ClickKind) => void;
+    onPhotoClick: (photo: Photo, how: ClickKind) => void;
     /** A double click, which looks at the photo large. */
-    onPhotoOpen?: (photo: model.Photo) => void;
+    onPhotoOpen?: (photo: Photo) => void;
     onRate: (path: string, stars: number) => void;
     onColumnsChange?: (columns: number) => void;
     /** Why there is nothing to show, if a folder is open. */
@@ -56,8 +56,8 @@ function useStableHandlers(props: PhotoGridProps) {
         latest.current = props;
     });
     return {
-        onClick: useCallback((photo: model.Photo, how: ClickKind) => latest.current.onPhotoClick(photo, how), []),
-        onOpen: useCallback((photo: model.Photo) => latest.current.onPhotoOpen?.(photo), []),
+        onClick: useCallback((photo: Photo, how: ClickKind) => latest.current.onPhotoClick(photo, how), []),
+        onOpen: useCallback((photo: Photo) => latest.current.onPhotoOpen?.(photo), []),
         onRate: useCallback((path: string, stars: number) => latest.current.onRate(path, stars), []),
         onToggleStack: useCallback((path: string) => latest.current.onToggleStack?.(path), []),
     };

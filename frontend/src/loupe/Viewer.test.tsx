@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { model } from '../../wailsjs/go/models';
+import {Photo} from '../backend';
 import { Viewer } from './Viewer';
 
 vi.mock('../../wailsjs/go/app/App');
 
 const photo = (path: string, extra: Record<string, unknown> = {}) =>
-    model.Photo.createFrom({ Path: path, Size: 1, TakenAt: '', TrimStart: 0, TrimEnd: 0, ...extra });
+    Photo.createFrom({ Path: path, Size: 1, TakenAt: '', TrimStart: 0, TrimEnd: 0, ...extra });
 
 const face = (bboxX: number, bboxY: number) =>
     ({ bboxX, bboxY, bboxW: 30, bboxH: 30, eyeSharpness: 0, expression: 0, confidence: 1 });
@@ -219,5 +219,23 @@ describe('a face to go to', () => {
         rerender(<Viewer photo={photo('/p/a.jpg')} goTo={null} onWent={onWent} />);
         expect(document.querySelector('.viewer-photo')!.classList).not.toContain('zoomed');
         expect(onWent).toHaveBeenCalledOnce();
+    });
+});
+
+describe('face boxes', () => {
+    it('are buttons with names, so that the keyboard reaches them', () => {
+        const onFaceClick = vi.fn();
+        render(<Viewer photo={photo('/p/a.jpg')} aiPanelVisible onFaceClick={onFaceClick}
+            faceDetections={[{ ...face(10, 10), eyeSharpness: 0.9, clusterId: 3 }, face(100, 100)]} />);
+        load('a.jpg');
+        const toggle = screen.getByRole('button', { name: 'Face boxes' });
+        expect(toggle.getAttribute('aria-pressed')).toBe('false');
+        fireEvent.click(toggle);
+        expect(screen.getByRole('button', { name: 'Face' })).toBeTruthy();
+        const person = screen.getByRole('button', { name: 'Show this person, 90% sharpness' });
+        fireEvent.focus(person);
+        expect(screen.getByText('90% sharpness')).toBeTruthy();
+        fireEvent.click(person);
+        expect(onFaceClick).toHaveBeenCalledWith(3);
     });
 });

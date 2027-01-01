@@ -1,4 +1,4 @@
-import type { app } from '../../wailsjs/go/models';
+import type {RejectPlan} from '../backend';
 import { baseName } from '../paths';
 import { AlertDialog } from '../ui/AlertDialog/AlertDialog';
 
@@ -6,7 +6,7 @@ import { AlertDialog } from '../ui/AlertDialog/AlertDialog';
 const LISTED = 100;
 
 interface RejectsDialogProps {
-    plan: app.RejectPlan;
+    plan: RejectPlan;
     partners: boolean;
     loading: boolean;
     onPartners: (partners: boolean) => void;

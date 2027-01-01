@@ -3,7 +3,7 @@ import {
     ClearAllVLMData, DeleteVLMModel, DownloadAIModels, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights,
     GetVLMDetailedStatus, SetAIWeights, StartVLMEngine, StopVLMEngine,
 } from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {AIWeightsConfig, type AIStorageInfo, type VLMDetailedStatus} from '../backend';
 import { useModelCheck } from '../hooks/useModelCheck';
 import { AlertDialog } from '../ui/AlertDialog/AlertDialog';
 import { Button } from '../ui/Button/Button';
@@ -72,7 +72,7 @@ export function ModelDownload() {
 
 /** The engine that describes photos. */
 export function Engine({ setupOpen, onSetUp }: { setupOpen: boolean; onSetUp: () => void }) {
-    const [status, setStatus] = useState<app.VLMDetailedStatus | null>(null);
+    const [status, setStatus] = useState<VLMDetailedStatus | null>(null);
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     const modelCheck = useModelCheck();
@@ -162,7 +162,7 @@ export function Weights({ report }: { report: Report }) {
     const save = async (next: Weights) => {
         asked.current++;
         setWeights(next);
-        await report('aiWeights', () => SetAIWeights(app.AIWeightsConfig.createFrom(next)));
+        await report('aiWeights', () => SetAIWeights(AIWeightsConfig.createFrom(next)));
         await load();
     };
     const total = WEIGHTS.reduce((sum, { key }) => sum + weights[key], 0);
@@ -188,7 +188,7 @@ const MB = 1024 * 1024;
 
 /** Disk space of the AI files; asks again when `version` changes. */
 export function AIStorage({ version }: { version: number }) {
-    const [info, setInfo] = useState<app.AIStorageInfo | null>(null);
+    const [info, setInfo] = useState<AIStorageInfo | null>(null);
     useEffect(() => {
         GetAIStorageInfo().then(setInfo).catch(e => console.error('[settings] failed to load the AI storage:', e));
     }, [version]);

@@ -2,7 +2,7 @@
 // unchanged against it. A call without a prepared answer fails, so that a screen
 // which starts calling something new can't be pictured half empty by mistake.
 import type * as backend from '../../wailsjs/go/app/App';
-import type {app, model} from '../../wailsjs/go/models';
+import type {AppConfig, Photo} from '../backend';
 import {mediaURL} from './mediaURL';
 
 type Backend = typeof backend;
@@ -22,7 +22,7 @@ const photos = Array.from({length: 60}, (_, i) => {
         TrimEnd: 0,
         isRAW: raw,
         RAWFormat: raw ? 'CR3' : '',
-    } as unknown as model.Photo;
+    } as unknown as Photo;
 });
 
 const config = {
@@ -40,7 +40,7 @@ const config = {
     importsDir: '/Users/sam/Pictures/CullSnap Imports',
     keepAIEngineRunning: false,
     probe: {OS: 'darwin', Arch: 'arm64', CPUs: 8, RAMMB: 16384, FDSoftLimit: 4096, FFmpegReady: true, StorageHint: 'SSD'},
-} as unknown as app.AppConfig;
+} as unknown as AppConfig;
 
 // The run sheet and the run it starts, with a provider chosen.
 function runAnswers(scene: string): Answers {
@@ -211,7 +211,11 @@ function answers(scene: string): Answers {
         GetFaceCrops: () => scene === 'people'
             ? [{picture: photos[1].Path, clusterId: 1, x: 0.3, y: 0.3}, {picture: photos[2].Path, clusterId: 0, x: 0.6, y: 0.4}]
             : [],
-        GetPhotoAIScore: () => ({detections: []}),
+        // Two faces in thumbnail pixels, one near a corner, so that at 100% it lies outside the view.
+        GetPhotoAIScore: () => ({detections: scene === 'face-boxes' ? [
+            {bboxX: 30, bboxY: 30, bboxW: 6, bboxH: 6, eyeSharpness: 0.9},
+            {bboxX: 260, bboxY: 180, bboxW: 6, bboxH: 6, eyeSharpness: 0.6},
+        ] : []}),
         GetPhotoDetails: path => ({
             path, name: path.slice(path.lastIndexOf('/') + 1), folder, size: 4_200_000, width: 6000, height: 4000,
             takenAt: '2026-10-04T18:00:00.00', dateFromFile: false,

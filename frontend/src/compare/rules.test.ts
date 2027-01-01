@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { app, model } from '../../wailsjs/go/models';
+import type {Photo, SimilarGroup} from '../backend';
 import { compareWith, firstPlaces, losers, nextCandidate, originalsFor, planMoves, reviewGroups } from './rules';
 
-const list = (...names: string[]) => names.map(n => ({ Path: n, IsVideo: n.startsWith('v') }) as model.Photo);
-const paths = (photos: model.Photo[]) => photos.map(p => p.Path);
+const list = (...names: string[]) => names.map(n => ({ Path: n, IsVideo: n.startsWith('v') }) as Photo);
+const paths = (photos: Photo[]) => photos.map(p => p.Path);
 const eight = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
 describe('compareWith', () => {
@@ -52,7 +52,7 @@ describe('originalsFor', () => {
 describe('similar shots', () => {
     const group = (...files: [string, boolean][]) => ({
         shots: files.map(([name, keep]) => ({ keep, files: [{ Path: name }], sidecars: [] })),
-    }) as unknown as app.SimilarGroup;
+    }) as unknown as SimilarGroup;
     const stored = [group(['a', true], ['b', false], ['c', false], ['d', false]), group(['e', true], ['gone', false])];
     const present = list('a', 'b', 'c', 'd', 'e');
 

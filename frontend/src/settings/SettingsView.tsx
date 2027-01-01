@@ -8,6 +8,7 @@ import { CONTROLS, type Context } from './controls';
 import { search, SECTIONS, SETTINGS, type SectionId, type Setting, type SettingId } from './settings';
 import { useSaveStates, useSettings } from './useSettings';
 import styles from './settings.module.css';
+import {isPanelEscape} from '../shortcuts';
 
 interface SettingsViewProps {
     initialSection?: SectionId;
@@ -59,7 +60,7 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
     const onEscape = useEffectEvent((e: KeyboardEvent) => {
         // A dialog, menu or list above the view takes Escape itself. A list that has
         // been closed stays in the page, hidden, so only one that is shown counts.
-        if (e.key !== 'Escape' || document.querySelector('[aria-modal="true"], [role="menu"]')
+        if (e.key !== 'Escape' || isPanelEscape(e) || document.querySelector('[aria-modal="true"], [role="menu"]')
             || [...document.querySelectorAll('[role="listbox"]')].some(list => !list.closest('[hidden]'))) return;
         // The key ends here. The view is gone before the photo shortcuts would hear it,
         // and Escape means something to them too.

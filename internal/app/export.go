@@ -47,7 +47,7 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	job.Progress(0, int64(len(photos)), "")
 
 	// So that no edit file or move changes a shot halfway through its copy.
-	if waitErr := a.photoFiles.LockContext(ctx); waitErr != nil {
+	if waitErr := a.locks.Files.LockContext(ctx); waitErr != nil {
 		if appCtx.Err() == nil {
 			logger.Log.Info("export: stopped while waiting for the files")
 			result.Stopped = true
@@ -55,7 +55,7 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 		}
 		return result, fmt.Errorf("failed to wait for the files: %w", waitErr)
 	}
-	defer a.photoFiles.Unlock()
+	defer a.locks.Files.Unlock()
 	// The export copies .xmp files, so they must hold the latest stars first.
 	a.writeWaitingRatings(ctx)
 	result, exportErr := export.Shots(ctx, photos, sessionDir, options, func(progress model.ExportProgress) {

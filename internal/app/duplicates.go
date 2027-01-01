@@ -55,26 +55,6 @@ func (j *moveJournal) ForgetMove(id int64) error {
 	return j.store.DeleteDuplicateMove(id)
 }
 
-// startDedupeRun makes scans, moves and undos exclusive, since they work on the
-// same files, and registers the run so that CancelDeduplicate can stop it.
-func (a *App) startDedupeRun(parent context.Context) (context.Context, func(), error) {
-	if !a.dedupeRunMu.TryLock() {
-		return nil, nil, errors.New("another duplicate operation is still running")
-	}
-	ctx, cancel := context.WithCancel(parent)
-	a.dedupeMutex.Lock()
-	a.dedupeCancel = cancel
-	a.dedupeMutex.Unlock()
-
-	return ctx, func() {
-		a.dedupeMutex.Lock()
-		a.dedupeCancel = nil
-		a.dedupeMutex.Unlock()
-		cancel()
-		a.dedupeRunMu.Unlock()
-	}, nil
-}
-
 func (a *App) emitDedupeProgress(current, total int, message string) {
 	a.emit("dedupe-progress", map[string]interface{}{
 		"current": current,
@@ -104,7 +84,7 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesR
 		return nil, err
 	}
 	defer end(&err)
-	ctx, finish, err := a.startDedupeRun(appCtx)
+	ctx, finish, err := a.locks.StartRun(appCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -112,10 +92,10 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesR
 	ctx, progress, job := a.startDedupeJob(ctx, jobDuplicateMove, dirPath)
 	defer job.Finish(ctx, &err)
 	// The ratings go into their files first, and none is written during the move.
-	if err := a.photoFiles.LockContext(ctx); err != nil {
+	if err := a.locks.Files.LockContext(ctx); err != nil {
 		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
 	}
-	defer a.photoFiles.Unlock()
+	defer a.locks.Files.Unlock()
 	a.writeWaitingRatings(ctx)
 	if a.ratingDriveStalled(dirPath) {
 		return nil, errDriveNotAnswering
@@ -171,7 +151,7 @@ func (a *App) UndoDuplicateMove(dirPath string) (_ *UndoDuplicatesResult, err er
 		return nil, err
 	}
 	defer end(&err)
-	ctx, finish, err := a.startDedupeRun(appCtx)
+	ctx, finish, err := a.locks.StartRun(appCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -179,10 +159,10 @@ func (a *App) UndoDuplicateMove(dirPath string) (_ *UndoDuplicatesResult, err er
 	ctx, progress, job := a.startDedupeJob(ctx, jobDuplicateUndo, dirPath)
 	defer job.Finish(ctx, &err)
 	// The ratings go into their files first, and none is written during the move.
-	if err := a.photoFiles.LockContext(ctx); err != nil {
+	if err := a.locks.Files.LockContext(ctx); err != nil {
 		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
 	}
-	defer a.photoFiles.Unlock()
+	defer a.locks.Files.Unlock()
 	a.writeWaitingRatings(ctx)
 	if a.ratingDriveStalled(dirPath) {
 		return nil, errDriveNotAnswering

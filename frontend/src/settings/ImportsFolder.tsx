@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FolderOpen } from 'lucide-react';
 import { ChooseImportsFolder, GetImportsStatus, OpenFolderInFinder, UseDefaultImportsFolder } from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import type {ImportsStatus} from '../backend';
 import { Button } from '../ui/Button/Button';
 import { formatBytes } from './fields';
 import { messageOf } from './useSettings';
@@ -11,7 +11,7 @@ const folderIcon = <FolderOpen size={14} strokeWidth={1.5} />;
 
 /** Where imported photos go, and what is there. A change applies at once. */
 export function ImportsFolder() {
-    const [imports, setImports] = useState<app.ImportsStatus | null>(null);
+    const [imports, setImports] = useState<ImportsStatus | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
     const [changing, setChanging] = useState(false);
 
@@ -22,7 +22,7 @@ export function ImportsFolder() {
         });
     }, []);
 
-    const change = async (choose: () => Promise<app.ImportsStatus>) => {
+    const change = async (choose: () => Promise<ImportsStatus>) => {
         setChanging(true);
         setProblem(null);
         try {

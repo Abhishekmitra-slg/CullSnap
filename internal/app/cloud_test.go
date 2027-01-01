@@ -84,7 +84,7 @@ func newCloudApp(t *testing.T, photos int) *cloudFixture {
 	a, folder, _, _ := newDescribingApp(t, f.local, photos)
 	f.a, f.folder = a, folder
 	a.Version = "dev"
-	a.emitEvent = func(name string, data ...any) {
+	a.work.SetEmitter(func(name string, data ...any) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		encoded, _ := json.Marshal(data)
@@ -93,7 +93,7 @@ func newCloudApp(t *testing.T, photos int) *cloudFixture {
 			message, _ := data[0].(map[string]interface{})["error"].(string)
 			f.failures = append(f.failures, message)
 		}
-	}
+	})
 	watchJobs(a)
 	a.registry.Register(&failingModel{
 		fakeModel: fakeModel{name: "quality", available: true}, category: scoring.CategoryQuality,

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 import { stackPhotos, type SimilarShots } from '../stacks';
 
 const CLOSED: ReadonlySet<string> = new Set();
@@ -9,7 +9,7 @@ const CLOSED: ReadonlySet<string> = new Set();
  * caller opens the stack that hides the current photo.
  */
 export function useStacks(
-    dir: string, shown: model.Photo[], present: model.Photo[], groups: SimilarShots[],
+    dir: string, shown: Photo[], present: Photo[], groups: SimilarShots[],
 ) {
     const [opened, setOpened] = useState({ dir: '', ids: CLOSED });
     const open = opened.dir === dir ? opened.ids : CLOSED;

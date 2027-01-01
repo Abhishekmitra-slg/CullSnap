@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { model } from '../wailsjs/go/models';
+import {Photo} from './backend';
 import { filesOf, pairMarks, pairShots, shownAs } from './shots';
 
-const list = (...paths: string[]) => paths.map(Path => model.Photo.createFrom({ Path }));
+const list = (...paths: string[]) => paths.map(Path => Photo.createFrom({ Path }));
 
 describe('pairShots', () => {
     it.each<[string, string[], string[], [string, string][]]>([

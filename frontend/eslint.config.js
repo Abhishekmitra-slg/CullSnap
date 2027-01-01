@@ -4,14 +4,6 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-// Screens written before the accessibility rules, which still break them. New
-// files are checked. Take a file off this list when it passes; never add one.
-const notYetAccessible = [
-    'src/components/AIPanel.tsx',
-    'src/components/Grid.tsx',
-    'src/loupe/Viewer.tsx',
-];
-
 const eventsOff = {
     group: ['**/wailsjs/runtime/runtime'],
     importNames: ['EventsOff', 'EventsOffAll'],
@@ -29,6 +21,13 @@ const runAnalysis = {
 const baseUI = {
     group: ['@base-ui/*'],
     message: 'Use the components in src/ui, so that the library can be replaced in one place.',
+};
+
+// src/backend.ts names the backend's types, so that a type that moves to another
+// Go package changes one line there and no component.
+const backendTypes = {
+    group: ['**/wailsjs/go/models'],
+    message: 'Import the type from src/backend.ts, and add it there if it is missing.',
 };
 
 const colourValue = String.raw`/#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?)\(/`;
@@ -63,14 +62,22 @@ export default tseslint.config(
                     message: 'Use useBackendEvent, or the function that EventsOn returns.',
                 })),
             ],
-            'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis, baseUI]}],
+            'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis, baseUI, backendTypes]}],
         },
+    },
+    {
+        files: ['src/**/*.test.{ts,tsx}'],
+        rules: { 'no-restricted-imports': ['error', {patterns: [backendTypes]}] },
+    },
+    {
+        files: ['src/backend.ts'],
+        rules: { 'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis, baseUI]}] },
     },
     {
         // The gallery only names the type of the whole backend, to stand in for it.
         files: ['src/cloudai/runRequest.ts', 'src/gallery/fakeBackend.ts'],
         rules: {
-            'no-restricted-imports': ['error', {patterns: [eventsOff, baseUI]}],
+            'no-restricted-imports': ['error', {patterns: [eventsOff, baseUI, backendTypes]}],
         },
     },
     {
@@ -78,7 +85,7 @@ export default tseslint.config(
         files: ['src/ui/**/*.{ts,tsx}'],
         ignores: ['src/**/*.test.{ts,tsx}'],
         rules: {
-            'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis]}],
+            'no-restricted-imports': ['error', {patterns: [eventsOff, runAnalysis, backendTypes]}],
         },
     },
     {
@@ -95,10 +102,9 @@ export default tseslint.config(
     },
     {
         // Styles are in CSS files. What stays in style={{…}} is a size or a place
-        // that is measured while the app runs. Viewer.tsx is rebuilt with Compare,
-        // and the screen for a crash must look right without any style sheet.
+        // that is measured while the app runs. The screen for a crash must look right without any style sheet.
         files: ['src/**/*.tsx'],
-        ignores: ['src/**/*.test.tsx', 'src/loupe/Viewer.tsx', 'src/components/ErrorBoundary.tsx', 'src/gallery/**'],
+        ignores: ['src/**/*.test.tsx', 'src/components/ErrorBoundary.tsx', 'src/gallery/**'],
         rules: {
             'no-restricted-syntax': ['error',
                 {selector: `Literal[value=${colourValue}]`, message: useToken},
@@ -111,7 +117,6 @@ export default tseslint.config(
     },
     {
         files: ['src/**/*.tsx'],
-        ignores: notYetAccessible,
         extends: [jsxA11y.configs.recommended],
     },
 );

@@ -1,7 +1,7 @@
 // Which photos the chips leave and in which order. Pure, so that every rule is a
 // row of a test table.
 
-import type { model, storage } from '../../wailsjs/go/models';
+import type {FaceCluster, Photo} from '../backend';
 
 /** What the AI analysis found out about each photo, by path. */
 export type Scores = Record<string, { score: number; faceCount: number }>;
@@ -34,7 +34,7 @@ export interface Facts {
     exported: ReadonlySet<string>;
     ratings: Record<string, number>;
     scores: Scores;
-    people: storage.FaceCluster[];
+    people: FaceCluster[];
     /** The photos that stand for a RAW file as well, by path. */
     withRAW?: ReadonlyMap<string, unknown>;
 }
@@ -54,7 +54,7 @@ export interface Counts {
     people: Record<number, number>;
 }
 
-function typeOf(photo: model.Photo): TypeFilter {
+function typeOf(photo: Photo): TypeFilter {
     if (photo.IsVideo) return 'video';
     return photo.isRAW ? 'raw' : 'jpeg';
 }
@@ -82,7 +82,7 @@ function starsPass(stars: number, filter: StarFilter): boolean {
 }
 
 // The groups of chips that a photo does not pass.
-function failed(photo: model.Photo, filters: Filters, facts: Facts, chosenPeople: ReadonlySet<string>): Group[] {
+function failed(photo: Photo, filters: Filters, facts: Facts, chosenPeople: ReadonlySet<string>): Group[] {
     const path = photo.Path;
     const score = facts.scores[path];
     const result: Group[] = [];
@@ -107,7 +107,7 @@ function emptyCounts(): Counts {
 }
 
 /** Reports whether the chips leave a photo. */
-export function passes(photo: model.Photo, filters: Filters, facts: Facts): boolean {
+export function passes(photo: Photo, filters: Filters, facts: Facts): boolean {
     const chosen = new Set(facts.people.filter(c => filters.people.includes(c.id)).flatMap(c => c.photoPaths ?? []));
     return failed(photo, filters, facts, chosen).length === 0;
 }
@@ -133,14 +133,14 @@ export function filterNames(filters: Filters, personLabel: (id: number) => strin
  * other chips. keep is shown even if it no longer passes: the current photo must
  * not vanish because it was just marked.
  */
-export function applyFilters(photos: model.Photo[], filters: Filters, facts: Facts, keep = '') {
+export function applyFilters(photos: Photo[], filters: Filters, facts: Facts, keep = '') {
     const chosenPeople = new Set(facts.people.filter(c => filters.people.includes(c.id)).flatMap(c => c.photoPaths ?? []));
     const peopleOf = new Map<string, number[]>();
     for (const cluster of facts.people) {
         for (const path of new Set(cluster.photoPaths ?? [])) peopleOf.set(path, [...peopleOf.get(path) ?? [], cluster.id]);
     }
     const counts = emptyCounts();
-    const shown: model.Photo[] = [];
+    const shown: Photo[] = [];
     for (const photo of photos) {
         const path = photo.Path;
         const misses = failed(photo, filters, facts, chosenPeople);
@@ -181,7 +181,7 @@ function fileName(path: string): string {
 }
 
 // The date of the file in the form of a capture time.
-function fileTime(photo: model.Photo): string {
+function fileTime(photo: Photo): string {
     return String(photo.TakenAt ?? '').slice(0, 19);
 }
 
@@ -202,10 +202,10 @@ export interface OrderFacts {
  * capture times are being read the order is by name, so that photos don't move
  * under the pointer as the times come in.
  */
-export function sortPhotos(photos: model.Photo[], order: Order, facts: OrderFacts): model.Photo[] {
-    const names = (a: model.Photo, b: model.Photo) =>
+export function sortPhotos(photos: Photo[], order: Order, facts: OrderFacts): Photo[] {
+    const names = (a: Photo, b: Photo) =>
         byName.compare(fileName(a.Path), fileName(b.Path)) || byName.compare(a.Path, b.Path);
-    const primary: Record<Order, (a: model.Photo, b: model.Photo) => number> = {
+    const primary: Record<Order, (a: Photo, b: Photo) => number> = {
         time: (a, b) => {
             const times = facts.takenAt;
             if (!times) return 0;
