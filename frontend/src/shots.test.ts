@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {Photo} from './backend';
 import { filesOf, pairMarks, pairShots, shownAs } from './shots';
-import cases from '../../internal/shoot/testdata/pairs.json';
+// Read as text: the interface job builds with a copy of frontend/ alone, where the
+// type check would not find a file outside it.
+import casesText from '../../internal/shoot/testdata/pairs.json?raw';
 
 const list = (...paths: string[]) => paths.map(Path => Photo.createFrom({ Path }));
+
+interface FileCase {
+    picked?: boolean;
+    rejected?: boolean;
+    exported?: boolean;
+    stars?: number;
+}
+
+const cases = JSON.parse(casesText) as {
+    pairs: { name: string; paths: string[]; shown: string[]; raws: [string, string][] }[];
+    marks: { name: string; shown: FileCase; raw: FileCase; want: FileCase }[];
+};
 
 // The cases that the backend's index passes too (internal/shoot), so that the two
 // cannot drift.
@@ -14,13 +28,6 @@ describe('pairShots', () => {
         expect([...pairs.raws]).toEqual(raws);
     });
 });
-
-interface FileCase {
-    picked?: boolean;
-    rejected?: boolean;
-    exported?: boolean;
-    stars?: number;
-}
 
 describe('pairMarks', () => {
     const raws = new Map([['j', 'r']]);
@@ -35,7 +42,7 @@ describe('pairMarks', () => {
         };
     };
 
-    it.each<{ name: string; shown: FileCase; raw: FileCase; want: FileCase }>(cases.marks)('$name', ({ shown, raw, want }) => {
+    it.each(cases.marks)('$name', ({ shown, raw, want }) => {
         const got = pairMarks(marks({ j: shown, r: raw }), raws);
         // The hidden file is left out, so that the marks count photos.
         expect(got).toEqual(marks({ j: want }));
