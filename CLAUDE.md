@@ -209,6 +209,25 @@ After changing the list run `make generate` and commit `internal/actions/testdat
 - Always include debug logging in new code
 - Test files excluded from gosec/errcheck
 
+### Comments
+
+Write a comment only when the code cannot say it. Keep:
+
+- why something surprising is done
+- a safety, security or threading condition
+- licence notices
+- directives that tools read: `//go:build`, `//go:embed`, `//go:generate`, `//nolint` with its reason, ESLint and TypeScript directives
+- a short doc comment on Go packages and exported Go names (no linter asks for it, so look for it in review)
+
+Don't restate the code, tell its history (git does that), or mark sections that a name already shows. Keep each comment as short as its reason allows. In a generated file, change the comment in its generator.
+
+### Where tests live
+
+- **Go**: `x_test.go` beside `x.go`. A folder is a package in Go, so only a test in the same folder reaches what is not exported, and `_test.go` files are never built into the app. Don't export something only so that a test elsewhere can reach it
+- **Frontend**: `X.test.ts(x)` beside `X.ts(x)`
+- **Tests across several parts** may have a folder of their own: a package below `internal/` that holds only tests (such as `internal/boundaries`), so that `go test ./internal/...` runs it, and `frontend/interface/` for the whole interface
+- Test data goes into `testdata/` of the package that reads it
+
 ## Model Selection for Token Optimization
 
 Route tasks to the lowest-cost model that maintains quality. Do not default to Opus.
