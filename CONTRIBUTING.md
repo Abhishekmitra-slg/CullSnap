@@ -56,6 +56,8 @@ make lint  # runs golangci-lint
 
 - **Go**: Follow golangci-lint rules (see `.golangci.yml`).
 - **TypeScript/React**: Standard React patterns, functional components.
+- **Comments**: only where the code can't say it, such as the reason for something surprising or a safety condition. Exported Go names and packages keep a short doc comment.
+- **Tests**: beside the code they test (`x_test.go`, `X.test.tsx`). A test across several parts may have its own folder, such as `internal/boundaries` and `frontend/interface`.
 - **Commit messages**: Use [conventional commits](https://www.conventionalcommits.org/) format.
 
 ## Reporting Bugs
