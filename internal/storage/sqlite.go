@@ -926,6 +926,42 @@ func (s *SQLiteStore) MarkAIDataOutdated(folderPath string) error {
 	return tx.Commit()
 }
 
+// MarkAIScoresOutdated makes the next analysis score every photo of a folder
+// again, like MarkAIDataOutdated, but keeps the descriptions and rankings: a paid
+// description is only replaced once the new one has arrived. A score made from a
+// turned RAW photo that was read upright stays marked as such, or the next
+// analysis would take it for a sideways one and drop the description.
+func (s *SQLiteStore) MarkAIScoresOutdated(folderPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, err := s.db.Exec(`UPDATE ai_scores SET describe_failures = 0,
+		provider = CASE WHEN provider LIKE '%+upright' THEN 'outdated:+upright' ELSE '' END
+		WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
+		return fmt.Errorf("failed to mark AI scores as outdated: %w", err)
+	}
+	return nil
+}
+
+// DeleteFacesForFolder forgets the faces and people of a folder, and nothing else.
+func (s *SQLiteStore) DeleteFacesForFolder(folderPath string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin face delete tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // no-op after Commit
+	if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path LIKE ?`, dirLikePattern(folderPath)); err != nil {
+		return fmt.Errorf("failed to delete face detections: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath); err != nil {
+		return fmt.Errorf("failed to delete face clusters: %w", err)
+	}
+	return tx.Commit()
+}
+
 // DeleteAIDataForFolder removes every trace of AI analysis for a folder —
 // ONNX outputs (face detections, face clusters, ai_scores) and VLM outputs
 // (vlm_scores, vlm_rankings, vlm_ranking_groups). The six DELETEs run inside

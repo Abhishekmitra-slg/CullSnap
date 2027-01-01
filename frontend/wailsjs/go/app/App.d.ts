@@ -10,11 +10,15 @@ import {context} from '../models';
 
 export function AcknowledgeWhatsNew():Promise<void>;
 
+export function AgreeToAIProvider(arg1:string,arg2:number,arg3:string):Promise<void>;
+
 export function AnnouncedRatingFiles():Promise<void>;
 
 export function AuthenticateCloudSource(arg1:string):Promise<void>;
 
 export function CancelAIAnalysis():Promise<void>;
+
+export function CancelAITest():Promise<void>;
 
 export function CancelDeduplicate():Promise<void>;
 
@@ -48,6 +52,8 @@ export function ClearVLMData(arg1:string):Promise<void>;
 
 export function CloseKeysHint():Promise<void>;
 
+export function ContinueCloudRun(arg1:string):Promise<void>;
+
 export function DeleteCachedAlbum(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteVLMModel():Promise<void>;
@@ -64,6 +70,8 @@ export function DownloadVLMModel(arg1:string):Promise<void>;
 
 export function DroppedFolder(arg1:Array<string>):Promise<string>;
 
+export function EstimateCloudRun(arg1:string,arg2:string):Promise<app.CloudRunEstimate>;
+
 export function EstimateExport(arg1:Array<string>,arg2:model.ExportOptions):Promise<model.ExportContents>;
 
 export function ExportPhotos(arg1:Array<model.Photo>,arg2:string,arg3:string,arg4:model.ExportOptions):Promise<model.ExportResult>;
@@ -71,6 +79,10 @@ export function ExportPhotos(arg1:Array<model.Photo>,arg2:string,arg3:string,arg
 export function FindDuplicates(arg1:string,arg2:number):Promise<app.DedupeResult>;
 
 export function FolderExists(arg1:string):Promise<boolean>;
+
+export function GetAIConsent(arg1:string,arg2:string):Promise<app.AIConsentRequest>;
+
+export function GetAIProviders():Promise<app.AIProviders>;
 
 export function GetAIResults(arg1:string):Promise<app.AIResults>;
 
@@ -158,6 +170,8 @@ export function HideFaceCluster(arg1:number,arg2:boolean):Promise<void>;
 
 export function ImportFromDevice(arg1:string):Promise<string>;
 
+export function ListAIModels(arg1:string):Promise<Array<app.AIModel>>;
+
 export function ListCachedAlbums():Promise<Array<cloudsource.CachedAlbum>>;
 
 export function ListCloudAlbums(arg1:string):Promise<Array<cloudsource.Album>>;
@@ -182,6 +196,8 @@ export function OpenLog():Promise<void>;
 
 export function PauseJob(arg1:number):Promise<void>;
 
+export function PausedCloudRun(arg1:string):Promise<app.PausedCloudRun>;
+
 export function PlanRejects(arg1:string,arg2:boolean,arg3:Array<string>):Promise<app.RejectPlan>;
 
 export function PreloadThumbnails(arg1:string):Promise<Array<model.Photo>>;
@@ -189,6 +205,8 @@ export function PreloadThumbnails(arg1:string):Promise<Array<model.Photo>>;
 export function PreloadThumbnailsForPhotos(arg1:Array<model.Photo>):Promise<Array<model.Photo>>;
 
 export function ReadPhotoInfo(arg1:string):Promise<void>;
+
+export function RemoveAIProvider(arg1:string):Promise<void>;
 
 export function RemoveRecentFolder(arg1:string):Promise<void>;
 
@@ -201,6 +219,10 @@ export function ResolveRatings(arg1:string,arg2:boolean):Promise<void>;
 export function RestartForUpdate():Promise<void>;
 
 export function RunAIAnalysis(arg1:string):Promise<void>;
+
+export function SaveAIProvider(arg1:app.AIProviderInput):Promise<string>;
+
+export function SaveAIProviderKey(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function SaveAppConfig(arg1:app.AppConfig):Promise<void>;
 
@@ -242,6 +264,8 @@ export function ShownRatingQuestion(arg1:string):Promise<void>;
 
 export function Shutdown():Promise<void>;
 
+export function StartCloudRun(arg1:string,arg2:app.CloudRunOptions):Promise<void>;
+
 export function StartVLMEngine():Promise<void>;
 
 export function Startup(arg1:context.Context):Promise<void>;
@@ -250,12 +274,18 @@ export function StopJob(arg1:number):Promise<void>;
 
 export function StopVLMEngine():Promise<void>;
 
+export function TestAIProvider(arg1:string):Promise<app.AITestResult>;
+
 export function ToggleSelection(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function UndoDuplicateMove(arg1:string):Promise<app.UndoDuplicatesResult>;
 
 export function UndoRejectMove(arg1:string):Promise<app.UndoDuplicatesResult>;
 
+export function UseAIProvider(arg1:string):Promise<void>;
+
 export function UseDefaultImportsFolder():Promise<app.ImportsStatus>;
 
 export function WatchMetrics(arg1:boolean):Promise<void>;
+
+export function WithdrawAIConsent(arg1:string):Promise<void>;
