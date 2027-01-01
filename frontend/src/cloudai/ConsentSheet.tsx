@@ -44,7 +44,7 @@ export function ConsentSheet({recipient, destination, purpose, sent, notSent, sa
         }
     };
     return (
-        <Dialog title={readOnly ? `What is sent to ${recipient}` : `Send photos to ${recipient}?`} onClose={onCancel} initialFocus={cancel}
+        <Dialog guide="providers" title={readOnly ? `What is sent to ${recipient}` : `Send photos to ${recipient}?`} onClose={onCancel} initialFocus={cancel}
             footer={readOnly ? <Button ref={cancel} onClick={onCancel}>Close</Button> : <>
                 <Button ref={cancel} className={styles.cancel} onClick={onCancel}>Cancel</Button>
                 <Button kind="primary" busy={busy} onClick={() => void agree()}>{agreeLabel}</Button>

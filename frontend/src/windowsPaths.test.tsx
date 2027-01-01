@@ -77,7 +77,7 @@ describe('Windows paths', () => {
                 onShowPerson={vi.fn()}
                 onShowPeople={vi.fn()}
                 entries={[]}
-                onOpenHelp={vi.fn()}
+                onOpenGuide={vi.fn()}
                 onOpenSettings={vi.fn()}
             />,
         );

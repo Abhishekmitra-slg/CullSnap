@@ -20,7 +20,8 @@ import { CommandBox } from './command-box/CommandBox';
 import { ShortcutSheet } from './command-box/ShortcutSheet';
 import { COMMANDS } from './commands';
 import { AboutModal } from './components/AboutModal';
-import { HelpModal, type HelpTopic } from './components/HelpModal';
+import { Guide } from './guide/Guide';
+import { pageInFront } from './guide/inFront';
 import { ReanalyzeModal } from './components/ReanalyzeModal';
 import { ImportsMoveModal } from './components/ImportsMoveModal';
 import { DuplicateReviewModal } from './components/DuplicateReviewModal';
@@ -98,8 +99,10 @@ function App() {
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
-    const [helpTopic, setHelpTopic] = useState<HelpTopic>('Getting Started');
-    const openHelp = (topic: HelpTopic) => { setHelpTopic(topic); showDialog('help'); };
+    const [guide, setGuide] = useState<{ page?: string; over: boolean } | null>(null);
+    // Without a page, the one for what is on the screen. An open guide stays as it is.
+    const openGuide = (page = pageInFront()) =>
+        setGuide(open => open ?? { page, over: !!document.querySelector('[aria-modal="true"]') });
     const { probe } = useStartup(useCallback(() => showDialog('whatsNew'), [showDialog]));
 
     const { folder, marks, active, duplicates, dates, openFolder, chooseFolder, followMoves, showInFileManager, trim } = useShoot();
@@ -428,7 +431,7 @@ function App() {
     const behindNoDialog = (act: () => void) => () => {
         if (!document.querySelector('[aria-modal="true"]')) act();
     };
-    useBackendEvent('menu:help', behindNoDialog(() => openHelp('Getting Started')));
+    useBackendEvent('menu:help', () => openGuide());
     useBackendEvent('menu:about', behindNoDialog(() => showDialog('about')));
     useBackendEvent('menu:open-folder', behindNoDialog(() => { closePage(); void chooseFolder(); }));
     useBackendEvent('menu:grid', behindNoDialog(() => changeView('grid')));
@@ -466,6 +469,7 @@ function App() {
     const keyActions: ShortcutActions = {
         openCommandBox: () => showDialog('commandBox'),
         openShortcuts: () => showDialog('shortcuts'),
+        openGuide: () => openGuide(),
         undo: () => void history.undo(),
         redo: () => void history.redo(),
         toggleAIPanel,
@@ -736,7 +740,7 @@ function App() {
                             ? photoFilters.setPeople([]) : showPerson(id))}
                         onShowPeople={openPeople}
                         actions={actions}
-                        onOpenHelp={() => openHelp('Shortcuts')}
+                        onOpenGuide={() => openGuide()}
                         onOpenSettings={() => openSettings()}
                     />
                 )}
@@ -1073,13 +1077,13 @@ function App() {
                     onFile={showFile}
                     onSetting={openSettings}
                     onFolder={dir => { closePage(); void openFolder(dir); }}
+                    onGuide={openGuide}
                     onClose={() => dialogs.close('commandBox')}
                 />
             )}
             {dialogs.isOpen('shortcuts') && <ShortcutSheet onClose={() => dialogs.close('shortcuts')} />}
 
             {dialogs.isOpen('about') && <AboutModal onClose={() => dialogs.close('about')} />}
-            {dialogs.isOpen('help') && <HelpModal initialTab={helpTopic} onClose={() => dialogs.close('help')} />}
             {dialogs.isOpen('addPhotos') && (
                 <AddSheet
                     asked={addRequest}
@@ -1103,6 +1107,18 @@ function App() {
             <RunSheetHost photoPath={activePhotoPath || ''} onOpenSettings={() => openSettings('ai')} />
             <ImportsMoveModal onShowFolder={showInFileManager} onMoved={followMoves} />
             {dialogs.isOpen('whatsNew') && <WhatsNewModal onClose={() => dialogs.close('whatsNew')} />}
+
+            {/* After every dialog that it can be opened over. */}
+            {guide && (
+                <Guide
+                    page={guide.page}
+                    os={probe?.OS ?? ''}
+                    onSetting={guide.over ? undefined : (section, title) => { setGuide(null); openSettings(section, title); }}
+                    onCommands={guide.over ? undefined : () => { setGuide(null); showDialog('commandBox'); }}
+                    onShortcuts={guide.over ? undefined : () => { setGuide(null); showDialog('shortcuts'); }}
+                    onClose={() => setGuide(null)}
+                />
+            )}
 
             <RatingFilesNotice files={ratingFiles} onOpenSettings={() => openSettings()} />
             <DeviceToast onImport={() => addPhotos('device')} />
