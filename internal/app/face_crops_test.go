@@ -29,11 +29,11 @@ func TestGetFaceCrops(t *testing.T) {
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	score := storage.AIScore{PhotoPath: path, FaceCount: 2, FileSize: info.Size(), FileModified: info.ModTime().UnixNano()}
-	require.NoError(t, a.store.SaveAIScore(&score))
-	require.NoError(t, a.store.ReplaceFaceDetections(path, []storage.FaceDetection{
+	require.NoError(t, a.store.SaveAIScore(actor(a.store), &score))
+	require.NoError(t, a.store.ReplaceFaceDetections(actor(a.store), path, []storage.FaceDetection{
 		{PhotoPath: path, BboxX: 0, BboxY: 0, BboxW: 30, BboxH: 30},
 		{PhotoPath: path, BboxX: 120, BboxY: 90, BboxW: 60, BboxH: 60},
-	}))
+	}, 0))
 
 	faces, err = a.GetFaceCrops(path)
 	require.NoError(t, err)
@@ -50,7 +50,7 @@ func TestGetFaceCrops(t *testing.T) {
 			found = append(found, storage.FaceDetection{PhotoPath: path, BboxW: side, BboxH: side, EyeBlink: 0.1})
 		}
 		found[0].EyeBlink = 0.9 // the smallest of seven
-		require.NoError(t, a.store.ReplaceFaceDetections(path, found))
+		require.NoError(t, a.store.ReplaceFaceDetections(actor(a.store), path, found, 0))
 
 		faces, err := a.GetFaceCrops(path)
 		require.NoError(t, err)
@@ -80,7 +80,7 @@ func TestGetFaceCrops(t *testing.T) {
 
 	t.Run("a changed file has none", func(t *testing.T) {
 		score.FileSize++
-		require.NoError(t, a.store.SaveAIScore(&score))
+		require.NoError(t, a.store.SaveAIScore(actor(a.store), &score))
 		faces, err := a.GetFaceCrops(path)
 		require.NoError(t, err)
 		assert.Empty(t, faces)

@@ -74,7 +74,7 @@ func TestUnmeasuredRowsShowNoScore(t *testing.T) {
 	f := newCloudApp(t, 1)
 	f.withoutModels()
 	path := filepath.Join(f.folder, "1.png")
-	require.NoError(t, f.a.ensureScoreRow(path))
+	require.NoError(t, f.a.ensureScoreRow(actor(f.a.store), path))
 	results, err := f.a.GetAIResults(f.folder)
 	require.NoError(t, err)
 	assert.Empty(t, results.Scores)
@@ -86,12 +86,12 @@ func TestCloudRunWithoutModelsAndAChangedPhoto(t *testing.T) {
 	measured, plain := filepath.Join(f.folder, "1.png"), filepath.Join(f.folder, "2.png")
 	require.NoError(t, f.a.RunAIAnalysis(f.folder))
 	f.wait()
-	require.NoError(t, f.a.store.SaveAIScore(&storage.AIScore{
+	require.NoError(t, f.a.store.SaveAIScore(actor(f.a.store), &storage.AIScore{
 		PhotoPath: measured, Provider: "local:detector+quality", SharpnessScore: 0.9,
 		FileSize: 1, FileModified: 1,
 	}))
 	f.withoutModels()
-	require.NoError(t, f.a.store.SaveAIScore(&storage.AIScore{PhotoPath: plain, FileSize: 1, FileModified: 1}))
+	require.NoError(t, f.a.store.SaveAIScore(actor(f.a.store), &storage.AIScore{PhotoPath: plain, FileSize: 1, FileModified: 1}))
 
 	est := f.estimate(scopeMissing)
 	require.NotEmpty(t, est.ID, est.Problem)
@@ -116,11 +116,11 @@ func TestCloudRunWithoutModelsAndAChangedPhoto(t *testing.T) {
 func TestEnsureScoreRow(t *testing.T) {
 	f := newCloudApp(t, 1)
 	path := filepath.Join(f.folder, "1.png")
-	require.Error(t, f.a.ensureScoreRow(filepath.Join(f.folder, "gone.png")))
+	require.Error(t, f.a.ensureScoreRow(actor(f.a.store), filepath.Join(f.folder, "gone.png")))
 
-	require.NoError(t, f.a.ensureScoreRow(path))
+	require.NoError(t, f.a.ensureScoreRow(actor(f.a.store), path))
 	require.NoError(t, f.a.store.AddDescribeFailures([]string{path}))
-	require.NoError(t, f.a.ensureScoreRow(path))
+	require.NoError(t, f.a.ensureScoreRow(actor(f.a.store), path))
 	row, err := f.a.store.GetAIScore(path)
 	require.NoError(t, err)
 	assert.Equal(t, 1, row.DescribeFailures, "a row of the same file is left alone")
@@ -158,10 +158,10 @@ func TestDescribeOnlyRunForgetsPeopleWhenAsked(t *testing.T) {
 func TestComparableScoresLeaveOutUnmeasuredPhotos(t *testing.T) {
 	a := newVLMTestApp(t)
 	const measured, described, other = "/photos/measured.jpg", "/photos/described.jpg", "/photos/other.jpg"
-	require.NoError(t, a.store.SaveAIScore(&storage.AIScore{PhotoPath: measured, Provider: "models", SharpnessScore: 0.8}))
+	require.NoError(t, a.store.SaveAIScore(actor(a.store), &storage.AIScore{PhotoPath: measured, Provider: "models", SharpnessScore: 0.8}))
 	for path, score := range map[string]float64{described: 0.9, other: 0.4} {
-		require.NoError(t, a.store.SaveAIScore(&storage.AIScore{PhotoPath: path}))
-		require.NoError(t, a.store.SaveVLMScore(storage.VLMScoreRow{
+		require.NoError(t, a.store.SaveAIScore(actor(a.store), &storage.AIScore{PhotoPath: path}))
+		require.NoError(t, a.store.SaveVLMScore(actor(a.store), storage.VLMScoreRow{
 			PhotoPath: path, FolderPath: "/photos", Aesthetic: score, Composition: score,
 		}))
 	}

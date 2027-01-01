@@ -1,0 +1,53 @@
+package app
+
+import (
+	"database/sql"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// column returns the first column of a query of the app's database.
+func column(t *testing.T, a *App, query string) []string {
+	t.Helper()
+	path, ok := testDBPaths.Load(a.store)
+	require.True(t, ok)
+	db, err := sql.Open("sqlite", path.(string))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	rows, err := db.Query(query)
+	require.NoError(t, err)
+	var got []string
+	for rows.Next() {
+		var value string
+		require.NoError(t, rows.Scan(&value))
+		got = append(got, value)
+	}
+	require.NoError(t, rows.Err())
+	require.NoError(t, rows.Close())
+	return got
+}
+
+// A paid run is the work of two makers: the models of this computer score, and
+// the provider describes and compares as part of that.
+func TestAnalysisRecordsItsRuns(t *testing.T) {
+	f := newCloudApp(t, 3)
+	f.samePerson()
+	est := f.estimate(scopeMissing)
+	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
+	f.wait()
+
+	assert.Subset(t, column(t, f.a, `SELECT r.kind || ' ' || s.kind || ' ' || r.outcome || ' ' || r.photos
+		FROM ai_runs r JOIN ai_sources s ON s.id = r.source_id WHERE r.kind <> 'people'`),
+		[]string{"score own done 3", "describe provider done 3", "rank provider done 1"})
+	// The provider's runs belong to a scoring run and to the run that money is
+	// counted under.
+	assert.Equal(t, []string{"describe", "rank"}, column(t, f.a, `SELECT r.kind FROM ai_runs r
+		JOIN ai_runs first ON first.id = r.part_of AND first.kind = 'score'
+		WHERE r.ledger_run IN (SELECT run_id FROM ai_usage) ORDER BY r.kind`))
+	assert.Equal(t, []string{"OpenAI"}, column(t, f.a, `SELECT DISTINCT s.sends_to FROM photo_history h
+		JOIN ai_sources s ON s.id = h.source_id WHERE h.action = 'described'`))
+	assert.Equal(t, []string{"3"}, column(t, f.a, `SELECT COUNT(DISTINCT photo_id) FROM photo_history h
+		JOIN ai_sources s ON s.id = h.source_id WHERE h.action = 'scored' AND s.kind = 'own'`))
+}

@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/raw"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/trace"
 	"fmt"
 	"os"
 	"slices"
@@ -132,12 +133,12 @@ func staleMeasurement(s *storage.AIScore, info os.FileInfo) bool {
 
 // ensureScoreRow gives a photo the row that its description hangs on, where the
 // models of this computer can't make one. It never replaces a result.
-func (a *App) ensureScoreRow(photoPath string) error {
+func (a *App) ensureScoreRow(by trace.By, photoPath string) error {
 	info, err := os.Stat(photoPath)
 	if err != nil {
 		return fmt.Errorf("failed to look up photo: %w", err)
 	}
-	earlier, err := a.dropOutdatedDescription(photoPath, info)
+	earlier, err := a.dropOutdatedDescription(by, photoPath, info)
 	if err != nil {
 		return err
 	}
@@ -151,7 +152,7 @@ func (a *App) ensureScoreRow(photoPath string) error {
 	if raw.IsTurned(photoPath) {
 		provider = unmeasuredTurned
 	}
-	if err := a.store.SaveAIScore(&storage.AIScore{
+	if err := a.store.SaveAIScore(by, &storage.AIScore{
 		PhotoPath: photoPath, Provider: provider, FileSize: info.Size(), FileModified: info.ModTime().UnixNano(),
 	}); err != nil {
 		return fmt.Errorf("failed to store the row of a photo: %w", err)

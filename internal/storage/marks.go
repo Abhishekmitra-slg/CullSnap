@@ -1,8 +1,10 @@
 package storage
 
 import (
+	"cullsnap/internal/trace"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -40,7 +42,7 @@ func (c *MarkChange) check() error {
 // left out because they no longer were what the change expects. One bad value or
 // failed write changes nothing. sessionID is the opened folder, which picks are
 // listed by.
-func (s *SQLiteStore) ChangeMarks(sessionID string, changes []MarkChange) (left []string, err error) {
+func (s *SQLiteStore) ChangeMarks(by trace.By, sessionID string, changes []MarkChange) (left []string, err error) {
 	// Checked before anything is written, so that a bad value changes nothing.
 	for i := range changes {
 		if err := changes[i].check(); err != nil {
@@ -48,7 +50,7 @@ func (s *SQLiteStore) ChangeMarks(sessionID string, changes []MarkChange) (left 
 		}
 	}
 	now := time.Now().UTC()
-	err = s.inTransaction(func(tx *sql.Tx) error {
+	err = s.record(by, func(tx *sql.Tx) error {
 		for i := range changes {
 			change := &changes[i]
 			unchanged, err := stillAsExpected(tx, change)
@@ -60,12 +62,12 @@ func (s *SQLiteStore) ChangeMarks(sessionID string, changes []MarkChange) (left 
 				continue
 			}
 			if change.SetFlag {
-				if err := setFlag(tx, change.Path, sessionID, Flag(change.FlagTo), now); err != nil {
+				if err := restoreFlag(tx, by, change.Path, sessionID, Flag(change.FlagTo), now); err != nil {
 					return err
 				}
 			}
 			if change.SetStars {
-				if err := setRating(tx, change.Path, change.StarsTo, now); err != nil {
+				if err := restoreRating(tx, by, change.Path, change.StarsTo, now); err != nil {
 					return err
 				}
 			}
@@ -103,4 +105,61 @@ func stillAsExpected(tx *sql.Tx, change *MarkChange) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// restoredMaker is who a mark that is given back was by. Without it, undoing and
+// redoing the marks of an assistant would turn them into the person's.
+func restoredMaker(tx *sql.Tx, by trace.By, path string, action trace.Action, value string) (markMaker, error) {
+	source, found, err := trace.MakerOf(tx, path, action, value)
+	if err != nil {
+		return markMaker{}, err
+	}
+	if !found {
+		source = by.Source()
+	}
+	return markMaker{source: source}, nil
+}
+
+// restoreFlag is setFlag for undo and redo.
+func restoreFlag(tx *sql.Tx, by trace.By, path, sessionID string, flag Flag, now time.Time) error {
+	was, maker, err := currentFlag(tx, path)
+	if err != nil {
+		return err
+	}
+	if was != flag {
+		restored := markMaker{}
+		if flag != FlagNone {
+			if restored, err = restoredMaker(tx, by, path, trace.ActionFlag, string(flag)); err != nil {
+				return err
+			}
+		}
+		if _, err := trace.Record(tx, by, trace.Entry{
+			Path: path, Action: trace.ActionFlag, Value: string(flag), Was: string(was), WasSource: maker.source,
+		}); err != nil {
+			return err
+		}
+		maker = restored
+	}
+	return writeFlag(tx, path, sessionID, flag, maker, now)
+}
+
+// restoreRating is setRating for undo and redo.
+func restoreRating(tx *sql.Tx, by trace.By, path string, stars int, now time.Time) error {
+	was, maker, err := currentRating(tx, path)
+	if err != nil {
+		return err
+	}
+	if was != stars {
+		restored := markMaker{}
+		if stars > 0 {
+			if restored, err = restoredMaker(tx, by, path, trace.ActionStars, strconv.Itoa(stars)); err != nil {
+				return err
+			}
+		}
+		if _, err := trace.Record(tx, by, starsEntry(path, was, stars, maker.source)); err != nil {
+			return err
+		}
+		maker = restored
+	}
+	return writeRating(tx, path, stars, maker, now)
 }

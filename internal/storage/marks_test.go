@@ -84,11 +84,11 @@ func TestChangeMarks(t *testing.T) {
 			store, err := NewSQLiteStore(filepath.Join(t.TempDir(), "test.db"))
 			require.NoError(t, err)
 			defer func() { require.NoError(t, store.Close()) }()
-			require.NoError(t, store.SetFlags([]string{"/s/a.jpg", "/s/c.jpg"}, "/s", FlagPick))
-			require.NoError(t, store.SaveRatings([]string{"/s/b.jpg"}, 4))
-			require.NoError(t, store.SaveRatings([]string{"/s/c.jpg"}, 3))
+			require.NoError(t, store.SetFlags(actor(store), []string{"/s/a.jpg", "/s/c.jpg"}, "/s", FlagPick))
+			require.NoError(t, store.SaveRatings(actor(store), []string{"/s/b.jpg"}, 4))
+			require.NoError(t, store.SaveRatings(actor(store), []string{"/s/c.jpg"}, 3))
 
-			left, err := store.ChangeMarks("/s", test.changes)
+			left, err := store.ChangeMarks(actor(store), "/s", test.changes)
 
 			if test.wantErr != "" {
 				require.ErrorContains(t, err, test.wantErr)
@@ -114,7 +114,7 @@ func TestChangeMarksChangesNothingWhenAWriteFails(t *testing.T) {
 		BEGIN SELECT RAISE(ABORT, 'no room'); END`)
 	require.NoError(t, err)
 
-	_, err = store.ChangeMarks("/s", []MarkChange{
+	_, err = store.ChangeMarks(actor(store), "/s", []MarkChange{
 		{Path: "/s/a.jpg", SetStars: true, StarsTo: 1},
 		{Path: "/s/b.jpg", SetStars: true, StarsTo: 2},
 	})

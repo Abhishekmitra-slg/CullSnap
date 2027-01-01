@@ -1,9 +1,11 @@
 package storage
 
 import (
+	"cullsnap/internal/trace"
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,18 +24,21 @@ const (
 // stay in the selections table and rejects have their own, so one transaction
 // writes both and no crash can leave a photo picked and rejected. sessionID is
 // the opened folder, which picks are listed by.
-func (s *SQLiteStore) SetFlags(paths []string, sessionID string, flag Flag) error {
+func (s *SQLiteStore) SetFlags(by trace.By, paths []string, sessionID string, flag Flag) error {
 	if _, err := flagStatements(flag); err != nil {
 		return err
 	}
 	now := time.Now().UTC()
-	err := s.inTransaction(func(tx *sql.Tx) error {
+	err := s.record(by, func(tx *sql.Tx) error {
+		// The lines are written together, which prepares their statement once.
+		var lines []trace.Entry
 		for _, path := range paths {
-			if err := setFlag(tx, path, sessionID, flag, now); err != nil {
+			if err := setFlag(tx, by, &lines, path, sessionID, flag, now); err != nil {
 				return err
 			}
 		}
-		return nil
+		_, err := trace.Record(tx, by, lines...)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("failed to save flags: %w", err)
@@ -47,12 +52,12 @@ func flagStatements(flag Flag) ([]string, error) {
 	case FlagPick:
 		return []string{
 			`DELETE FROM rejected WHERE path = ?1`,
-			`INSERT OR REPLACE INTO selections (path, session_id, selected_at) VALUES (?1, ?2, ?3)`,
+			`INSERT OR REPLACE INTO selections (path, session_id, selected_at, source_id, approved) VALUES (?1, ?2, ?3, ?4, ?5)`,
 		}, nil
 	case FlagReject:
 		return []string{
 			`DELETE FROM selections WHERE path = ?1`,
-			`INSERT OR REPLACE INTO rejected (path, rejected_at) VALUES (?1, ?3)`,
+			`INSERT OR REPLACE INTO rejected (path, rejected_at, source_id, approved) VALUES (?1, ?3, ?4, ?5)`,
 		}, nil
 	case FlagNone:
 		return []string{
@@ -64,13 +69,62 @@ func flagStatements(flag Flag) ([]string, error) {
 	}
 }
 
-func setFlag(tx *sql.Tx, path, sessionID string, flag Flag, now time.Time) error {
+// markMaker is who a mark is by: the source that proposed its value, and
+// whether the person applied that proposal.
+type markMaker struct {
+	source   int64
+	approved bool
+}
+
+// currentFlag returns the flag of a photo and who made it.
+func currentFlag(tx *sql.Tx, path string) (Flag, markMaker, error) {
+	var picked, rejected markMaker
+	isPicked, err := optionalRow(tx.QueryRow(`SELECT source_id, approved FROM selections WHERE path = ?`, path),
+		&picked.source, &picked.approved)
+	if err != nil {
+		return "", markMaker{}, fmt.Errorf("failed to read the flag of %s: %w", path, err)
+	}
+	isRejected, err := optionalRow(tx.QueryRow(`SELECT source_id, approved FROM rejected WHERE path = ?`, path),
+		&rejected.source, &rejected.approved)
+	if err != nil {
+		return "", markMaker{}, fmt.Errorf("failed to read the flag of %s: %w", path, err)
+	}
+	switch flag := flagFor(isPicked, isRejected); flag {
+	case FlagPick:
+		return flag, picked, nil
+	case FlagReject:
+		return flag, rejected, nil
+	default:
+		return flag, markMaker{}, nil
+	}
+}
+
+// setFlag gives a photo a flag and adds the line for it to lines, which the
+// caller records in the same transaction.
+func setFlag(tx *sql.Tx, by trace.By, lines *[]trace.Entry, path, sessionID string, flag Flag, now time.Time) error {
+	was, maker, err := currentFlag(tx, path)
+	if err != nil {
+		return err
+	}
+	// Setting what is there already changes nothing about who made it.
+	if was != flag {
+		*lines = append(*lines, trace.Entry{
+			Path: path, Action: trace.ActionFlag, Value: string(flag), Was: string(was), WasSource: maker.source,
+		})
+		maker = markMaker{source: by.Source()}
+	}
+	return writeFlag(tx, path, sessionID, flag, maker, now)
+}
+
+// writeFlag stores a flag with its maker. Only a method that also writes the
+// line of history may call it.
+func writeFlag(tx *sql.Tx, path, sessionID string, flag Flag, maker markMaker, now time.Time) error {
 	statements, err := flagStatements(flag)
 	if err != nil {
 		return err
 	}
 	for _, statement := range statements {
-		if _, err := tx.Exec(statement, path, sessionID, now); err != nil {
+		if _, err := tx.Exec(statement, path, sessionID, now, maker.source, maker.approved); err != nil {
 			return fmt.Errorf("failed to flag %s: %w", path, err)
 		}
 	}
@@ -79,15 +133,17 @@ func setFlag(tx *sql.Tx, path, sessionID string, flag Flag, now time.Time) error
 
 // SaveRatings gives all photos the same star rating (0-5), or none of them if one
 // fails. 0 removes the rating.
-func (s *SQLiteStore) SaveRatings(paths []string, rating int) error {
+func (s *SQLiteStore) SaveRatings(by trace.By, paths []string, rating int) error {
 	now := time.Now().UTC()
-	err := s.inTransaction(func(tx *sql.Tx) error {
+	err := s.record(by, func(tx *sql.Tx) error {
+		var lines []trace.Entry
 		for _, path := range paths {
-			if err := setRating(tx, path, rating, now); err != nil {
+			if err := setRating(tx, by, &lines, path, rating, now); err != nil {
 				return err
 			}
 		}
-		return nil
+		_, err := trace.Record(tx, by, lines...)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("failed to save ratings: %w", err)
@@ -95,12 +151,43 @@ func (s *SQLiteStore) SaveRatings(paths []string, rating int) error {
 	return nil
 }
 
-func setRating(tx *sql.Tx, path string, rating int, now time.Time) error {
-	statement := `INSERT OR REPLACE INTO ratings (path, rating, updated_at) VALUES (?1, ?2, ?3)`
-	if rating <= 0 {
-		statement = `DELETE FROM ratings WHERE path = ?1`
+// currentRating returns the stars of a photo, 0 for none, and who gave them.
+func currentRating(tx *sql.Tx, path string) (stars int, maker markMaker, err error) {
+	if _, err := optionalRow(tx.QueryRow(`SELECT rating, source_id, approved FROM ratings WHERE path = ?`, path),
+		&stars, &maker.source, &maker.approved); err != nil {
+		return 0, markMaker{}, fmt.Errorf("failed to read the rating of %s: %w", path, err)
 	}
-	if _, err := tx.Exec(statement, path, rating, now); err != nil {
+	return stars, maker, nil
+}
+
+func setRating(tx *sql.Tx, by trace.By, lines *[]trace.Entry, path string, rating int, now time.Time) error {
+	was, maker, err := currentRating(tx, path)
+	if err != nil {
+		return err
+	}
+	rating = max(rating, 0)
+	if was != rating {
+		*lines = append(*lines, starsEntry(path, was, rating, maker.source))
+		maker = markMaker{source: by.Source()}
+	}
+	return writeRating(tx, path, rating, maker, now)
+}
+
+func starsEntry(path string, was, stars int, wasSource int64) trace.Entry {
+	return trace.Entry{Path: path, Action: trace.ActionStars, Value: strconv.Itoa(stars), Was: strconv.Itoa(was), WasSource: wasSource}
+}
+
+// writeRating stores stars with their maker. Only a method that also writes the
+// line of history may call it.
+func writeRating(tx *sql.Tx, path string, rating int, maker markMaker, now time.Time) error {
+	var err error
+	if rating <= 0 {
+		_, err = tx.Exec(`DELETE FROM ratings WHERE path = ?`, path)
+	} else {
+		_, err = tx.Exec(`INSERT OR REPLACE INTO ratings (path, rating, updated_at, source_id, approved) VALUES (?, ?, ?, ?, ?)`,
+			path, rating, now, maker.source, maker.approved)
+	}
+	if err != nil {
 		return fmt.Errorf("failed to rate %s: %w", path, err)
 	}
 	return nil

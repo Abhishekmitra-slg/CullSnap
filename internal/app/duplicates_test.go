@@ -165,12 +165,12 @@ func TestUndoDuplicateMove_MissingAndUnfinishedMoves(t *testing.T) {
 	require.NoError(t, os.WriteFile(original, []byte("full"), 0o644))
 	require.NoError(t, os.WriteFile(partial, nil, 0o644))
 
-	_, err := store.RecordDuplicateMove(1, dir, original, partial, 4)
+	_, err := store.RecordDuplicateMove(actor(store), 1, dir, original, partial, 4)
 	require.NoError(t, err)
-	_, err = store.RecordDuplicateMove(1, dir, filepath.Join(dir, "gone.jpg"), filepath.Join(dupes, "gone.jpg"), 4)
+	_, err = store.RecordDuplicateMove(actor(store), 1, dir, filepath.Join(dir, "gone.jpg"), filepath.Join(dupes, "gone.jpg"), 4)
 	require.NoError(t, err)
 	unplugged := filepath.Join(dir, "unplugged", "b.jpg")
-	_, err = store.RecordDuplicateMove(1, dir, unplugged, filepath.Join(dir, "unplugged", "duplicates", "b.jpg"), 4)
+	_, err = store.RecordDuplicateMove(actor(store), 1, dir, unplugged, filepath.Join(dir, "unplugged", "duplicates", "b.jpg"), 4)
 	require.NoError(t, err)
 
 	undone, err := a.undoDuplicateMove(context.Background(), dir, noProgress)

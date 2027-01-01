@@ -380,7 +380,7 @@ func TestUndoRejectMoveAfterRestart(t *testing.T) {
 			require.NoError(t, os.MkdirAll(f.path("CullSnap Rejects"), 0o755))
 			// Both are recorded before the first one moves.
 			for _, name := range files {
-				_, err := f.a.store.RecordMove(storage.MoveReject, 1, f.dir, f.path(name), f.path("CullSnap Rejects/"+name), int64(len(before[name])))
+				_, err := f.a.store.RecordMove(actor(f.a.store), storage.MoveReject, 1, f.dir, f.path(name), f.path("CullSnap Rejects/"+name), int64(len(before[name])))
 				require.NoError(t, err)
 			}
 			for _, name := range files[:moved] {

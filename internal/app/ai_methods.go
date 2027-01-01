@@ -10,6 +10,7 @@ import (
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/trace"
 	"cullsnap/internal/vlm"
 	"encoding/binary"
 	"encoding/json"
@@ -214,19 +215,31 @@ func analyzedSideways(photoPath, provider string) bool {
 // RenameFaceCluster updates the label for a face cluster.
 func (a *App) RenameFaceCluster(clusterID int, label string) error {
 	logger.Log.Info("app: renaming face cluster", "clusterID", clusterID, "label", label)
-	return a.store.RenameFaceCluster(int64(clusterID), label)
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
+	return a.store.RenameFaceCluster(by, int64(clusterID), label)
 }
 
 // MergeFaceClusters merges sourceID into targetID.
 func (a *App) MergeFaceClusters(sourceID, targetID int) error {
 	logger.Log.Info("app: merging face clusters", "source", sourceID, "target", targetID)
-	return a.store.MergeFaceClusters(int64(sourceID), int64(targetID))
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
+	return a.store.MergeFaceClusters(by, int64(sourceID), int64(targetID))
 }
 
 // HideFaceCluster sets the hidden flag on a cluster.
 func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 	logger.Log.Info("app: hiding face cluster", "clusterID", clusterID, "hidden", hidden)
-	return a.store.HideFaceCluster(int64(clusterID), hidden)
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
+	return a.store.HideFaceCluster(by, int64(clusterID), hidden)
 }
 
 // analysisPreflight returns why AI analysis cannot start, or nil if it can. The
@@ -361,11 +374,15 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 	}
 	// The scores stay until they are replaced, because a photo that cannot be
 	// analysed this time, or is not reached before a cancel, would lose its people.
-	if err := a.store.OutdateAIData(folderPath, forgetPeople, localDescriptions()); err != nil {
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
+	if err := a.store.OutdateAIData(by, folderPath, forgetPeople, localDescriptions()); err != nil {
 		logger.Log.Error("app: failed to mark AI data as outdated", "error", err)
 		return fmt.Errorf("clear AI data: %w", err)
 	}
-	if err := a.forgetMissingPhotos(folderPath); err != nil {
+	if err := a.forgetMissingPhotos(by, folderPath); err != nil {
 		return err
 	}
 	return a.clearFacePictures()
@@ -401,7 +418,7 @@ func (a *App) clearFacePictures() error {
 
 // forgetMissingPhotos removes the AI data of photos that are no longer in a folder,
 // which no analysis would replace.
-func (a *App) forgetMissingPhotos(folderPath string) error {
+func (a *App) forgetMissingPhotos(by trace.By, folderPath string) error {
 	scores, err := a.store.GetAIScoresForFolder(folderPath)
 	if err != nil {
 		return fmt.Errorf("load scores: %w", err)
@@ -411,7 +428,7 @@ func (a *App) forgetMissingPhotos(folderPath string) error {
 			continue
 		}
 		logger.Log.Debug("app: forgetting missing photo", "path", scores[i].PhotoPath)
-		if err := a.store.DeleteAIDataForPhoto(scores[i].PhotoPath); err != nil {
+		if err := a.store.DeleteAIDataForPhoto(by, scores[i].PhotoPath, trace.WhyPhotoGone); err != nil {
 			return fmt.Errorf("forget missing photo: %w", err)
 		}
 	}
@@ -629,20 +646,40 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		return
 	}
 
-	var scored, faces int
-	if len(toScore) > 0 {
-		var ok bool
-		if scored, faces, ok = a.scorePhotos(ctx, toScore, total-len(toScore)); !ok {
+	var scored, faces, clusterCount int
+	// The run of the models that score and group, as part of which a description
+	// is made. Without them there is none.
+	var scoring trace.By
+	if !describeOnly {
+		var model string
+		if a.pipeline != nil {
+			model = a.pipeline.Provider()
+		}
+		if scoring, err = a.startRun(trace.RunScore, ownMaker(model), folderPath, "", trace.By{}); err != nil {
+			logger.Log.Error("app: the analysis is not recorded, so it does not start", "folder", folderPath, "error", err)
+			a.failAnalysis(ctx, "scanning", "The analysis could not start. Details are in the log")
 			return
 		}
-	}
+		outcome := trace.OutcomeFailed
+		if len(toScore) > 0 {
+			var ok bool
+			if scored, faces, ok = a.scorePhotos(ctx, scoring, toScore, total-len(toScore)); !ok {
+				a.endRun(ctx, scoring, outcome, 0)
+				return
+			}
+		}
 
-	// Step 4: Cluster faces.
-	var clusterCount int
-	if !describeOnly {
-		clusterCount = a.groupFaces(ctx, folderPath)
+		// Step 4: Cluster faces.
+		clusterCount = a.groupFaces(ctx, scoring, folderPath)
+		outcome = trace.OutcomeDone
+		if scored < len(toScore) {
+			outcome = trace.OutcomePartial
+		}
+		a.endRun(ctx, scoring, outcome, scored)
+	} else if by, err := a.store.Person(); err != nil {
+		logger.Log.Warn("app: outdated comparisons stay", "error", err)
 	} else {
-		a.removeOutdatedRankings(folderPath)
+		a.removeOutdatedRankings(by, folderPath)
 	}
 
 	// A model that was set up but no longer works must not look like a run
@@ -657,7 +694,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	var paid *AIPaidResult
 	if cloud != nil {
 		var sent []model.Photo
-		described, missing, sent = a.runCloudSteps(ctx, folderPath, cloud)
+		described, missing, sent = a.runCloudSteps(ctx, folderPath, cloud, scoring)
 		paid = cloud.paidResult()
 		if len(toScore) == 0 {
 			worked = sent
@@ -675,7 +712,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		engineOK := true
 		engineUsed := false // by either step, see inferForAnalysis
 		if plan.VLMEnabled && len(toDescribe) > 0 {
-			described, engineOK = a.runVLMStage4(ctx, folderPath, toDescribe, plan, &engineUsed)
+			described, engineOK = a.runVLMStage4(ctx, folderPath, toDescribe, plan, &engineUsed, scoring)
 		}
 
 		// Step 6: VLM Stage 5 — Pairwise ranking. People are ranked across the whole
@@ -683,7 +720,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		// start would block again.
 		folderPlan := vlm.BuildExecutionPlan(total, a.vlmHWProfile.Tier)
 		if engineOK && ctx.Err() == nil && folderPlan.Stage5Count > 0 {
-			a.runVLMStage5(ctx, folderPath, &engineUsed)
+			a.runVLMStage5(ctx, folderPath, &engineUsed, scoring)
 		}
 		if plan.VLMEnabled {
 			missing = a.countMissingDescriptions(folderPath, photos)
@@ -725,10 +762,10 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 }
 
 // groupFaces groups the faces of a folder by person and says how it went.
-func (a *App) groupFaces(ctx context.Context, folderPath string) int {
+func (a *App) groupFaces(ctx context.Context, by trace.By, folderPath string) int {
 	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
-	clusterCount := a.runFaceClustering(folderPath)
-	a.removeOutdatedRankings(folderPath)
+	clusterCount := a.runFaceClustering(by, folderPath)
+	a.removeOutdatedRankings(by, folderPath)
 	if a.recognitionDamaged() {
 		logger.Log.Warn("app: people were not recognised, because the model could not be loaded")
 		a.failAIStep(ctx, "clustering", "New faces could not be grouped by person, because the AI model could not be loaded. Download the models again in Settings under AI Scoring, which replaces damaged files")
@@ -741,7 +778,7 @@ func (a *App) groupFaces(ctx context.Context, folderPath string) int {
 // scorePhotos runs the ONNX models on photos and returns how many worked and how
 // many faces they have. skipped is the number of photos in the folder that already
 // had a score. ok is false if the run ended here, which the frontend knows by then.
-func (a *App) scorePhotos(ctx context.Context, toScore []model.Photo, skipped int) (photoCount, faceCount int, ok bool) {
+func (a *App) scorePhotos(ctx context.Context, by trace.By, toScore []model.Photo, skipped int) (photoCount, faceCount int, ok bool) {
 	// Step 3: Score photos with worker pool.
 	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scoring", Current: skipped, Total: skipped + len(toScore)})
 
@@ -769,7 +806,7 @@ func (a *App) scorePhotos(ctx context.Context, toScore []model.Photo, skipped in
 				// A photo that makes a decoder or model panic only loses its own score.
 				var saved bool
 				panicked := safely.Do("photo scoring", func() error {
-					saved = a.scoreAndSavePhoto(ctx, toScore[idx].Path, &scored, &totalFaces)
+					saved = a.scoreAndSavePhoto(ctx, by, toScore[idx].Path, &scored, &totalFaces)
 					return nil
 				})
 				// A pause or stop cut this photo off. The next run does it, so it is
@@ -854,10 +891,11 @@ func fileChanged(score *storage.AIScore, info os.FileInfo) bool {
 // returns false if that failed.
 func (a *App) scoreAndSavePhoto(
 	ctx context.Context,
+	by trace.By,
 	photoPath string,
 	scored, totalFaces *int64,
 ) bool {
-	faceCount, err := a.analysePhoto(ctx, photoPath)
+	faceCount, err := a.analysePhoto(ctx, by, photoPath)
 	if err != nil {
 		logger.Log.Warn("app: failed to analyse photo", "path", photoPath, "error", err)
 		return false
@@ -887,7 +925,7 @@ func scoringFailure(failed, scored, skipped int) (message string, stop bool) {
 
 // analysePhoto scores a photo, stores the result and returns the number of faces.
 // On an error, the earlier result stays and the photo is analysed again next time.
-func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
+func (a *App) analysePhoto(ctx context.Context, by trace.By, photoPath string) (int, error) {
 	// Before reading, so that a change in the meantime is noticed the next time.
 	info, err := os.Stat(photoPath)
 	if err != nil {
@@ -902,7 +940,7 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 		return 0, fmt.Errorf("run models: %w", err)
 	}
 
-	earlier, err := a.dropOutdatedDescription(photoPath, info)
+	earlier, err := a.dropOutdatedDescription(by, photoPath, info)
 	if err != nil {
 		return 0, err
 	}
@@ -910,7 +948,7 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 	sideways := earlier != nil && analyzedSideways(photoPath, earlier.Provider)
 
 	// The score comes last, because it marks the photo as analysed.
-	kept, err := a.saveFaces(photoPath, cs, replaced, sideways)
+	kept, err := a.saveFaces(by, photoPath, cs, replaced, sideways)
 	if err != nil {
 		return 0, err
 	}
@@ -922,11 +960,11 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 	}
 	if sideways && !kept {
 		logger.Log.Debug("app: dropping the description of a sideways reading", "path", photoPath)
-		if err := a.store.DeleteVLMDataForPhoto(photoPath); err != nil {
+		if err := a.store.DeleteVLMDataForPhoto(by, photoPath, trace.WhyOutdated); err != nil {
 			return 0, err
 		}
 	}
-	if err := a.store.SaveAIScore(&storage.AIScore{
+	if err := a.store.SaveAIScore(by, &storage.AIScore{
 		PhotoPath:         photoPath,
 		OverallScore:      cs.OverallScore(a.pipeline.Weights()),
 		FaceCount:         cs.FaceCount,
@@ -944,14 +982,14 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 
 // dropOutdatedDescription deletes the description of a photo that was changed
 // since its row was stored, and returns that row, or nil.
-func (a *App) dropOutdatedDescription(photoPath string, info os.FileInfo) (*storage.AIScore, error) {
+func (a *App) dropOutdatedDescription(by trace.By, photoPath string, info os.FileInfo) (*storage.AIScore, error) {
 	earlier, err := a.store.GetAIScore(photoPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load the earlier score: %w", err)
 	}
 	if earlier != nil && fileChanged(earlier, info) {
 		logger.Log.Debug("app: photo changed, dropping its description", "path", photoPath)
-		if err := a.store.DeleteVLMDataForPhoto(photoPath); err != nil {
+		if err := a.store.DeleteVLMDataForPhoto(by, photoPath, trace.WhyFileChanged); err != nil {
 			return nil, fmt.Errorf("failed to drop the outdated description: %w", err)
 		}
 	}
@@ -963,7 +1001,7 @@ func (a *App) dropOutdatedDescription(photoPath string, info os.FileInfo) (*stor
 // they were found, so that someone else can be at the same place now. sideways means
 // that they were found before the photo was turned upright, so that their places say
 // nothing and only their looks can. kept reports that the earlier faces were left.
-func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced, sideways bool) (kept bool, err error) {
+func (a *App) saveFaces(by trace.By, photoPath string, cs *scoring.CompositeScore, replaced, sideways bool) (kept bool, err error) {
 	previous, err := a.store.GetFaceDetections(photoPath)
 	if err != nil {
 		return false, fmt.Errorf("load earlier faces: %w", err)
@@ -1017,7 +1055,7 @@ func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced, 
 		}
 		faces = append(faces, det)
 	}
-	if err := a.store.ReplaceFaceDetections(photoPath, faces); err != nil {
+	if err := a.store.ReplaceFaceDetections(by, photoPath, faces, closedEyes(faces)); err != nil {
 		return false, fmt.Errorf("replace faces: %w", err)
 	}
 	logger.Log.Debug("app: saved faces", "path", photoPath, "count", len(faces))
@@ -1259,7 +1297,11 @@ func (a *App) ClearVLMData(folderPath string) error {
 		return err
 	}
 	logger.Log.Info("app: clearing VLM data", "folder", folderPath)
-	return a.store.DeleteVLMDataForFolder(folderPath)
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
+	return a.store.DeleteVLMDataForFolder(by, folderPath)
 }
 
 // ClearAllVLMData deletes all VLM scores, rankings, and token usage data.
@@ -1268,7 +1310,11 @@ func (a *App) ClearAllVLMData() error {
 		return err
 	}
 	logger.Log.Info("app: clearing all VLM data")
-	if err := a.store.ClearAllVLMData(); err != nil {
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
+	if err := a.store.ClearAllVLMData(by); err != nil {
 		return err
 	}
 	a.usageChanged() // the counts of this computer went with it

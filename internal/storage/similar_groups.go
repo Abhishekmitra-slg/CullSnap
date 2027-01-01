@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cullsnap/internal/trace"
 	"database/sql"
 	"fmt"
 )
@@ -70,15 +71,29 @@ func (s *SQLiteStore) SimilarFiles(folder string) (files []SimilarFile, err erro
 
 // SetSimilarKeep records for files of the groups of folder whether they stay,
 // as the person's choice.
-func (s *SQLiteStore) SetSimilarKeep(folder string, keep map[string]bool) error {
-	err := s.inTransaction(func(tx *sql.Tx) error {
+func (s *SQLiteStore) SetSimilarKeep(by trace.By, folder string, keep map[string]bool) error {
+	err := s.record(by, func(tx *sql.Tx) error {
+		var entries []trace.Entry
 		for path, stays := range keep {
+			var was bool
+			found, err := optionalRow(tx.QueryRow(`SELECT keep FROM similar_groups WHERE folder_path = ? AND photo_path = ?`,
+				folder, path), &was)
+			if err != nil {
+				return err
+			}
+			if !found {
+				continue
+			}
 			if _, err := tx.Exec(`UPDATE similar_groups SET keep = ?, chosen = 1 WHERE folder_path = ? AND photo_path = ?`,
 				stays, folder, path); err != nil {
 				return err
 			}
+			if was != stays {
+				entries = append(entries, trace.Entry{Path: path, Action: trace.ActionKeep, Value: keepValue(stays), Was: keepValue(was)})
+			}
 		}
-		return nil
+		_, err := trace.Record(tx, by, entries...)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("failed to save which photos stay: %w", err)
@@ -94,4 +109,11 @@ func forgetSimilarGroups(tx *sql.Tx, folder string) error {
 		return fmt.Errorf("failed to forget the groups of similar shots: %w", err)
 	}
 	return nil
+}
+
+func keepValue(stays bool) string {
+	if stays {
+		return "stays"
+	}
+	return "goes"
 }

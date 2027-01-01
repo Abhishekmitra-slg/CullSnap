@@ -31,7 +31,11 @@ func (a *App) SetPhotoFlags(paths []string, sessionID, flag string) (err error) 
 	}
 	defer end(&err)
 	logger.Log.Debug("app: flagging photos", "photos", len(paths), "flag", flag)
-	if err := a.store.SetFlags(paths, sessionID, storage.Flag(flag)); err != nil {
+	by, err := a.store.Person()
+	if err != nil {
+		return err
+	}
+	if err := a.store.SetFlags(by, paths, sessionID, storage.Flag(flag)); err != nil {
 		return fmt.Errorf("failed to flag %d photos: %w", len(paths), err)
 	}
 	return nil

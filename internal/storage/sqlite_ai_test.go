@@ -11,7 +11,7 @@ import (
 func TestSaveAndGetAIScore(t *testing.T) {
 	store := newTestStore(t)
 
-	err := store.SaveAIScore(&AIScore{PhotoPath: "/photos/test.jpg", OverallScore: 0.87, FaceCount: 2, Provider: "Local ONNX"})
+	err := store.SaveAIScore(actor(store), &AIScore{PhotoPath: "/photos/test.jpg", OverallScore: 0.87, FaceCount: 2, Provider: "Local ONNX"})
 	if err != nil {
 		t.Fatalf("SaveAIScore failed: %v", err)
 	}
@@ -49,9 +49,9 @@ func TestGetAIScore_NotFound(t *testing.T) {
 func TestGetAIScoresForFolder(t *testing.T) {
 	store := newTestStore(t)
 
-	_ = store.SaveAIScore(&AIScore{PhotoPath: "/photos/a.jpg", OverallScore: 0.9, FaceCount: 1, Provider: "Local ONNX"})
-	_ = store.SaveAIScore(&AIScore{PhotoPath: "/photos/b.jpg", OverallScore: 0.7, FaceCount: 0, Provider: "Local ONNX"})
-	_ = store.SaveAIScore(&AIScore{PhotoPath: "/other/c.jpg", OverallScore: 0.5, FaceCount: 1, Provider: "Cloud"})
+	_ = store.SaveAIScore(actor(store), &AIScore{PhotoPath: "/photos/a.jpg", OverallScore: 0.9, FaceCount: 1, Provider: "Local ONNX"})
+	_ = store.SaveAIScore(actor(store), &AIScore{PhotoPath: "/photos/b.jpg", OverallScore: 0.7, FaceCount: 0, Provider: "Local ONNX"})
+	_ = store.SaveAIScore(actor(store), &AIScore{PhotoPath: "/other/c.jpg", OverallScore: 0.5, FaceCount: 1, Provider: "Cloud"})
 
 	scores, err := store.GetAIScoresForFolder("/photos")
 	if err != nil {
@@ -77,7 +77,7 @@ func TestSaveAndGetFaceDetection(t *testing.T) {
 		Embedding:    []byte{1, 2, 3, 4},
 	}
 
-	id, err := store.SaveFaceDetection(det)
+	id, err := store.SaveFaceDetection(actor(store), det)
 	if err != nil {
 		t.Fatalf("SaveFaceDetection failed: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestSaveAndGetFaceCluster(t *testing.T) {
 		PhotoCount:         5,
 	}
 
-	id, err := store.SaveFaceCluster(cluster)
+	id, err := store.SaveFaceCluster(actor(store), cluster)
 	if err != nil {
 		t.Fatalf("SaveFaceCluster failed: %v", err)
 	}
@@ -130,11 +130,11 @@ func TestSaveAndGetFaceCluster(t *testing.T) {
 func TestRenameFaceCluster(t *testing.T) {
 	store := newTestStore(t)
 
-	id, _ := store.SaveFaceCluster(&FaceCluster{
+	id, _ := store.SaveFaceCluster(actor(store), &FaceCluster{
 		FolderPath: "/photos", Label: "Person 1", PhotoCount: 3,
 	})
 
-	err := store.RenameFaceCluster(id, "Sarah")
+	err := store.RenameFaceCluster(actor(store), id, "Sarah")
 	if err != nil {
 		t.Fatalf("RenameFaceCluster failed: %v", err)
 	}
@@ -148,24 +148,24 @@ func TestRenameFaceCluster(t *testing.T) {
 func TestMergeFaceClusters(t *testing.T) {
 	store := newTestStore(t)
 
-	id1, _ := store.SaveFaceCluster(&FaceCluster{
+	id1, _ := store.SaveFaceCluster(actor(store), &FaceCluster{
 		FolderPath: "/photos", Label: "Person 1", PhotoCount: 3,
 	})
-	id2, _ := store.SaveFaceCluster(&FaceCluster{
+	id2, _ := store.SaveFaceCluster(actor(store), &FaceCluster{
 		FolderPath: "/photos", Label: "Person 2", PhotoCount: 2,
 	})
 
 	// Add detections to both clusters
-	_, _ = store.SaveFaceDetection(&FaceDetection{
+	_, _ = store.SaveFaceDetection(actor(store), &FaceDetection{
 		PhotoPath: "/photos/a.jpg", ClusterID: &id1,
 		BboxX: 10, BboxY: 10, BboxW: 50, BboxH: 50, Confidence: 0.9,
 	})
-	_, _ = store.SaveFaceDetection(&FaceDetection{
+	_, _ = store.SaveFaceDetection(actor(store), &FaceDetection{
 		PhotoPath: "/photos/b.jpg", ClusterID: &id2,
 		BboxX: 20, BboxY: 20, BboxW: 60, BboxH: 60, Confidence: 0.9,
 	})
 
-	err := store.MergeFaceClusters(id2, id1) // merge id2 INTO id1
+	err := store.MergeFaceClusters(actor(store), id2, id1) // merge id2 INTO id1
 	if err != nil {
 		t.Fatalf("MergeFaceClusters failed: %v", err)
 	}
@@ -192,19 +192,19 @@ func TestPeopleSurviveRestart(t *testing.T) {
 	store := newStoreAt(t, dbPath)
 	people := make([]int64, 3)
 	for i := range people {
-		id, err := store.SaveFaceCluster(&FaceCluster{FolderPath: "/photos", Label: fmt.Sprintf("Person %d", i+1), PhotoCount: 1})
+		id, err := store.SaveFaceCluster(actor(store), &FaceCluster{FolderPath: "/photos", Label: fmt.Sprintf("Person %d", i+1), PhotoCount: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := store.SaveFaceDetection(&FaceDetection{PhotoPath: fmt.Sprintf("/photos/%d.jpg", i), ClusterID: &id}); err != nil {
+		if _, err := store.SaveFaceDetection(actor(store), &FaceDetection{PhotoPath: fmt.Sprintf("/photos/%d.jpg", i), ClusterID: &id}); err != nil {
 			t.Fatal(err)
 		}
 		people[i] = id
 	}
 	err := errors.Join(
-		store.RenameFaceCluster(people[0], "Mae"),
-		store.MergeFaceClusters(people[1], people[0]),
-		store.HideFaceCluster(people[2], true),
+		store.RenameFaceCluster(actor(store), people[0], "Mae"),
+		store.MergeFaceClusters(actor(store), people[1], people[0]),
+		store.HideFaceCluster(actor(store), people[2], true),
 		store.Close(),
 	)
 	if err != nil {
@@ -233,11 +233,11 @@ func TestPeopleSurviveRestart(t *testing.T) {
 func TestHideFaceCluster(t *testing.T) {
 	store := newTestStore(t)
 
-	id, _ := store.SaveFaceCluster(&FaceCluster{
+	id, _ := store.SaveFaceCluster(actor(store), &FaceCluster{
 		FolderPath: "/photos", Label: "Person 1", PhotoCount: 1,
 	})
 
-	err := store.HideFaceCluster(id, true)
+	err := store.HideFaceCluster(actor(store), id, true)
 	if err != nil {
 		t.Fatalf("HideFaceCluster failed: %v", err)
 	}
@@ -271,21 +271,21 @@ func TestMergeFaceClusters_InvalidTarget(t *testing.T) {
 	store := newTestStore(t)
 	add := func(folder string) int64 {
 		t.Helper()
-		id, err := store.SaveFaceCluster(&FaceCluster{FolderPath: folder, Label: "Person", PhotoCount: 1})
+		id, err := store.SaveFaceCluster(actor(store), &FaceCluster{FolderPath: folder, Label: "Person", PhotoCount: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return id
 	}
 	source, target, elsewhere := add("/photos"), add("/photos"), add("/other")
-	if _, err := store.SaveFaceDetection(&FaceDetection{PhotoPath: "/photos/a.jpg", ClusterID: &source}); err != nil {
+	if _, err := store.SaveFaceDetection(actor(store), &FaceDetection{PhotoPath: "/photos/a.jpg", ClusterID: &source}); err != nil {
 		t.Fatal(err)
 	}
 
 	for name, invalid := range map[string]int64{
 		"deleted person": 9999, "same person": source, "other folder": elsewhere,
 	} {
-		if err := store.MergeFaceClusters(source, invalid); err == nil {
+		if err := store.MergeFaceClusters(actor(store), source, invalid); err == nil {
 			t.Errorf("%s: got no error", name)
 		}
 		faces, err := store.GetFaceDetectionsForCluster(source)
@@ -296,11 +296,11 @@ func TestMergeFaceClusters_InvalidTarget(t *testing.T) {
 			t.Fatalf("%s: the person has %d faces left, want 1", name, len(faces))
 		}
 	}
-	if err := store.MergeFaceClusters(9999, target); err == nil {
+	if err := store.MergeFaceClusters(actor(store), 9999, target); err == nil {
 		t.Error("deleted source: got no error")
 	}
 
-	if err := store.MergeFaceClusters(source, target); err != nil {
+	if err := store.MergeFaceClusters(actor(store), source, target); err != nil {
 		t.Fatalf("valid merge: %v", err)
 	}
 	photos, err := store.GetFaceClusterPhotos("/photos")
@@ -317,11 +317,11 @@ func TestMergeFaceClusters_InvalidTarget(t *testing.T) {
 func TestAIScoreIncludesDescription(t *testing.T) {
 	store := newTestStore(t)
 	for _, path := range []string{"/photos/sub/a.jpg", "/photos/sub/b.jpg"} {
-		if err := store.SaveAIScore(&AIScore{PhotoPath: path, OverallScore: 0.5, SharpnessScore: 0.9}); err != nil {
+		if err := store.SaveAIScore(actor(store), &AIScore{PhotoPath: path, OverallScore: 0.5, SharpnessScore: 0.9}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := store.SaveVLMScore(VLMScoreRow{
+	if err := store.SaveVLMScore(actor(store), VLMScoreRow{
 		PhotoPath: "/photos/sub/a.jpg", FolderPath: "/photos", Aesthetic: 0.7, Composition: 0.6,
 	}); err != nil {
 		t.Fatal(err)
@@ -360,7 +360,7 @@ func TestReplaceFaceDetections(t *testing.T) {
 		for _, width := range widths {
 			faces = append(faces, FaceDetection{PhotoPath: photo, BboxW: width})
 		}
-		return store.ReplaceFaceDetections(photo, faces)
+		return store.ReplaceFaceDetections(actor(store), photo, faces, 0)
 	}
 	check := func(want ...int) {
 		t.Helper()
@@ -401,21 +401,21 @@ func TestReplaceFaceDetections(t *testing.T) {
 func TestReplaceFaceClusters_Failure(t *testing.T) {
 	store := newTestStore(t)
 	const folder = "/photos"
-	face, err := store.SaveFaceDetection(&FaceDetection{PhotoPath: folder + "/a.jpg"})
+	face, err := store.SaveFaceDetection(actor(store), &FaceDetection{PhotoPath: folder + "/a.jpg"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	person := func(label string) PersonFaces {
 		return PersonFaces{FaceCluster: FaceCluster{Label: label, Hidden: true}, DetectionIDs: []int64{face}}
 	}
-	if err := store.ReplaceFaceClusters(folder, []PersonFaces{person("Mia")}); err != nil {
+	if err := store.ReplaceFaceClusters(actor(store), folder, []PersonFaces{person("Mia")}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.db.Exec(`CREATE TRIGGER fail BEFORE INSERT ON face_clusters WHEN NEW.label = 'Bad'
 		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ReplaceFaceClusters(folder, []PersonFaces{person("Noah"), person("Bad")}); err == nil {
+	if err := store.ReplaceFaceClusters(actor(store), folder, []PersonFaces{person("Noah"), person("Bad")}); err == nil {
 		t.Error("no error from a failed insert")
 	}
 	people, err := store.GetAllFaceClusters(folder)

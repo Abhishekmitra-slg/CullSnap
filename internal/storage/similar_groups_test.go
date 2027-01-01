@@ -24,7 +24,7 @@ func TestSimilarGroups(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, first, got, "the order within a group is kept")
 
-	require.NoError(t, store.SetSimilarKeep("/s", map[string]bool{"/s/z.jpg": false, "/s/a.jpg": true}))
+	require.NoError(t, store.SetSimilarKeep(actor(store), "/s", map[string]bool{"/s/z.jpg": false, "/s/a.jpg": true}))
 	got, err = store.SimilarFiles("/s")
 	require.NoError(t, err)
 	assert.False(t, got[0].Keep)
