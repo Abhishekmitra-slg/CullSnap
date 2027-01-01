@@ -54,3 +54,16 @@
     transform: translateX(340%);
   }
 }
+
+/* High contrast drops background colours, which is all a bar is made of. */
+@media (forced-colors: active) {
+  .track {
+    border: 1px solid CanvasText;
+  }
+
+  .indicator,
+  .unknown {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}

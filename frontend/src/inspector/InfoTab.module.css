@@ -140,3 +140,15 @@
   font-size: var(--font-11);
   color: var(--color-text-3);
 }
+
+/* High contrast drops background colours, which is all a bar is made of. */
+@media (forced-colors: active) {
+  .track {
+    border: 1px solid CanvasText;
+  }
+
+  .fill {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}

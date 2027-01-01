@@ -382,6 +382,11 @@ h2 {
   opacity: 1;
 }
 
+/* In a narrow view the file's name would lie under the Picked bar. */
+.viewer-selected-bar.visible ~ .viewer-info-overlay {
+  top: 36px;
+}
+
 .rejects-list {
   max-height: 180px;
   margin: 12px 0;

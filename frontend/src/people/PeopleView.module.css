@@ -219,3 +219,18 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* High contrast draws see-through borders too, so only a chosen face may show one. */
+@media (forced-colors: active) {
+  .face {
+    border-color: Canvas;
+  }
+
+  .face[aria-pressed='true'] {
+    border-color: Highlight;
+  }
+
+  .target .face {
+    border-color: CanvasText;
+  }
+}
