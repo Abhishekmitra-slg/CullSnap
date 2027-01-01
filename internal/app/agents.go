@@ -32,32 +32,44 @@ const (
 	// at shutdown, which waits less for everything.
 	assistantStop     = 10 * time.Second
 	assistantShutdown = 5 * time.Second
-	// maxOpenProposals bounds what listing reads from the folder: every file of
-	// each is looked at. Older ones show once newer ones are decided.
+	// maxOpenProposals bounds what is listed, and maxProposalsRead what listing
+	// reads from the folder: every file of each is looked at. Older ones show
+	// once newer ones are decided.
 	maxOpenProposals = 20
+	maxProposalsRead = 100
 	// The bounds of one message of the person.
 	maxPromptText   = 20_000
 	maxPromptPhotos = 500
 )
 
 const (
-	errAssistantsOff   = userError("Assistants are not part of this version yet")
-	errNotSetUp        = userError("Set up this assistant in Settings first")
-	errNotStartable    = userError("This version can only start an assistant that CullSnap installed")
-	errFolderNotOpen   = userError("Open this folder first")
-	errNoConversation  = userError("Start a conversation first")
-	errSignInFailed    = userError("Signing in did not work. Try again")
-	errAssistantBusy   = userError("The assistant is still working")
-	errPromptTooLong   = userError("This message is too long")
-	errTooManyPhotos   = userError("Too many photos for one message")
-	errUnknownProposal = userError("There are no such suggestions in an open folder")
+	errAssistantsOff    = userError("Assistants are not part of this version yet")
+	errNotSetUp         = userError("Set up this assistant in Settings first")
+	errNotStartable     = userError("This version can only start an assistant that CullSnap installed")
+	errFolderNotOpen    = userError("Open this folder first")
+	errNoConversation   = userError("Start a conversation first")
+	errSignInFailed     = userError("Signing in did not work. Try again")
+	errAssistantBusy    = userError("The assistant is still working")
+	errPromptTooLong    = userError("This message is too long")
+	errTooManyPhotos    = userError("Too many photos for one message")
+	errUnknownProposal  = userError("There are no such suggestions in an open folder")
+	errAgreementChanged = userError("The maker's terms for this assistant changed. Accept them again in Settings")
 )
 
 // agentState is what App keeps of assistants.
 type agentState struct {
 	shown  atomic.Value // string: the folder the window shows
 	scans  atomic.Int64 // numbers the scans, so that an old one says nothing
-	asking atomic.Bool  // a message waits for its turn to end
+	asking atomic.Int64 // number of the conversation whose message waits for its turn
+	// changing is set while an assistant is installed or removed.
+	changing atomic.Bool
+	// install is made on first use, see installer.
+	install assistantInstaller
+	// stopWithin replaces assistantStop in a test of a program that does not end.
+	stopWithin time.Duration
+	// fresh holds the assistants installed since the app started: their first
+	// start may take longer.
+	fresh sync.Map
 
 	mu      sync.Mutex
 	manager *assistant.Manager // made with the first conversation
@@ -67,6 +79,16 @@ type agentState struct {
 	runner  agent.Runner
 	catalog *catalog.Catalog
 	verify  func(ctx context.Context, id string) (install.Program, error)
+}
+
+// assistantInstaller is what App needs of install.Installer.
+type assistantInstaller interface {
+	State(id string) (offered, current, any bool)
+	Sizes(id string) (downloadMB, diskMB int, dir string)
+	Install(ctx context.Context, id, agreement string, progress func(done, total int64)) error
+	Verify(ctx context.Context, id string) (install.Program, error)
+	Remove(id string) error
+	CleanUp() error
 }
 
 // AssistantPrompt is one message of the person, with the photos it is about.
@@ -209,6 +231,9 @@ func (a *App) setUpAssistant(id string) (storage.Agent, catalog.Agent, error) {
 	if !ok {
 		return storage.Agent{}, catalog.Agent{}, errNotStartable
 	}
+	if added.AgreementVersion != entry.Agreement.Version {
+		return storage.Agent{}, catalog.Agent{}, errAgreementChanged
+	}
 	return added, entry, nil
 }
 
@@ -225,11 +250,11 @@ func (a *App) prepareAssistant(ctx context.Context, id, authMethod string) (assi
 	}
 	verify := a.agents.verify
 	if verify == nil {
-		known, err := a.assistantCatalog()
+		installer, err := a.installer()
 		if err != nil {
-			return assistant.Prepared{}, fmt.Errorf("failed to read the list of assistants: %w", err)
+			return assistant.Prepared{}, err
 		}
-		verify = install.New(known, layout.Runtime).Verify
+		verify = installer.Verify
 	}
 	program, err := verify(ctx, id)
 	if err != nil {
@@ -241,6 +266,9 @@ func (a *App) prepareAssistant(ctx context.Context, id, authMethod string) (assi
 		return assistant.Prepared{}, fmt.Errorf("failed to prepare the assistant: %w", err)
 	}
 	launch.Model, launch.AuthMethod = added.Model, authMethod
+	// Cleared once a turn has worked, see assistantTurn: a start that failed is
+	// still the first one.
+	_, launch.FirstStart = a.agents.fresh.Load(id)
 	runner := a.agents.runner
 	if runner == nil {
 		runner = acp.Runner{Version: a.Version}
@@ -359,13 +387,23 @@ func (a *App) ContinueAssistant() (signIn *AssistantSignIn, err error) {
 func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, turn func() (agent.Turn, error)) (signIn *AssistantSignIn, err error) {
 	// Before the job starts: a second message must not show as a failed one,
 	// with a Stop that would end the turn of the first.
-	if !a.agents.asking.CompareAndSwap(false, true) {
+	// Each conversation by itself: one that was just stopped may still be
+	// writing its last turn down.
+	number, id := manager.Number(), manager.AssistantID()
+	if number == 0 {
+		return nil, errNoConversation // stopped just now
+	}
+	last := a.agents.asking.Load()
+	if last == number || !a.agents.asking.CompareAndSwap(last, number) {
 		return nil, errAssistantBusy
 	}
-	defer a.agents.asking.Store(false)
+	defer a.agents.asking.CompareAndSwap(number, 0)
 	job := a.jobs.Start(jobAssistant, manager.Folder(), "", manager.Cancel)
 	defer job.Finish(ctx, &err)
 	_, err = turn()
+	if err == nil {
+		a.agents.fresh.Delete(id)
+	}
 
 	var needsSignIn *agent.SignInError
 	var ended *agent.EndedError
@@ -556,14 +594,20 @@ func (a *App) GetOpenProposals(dir string) (waiting []assistant.ProposalEvent, e
 	if err != nil {
 		return nil, fmt.Errorf("failed to list the suggestions: %w", err)
 	}
-	runs = runs[:min(len(runs), maxOpenProposals)]
-	waiting = make([]assistant.ProposalEvent, 0, len(runs))
-	for _, run := range runs {
+	// A run whose photos are all gone or marked so by now has nothing to decide
+	// and must not take the place of one that has.
+	waiting = []assistant.ProposalEvent{}
+	for _, run := range runs[:min(len(runs), maxProposalsRead)] {
+		if len(waiting) == maxOpenProposals {
+			break
+		}
 		proposal, err := a.review.Proposal(run)
 		if err != nil {
 			return nil, err
 		}
-		waiting = append(waiting, assistant.Summarize(0, proposal))
+		if summary := assistant.Summarize(0, proposal); summary.Waits() {
+			waiting = append(waiting, summary)
+		}
 	}
 	return waiting, nil
 }

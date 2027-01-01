@@ -4,12 +4,12 @@
 
 | Kind | Packages | Leaves the computer |
 | --- | --- | --- |
-| CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for what they found | Nothing, except through the provider's part below |
-| A provider, with the person's own key | `internal/llm`, `internal/budget`, `internal/secrets`, `internal/outbound` | Copies of photos without metadata, after consent |
+| CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for what they found | Nothing |
+| A provider, with the person's own key | `internal/llm`, `internal/describe/provider`, `internal/budget`, `internal/secrets`, `internal/outbound` | Copies of photos without metadata, after consent |
 | An assistant, a program CullSnap starts | `internal/agent`, `internal/assistant` | What the person allowed that agent |
 | A connected program, which the person starts | `internal/connect` | What the person allowed that program |
 
-`internal/boundaries` tests that they stay apart. One exception is left and being split: `remote.go` in `internal/vlm` is the provider's side of descriptions, so that package still imports those of the provider. The record (`internal/trace`) says for every result which kind made it, and the window names it.
+`internal/boundaries` tests that they stay apart. `internal/describe` holds what describing means for both the own model and a provider, and knows no key, money or provider itself. The record (`internal/trace`) says for every result which kind made it, and the window names it.
 
 ## A feature is an action
 
@@ -39,7 +39,7 @@ Suggestions and requests wait in `internal/review` until the person decides. Not
 - `internal/vlm` runs Gemma 4 through llama.cpp, or MLX on a Mac, as a separate program. Windows has no engine. The model (E4B with about 5.6 GB, or E2B with about 3.8 GB) and its image projector are downloaded from an exact revision, never from `main`.
 - After scoring, only the best photos are described, then compared in pairs. Pass the whole list of photos to these stages: the number of scored photos is a counter, not an index.
 - The manager is a state machine that stops an idle engine and restarts a crashed one, waiting longer each time.
-- Answers are read with `extractFirstJSONObject`, which counts braces. A regular expression breaks on nested objects.
+- Prompts, requests and answers are in `internal/describe`, for a provider as well. Answers are read with `extractFirstJSONObject`, which counts braces. A regular expression breaks on nested objects.
 
 ## Providers
 
@@ -59,5 +59,5 @@ Suggestions and requests wait in `internal/review` until the person decides. Not
 ## Connected programs
 
 - `internal/connect` keeps the connections of the person's own programs. Only the hash of a secret is stored, and the private socket listens only while a connection is on. What a connection may do, its limits per hour, its folders and its record are its `Scopes`.
-- `internal/connect/pipe` is what the command `cullsnap` runs. It imports the standard library only.
-- The app does not use this yet.
+- `internal/connect/pipe` is what `cullsnap mcp` runs. It sends the secret only into a folder and to a program of the same user.
+- This is not switched on for users yet: `internal/app/connect.go` connects it, and it stays off unless `CULLSNAP_CONNECT=1` is set.

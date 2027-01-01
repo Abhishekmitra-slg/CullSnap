@@ -46,8 +46,9 @@ const (
 
 // hurriedClock never makes a test wait: a wait passes as soon as it is asked for.
 type hurriedClock struct {
-	mu  sync.Mutex
-	now time.Time
+	mu     sync.Mutex
+	now    time.Time
+	onWait func() // called as a wait begins
 }
 
 func (c *hurriedClock) Now() time.Time {
@@ -57,6 +58,12 @@ func (c *hurriedClock) Now() time.Time {
 }
 
 func (c *hurriedClock) After(d time.Duration) <-chan time.Time {
+	c.mu.Lock()
+	onWait := c.onWait
+	c.mu.Unlock()
+	if onWait != nil {
+		onWait()
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.now = c.now.Add(d)
@@ -71,6 +78,7 @@ type cloudFixture struct {
 	folder string
 	// shown are the photos the window names, for the scope of that name.
 	shown  []string
+	clock  *hurriedClock
 	server *llmtest.Server
 	id     string
 
@@ -113,6 +121,7 @@ func newCloudApp(t *testing.T, photos int) *cloudFixture {
 		return providers.New(f.server.Endpoint(e.Profile, e.Key))
 	}
 	clock := &hurriedClock{now: time.Now()}
+	f.clock = clock
 	a.cloudAI.newGate = func(workers int) *llm.Gate { return llm.NewGateWithClock(workers, clock) }
 	// The addresses of programs on this computer that tests use have nothing behind them.
 	a.cloudAI.runsHere = func(context.Context, llm.Endpoint, string) error { return nil }
@@ -437,7 +446,15 @@ func TestCloudRunAllKeepsDescriptions(t *testing.T) {
 	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{ForgetPeople: true}))
 	f.wait()
 	assert.Equal(t, jobs.Partial, lastJob(t, f.a, jobAnalysis).State)
-	assert.Equal(t, before, f.described())
+	// The descriptions stay, each still marked as asked to be made again, so that
+	// the next run counts them.
+	after := f.described()
+	for i := range after {
+		assert.Equal(t, storage.PromptToReplace, after[i].PromptVersion)
+		after[i].PromptVersion = before[i].PromptVersion
+	}
+	assert.Equal(t, before, after)
+	assert.Equal(t, 3, f.estimate(scopeMissing).MissingPhotos)
 	scores, err := f.a.store.GetAIScoresForFolder(f.folder)
 	require.NoError(t, err)
 	for i := range scores {
@@ -1098,4 +1115,232 @@ func TestFailedTestNamesThePartToChange(t *testing.T) {
 		assert.False(t, result.Works)
 		assert.Equal(t, want, result.Kind, "status %d", status)
 	}
+}
+
+// A run stopped while describing everything again keeps what it did not replace
+// to be described, so that nothing is paid for twice.
+func TestAStoppedRunFromScratchCanBeFinished(t *testing.T) {
+	f := newCloudApp(t, 6)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeMissing).ID, CloudRunOptions{}))
+	f.wait()
+	require.Len(t, f.described(), 6)
+
+	// Other instructions tell the new descriptions from the old ones.
+	_, err := f.a.SetVLMCustomInstructions("Look at the light")
+	require.NoError(t, err)
+	before := f.sent()
+	f.server.Default(llmtest.Delay(30*time.Millisecond, llmtest.Answer(goodAnswer)))
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeAll).ID, CloudRunOptions{}))
+	require.Eventually(t, func() bool { return f.sent() > before+1 }, time.Minute, time.Millisecond)
+	list := f.a.GetJobs()
+	f.a.StopJob(list[len(list)-1].ID)
+	f.wait()
+
+	replaced := len(column(t, f.a, `SELECT photo_path FROM vlm_scores WHERE custom_instructions_hash <> ''`))
+	require.Less(t, replaced, 6, "the run was done before it could be stopped")
+	est := f.estimate(scopeMissing)
+	assert.Equal(t, 6-replaced, est.Photos, est.Problem)
+	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
+	f.wait()
+	assert.Empty(t, column(t, f.a, `SELECT photo_path FROM vlm_scores WHERE prompt_version = -1`))
+	assert.Zero(t, f.estimate(scopeMissing).Photos)
+}
+
+// While a run waits for a provider that does not answer, its job still says that
+// the provider is where the photos go.
+func TestAWaitingRunStillNamesTheProvider(t *testing.T) {
+	f := newCloudApp(t, 6)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	f.server.Default(llmtest.Error(503, "overloaded", ""))
+	// One request at a time, so that a wait has nothing else under way.
+	f.a.cloudAI.newGate = func(int) *llm.Gate { return llm.NewGateWithClock(1, f.clock) }
+	var mu sync.Mutex
+	var named []string
+	f.clock.mu.Lock()
+	f.clock.onWait = func() {
+		if f.sent() == 0 {
+			return
+		}
+		list := f.a.GetJobs()
+		mu.Lock()
+		defer mu.Unlock()
+		named = append(named, list[len(list)-1].Destination)
+	}
+	f.clock.mu.Unlock()
+
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeMissing).ID, CloudRunOptions{}))
+	f.wait()
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.NotEmpty(t, named, "the run never waited")
+	for _, name := range named {
+		assert.Equal(t, "OpenAI", name)
+	}
+	assert.Empty(t, lastJob(t, f.a, jobAnalysis).Destination)
+}
+
+// A comparison that the provider does not answer usably keeps the ranking there
+// was, and is not paid for again by later runs.
+func TestAKeptRankingIsNotPaidForAgain(t *testing.T) {
+	f := newCloudApp(t, 3)
+	f.samePerson()
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeMissing).ID, CloudRunOptions{}))
+	f.wait()
+	rankings, err := f.a.GetVLMRankingsForFolder(f.folder)
+	require.NoError(t, err)
+	require.Len(t, rankings, 1)
+
+	// Without the models of this computer the people of the folder stay.
+	f.a.registry = scoring.NewRegistry()
+	_, err = f.a.SetVLMCustomInstructions("Look at the light")
+	require.NoError(t, err)
+	f.server.Script(llmtest.Answer(goodAnswer), llmtest.Answer(goodAnswer), llmtest.Answer(goodAnswer))
+	f.server.Default(llmtest.Answer("no idea"))
+	before := f.sent()
+	job := f.run(scopeAll)
+	require.Equal(t, jobs.Partial, job.State, job.Message)
+	require.Greater(t, f.sent(), before+3, "the comparison was never asked for")
+
+	kept, err := f.a.GetVLMRankingsForFolder(f.folder)
+	require.NoError(t, err)
+	require.Len(t, kept, 1)
+	assert.Len(t, kept[0].Rankings, 2)
+	assert.Empty(t, column(t, f.a, `SELECT group_label FROM vlm_ranking_groups WHERE prompt_version = -1`))
+	assert.Empty(t, column(t, f.a, `SELECT photo_path FROM vlm_rankings WHERE prompt_version = -1`))
+	est := f.estimate(scopeMissing)
+	assert.Zero(t, est.Groups)
+	assert.Equal(t, "nothing", est.Reason)
+}
+
+// A photo that failed before is still to be described when a run that described
+// everything again was stopped before reaching it.
+func TestAStoppedRunFromScratchForgetsEarlierFailures(t *testing.T) {
+	f := newCloudApp(t, 6)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	f.a.registry = scoring.NewRegistry()
+	var files []string
+	for i := 1; i <= 6; i++ {
+		files = append(files, filepath.Join(f.folder, fmt.Sprintf("%d.png", i)))
+	}
+	for range 3 {
+		require.NoError(t, f.a.store.AddDescribeFailures(files))
+	}
+	require.Equal(t, 18, f.failureCounts())
+
+	f.server.Default(llmtest.Delay(30*time.Millisecond, llmtest.Answer(goodAnswer)))
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeAll).ID, CloudRunOptions{}))
+	require.Eventually(t, func() bool { return f.sent() > 1 }, time.Minute, time.Millisecond)
+	list := f.a.GetJobs()
+	f.a.StopJob(list[len(list)-1].ID)
+	f.wait()
+
+	require.Less(t, len(f.described()), 6, "the run was done before it could be stopped")
+	assert.Equal(t, 6-len(f.described()), f.estimate(scopeMissing).Photos)
+}
+
+// A program on the person's computer costs nothing: its use has no budget, and
+// what a paused run used is listed once, not on both of its parts.
+func TestAProgramOfOnesOwnIsFreeAndAContinuedRunIsCountedOnce(t *testing.T) {
+	f := newCloudApp(t, 12)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	id, err := f.a.SaveAIProvider(AIProviderInput{Profile: "custom", Name: "Mine", BaseURL: "http://localhost:1234/v1", Model: "m"})
+	require.NoError(t, err)
+	f.server.Script(llmtest.Answer(probeAnswer))
+	_, err = f.a.TestAIProvider(id)
+	require.NoError(t, err)
+	require.NoError(t, f.agree(id))
+	require.NoError(t, f.a.UseAIProvider(id))
+	f.server.ScriptModels(llmtest.Models(`{"id":"text-embedding-nomic-embed-text-v1.5"}`, `{"id":"gemma-4-e2b-it"}`))
+	models, err := f.a.ListAIModels(id)
+	require.NoError(t, err)
+	sees := map[string]string{}
+	for _, m := range models {
+		sees[m.ID] = m.Pictures
+	}
+	assert.Equal(t, llm.TriNo.String(), sees["text-embedding-nomic-embed-text-v1.5"])
+	assert.NotEqual(t, llm.TriNo.String(), sees["gemma-4-e2b-it"])
+
+	f.server.Default(llmtest.Delay(30*time.Millisecond, llmtest.Answer(goodAnswer)))
+	before := f.sent()
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeMissing).ID, CloudRunOptions{}))
+	require.Eventually(t, func() bool { return f.sent() > before+1 }, time.Minute, time.Millisecond)
+	list := f.a.GetJobs()
+	f.a.PauseJob(list[len(list)-1].ID)
+	f.wait()
+	require.NoError(t, f.a.ContinueCloudRun(f.folder))
+	f.wait()
+
+	usage, err := f.a.GetAIUsage("")
+	require.NoError(t, err)
+	var line *AIUsageLine
+	for i := range usage.Lines {
+		if usage.Lines[i].SourceID == id {
+			line = &usage.Lines[i]
+		}
+	}
+	require.NotNil(t, line)
+	assert.True(t, line.Free)
+	for _, b := range usage.Budgets {
+		assert.NotEqual(t, id, b.SourceID)
+	}
+
+	runs, err := f.a.GetAIRuns(0)
+	require.NoError(t, err)
+	var parts []RunLine
+	for _, run := range runs {
+		if run.Kind == "describe" {
+			parts = append(parts, run)
+		}
+	}
+	require.Len(t, parts, 2)
+	assert.False(t, parts[0].CountedLater)
+	assert.True(t, parts[1].CountedLater)
+	assert.Zero(t, parts[1].Tokens)
+	assert.Positive(t, parts[0].Tokens)
+}
+
+// What was paid for keeps its figures when the provider's address later moves to
+// this computer.
+func TestPaidUseStaysPaidAfterTheAddressMoves(t *testing.T) {
+	f := newCloudApp(t, 3)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	input := AIProviderInput{
+		Profile: "custom", Name: "Mine", BaseURL: "https://models.invalid/v1", Model: "m",
+		PriceIn: "100", PriceOut: "100",
+	}
+	id, err := f.a.SaveAIProvider(input)
+	require.NoError(t, err)
+	f.server.Script(llmtest.Answer(probeAnswer))
+	_, err = f.a.TestAIProvider(id)
+	require.NoError(t, err)
+	require.NoError(t, f.agree(id))
+	require.NoError(t, f.a.UseAIProvider(id))
+	job := f.run(scopeMissing)
+	require.Equal(t, jobs.Done, job.State, job.Message)
+
+	input.ID, input.BaseURL, input.PriceIn, input.PriceOut = id, "http://localhost:1234/v1", "", ""
+	_, err = f.a.SaveAIProvider(input)
+	require.NoError(t, err)
+
+	usage, err := f.a.GetAIUsage("")
+	require.NoError(t, err)
+	var paid int
+	for _, line := range usage.Lines {
+		if line.SourceID == id {
+			paid++
+			assert.Positive(t, line.CostUSD)
+			assert.False(t, line.Free)
+		}
+	}
+	assert.Equal(t, 1, paid)
+	require.NotNil(t, usage.LastRun)
+	assert.Positive(t, usage.LastRun.CostUSD)
+	assert.False(t, usage.LastRun.Free)
 }

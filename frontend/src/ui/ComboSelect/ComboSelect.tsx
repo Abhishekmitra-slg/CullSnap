@@ -3,7 +3,6 @@ import {Combobox as Base} from '@base-ui/react/combobox';
 import {Check, ChevronDown, ChevronRight} from 'lucide-react';
 import styles from './ComboSelect.module.css';
 
-/** One choice of a ComboSelect. */
 export interface ComboSelectOption {
     value: string;
     label: string;
@@ -13,7 +12,6 @@ export interface ComboSelectOption {
     detail?: string;
 }
 
-/** Choices that belong together, under a heading. */
 export interface ComboSelectGroup {
     label: string;
     options: ComboSelectOption[];
@@ -44,7 +42,6 @@ interface ComboSelectProps {
     filterLabel?: string;
 }
 
-/** A line of the list. */
 type Entry =
     | {kind: 'option'; key: string; label: string; option: ComboSelectOption; disabled: boolean}
     | {kind: 'toggle'; key: string; label: string; count: number; open: boolean}

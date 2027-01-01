@@ -14,7 +14,7 @@ func TestAnotherUsersFileIsRefused(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root may write every file")
 	}
-	// Only looked at: every system has this file, owned by root.
+	// Only looked at: every system has this root-owned file.
 	_, err := writable("/etc/hosts")
 	assert.ErrorIs(t, err, ErrRefused)
 }

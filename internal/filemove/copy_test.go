@@ -53,7 +53,6 @@ func TestCopyFile_LargeFile(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "large.bin")
 	dst := filepath.Join(t.TempDir(), "large_copy.bin")
 
-	// 1 MB file
 	data := make([]byte, 1024*1024)
 	for i := range data {
 		data[i] = byte(i % 256)

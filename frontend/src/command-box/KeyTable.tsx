@@ -7,7 +7,6 @@ const TITLES: Record<CommandGroup, string> = {
     Photo: 'Marks', Go: 'Moving and selecting', View: 'View', Shoot: 'Shoot', App: 'CullSnap',
 };
 
-/** Rows of keys under the name of their group. */
 export function KeyTable({ groups }: { groups: { group: CommandGroup; rows: KeyRow[] }[] }) {
     return (
         <table className={styles.table}>

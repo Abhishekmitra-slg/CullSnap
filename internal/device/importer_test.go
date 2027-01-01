@@ -34,7 +34,6 @@ func TestSanitizeSerial(t *testing.T) {
 				t.Errorf("SanitizeSerial(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 
-			// The result should never contain path separators.
 			if filepath.Base(got) != got {
 				t.Errorf("SanitizeSerial(%q) = %q contains path separator", tt.input, got)
 			}
@@ -45,12 +44,10 @@ func TestSanitizeSerial(t *testing.T) {
 func TestCountFiles(t *testing.T) {
 	dir := t.TempDir()
 
-	// Empty dir.
 	if got := countFiles(dir); got != 0 {
 		t.Errorf("countFiles(empty) = %d, want 0", got)
 	}
 
-	// Create some files and a subdirectory.
 	for _, name := range []string{"a.jpg", "b.png", "c.heic"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("test"), 0o644); err != nil {
 			t.Fatal(err)

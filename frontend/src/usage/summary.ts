@@ -33,10 +33,18 @@ const total = (lines: AIUsageLine[]) => lines.reduce((sum, line) => sum + line.t
 export function summarize(usage: AIUsage | null, aiEnabled: boolean): UsageSummary | null {
     if (!usage) return null;
     const lines = usage.lines ?? [];
-    const paid = lines.filter(line => line.kind === 'key' && (line.requests > 0 || line.totalTokens > 0));
+    const asked = (line: AIUsageLine) => line.kind === 'key' && (line.requests > 0 || line.totalTokens > 0);
+    const paid = lines.filter(line => asked(line) && !line.free);
     const budgets = usage.budgets ?? [];
 
     if (paid.length === 0) {
+        // A free program may run on another computer of the network, so the text
+        // names no place once one was asked.
+        const free = lines.filter(line => asked(line) && line.free);
+        if (free.length > 0) {
+            const all = total([...free, ...lines.filter(line => line.kind === 'local')]);
+            return {tokens: `${tokens(all)} tokens · no cost`, amount: '', warn: false};
+        }
         const local = lines.filter(line => line.kind === 'local');
         if (local.length > 0) return {tokens: `${tokens(total(local))} tokens · on this computer`, amount: '', warn: false};
         return aiEnabled ? {tokens: '0 tokens', amount: '', warn: false} : null;
@@ -54,9 +62,9 @@ export function summarize(usage: AIUsage | null, aiEnabled: boolean): UsageSumma
     return {tokens: used, amount: `${money(cost)}${of}`, warn};
 }
 
-/** The figures of one row. A local or unpriced one has no amount. */
+/** The figures of one row. A free or unpriced one has no amount. */
 export function costText(line: AIUsageLine): string {
-    if (line.kind === 'local') return 'no cost';
+    if (line.kind === 'local' || line.free) return 'no cost';
     return line.costKnown ? money(line.costUSD) : 'price unknown';
 }
 

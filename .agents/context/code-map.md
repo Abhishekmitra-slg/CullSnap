@@ -32,9 +32,11 @@ To change a line, change the comment in the package. The window's folders are in
 - **internal/connect**: lets programs of the person's own into the running app: it keeps their connections and secrets and takes them on a socket that only this user can reach. What they may then do is not decided here but by the gate of internal/permission, for the scope that serves them.
 - **internal/connect/cli**: holds the commands of `cullsnap`, one for every tool that a program of the person's own may use. The table of them is generated from the list of actions (commands_gen.go, made by `make generate`), so that a new tool has its command without anybody writing one.
 - **internal/connect/command**: says what a command of `cullsnap` is. It holds no generated code, so that the generator, which imports it, still builds when the generated table is missing or broken and can write it anew.
-- **internal/connect/pipe**: is what `cullsnap` does: reach the running app, prove which connection it is, and copy bytes. It imports the standard library only, so that it starts fast and never touches the app's data.
+- **internal/connect/pipe**: is what `cullsnap` does: reach the running app, prove which connection it is, and copy bytes. It imports next to nothing, so that it starts fast and never touches the app's data.
 - **internal/connection**: holds the types of a program of the person's own that they let into CullSnap, apart so that the database needs no package that listens.
 - **internal/dedupe**: finds photos that look alike by a perceptual hash and rates them, so that the best of a group can be proposed. It works on the cached thumbnails and not on the originals, because reading those from a USB drive is slow.
+- **internal/describe**: is what describing and ranking photos means, wherever it is done: the requests and answers, the prompts, and how an answer is read. The engine of this computer is in internal/vlm, the person's providers are in internal/describe/provider.
+- **internal/describe/provider**: asks an AI provider with the person's own key to describe and rank photos.
 - **internal/device**: notices cameras, phones and cards that are plugged in and imports their photos. Each system has its own way, chosen by build tags.
 - **internal/exif**: reads the few EXIF fields CullSnap uses. It reads at most three directories and a limited amount of each value, so a damaged or crafted file cannot make it loop or use up memory.
 - **internal/export**: copies the files of shots into a folder, with their .xmp files and Live Photo videos, the files of a shot all or none, and trims videos. It knows neither the database nor the window: package exporting puts it to use.
@@ -67,6 +69,7 @@ To change a line, change the comment in the package. The window's folders are in
 - **internal/provision**: installs the third-party binaries CullSnap downloads at runtime (FFmpeg, ONNX Runtime) and guarantees that only known files are used.
 - **internal/ratings**: keeps star ratings in .xmp files beside the photos as well as in the database, and asks the person when the two differ.
 - **internal/raw**: reads the embedded preview and the orientation of RAW photos in pure Go: the TIFF family (CR2, NEF, ARW, DNG, ORF, RW2, PEF, NRW, SRW), CR3 and RAF.
+- **internal/reread**: makes sure that the end of a local socket is noticed. Windows sometimes never completes a read that was started as the other side closed, about once in a thousand closes; a read started afterwards reports the end. So a read is given up now and then and started again. It imports the standard library only.
 - **internal/review**: keeps what an assistant or a connected program puts before the person: suggested marks, the offer to show photos, and requests. Nothing here marks or moves anything. A mark is made when the person applies a suggestion, through the same change as their own keys.
 - **internal/safely**: turns panics into errors, because a panic in any goroutine that nothing recovers ends the whole app.
 - **internal/scanner**: lists the photos and videos of a folder.
@@ -81,7 +84,7 @@ To change a line, change the comment in the package. The window's folders are in
 - **internal/trace**: keeps the record of who did what on a photo: the sources, their runs and the history. It knows no kind of AI's package, so that every one of them can be written down the same way.
 - **internal/updater**: looks for a new release, downloads it, checks its signature and checksum, and installs it.
 - **internal/video**: makes thumbnails of videos and trims them, with FFmpeg.
-- **internal/vlm**: describes and ranks photos with a vision language model that runs on this computer: it installs the engine and the model, keeps the engine's process running while it is needed, writes the prompts and reads the answers.
+- **internal/vlm**: describes and ranks photos with a vision language model that runs on this computer: it installs the engine and the model, keeps the engine's process running while it is needed. What is asked and how an answer is read is in internal/describe.
 - **internal/work**: keeps the work of the running app: what the window may start and when, what Shutdown waits for, and the events that go to the window. Services of the backend use it, so that all of them stop the same way.
 - **internal/xmp**: reads and changes the star rating inside the bytes of an .xmp file.
 

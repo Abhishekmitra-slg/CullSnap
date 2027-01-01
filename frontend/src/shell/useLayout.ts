@@ -7,7 +7,6 @@ import { DEFAULT_LAYOUT, Layout, Pane, parseLayout, View } from './layout';
 
 const SAVE_DELAY_MS = 500;
 
-/** The layout of the window and how to change it. */
 export interface LayoutState {
     layout: Layout;
     setView: (view: View) => void;

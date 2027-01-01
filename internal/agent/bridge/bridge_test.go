@@ -132,13 +132,16 @@ func TestMainActsOnlyOnItsFlag(t *testing.T) {
 	assert.Equal(t, 1, code)
 }
 
-// The bridge must start fast and touch nothing, so nothing of the app may be in it.
+// The bridge must start fast and touch nothing, so nothing of the app may be in
+// it but reread, which is held to the same rule.
 func TestImportsOnlyTheStandardLibrary(t *testing.T) {
-	pkg, err := build.ImportDir(".", 0)
-	require.NoError(t, err)
-	for _, path := range pkg.Imports {
-		first, _, _ := strings.Cut(path, "/")
-		assert.False(t, first == "cullsnap" || strings.Contains(first, "."), "imports %s", path)
+	for dir, allowed := range map[string]string{".": "cullsnap/internal/reread", "../../reread": ""} {
+		pkg, err := build.ImportDir(dir, 0)
+		require.NoError(t, err)
+		for _, path := range pkg.Imports {
+			first, _, _ := strings.Cut(path, "/")
+			assert.False(t, path != allowed && (first == "cullsnap" || strings.Contains(first, ".")), "%s imports %s", dir, path)
+		}
 	}
 }
 

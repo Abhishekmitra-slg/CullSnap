@@ -18,13 +18,11 @@ import (
 	"time"
 )
 
-// validatePhotoID checks that a Photos.app ID contains only safe characters.
-// Photos IDs are UUID-like strings with optional path segments (e.g. "ABC-123/L0/001").
-// Rejecting other characters prevents AppleScript injection.
+// validatePhotoID rejects characters that could inject AppleScript. Photos IDs are
+// UUID-like with optional path segments, e.g. "ABC-123/L0/001".
 var validPhotoIDRe = regexp.MustCompile(`^[A-Za-z0-9\-/_]+$`)
 
-// maxDownloadAttempts is the number of times to attempt a single photo export
-// before giving up. Exponential backoff is applied between attempts.
+// maxDownloadAttempts is how often a single photo export is tried.
 const maxDownloadAttempts = 3
 
 // downloadBackoffSeconds defines the wait time (seconds) before each retry attempt.
@@ -44,9 +42,8 @@ func validatePhotoID(id string) error {
 // token storage is needed.
 type Provider struct{}
 
-// New creates an iCloud Photos provider. The TokenStore parameter is accepted
-// for interface compatibility but is not used — iCloud access is governed by
-// macOS TCC permissions, not application-managed tokens.
+// New creates an iCloud Photos provider. The TokenStore is unused: macOS TCC
+// permissions govern access.
 func New(_ *cloudsource.TokenStore) *Provider {
 	return &Provider{}
 }
@@ -62,10 +59,9 @@ func (p *Provider) Authenticate(_ context.Context) error {
 	return nil
 }
 
-// ListAlbums queries Photos.app for all user albums via osascript.
-// Uses bulk property access ("get X of every album") which is ~23x faster
-// than iterating one-by-one. MediaCount is omitted to avoid the expensive
-// per-album "count of media items" call.
+// ListAlbums lists the user's albums. It reads properties in bulk ("get X of every
+// album"), about 23x faster than one by one, and omits MediaCount to avoid an
+// expensive count per album.
 func (p *Provider) ListAlbums(ctx context.Context) ([]cloudsource.Album, error) {
 	script := `
 tell application "Photos"
@@ -94,11 +90,9 @@ end tell`
 	return albums, nil
 }
 
-// listMediaBulk fetches all media items from an album using bulk property access.
-// This uses "get X of every media item" which is 12-23x faster than iterating,
-// and avoids the "items X thru Y" pagination that fails on large libraries
-// (9,700+ items) because AppleScript must materialise every media item into a
-// list before slicing — O(pages × total) — causing Photos.app to error out.
+// listMediaBulk fetches an album's media with bulk property access. Paging with
+// "items X thru Y" fails on large libraries (9,700+ items): AppleScript builds the
+// whole list before slicing, and Photos.app errors out.
 func (p *Provider) listMediaBulk(ctx context.Context, albumID string) ([]cloudsource.RemoteMedia, error) {
 	script := fmt.Sprintf(`
 tell application "Photos"
@@ -132,10 +126,7 @@ end tell`, albumID)
 	return media, nil
 }
 
-// ListMediaInAlbum queries Photos.app for all media items in an album using a
-// single bulk AppleScript call ("get X of every media item"), the same proven
-// pattern used by ListAlbums. This avoids the broken "items X thru Y" pagination
-// that fails for large libraries.
+// ListMediaInAlbum lists all media items of an album.
 func (p *Provider) ListMediaInAlbum(ctx context.Context, albumID string) ([]cloudsource.RemoteMedia, error) {
 	if err := validatePhotoID(albumID); err != nil {
 		return nil, err
@@ -152,16 +143,13 @@ func (p *Provider) ListMediaInAlbum(ctx context.Context, albumID string) ([]clou
 // serializes AppleScript commands and is unreliable with concurrent access.
 func (p *Provider) IsSequentialDownload() bool { return true }
 
-// Download exports a single media item from Photos.app to localPath via
-// AppleScript. Up to maxDownloadAttempts are made with exponential backoff
-// (downloadBackoffSeconds). If the file already exists it is treated as
-// up-to-date and the call returns nil (idempotent).
+// Download exports a media item from Photos.app to localPath, retrying with
+// backoff. An existing file is treated as up to date.
 func (p *Provider) Download(ctx context.Context, media cloudsource.RemoteMedia, localPath string, _ func(int64, int64)) error {
 	if err := validatePhotoID(media.ID); err != nil {
 		return err
 	}
 
-	// Idempotent: skip if already downloaded.
 	if _, err := os.Stat(localPath); err == nil {
 		logger.Log.Debug("icloud: file already exists, skipping", "path", localPath)
 		return nil
@@ -169,7 +157,6 @@ func (p *Provider) Download(ctx context.Context, media cloudsource.RemoteMedia, 
 
 	var lastErr error
 	for attempt := 1; attempt <= maxDownloadAttempts; attempt++ {
-		// Respect context cancellation before each attempt.
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -215,11 +202,9 @@ func (p *Provider) Download(ctx context.Context, media cloudsource.RemoteMedia, 
 		media.Filename, media.ID, maxDownloadAttempts, lastErr)
 }
 
-// downloadOnce performs a single export attempt using AppleScript. It creates
-// an isolated temp directory per attempt so partial results from previous
-// attempts do not interfere.
+// downloadOnce exports into its own temp directory, so that partial results of
+// earlier attempts do not interfere.
 func (p *Provider) downloadOnce(ctx context.Context, media cloudsource.RemoteMedia, localPath string) error {
-	// Create an isolated temp dir for the export.
 	tmpDir, err := os.MkdirTemp("", "cullsnap-icloud-export-*")
 	if err != nil {
 		return fmt.Errorf("icloud: create temp dir: %w", err)
@@ -243,7 +228,6 @@ end timeout`, media.ID, absTmpDir)
 		return fmt.Errorf("icloud: export failed for %q (id %s): %w", media.Filename, media.ID, err)
 	}
 
-	// Read exported files, filtering hidden entries (.DS_Store, etc.).
 	entries, err := os.ReadDir(absTmpDir)
 	if err != nil {
 		return fmt.Errorf("icloud: read temp dir: %w", err)
@@ -273,7 +257,6 @@ end timeout`, media.ID, absTmpDir)
 	}
 	srcPath := filepath.Join(absTmpDir, selected.Name())
 
-	// Ensure destination directory exists.
 	if err := os.MkdirAll(filepath.Dir(localPath), 0o700); err != nil {
 		return fmt.Errorf("icloud: create dest dir: %w", err)
 	}
@@ -290,7 +273,6 @@ end timeout`, media.ID, absTmpDir)
 	return nil
 }
 
-// copyFile copies src to dst using buffered I/O.
 func copyFile(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
@@ -321,7 +303,6 @@ func isTCCError(errMsg string) bool {
 	return strings.Contains(errMsg, "-1743") || strings.Contains(errMsg, "Not authorized")
 }
 
-// runOsascript executes an AppleScript via osascript with context support.
 func runOsascript(ctx context.Context, script string) (string, error) {
 	cmd := exec.CommandContext(ctx, "osascript", "-e", script)
 	var stdout, stderr bytes.Buffer
@@ -423,8 +404,7 @@ func parseMediaOutput(output string) ([]cloudsource.RemoteMedia, error) {
 	return media, nil
 }
 
-// parseAppleScriptDate attempts to parse AppleScript date strings.
-// AppleScript dates are locale-dependent, so we try multiple formats.
+// AppleScript dates are locale-dependent, so several formats are tried.
 func parseAppleScriptDate(s string) time.Time {
 	formats := []string{
 		"Monday, January 2, 2006 at 3:04:05 PM",

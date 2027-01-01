@@ -146,6 +146,10 @@ export function DroppedFolder(arg1) {
   return window['go']['app']['App']['DroppedFolder'](arg1);
 }
 
+export function EnableAgent(arg1, arg2) {
+  return window['go']['app']['App']['EnableAgent'](arg1, arg2);
+}
+
 export function EstimateCloudRun(arg1, arg2, arg3) {
   return window['go']['app']['App']['EstimateCloudRun'](arg1, arg2, arg3);
 }
@@ -200,6 +204,14 @@ export function GetAIWeights() {
 
 export function GetAboutInfo() {
   return window['go']['app']['App']['GetAboutInfo']();
+}
+
+export function GetAgentAgreement(arg1) {
+  return window['go']['app']['App']['GetAgentAgreement'](arg1);
+}
+
+export function GetAgents() {
+  return window['go']['app']['App']['GetAgents']();
 }
 
 export function GetAppConfig() {
@@ -382,6 +394,10 @@ export function ImportFromDevice(arg1) {
   return window['go']['app']['App']['ImportFromDevice'](arg1);
 }
 
+export function InstallAgent(arg1, arg2) {
+  return window['go']['app']['App']['InstallAgent'](arg1, arg2);
+}
+
 export function ListAIModels(arg1) {
   return window['go']['app']['App']['ListAIModels'](arg1);
 }
@@ -456,6 +472,10 @@ export function ReadPhotoInfo(arg1) {
 
 export function RemoveAIProvider(arg1) {
   return window['go']['app']['App']['RemoveAIProvider'](arg1);
+}
+
+export function RemoveAgent(arg1) {
+  return window['go']['app']['App']['RemoveAgent'](arg1);
 }
 
 export function RemoveRecentFolder(arg1) {

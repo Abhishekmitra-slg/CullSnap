@@ -30,12 +30,13 @@ type standIn struct {
 	done   chan struct{}
 	once   sync.Once
 	model  string
+	first  bool // the last start was told it is the first
 }
 
 func (p *standIn) Start(_ context.Context, launch agent.Launch, _ agent.Tools, sink agent.Sink) (agent.Conversation, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.sink, p.done, p.once, p.model = sink, make(chan struct{}), sync.Once{}, launch.Model
+	p.sink, p.done, p.once, p.model, p.first = sink, make(chan struct{}), sync.Once{}, launch.Model, launch.FirstStart
 	return p, nil
 }
 
@@ -109,7 +110,14 @@ func newAssistantApp(t *testing.T) *assistantApp {
 	f.agents.verify = func(context.Context, string) (install.Program, error) {
 		return install.Program{Path: filepath.Join(data, "codex")}, nil
 	}
-	require.NoError(t, f.store.SaveAgent(storage.Agent{ID: "codex", Source: storage.AgentInstalled, ConsentVersion: agent.ConsentVersion}))
+	known, err := f.assistantCatalog()
+	require.NoError(t, err)
+	codex, ok := known.Agent("codex")
+	require.True(t, ok)
+	require.NoError(t, f.store.SaveAgent(storage.Agent{
+		ID: "codex", Source: storage.AgentInstalled, ConsentVersion: agent.ConsentVersion,
+		AgreementVersion: codex.Agreement.Version,
+	}))
 	t.Cleanup(func() { f.closeAssistant(context.Background()) })
 	return f
 }
@@ -277,7 +285,10 @@ func TestAssistantAsksToSignInAndKeepsTheChosenModel(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, models.Models, 2)
 	require.Error(t, f.SetAssistantModel("codex", "huge"))
-	require.NoError(t, f.store.SaveAgent(storage.Agent{ID: "gemini", Source: storage.AgentInstalled, ConsentVersion: agent.ConsentVersion}))
+	require.NoError(t, f.store.SaveAgent(storage.Agent{
+		ID: "gemini", Source: storage.AgentInstalled, ConsentVersion: agent.ConsentVersion,
+		AgreementVersion: infoTerms(t, f, "gemini"),
+	}))
 	require.ErrorIs(t, f.SetAssistantModel("gemini", "large"), errNoConversation, "the models are Codex's")
 	require.NoError(t, f.SetAssistantModel("codex", "large"))
 

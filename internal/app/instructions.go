@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/describe"
 	"cullsnap/internal/vlm"
 	"fmt"
 )
@@ -67,15 +68,15 @@ func (a *App) GetPromptPreview(step string) (PromptPreview, error) {
 		return PromptPreview{}, err
 	}
 	out := PromptPreview{
-		System: vlm.SystemPrompt(""),
+		System: describe.SystemPrompt(""),
 		Yours:  vlm.SanitizeCustomInstructions(a.GetVLMCustomInstructions()),
 	}
 	switch step {
 	case previewDescribe:
-		out.Message = vlm.Stage4Prompt(vlm.Stage4Input{FaceCount: 1, SharpnessScore: 0.75, SharpnessKnown: true})
+		out.Message = describe.Stage4Prompt(describe.Stage4Input{FaceCount: 1, SharpnessScore: 0.75, SharpnessKnown: true})
 	case previewCompare:
-		example := vlm.Stage5Photo{Aesthetic: 0.75, Sharpness: 0.8, FaceCount: 1}
-		out.Message = vlm.Stage5Prompt(vlm.Stage5Input{Photos: []vlm.Stage5Photo{example, example}})
+		example := describe.Stage5Photo{Aesthetic: 0.75, Sharpness: 0.8, FaceCount: 1}
+		out.Message = describe.Stage5Prompt(describe.Stage5Input{Photos: []describe.Stage5Photo{example, example}})
 	default:
 		return PromptPreview{}, fmt.Errorf("unknown step %q", step)
 	}

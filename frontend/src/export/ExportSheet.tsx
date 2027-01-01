@@ -69,7 +69,6 @@ function Sum({ sheet }: { sheet: ExportSheetState }) {
     );
 }
 
-/** What is exported, where to, and what comes along. */
 export function ExportSheet({ sheet, onChoose, onRename, onChooseDestination, onSwitch, onConfirm, onClose }: ExportSheetProps) {
     const name = useRef<HTMLInputElement>(null);
     return (

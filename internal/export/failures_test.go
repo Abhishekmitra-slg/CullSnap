@@ -23,7 +23,6 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-// destNames lists everything in dir, hidden entries included, so leftovers are caught.
 func destNames(t *testing.T, dir string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -82,7 +81,6 @@ func TestShots_KeepsModTime(t *testing.T) {
 		photo model.Photo
 	}{
 		{name: "photo", photo: model.Photo{}},
-		// A trim range that cannot be applied is exported as a plain copy.
 		{name: "video with unusable trim range", photo: model.Photo{IsVideo: true, TrimStart: 5}},
 	}
 
@@ -94,7 +92,6 @@ func TestShots_KeepsModTime(t *testing.T) {
 			if err := os.Chtimes(tt.photo.Path, taken, taken); err != nil {
 				t.Fatal(err)
 			}
-			// An existing file of the same name makes the export pick another one.
 			writeFile(t, filepath.Join(dest, "a.jpg"), "already there")
 
 			result, err := Shots(context.Background(), []model.Photo{tt.photo}, dest, DefaultOptions(), nil)

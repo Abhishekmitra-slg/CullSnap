@@ -4,7 +4,6 @@ import { isMac } from '../platform';
 import { isShortcutBlocked } from '../shortcuts';
 import type { Direction } from './useActivePhoto';
 
-/** What the keys of the main screen do. */
 export interface ShortcutActions {
     openCommandBox: () => void;
     openShortcuts: () => void;
@@ -14,7 +13,6 @@ export interface ShortcutActions {
     toggleAIPanel: () => void;
     togglePick: () => void;
     reject: () => void;
-    /** Takes pick and reject away. */
     unflag: () => void;
     rate: (stars: number) => void;
     clearRating: () => void;
@@ -28,7 +26,6 @@ export interface ShortcutActions {
     selectAll: () => void;
     /** Cmd or Ctrl with plus or minus: larger or smaller cells. */
     resizeCells: (steps: number) => void;
-    /** Selects only the current photo again. */
     collapseSelection: () => void;
     togglePanels: () => void;
     /** C: several photos side by side. */

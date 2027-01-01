@@ -50,8 +50,8 @@ func (a *App) Plan(dir string) (_ *feature.Plan, err error) {
 
 ## Boundaries that tests hold
 
-- `internal/boundaries`: the kinds of AI (own models, provider with the person's key, assistant, connected program) stay apart, so that none reaches another's keys, money or consent. The rules there say who must not import whom. One exception is left, in its list `mixed`: `internal/vlm` still holds the provider's side of descriptions, until that is split off. A new AI package gets a rule there.
-- `internal/agent/bridge` imports the standard library only.
+- `internal/boundaries`: the kinds of AI (own models, provider with the person's key, assistant, connected program) stay apart, so that none reaches another's keys, money or consent. The rules there say who must not import whom. A new AI package gets a rule there.
+- `internal/agent/bridge` and `internal/connect/pipe` import next to nothing, so that they start fast and never open the app's data.
 - Every exported method of `App` has an entry in `internal/actions`, open or closed with a reason.
 - `frontend/eslint.config.js`: one module each for the backend's types, the component library and the start of an analysis.
 

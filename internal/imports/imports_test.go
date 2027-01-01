@@ -29,7 +29,6 @@ func mkdir(t *testing.T, parts ...string) string {
 	return dir
 }
 
-// symlink skips the test where Windows does not permit links.
 func symlink(t *testing.T, target, link string) {
 	t.Helper()
 	if err := os.Symlink(target, link); err != nil {
@@ -47,7 +46,7 @@ func TestCheckFolder(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	config := mkdir(t, home, "config")
 	cache := mkdir(t, root, "Cache")
-	missing := filepath.Join(home, "runtime", "deeper") // does not exist yet
+	missing := filepath.Join(home, "runtime", "deeper")
 	forbidden := []string{config, cache, missing, ""}
 
 	pictures := mkdir(t, home, "Pictures")
@@ -93,7 +92,7 @@ func TestCheckFolderCase(t *testing.T) {
 		t.Skip("names that differ in case are different folders here")
 	}
 	root := t.TempDir()
-	forbidden := []string{filepath.Join(root, "CACHE", "new")} // does not exist yet
+	forbidden := []string{filepath.Join(root, "CACHE", "new")}
 	dir := mkdir(t, root, "cache", "new", "photos")
 	assert.ErrorContains(t, CheckFolder(dir, forbidden), "can be deleted")
 }
@@ -182,7 +181,6 @@ func TestSyncProvider(t *testing.T) {
 	}
 }
 
-// The message is shown in Settings, so it must not name the test file.
 func TestWriteErrorNamesOnlyTheFolder(t *testing.T) {
 	cause := &fs.PathError{Op: "open", Path: "/photos/.cullsnap-write-test-123", Err: fs.ErrPermission}
 

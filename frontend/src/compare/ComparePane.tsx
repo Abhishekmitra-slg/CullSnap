@@ -37,7 +37,6 @@ export interface ComparePaneProps {
     onGeometry: (path: string, geometry: PaneGeometry | null) => void;
 }
 
-/** One photo of Compare, with its marks. */
 export function ComparePane(props: ComparePaneProps) {
     const { photo, size, focused, actualSize, center, original, onGeometry } = props;
     const [view, setView] = useState<Size>({ width: 0, height: 0 });

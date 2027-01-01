@@ -4,7 +4,6 @@ import {Photo} from '../backend';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
 import { useBackendEvent } from './useBackendEvent';
 
-/** How far the thumbnails of the open folder are. */
 export interface ThumbProgress {
     current: number;
     total: number;
@@ -21,7 +20,6 @@ export interface FolderLoad {
     photos: () => Photo[];
 }
 
-/** The open folder and its photos. */
 export interface Folder {
     dir: string;
     photos: Photo[];
@@ -63,7 +61,6 @@ export function useFolder(onSwitch?: (photos: Photo[], again: boolean) => void):
     const [unreadable, setUnreadable] = useState(0);
     const [videoToolsMissing, setVideoToolsMissing] = useState(false);
 
-    // Streaming scan: accumulate batches in ref, flush to state via rAF
     const scanPhotosRef = useRef<Photo[]>([]);
     const scanRafRef = useRef<number>(0);
     // Counts folder loads. A load that is no longer the newest must not touch the state.
@@ -107,7 +104,6 @@ export function useFolder(onSwitch?: (photos: Photo[], again: boolean) => void):
         setPhotos(change);
     }, []);
 
-    // Shows the photos collected for a folder.
     const show = useCallback((from: string) => {
         shownDirRef.current = from;
         setPhotosDir(from);
@@ -243,7 +239,6 @@ export function useFolder(onSwitch?: (photos: Photo[], again: boolean) => void):
     const finish = async (load: FolderLoad) => {
         if (load.isStale()) return;
         setLoading(false);
-        // Phase 2: Preload thumbnails using already-scanned photos (no re-scan!)
         await loadThumbnails(load.photos());
     };
 

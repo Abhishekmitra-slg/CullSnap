@@ -21,11 +21,8 @@ func ExtractFullPreview(path string) ([]byte, error) {
 	return extractPreview(path, true, nil)
 }
 
-// extractPreview extracts an embedded JPEG with the built-in readers: the TIFF parser for CR2/NEF/ARW/DNG/ORF/RW2/PEF/NRW/SRW,
-// the BMFF parser for CR3 and the RAF header parser for RAF. No external program
-// is involved, so opening an untrusted photo never starts another process.
-//
-// Returns the JPEG bytes or an error if no preview could be extracted.
+// extractPreview extracts an embedded JPEG with the built-in readers only, so that
+// opening an untrusted photo never starts another process.
 func extractPreview(path string, full bool, watch *readWatch) (data []byte, err error) {
 	// Files are untrusted and callers run in goroutines, where a panic ends the app.
 	defer func() {
@@ -50,7 +47,6 @@ func extractPreview(path string, full bool, watch *readWatch) (data []byte, err 
 	case ".raf":
 		data, err = extractRAFPreview(path, watch)
 	default:
-		// Standard TIFF and TIFF-variant formats.
 		// ORF (Olympus): TIFF with magic 0x4F52 or 0x5253 instead of 42.
 		// RW2 (Panasonic): TIFF with magic 0x0055 instead of 42.
 		// PEF (Pentax), NRW (Nikon), SRW (Samsung): standard TIFF (magic=42).

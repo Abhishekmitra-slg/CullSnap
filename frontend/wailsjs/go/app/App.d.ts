@@ -86,6 +86,8 @@ export function DownloadVLMModel(arg1:string):Promise<void>;
 
 export function DroppedFolder(arg1:Array<string>):Promise<string>;
 
+export function EnableAgent(arg1:string,arg2:number):Promise<void>;
+
 export function EstimateCloudRun(arg1:string,arg2:string,arg3:Array<string>):Promise<app.CloudRunEstimate>;
 
 export function EstimateExport(arg1:Array<string>,arg2:model.ExportOptions):Promise<model.ExportContents>;
@@ -113,6 +115,10 @@ export function GetAIUsage(arg1:string):Promise<app.AIUsage>;
 export function GetAIWeights():Promise<app.AIWeightsConfig>;
 
 export function GetAboutInfo():Promise<app.AboutInfo>;
+
+export function GetAgentAgreement(arg1:string):Promise<app.AgentAgreement>;
+
+export function GetAgents():Promise<Array<app.AgentInfo>>;
 
 export function GetAppConfig():Promise<app.AppConfig>;
 
@@ -204,6 +210,8 @@ export function HideFaceCluster(arg1:number,arg2:boolean):Promise<void>;
 
 export function ImportFromDevice(arg1:string):Promise<string>;
 
+export function InstallAgent(arg1:string,arg2:string):Promise<void>;
+
 export function ListAIModels(arg1:string):Promise<Array<app.AIModel>>;
 
 export function ListCachedAlbums():Promise<Array<cloudsource.CachedAlbum>>;
@@ -241,6 +249,8 @@ export function PreloadThumbnailsForPhotos(arg1:Array<model.Photo>):Promise<Arra
 export function ReadPhotoInfo(arg1:string):Promise<void>;
 
 export function RemoveAIProvider(arg1:string):Promise<void>;
+
+export function RemoveAgent(arg1:string):Promise<void>;
 
 export function RemoveRecentFolder(arg1:string):Promise<void>;
 

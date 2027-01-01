@@ -20,39 +20,36 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// DedupeResult is the payload for the frontend. It describes proposed moves:
-// no file has moved yet.
+// DedupeResult describes proposed moves: no file has moved yet.
 type DedupeResult struct {
 	UniquePhotos    []model.Photo    `json:"uniquePhotos"`
 	DuplicateGroups []DuplicateGroup `json:"duplicateGroups"`
-	NotCompared     int              `json:"notCompared"` // photos that could not be read
+	NotCompared     int              `json:"notCompared"`
 }
 
-// DuplicateGroup is the photo that stays in place and the ones proposed for moving.
+// DuplicateGroup is the photo that stays and the ones proposed for moving.
 type DuplicateGroup struct {
 	Keep       DuplicateShot   `json:"keep"`
 	Duplicates []DuplicateShot `json:"duplicates"`
 }
 
-// DuplicateShot is one photo with all its files: one file, or a JPEG followed by
-// the RAW that the camera wrote with it, plus its sidecars. They stay or move together.
+// DuplicateShot is one photo with all its files, which stay or move together.
 type DuplicateShot struct {
 	Files    []model.Photo `json:"files"`
-	Sidecars []string      `json:"sidecars"` // edit files and a Live Photo video that move with the photo
-	Reason   string        `json:"reason"`   // why the search would keep this photo, empty for the others
+	Sidecars []string      `json:"sidecars"`
+	Reason   string        `json:"reason"` // why the search would keep this photo, empty for the others
 }
 
-// DedupStatus holds information about existing dedup results for a directory.
+// DedupStatus describes the existing dedup results of a directory.
 type DedupStatus struct {
 	HasDuplicates  bool          `json:"hasDuplicates"`
 	DuplicateCount int           `json:"duplicateCount"`
 	Duplicates     []model.Photo `json:"duplicates"`
-	UndoCount      int           `json:"undoCount"` // files that UndoDuplicateMove would restore
+	UndoCount      int           `json:"undoCount"`
 }
 
-// Status checks if a directory has an existing "duplicates" subfolder
-// and returns its contents. This allows the frontend to auto-detect previous
-// dedup results without re-running the process.
+// Status returns what is in dirPath's "duplicates" folder, to show earlier
+// results without searching again.
 func (s *Service) Status(dirPath string) (*DedupStatus, error) {
 	undoable, err := s.store.GetLastDuplicateMoves(filepath.Clean(dirPath))
 	if err != nil {
@@ -65,7 +62,6 @@ func (s *Service) Status(dirPath string) (*DedupStatus, error) {
 		return &DedupStatus{UndoCount: len(undoable)}, nil
 	}
 
-	// Scan the duplicates directory for photos
 	var duplicates []model.Photo
 	entries, err := os.ReadDir(dupeDir)
 	if err != nil {
@@ -88,7 +84,6 @@ func (s *Service) Status(dirPath string) (*DedupStatus, error) {
 				Size:    fInfo.Size(),
 				TakenAt: fInfo.ModTime(),
 			}
-			// Try to get actual date taken from EXIF
 			if date, valid := dedupe.ExtractDateTaken(p.Path); valid {
 				p.TakenAt = date
 			}
@@ -104,9 +99,8 @@ func (s *Service) Status(dirPath string) (*DedupStatus, error) {
 	}, nil
 }
 
-// FindDuplicates runs perceptual hashing, quality scoring and sorting, and
-// returns the moves it proposes. It does not move anything: the user reviews the
-// result first, and MoveDuplicates then carries it out.
+// FindDuplicates returns the moves it proposes and moves nothing: the user
+// reviews them and MoveDuplicates carries them out.
 func (s *Service) FindDuplicates(appCtx context.Context, path string, similarityThreshold int) (_ *DedupeResult, err error) {
 	ctx, finish, err := s.locks.StartRun(appCtx)
 	if err != nil {
@@ -122,12 +116,10 @@ func (s *Service) findDuplicates(appCtx context.Context, path string, similarity
 	logger.Log.Info("Scanning directory for duplicates", "path", path)
 	_ = s.store.AddRecent(path)
 
-	// 8 is a good default threshold for dHash.
 	if similarityThreshold <= 0 {
 		similarityThreshold = 8
 	}
 
-	// Pre-scan for RAW+JPEG pairing
 	emitProgress(0, 0, "Scanning directory...")
 	scannedPhotos, scanErr := scanner.ScanDirectory(path)
 	if scanErr != nil {
@@ -138,7 +130,6 @@ func (s *Service) findDuplicates(appCtx context.Context, path string, similarity
 		scannedPhotos = raw.PairRAWJPEG(scannedPhotos)
 	}
 
-	// Build RAW metadata lookup map
 	rawMeta := make(map[string]model.Photo)
 	for i := range scannedPhotos {
 		if scannedPhotos[i].IsRAW || scannedPhotos[i].IsRAWCompanion {
@@ -146,7 +137,6 @@ func (s *Service) findDuplicates(appCtx context.Context, path string, similarity
 		}
 	}
 
-	// Pre-extract EXIF dates in parallel to avoid repeated file reads later
 	emitProgress(0, len(scannedPhotos), "Extracting photo dates...")
 	var dateMu sync.Mutex
 	dateCache := make(map[string]time.Time)
@@ -160,7 +150,6 @@ func (s *Service) findDuplicates(appCtx context.Context, path string, similarity
 			if appCtx.Err() != nil {
 				return appCtx.Err()
 			}
-			// A photo that breaks the reader has no date, like one without EXIF data.
 			_ = safely.Do("photo date", func() error {
 				date, valid := dedupe.ExtractDateTaken(photoPath)
 				if valid {
@@ -190,28 +179,23 @@ func (s *Service) findDuplicates(appCtx context.Context, path string, similarity
 		return nil, err
 	}
 
-	// 2. Select the best quality photo in each group to represent the unique
-	// Build AI score lookup if scoring is enabled and has results.
 	groups, err = dedupe.SelectKeepers(appCtx, groups, similarityThreshold, thumbnailDir, emitProgress, s.keeperScores())
 	if err != nil {
 		return nil, err
 	}
 
-	// 3. Sort groups chronologically
 	emitProgress(0, len(groups), "Sorting by date...")
 	err = dedupe.SortGroupsByDate(appCtx, groups, dateCache)
 	if err != nil {
 		return nil, err
 	}
 
-	// 4. Structure data for the frontend
 	emitProgress(0, 0, "Building results...")
 	res := &DedupeResult{
 		UniquePhotos:    make([]model.Photo, 0, len(groups)),
 		DuplicateGroups: make([]DuplicateGroup, 0),
 	}
 
-	// describe returns the frontend data for one file, or false if it is unreadable.
 	describe := func(filePath string) (model.Photo, bool) {
 		info, err := os.Stat(filePath)
 		if err != nil {
@@ -220,11 +204,10 @@ func (s *Service) findDuplicates(appCtx context.Context, path string, similarity
 		}
 		date, hasCachedDate := dateCache[filePath]
 		if !hasCachedDate {
-			date = info.ModTime() // fallback
+			date = info.ModTime()
 		}
 		photo := model.Photo{Path: filePath, Size: info.Size(), TakenAt: date}
 
-		// Propagate RAW metadata from pre-scan pairing
 		if meta, ok := rawMeta[filePath]; ok {
 			photo.IsRAW = meta.IsRAW
 			photo.RAWFormat = meta.RAWFormat
@@ -265,7 +248,7 @@ func (s *Service) findDuplicates(appCtx context.Context, path string, similarity
 			switch {
 			case p.IsUnique:
 				res.UniquePhotos = append(res.UniquePhotos, shot.Files...)
-				// A photo with an unreadable file is no reason to move the others.
+				// An unreadable file is no reason to move the others.
 				if complete {
 					group.Keep = shot
 				}

@@ -11,7 +11,6 @@ import (
 	"testing"
 )
 
-// buildValidJPEG creates a valid JPEG image with the given dimensions.
 func buildValidJPEG(t *testing.T, width, height int) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
@@ -40,10 +39,8 @@ func buildTIFFWithJPEG(t *testing.T, jpegData []byte) []byte {
 	totalSize := int(jpegDataOffset) + len(jpegData)
 	buf := make([]byte, totalSize)
 
-	// Header.
 	writeTIFFHeader(buf, bo, tiffMagic, ifdOffset)
 
-	// IFD.
 	pos := int(ifdOffset)
 	bo.PutUint16(buf[pos:pos+2], numEntries)
 	pos += 2
@@ -129,7 +126,6 @@ func TestExtractPreview_ORF(t *testing.T) {
 	// ORF uses non-standard TIFF magic 0x4F52.
 	jpegData := buildValidJPEG(t, 800, 600)
 
-	// Build a TIFF with ORF magic.
 	bo := binary.LittleEndian
 	ifdOffset := uint32(8)
 	numEntries := uint16(3)
@@ -138,7 +134,6 @@ func TestExtractPreview_ORF(t *testing.T) {
 	totalSize := int(jpegDataOffset) + len(jpegData)
 	buf := make([]byte, totalSize)
 
-	// Write header with ORF magic.
 	buf[0], buf[1] = 'I', 'I'
 	bo.PutUint16(buf[2:4], orfMagicOR)
 	bo.PutUint32(buf[4:8], ifdOffset)

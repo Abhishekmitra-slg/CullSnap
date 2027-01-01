@@ -88,7 +88,6 @@ func TestDiskUsage_WithFiles(t *testing.T) {
 	base := t.TempDir()
 	mm := &MirrorManager{baseDir: base}
 
-	// Create files in subdirectory
 	subdir := filepath.Join(base, "sub")
 	if err := os.MkdirAll(subdir, 0o700); err != nil {
 		t.Fatal(err)
@@ -112,7 +111,6 @@ func TestDiskUsage_WithFiles(t *testing.T) {
 func TestDiskUsage_NonExistentDir(t *testing.T) {
 	mm := &MirrorManager{baseDir: "/nonexistent/path/does/not/exist"}
 	usage, err := mm.DiskUsage()
-	// filepath.Walk on non-existent dir returns an error
 	_ = err
 	if usage != 0 {
 		t.Errorf("expected 0 bytes for non-existent dir, got %d", usage)

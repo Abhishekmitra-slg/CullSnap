@@ -34,7 +34,6 @@ export function nearby(photos: Photo[], current: Photo, direction: number): Phot
     return [current, ...offsets.map(o => photos[at + o]).filter(p => p !== undefined)];
 }
 
-// Which way the last move through the list went.
 function useDirection(photos: Photo[], path: string): number {
     const [last, setLast] = useState({ path: '', direction: 0 });
     if (path !== last.path) {

@@ -4,7 +4,6 @@ import {Check} from 'lucide-react';
 import menu from '../Menu/Menu.module.css';
 import styles from './ChoiceMenu.module.css';
 
-/** One choice of a menu. */
 export interface Choice {
     label: string;
     /** How many there would be, shown beside the label. */
@@ -24,7 +23,6 @@ export interface ChoiceGroup {
 interface ChoiceMenuProps {
     /** Names the menu for screen readers. */
     label: string;
-    /** The button that opens the menu. */
     trigger: ReactElement<Record<string, unknown>>;
     groups: ChoiceGroup[];
 }

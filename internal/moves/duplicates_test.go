@@ -19,7 +19,6 @@ import (
 
 func noProgress(_, _ int, _ string) {}
 
-// newDuplicatesFolder creates three identical throwaway photos.
 func newDuplicatesFolder(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -38,7 +37,6 @@ func newDuplicatesFolder(t *testing.T) string {
 	return dir
 }
 
-// snapshot maps every file below dir to its content.
 func snapshot(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	files := make(map[string]string)
@@ -81,7 +79,6 @@ func TestDuplicates_ScanConfirmRerunUndo(t *testing.T) {
 	ctx := context.Background()
 	before := snapshot(t, dir)
 
-	// Scanning only proposes moves.
 	res, err := a.findDuplicates(ctx, dir, 8, noProgress)
 	require.NoError(t, err)
 	paths := proposedPaths(res)
@@ -95,13 +92,11 @@ func TestDuplicates_ScanConfirmRerunUndo(t *testing.T) {
 	afterMove := snapshot(t, dir)
 	require.NotEqual(t, before, afterMove)
 
-	// A re-run proposes nothing.
 	res, err = a.findDuplicates(ctx, dir, 8, noProgress)
 	require.NoError(t, err)
 	require.Empty(t, res.DuplicateGroups)
 	require.Equal(t, afterMove, snapshot(t, dir))
 
-	// A new App stands in for a restart.
 	restarted := NewApp(store)
 	status, err := restarted.CheckDedupStatus(dir)
 	require.NoError(t, err)
@@ -246,7 +241,6 @@ func TestFindDuplicates_ComparesReadableHEIC(t *testing.T) {
 	a.thumbCache = cache
 	dir := newDuplicatesFolder(t)
 
-	// The thumbnail is already there, so that the test needs no HEIC decoder.
 	readable := filepath.Join(dir, "photo.heic")
 	content, err := os.ReadFile(filepath.Join("..", "heic", "testdata", "tiles.heic"))
 	require.NoError(t, err)
@@ -268,7 +262,7 @@ func TestFindDuplicates_ComparesReadableHEIC(t *testing.T) {
 	require.Equal(t, 1, res.NotCompared)
 }
 
-// An export holds the files while it copies; a move in between would split a shot.
+// A move during an export's copy would split a shot.
 func TestDuplicateMovesWaitForAnExport(t *testing.T) {
 	a, _ := newDuplicatesApp(t)
 	dir := newDuplicatesFolder(t)

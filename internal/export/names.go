@@ -8,15 +8,14 @@ import (
 	"strings"
 )
 
-// maxNumber bounds the search for a number under which a shot can be exported.
 const maxNumber = 100000
 
 // occupied is what already has a name in the destination. Names are compared without
 // case, because many drives ignore it.
 type occupied struct {
-	names map[string]bool      // lowercase file names
-	shots map[raw.ShotKey]bool // the shots with a file there
-	edits map[raw.ShotKey]bool // the shots with an .xmp file there
+	names map[string]bool
+	shots map[raw.ShotKey]bool
+	edits map[raw.ShotKey]bool
 	dir   string
 }
 
@@ -46,12 +45,10 @@ func (t *occupied) add(name string) {
 	}
 }
 
-// free returns the destination paths for the files of one shot, all with the same
-// number or none. prefix goes before each name.
-//
-// A free name is not enough. Editors apply "IMG_1.xmp" to any photo called IMG_1,
-// so a shot also gets a number if it would share its name with a shot that is
-// there and either of the two has an .xmp file.
+// free returns the destination paths for one shot's files, all with the same
+// number or none. A free name is not enough: editors apply "IMG_1.xmp" to any
+// photo called IMG_1, so a shot is also numbered if it would share its name with
+// a shot that is there and either has an .xmp file.
 func (t *occupied) free(files []string, prefix string) ([]string, error) {
 	withEdits := false
 	for _, path := range files {

@@ -312,6 +312,7 @@
   "Connection test",
   "Continue to agreement",
   "Continue without a key",
+  "CullSnap has not compared how well models judge photos.",
   "CullSnap stops sending at this amount. It is CullSnap’s own count, so also set a limit at the provider.",
   "CullSnap’s list",
   "Dollars per million tokens in",
@@ -323,6 +324,7 @@
   "Enter the key first",
   "Get a key",
   "How the key is sent",
+  "It costs nothing.",
   "Its key is deleted from the keychain",
   "Its key is forgotten",
   "Keep the old key",
@@ -332,6 +334,7 @@
   "Leave both empty to go back to the known price.",
   "Model",
   "Model: save the key first.",
+  "Most programs of your own need no key. One that you save is stored in your system’s keychain, where other programs you run could read it.",
   "Name",
   "Name of the model",
   "No monthly budget",
@@ -344,7 +347,7 @@
   "Provider",
   "Provider:",
   "Recommended",
-  "Recommended by price. CullSnap has not compared how well models judge photos.",
+  "Recommended by price.",
   "Remove",
   "Remove provider…",
   "Replace",
@@ -1166,6 +1169,7 @@
   "Filtering candidates",
   "Grouping faces",
   "Import",
+  "Installing an assistant",
   "Moving earlier imports",
   "Moving rejects",
   "Moving similar shots",
@@ -1594,7 +1598,8 @@
   "Show these photos",
   "Stopped",
   "Stopped at the limit",
-  "The record could not be read."
+  "The record could not be read.",
+  "counted with the continued run"
  ],
  "shell/Shell.tsx": [
   "Grid width",
@@ -1666,6 +1671,7 @@
   "Budget used up",
   "no cost",
   "price unknown",
+  "tokens · no cost",
   "tokens · on this computer"
  ],
  "usage/usageStore.ts": [

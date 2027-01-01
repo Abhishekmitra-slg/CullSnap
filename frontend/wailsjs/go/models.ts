@@ -445,6 +445,7 @@ export namespace app {
 	    totalTokens: number;
 	    costUSD: number;
 	    costKnown: boolean;
+	    free: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIUsageRun(source);
@@ -464,6 +465,7 @@ export namespace app {
 	        this.totalTokens = source["totalTokens"];
 	        this.costUSD = source["costUSD"];
 	        this.costKnown = source["costKnown"];
+	        this.free = source["free"];
 	    }
 	}
 	export class AIUsageLine {
@@ -478,6 +480,7 @@ export namespace app {
 	    totalTokens: number;
 	    costUSD: number;
 	    costKnown: boolean;
+	    free: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIUsageLine(source);
@@ -496,6 +499,7 @@ export namespace app {
 	        this.totalTokens = source["totalTokens"];
 	        this.costUSD = source["costUSD"];
 	        this.costKnown = source["costKnown"];
+	        this.free = source["free"];
 	    }
 	}
 	export class AIUsage {
@@ -623,6 +627,94 @@ export namespace app {
 		    }
 		    return a;
 		}
+	}
+	export class AgentAgreement {
+	    id: string;
+	    name: string;
+	    publisher: string;
+	    version: string;
+	    agreement: string;
+	    summary: string;
+	    license: string;
+	    links: catalog.Link[];
+	    downloadMB: number;
+	    diskMB: number;
+	    folder: string;
+	    command: string;
+	    needs: string;
+	    held: boolean;
+	    offered: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentAgreement(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.publisher = source["publisher"];
+	        this.version = source["version"];
+	        this.agreement = source["agreement"];
+	        this.summary = source["summary"];
+	        this.license = source["license"];
+	        this.links = this.convertValues(source["links"], catalog.Link);
+	        this.downloadMB = source["downloadMB"];
+	        this.diskMB = source["diskMB"];
+	        this.folder = source["folder"];
+	        this.command = source["command"];
+	        this.needs = source["needs"];
+	        this.held = source["held"];
+	        this.offered = source["offered"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class AgentInfo {
+	    id: string;
+	    name: string;
+	    publisher: string;
+	    sendsTo: string;
+	    version: string;
+	    state: string;
+	    setUp: boolean;
+	    held: boolean;
+	    offered: boolean;
+	    leftovers: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.publisher = source["publisher"];
+	        this.sendsTo = source["sendsTo"];
+	        this.version = source["version"];
+	        this.state = source["state"];
+	        this.setUp = source["setUp"];
+	        this.held = source["held"];
+	        this.offered = source["offered"];
+	        this.leftovers = source["leftovers"];
+	    }
 	}
 	export class SystemProbe {
 	    OS: string;
@@ -1302,6 +1394,7 @@ export namespace app {
 	    costUSD: number;
 	    costKnown: boolean;
 	    tokens: number;
+	    countedLater: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new RunLine(source);
@@ -1321,6 +1414,7 @@ export namespace app {
 	        this.costUSD = source["costUSD"];
 	        this.costKnown = source["costKnown"];
 	        this.tokens = source["tokens"];
+	        this.countedLater = source["countedLater"];
 	    }
 	}
 	
@@ -1425,6 +1519,25 @@ export namespace assistant {
 	        this.changed = source["changed"];
 	        this.state = source["state"];
 	        this.applied = source["applied"];
+	    }
+	}
+
+}
+
+export namespace catalog {
+	
+	export class Link {
+	    title: string;
+	    url: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Link(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.title = source["title"];
+	        this.url = source["url"];
 	    }
 	}
 
@@ -1665,6 +1778,7 @@ export namespace jobs {
 	    started: number;
 	    ended: number;
 	    destination?: string;
+	    destinationNearby?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Job(source);
@@ -1686,6 +1800,7 @@ export namespace jobs {
 	        this.started = source["started"];
 	        this.ended = source["ended"];
 	        this.destination = source["destination"];
+	        this.destinationNearby = source["destinationNearby"];
 	    }
 	}
 

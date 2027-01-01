@@ -35,7 +35,6 @@ function load(name: string, width = 4000, height = 2000) {
     fireEvent.load(img);
 }
 
-// shown returns where the photo is drawn.
 function shown(name: string) {
     const { left, top, width, height } = screen.getByAltText(name).parentElement!.style;
     return { left, top, width, height };

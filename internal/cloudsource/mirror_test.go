@@ -18,7 +18,6 @@ func TestMirrorPath_Sanitization(t *testing.T) {
 	mm := &MirrorManager{baseDir: "/cache/cloud"}
 	path := mm.MirrorPath("../evil", "../../etc/passwd")
 
-	// Should not contain traversal
 	if path == filepath.FromSlash("/cache/../evil/../../etc/passwd") {
 		t.Error("path traversal not sanitized")
 	}

@@ -84,6 +84,9 @@ type Job struct {
 	// Destination names who the work is sending to right now, such as an AI
 	// provider. It is "" while nothing leaves the computer.
 	Destination string `json:"destination,omitempty"`
+	// DestinationNearby says that the destination is a program on this computer
+	// or in the network, not a company on the internet.
+	DestinationNearby bool `json:"destinationNearby,omitempty"`
 }
 
 // List holds the running jobs and the last finished ones. The zero value is ready
@@ -214,17 +217,18 @@ func (h *Handle) Problem(message string) {
 	h.problem = message
 }
 
-// SetDestination records who the work is sending to right now, or "" for nobody.
-func (h *Handle) SetDestination(name string) {
+// SetDestination records who the work is sending to right now, or "" for nobody,
+// and whether that is nearby.
+func (h *Handle) SetDestination(name string, nearby bool) {
 	if h == nil {
 		return
 	}
 	h.list.mu.Lock()
 	defer h.list.mu.Unlock()
-	if h.ended || h.job.Destination == name {
+	if h.ended || h.job.Destination == name && h.job.DestinationNearby == nearby {
 		return
 	}
-	h.job.Destination = name
+	h.job.Destination, h.job.DestinationNearby = name, nearby
 	h.list.scheduleLocked()
 }
 
@@ -299,7 +303,7 @@ func (h *Handle) End(err error) {
 		h.job.State = Done
 	}
 	h.job.CanStop, h.job.CanPause = false, false
-	h.job.Destination = ""
+	h.job.Destination, h.job.DestinationNearby = "", false
 	h.job.Ended = time.Now().UnixMilli()
 	logger.Log.Debug("jobs: ended", "id", h.job.ID, "kind", h.job.Kind, "state", h.job.State)
 

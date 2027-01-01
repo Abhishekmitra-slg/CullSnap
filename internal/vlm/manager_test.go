@@ -2,6 +2,7 @@ package vlm
 
 import (
 	"context"
+	"cullsnap/internal/describe"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -19,7 +20,7 @@ type mockProvider struct {
 	started     bool
 	stopped     bool
 	healthCalls int
-	scoreResult *VLMScore
+	scoreResult *describe.VLMScore
 	scoreErr    error
 }
 
@@ -52,20 +53,20 @@ func (p *mockProvider) Health(_ context.Context) error {
 	return p.healthErr
 }
 
-func (p *mockProvider) ScorePhoto(_ context.Context, _ ScoreRequest) (*VLMScore, error) {
+func (p *mockProvider) ScorePhoto(_ context.Context, _ describe.ScoreRequest) (*describe.VLMScore, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.scoreResult, p.scoreErr
 }
 
-func (p *mockProvider) RankPhotos(_ context.Context, _ RankRequest) (*RankingResult, error) {
+func (p *mockProvider) RankPhotos(_ context.Context, _ describe.RankRequest) (*describe.RankingResult, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return &RankingResult{Explanation: "mock ranking"}, nil
+	return &describe.RankingResult{Explanation: "mock ranking"}, nil
 }
 
-func (p *mockProvider) ModelInfo() ModelInfo {
-	return ModelInfo{Name: "mock-model", Backend: "mock"}
+func (p *mockProvider) ModelInfo() describe.ModelInfo {
+	return describe.ModelInfo{Name: "mock-model", Backend: "mock"}
 }
 
 // TestManagerInitialState verifies that a newly created manager starts in StateOff.
@@ -305,7 +306,7 @@ func TestManager_EngineFailureIsDistinguishable(t *testing.T) {
 			}
 			defer m.Stop(context.Background()) //nolint:errcheck // test cleanup
 
-			_, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "x.jpg"})
+			_, err := m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "x.jpg"})
 			if err == nil {
 				t.Fatal("ScorePhoto() = nil error, want failure")
 			}
@@ -317,7 +318,7 @@ func TestManager_EngineFailureIsDistinguishable(t *testing.T) {
 			}
 
 			if tc.wantUnavailable {
-				if _, err := m.RankPhotos(context.Background(), RankRequest{}); !errors.Is(err, ErrEngineUnavailable) {
+				if _, err := m.RankPhotos(context.Background(), describe.RankRequest{}); !errors.Is(err, ErrEngineUnavailable) {
 					t.Errorf("RankPhotos() = %v, want ErrEngineUnavailable", err)
 				}
 			}
@@ -332,7 +333,7 @@ func TestManager_ShuttingDownIsNotUnavailable(t *testing.T) {
 	m.SetProvider(&mockProvider{})
 	m.state = StateShuttingDown
 
-	_, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "x.jpg"})
+	_, err := m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "x.jpg"})
 	if err == nil || errors.Is(err, ErrEngineUnavailable) {
 		t.Errorf("ScorePhoto() = %v, want an error other than ErrEngineUnavailable", err)
 	}
@@ -416,8 +417,8 @@ func TestManagerStatusReportsMemoryOnlyWhileRunning(t *testing.T) {
 
 type sizedProvider struct{ mockProvider }
 
-func (p *sizedProvider) ModelInfo() ModelInfo {
-	return ModelInfo{Name: "mock-model", RAMUsage: 3 << 20}
+func (p *sizedProvider) ModelInfo() describe.ModelInfo {
+	return describe.ModelInfo{Name: "mock-model", RAMUsage: 3 << 20}
 }
 
 // The window shows the model from these events alone once a run has begun.

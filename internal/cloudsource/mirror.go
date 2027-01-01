@@ -18,7 +18,7 @@ import (
 type DownloadError struct {
 	Filename string `json:"filename"`
 	MediaID  string `json:"mediaID"`
-	Reason   string `json:"reason"` // "exported_0_files", "timeout", "osascript_failed"
+	Reason   string `json:"reason"` // "exported_0_files", "timeout", "cancelled", "osascript_failed"
 }
 
 // MirrorResult is returned by MirrorAlbum. It distinguishes between total failures
@@ -34,7 +34,7 @@ type MirrorResult struct {
 
 // MirrorManager handles downloading cloud files to local mirror directories.
 type MirrorManager struct {
-	baseDir string // ~/.cache/CullSnap/cloud/
+	baseDir string
 	store   *storage.SQLiteStore
 	workers int
 	Cache   *CacheManager
@@ -53,9 +53,7 @@ func NewMirrorManager(baseDir string, store *storage.SQLiteStore, maxCacheMB int
 	}
 }
 
-// effectiveWorkers returns the worker count for a source. Sources that
-// implement SequentialDownloader with IsSequentialDownload() == true
-// are limited to 1 worker to avoid concurrent access issues.
+// effectiveWorkers is 1 for a source that must download sequentially.
 func (m *MirrorManager) effectiveWorkers(source CloudSource) int {
 	if seq, ok := source.(SequentialDownloader); ok && seq.IsSequentialDownload() {
 		return 1
@@ -77,12 +75,9 @@ func (m *MirrorManager) EnsureMirrorDir(providerID, albumID string) (string, err
 	return dir, nil
 }
 
-// MirrorAlbum downloads missing/stale files from a cloud album to the local mirror.
-// Returns a MirrorResult with the mirror directory path, evicted albums, and per-file errors.
-// The error return is reserved for total failures (listing crash, dir creation failure).
-// Partial failures (some photos could not be exported) are reported via MirrorResult.Errors.
-// Emits progress via progressFn(downloaded, total, currentFile).
-// Supports cancellation via ctx.
+// MirrorAlbum downloads the missing or stale files of a cloud album into its local
+// mirror. The error is for total failures only; photos that could not be exported
+// are listed in MirrorResult.Errors.
 func (m *MirrorManager) MirrorAlbum(
 	ctx context.Context,
 	source CloudSource,
@@ -95,7 +90,6 @@ func (m *MirrorManager) MirrorAlbum(
 		return MirrorResult{}, err
 	}
 
-	// List remote media
 	mediaItems, err := source.ListMediaInAlbum(ctx, album.ID)
 	if err != nil {
 		return MirrorResult{}, fmt.Errorf("mirror: list media failed: %w", err)
@@ -105,7 +99,6 @@ func (m *MirrorManager) MirrorAlbum(
 		"provider", providerID, "album", album.Title,
 		"items", len(mediaItems), "mirrorDir", mirrorDir)
 
-	// Evict stale albums if needed to free space
 	var totalBytes int64
 	for _, item := range mediaItems {
 		totalBytes += item.SizeBytes
@@ -118,20 +111,16 @@ func (m *MirrorManager) MirrorAlbum(
 		logger.Log.Info("mirror: evicted albums to free space", "count", len(evicted))
 	}
 
-	// Filter to items needing download (not already mirrored or stale)
 	var toDownload []RemoteMedia
 	skipped := 0
 	for _, item := range mediaItems {
 		localPath := filepath.Join(mirrorDir, SanitizeID(item.ID)+filepath.Ext(item.Filename))
-		// Check both: metadata exists AND local file is actually on disk
 		meta, metaErr := m.store.GetCloudMediaMeta(localPath)
 		if metaErr == nil && !meta.RemoteUpdatedAt.Before(item.UpdatedAt) {
 			if _, statErr := os.Stat(localPath); statErr == nil {
-				// Already mirrored, up to date, and file exists on disk
 				skipped++
 				continue
 			}
-			// Metadata exists but file is missing — re-download
 			logger.Log.Info("mirror: file missing despite metadata, re-downloading", "file", item.Filename)
 		}
 		toDownload = append(toDownload, item)
@@ -140,7 +129,6 @@ func (m *MirrorManager) MirrorAlbum(
 	logger.Log.Debug("mirror: download queue", "total", len(mediaItems), "toDownload", len(toDownload), "skipped", skipped)
 
 	if len(toDownload) == 0 {
-		// Everything already mirrored
 		if progressFn != nil {
 			progressFn(len(mediaItems), len(mediaItems), "")
 		}
@@ -154,7 +142,6 @@ func (m *MirrorManager) MirrorAlbum(
 		}, nil
 	}
 
-	// Download with worker pool — collect ALL errors (not just the first)
 	var (
 		wg        sync.WaitGroup
 		completed int
@@ -183,7 +170,6 @@ func (m *MirrorManager) MirrorAlbum(
 					if err := source.Download(ctx, item, localPath, nil); err != nil {
 						return err
 					}
-					// Save metadata for staleness detection
 					if err := m.store.SaveCloudMediaMeta(localPath, item.ID, providerID, item.UpdatedAt); err != nil {
 						logger.Log.Debug("mirror: metadata not saved", "file", item.Filename, "error", err)
 					}

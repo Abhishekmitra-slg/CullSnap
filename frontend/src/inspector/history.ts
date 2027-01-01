@@ -24,7 +24,6 @@ const BECAUSE: Record<string, string> = {
 
 const FLAGS: Record<string, string> = {pick: 'Picked', reject: 'Rejected', none: 'Mark removed'};
 
-/** What a line says happened. */
 export function actionText({action, value}: HistoryLine): string {
     const of = pairs(value);
     switch (action) {
@@ -50,7 +49,6 @@ export function actionText({action, value}: HistoryLine): string {
     }
 }
 
-/** Who did it. */
 export function sourceText({kind, name, model, action}: HistoryLine): string {
     switch (kind) {
     case 'own':

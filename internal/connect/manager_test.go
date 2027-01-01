@@ -71,7 +71,7 @@ func (f *fixture) open() *Manager {
 }
 
 func (f *fixture) address() string {
-	data, err := os.ReadFile(filepath.Join(f.config, "connections", addressName))
+	data, err := os.ReadFile(filepath.Join(f.config, "connections", pipe.AddressFile))
 	require.NoError(f.t, err)
 	return string(data)
 }
@@ -111,13 +111,13 @@ func closed(conn net.Conn) bool {
 
 func TestNothingListensUntilAConnectionIsOn(t *testing.T) {
 	f := newFixture(t)
-	address := filepath.Join(f.config, "connections", addressName)
+	address := filepath.Join(f.config, "connections", pipe.AddressFile)
 	assert.NoFileExists(t, address)
 
 	c, err := f.manager.Create("  Nightly\u202e script\n", "script", 1)
 	require.NoError(t, err)
 	assert.Equal(t, "Nightly script", c.Name)
-	assert.Regexp(t, idPattern, c.ID)
+	assert.True(t, pipe.ValidID(c.ID))
 	secret := f.secret(c.ID)
 	assert.Len(t, secret, 64)
 	assert.Equal(t, hashOf(secret), c.SecretSHA256)
@@ -390,12 +390,18 @@ func TestSilentConnections(t *testing.T) {
 	for range maxPending {
 		silent = append(silent, dial())
 	}
-	// One more than are read at a time is closed at once, without a word.
-	assert.True(t, closed(dial()))
+	// Read as a line, not as the end: the closing itself can be missed.
+	turnedAway := func(conn net.Conn) {
+		answer, err := bufio.NewReader(conn).ReadString('\n')
+		require.NoError(t, err)
+		assert.Contains(t, answer, "no "+pipe.CodeBusy+" ")
+	}
+	// One more than are read at a time is turned away at once.
+	turnedAway(dial())
 	assert.Less(t, time.Since(start), helloTimeout)
 	// And those that say nothing are not kept.
 	for _, conn := range silent {
-		assert.True(t, closed(conn))
+		turnedAway(conn)
 	}
 	assert.Less(t, time.Since(start), 3*helloTimeout)
 	_, answer := f.greet(c.ID, f.secret(c.ID))

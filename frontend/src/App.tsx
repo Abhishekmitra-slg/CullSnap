@@ -429,7 +429,6 @@ function App() {
     const toggleAIPanel = toggleInspector;
     const confirmReanalyze = () => { if (!ai.isAnalyzing) showDialog('reanalyze'); };
 
-    // Menu bar event listeners
     useBackendEvent('menu:settings', () => openSettings());
     useBackendEvent('menu:ai-panel', toggleAIPanel);
     useBackendEvent('menu:logs', () => { void OpenLog(); });

@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/describe"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/trace"
-	"cullsnap/internal/vlm"
 )
 
 // ownMaker is CullSnap working with a model on this computer.
@@ -26,7 +26,7 @@ func providerMaker(t *cloudTicket, profile llm.Profile) trace.Source {
 }
 
 // localMaker is who describes with the engine on this computer.
-func localMaker(info vlm.ModelInfo) trace.Source {
+func localMaker(info describe.ModelInfo) trace.Source {
 	return ownMaker(info.Name)
 }
 

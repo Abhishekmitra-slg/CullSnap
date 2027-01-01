@@ -29,7 +29,6 @@
   --color-on-primary: #1a1a1a;
   --color-focus: #ffffff;
 
-  /* Meaning */
   --color-pick: #3ecf7a;
   --color-on-pick: #1a1a1a;
   --color-reject: #ff6b61;
@@ -92,7 +91,6 @@
   --color-histogram-blue: #6ea8ff;
   /* The sign inside a filled pick or reject mark */
   --color-overlay-ink: #111111;
-  /* Dims the window behind a dialog */
   --color-scrim: rgba(0, 0, 0, 0.6);
 
   --font-sans: 'Inter Variable', system-ui, -apple-system, sans-serif;
