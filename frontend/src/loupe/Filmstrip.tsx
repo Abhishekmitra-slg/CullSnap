@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
 import type { model } from '../../wailsjs/go/models';
 import { GridCell, type ClickKind } from '../grid/GridCell';
+import { useFocusFollows } from '../grid/useFocusFollows';
 import { Button } from '../ui/Button/Button';
 import styles from './Filmstrip.module.css';
 
@@ -59,9 +60,12 @@ export function Filmstrip(props: FilmstripProps) {
         overscan: 3,
         rangeExtractor,
     });
+    // Not for photos that a scan adds at the end: those move neither.
     useLayoutEffect(() => {
         if (currentIndex >= 0) virtualizer.scrollToIndex(currentIndex, { align: 'center' });
-    }, [currentIndex, photos.length, virtualizer]);
+    }, [currentIndex, currentPath, virtualizer]);
+    const canvasRef = useRef<HTMLDivElement>(null);
+    const focus = useFocusFollows(canvasRef, currentIndex, 1);
 
     if (photos.length === 0) {
         return (
@@ -74,7 +78,7 @@ export function Filmstrip(props: FilmstripProps) {
 
     return (
         <div ref={scrollRef} className={styles.strip}>
-            <div role="grid" aria-label="Photos" aria-multiselectable="true" aria-rowcount={1} aria-colcount={photos.length}
+            <div ref={canvasRef} {...focus} role="grid" aria-label="Photos" aria-multiselectable="true" aria-rowcount={1} aria-colcount={photos.length}
                 className={styles.track} style={{ width: virtualizer.getTotalSize() }}>
                 <div role="row" aria-rowindex={1}>
                     {virtualizer.getVirtualItems().map(item => {

@@ -178,6 +178,19 @@ describe('filmstrip', () => {
         expect(vi.mocked(backend.SetPhotoFlags).mock.calls.at(-1)?.[0]).toEqual(['/photos/b.jpg']);
     });
 
+    it('keeps the focus on the current photo, so that Space does not go back', async () => {
+        vi.mocked(backend.GetLayout).mockResolvedValue('{"cell":160,"strip":true}');
+        const user = await openFolder();
+        await user.click(document.querySelector<HTMLElement>('[data-index="0"]')!);
+        press('ArrowRight');
+        press('ArrowRight');
+        await waitFor(() => expect(document.activeElement?.getAttribute('data-index')).toBe('2'));
+        fireEvent.keyDown(document.activeElement!, { key: ' ' });
+        expect(inViewer()).toBe('c.jpg');
+        press('x');
+        expect(vi.mocked(backend.SetPhotoFlags).mock.calls.at(-1)?.[0]).toEqual(['/photos/c.jpg']);
+    });
+
     it('is chosen below the photo, and the background by a right click on it', async () => {
         const user = await openFolder();
         fireEvent.contextMenu(document.querySelector('.viewer-image-container')!);

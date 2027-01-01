@@ -193,7 +193,12 @@ function App() {
     const strip = layout.view === 'cull' && layout.strip && shoot.entry !== 'similar';
     // In a strip up and down move by one photo, as there is one row.
     const columns = strip ? 1 : gridColumns;
-    const [canvasMenu, setCanvasMenu] = useState<{ x: number; y: number } | null>(null);
+    const [canvasMenu, setCanvasMenu] = useState<{ x: number; y: number; from: Element | null } | null>(null);
+    // A menu without a button leaves giving the focus back to its caller.
+    const closeCanvasMenu = () => {
+        if (canvasMenu?.from instanceof HTMLElement) canvasMenu.from.focus({ preventScroll: true });
+        setCanvasMenu(null);
+    };
     const clickPhoto = (photo: model.Photo, how: ClickKind) => {
         // Not in the list, so it was clicked under Hidden Duplicates.
         clickedHidden.current = shown.includes(photo.Path) ? '' : photo.Path;
@@ -600,7 +605,7 @@ function App() {
                             // A video has a menu of its own.
                             if (!(e.target instanceof Element) || !e.target.closest('.viewer-image-container') || e.target.closest('video')) return;
                             e.preventDefault();
-                            setCanvasMenu({ x: e.clientX, y: e.clientY });
+                            setCanvasMenu({ x: e.clientX, y: e.clientY, from: document.activeElement });
                         }}
                     >
                         <Viewer
@@ -643,11 +648,11 @@ function App() {
                             <Menu
                                 label="Background behind the photo"
                                 at={canvasMenu}
-                                onClose={() => setCanvasMenu(null)}
+                                onClose={closeCanvasMenu}
                                 items={CANVAS_CHOICES.map(choice => ({
                                     label: choice.label,
                                     checked: layout.canvas === choice.value,
-                                    onSelect: () => { setCanvas(choice.value); setCanvasMenu(null); },
+                                    onSelect: () => { setCanvas(choice.value); closeCanvasMenu(); },
                                 }))}
                             />
                         )}

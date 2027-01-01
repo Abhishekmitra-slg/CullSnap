@@ -1,6 +1,5 @@
 .strip {
   flex-shrink: 0;
-  height: 92px;
   padding: 4px;
   overflow: auto hidden;
   background: var(--color-surface);
@@ -8,6 +7,7 @@
 }
 
 .empty {
+  min-height: 95px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16,9 +16,11 @@
   font-size: var(--font-13);
 }
 
+/* A height for the cells alone, so that a scrollbar which takes room adds to the
+   strip and doesn't cut the stars off. */
 .track {
   position: relative;
-  height: 100%;
+  height: 86px;
 }
 
 .slot {

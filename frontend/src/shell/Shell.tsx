@@ -68,10 +68,9 @@ export function Shell({ layout, onResize, toolbar, sidebar, grid, photo, inspect
             {/* Covered, not hidden: display: none would lose where the grid was scrolled to. */}
             <main className={`${styles.grid} ${page ? styles.covered : ''}`} hidden={cull && layout.strip}>{grid}</main>
             {cull && !layout.strip && !page && divider('grid', 'Grid width', 1, styles.gridDivider)}
-            {cull && (layout.strip
-                // With the grid away, the photo and its strip are the middle of the window.
-                ? <main className={`${styles.photo} ${page ? styles.covered : ''}`}>{photo}</main>
-                : <div className={`${styles.photo} ${page ? styles.covered : ''}`}>{photo}</div>)}
+            {/* With the grid away, the photo and its strip are the middle of the window. A role, not
+                another element: that would draw the photo anew and lose its zoom or place in a video. */}
+            {cull && <div role={layout.strip ? 'main' : undefined} className={`${styles.photo} ${page ? styles.covered : ''}`}>{photo}</div>}
             {page && <main className={styles.page}>{page}</main>}
             {!layout.hidden.inspector && divider('inspector', 'Inspector width', -1, styles.inspectorDivider)}
             <aside className={styles.inspector} aria-label="Inspector" hidden={layout.hidden.inspector}>{inspector}</aside>
