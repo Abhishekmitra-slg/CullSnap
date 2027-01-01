@@ -40,6 +40,27 @@ function Save-Screen([string] $name) {
     $picture.Dispose()
 }
 
+# How many of the made-up photos' colours can be seen in a saved picture of the
+# screen. It tells a drawn grid or photo from a blank or broken page, which
+# nothing in the log would.
+function Measure-Colours([string] $name) {
+    $picture = [Drawing.Bitmap]::new((Join-Path $Out "$name.png"))
+    $wanted = @($colours | ForEach-Object { [Drawing.Color]::FromName($_) })
+    $seen = [int[]]::new($wanted.Count)
+    for ($y = 0; $y -lt $picture.Height; $y += 4) {
+        for ($x = 0; $x -lt $picture.Width; $x += 4) {
+            $pixel = $picture.GetPixel($x, $y)
+            for ($i = 0; $i -lt $wanted.Count; $i++) {
+                $c = $wanted[$i]
+                if ([Math]::Abs($pixel.R - $c.R) -le 20 -and [Math]::Abs($pixel.G - $c.G) -le 20 -and
+                    [Math]::Abs($pixel.B - $c.B) -le 20) { $seen[$i]++ }
+            }
+        }
+    }
+    $picture.Dispose()
+    @($seen | Where-Object { $_ -ge 50 }).Count
+}
+
 function Get-Log {
     $file = Get-ChildItem $env:CULLSNAP_DATA_DIR -Recurse -Filter cullsnap.log -ErrorAction SilentlyContinue |
         Select-Object -First 1
@@ -78,12 +99,16 @@ try {
     Wait-Until 'the folder to be read' 60 { (Get-Log) -match 'Scanning directory.*cullsnap-smoke-shoot' }
     Start-Sleep -Seconds 10
     Save-Screen '3-folder'
+    $shown = Measure-Colours '3-folder'
+    "$shown of the $($colours.Count) photos' colours are on screen with the folder open"
+    if ($shown -lt 3) { throw 'The photos of the folder are not on screen' }
 
     $shell.SendKeys('e')
     Start-Sleep -Seconds 3
     $shell.SendKeys('p')
     Start-Sleep -Seconds 3
     Save-Screen '4-photo-picked'
+    if ((Measure-Colours '4-photo-picked') -lt 1) { throw 'No photo is on screen in the large view' }
 
     if (-not $process.CloseMainWindow()) { throw 'The window did not take the request to close' }
     if (-not $process.WaitForExit(30000)) { throw 'CullSnap did not end within 30 seconds of closing its window' }
@@ -101,4 +126,4 @@ $log = Get-Log
 if ($log -match '(?i)content security policy|panic') {
     throw 'The log has a panic or a refused resource, see cullsnap.log in the artifact'
 }
-'The app started, read the folder and closed.'
+'The app started, showed the photos of a folder and closed.'
