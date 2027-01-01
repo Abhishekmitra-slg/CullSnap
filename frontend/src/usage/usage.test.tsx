@@ -138,6 +138,7 @@ describe('the token use in Settings', () => {
         const runs = screen.getByRole('table', {name: 'Runs of providers'});
         expect(within(runs).getByRole('columnheader', {name: 'Source'})).toBeTruthy();
         expect(within(runs).getByRole('cell', {name: 'OpenAI · gpt-6-luna'})).toBeTruthy();
-        expect(screen.getByRole('combobox', {name: 'Month'}).textContent).toContain('December 2026');
+        // The list takes its name from the label a render after it appears.
+        expect((await screen.findByRole('combobox', {name: 'Month'})).textContent).toContain('December 2026');
     });
 });
