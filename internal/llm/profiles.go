@@ -42,23 +42,26 @@ type Suggestion struct {
 // Profile is what CullSnap knows about one provider. It is data: a new provider
 // with a known adapter needs no code.
 type Profile struct {
-	ID           string         `json:"id"`
-	Name         string         `json:"name"`
-	Adapter      string         `json:"adapter"`
-	BaseURL      string         `json:"baseURL"` // "" if typed in
-	BaseURLFixed bool           `json:"baseURLFixed"`
-	NeedsKey     bool           `json:"needsKey"`
-	KeyPage      string         `json:"keyPage"`
-	PrivacyPage  string         `json:"privacyPage"`
-	Auth         string         `json:"auth"` // for custom the person may choose AuthAPIKey
-	Dialect      Dialect        `json:"dialect"`
-	Detail       string         `json:"detail,omitempty"`
-	PictureForm  string         `json:"pictureForm"`
-	Body         map[string]any `json:"body,omitempty"` // merged into each request
-	MaxPictures  int            `json:"maxPictures"`
-	Workers      int            `json:"workers"`
-	Suggested    []Suggestion   `json:"suggested"`
-	Notes        []string       `json:"notes,omitempty"` // keys of texts in the frontend
+	ID           string  `json:"id"`
+	Name         string  `json:"name"`
+	Adapter      string  `json:"adapter"`
+	BaseURL      string  `json:"baseURL"` // "" if typed in
+	BaseURLFixed bool    `json:"baseURLFixed"`
+	NeedsKey     bool    `json:"needsKey"`
+	KeyPage      string  `json:"keyPage"`
+	PrivacyPage  string  `json:"privacyPage"`
+	Auth         string  `json:"auth"` // for custom the person may choose AuthAPIKey
+	Dialect      Dialect `json:"dialect"`
+	// ToolEffort is the effort with which some of the provider's models take
+	// tools, if the test of tools is refused with another. "" for none.
+	ToolEffort  string         `json:"toolEffort,omitempty"`
+	Detail      string         `json:"detail,omitempty"`
+	PictureForm string         `json:"pictureForm"`
+	Body        map[string]any `json:"body,omitempty"` // merged into each request
+	MaxPictures int            `json:"maxPictures"`
+	Workers     int            `json:"workers"`
+	Suggested   []Suggestion   `json:"suggested"`
+	Notes       []string       `json:"notes,omitempty"` // keys of texts in the frontend
 	// CostInUsage: each answer tells its cost in dollars as usage.cost.
 	CostInUsage bool `json:"costInUsage,omitempty"`
 	// ModelPrefix is cut from the ids of the model list.
