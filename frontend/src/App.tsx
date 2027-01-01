@@ -52,7 +52,7 @@ import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
 import { useStacks } from './hooks/useStacks';
 import { Compare } from './compare/Compare';
-import { compareWith } from './compare/compare';
+import { compareWith } from './compare/rules';
 import { useRejects } from './hooks/useRejects';
 import { useStartAtTop, useUntouched } from './hooks/useStartAtTop';
 import { RejectsDialog } from './components/RejectsDialog';

@@ -9,7 +9,7 @@ import { baseName } from '../paths';
 import { isShortcutBlocked } from '../shortcuts';
 import { IconButton } from '../ui/IconButton/IconButton';
 import { MIDDLE, panCenter, type Point, type Size } from '../zoom';
-import { firstPlaces, losers, nextCandidate, originalsFor, type Marked } from './compare';
+import { firstPlaces, losers, nextCandidate, originalsFor, type Marked } from './rules';
 import { ComparePane, type PaneGeometry } from './ComparePane';
 import styles from './Compare.module.css';
 

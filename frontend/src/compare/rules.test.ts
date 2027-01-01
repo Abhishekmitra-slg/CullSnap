@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { model } from '../../wailsjs/go/models';
-import { compareWith, firstPlaces, losers, nextCandidate, originalsFor } from './compare';
+import { compareWith, firstPlaces, losers, nextCandidate, originalsFor } from './rules';
 
 const list = (...names: string[]) => names.map(n => ({ Path: n, IsVideo: n.startsWith('v') }) as model.Photo);
 const paths = (photos: model.Photo[]) => photos.map(p => p.Path);
