@@ -1,6 +1,9 @@
 package app
 
-import "fmt"
+import (
+	"cullsnap/internal/logger"
+	"fmt"
+)
 
 // historyPage is how many lines of a photo's record one call returns: enough for
 // the window to show a few and to tell whether there are earlier ones.
@@ -95,6 +98,7 @@ func (a *App) GetAIRuns(before int64) (_ []RunLine, err error) {
 			CostUSD: usd(run.Cost), CostKnown: !run.Unpriced, Tokens: run.Tokens,
 		}
 	}
+	logger.Log.Debug("app: runs of AI listed", "before", before, "runs", len(lines))
 	return lines, nil
 }
 
@@ -116,5 +120,6 @@ func (a *App) GetRunPhotos(run int64) (_ []string, err error) {
 			open = append(open, path)
 		}
 	}
+	logger.Log.Debug("app: photos of a run", "run", run, "recorded", len(paths), "open", len(open))
 	return open, nil
 }

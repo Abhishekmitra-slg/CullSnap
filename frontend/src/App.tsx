@@ -666,7 +666,10 @@ function App() {
 
     // Every other filter is cleared, so that none of them hides a photo of the run.
     const showRunPhotos = (paths: string[]) => {
-        if (!staying.some(photo => inRun(photo.Path, paths, facts))) return false;
+        const run = new Set(paths);
+        if (!staying.some(photo => inRun(photo.Path, run, facts))) return false;
+        // Settings, People or a comparison would cover what is shown.
+        closePage();
         photoFilters.set({ ...NO_FILTERS, run: paths });
         return true;
     };
@@ -1015,7 +1018,7 @@ function App() {
                             />
                         ) },
                         // Only while it is on screen, so that what finishes unseen stays unseen.
-                        { value: 'activity', label: 'Activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} onShowPhotos={showRunPhotos} /> },
+                        { value: 'activity', label: 'Activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} folder={folder.photosDir} onShowPhotos={showRunPhotos} /> },
                     ]} />
                 )}
             />

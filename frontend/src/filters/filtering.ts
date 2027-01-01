@@ -84,7 +84,7 @@ function starsPass(stars: number, filter: StarFilter): boolean {
 }
 
 // The groups of chips that a photo does not pass.
-function failed(photo: Photo, filters: Filters, facts: Facts, chosenPeople: ReadonlySet<string>): Group[] {
+function failed(photo: Photo, filters: Filters, facts: Facts, chosenPeople: ReadonlySet<string>, run: ReadonlySet<string>): Group[] {
     const path = photo.Path;
     const score = facts.scores[path];
     const result: Group[] = [];
@@ -96,14 +96,14 @@ function failed(photo: Photo, filters: Filters, facts: Facts, chosenPeople: Read
     if (filters.hasFaces && !score?.faceCount) result.push('hasFaces');
     if (filters.people.length > 0 && !chosenPeople.has(path)) result.push('people');
     if (filters.minScore > 0 && !(score && score.score * 100 >= filters.minScore)) result.push('minScore');
-    if (filters.run.length > 0 && !inRun(path, filters.run, facts)) result.push('run');
+    if (run.size > 0 && !inRun(path, run, facts)) result.push('run');
     return result;
 }
 
 /** Reports whether a run worked on the photo, or on the RAW file it stands for. */
-export function inRun(path: string, run: readonly string[], facts: Pick<Facts, 'withRAW'>): boolean {
+export function inRun(path: string, run: ReadonlySet<string>, facts: Pick<Facts, 'withRAW'>): boolean {
     const raw = facts.withRAW?.get(path);
-    return run.includes(path) || (typeof raw === 'string' && run.includes(raw));
+    return run.has(path) || (typeof raw === 'string' && run.has(raw));
 }
 
 function emptyCounts(): Counts {
@@ -118,7 +118,7 @@ function emptyCounts(): Counts {
 /** Reports whether the chips leave a photo. */
 export function passes(photo: Photo, filters: Filters, facts: Facts): boolean {
     const chosen = new Set(facts.people.filter(c => filters.people.includes(c.id)).flatMap(c => c.photoPaths ?? []));
-    return failed(photo, filters, facts, chosen).length === 0;
+    return failed(photo, filters, facts, chosen, new Set(filters.run)).length === 0;
 }
 
 /** Names the chosen filters, to say what hides the photos. */
@@ -149,11 +149,12 @@ export function applyFilters(photos: Photo[], filters: Filters, facts: Facts, ke
     for (const cluster of facts.people) {
         for (const path of new Set(cluster.photoPaths ?? [])) peopleOf.set(path, [...peopleOf.get(path) ?? [], cluster.id]);
     }
+    const run = new Set(filters.run);
     const counts = emptyCounts();
     const shown: Photo[] = [];
     for (const photo of photos) {
         const path = photo.Path;
-        const misses = failed(photo, filters, facts, chosenPeople);
+        const misses = failed(photo, filters, facts, chosenPeople, run);
         if (misses.length === 0 || path === keep) shown.push(photo);
         const countsFor = (group: Group) => misses.length === 0 || (misses.length === 1 && misses[0] === group);
         if (countsFor('stars')) {

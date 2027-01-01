@@ -162,8 +162,10 @@ function Entry({ job, note, resume }: EntryProps) {
 }
 
 /** The work that runs in the background, and what has finished. */
-export function Activity({ notes, onShowPhotos }: {
+export function Activity({ notes, folder = '', onShowPhotos }: {
     notes: Record<string, JobNote | undefined>;
+    /** The open folder. */
+    folder?: string;
     onShowPhotos: (paths: string[]) => boolean;
 }) {
     const { jobs } = useJobs();
@@ -190,7 +192,8 @@ export function Activity({ notes, onShowPhotos }: {
             {running.length === 0 && finished.length === 0 && <p className={styles.none}>Nothing is running.</p>}
             {running.length > 0 && <ul aria-label="Running">{running.map(entry)}</ul>}
             {finished.length > 0 && <ul aria-label="Finished">{finished.map(entry)}</ul>}
-            <PastRuns revision={jobs.filter(job => job.ended > 0).length} analyzing={analyzing} onShowPhotos={onShowPhotos} />
+            {/* The newest end, because the list of finished jobs stops growing. */}
+            <PastRuns revision={Math.max(0, ...jobs.map(job => job.ended))} folder={folder} analyzing={analyzing} onShowPhotos={onShowPhotos} />
         </div>
     );
 }

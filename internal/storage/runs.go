@@ -2,6 +2,7 @@ package storage
 
 import (
 	"cullsnap/internal/budget"
+	"cullsnap/internal/logger"
 	"cullsnap/internal/trace"
 	"errors"
 	"fmt"
@@ -63,6 +64,7 @@ func (s *SQLiteStore) AIRuns(before int64, limit int) (runs []RunRow, err error)
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read the runs: %w", err)
 	}
+	logger.Log.Debug("storage: read runs", "before", before, "runs", len(runs))
 	return runs, nil
 }
 
@@ -89,5 +91,6 @@ func (s *SQLiteStore) RunPhotos(run int64) (paths []string, err error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read the photos of a run: %w", err)
 	}
+	logger.Log.Debug("storage: read the photos of a run", "run", run, "photos", len(paths))
 	return paths, nil
 }

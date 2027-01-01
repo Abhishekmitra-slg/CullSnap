@@ -43,6 +43,8 @@ const detail = (run: RunLine) => [
 export interface PastRunsProps {
     /** Changes when work has ended, so that the list is read again. */
     revision: number;
+    /** The open folder: an answer about photos that arrives after it changed is dropped. */
+    folder: string;
     /** Whether an analysis is running: its runs have not ended yet. */
     analyzing: boolean;
     /** Shows these photos of the open folder. It reports false if none of them is in it. */
@@ -50,12 +52,16 @@ export interface PastRunsProps {
 }
 
 /** What AI did before, run by run. Closed at first, and nothing is read while it is. */
-export function PastRuns({ revision, analyzing, onShowPhotos }: PastRunsProps) {
+export function PastRuns({ revision, folder, analyzing, onShowPhotos }: PastRunsProps) {
     const [open, setOpen] = useState(false);
     const [runs, setRuns] = useState<RunLine[] | null>(null);
     const [more, setMore] = useState(false);
     const [failed, setFailed] = useState(false);
-    const [none, setNone] = useState(0);
+    const [none, setNone] = useState({ run: 0, folder: '' });
+    // What is open and shown by the time an answer arrives, and which press it answers.
+    const latest = useRef({ folder, onShowPhotos });
+    useEffect(() => { latest.current = { folder, onShowPhotos }; });
+    const presses = useRef(0);
     // Counts the reads of the newest runs, so that an older answer can tell it is late.
     const reads = useRef(0);
 
@@ -94,9 +100,13 @@ export function PastRuns({ revision, analyzing, onShowPhotos }: PastRunsProps) {
     };
 
     const show = async (run: number) => {
-        setNone(0);
+        setNone({ run: 0, folder: '' });
+        const press = ++presses.current;
+        const asked = latest.current.folder;
         try {
-            if (!onShowPhotos(await GetRunPhotos(run) ?? [])) setNone(run);
+            const paths = await GetRunPhotos(run) ?? [];
+            if (press !== presses.current || latest.current.folder !== asked) return;
+            if (!latest.current.onShowPhotos(paths)) setNone({ run, folder: asked });
         } catch (e) {
             reportError('photos of a run', e);
             setFailed(true);
@@ -130,7 +140,7 @@ export function PastRuns({ revision, analyzing, onShowPhotos }: PastRunsProps) {
                                     <Button size="small" onClick={() => void show(run.id)}>Show these photos</Button>
                                 </div>
                             )}
-                            {none === run.id && <div className={styles.detail} role="status">None of them are in the open folder.</div>}
+                            {none.run === run.id && none.folder === folder && <div className={styles.detail} role="status">None of them are in the open folder.</div>}
                         </li>
                     ))}
                 </ul>

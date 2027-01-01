@@ -1,4 +1,4 @@
-import {cleanup, render, screen} from '@testing-library/react';
+import {act, cleanup, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as App from '../../wailsjs/go/app/App';
@@ -20,7 +20,7 @@ beforeEach(() => {
 
 const open = async (props: Partial<Parameters<typeof PastRuns>[0]> = {}) => {
     const user = userEvent.setup();
-    render(<PastRuns revision={0} analyzing={false} onShowPhotos={() => true} {...props} />);
+    render(<PastRuns revision={0} folder="/Shoots/Harbour" analyzing={false} onShowPhotos={() => true} {...props} />);
     expect(App.GetAIRuns).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', {name: 'Earlier AI work'}));
     return user;
@@ -60,6 +60,22 @@ describe('earlier AI work', () => {
         expect(App.GetRunPhotos).toHaveBeenCalledWith(7);
         expect(onShowPhotos).toHaveBeenCalledWith(['/Shoots/Harbour/a.jpg']);
         expect(screen.getByText('None of them are in the open folder.')).toBeTruthy();
+    });
+
+    it('drops the photos of a run that arrive after another folder is open', async () => {
+        vi.mocked(App.GetAIRuns).mockResolvedValue([run(7)] as never);
+        let answer: (paths: string[]) => void = () => undefined;
+        vi.mocked(App.GetRunPhotos).mockReturnValue(new Promise<string[]>(resolve => { answer = resolve; }) as never);
+        const onShowPhotos = vi.fn(() => true);
+        const user = userEvent.setup();
+        const view = render(<PastRuns revision={0} folder="/a" analyzing={false} onShowPhotos={onShowPhotos} />);
+        await user.click(screen.getByRole('button', {name: 'Earlier AI work'}));
+        await user.click(await screen.findByRole('button', {name: 'Show these photos'}));
+
+        view.rerender(<PastRuns revision={0} folder="/b" analyzing={false} onShowPhotos={onShowPhotos} />);
+        await act(async () => answer(['/a/x.jpg']));
+
+        expect(onShowPhotos).not.toHaveBeenCalled();
     });
 
     it('asks for the next page', async () => {

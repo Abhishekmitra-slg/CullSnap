@@ -122,8 +122,8 @@ describe('a photo that stands for its RAW file', () => {
 describe('the photos of one AI run', () => {
     it('are found by their own path or that of the RAW file they stand for', () => {
         const facts = {withRAW: new Map([['/p/a.jpg', '/p/a.cr3']])};
-        expect(inRun('/p/a.jpg', ['/p/a.cr3'], facts)).toBe(true);
-        expect(inRun('/p/b.jpg', ['/p/b.jpg'], facts)).toBe(true);
-        expect(inRun('/p/c.jpg', ['/p/a.cr3'], facts)).toBe(false);
+        expect(inRun('/p/a.jpg', new Set(['/p/a.cr3']), facts)).toBe(true);
+        expect(inRun('/p/b.jpg', new Set(['/p/b.jpg']), facts)).toBe(true);
+        expect(inRun('/p/c.jpg', new Set(['/p/a.cr3']), facts)).toBe(false);
     });
 });
