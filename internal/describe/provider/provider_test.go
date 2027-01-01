@@ -1,16 +1,17 @@
-package vlm_test
+package provider_test
 
 import (
 	"bytes"
 	"context"
 	"cullsnap/internal/budget"
+	"cullsnap/internal/describe"
+	"cullsnap/internal/describe/provider"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/llm/llmtest"
 	"cullsnap/internal/llm/providers"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/secrets"
 	"cullsnap/internal/storage"
-	"cullsnap/internal/vlm"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -78,7 +79,7 @@ func (c *fastClock) After(d time.Duration) <-chan time.Time {
 
 type fixture struct {
 	server *llmtest.Server
-	remote *vlm.Remote
+	remote *provider.Remote
 	run    *budget.Run
 	store  *storage.SQLiteStore
 	dir    string
@@ -103,7 +104,7 @@ func newFixture(t *testing.T, workers int, runCap budget.Money) *fixture {
 	require.NoError(t, err)
 	profile, ok := llm.ProfileByID("custom")
 	require.True(t, ok)
-	provider, err := providers.New(f.server.Endpoint(profile, key))
+	asked, err := providers.New(f.server.Endpoint(profile, key))
 	require.NoError(t, err)
 
 	f.store, err = storage.NewSQLiteStore(filepath.Join(f.dir, "db.sqlite"))
@@ -115,8 +116,8 @@ func newFixture(t *testing.T, workers int, runCap budget.Money) *fixture {
 		price(), func() (budget.Limits, error) { return budget.Limits{RunCost: runCap}, nil })
 	require.NoError(t, err)
 
-	f.remote, err = vlm.NewRemote(vlm.RemoteConfig{
-		Provider: provider,
+	f.remote, err = provider.NewRemote(provider.RemoteConfig{
+		Provider: asked,
 		Probe:    llm.Probe{Model: "test-model", Dialect: profile.Dialect, PictureTokens: pictureToks},
 		Load: func(context.Context, string) (image.Image, error) {
 			return image.NewRGBA(image.Rect(0, 0, 40, 30)), nil
@@ -137,8 +138,8 @@ func newFixture(t *testing.T, workers int, runCap budget.Money) *fixture {
 	return f
 }
 
-func (f *fixture) score(ctx context.Context) (*vlm.VLMScore, error) {
-	return f.remote.ScorePhoto(ctx, vlm.ScoreRequest{PhotoPath: secretPath, FaceCount: 1, Sharpness: 0.5})
+func (f *fixture) score(ctx context.Context) (*describe.VLMScore, error) {
+	return f.remote.ScorePhoto(ctx, describe.ScoreRequest{PhotoPath: secretPath, FaceCount: 1, Sharpness: 0.5})
 }
 
 func (f *fixture) usage(t *testing.T) (total budget.UsageRow) {
@@ -164,7 +165,7 @@ func TestRemoteDescribes(t *testing.T) {
 	long := strings.Replace(goodScore, "sharp eyes", strings.Repeat("é", 3000), 1)
 	f.server.Script(llmtest.Answer(long))
 
-	got, err := f.remote.ScorePhoto(t.Context(), vlm.ScoreRequest{
+	got, err := f.remote.ScorePhoto(t.Context(), describe.ScoreRequest{
 		PhotoPath: secretPath, FaceCount: 2, CustomInstructions: "Prefer candid moments.",
 		Context: "SECRETCONTEXT", Metadata: map[string]string{"gps": "SECRETPLACE"},
 	})
@@ -189,7 +190,7 @@ func TestRemoteDescribes(t *testing.T) {
 	assert.Equal(t, 4096, sent.MaxTokens)
 	var system string
 	require.NoError(t, json.Unmarshal(sent.Messages[0].Content, &system))
-	assert.Equal(t, vlm.SystemPrompt("Prefer candid moments."), system)
+	assert.Equal(t, describe.SystemPrompt("Prefer candid moments."), system)
 	assert.Contains(t, string(sent.Messages[1].Content), "Detected faces: 2")
 
 	u := f.usage(t)
@@ -199,15 +200,15 @@ func TestRemoteDescribes(t *testing.T) {
 	assert.Zero(t, u.ReservedCost)
 	assert.Equal(t, 1, f.most)
 	assert.Zero(t, f.sending)
-	assert.Equal(t, vlm.ModelInfo{Name: "test-model", Backend: "custom"}, f.remote.ProviderModelInfo())
+	assert.Equal(t, describe.ModelInfo{Name: "test-model", Backend: "custom"}, f.remote.ProviderModelInfo())
 }
 
 func TestRemoteRanks(t *testing.T) {
 	f := newFixture(t, 1, budget.USD)
 	f.server.Script(llmtest.Answer(goodRanking))
 
-	got, err := f.remote.RankPhotos(t.Context(), vlm.RankRequest{
-		PhotoPaths: []string{"/a.jpg", "/b.jpg"}, PhotoScores: make([]vlm.PhotoContext, 2),
+	got, err := f.remote.RankPhotos(t.Context(), describe.RankRequest{
+		PhotoPaths: []string{"/a.jpg", "/b.jpg"}, PhotoScores: make([]describe.PhotoContext, 2),
 	})
 	require.NoError(t, err)
 	require.Len(t, got.Ranked, 2, "a photo ranked twice counts once")
@@ -215,7 +216,7 @@ func TestRemoteRanks(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(string(f.server.Requests()[0].Body), "data:image/jpeg;base64,"))
 	assert.Zero(t, f.usage(t).Photos)
 
-	_, err = f.remote.RankPhotos(t.Context(), vlm.RankRequest{PhotoPaths: []string{"/a.jpg", "/b.jpg"}})
+	_, err = f.remote.RankPhotos(t.Context(), describe.RankRequest{PhotoPaths: []string{"/a.jpg", "/b.jpg"}})
 	assert.Error(t, err)
 	assert.Equal(t, 1, f.server.Count())
 }
@@ -246,15 +247,15 @@ func TestRemoteFailures(t *testing.T) {
 		requests int
 		target   error    // errors.Is
 		kind     llm.Kind // of a *llm.Error
-		stop     vlm.StopReason
+		stop     provider.StopReason
 		ok       bool
 		kept     bool // a hold stays
 	}{
-		{name: "unreadable twice", steps: []llmtest.Step{bad, bad}, requests: 2, target: vlm.ErrUnreadable},
+		{name: "unreadable twice", steps: []llmtest.Step{bad, bad}, requests: 2, target: provider.ErrUnreadable},
 		{name: "cut off then good", steps: []llmtest.Step{cut, good}, requests: 2, ok: true},
 		{name: "invalid JSON then good", steps: []llmtest.Step{llmtest.InvalidJSON(), good}, requests: 2, ok: true, kept: true},
-		{name: "error inside twice", steps: []llmtest.Step{llmtest.ErrorInside(), llmtest.ErrorInside()}, requests: 2, target: vlm.ErrUnreadable, kept: true},
-		{name: "refused", steps: []llmtest.Step{llmtest.Complete(llmtest.Completion{Refusal: "no"})}, requests: 1, target: vlm.ErrRefused},
+		{name: "error inside twice", steps: []llmtest.Step{llmtest.ErrorInside(), llmtest.ErrorInside()}, requests: 2, target: provider.ErrUnreadable, kept: true},
+		{name: "refused", steps: []llmtest.Step{llmtest.Complete(llmtest.Completion{Refusal: "no"})}, requests: 1, target: provider.ErrRefused},
 		{name: "rate limit then good", steps: []llmtest.Step{llmtest.RetryAfter(-1), good}, requests: 2, ok: true},
 		{name: "unavailable four times", steps: []llmtest.Step{
 			llmtest.Error(503, "x", ""), llmtest.Error(503, "x", ""), llmtest.Error(503, "x", ""), llmtest.Error(503, "x", ""),
@@ -279,7 +280,7 @@ func TestRemoteFailures(t *testing.T) {
 			assert.Equal(t, tt.kept, f.usage(t).ReservedCost > 0, "a hold stays")
 			assert.Zero(t, f.sending)
 
-			var stop *vlm.StopError
+			var stop *provider.StopError
 			switch {
 			case tt.ok:
 				require.NoError(t, err)
@@ -310,23 +311,23 @@ func TestRemoteStopsAfterUnreadablePhotos(t *testing.T) {
 	f.server.Default(llmtest.Answer("no idea"))
 	for photo := 1; photo <= 5; photo++ {
 		_, err := f.score(t.Context())
-		require.ErrorIs(t, err, vlm.ErrUnreadable)
-		var stop *vlm.StopError
+		require.ErrorIs(t, err, provider.ErrUnreadable)
+		var stop *provider.StopError
 		assert.Equal(t, photo == 5, errors.As(err, &stop), "photo %d", photo)
 	}
 	_, err := f.score(t.Context())
-	var stop *vlm.StopError
+	var stop *provider.StopError
 	require.ErrorAs(t, err, &stop)
-	assert.Equal(t, vlm.StopUnreadable, stop.Reason)
+	assert.Equal(t, provider.StopUnreadable, stop.Reason)
 	assert.Equal(t, 10, f.server.Count())
 }
 
 func TestRemoteStopsAtTheLimit(t *testing.T) {
 	f := newFixture(t, 1, 1000) // less than one request holds
 	_, err := f.score(t.Context())
-	var stop *vlm.StopError
+	var stop *provider.StopError
 	require.ErrorAs(t, err, &stop)
-	assert.Equal(t, vlm.StopLimit, stop.Reason)
+	assert.Equal(t, provider.StopLimit, stop.Reason)
 	assert.ErrorIs(t, err, budget.ErrLimit)
 	assert.Zero(t, f.server.Count())
 }

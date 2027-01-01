@@ -16,7 +16,7 @@ vi.mock('../../wailsjs/runtime/runtime', () => import('../hooks/fakeRuntime'));
 
 const line = (changes: Partial<AIUsageLine> = {}) => ({
     kind: 'key', sourceID: 'openai-1', source: 'OpenAI', model: 'gpt-6-luna', requests: 12, photos: 10,
-    inputTokens: 2_000_000, outputTokens: 100_000, totalTokens: 2_100_000, costUSD: 0.42, costKnown: true, ...changes,
+    inputTokens: 2_000_000, outputTokens: 100_000, totalTokens: 2_100_000, costUSD: 0.42, costKnown: true, free: false, ...changes,
 });
 const local = line({
     kind: 'local', sourceID: '', source: 'CullSnap’s model', model: 'gemma-4-e4b-it',
@@ -43,6 +43,7 @@ afterEach(() => {
 });
 
 describe('what the status line says', () => {
+    const studio = line({sourceID: 'custom-1', source: 'LM Studio', totalTokens: 13_000, costUSD: 0, free: true});
     const other = line({sourceID: 'gemini-1', source: 'Gemini', totalTokens: 900_000, costUSD: 1});
     it.each([
         ['one provider with a budget', {}, '2.1M tokens · $0.42 of $5.00', false],
@@ -55,6 +56,9 @@ describe('what the status line says', () => {
         ['a budget used up', {budgets: [budget({spentUSD: 5})]}, 'Budget used up', true],
         ['only this computer', {lines: [local], budgets: []}, '310k tokens · on this computer', false],
         ['nothing yet', {lines: []}, '0 tokens', false],
+        ['only a program of one’s own', {lines: [studio], budgets: []}, '13k tokens · no cost', false],
+        ['a program of one’s own and this computer', {lines: [studio, local], budgets: []}, '323k tokens · no cost', false],
+        ['a program of one’s own beside a provider', {lines: [line(), studio]}, '2.1M tokens · $0.42 of $5.00', false],
     ])('%s', (_name, changes, text, warn) => {
         const summary = summarize(usage(changes), true);
         expect(summary && [summaryText(summary), summary.warn]).toEqual([text, warn]);

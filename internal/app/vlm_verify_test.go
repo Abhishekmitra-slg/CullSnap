@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/describe"
 	"cullsnap/internal/vlm"
 	"errors"
 	"fmt"
@@ -34,10 +35,10 @@ func (e *damagedEngine) Start(context.Context) error {
 	}
 	return fmt.Errorf("%w: SHA-256 is abc, want def", vlm.ErrSetupIncomplete)
 }
-func (e *damagedEngine) Name() string                 { return "damaged" }
-func (e *damagedEngine) Stop(context.Context) error   { return nil }
-func (e *damagedEngine) Health(context.Context) error { return nil }
-func (e *damagedEngine) ModelInfo() vlm.ModelInfo     { return vlm.ModelInfo{Name: "damaged"} }
+func (e *damagedEngine) Name() string                  { return "damaged" }
+func (e *damagedEngine) Stop(context.Context) error    { return nil }
+func (e *damagedEngine) Health(context.Context) error  { return nil }
+func (e *damagedEngine) ModelInfo() describe.ModelInfo { return describe.ModelInfo{Name: "damaged"} }
 
 // TestDamagedModelIsCheckedOnce verifies that an analysis does not read a damaged
 // model of several gigabytes again, that Settings says what to do about it, and that

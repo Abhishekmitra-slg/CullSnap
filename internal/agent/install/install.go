@@ -248,6 +248,40 @@ func (in *Installer) checkSpace(pinned catalog.Platform) error {
 	return nil
 }
 
+// State says what of the agent is on this computer, without reading its files:
+// whether CullSnap can install it here, whether the pinned version's folder is
+// there, and whether any version is. Verify is what tells whether the files are
+// the pinned ones.
+func (in *Installer) State(id string) (offered, current, any bool) {
+	agent, ok := in.catalog.Agent(id)
+	if !ok {
+		return false, false, false
+	}
+	_, offered = agent.Install.Platforms[in.platform]
+	entries, err := os.ReadDir(in.agentDir(id))
+	if err != nil {
+		return offered, false, false
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.Name(), partialMarker) {
+			continue
+		}
+		any = true
+		current = current || entry.Name() == agent.Install.Version
+	}
+	return offered, current, any
+}
+
+// Sizes returns what installing the agent here takes, and where it goes.
+func (in *Installer) Sizes(id string) (downloadMB, diskMB int, dir string) {
+	agent, ok := in.catalog.Agent(id)
+	if !ok {
+		return 0, 0, ""
+	}
+	pinned := agent.Install.Platforms[in.platform]
+	return pinned.DownloadMB, pinned.DiskMB, in.versionDir(agent)
+}
+
 // Verify checks the installed files and says how to start them. It must be called
 // before every start.
 func (in *Installer) Verify(ctx context.Context, id string) (Program, error) {

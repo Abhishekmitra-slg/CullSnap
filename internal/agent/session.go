@@ -209,7 +209,7 @@ func (s *Session) finish(cancel context.CancelFunc) {
 	}
 	s.mu.Unlock()
 	if over != nil {
-		closeConversation(context.Background(), over, release)
+		_ = closeConversation(context.Background(), over, release) // logged there
 	}
 }
 
@@ -255,7 +255,7 @@ func (s *Session) start(ctx context.Context, authMethod string) (Conversation, e
 	if s.closed {
 		s.mu.Unlock()
 		// ctx is cancelled by now, and release must wait for the program's end.
-		closeConversation(context.WithoutCancel(ctx), conversation, release)
+		_ = closeConversation(context.WithoutCancel(ctx), conversation, release) // logged there
 		s.mu.Lock()
 		return nil, ErrClosed
 	}
@@ -294,7 +294,7 @@ func (s *Session) discard(state State, reason string) {
 	s.work.Add(1) // Close waits for this too
 	s.mu.Unlock()
 	defer s.work.Done()
-	closeConversation(context.Background(), conversation, release)
+	_ = closeConversation(context.Background(), conversation, release) // logged there
 }
 
 // take removes the current conversation and returns what frees it. s.mu is held.
@@ -317,15 +317,17 @@ func (s *Session) rest(generation int) {
 	s.discard(StateOff, "")
 }
 
-func closeConversation(ctx context.Context, conversation Conversation, release func()) {
+func closeConversation(ctx context.Context, conversation Conversation, release func()) error {
 	ctx, cancel := context.WithTimeout(ctx, CancelGrace+CloseGrace)
 	defer cancel()
-	if err := conversation.Close(ctx); err != nil {
+	err := conversation.Close(ctx)
+	if err != nil {
 		logger.Log.Warn("agent: failed to end a conversation", slog.Any("error", err))
 	}
 	if release != nil {
 		release()
 	}
+	return err
 }
 
 // Stop asks what runs, a start or a turn, to stop.
@@ -360,8 +362,11 @@ func (s *Session) Close(ctx context.Context) error {
 	}
 	s.mu.Unlock()
 
+	// Reported although everything else is ended too: the program may still run,
+	// and who wants to delete its files has to know.
+	var closeErr error
 	if conversation != nil {
-		closeConversation(ctx, conversation, release)
+		closeErr = closeConversation(ctx, conversation, release)
 	}
 	done := make(chan struct{})
 	go func() {
@@ -370,8 +375,8 @@ func (s *Session) Close(ctx context.Context) error {
 	}()
 	select {
 	case <-done:
-		return nil
+		return closeErr
 	case <-ctx.Done():
-		return ctx.Err()
+		return errors.Join(closeErr, ctx.Err())
 	}
 }

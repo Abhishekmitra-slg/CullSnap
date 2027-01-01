@@ -2,6 +2,7 @@ package vlm
 
 import (
 	"context"
+	"cullsnap/internal/describe"
 	"cullsnap/internal/logger"
 	"errors"
 	"fmt"
@@ -121,6 +122,8 @@ type startAttempt struct {
 	done   chan struct{} // closed when the attempt is over
 	err    error         // result, valid once done is closed
 }
+
+var _ describe.Describer = (*Manager)(nil)
 
 // NewManager creates a Manager in StateOff. events may be nil; if non-nil,
 // state-change notifications are sent non-blocking.
@@ -705,8 +708,8 @@ func (m *Manager) Status() ManagerStatus {
 // ScorePhoto ensures the provider is running and delegates to provider.ScorePhoto.
 // The cached custom-instruction suffix is stamped onto the request so backends
 // don't need access to app config.
-func (m *Manager) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScore, error) {
-	return infer(ctx, m, func(p VLMProvider, instructions string) (*VLMScore, error) {
+func (m *Manager) ScorePhoto(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error) {
+	return infer(ctx, m, func(p VLMProvider, instructions string) (*describe.VLMScore, error) {
 		if req.CustomInstructions == "" {
 			req.CustomInstructions = instructions
 		}
@@ -717,8 +720,8 @@ func (m *Manager) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScore, 
 // RankPhotos ensures the provider is running and delegates to provider.RankPhotos.
 // The cached custom-instruction suffix is stamped onto the request so backends
 // don't need access to app config.
-func (m *Manager) RankPhotos(ctx context.Context, req RankRequest) (*RankingResult, error) {
-	return infer(ctx, m, func(p VLMProvider, instructions string) (*RankingResult, error) {
+func (m *Manager) RankPhotos(ctx context.Context, req describe.RankRequest) (*describe.RankingResult, error) {
+	return infer(ctx, m, func(p VLMProvider, instructions string) (*describe.RankingResult, error) {
 		if req.CustomInstructions == "" {
 			req.CustomInstructions = instructions
 		}
@@ -790,11 +793,11 @@ func inferOnce[T any](ctx context.Context, m *Manager, request func(p VLMProvide
 
 // ProviderModelInfo returns the ModelInfo of the current provider, or an empty
 // ModelInfo if no provider is set.
-func (m *Manager) ProviderModelInfo() ModelInfo {
+func (m *Manager) ProviderModelInfo() describe.ModelInfo {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.provider == nil {
-		return ModelInfo{}
+		return describe.ModelInfo{}
 	}
 	return m.provider.ModelInfo()
 }

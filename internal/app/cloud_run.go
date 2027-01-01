@@ -4,6 +4,8 @@ import (
 	"context"
 	"cullsnap/internal/analysis"
 	"cullsnap/internal/budget"
+	"cullsnap/internal/describe"
+	describeprovider "cullsnap/internal/describe/provider"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/logger"
@@ -135,7 +137,7 @@ func (t *cloudTicket) done(path string) {
 type cloudRun struct {
 	ticket *cloudTicket
 	first  bool
-	remote *vlm.Remote
+	remote *describeprovider.Remote
 	budget *budget.Run
 	// describeOnly: the models of this computer can't work, so this part of the
 	// run scores and groups nothing.
@@ -149,9 +151,8 @@ type cloudRun struct {
 	// Set by the analysis itself, which is the only one to read it.
 	limitReached string // "run" or "month"
 
-	mu      sync.Mutex
-	sending int
-	job     *jobs.Handle
+	mu  sync.Mutex
+	job *jobs.Handle
 }
 
 type cloudRunKey struct{}
@@ -161,17 +162,16 @@ func cloudRunOf(ctx context.Context) *cloudRun {
 	return run
 }
 
-// send counts the requests that are out, so that the job says where photos go
-// while they do.
+// send makes the job say where photos go, from the first request on. It goes on
+// saying so between requests, until the paid steps end: while the run waits for
+// a provider that does not answer, it must not read as work on this computer.
 func (r *cloudRun) send(delta int) {
+	if delta <= 0 {
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.sending += delta
-	name := ""
-	if r.sending > 0 {
-		name = r.ticket.provider.Name
-	}
-	r.job.SetDestination(name)
+	r.job.SetDestination(r.ticket.provider.Name, r.ticket.price.Source == llm.PriceLocal)
 }
 
 func (a *App) registerCloudRun(run *cloudRun, cancel context.CancelFunc) {
@@ -333,7 +333,7 @@ type counting struct {
 // changed since it was analysed.
 func (a *App) currentDescription(path string) (*storage.VLMScoreRow, error) {
 	description, err := a.store.GetVLMScore(path)
-	if err != nil || description == nil {
+	if err != nil || description == nil || description.PromptVersion == storage.PromptToReplace {
 		return nil, err
 	}
 	score, err := a.store.GetAIScore(path)
@@ -598,7 +598,7 @@ func (a *App) countGroups(folder, scope, modelName, instructions string, c *coun
 			continue
 		}
 		if scope != scopeAll && slices.ContainsFunc(rankings, func(r storage.VLMRankingGroupRow) bool {
-			return analysis.RankingMatches(&r, &people[i], photosOf[people[i].ID]) && r.PromptVersion == vlm.PromptVersion &&
+			return analysis.RankingMatches(&r, &people[i], photosOf[people[i].ID]) && r.PromptVersion == describe.PromptVersion &&
 				r.CustomInstructionsHash == hash && (len(r.Rankings) > 0 || r.ModelName == modelName)
 		}) {
 			continue
@@ -639,11 +639,11 @@ func (a *App) expectedOutput(p *storage.AIProvider, probe llm.Probe) (int64, err
 
 // promptBytes are the lengths of what is sent as text to describe one photo and
 // to compare n.
-func promptBytes(instructions string, n int) (describe, rank int64) {
-	system := len(vlm.SystemPrompt(instructions))
-	describe = int64(system + len(vlm.Stage4Prompt(vlm.Stage4Input{FaceCount: 1, SharpnessScore: 0.5, SharpnessKnown: true})))
-	rank = int64(system + len(vlm.Stage5Prompt(vlm.Stage5Input{Photos: make([]vlm.Stage5Photo, n)})))
-	return describe, rank
+func promptBytes(instructions string, n int) (description, rank int64) {
+	system := len(describe.SystemPrompt(instructions))
+	description = int64(system + len(describe.Stage4Prompt(describe.Stage4Input{FaceCount: 1, SharpnessScore: 0.5, SharpnessKnown: true})))
+	rank = int64(system + len(describe.Stage5Prompt(describe.Stage5Input{Photos: make([]describe.Stage5Photo, n)})))
+	return description, rank
 }
 
 // monthUse is what counts against the month's budget of a provider.
@@ -1075,7 +1075,7 @@ func (a *App) runTicket(ctx context.Context, t *cloudTicket, first bool) (err er
 		newGate = a.cloudAI.newGate
 	}
 	run := &cloudRun{ticket: t, first: first, budget: spending, describeOnly: !localReady}
-	run.remote, err = vlm.NewRemote(vlm.RemoteConfig{
+	run.remote, err = describeprovider.NewRemote(describeprovider.RemoteConfig{
 		Provider: asked,
 		Probe:    t.probe,
 		Load:     a.thumbCache.LoadForAnalysis,
@@ -1127,6 +1127,17 @@ func (a *App) prepareCloudRun(run *cloudRun) error {
 	t := run.ticket
 	if !run.first || !t.forgetPeople && t.scope != scopeAll {
 		return nil
+	}
+	if t.scope == scopeAll {
+		// So that a stopped run still counts what it has not replaced as to be
+		// described, and nobody pays again for what it has.
+		var files []string
+		for _, shot := range t.remaining() {
+			files = append(files, shot.files...)
+		}
+		if err := a.store.MarkDescriptionsToReplace(t.folder, files); err != nil {
+			return err
+		}
 	}
 	by, err := a.store.Person()
 	if err != nil {
@@ -1296,11 +1307,11 @@ func (a *App) cloudDescribing(ctx context.Context, run *cloudRun, photos []model
 // classifyRemote says what a failed request to a provider means. A network, key,
 // credit or limit problem says nothing about the photo.
 func classifyRemote(err error) failureKind {
-	var stop *vlm.StopError
+	var stop *describeprovider.StopError
 	if errors.As(err, &stop) {
 		return failStop
 	}
-	if errors.Is(err, vlm.ErrRefused) || errors.Is(err, vlm.ErrUnreadable) {
+	if errors.Is(err, describeprovider.ErrRefused) || errors.Is(err, describeprovider.ErrUnreadable) {
 		return failPhoto
 	}
 	var failed *llm.Error
@@ -1322,6 +1333,7 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 	run.mu.Lock()
 	run.job = analysisJob(ctx)
 	run.mu.Unlock()
+	defer run.job.SetDestination("", false)
 
 	copier, err := a.store.CullSnap()
 	if err != nil {
@@ -1410,8 +1422,8 @@ func (r *cloudRun) paidResult() *AIPaidResult {
 // run for Continue if the reason can pass.
 func (a *App) stopCloudStep(ctx context.Context, step string, run *cloudRun, err error) {
 	message, resumable := stopMessage(err, run.ticket, len(run.ticket.remaining()))
-	var stop *vlm.StopError
-	if errors.As(err, &stop) && stop.Reason == vlm.StopLimit {
+	var stop *describeprovider.StopError
+	if errors.As(err, &stop) && stop.Reason == describeprovider.StopLimit {
 		run.limitReached = "run"
 		var limit *budget.LimitError
 		if errors.As(err, &limit) && limit.Scope == budget.ScopeMonth {
@@ -1428,35 +1440,35 @@ func (a *App) stopCloudStep(ctx context.Context, step string, run *cloudRun, err
 func stopMessage(err error, t *cloudTicket, left int) (message string, resumable bool) {
 	const saved = " Descriptions made so far are saved."
 	name, model := t.provider.Name, t.provider.Model
-	var stop *vlm.StopError
+	var stop *describeprovider.StopError
 	if !errors.As(err, &stop) {
 		return name + " could not be asked." + saved, false
 	}
 	switch stop.Reason {
-	case vlm.StopReason(llm.StopAuth):
+	case describeprovider.StopReason(llm.StopAuth):
 		return name + " refused the key. Check it in Settings under AI.", false
-	case vlm.StopReason(llm.StopNoCredit):
+	case describeprovider.StopReason(llm.StopNoCredit):
 		return "Your " + name + " account has no credit left." + saved + " Add credit at " + name + ", then analyze again.", false
-	case vlm.StopReason(llm.StopNoModel):
+	case describeprovider.StopReason(llm.StopNoModel):
 		return name + " no longer offers " + model + " to your account. Choose another model in Settings.", false
-	case vlm.StopReason(llm.StopRedirect):
+	case describeprovider.StopReason(llm.StopRedirect):
 		return "This address sends requests elsewhere, so CullSnap stopped. Check it in Settings.", false
-	case vlm.StopReason(llm.StopLongWait):
+	case describeprovider.StopReason(llm.StopLongWait):
 		var wait *llm.StopError
 		minutes := 5
 		if errors.As(err, &wait) {
 			minutes = int(math.Ceil(wait.Wait.Minutes()))
 		}
 		return fmt.Sprintf("%s asks to wait %d minutes. Continue later in Activity.", name, minutes), true
-	case vlm.StopReason(llm.StopGivingUp):
+	case describeprovider.StopReason(llm.StopGivingUp):
 		return name + " is not answering." + saved + " Continue later in Activity.", true
-	case vlm.StopReason(llm.StopNotAccepting), vlm.StopReason(llm.StopNoAnswer):
+	case describeprovider.StopReason(llm.StopNotAccepting), describeprovider.StopReason(llm.StopNoAnswer):
 		return name + " is not accepting requests now." + saved + " Continue later in Activity.", true
-	case vlm.StopReason(llm.StopRefused):
+	case describeprovider.StopReason(llm.StopRefused):
 		return name + " no longer accepts CullSnap's requests for " + model + ". Test the connection again in Settings under AI.", false
-	case vlm.StopUnreadable:
+	case describeprovider.StopUnreadable:
 		return model + " gave answers that CullSnap can't use. Try another model.", false
-	case vlm.StopLimit:
+	case describeprovider.StopLimit:
 		rest := "Not all photos were compared."
 		if left > 0 {
 			rest = fmt.Sprintf("%d photos are left.", left)

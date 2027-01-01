@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"cullsnap/internal/analysis"
+	"cullsnap/internal/describe"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
@@ -1176,15 +1177,15 @@ func (a *App) ClearAllVLMData() error {
 // the current prompt version OR the current custom-instructions hash.
 func (a *App) GetStaleVLMStatus() VLMStaleStatus {
 	currentHash := vlm.HashCustomInstructions(a.GetVLMCustomInstructions())
-	folders, err := a.store.GetStaleVLMFolders(vlm.PromptVersion, currentHash)
+	folders, err := a.store.GetStaleVLMFolders(describe.PromptVersion, currentHash)
 	if err != nil {
 		logger.Log.Warn("app: failed to check stale VLM folders", "error", err)
-		return VLMStaleStatus{CurrentPrompt: vlm.PromptVersion}
+		return VLMStaleStatus{CurrentPrompt: describe.PromptVersion}
 	}
 	return VLMStaleStatus{
 		Stale:         len(folders) > 0,
 		StaleFolders:  folders,
-		CurrentPrompt: vlm.PromptVersion,
+		CurrentPrompt: describe.PromptVersion,
 	}
 }
 

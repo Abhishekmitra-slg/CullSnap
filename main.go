@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/agent/bridge"
 	"cullsnap/internal/app"
+	"cullsnap/internal/connect/pipe"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/macmenu"
 	"cullsnap/internal/media"
@@ -59,6 +60,11 @@ func main() {
 	// First of all: an agent starts CullSnap as its way to CullSnap's tools, and
 	// that process must not open a window, the data folders or the log.
 	if code, ran := bridge.Main(os.Args); ran {
+		os.Exit(code)
+	}
+
+	// Also before the app's own: a program of the person's starts this one.
+	if code, ran := pipe.Main(os.Args); ran {
 		os.Exit(code)
 	}
 

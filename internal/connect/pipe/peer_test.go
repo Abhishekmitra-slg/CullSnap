@@ -1,6 +1,6 @@
 //go:build linux || darwin
 
-package connect
+package pipe
 
 import (
 	"testing"

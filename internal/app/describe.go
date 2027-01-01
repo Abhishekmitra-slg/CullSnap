@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"cullsnap/internal/budget"
+	"cullsnap/internal/describe"
+	describeprovider "cullsnap/internal/describe/provider"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
@@ -24,7 +26,7 @@ const maxDescribeAttempts = 3
 
 // describing is who describes the photos of one run, and how.
 type describing struct {
-	by vlm.Describer
+	by describe.Describer
 	// source is who the results are by. Each step that has something to do
 	// starts a run of it, which is part of the run partOf.
 	source    trace.Source
@@ -41,8 +43,8 @@ type describing struct {
 	picture func(path string) (string, error)
 	// infer runs one request: for the local engine it notices that the person
 	// stopped it in between.
-	inferScore func(ctx context.Context, req vlm.ScoreRequest) (*vlm.VLMScore, error)
-	inferRank  func(ctx context.Context, req vlm.RankRequest) (*vlm.RankingResult, error)
+	inferScore func(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error)
+	inferRank  func(ctx context.Context, req describe.RankRequest) (*describe.RankingResult, error)
 	// classify says what a failed request means.
 	classify func(error) failureKind
 	// saved is called after a description is stored; may be nil.
@@ -148,7 +150,7 @@ func (a *App) describePhotos(ctx context.Context, folderPath string, d *describi
 		// skip the call to save tokens.
 		if d.cached {
 			if cached, _ := a.store.GetVLMScore(photo.Path); cached != nil &&
-				cached.PromptVersion == vlm.PromptVersion &&
+				cached.PromptVersion == describe.PromptVersion &&
 				cached.CustomInstructionsHash == customHash {
 				mu.Lock()
 				out.cacheHits++
@@ -174,7 +176,7 @@ func (a *App) describePhotos(ctx context.Context, folderPath string, d *describi
 			return
 		}
 
-		score, err := d.inferScore(ctx, vlm.ScoreRequest{
+		score, err := d.inferScore(ctx, describe.ScoreRequest{
 			PhotoPath:          imagePath,
 			FaceCount:          faceCount,
 			Sharpness:          sharpness,
@@ -226,7 +228,7 @@ func (a *App) describePhotos(ctx context.Context, folderPath string, d *describi
 			ModelName:              modelInfo.Name,
 			ModelVariant:           modelInfo.Variant,
 			Backend:                modelInfo.Backend,
-			PromptVersion:          vlm.PromptVersion,
+			PromptVersion:          describe.PromptVersion,
 			CustomInstructionsHash: customHash,
 		}
 		if err := a.store.SaveVLMScore(by, row); err != nil {
@@ -252,8 +254,8 @@ func (a *App) describePhotos(ctx context.Context, folderPath string, d *describi
 
 	// A run that stops because the requests themselves are refused says nothing
 	// about the photos that were refused.
-	var stop *vlm.StopError
-	if !errors.As(out.stop, &stop) || stop.Reason != vlm.StopReason(llm.StopRefused) {
+	var stop *describeprovider.StopError
+	if !errors.As(out.stop, &stop) || stop.Reason != describeprovider.StopReason(llm.StopRefused) {
 		out.failed = append(out.failed, suspects...)
 	}
 	return out
@@ -421,13 +423,13 @@ func (a *App) localDescribing(photos []model.Photo, engineUsed *bool) *describin
 		// mid-analysis.
 		instructions: a.vlmManager.CustomInstructions(),
 		picture:      a.vlmImagePath,
-		inferScore: func(ctx context.Context, req vlm.ScoreRequest) (*vlm.VLMScore, error) {
-			return inferForAnalysis(a.vlmManager, engineUsed, func() (*vlm.VLMScore, error) {
+		inferScore: func(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error) {
+			return inferForAnalysis(a.vlmManager, engineUsed, func() (*describe.VLMScore, error) {
 				return a.vlmManager.ScorePhoto(ctx, req)
 			})
 		},
-		inferRank: func(ctx context.Context, req vlm.RankRequest) (*vlm.RankingResult, error) {
-			return inferForAnalysis(a.vlmManager, engineUsed, func() (*vlm.RankingResult, error) {
+		inferRank: func(ctx context.Context, req describe.RankRequest) (*describe.RankingResult, error) {
+			return inferForAnalysis(a.vlmManager, engineUsed, func() (*describe.RankingResult, error) {
 				return a.vlmManager.RankPhotos(ctx, req)
 			})
 		},

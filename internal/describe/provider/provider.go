@@ -1,8 +1,11 @@
-package vlm
+// Package provider asks an AI provider with the person's own key to describe and
+// rank photos.
+package provider
 
 import (
 	"context"
 	"cullsnap/internal/budget"
+	"cullsnap/internal/describe"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/outbound"
@@ -100,6 +103,8 @@ type Remote struct {
 	stopped    *StopError
 }
 
+var _ describe.Describer = (*Remote)(nil)
+
 // NewRemote returns the describer of one run.
 func NewRemote(cfg RemoteConfig) (*Remote, error) {
 	switch {
@@ -112,12 +117,12 @@ func NewRemote(cfg RemoteConfig) (*Remote, error) {
 }
 
 // ProviderModelInfo names the model; the backend is the provider's profile.
-func (r *Remote) ProviderModelInfo() ModelInfo {
-	return ModelInfo{Name: r.cfg.Probe.Model, Backend: r.cfg.Profile}
+func (r *Remote) ProviderModelInfo() describe.ModelInfo {
+	return describe.ModelInfo{Name: r.cfg.Probe.Model, Backend: r.cfg.Profile}
 }
 
 // ScorePhoto describes the photo at req.PhotoPath, which is the original.
-func (r *Remote) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScore, error) {
+func (r *Remote) ScorePhoto(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error) {
 	if err := r.stop(); err != nil {
 		return nil, err
 	}
@@ -125,16 +130,16 @@ func (r *Remote) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScore, e
 	if err != nil {
 		return nil, err
 	}
-	system, user := SystemPrompt(req.CustomInstructions), Stage4Prompt(Stage4Input{
+	system, user := describe.SystemPrompt(req.CustomInstructions), describe.Stage4Prompt(describe.Stage4Input{
 		FaceCount:      req.FaceCount,
 		SharpnessScore: req.Sharpness,
 		SharpnessKnown: req.Sharpness > 0, // a stored 0 means not measured
 	})
 
-	var score *VLMScore
+	var score *describe.VLMScore
 	tokens, err := r.ask(ctx, stageDescribe, 1, llm.Request{
 		System: system, Text: user, Pictures: pictures,
-		Schema: scoreSchema, Name: scoreSchemaName, MaxOutput: scoreMaxOutput,
+		Schema: describe.ScoreSchema, Name: describe.ScoreSchemaName, MaxOutput: scoreMaxOutput,
 	}, func(text string) bool {
 		s, err := readScore(text)
 		score = s
@@ -149,7 +154,7 @@ func (r *Remote) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScore, e
 
 // RankPhotos ranks the photos at req.PhotoPaths, which are the originals.
 // req.PhotoScores has one entry for each.
-func (r *Remote) RankPhotos(ctx context.Context, req RankRequest) (*RankingResult, error) {
+func (r *Remote) RankPhotos(ctx context.Context, req describe.RankRequest) (*describe.RankingResult, error) {
 	if err := r.stop(); err != nil {
 		return nil, err
 	}
@@ -161,12 +166,12 @@ func (r *Remote) RankPhotos(ctx context.Context, req RankRequest) (*RankingResul
 	if err != nil {
 		return nil, err
 	}
-	system, user := rankPrompts(req, "")
+	system, user := describe.RankPrompts(req, "")
 
-	var result *RankingResult
+	var result *describe.RankingResult
 	tokens, err := r.ask(ctx, stageRank, 0, llm.Request{
 		System: system, Text: user, Pictures: pictures,
-		Schema: rankingSchema, Name: rankingSchemaName, MaxOutput: rankMaxOutput,
+		Schema: describe.RankingSchema, Name: describe.RankingSchemaName, MaxOutput: rankMaxOutput,
 	}, func(text string) bool {
 		res, err := readRanking(text, req.PhotoPaths)
 		result = res
@@ -426,8 +431,8 @@ func (r *Remote) unreadablePhoto() error {
 
 // readScore reads a description. Its errors may quote the answer, so they stay
 // here.
-func readScore(text string) (*VLMScore, error) {
-	s, err := ParseVLMScore(text)
+func readScore(text string) (*describe.VLMScore, error) {
+	s, err := describe.ParseVLMScore(text)
 	if err != nil {
 		return nil, err
 	}
@@ -447,8 +452,8 @@ func readScore(text string) (*VLMScore, error) {
 
 // readRanking reads a ranking. One that ranks no photo can't be used, and of a
 // photo that is ranked twice the first entry counts.
-func readRanking(text string, paths []string) (*RankingResult, error) {
-	res, err := ParseRankingResult(text, paths)
+func readRanking(text string, paths []string) (*describe.RankingResult, error) {
+	res, err := describe.ParseRankingResult(text, paths)
 	if err != nil {
 		return nil, err
 	}

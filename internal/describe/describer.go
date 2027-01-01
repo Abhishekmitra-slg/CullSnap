@@ -1,4 +1,4 @@
-package vlm
+package describe
 
 import "context"
 
@@ -8,8 +8,3 @@ type Describer interface {
 	RankPhotos(ctx context.Context, req RankRequest) (*RankingResult, error)
 	ProviderModelInfo() ModelInfo
 }
-
-var (
-	_ Describer = (*Manager)(nil)
-	_ Describer = (*Remote)(nil)
-)

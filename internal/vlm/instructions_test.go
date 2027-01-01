@@ -1,6 +1,7 @@
 package vlm
 
 import (
+	"cullsnap/internal/describe"
 	"strings"
 	"testing"
 
@@ -15,10 +16,10 @@ func TestLocalPromptsCutLongInstructions(t *testing.T) {
 	assert.Equal(t, long[:MaxLocalInstructionsBytes-1], LocalInstructions(long), "never half a character")
 	assert.Equal(t, "short", LocalInstructions("short"))
 
-	system, _ := localScorePrompts(ScoreRequest{CustomInstructions: long})
+	system, _ := localScorePrompts(describe.ScoreRequest{CustomInstructions: long})
 	assert.NotContains(t, system, "and more")
-	system, _ = localRankPrompts(RankRequest{CustomInstructions: long})
+	system, _ = localRankPrompts(describe.RankRequest{CustomInstructions: long})
 	assert.NotContains(t, system, "and more")
-	system, _ = rankPrompts(RankRequest{CustomInstructions: long}, "")
+	system, _ = describe.RankPrompts(describe.RankRequest{CustomInstructions: long}, "")
 	assert.Contains(t, system, "and more")
 }

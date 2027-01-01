@@ -406,3 +406,28 @@ func TestNodeFromAnArchive(t *testing.T) {
 	_, err = Member(bytes.NewReader(data), "node-v1/bin/missing")
 	assert.Error(t, err)
 }
+
+// State answers without reading the files, so that listing assistants is quick.
+func TestStateAndSizes(t *testing.T) {
+	f := setup(t)
+	state := func() [3]bool {
+		offered, current, any := f.State("codex")
+		return [3]bool{offered, current, any}
+	}
+	assert.Equal(t, [3]bool{true, false, false}, state())
+
+	// An unfinished install is nothing installed; an older version is.
+	require.NoError(t, os.MkdirAll(filepath.Join(f.agentDir("codex"), "2.0.0"+partialMarker+"1"), 0o755))
+	assert.Equal(t, [3]bool{true, false, false}, state())
+	require.NoError(t, os.MkdirAll(filepath.Join(f.agentDir("codex"), "1.0.0"), 0o755))
+	assert.Equal(t, [3]bool{true, false, true}, state())
+	require.NoError(t, f.Install(context.Background(), "codex", "1", nil))
+	assert.Equal(t, [3]bool{true, true, true}, state())
+
+	downloadMB, diskMB, dir := f.Sizes("codex")
+	assert.Equal(t, 1, downloadMB)
+	assert.Equal(t, 1, diskMB)
+	assert.Equal(t, filepath.Join(f.agentDir("codex"), "2.0.0"), dir)
+	offered, _, _ := f.State("nobody")
+	assert.False(t, offered)
+}

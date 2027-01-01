@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"cullsnap/internal/analysis"
+	"cullsnap/internal/describe"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/trace"
@@ -91,7 +92,7 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 		matches := found && analysis.RankingMatches(&cached, &cluster, photosOf[cluster.ID])
 		usable := matches && len(cached.Rankings) > 0
 		if d.cached && matches &&
-			cached.PromptVersion == vlm.PromptVersion &&
+			cached.PromptVersion == describe.PromptVersion &&
 			cached.CustomInstructionsHash == customHash &&
 			(usable || cached.ModelName == modelName) {
 			mu.Lock()
@@ -106,7 +107,7 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 			return
 		}
 
-		result, err := d.inferRank(ctx, vlm.RankRequest{
+		result, err := d.inferRank(ctx, describe.RankRequest{
 			PhotoPaths:         imagePaths,
 			TokenBudget:        vlmRankTokens,
 			PhotoScores:        photoScores,
@@ -137,12 +138,24 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 				progress(i) // says nothing about the photos, so nothing is saved
 				return
 			}
-			result = &vlm.RankingResult{}
+			result = &describe.RankingResult{}
 		}
 		if len(result.Ranked) == 0 && usable {
 			// Made with other instructions, but better than none. The next analysis
 			// tries again.
 			logger.Log.Info("app: keeping the earlier ranking", "cluster", cluster.Label)
+			// One that was asked to be made again now counts as made, or every
+			// later run would pay for this person again.
+			if cached.PromptVersion == storage.PromptToReplace {
+				if err := a.store.KeepVLMRanking(folderPath, cluster.Label, describe.PromptVersion, customHash); err != nil {
+					logger.Log.Warn("app: failed to keep ranking", "cluster", cluster.Label, "error", err)
+					mu.Lock()
+					out.unsaved++
+					mu.Unlock()
+				} else if d.ranked != nil {
+					d.ranked(cluster.Label)
+				}
+			}
 			progress(i)
 			return
 		}
@@ -170,7 +183,7 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 			PhotoCount:             cluster.PhotoCount, // tells later whether photos were added
 			Explanation:            result.Explanation,
 			ModelName:              modelName,
-			PromptVersion:          vlm.PromptVersion,
+			PromptVersion:          describe.PromptVersion,
 			CustomInstructionsHash: customHash,
 			Rankings:               rankings,
 		})
@@ -199,7 +212,7 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 }
 
 // rankInput collects the pictures of one person and their earlier scores.
-func (a *App) rankInput(cluster storage.FaceCluster, group []string, d *describing) (imagePaths []string, photoByImage map[string]string, photoScores []vlm.PhotoContext) {
+func (a *App) rankInput(cluster storage.FaceCluster, group []string, d *describing) (imagePaths []string, photoByImage map[string]string, photoScores []describe.PhotoContext) {
 	detections, _ := a.store.GetFaceDetectionsForCluster(cluster.ID)
 	if len(detections) < 2 {
 		return nil, nil, nil
@@ -223,7 +236,7 @@ func (a *App) rankInput(cluster storage.FaceCluster, group []string, d *describi
 			continue
 		}
 		vlmScore, _ := a.store.GetVLMScore(det.PhotoPath)
-		pc := vlm.PhotoContext{}
+		pc := describe.PhotoContext{}
 		if vlmScore != nil {
 			pc.Aesthetic = vlmScore.Aesthetic
 			pc.Sharpness = vlmScore.TechnicalQual
