@@ -349,6 +349,10 @@ func assertReleasePeople(t *testing.T, store *SQLiteStore, f releaseFixture) {
 		})
 	}
 	for photo, faces := range want {
+		// No release checked eyes.
+		for i := range faces {
+			faces[i].EyeBlink = EyeBlinkNotChecked
+		}
 		got, err := store.GetFaceDetections(photo)
 		require.NoError(t, err)
 		slices.SortFunc(got, func(a, b FaceDetection) int { return cmp.Compare(a.ID, b.ID) })
@@ -512,7 +516,7 @@ func TestGoingBackToReleaseV2164(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, []FaceDetection{{
 				ID: face, PhotoPath: photo, ClusterID: &person, BboxX: 1, BboxY: 2, BboxW: 3, BboxH: 4,
-				EyeSharpness: 0.5, Expression: 0.25, Confidence: 0.75, Embedding: []byte{4, 2},
+				EyeSharpness: 0.5, Expression: 0.25, Confidence: 0.75, Embedding: []byte{4, 2}, EyeBlink: EyeBlinkNotChecked,
 			}}, faces)
 			setting, err := store.GetConfig("sampleSetting")
 			require.NoError(t, err)

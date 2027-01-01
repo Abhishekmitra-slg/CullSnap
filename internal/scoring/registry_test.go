@@ -182,6 +182,19 @@ func TestRegistry_InitAll_RecognitionErrorSkipped(t *testing.T) {
 	}
 }
 
+func TestRegistry_InitAll_ExpressionErrorSkipped(t *testing.T) {
+	r := NewRegistry()
+	r.Register(&mockPlugin{
+		name:     "BrokenEyes",
+		category: CategoryExpression,
+		initErr:  errors.New("damaged model"),
+	})
+
+	if err := r.InitAll("/lib"); err != nil {
+		t.Errorf("InitAll() = %v, want nil (the eye check is optional)", err)
+	}
+}
+
 func TestRegistry_PluginStatuses(t *testing.T) {
 	r := NewRegistry()
 	r.Register(newDetector("D", true))

@@ -656,6 +656,7 @@ export namespace app {
 	    scene: string;
 	    description: string;
 	    issues: string[];
+	    eyesClosed: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new PhotoOpinion(source);
@@ -672,6 +673,7 @@ export namespace app {
 	        this.scene = source["scene"];
 	        this.description = source["description"];
 	        this.issues = source["issues"];
+	        this.eyesClosed = source["eyesClosed"];
 	    }
 	}
 	export class PhotoDetails {
@@ -737,6 +739,7 @@ export namespace app {
 	    clusterId: number;
 	    x: number;
 	    y: number;
+	    eyes: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PhotoFace(source);
@@ -748,6 +751,7 @@ export namespace app {
 	        this.clusterId = source["clusterId"];
 	        this.x = source["x"];
 	        this.y = source["y"];
+	        this.eyes = source["eyes"];
 	    }
 	}
 	export class PhotoInfo {
@@ -1456,6 +1460,7 @@ export namespace scoring {
 	    URL: string;
 	    SHA256: string;
 	    Size: number;
+	    Optional: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ModelSpec(source);
@@ -1468,6 +1473,7 @@ export namespace scoring {
 	        this.URL = source["URL"];
 	        this.SHA256 = source["SHA256"];
 	        this.Size = source["Size"];
+	        this.Optional = source["Optional"];
 	    }
 	}
 	export class PluginStatus {
@@ -1592,6 +1598,7 @@ export namespace storage {
 	    bboxH: number;
 	    eyeSharpness: number;
 	    expression: number;
+	    eyeBlink: number;
 	    confidence: number;
 	    embedding?: number[];
 	
@@ -1610,6 +1617,7 @@ export namespace storage {
 	        this.bboxH = source["bboxH"];
 	        this.eyeSharpness = source["eyeSharpness"];
 	        this.expression = source["expression"];
+	        this.eyeBlink = source["eyeBlink"];
 	        this.confidence = source["confidence"];
 	        this.embedding = source["embedding"];
 	    }
