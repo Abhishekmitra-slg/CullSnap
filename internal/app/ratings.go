@@ -396,7 +396,7 @@ func (a *App) nextRatingWork() (wait time.Duration, idle bool) {
 }
 
 // takeWaiting removes the ratings that are due from the queue. The caller holds
-// photoFiles, so that whoever holds it next finds none half done.
+// locks.Files, so that whoever holds it next finds none half done.
 func (a *App) takeWaiting(now time.Time) map[string]waitingRating {
 	r := &a.ratingFiles
 	r.mu.Lock()
@@ -434,7 +434,7 @@ func (a *App) compareLater(photos []string, round int) {
 }
 
 // writeWaitingRatings writes every rating that is still waiting. Exports and
-// moves call it while they hold photoFiles, so that the files they take are up to
+// moves call it while they hold locks.Files, so that the files they take are up to
 // date.
 func (a *App) writeWaitingRatings(ctx context.Context) {
 	a.emitRatingsChanged(a.writeRatings(ctx, a.takeWaiting(time.Now().Add(time.Hour))))
@@ -543,7 +543,7 @@ func (a *App) markRatingFailed(photo string) bool {
 
 // syncBounded is syncRating, given up on when the disk does not answer in time or
 // ctx ends. The call goes on by itself, and its folder is left alone until it has
-// returned. The caller holds photoFiles.
+// returned. The caller holds locks.Files.
 func (a *App) syncBounded(ctx context.Context, folders *ratingFolders, photo string, how ratingSync, answered fileStars) (changed, again, waits bool) {
 	if !a.ratingsOn(photo) {
 		return false, false, false
@@ -680,7 +680,7 @@ func (a *App) compareRatings(ctx context.Context, folders *ratingFolders, photos
 	return changed, nil
 }
 
-// syncRating makes one photo and its file agree. The caller holds photoFiles. It
+// syncRating makes one photo and its file agree. The caller holds locks.Files. It
 // reports whether the window has something new to show, and whether to try again
 // because the file changed while it was handled.
 func (a *App) syncRating(ctx context.Context, folders *ratingFolders, photo string, how ratingSync, answered fileStars) (changed, again bool) {
