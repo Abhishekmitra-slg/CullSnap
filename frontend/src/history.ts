@@ -78,7 +78,9 @@ export class History {
         }
     }
 
-    recordMove(of: MoveKind, title: string): void {
+    /** A move of another folder than the open one is not a step of this history. */
+    recordMove(dir: string, of: MoveKind, title: string): void {
+        if (dir !== this.dir) return;
         this.add({ kind: 'move', of, title });
     }
 
@@ -87,7 +89,8 @@ export class History {
      * ever puts back the latest batch, so a step left behind would later put
      * back an older one that nobody asked for.
      */
-    dropMove(of: MoveKind): void {
+    dropMove(dir: string, of: MoveKind): void {
+        if (dir !== this.dir) return;
         for (let i = this.done.length - 1; i >= 0; i--) {
             const step = this.done[i];
             if (step.kind === 'move' && step.of === of) {

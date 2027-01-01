@@ -5,6 +5,8 @@ import type { Direction } from './useActivePhoto';
 
 /** What the keys of the main screen do. */
 export interface ShortcutActions {
+    undo: () => void;
+    redo: () => void;
     toggleAIPanel: () => void;
     togglePick: () => void;
     reject: () => void;
