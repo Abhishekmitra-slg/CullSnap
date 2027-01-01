@@ -39,7 +39,7 @@ CullSnap lets photographers review, rate, deduplicate, and export thousands of p
 -   **RAW Image Support**: Native Pure Go support for 11 camera RAW formats — CR2, CR3, ARW, NEF, DNG, RAF, RW2, ORF, NRW, PEF, SRW. Zero external dependencies. Extracts embedded JPEG previews using format-specific parsers: TIFF IFD walker (Canon DSLR/Sony/Nikon/Leica), BMFF box walker (Canon mirrorless CR3), Fujifilm RAF header parser, and TIFF-variant handling (Olympus/Panasonic). Includes RAW+JPEG companion pairing and format badges in the UI.
 -   **HEIC/HEIF Support**: Full support for iPhone's default photo format. On macOS, uses the native `sips` decoder for fast hardware-accelerated conversion. Falls back to FFmpeg on Windows and Linux. Decoder preference is configurable in Settings with a clear performance warning.
 -   **Cloud Albums**: Browse and cull photos directly from Google Drive and iCloud Photos without manual downloads. Photos are mirrored locally for fast culling with progressive download, disk space management, and persistent selections across sessions. OAuth 2.0 with PKCE for secure authentication, tokens stored in the OS keychain. Per-album cache management with LRU auto-eviction, configurable cache limits, and individual album deletion from Settings.
--   **AI-Powered Photo Scoring**: On-device AI pipeline scores your photos for face quality, aesthetic appeal, and technical sharpness — all running on your computer. Nothing is sent anywhere unless you add an AI provider with your own key and confirm a run (see [AI providers with your own key](#ai-providers-with-your-own-key)). Detects faces with YuNet, identifies people with AuraFace embeddings, clusters photos by person, and measures sharpness. Aesthetic quality and composition are scored by the optional photo description model (Gemma 4). User-configurable scoring weights let you tune what matters (portrait sharpness vs landscape composition). Results display as sub-score breakdown bars with sort/filter capabilities in the AI Panel. The analysis runs in the background: the status line and Activity show how far it is, and you can keep culling.
+-   **AI-Powered Photo Scoring**: On-device AI pipeline scores your photos for face quality, aesthetic appeal, and technical sharpness — all running locally with zero cloud dependency. Detects faces with YuNet, identifies people with AuraFace embeddings, clusters photos by person, and measures sharpness. Aesthetic quality and composition are scored by the optional photo description model (Gemma 4). User-configurable scoring weights let you tune what matters (portrait sharpness vs landscape composition). Results display as sub-score breakdown bars with sort/filter capabilities in the AI Panel. The analysis runs in the background: the status line and Activity show how far it is, and you can keep culling.
 -   **Import from Device**: Connect phones, cameras, or SD cards via USB and CullSnap detects them automatically.
     - **iPhone/iPad**: macOS (Image Capture), Windows (MTP), Linux (GVFS AFC / gphoto2)
     - **Android**: Windows (MTP native), Linux (GVFS MTP / gphoto2), macOS (gphoto2 or PTP mode)
@@ -114,7 +114,7 @@ make dev
 
 ## 🤖 AI Scoring Setup
 
-CullSnap includes an AI scoring pipeline that runs on your computer. Its scoring needs no cloud service, and no photo leaves your computer unless you add an AI provider with your own key and confirm a run.
+CullSnap includes an on-device AI scoring pipeline that runs entirely locally — no cloud APIs, no data leaves your machine.
 
 ### Included Models (Auto-Downloaded)
 
@@ -148,18 +148,6 @@ Tune how different factors contribute to the overall score:
 The overall score is a weighted average of only what was measured for each photo: sharpness is always measured, and face quality counts only when a face was found. Aesthetic and composition come from the optional photo description model (Gemma 4, set up in Settings) and count only for photos it has described, so described and undescribed photos in one folder are not fully comparable. The search for similar shots only uses these two when every scored photo in a group was described.
 
 Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the weights updates existing scores at once, without analyzing again.
-
-### AI providers with your own key
-
-You can have photos described and compared by an AI provider instead of the model on your computer, with your own API key. It is off until you set it up:
-
-1. In **Settings** → **AI** → **Who describes photos**, choose **Add a provider…**, enter the key, choose a model and a monthly budget, and test the connection.
-2. Agree to what is sent. The screen shows a copy of a photo exactly as the provider would get it.
-3. Choose the provider. Each run then shows what it sends and what it is expected to cost, and starts only when you confirm it.
-
-What is sent: a small copy of each photo in the run (at most 1024 pixels wide or high, without metadata), the number of faces and the sharpness that CullSnap measured, earlier AI scores when photos of a person are compared, CullSnap's instructions and yours. The original files, file and folder names, date, place, camera data and people's names are not sent. The provider charges your account; CullSnap's budget is its own count, so also set a limit at the provider. Keys are stored in your system's keychain, or kept only until CullSnap closes.
-
-CullSnap takes the system proxy from the environment variables `HTTPS_PROXY` and `NO_PROXY` only, not from your operating system's proxy settings. See the [privacy policy](PRIVACY.md).
 
 ## 🎮 Usage Guide
 
