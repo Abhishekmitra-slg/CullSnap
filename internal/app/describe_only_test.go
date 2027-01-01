@@ -50,10 +50,13 @@ func TestCloudRunWithoutTheLocalModels(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, results.Scores, 3)
 	assert.Positive(t, results.Scores[0].OverallScore, "the description makes the score")
+	// The list of jobs is sent from a timer, which can still be running here.
+	f.mu.Lock()
 	for _, e := range f.events {
 		assert.NotContains(t, e, `"clustering"`)
 		assert.NotContains(t, e, `"scoring"`)
 	}
+	f.mu.Unlock()
 
 	// Nothing is left, and nothing is sent twice.
 	assert.Equal(t, "nothing", f.estimate(scopeMissing).Reason)
