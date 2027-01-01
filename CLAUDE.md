@@ -87,6 +87,7 @@ frontend/src/
   grid/              — The photo grid: virtualised cells with keyboard and screen reader access; gridLayout.ts is pure. A group of similar shots is one cell (stacks.ts is pure, hooks/useStacks holds which are open)
   loupe/             — The large view. usePictures draws the sharpest picture that is already decoded (screen size, the original only for 100%) and keeps at most five ready; zoom goes by the size in photo_info, not by the loaded picture. With the layout's `strip` set, Filmstrip stands in for the grid; `canvas` is the background behind the photo (canvas.ts)
   add/               — The one sheet to add photos (folder, device, cloud). useImports outlives it: it starts imports and downloads and reports their end
+  command-box/       — The command box (Cmd/Ctrl+K) and the sheet of shortcuts (?). match.ts is the search, pure
   inspector/         — The Info tab of the inspector: histogram, camera, file and the AI's opinion with a reason (reason.ts holds every phrase and its limit). One GetPhotoDetails call for the photo rested on, none while the tab is closed
   people/            — The People view (rename, merge, hide, "best first" per person) in the place of the photos, and the faces of the current photo at 100% in the inspector (GetFaceCrops)
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts

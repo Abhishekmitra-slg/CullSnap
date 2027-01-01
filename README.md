@@ -190,6 +190,8 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 | `H` | Both side panels |
 | `Ctrl/⌘+B` | Sidebar |
 | `Ctrl/⌘+O` | Open a folder |
+| `Ctrl/⌘+K` | Command box |
+| `?` | This list of keys |
 | `Ctrl/⌘+,` | Settings |
 <!-- keys:end -->
 

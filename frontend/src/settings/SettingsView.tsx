@@ -10,6 +10,8 @@ import styles from './settings.module.css';
 
 interface SettingsViewProps {
     initialSection?: SectionId;
+    /** What the search starts with, to show one setting. */
+    initialQuery?: string;
     theme: ThemeChoice;
     /** The theme applies and is saved by its owner. */
     onThemeChange: (theme: ThemeChoice) => void;
@@ -36,9 +38,9 @@ interface SettingsViewProps {
  * The settings, shown in place of the photos. A change is saved at once. Render it only
  * while it is open. data-takes-keys keeps the photo shortcuts off behind it.
  */
-export function SettingsView({ initialSection = 'general', onClose, ...rest }: SettingsViewProps) {
+export function SettingsView({ initialSection = 'general', initialQuery = '', onClose, ...rest }: SettingsViewProps) {
     const [section, setSection] = useState<SectionId>(initialSection);
-    const [query, setQuery] = useState('');
+    const [query, setQuery] = useState(initialQuery);
     const [version, setVersion] = useState(0);
     const { states, report } = useSaveStates();
     const { config, problem, save, reload } = useSettings(report);

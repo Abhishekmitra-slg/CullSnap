@@ -42,6 +42,14 @@ export const scenes: Scene[] = [
         await expect(page.getByText(/512\.0 MB|500\.0 MB/)).toBeVisible();
     }},
     {name: 'help', folder: true, open: press('Shortcuts')},
+    {name: 'commands', folder: true, open: async page => {
+        await page.keyboard.press('Control+k');
+        await expect(page.getByRole('option', {name: /^Pick ?P$/})).toBeVisible();
+    }},
+    {name: 'shortcuts', folder: true, open: async page => {
+        await page.keyboard.press('?');
+        await dialog(page);
+    }},
     {name: 'about', folder: true, open: async page => {
         await page.getByRole('button', {name: 'Settings', exact: true}).click();
         await page.getByRole('button', {name: 'About CullSnap'}).click();
