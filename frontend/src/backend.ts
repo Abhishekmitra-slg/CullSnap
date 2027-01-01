@@ -40,6 +40,7 @@ export type DuplicateShot = moves.DuplicateShot;
 export const ExportPlace = exporting.Place;
 export type ExportPlace = exporting.Place;
 export type HistoryLine = app.HistoryLine;
+export type MarkMaker = app.MarkMaker;
 export type ResultMaker = app.ResultMaker;
 export type RunLine = app.RunLine;
 export type ImportsFolderMove = app.ImportsFolderMove;
