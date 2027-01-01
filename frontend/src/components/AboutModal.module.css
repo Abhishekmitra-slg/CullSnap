@@ -137,3 +137,20 @@
   line-height: 1.4;
   color: var(--color-text-2);
 }
+
+.licences summary {
+  cursor: pointer;
+}
+
+.licence {
+  margin-bottom: var(--space-1);
+  font-size: var(--font-12);
+  overflow-wrap: anywhere;
+}
+
+.text {
+  margin-top: var(--space-1);
+  font-family: inherit;
+  white-space: pre-wrap;
+  color: var(--color-text-2);
+}
