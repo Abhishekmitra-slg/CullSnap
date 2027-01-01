@@ -22,6 +22,12 @@ type RunRow struct {
 	Cost     budget.Money
 	Tokens   int64
 	Unpriced bool
+	// HeldCost and HeldTokens are still held for requests that were not
+	// settled. LedgerRun names the run in the ledger, so that the caller, who
+	// knows which runs are at work, can decide whether they count as used.
+	HeldCost   budget.Money
+	HeldTokens int64
+	LedgerRun  string
 }
 
 // AIRuns returns the work of CullSnap's models, providers, assistants and
@@ -37,7 +43,8 @@ func (s *SQLiteStore) AIRuns(before int64, limit int) (runs []RunRow, err error)
 
 	rows, err := s.db.Query(`SELECT r.id, r.kind, r.dir, r.started_at, r.outcome, r.photos,
 			s.kind, s.ref, s.name, s.model, s.sends_to,
-			COALESCE(SUM(u.cost), 0), COALESCE(SUM(u.input_tokens + u.output_tokens), 0), COALESCE(MIN(u.priced), 1)
+			COALESCE(SUM(u.cost), 0), COALESCE(SUM(u.input_tokens + u.output_tokens), 0), COALESCE(MIN(u.priced), 1),
+			COALESCE(SUM(u.reserved_cost), 0), COALESCE(SUM(u.reserved_tokens), 0), r.ledger_run
 		FROM ai_runs r
 		JOIN ai_sources s ON s.id = r.source_id
 		LEFT JOIN ai_usage u ON r.ledger_run <> '' AND u.run_id = r.ledger_run AND u.stage = r.kind
@@ -55,7 +62,8 @@ func (s *SQLiteStore) AIRuns(before int64, limit int) (runs []RunRow, err error)
 		var priced bool
 		if err := rows.Scan(&run.ID, &run.Kind, &run.Dir, &run.StartedAt, &run.Outcome, &run.Photos,
 			&run.Source.Kind, &run.Source.Ref, &run.Source.Name, &run.Source.Model, &run.Source.SendsTo,
-			&run.Cost, &run.Tokens, &priced); err != nil {
+			&run.Cost, &run.Tokens, &priced,
+			&run.HeldCost, &run.HeldTokens, &run.LedgerRun); err != nil {
 			return nil, fmt.Errorf("failed to read a run: %w", err)
 		}
 		run.Unpriced = !priced

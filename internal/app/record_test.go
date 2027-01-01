@@ -85,6 +85,18 @@ func TestAStoppedRunAndARunAtItsLimitSaySo(t *testing.T) {
 		assert.Equal(t, usage.Budgets[0].SpentTokens, tokens)
 		require.NotNil(t, usage.LastRun)
 		assert.Positive(t, usage.LastRun.CostUSD)
+		// The list of earlier work says the same of the stopped run.
+		runs, err := f.a.GetAIRuns(0)
+		require.NoError(t, err)
+		var stopped []RunLine
+		for _, run := range runs {
+			if run.Outcome == "stopped" {
+				stopped = append(stopped, run)
+			}
+		}
+		require.Len(t, stopped, 1)
+		assert.InDelta(t, usage.LastRun.CostUSD, stopped[0].CostUSD, 1e-9)
+		assert.Equal(t, usage.LastRun.TotalTokens, stopped[0].Tokens)
 		held := column(t, f.a, `SELECT SUM(reserved_tokens) FROM ai_usage`)
 		assert.NotEqual(t, []string{"0"}, held, "the test did not cut a request off")
 	})

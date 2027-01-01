@@ -3,6 +3,7 @@ package app
 import (
 	"cullsnap/internal/logger"
 	"fmt"
+	"slices"
 )
 
 // historyPage is how many lines of a photo's record one call returns: enough for
@@ -88,9 +89,16 @@ func (a *App) GetAIRuns(before int64) (_ []RunLine, err error) {
 	if err != nil {
 		return nil, err
 	}
+	running := a.runningPaidRuns()
 	lines := make([]RunLine, len(rows))
 	for i := range rows {
 		run := &rows[i]
+		// As in countHeld: what is still held for a run that is over may have
+		// been billed, and the budget counts it.
+		if !slices.Contains(running, run.LedgerRun) {
+			run.Cost += run.HeldCost
+			run.Tokens += run.HeldTokens
+		}
 		lines[i] = RunLine{
 			ID: run.ID, Kind: string(run.Kind), Folder: run.Dir, At: run.StartedAt * 1000,
 			Outcome: string(run.Outcome), Photos: run.Photos,
