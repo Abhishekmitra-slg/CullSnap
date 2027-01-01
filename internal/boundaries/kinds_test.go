@@ -34,8 +34,9 @@ var rules = []rule{
 	{of: "vlm", never: []string{"llm", "budget", "secrets", "outbound", "agent", "connect"}},
 	// A provider knows nothing of models here, of assistants or of actions.
 	{of: "llm", never: []string{"vlm", "scoring", "agent", "actions", "connect"}},
-	// A separate program can't reach a stored key or the budget through code.
-	{of: "agent", except: []string{"agent/ownkey"}, never: []string{"llm", "budget", "secrets"}},
+	// A separate program can't reach a stored key or the budget through code,
+	// nor CullSnap's own models.
+	{of: "agent", except: []string{"agent/ownkey"}, never: []string{"llm", "budget", "secrets", "vlm", "scoring"}},
 	{of: "connect", never: []string{"llm", "budget", "secrets", "vlm", "scoring", "agent/acp"}},
 	{of: "actions", never: kinds},
 	{of: "permission", never: kinds},
@@ -47,8 +48,8 @@ var rules = []rule{
 // split; the test fails for one that is no longer there, so that the list only
 // shrinks.
 var mixed = map[string][]string{
-	// internal/vlm still holds the provider's side of descriptions (remote.go,
-	// cost.go) beside CullSnap's own model.
+	// internal/vlm still holds the provider's side of descriptions (remote.go)
+	// beside CullSnap's own model.
 	"vlm": {"budget", "llm", "outbound", "secrets"},
 }
 
