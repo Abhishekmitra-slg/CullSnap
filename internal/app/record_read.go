@@ -1,6 +1,9 @@
 package app
 
-import "fmt"
+import (
+	"cullsnap/internal/logger"
+	"fmt"
+)
 
 // historyPage is how many lines of a photo's record one call returns: enough for
 // the window to show a few and to tell whether there are earlier ones.
@@ -47,4 +50,76 @@ func (a *App) GetPhotoHistory(path string, before int64) (_ []HistoryLine, err e
 		})
 	}
 	return lines, nil
+}
+
+// RunLine is one piece of work of an AI, as Activity lists it.
+type RunLine struct {
+	ID   int64  `json:"id"`
+	Kind string `json:"kind"`
+	// Folder is "" where the record no longer names one.
+	Folder  string `json:"folder"`
+	At      int64  `json:"at"`      // Unix milliseconds
+	Outcome string `json:"outcome"` // "" for a run that did not end
+	Photos  int    `json:"photos"`
+	// Source is the kind of the maker, Name and Model what it is called.
+	Source string `json:"source"`
+	Name   string `json:"name"`
+	Model  string `json:"model"`
+	// CostUSD is too low where CostKnown is false. Both are only about runs with
+	// Tokens above 0.
+	CostUSD   float64 `json:"costUSD"`
+	CostKnown bool    `json:"costKnown"`
+	Tokens    int64   `json:"tokens"`
+}
+
+// runPage is how many runs one call returns.
+const runPage = 50
+
+// GetAIRuns returns the work that AI did, newest first. before is 0 for the
+// newest, or the id of the oldest run already shown.
+func (a *App) GetAIRuns(before int64) (_ []RunLine, err error) {
+	_, end, err := a.begin("runs of AI")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+
+	rows, err := a.store.AIRuns(before, runPage)
+	if err != nil {
+		return nil, err
+	}
+	lines := make([]RunLine, len(rows))
+	for i := range rows {
+		run := &rows[i]
+		lines[i] = RunLine{
+			ID: run.ID, Kind: string(run.Kind), Folder: run.Dir, At: run.StartedAt * 1000,
+			Outcome: string(run.Outcome), Photos: run.Photos,
+			Source: string(run.Source.Kind), Name: run.Source.Name, Model: run.Source.Model,
+			CostUSD: usd(run.Cost), CostKnown: !run.Unpriced, Tokens: run.Tokens,
+		}
+	}
+	logger.Log.Debug("app: runs of AI listed", "before", before, "runs", len(lines))
+	return lines, nil
+}
+
+// GetRunPhotos returns the photos of a run that are in a folder that is open.
+func (a *App) GetRunPhotos(run int64) (_ []string, err error) {
+	_, end, err := a.begin("photos of a run")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+
+	paths, err := a.store.RunPhotos(run)
+	if err != nil {
+		return nil, err
+	}
+	open := []string{}
+	for _, path := range paths {
+		if a.PathAllowed != nil && a.PathAllowed(path) {
+			open = append(open, path)
+		}
+	}
+	logger.Log.Debug("app: photos of a run", "run", run, "recorded", len(paths), "open", len(open))
+	return open, nil
 }

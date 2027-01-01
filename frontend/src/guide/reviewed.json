@@ -946,6 +946,7 @@
   "More filters",
   "Name",
   "No stars",
+  "One AI run",
   "Only",
   "Order",
   "People",
@@ -966,6 +967,7 @@
   "JPEG",
   "RAW",
   "at least",
+  "from one AI run",
   "has faces",
   "no stars",
   "or more"
@@ -1567,6 +1569,24 @@
  "shell/PaneDivider.tsx": [
   "ArrowLeft",
   "ArrowRight"
+ ],
+ "shell/PastRuns.tsx": [
+  "Assistant",
+  "Comparing",
+  "Connected program",
+  "Describing",
+  "Did not finish",
+  "Done, with problems",
+  "Earlier AI work",
+  "Failed",
+  "None of them are in the open folder.",
+  "Nothing recorded",
+  "Scoring",
+  "Show earlier",
+  "Show these photos",
+  "Stopped",
+  "Stopped at the limit",
+  "The record could not be read."
  ],
  "shell/Shell.tsx": [
   "Grid width",

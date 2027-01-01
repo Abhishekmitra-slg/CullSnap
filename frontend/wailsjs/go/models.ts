@@ -1280,6 +1280,40 @@ export namespace app {
 	    }
 	}
 	
+	export class RunLine {
+	    id: number;
+	    kind: string;
+	    folder: string;
+	    at: number;
+	    outcome: string;
+	    photos: number;
+	    source: string;
+	    name: string;
+	    model: string;
+	    costUSD: number;
+	    costKnown: boolean;
+	    tokens: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new RunLine(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.folder = source["folder"];
+	        this.at = source["at"];
+	        this.outcome = source["outcome"];
+	        this.photos = source["photos"];
+	        this.source = source["source"];
+	        this.name = source["name"];
+	        this.model = source["model"];
+	        this.costUSD = source["costUSD"];
+	        this.costKnown = source["costKnown"];
+	        this.tokens = source["tokens"];
+	    }
+	}
 	
 	export class VLMDetailedStatus {
 	    state: string;

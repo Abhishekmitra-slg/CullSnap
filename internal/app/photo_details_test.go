@@ -253,3 +253,27 @@ func TestGetPhotoHistory(t *testing.T) {
 	_, err = a.GetPhotoHistory(path, 0)
 	assert.ErrorContains(t, err, "not in a folder that is open")
 }
+
+func TestGetAIRuns(t *testing.T) {
+	a := detailsApp(t)
+	path := detailsJPEG(t, "a.jpg")
+	by, err := a.store.StartRun(trace.NewRun{Source: ownMaker("models"), Kind: trace.RunScore, Dir: filepath.Dir(path)})
+	require.NoError(t, err)
+	require.NoError(t, a.store.SaveAIScore(by, &storage.AIScore{PhotoPath: path, SharpnessScore: 0.5}))
+	require.NoError(t, a.store.EndRun(by, trace.OutcomeDone, 1))
+
+	runs, err := a.GetAIRuns(0)
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	assert.Equal(t, "own", runs[0].Source)
+	assert.Equal(t, 1, runs[0].Photos)
+	assert.Positive(t, runs[0].At)
+	photos, err := a.GetRunPhotos(runs[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{path}, photos)
+
+	a.PathAllowed = func(string) bool { return false }
+	photos, err = a.GetRunPhotos(runs[0].ID)
+	require.NoError(t, err)
+	assert.Empty(t, photos, "only of folders that are open")
+}

@@ -88,7 +88,7 @@ describe('Windows paths', () => {
         vi.mocked(App.GetJobs).mockResolvedValue([
             { id: 1, kind: 'export', dir: folder, done: 1, total: 1, unit: 'photos', step: '', state: 'done', message: '', canStop: false, started: 1, ended: 2 },
         ] as never);
-        render(<Activity notes={{}} />);
+        render(<Activity notes={{}} onShowPhotos={() => false} />);
         expect(await screen.findByText('Trip')).toBeTruthy();
     });
 

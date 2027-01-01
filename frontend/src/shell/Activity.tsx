@@ -11,6 +11,7 @@ import { amountText, isRoutine, jobName, sendingText, stepText, timeLeftText } f
 import { baseName } from '../paths';
 import { Button } from '../ui/Button/Button';
 import { Progress } from '../ui/Progress/Progress';
+import { PastRuns } from './PastRuns';
 import styles from './Activity.module.css';
 
 /** What the window knows about the newest job of a kind and the backend's list does not. */
@@ -161,7 +162,12 @@ function Entry({ job, note, resume }: EntryProps) {
 }
 
 /** The work that runs in the background, and what has finished. */
-export function Activity({ notes }: { notes: Record<string, JobNote | undefined> }) {
+export function Activity({ notes, folder = '', onShowPhotos }: {
+    notes: Record<string, JobNote | undefined>;
+    /** The open folder. */
+    folder?: string;
+    onShowPhotos: (paths: string[]) => boolean;
+}) {
     const { jobs } = useJobs();
     // What is on screen here has been seen.
     useEffect(markJobsSeen, [jobs]);
@@ -181,13 +187,13 @@ export function Activity({ notes }: { notes: Record<string, JobNote | undefined>
         />
     );
 
-    if (running.length === 0 && finished.length === 0) {
-        return <p className={styles.none}>Nothing is running.</p>;
-    }
     return (
         <div className={styles.activity}>
+            {running.length === 0 && finished.length === 0 && <p className={styles.none}>Nothing is running.</p>}
             {running.length > 0 && <ul aria-label="Running">{running.map(entry)}</ul>}
             {finished.length > 0 && <ul aria-label="Finished">{finished.map(entry)}</ul>}
+            {/* The newest end, because the list of finished jobs stops growing. */}
+            <PastRuns revision={Math.max(0, ...jobs.map(job => job.ended))} folder={folder} analyzing={analyzing} onShowPhotos={onShowPhotos} />
         </div>
     );
 }
