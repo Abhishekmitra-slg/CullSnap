@@ -7,6 +7,7 @@ import (
 	"cullsnap/internal/agent/toolserver"
 	"cullsnap/internal/connect/pipe"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/reread"
 	"cullsnap/internal/safely"
 	"encoding/json"
 	"errors"
@@ -286,7 +287,7 @@ func (l *listener) serve(conn net.Conn) {
 	}
 	hello.Secret = ""
 	if err := safely.Do("connection "+hello.Connection, func() error {
-		l.manager.handler(ctx, conn, hello)
+		l.manager.handler(ctx, reread.Conn(conn), hello)
 		return nil
 	}); err != nil {
 		logger.Log.Error("connect: a connection failed", slog.Any("error", err))
