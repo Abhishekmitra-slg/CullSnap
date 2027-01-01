@@ -1,1 +1,4 @@
 internal/xmp/testdata/*.xmp -text
+# Compared byte for byte by a test, so no line ending conversion on Windows.
+internal/vlm/testdata/local_prompt.golden text eol=lf
+internal/llm/openaicompat/testdata/*.json text eol=lf

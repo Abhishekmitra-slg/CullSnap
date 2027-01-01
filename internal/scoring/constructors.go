@@ -31,3 +31,16 @@ func NewFaceEmbedderPlugin(cacheDir string) (*FaceEmbedderPlugin, error) {
 	logger.Log.Debug("scoring: created face embedder plugin", "cacheDir", cacheDir)
 	return p, nil
 }
+
+// NewEyeStatePlugin creates an EyeStatePlugin backed by a ModelManager rooted at
+// cacheDir.
+func NewEyeStatePlugin(cacheDir string) (*EyeStatePlugin, error) {
+	mm, err := NewModelManager(cacheDir)
+	if err != nil {
+		return nil, fmt.Errorf("eye-state: model manager: %w", err)
+	}
+	p := &EyeStatePlugin{modelManager: mm}
+	mm.RegisterAll(p.Models())
+	logger.Log.Debug("scoring: created eye state plugin", "cacheDir", cacheDir)
+	return p, nil
+}

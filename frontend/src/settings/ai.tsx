@@ -15,18 +15,23 @@ type Report = (id: string, change: () => Promise<unknown>) => Promise<boolean>;
 
 // Every model has to load: one damaged model is enough to need the download again,
 // although the others can still score photos.
-const modelsInstalled = () => GetAIScoringStatus()
-    .then(status => Boolean(status?.hasModels) && (status.plugins ?? []).every(plugin => plugin.available))
+const modelState = () => GetAIScoringStatus()
+    .then(status => {
+        const missing = (status?.plugins ?? []).filter(plugin => !plugin.available);
+        if (status?.hasModels && missing.length === 0) return 'installed' as const;
+        const onlyEyes = status?.ready && missing.every(plugin => plugin.category === 'expression');
+        return onlyEyes ? 'eyes-missing' as const : 'missing' as const;
+    })
     .catch(e => {
         console.warn('[settings] failed to load the model status:', e);
-        return false;
+        return 'missing' as const;
     });
 
 export function ModelDownload() {
     const [state, setState] = useState<'idle' | 'busy' | 'ready'>('idle');
     const [problem, setProblem] = useState<string | null>(null);
     useEffect(() => {
-        void modelsInstalled().then(installed => { if (installed) setState('ready'); });
+        void modelState().then(found => { if (found === 'installed') setState('ready'); });
     }, []);
     const download = async () => {
         setState('busy');
@@ -34,9 +39,13 @@ export function ModelDownload() {
         try {
             await DownloadAIModels();
             // A download can succeed and a model still fail to load.
-            const installed = await modelsInstalled();
-            setState(installed ? 'ready' : 'idle');
-            if (!installed) setProblem('A model was downloaded but could not be loaded. The log says why.');
+            const found = await modelState();
+            setState(found === 'installed' ? 'ready' : 'idle');
+            if (found === 'eyes-missing') {
+                setProblem('Scoring is ready, but the eye check could not be installed. The log says why.');
+            } else if (found === 'missing') {
+                setProblem('A model was downloaded but could not be loaded. The log says why.');
+            }
         } catch (e) {
             console.warn('[settings] model download failed:', e);
             setProblem(`The download failed: ${messageOf(e)}`);

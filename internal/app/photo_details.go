@@ -50,6 +50,8 @@ type PhotoOpinion struct {
 	Scene       string   `json:"scene"`
 	Description string   `json:"description"`
 	Issues      []string `json:"issues"`
+	// EyesClosed is how many faces may have their eyes closed.
+	EyesClosed int `json:"eyesClosed"`
 }
 
 // GetPhotoDetails returns everything the inspector shows about one photo, so that the
@@ -161,6 +163,15 @@ func (a *App) photoOpinion(path string) (*PhotoOpinion, error) {
 	}
 	if score.FaceCount > 0 {
 		opinion.Face = score.BestFaceSharpness
+		faces, err := a.store.GetFaceDetections(path)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get the faces: %w", err)
+		}
+		for i := range faces {
+			if eyesVerdict(faces[i].EyeBlink) == eyesMayBeClosed {
+				opinion.EyesClosed++
+			}
+		}
 	}
 	described, err := a.store.GetVLMScore(path)
 	if err != nil {

@@ -135,6 +135,11 @@ function Opinion({ details, aiEnabled, outdated, onReanalyze, onOpenAISettings }
                 <p className={styles.total}><strong>{Math.round(ai.overall * 100)}</strong> / 100</p>
                 {/* Text of the model: React shows it as text, never as markup. */}
                 <p className={styles.reason}>{reasonFor(ai)}</p>
+                {ai.eyesClosed > 0 && (
+                    <p className={styles.reason}>
+                        Eyes may be closed on {ai.eyesClosed} of {ai.faces} {ai.faces === 1 ? 'face' : 'faces'}.
+                    </p>
+                )}
                 {parts.filter(([, value]) => value > 0).map(([label, value]) => <Bar key={label} label={label} value={value} />)}
                 {more && <p className={styles.quiet}>{more}</p>}
                 {ai.issues.length > 0 && (

@@ -177,6 +177,10 @@ function FeaturesTab() {
             text: 'Browse and preview video files alongside photos. Set trim points in the viewer to export only the portion you need. Requires FFmpeg.',
         },
         {
+            title: 'Eye check',
+            text: 'The AI analysis says when a face may have its eyes closed, or that it is unsure, in the inspector. It is an opinion: laughing and looking down can read as closed eyes, and how many closed eyes it misses on real photos has not been measured. It never changes a score or a ranking.',
+        },
+        {
             title: 'Themes',
             text: 'Choose Dark, Light or Follow system in Settings, under Appearance. CullSnap remembers the choice.',
         },

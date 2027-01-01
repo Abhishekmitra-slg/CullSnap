@@ -419,9 +419,17 @@ type FaceDetection struct {
 	BboxH        int     `json:"bboxH"`
 	EyeSharpness float64 `json:"eyeSharpness"`
 	Expression   float64 `json:"expression"`
-	Confidence   float64 `json:"confidence"`
-	Embedding    []byte  `json:"embedding,omitempty"`
+	// EyeBlink is 0 (open) to 1 (closed), EyeBlinkNotJudged or EyeBlinkNotChecked.
+	EyeBlink   float64 `json:"eyeBlink"`
+	Confidence float64 `json:"confidence"`
+	Embedding  []byte  `json:"embedding,omitempty"`
 }
+
+// What FaceDetection.EyeBlink holds instead of a score.
+const (
+	EyeBlinkNotJudged  = -1.0 // the eye check could not tell: too small or turned away
+	EyeBlinkNotChecked = -2.0 // the face was found without the eye check
+)
 
 // FaceCluster represents a group of detected faces identified as the same person.
 type FaceCluster struct {
@@ -643,10 +651,10 @@ func insertFaceDetection(db interface {
 }, det *FaceDetection,
 ) (int64, error) {
 	result, err := db.Exec(
-		`INSERT INTO face_detections (photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO face_detections (photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding, eye_blink)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		det.PhotoPath, det.ClusterID, det.BboxX, det.BboxY, det.BboxW, det.BboxH,
-		det.EyeSharpness, det.Expression, det.Confidence, det.Embedding,
+		det.EyeSharpness, det.Expression, det.Confidence, det.Embedding, det.EyeBlink,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("failed to save face detection: %w", err)
@@ -682,7 +690,7 @@ func (s *SQLiteStore) GetFaceDetections(photoPath string) ([]FaceDetection, erro
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(
-		`SELECT id, photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding
+		`SELECT id, photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding, eye_blink
 		 FROM face_detections WHERE photo_path = ?`, photoPath,
 	)
 	if err != nil {
@@ -693,7 +701,7 @@ func (s *SQLiteStore) GetFaceDetections(photoPath string) ([]FaceDetection, erro
 	for rows.Next() {
 		var det FaceDetection
 		if err := rows.Scan(&det.ID, &det.PhotoPath, &det.ClusterID, &det.BboxX, &det.BboxY, &det.BboxW, &det.BboxH,
-			&det.EyeSharpness, &det.Expression, &det.Confidence, &det.Embedding); err != nil {
+			&det.EyeSharpness, &det.Expression, &det.Confidence, &det.Embedding, &det.EyeBlink); err != nil {
 			return nil, fmt.Errorf("failed to scan face detection: %w", err)
 		}
 		dets = append(dets, det)
@@ -706,7 +714,7 @@ func (s *SQLiteStore) GetFaceDetectionsForCluster(clusterID int64) ([]FaceDetect
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(
-		`SELECT id, photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding
+		`SELECT id, photo_path, cluster_id, bbox_x, bbox_y, bbox_w, bbox_h, eye_sharpness, expression, confidence, embedding, eye_blink
 		 FROM face_detections WHERE cluster_id = ?`, clusterID,
 	)
 	if err != nil {
@@ -717,7 +725,7 @@ func (s *SQLiteStore) GetFaceDetectionsForCluster(clusterID int64) ([]FaceDetect
 	for rows.Next() {
 		var det FaceDetection
 		if err := rows.Scan(&det.ID, &det.PhotoPath, &det.ClusterID, &det.BboxX, &det.BboxY, &det.BboxW, &det.BboxH,
-			&det.EyeSharpness, &det.Expression, &det.Confidence, &det.Embedding); err != nil {
+			&det.EyeSharpness, &det.Expression, &det.Confidence, &det.Embedding, &det.EyeBlink); err != nil {
 			return nil, fmt.Errorf("failed to scan face detection: %w", err)
 		}
 		dets = append(dets, det)
