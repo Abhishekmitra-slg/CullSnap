@@ -66,7 +66,6 @@ func New(d Deps) *Service {
 	return &Service{store: d.Store, ratings: d.Ratings, locks: d.Locks, jobs: d.Jobs, host: d.Host}
 }
 
-// userError is shown to the person as it stands, so it is written as a sentence.
 type userError string
 
 func (e userError) Error() string { return string(e) }
@@ -74,16 +73,14 @@ func (e userError) Error() string { return string(e) }
 // UserMessage marks the error as one to show as it is.
 func (e userError) UserMessage() string { return string(e) }
 
-// Export copies specified photos/videos to a destination directory inside a specific
-// subfolder, with the files of their shots that the options ask for. The options are
-// passed in, not read from the settings, so that the export is what the window showed.
-// Files that fail are listed in the result. An export leaves every pick as it was.
-// The export can be stopped as a job, which is not an error: the result then says so and
-// lists what arrived. An error is returned only when the export could not run at all, or
-// was cut short by quitting, which ends appCtx.
+// Export copies photos, with the files of their shots that options ask for, into
+// folderName in destDir. The options are passed in so that the export is what the
+// window showed. Failed files are listed in the result; picks are left as they
+// were. Stopping the job is not an error. An error means the export could not
+// run, or quitting (which ends appCtx) cut it short.
 func (s *Service) Export(appCtx context.Context, photos []model.Photo, destDir, folderName string, options model.ExportOptions) (result model.ExportResult, err error) {
 	// A destination that is gone, such as an unplugged drive, is not created again:
-	// the files would end up on whatever disk now holds that path.
+	// the files would land on whatever disk now holds that path.
 	if !isDir(destDir) {
 		return model.ExportResult{}, userError("The destination folder can't be found: " + destDir)
 	}
@@ -112,8 +109,8 @@ func (s *Service) Export(appCtx context.Context, photos []model.Photo, destDir, 
 	defer s.locks.Files.Unlock()
 	// The export copies .xmp files, so they must hold the latest stars first.
 	s.ratings.WriteWaiting(ctx)
-	// A write that has not returned can still change an .xmp file halfway through
-	// its copy, so nothing is copied, as nothing is moved.
+	// A write that has not returned can still change an .xmp file during its copy,
+	// so nothing is copied, as nothing is moved.
 	if s.stalled(photos) {
 		// A stop also ends the wait for a write that hangs, and stays a stop.
 		if appCtx.Err() != nil {
@@ -153,8 +150,7 @@ func (s *Service) Export(appCtx context.Context, photos []model.Photo, destDir, 
 	return result, exportErr
 }
 
-// Estimate returns how many files of each kind, and how many bytes, an export of
-// these photos with these options would write. Nothing is written.
+// Estimate returns the files and bytes an export would write, writing nothing.
 func (s *Service) Estimate(ctx context.Context, paths []string, options model.ExportOptions) (model.ExportContents, error) {
 	photos := make([]model.Photo, 0, len(paths))
 	for _, path := range paths {
@@ -171,9 +167,8 @@ func (s *Service) stalled(photos []model.Photo) bool {
 	})
 }
 
-// markExported records that photos arrived in an export. Their picks stay: the two
-// are separate marks. A bookkeeping error is logged rather than reported as a failed
-// export, because the files are there.
+// markExported records the export, keeping picks: the two are separate marks. An
+// error is only logged, because the files are there.
 func (s *Service) markExported(paths []string, destination string) {
 	by, err := s.store.Person()
 	if err != nil {
@@ -187,7 +182,6 @@ func (s *Service) markExported(paths []string, destination string) {
 	}
 }
 
-// countedPhotos is "1 photo" or "n photos".
 func countedPhotos(n int) string {
 	if n == 1 {
 		return "1 photo"

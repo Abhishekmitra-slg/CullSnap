@@ -11,8 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// kept returns, for each photo of a group, the name of its first file and whether
-// it stays.
+// kept returns, by first file name, whether each photo of the group stays.
 func kept(g SimilarGroup) map[string]bool {
 	stays := map[string]bool{}
 	for i := range g.Shots {

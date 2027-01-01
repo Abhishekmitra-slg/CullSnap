@@ -17,18 +17,17 @@ import (
 	"github.com/shirou/gopsutil/v3/disk"
 )
 
-// This file moves the device folders that earlier versions kept in the cache to
-// the imports folder. The photos may be the only copies, so at every moment one
-// complete copy of each file must exist: a folder is renamed, or copied and
-// compared, and a source file is deleted only right after it was compared with
-// its copy. Nothing else deletes a file, except an unfinished copy of our own.
+// This moves the device folders that earlier versions kept in the cache to the
+// imports folder. The photos may be the only copies, so one complete copy of each
+// file must exist at every moment: a folder is renamed, or copied and compared,
+// and a source file is deleted only right after comparing it with its copy.
+// Nothing else deletes a file, except an unfinished copy of our own.
 
 // State says how far the move of one folder has got.
 type State string
 
 const (
-	// StatePlanned means that the folder may or may not have been renamed, and
-	// that a copy of it has not been verified.
+	// StatePlanned: the folder may or may not be renamed, and no copy is verified.
 	StatePlanned State = "planned"
 	// StateCopied means that the hidden folder holds a verified copy.
 	StateCopied State = "copied"
@@ -44,16 +43,16 @@ type Move struct {
 	State     State
 }
 
-// Journal saves the state of the moves. Every change has to be durable when the
-// method returns, because files are deleted on the strength of it.
+// Journal saves the state of the moves. Every change must be durable on return,
+// because files are deleted on the strength of it.
 type Journal interface {
 	Pending() ([]Move, error)
 	Plan(sourceDir, targetDir string) (int64, error)
 	Retarget(id int64, targetDir string) error
 	MarkCopied(id int64) error
 	MarkPlanned(id int64) error
-	// Commit points all stored paths at the new folder and sets StateRecorded,
-	// in one transaction.
+	// Commit points all stored paths at the new folder and sets StateRecorded, in
+	// one transaction.
 	Commit(id int64) error
 	Finish(id int64) error
 	// Mentions reports whether a stored value is exactly folder.
@@ -97,13 +96,12 @@ func (r *Result) problem(format string, args ...any) {
 	r.Problems = append(r.Problems, text)
 }
 
-// copyTarget is a new file that a copy is written to.
 type copyTarget interface {
 	io.WriteCloser
 	Sync() error
 }
 
-// fileOps are the calls that change the disk. Tests replace them.
+// fileOps are the calls that change the disk, replaced by tests.
 type fileOps struct {
 	rename    func(from, to string) error
 	remove    func(path string) error
@@ -141,10 +139,9 @@ func osFileOps() fileOps {
 // Mover moves the device folders in Sources into the imports folder.
 type Mover struct {
 	Journal Journal
-	// Root returns the imports folder, ready for use. It is only called when
-	// there is something to do. If it fails, nothing changes.
-	Root func() (string, error)
-	// Sources are the old folders that hold one folder per device.
+	// Root returns the imports folder, ready for use, only called if there is work.
+	// If it fails, nothing changes.
+	Root     func() (string, error)
 	Sources  []string
 	LockPath string
 	// BeforeMove runs before a folder moves. An error leaves the folder where it is.
@@ -158,7 +155,6 @@ func NewMover(journal Journal, root func() (string, error), sources []string, lo
 	return &Mover{Journal: journal, Root: root, Sources: sources, LockPath: lockPath, BeforeMove: beforeMove, ops: osFileOps()}
 }
 
-// run is the state of one call.
 type run struct {
 	*Mover
 	ctx    context.Context
@@ -167,17 +163,17 @@ type run struct {
 	res    Result
 
 	progress    func(done, total int64)
-	done, total int64 // bytes read, where each file is read twice
+	done, total int64
 }
 
-// MoveByRename continues interrupted moves and renames the folders that can be
-// renamed. It copies no photo data and deletes no source file.
+// MoveByRename continues interrupted moves and renames what can be renamed. It
+// copies no photo data and deletes no source file.
 func (m *Mover) MoveByRename(ctx context.Context) (Result, error) {
 	return m.move(ctx, false, nil)
 }
 
-// MoveByCopy moves the folders that are left, copying those that cannot be
-// renamed. ClearSources removes the originals afterwards.
+// MoveByCopy moves the folders left, copying those that cannot be renamed.
+// ClearSources removes the originals afterwards.
 func (m *Mover) MoveByCopy(ctx context.Context, progress func(doneBytes, totalBytes int64)) (Result, error) {
 	return m.move(ctx, true, progress)
 }
@@ -297,7 +293,6 @@ func deviceFolders(root string) ([]string, error) {
 	return folders, nil
 }
 
-// newFolders returns the folders that have no row yet.
 func (r *run) newFolders(rows []Move) []string {
 	var folders []string
 	for _, root := range r.sourceRoots() {
@@ -315,8 +310,7 @@ func (r *run) newFolders(rows []Move) []string {
 	return folders
 }
 
-// Waiting returns the folders that still have to be moved. root is the imports
-// folder. It changes nothing.
+// Waiting returns the folders still to be moved into root, changing nothing.
 func (m *Mover) Waiting(root string) ([]WaitingFolder, error) {
 	rows, err := m.Journal.Pending()
 	if err != nil {
@@ -356,7 +350,6 @@ func sameFolder(a, b string) bool {
 	return err == nil && os.SameFile(first, second)
 }
 
-// measure counts the files below dir.
 func measure(dir string) (files int, bytes int64, err error) {
 	err = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -376,7 +369,6 @@ func measure(dir string) (files int, bytes int64, err error) {
 	return files, bytes, err
 }
 
-// start plans the move of a folder and carries it out.
 func (r *run) start(source string) {
 	if sameFolder(filepath.Dir(source), r.root) {
 		return
@@ -398,9 +390,8 @@ func (r *run) start(source string) {
 	r.advance(Move{ID: id, SourceDir: source, TargetDir: target, State: StatePlanned})
 }
 
-// freeName returns name in dir, numbered if something else has it or if saved
-// ratings and the like still name a folder that was there: the photos that move in
-// must not get those of others.
+// freeName returns name in dir, numbered if it is taken or saved ratings and the
+// like still name it: the photos that move in must not get those of others.
 func (r *run) freeName(dir, name string) (string, error) {
 	for number := 1; number < maxNames; number++ {
 		path := filepath.Join(dir, name)
@@ -426,7 +417,6 @@ func (r *run) freeName(dir, name string) (string, error) {
 	return "", fmt.Errorf("no free name for %q in %s", name, dir)
 }
 
-// exists reports whether anything is at path. It fails if that cannot be told.
 func exists(path string) (bool, error) {
 	_, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -478,8 +468,8 @@ func (r *run) advance(row Move) {
 	}
 }
 
-// parentExists reports whether the drive and folder of the target are there.
-// Without them nothing can be told about a move, so its row has to stay.
+// parentExists: without the target's drive and folder nothing can be told about
+// a move, so its row has to stay.
 func (r *run) parentExists(row Move) bool {
 	parent := filepath.Dir(row.TargetDir)
 	info, err := os.Stat(parent)
@@ -581,9 +571,9 @@ func (r *run) renameOrCopy(row Move) {
 	}
 	if !r.byCopy {
 		r.res.NeedCopy = append(r.res.NeedCopy, WaitingFolder{Dir: row.SourceDir, Files: files, Bytes: bytes})
-		// The row must not wait for the user. A new import can take the target name
-		// meanwhile, and if the system then emptied the cache, the row would look
-		// like a finished rename and pull old ratings onto the new photos.
+		// The row must not wait for the user: a new import could take the target name,
+		// and if the system then emptied the cache, the row would look like a finished
+		// rename and pull old ratings onto the new photos.
 		r.finish(row)
 		return
 	}
@@ -627,7 +617,6 @@ func (r *run) advanceCopied(row Move, source bool) {
 	}
 }
 
-// publish gives the verified copy its name and commits the move.
 func (r *run) publish(row Move) {
 	taken, err := exists(row.TargetDir)
 	if err != nil {
@@ -648,8 +637,8 @@ func (r *run) publish(row Move) {
 	r.commit(row, false)
 }
 
-// commit points the stored paths at the target. renamed says that the source was
-// renamed just now, so that it can be renamed back if that fails.
+// commit points the stored paths at the target. renamed means the source was
+// just renamed, so that it can be renamed back on failure.
 func (r *run) commit(row Move, renamed bool) {
 	// The new names must be on the disk before the database says so.
 	err := r.ops.SyncDir(filepath.Dir(row.TargetDir))
@@ -697,8 +686,8 @@ func (r *run) stateOf(id int64) State {
 	return ""
 }
 
-// replaceRoots updates the values that name an old imports folder itself, which
-// may have been opened like any folder, once all its device folders are gone.
+// replaceRoots updates values naming an old imports folder itself, which may
+// have been opened as a folder, once all its device folders are gone.
 func (r *run) replaceRoots() {
 	for _, old := range r.sourceRoots() {
 		folders, err := deviceFolders(old)

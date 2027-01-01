@@ -18,7 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// rejectsFolder is a folder of photos with an app to move its rejects.
 type rejectsFolder struct {
 	t   *testing.T
 	a   *App
@@ -63,7 +62,6 @@ func (f *rejectsFolder) flag(flag string, names ...string) {
 	require.NoError(f.t, f.a.SetPhotoFlags(f.paths(names...), f.dir, flag))
 }
 
-// snapshot returns every file below the folder with its content.
 func (f *rejectsFolder) snapshot() map[string]string {
 	f.t.Helper()
 	files := make(map[string]string)
@@ -103,8 +101,7 @@ func (f *rejectsFolder) undo() *UndoDuplicatesResult {
 	return res
 }
 
-// movedNames returns the files of a snapshot that are in a rejects folder, by the
-// name they had before.
+// movedNames returns, by their earlier names, the files now in a rejects folder.
 func movedNames(before, after map[string]string) []string {
 	var moved []string
 	for name := range before {
@@ -115,8 +112,7 @@ func movedNames(before, after map[string]string) []string {
 	return moved
 }
 
-// Every row of the table of the design: what moves, and that an undo brings back
-// every byte.
+// What moves, and that an undo brings back every byte.
 func TestMoveRejects(t *testing.T) {
 	still := shotstest.LiveJPEG(t, shotstest.LiveID)
 	video := shotstest.LiveMOV(shotstest.LiveID, nil)
@@ -356,7 +352,6 @@ func TestUndoKeepsDuplicatesAndRejectsApart(t *testing.T) {
 	_, err := f.a.MoveDuplicates(f.dir, f.paths("b.jpg"))
 	require.NoError(t, err)
 
-	// The reject was moved first, but its undo is still offered.
 	f.undo()
 	assert.FileExists(t, f.path("a.jpg"))
 	assert.FileExists(t, f.path("duplicates/b.jpg"))
@@ -368,8 +363,8 @@ func TestUndoKeepsDuplicatesAndRejectsApart(t *testing.T) {
 	assert.FileExists(t, f.path("CullSnap Rejects/a.jpg"))
 }
 
-// The database learns of each move before the file moves, so a new app can finish
-// the undo of a move that a crash interrupted after any step.
+// Each move is recorded before the file moves, so a new app can finish the undo
+// of a move that a crash interrupted after any step.
 func TestUndoRejectMoveAfterRestart(t *testing.T) {
 	files := []string{"a.jpg", "a.cr3"}
 	for moved := range len(files) + 1 {
@@ -395,7 +390,6 @@ func TestUndoRejectMoveAfterRestart(t *testing.T) {
 	}
 }
 
-// The window lists the move and its undo with the other background work.
 func TestMoveRejectsIsListedAsAJob(t *testing.T) {
 	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil})
 	f.flag("reject", "a.jpg")
@@ -423,7 +417,6 @@ func TestPlanRejectsLeavesNewcomerAlone(t *testing.T) {
 	assert.Empty(t, plan.Shots)
 	assert.Empty(t, plan.NotFound)
 
-	// Unless the person rejects it too. The clock of Windows is coarse.
 	time.Sleep(20 * time.Millisecond)
 	f.flag("reject", "a.jpg")
 	assert.Len(t, f.plan(false).Shots, 1)
@@ -524,7 +517,6 @@ func TestUndoKeepsPickMadeInRejectsFolder(t *testing.T) {
 	f.flag("reject", "a.jpg")
 	f.move(f.plan(false))
 	time.Sleep(20 * time.Millisecond)
-	// As the window does with the folder of rejects open.
 	require.NoError(t, f.a.SetPhotoFlags(f.paths("CullSnap Rejects/a.jpg"), f.path("CullSnap Rejects"), "pick"))
 	require.NoError(t, f.a.SetPhotoRating(f.path("CullSnap Rejects/a.jpg"), 4))
 	f.undo()

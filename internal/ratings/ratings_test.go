@@ -53,14 +53,12 @@ func TestDecideRating(t *testing.T) {
 	}
 }
 
-// fixture is a service with its database, and what App does around a mark.
 type fixture struct {
 	*Service
 	store  *storage.SQLiteStore
 	chosen atomic.Pointer[Settings]
 }
 
-// change changes what the person has chosen.
 func (f *fixture) change(edit func(*Settings)) {
 	set := *f.chosen.Load()
 	edit(&set)
@@ -88,8 +86,7 @@ func (f *fixture) SaveOlderRatings(dir string) error {
 	return f.SaveOlder(context.Background(), dir)
 }
 
-// ratingFixture returns a service that saves ratings to files, and a folder with
-// photos. The worker waits so long that a test does its work itself.
+// The worker waits so long that a test does its work itself.
 func ratingFixture(t *testing.T, names ...string) (f *fixture, dir string, photos []string) {
 	t.Helper()
 	store, err := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "cullsnap.db"))
@@ -112,7 +109,6 @@ func ratingFixture(t *testing.T, names ...string) (f *fixture, dir string, photo
 }
 
 func TestMain(m *testing.M) {
-	// The service logs what it does.
 	if err := logger.Init(os.DevNull); err != nil {
 		panic(err)
 	}
@@ -149,7 +145,6 @@ func stateOf(t *testing.T, a *fixture, dir string) *RatingFiles {
 	return state
 }
 
-// seeQuestion is the window reading the state and putting the question on screen.
 func seeQuestion(t *testing.T, a *fixture, dir string) {
 	t.Helper()
 	stateOf(t, a, dir)
@@ -465,8 +460,8 @@ func TestACorrectionDoesNotAnswerALaterQuestion(t *testing.T) {
 	assert.Equal(t, 1, stateOf(t, s, dir).ToDecide)
 }
 
-// An answer covers what was asked about: stars another program has saved since
-// are asked about again, not overwritten.
+// Stars another program saved since the question are asked about again, not
+// overwritten.
 func TestAnswerDoesNotCoverLaterStarsOfTheFile(t *testing.T) {
 	for name, useFiles := range map[string]bool{"the files": true, "CullSnap": false} {
 		t.Run(name, func(t *testing.T) {
@@ -495,8 +490,8 @@ func TestAnswerDoesNotCoverLaterStarsOfTheFile(t *testing.T) {
 	}
 }
 
-// A star key decides a question only about what the window was asked: stars the
-// file got since, also from another file or before a restart, are asked about.
+// A star key decides only what was asked: later stars of the file, also of
+// another file or after a restart, are asked about.
 func TestKeyPressDoesNotDecideWhatWasNotAsked(t *testing.T) {
 	cases := map[string]func(t *testing.T, s *fixture, dir, side string) (file string, stars int){
 		"the file changed": func(t *testing.T, s *fixture, dir, side string) (string, int) {
@@ -559,8 +554,8 @@ func TestFileThatKeepsChangingIsNotSaved(t *testing.T) {
 	assert.Equal(t, 0, stateOf(t, s, dir).Saved)
 }
 
-// A drive that hangs holds up neither the other folders nor whoever waits for the
-// files, and Stop ends a wait.
+// A hung drive holds up neither other folders nor whoever waits for the files,
+// and Stop ends a wait.
 func TestHungDriveHoldsNothingUp(t *testing.T) {
 	s, dir, photos := ratingFixture(t, "a.CR3")
 	other := filepath.Join(t.TempDir(), "b.CR3")
@@ -577,7 +572,6 @@ func TestHungDriveHoldsNothingUp(t *testing.T) {
 
 	s.syncForTest(nil)
 	assert.Equal(t, 3, sidecarStars(t, filepath.Join(filepath.Dir(other), "b.xmp")))
-	// Not saved, and still queued, also with stars given while it hangs.
 	require.NoError(t, s.SetPhotoRating(photos[0], 5))
 	s.syncForTest(nil)
 	assert.Equal(t, 1, stateOf(t, s, dir).Waiting)
@@ -592,14 +586,14 @@ func TestHungDriveHoldsNothingUp(t *testing.T) {
 	close(release)
 	assert.Eventually(t, func() bool { return !s.DriveStalled(dir) }, 5*time.Second, 10*time.Millisecond)
 	s.mu.Lock()
-	s.timeout = 0 // the usual limit: this write must not be given up on
+	s.timeout = 0
 	s.mu.Unlock()
 	s.syncForTest(nil)
 	assert.Equal(t, 5, sidecarStars(t, filepath.Join(dir, "a.xmp")))
 }
 
-// Reading the state is not seeing the question, and a key press answers what was
-// on screen when it was pressed, not what has been shown by the time of writing.
+// A key press answers what was on screen then: reading the state is not seeing
+// the question, nor is what is shown by the time of writing.
 func TestOnlyTheQuestionOnScreenIsAnswered(t *testing.T) {
 	for name, later := range map[string]bool{"never on screen": false, "shown after the press": true} {
 		t.Run(name, func(t *testing.T) {

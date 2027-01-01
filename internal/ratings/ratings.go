@@ -21,12 +21,10 @@ import (
 	"time"
 )
 
-// Star ratings are also kept in .xmp files beside the photos, so that other
-// programs see them. The database is written first and never waits for the disk
-// of the photos. One background worker then makes the file and the database
-// agree, going by what the file said when they last did. There is no list that
-// could be lost: what a crash or an unplugged drive left unsaved is found by the
-// same comparison when the folder is opened again.
+// The database is written first and never waits for the photos' disk. One worker
+// then makes .xmp file and database agree, going by what the file said when they
+// last did. There is no list that could be lost: what a crash or unplugged drive
+// left unsaved is found by the same comparison when the folder is opened again.
 
 const (
 	ratingDelay      = 400 * time.Millisecond // after the last change of a photo
@@ -35,25 +33,23 @@ const (
 	ratingFocusAfter = 30 * time.Second
 	ratingBatch      = 50 // photos compared while the file lock is held once
 	ratingTries      = 3
-	// ratingTimeout is how long one photo's files may take before the worker goes
-	// on without them: a network drive that hangs must not hold up everything else.
+	// A network drive that hangs must not hold up everything else.
 	ratingTimeout = 10 * time.Second
 	ratingHold    = time.Second // after which a comparison lets others at the files
 	// ratingStopGrace is what a running write gets to finish when a wait is stopped.
 	ratingStopGrace   = 500 * time.Millisecond
 	ratingStalledWait = 5 * time.Second // before a folder that hangs is tried again
 
-	// AnnouncedKey is the setting that is filled once the person has seen that
-	// files are written.
+	// AnnouncedKey is the setting set once the person knows that files are written.
 	AnnouncedKey = "ratingsInXMPAnnounced"
 
-	// untrustedAge covers the 2 second steps of the dates on exFAT: a file read
-	// this soon after it changed can change again without a new size or date.
+	// exFAT dates have 2 second steps: a file read this soon after a change can
+	// change again without a new size or date.
 	untrustedAge = 3 * time.Second
 )
 
-// ErrDriveNotAnswering stops work on the files of a folder while a call for one
-// of its drives has not returned, see DriveStalled.
+// ErrDriveNotAnswering: a call for a drive of the folder has not returned, see
+// DriveStalled.
 var ErrDriveNotAnswering = userError("The drive of this folder is not answering. Try again in a moment.")
 
 // userError is shown to the person as it stands, so it is written as a sentence.
@@ -61,7 +57,7 @@ type userError string
 
 func (e userError) Error() string { return string(e) }
 
-// UserMessage makes a failed job show the error as it stands.
+// UserMessage marks the error as one to show as it is.
 func (e userError) UserMessage() string { return string(e) }
 
 // Settings is what the person has chosen about rating files.
@@ -85,20 +81,19 @@ type Store interface {
 // Deps is what a Service works with.
 type Deps struct {
 	Store Store
-	// Locks is the same as that of whoever moves or copies files, so that a file
-	// is never written while it moves.
+	// Shared with whoever moves or copies files, so that a file is never written
+	// while it moves.
 	Locks    *photofiles.Locks
 	Host     *work.Host
 	Settings func() Settings // read each time, since the person can change them
 
-	// Set by tests only.
-	Delay      time.Duration      // before a rating is written, 0 means the usual
-	Timeout    time.Duration      // for the files of one photo, 0 means the usual
-	BeforeSync func(photo string) // runs before the files of a photo are touched
+	// Set by tests only; a zero Delay or Timeout means the usual.
+	Delay      time.Duration
+	Timeout    time.Duration
+	BeforeSync func(photo string)
 }
 
-// Service keeps the ratings and their files agreeing. It is safe for use by
-// several goroutines.
+// Service keeps ratings and their files agreeing. Safe for concurrent use.
 type Service struct {
 	store    Store
 	locks    *photofiles.Locks
@@ -109,16 +104,15 @@ type Service struct {
 	waiting map[string]waitingRating // ratings given by hand, by photo
 	compare []string                 // photos of the open folder still to compare
 	round   int                      // counts the comparisons started
-	folder  string                   // the open folder
-	photos  []string                 // and its photos
-	checked time.Time                // when the open folder was last compared
-	blocked map[string]bool          // folders that cannot be written
-	wake    chan struct{}            // nil until the worker runs
-	delay   time.Duration            // 0 means ratingDelay
-	// seen is what the files of photos with a question said when they were last
-	// compared, offered what that was when the window last read the state, and
-	// shown what it was when the window put the question on screen: an answer
-	// covers only that.
+	folder  string
+	photos  []string
+	checked time.Time       // when the open folder was last compared
+	blocked map[string]bool // folders that cannot be written
+	wake    chan struct{}   // nil until the worker runs
+	delay   time.Duration   // 0 means ratingDelay
+	// seen is what the files of photos with a question last said, offered that when
+	// the window last read the state, and shown that when it put the question on
+	// screen: an answer covers only that.
 	seen, offered, shown map[string]fileStars
 	stalled              map[string]bool // folders with a disk call that has not returned
 
@@ -136,7 +130,6 @@ func New(d Deps) *Service {
 	}
 }
 
-// fileStars is the file of a photo as a question was about it.
 type fileStars struct {
 	path  string
 	stars int
@@ -145,14 +138,14 @@ type fileStars struct {
 type waitingRating struct {
 	due   time.Time
 	tries int
-	// asked is what the person had been asked about this photo when they rated
-	// it. A question that arose since cannot have been answered.
+	// what the person had been asked when they rated; a later question cannot have
+	// been answered
 	asked Asked
 }
 
 // Asked is the question about a photo at the moment the person answered.
 type Asked struct {
-	problem string    // "" if there was none
+	problem string
 	file    fileStars // what was on screen; zero if the question was not
 }
 
@@ -174,9 +167,8 @@ type fileRating struct {
 	stars         int
 }
 
-// decideRating compares the stars in CullSnap (d) with those of the file, going
-// by the stars they last agreed on (b, or storage.UnknownRating). byHand says
-// that the person has just given d.
+// decideRating compares CullSnap's stars (d) with the file's, going by those
+// they last agreed on (b, or storage.UnknownRating). byHand: d was just given.
 func decideRating(d, b int, file fileRating, byHand bool) ratingAction {
 	f := 0
 	if file.exists && file.rated {
@@ -218,12 +210,12 @@ func decideRating(d, b int, file fileRating, byHand bool) ratingAction {
 type ratingSync int
 
 const (
-	syncCompare ratingSync = iota // as the folder is compared
-	syncByHand                    // the person has just rated the photo
-	syncDecided                   // and had been asked which stars count
-	syncOffered                   // and had been offered to save older stars
-	syncUseFile                   // the person chose the stars of the file
-	syncSave                      // the person chose the stars of CullSnap
+	syncCompare ratingSync = iota
+	syncByHand
+	syncDecided
+	syncOffered
+	syncUseFile // the person chose the stars of the file
+	syncSave    // the person chose the stars of CullSnap
 )
 
 // enabledFor says whether the file of photo may be read and written.
@@ -236,8 +228,8 @@ func (s *Service) enabledFor(photo string) bool {
 	return set.CacheDir == "" || !photofiles.IsWithin(photo, set.CacheDir)
 }
 
-// AskedAbout returns the photos whose stars the person has been asked about. It
-// is read before new stars are saved, so that no later question counts.
+// AskedAbout returns the photos whose stars the person has been asked about,
+// read before new stars are saved so that no later question counts.
 func (s *Service) AskedAbout(paths []string) map[string]Asked {
 	asked := make(map[string]Asked)
 	for _, path := range paths {
@@ -259,8 +251,8 @@ func (s *Service) AskedAbout(paths []string) map[string]Asked {
 // RatedByHand queues the files of photos whose stars the person has changed.
 func (s *Service) RatedByHand(paths []string, asked map[string]Asked) {
 	s.queue(paths, func(path string, earlier *waitingRating) Asked {
-		// A rating that still waits decides what the person had been shown: a
-		// correction cannot answer a question that arose since the first press.
+		// A waiting rating decides what had been shown: a correction cannot answer a
+		// question that arose since the first press.
 		if earlier != nil {
 			return earlier.asked
 		}
@@ -269,8 +261,8 @@ func (s *Service) RatedByHand(paths []string, asked map[string]Asked) {
 }
 
 // RatedByUndo queues the files of photos whose stars an undo or redo changed. It
-// answers no question, not even the one a rating still waiting would have: the
-// person took stars back and did not choose between CullSnap and the file.
+// answers no question, not even a waiting rating's: taking stars back is no
+// choice between CullSnap and the file.
 func (s *Service) RatedByUndo(paths []string) {
 	s.queue(paths, func(string, *waitingRating) Asked { return Asked{} })
 }
@@ -326,8 +318,8 @@ func (s *Service) compareOpenFolder() {
 	}
 }
 
-// FilesSwitched catches up with the setting: the open folder is compared
-// when the files are on again, and the window drops its questions when they are off.
+// FilesSwitched catches up with the setting: on, the open folder is compared;
+// off, the window drops its questions.
 func (s *Service) FilesSwitched() {
 	s.compareOpenFolder()
 	s.mu.Lock()
@@ -338,8 +330,7 @@ func (s *Service) FilesSwitched() {
 	}
 }
 
-// Check compares the open folder again, as the window does when it
-// gets the focus back, unless that was done a moment ago.
+// Check compares the open folder again, as on focus, unless just done.
 func (s *Service) Check(dirPath string) {
 	s.mu.Lock()
 	due := s.folder == filepath.Clean(dirPath) && time.Since(s.checked) >= ratingFocusAfter
@@ -377,7 +368,6 @@ func (s *Service) runWorker(ctx context.Context, wake <-chan struct{}) {
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	busy := false
-	// Folders are listed once for a whole comparison, not once for every batch.
 	listings := &folderCache{}
 	round := 0
 	for {
@@ -398,14 +388,12 @@ func (s *Service) runWorker(ctx context.Context, wake <-chan struct{}) {
 			continue // there may be something that is due sooner
 		case <-due:
 		}
-		// Never behind a long copy or move: those write the waiting ratings
-		// themselves before they start.
+		// Never behind a long copy or move: those write the waiting ratings themselves.
 		busy = !s.locks.Files.TryLock()
 		if busy {
 			continue
 		}
 		s.emitChanged(func() []string {
-			// Deferred, so that a panic cannot leave exports and moves waiting.
 			defer s.locks.Files.Unlock()
 			changed := s.write(ctx, s.takeWaiting(time.Now()))
 			batch, current := s.takeCompare()
@@ -419,8 +407,6 @@ func (s *Service) runWorker(ctx context.Context, wake <-chan struct{}) {
 	}
 }
 
-// nextWork says how long the worker can sleep, and whether there is
-// nothing to do at all.
 func (s *Service) nextWork() (wait time.Duration, idle bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -439,8 +425,8 @@ func (s *Service) nextWork() (wait time.Duration, idle bool) {
 	return max(time.Until(next), 0), false
 }
 
-// takeWaiting removes the ratings that are due from the queue. The caller holds
-// locks.Files, so that whoever holds it next finds none half done.
+// takeWaiting removes the due ratings from the queue. The caller holds
+// locks.Files, so that its next holder finds none half done.
 func (s *Service) takeWaiting(now time.Time) map[string]waitingRating {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -454,7 +440,6 @@ func (s *Service) takeWaiting(now time.Time) map[string]waitingRating {
 	return due
 }
 
-// takeCompare returns the next photos to compare and which comparison they are of.
 func (s *Service) takeCompare() (batch []string, round int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -464,8 +449,6 @@ func (s *Service) takeCompare() (batch []string, round int) {
 	return batch, s.round
 }
 
-// compareLater puts back what is left of a batch, unless a new comparison has
-// started meanwhile.
 func (s *Service) compareLater(photos []string, round int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -474,9 +457,8 @@ func (s *Service) compareLater(photos []string, round int) {
 	}
 }
 
-// WriteWaiting writes every rating that is still waiting. Exports and
-// moves call it while they hold locks.Files, so that the files they take are up to
-// date.
+// WriteWaiting writes every waiting rating. Exports and moves call it while
+// holding locks.Files, so that the files they take are up to date.
 func (s *Service) WriteWaiting(ctx context.Context) {
 	s.emitChanged(s.write(ctx, s.takeWaiting(time.Now().Add(time.Hour))))
 }
@@ -502,8 +484,8 @@ func (s *Service) writeBeforeQuit() {
 	}
 }
 
-// folderCache holds the listings of one round of work. A call that was given up
-// on can still be using them, hence the lock.
+// folderCache holds one round's listings. A given up call can still use them,
+// hence the lock.
 type folderCache struct {
 	mu     sync.Mutex
 	listed map[string]*sidecar.Folder
@@ -530,9 +512,8 @@ func (f *folderCache) of(ctx context.Context, photo string) (*sidecar.Folder, er
 	return folder, nil
 }
 
-// write handles ratings given by hand and returns the photos whose stars
-// or state changed. It stops when ctx ends and puts what is left back in the
-// queue, for writeBeforeQuit or for the next opening.
+// write handles ratings given by hand and returns the photos that changed. When
+// ctx ends, the rest goes back in the queue.
 func (s *Service) write(ctx context.Context, waiting map[string]waitingRating) (changed []string) {
 	folders := &folderCache{}
 	for photo, w := range waiting {
@@ -556,7 +537,7 @@ func (s *Service) write(ctx context.Context, waiting map[string]waitingRating) (
 			w.due = time.Now().Add(ratingBusyWait)
 			s.putBack(photo, w)
 		case again:
-			// Or the stars would be shown as saved.
+			// Without this the stars would show as saved.
 			logger.Log.Warn("ratings: the file kept changing, not saved", "photo", photo)
 			if s.markFailed(photo) {
 				changed = append(changed, photo)
@@ -566,7 +547,6 @@ func (s *Service) write(ctx context.Context, waiting map[string]waitingRating) (
 	return changed
 }
 
-// markFailed records that the stars of a photo are not in its file.
 func (s *Service) markFailed(photo string) bool {
 	old, known, err := s.store.GetRatingSidecar(photo)
 	if err != nil {
@@ -581,9 +561,9 @@ func (s *Service) markFailed(photo string) bool {
 	return s.remember(old, known, failed)
 }
 
-// syncBounded is sync, given up on when the disk does not answer in time or
-// ctx ends. The call goes on by itself, and its folder is left alone until it has
-// returned. The caller holds locks.Files.
+// syncBounded is sync, given up on when the disk is too slow or ctx ends. The
+// call goes on, and its folder is left alone until it returns. The caller holds
+// locks.Files.
 func (s *Service) syncBounded(ctx context.Context, folders *folderCache, photo string, how ratingSync, answered fileStars) (changed, again, waits bool) {
 	if !s.enabledFor(photo) {
 		return false, false, false
@@ -606,7 +586,6 @@ func (s *Service) syncBounded(ctx context.Context, folders *folderCache, photo s
 	go func() {
 		defer cancel()
 		var res result
-		// A panic is logged by Do and leaves the result empty.
 		_ = safely.Do("rating file", func() error {
 			if before != nil {
 				before(photo)
@@ -662,8 +641,8 @@ func (s *Service) syncBounded(ctx context.Context, folders *folderCache, photo s
 	return how != syncCompare && s.markFailed(photo), false, true
 }
 
-// DriveStalled says whether a call for a folder below dir has not returned.
-// Its files must not move until it has.
+// DriveStalled reports a call below dir that has not returned. Its files must
+// not move until it has.
 func (s *Service) DriveStalled(dir string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -676,7 +655,6 @@ func (s *Service) DriveStalled(dir string) bool {
 	return false
 }
 
-// putBack queues a rating again, unless the photo has been rated since.
 func (s *Service) putBack(photo string, w waitingRating) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -698,15 +676,13 @@ func byHand(w waitingRating) ratingSync {
 	return syncByHand
 }
 
-// CompareNow compares the files of photos with the database. The caller holds
-// the lock on the files.
+// CompareNow compares photos with the database. The caller holds locks.Files.
 func (s *Service) CompareNow(ctx context.Context, photos []string) {
 	s.compareSome(ctx, &folderCache{}, photos)
 }
 
-// compareSome compares the files of photos and returns those whose stars or
-// state changed. It stops after ratingHold and returns the photos it has not
-// reached, so that an export or move gets its turn.
+// compareSome returns the photos that changed. It stops after ratingHold, so
+// that an export or move gets its turn, and returns those not reached.
 func (s *Service) compareSome(ctx context.Context, folders *folderCache, photos []string) (changed, rest []string) {
 	start := time.Now()
 	for i, photo := range photos {
@@ -723,9 +699,9 @@ func (s *Service) compareSome(ctx context.Context, folders *folderCache, photos 
 	return changed, nil
 }
 
-// sync makes one photo and its file agree. The caller holds locks.Files. It
-// reports whether the window has something new to show, and whether to try again
-// because the file changed while it was handled.
+// sync makes one photo and its file agree; the caller holds locks.Files. It
+// reports whether the window has news, and whether to retry because the file
+// changed meanwhile.
 func (s *Service) sync(ctx context.Context, folders *folderCache, photo string, how ratingSync, answered fileStars) (changed, again bool) {
 	if !s.enabledFor(photo) {
 		return false, false
@@ -791,13 +767,12 @@ func (s *Service) sync(ctx context.Context, folders *folderCache, photo string, 
 	}
 
 	current := fileStars{path, f}
-	// Another program has given the file other stars since the question, so the
-	// answer was not about them.
-	// A key press that decides a question is such an answer too.
+	// The file got other stars since the question, so the answer, or key press
+	// deciding it, was not about them.
 	outdated := (how == syncUseFile || how == syncSave || how == syncDecided) &&
 		old.Problem == storage.SidecarConflict && d != f && f != 0 && current != answered
 
-	// Given up on: whoever did may have moved the files since.
+	// Given up on: the files may have moved since.
 	if ctx.Err() != nil {
 		return false, true
 	}
@@ -816,7 +791,6 @@ func (s *Service) sync(ctx context.Context, folders *folderCache, photo string, 
 		how == syncDecided && old.Problem == storage.SidecarConflict:
 		action = ratingWrite
 	case how == syncSave, how == syncOffered:
-		// The offer was made for a photo whose file holds no stars.
 		action = ratingAsk
 		if f == 0 || f == d {
 			action = ratingWrite
@@ -852,8 +826,8 @@ func (s *Service) sync(ctx context.Context, folders *folderCache, photo string, 
 		return f != d, false
 
 	case ratingOffer, ratingAsk:
-		// The window reads the question again when the file says something else,
-		// also the first time after a start.
+		// News when the file says something else, also the first time after a start:
+		// the window then reads the question again.
 		news := s.saw(photo, current)
 		now.Rating, now.Modified = agreed, 0
 		now.Problem = storage.SidecarConflict
@@ -886,13 +860,11 @@ func (s *Service) sync(ctx context.Context, folders *folderCache, photo string, 
 	if !written.Exists {
 		return s.forget(old, known), false
 	}
-	// What Write returns is what we wrote. Reading again could find another
-	// program's save and take it for ours.
+	// What we wrote: reading again could take another program's save for ours.
 	return s.remember(old, known, remembered(photo, &written, d)), false
 }
 
-// saw records what a file said when its photo got or kept a question, and
-// reports whether that is news.
+// saw records what a file said at a question and reports whether that is news.
 func (s *Service) saw(photo string, file fileStars) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -904,16 +876,15 @@ func (s *Service) saw(photo string, file fileStars) bool {
 	return !ok || earlier != file
 }
 
-// shownOf is what the file of a photo said in the question on screen.
+// shownOf is what the file said in the question on screen.
 func (s *Service) shownOf(photo string) fileStars {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.shown[photo]
 }
 
-// ShownQuestion records that the window has put the question about the
-// differing stars of a folder on screen. Reading the state is not that: another
-// message can be in its place.
+// ShownQuestion records that the window has put the folder's question on screen.
+// Reading the state is not that: another message can be in its place.
 func (s *Service) ShownQuestion(dirPath string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -928,7 +899,6 @@ func (s *Service) ShownQuestion(dirPath string) {
 	}
 }
 
-// remembered is the row for a file that says stars.
 func remembered(photo string, file *sidecar.File, stars int) storage.RatingSidecar {
 	row := storage.RatingSidecar{PhotoPath: photo, SidecarPath: file.Path, Rating: stars, Size: file.Size}
 	if file.Exists && time.Since(file.ModTime) >= untrustedAge {
@@ -937,7 +907,6 @@ func remembered(photo string, file *sidecar.File, stars int) storage.RatingSidec
 	return row
 }
 
-// remember saves a row and reports whether what the window shows changed.
 func (s *Service) remember(old storage.RatingSidecar, known bool, row storage.RatingSidecar) bool {
 	if row.Problem != storage.SidecarConflict {
 		s.closeQuestion(row.PhotoPath)
@@ -952,8 +921,8 @@ func (s *Service) remember(old storage.RatingSidecar, known bool, row storage.Ra
 	return !known || row.Problem != old.Problem
 }
 
-// closeQuestion drops what was on screen about a photo once there is no
-// question. The same stars in a later conflict have not been seen.
+// closeQuestion drops what was on screen: the same stars in a later conflict
+// have not been seen.
 func (s *Service) closeQuestion(photo string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -988,7 +957,6 @@ func (s *Service) blockFolder(photo string) {
 	s.blocked[filepath.Dir(photo)] = true
 }
 
-// emitChanged tells the window which folder to load the ratings of again.
 func (s *Service) emitChanged(photos []string) {
 	if len(photos) == 0 {
 		return
@@ -1009,15 +977,14 @@ func (s *Service) emitChanged(photos []string) {
 	}
 }
 
-// RatingFiles says how the .xmp files of a folder's photos stand. Photos without
-// an entry have nothing to say.
+// RatingFiles says how the .xmp files of a folder's photos stand.
 type RatingFiles struct {
 	Saved    int               `json:"saved"`
 	Waiting  int               `json:"waiting"`
 	Failed   int               `json:"failed"`
 	ToDecide int               `json:"toDecide"`
-	Unsaved  int               `json:"unsaved"`  // older ratings that no file holds
-	Photos   map[string]string `json:"photos"`   // "saved", "waiting", "failed", "conflict" or "unsaved"
+	Unsaved  int               `json:"unsaved"`
+	Photos   map[string]string `json:"photos"`
 	Announce bool              `json:"announce"` // the person has not yet been told that files are written
 }
 
@@ -1042,7 +1009,7 @@ func (s *Service) State(dirPath string) (*RatingFiles, error) {
 		if state == "" {
 			state = "saved"
 		} else if _, err := os.Lstat(row.PhotoPath); errors.Is(err, fs.ErrNotExist) {
-			continue // moved or deleted: nothing left to decide
+			continue
 		}
 		result.Photos[row.PhotoPath] = state
 	}
@@ -1078,8 +1045,7 @@ func (s *Service) State(dirPath string) (*RatingFiles, error) {
 	return result, nil
 }
 
-// FileState says how one photo's stars stand with its .xmp file, in the words of
-// GetRatingFiles.
+// FileState is one photo's state, in the words of RatingFiles.Photos.
 func (s *Service) FileState(path string) string {
 	if !s.settings().Enabled {
 		return ""
@@ -1133,7 +1099,7 @@ func (s *Service) settle(ctx context.Context, dirPath, problem string, how ratin
 	if err != nil {
 		return fmt.Errorf("failed to find the photos to settle: %w", err)
 	}
-	// What was on screen when the person answered, before any wait.
+	// Read before any wait.
 	answered := make(map[string]fileStars, len(rows))
 	for _, row := range rows {
 		answered[row.PhotoPath] = s.shownOf(row.PhotoPath)
@@ -1149,14 +1115,13 @@ func (s *Service) settle(ctx context.Context, dirPath, problem string, how ratin
 		if ctx.Err() != nil {
 			break
 		}
-		// Rating it by hand meanwhile has settled it.
 		now, known, err := s.store.GetRatingSidecar(row.PhotoPath)
 		if err != nil || !known || now.Problem != problem {
 			continue
 		}
 		s.syncBounded(ctx, folders, row.PhotoPath, how, answered[row.PhotoPath])
-		// Also a photo that is asked about again: the window has to read the new
-		// question before an answer can cover it.
+		// Also if asked again: the window has to read the new question before an answer
+		// can cover it.
 		changed = append(changed, row.PhotoPath)
 	}
 	s.emitChanged(changed)

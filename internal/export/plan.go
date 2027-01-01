@@ -17,24 +17,22 @@ import (
 // Options choose which files of a shot come along with a picked photo.
 type Options = model.ExportOptions
 
-// DefaultOptions keeps a photo's edits and motion with it. RAW files are left out
-// because they are large and often not wanted next to a finished JPEG.
+// DefaultOptions keeps edits and motion. RAW files are left out: large and often
+// not wanted next to a finished JPEG.
 func DefaultOptions() Options {
 	return Options{Sidecars: true, LiveVideo: true}
 }
 
-// unit is what arrives in the destination together or not at all: the files of one
-// shot that are to be exported.
+// unit is the files of one shot that arrive together or not at all.
 type unit struct {
-	picked []model.Photo // the picked files among them
+	picked []model.Photo
 	files  []string
 	err    error // why the files of the shot could not be determined
-	// still holds the photo files of a Live Photo whose video is exported on its
-	// own, so that both get the same date in their names.
+	// still holds the photo files of a Live Photo whose video is exported alone, so
+	// that both get the same date in their names.
 	still []string
 }
 
-// trim returns the picked entry of path, which says whether to trim it.
 func (u *unit) trim(path string) model.Photo {
 	for i := range u.picked {
 		if filepath.Clean(u.picked[i].Path) == path {
@@ -52,12 +50,11 @@ func (u *unit) add(paths ...string) {
 	}
 }
 
-// folders is what the folders of the picked photos say about their shots.
 type folders struct {
-	shotOf     map[string]*shots.Shot // by each photo file of a shot
-	liveOwner  map[string]*shots.Shot // by the video of a Live Photo
-	videoEdits map[string][]string    // by a video that is not part of a Live Photo
-	unreadable map[string]error       // by folder
+	shotOf     map[string]*shots.Shot
+	liveOwner  map[string]*shots.Shot
+	videoEdits map[string][]string
+	unreadable map[string]error // by folder
 }
 
 func isVideo(path string) bool {
@@ -76,7 +73,6 @@ func plan(ctx context.Context, photos []model.Photo, options Options) ([]*unit, 
 	byShot := make(map[*shots.Shot]*unit)
 	seen := make(map[string]bool, len(photos))
 	var videos []model.Photo
-	// Photos come first, so that a picked video can join the Live Photo it is part of.
 	for i := range photos {
 		p := photos[i]
 		path := filepath.Clean(p.Path)
@@ -129,8 +125,8 @@ func plan(ctx context.Context, photos []model.Photo, options Options) ([]*unit, 
 	return units, nil
 }
 
-// stillsOf returns the files that say when a Live Photo was taken, in the order in
-// which its still is dated: what is exported of it, else its pictures, RAW last.
+// stillsOf returns the files that date a Live Photo: what is exported of its
+// still, else its pictures, RAW last.
 func stillsOf(owner *shots.Shot, exported *unit) []string {
 	if exported != nil {
 		return slices.Concat(exported.pickedPaths(), exported.files)
@@ -156,7 +152,6 @@ func (u *unit) pickedPaths() []string {
 	return paths
 }
 
-// addCompanions adds the files of shot that belong to the picked ones.
 func (u *unit) addCompanions(shot *shots.Shot, options Options) {
 	isRAW := func(path string) bool { return raw.IsRAWExt(filepath.Ext(path)) }
 	isStill := func(path string) bool {
@@ -182,7 +177,6 @@ func (u *unit) addCompanions(shot *shots.Shot, options Options) {
 	files := slices.Clone(u.files)
 	for _, sidecar := range shot.Sidecars {
 		if _, ext := raw.SplitShotPath(sidecar); !strings.EqualFold(ext, raw.SidecarExt) {
-			// "IMG_1.CR3.xmp" goes wherever IMG_1.CR3 goes.
 			file := strings.TrimSuffix(sidecar, filepath.Ext(sidecar))
 			if slices.ContainsFunc(files, func(f string) bool { return strings.EqualFold(f, file) }) {
 				u.add(sidecar)
@@ -196,7 +190,6 @@ func (u *unit) addCompanions(shot *shots.Shot, options Options) {
 	}
 }
 
-// editsOf returns the sidecars that are named after file, as in "IMG_1.MOV.xmp".
 func editsOf(sidecars []string, file string) []string {
 	var named []string
 	for _, sidecar := range sidecars {
@@ -207,7 +200,6 @@ func editsOf(sidecars []string, file string) []string {
 	return named
 }
 
-// count adds the files of the unit to contents and returns their size together.
 func (u *unit) count(contents *model.ExportContents) (size int64) {
 	for _, path := range u.files {
 		kind := &contents.RAWs
@@ -229,8 +221,8 @@ func (u *unit) count(contents *model.ExportContents) (size int64) {
 	return size
 }
 
-// Estimate returns what an export of photos with these options would write, without
-// writing anything. A trimmed video counts with its full size.
+// Estimate returns what an export would write, without writing. A trimmed video
+// counts with its full size.
 func Estimate(ctx context.Context, photos []model.Photo, options Options) (model.ExportContents, error) {
 	var contents model.ExportContents
 	units, err := plan(ctx, photos, options)
@@ -243,9 +235,8 @@ func Estimate(ctx context.Context, photos []model.Photo, options Options) (model
 	return contents, nil
 }
 
-// readFolders lists each folder of a picked file once and groups the files that
-// share a name with a picked one. Other files cannot belong to a picked shot, and
-// leaving them out saves reading them.
+// readFolders lists each picked file's folder once and groups only the files
+// sharing a name with a picked one, which saves reading the others.
 func readFolders(ctx context.Context, photos []model.Photo) (*folders, error) {
 	wanted := make(map[raw.ShotKey]bool, len(photos))
 	var dirs []string
@@ -304,8 +295,8 @@ func readFolders(ctx context.Context, photos []model.Photo) (*folders, error) {
 		}
 	}
 
-	// shots.Group only gives edit files to photos, so the other videos are grouped a
-	// second time in that role.
+	// shots.Group gives edit files only to photos, so the other videos are grouped
+	// again in that role.
 	var plain, live []string
 	for _, video := range videos {
 		if found.liveOwner[video] == nil {
