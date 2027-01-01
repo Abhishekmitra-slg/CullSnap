@@ -64,7 +64,7 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 	})
 	job.Progress(int64(len(result.Exported)), int64(len(photos)), "")
 	if len(result.Failures) > 0 {
-		reportFailures(ctx, job, len(result.Exported), countedPhotos(len(result.Failures))+" could not be exported.")
+		job.ReportFailures(ctx, len(result.Exported), countedPhotos(len(result.Failures))+" could not be exported.")
 	}
 
 	// Also for an export that was cut short: these files are already on disk.

@@ -1,7 +1,7 @@
 // The types of the Go backend, by name. Wails groups them by Go package, so a
 // type that moves to another package changes its line here and nothing else.
 // Nothing else imports wailsjs/go/models.
-import {app, cloudsource, device, jobs, model, ratings, storage} from '../wailsjs/go/models';
+import {app, cloudsource, device, jobs, model, moves, ratings, storage} from '../wailsjs/go/models';
 
 export type AIBudget = app.AIBudget;
 export const AIConsentRequest = app.AIConsentRequest;
@@ -31,12 +31,12 @@ export const CloudRunEstimate = app.CloudRunEstimate;
 export type CloudRunEstimate = app.CloudRunEstimate;
 export const CloudRunOptions = app.CloudRunOptions;
 export type CloudRunOptions = app.CloudRunOptions;
-export const DedupStatus = app.DedupStatus;
-export type DedupStatus = app.DedupStatus;
-export const DedupeResult = app.DedupeResult;
-export type DedupeResult = app.DedupeResult;
-export const DuplicateShot = app.DuplicateShot;
-export type DuplicateShot = app.DuplicateShot;
+export const DedupStatus = moves.DedupStatus;
+export type DedupStatus = moves.DedupStatus;
+export const DedupeResult = moves.DedupeResult;
+export type DedupeResult = moves.DedupeResult;
+export const DuplicateShot = moves.DuplicateShot;
+export type DuplicateShot = moves.DuplicateShot;
 export const ExportPlace = app.ExportPlace;
 export type ExportPlace = app.ExportPlace;
 export type ImportsFolderMove = app.ImportsFolderMove;
@@ -46,10 +46,10 @@ export const ImportsStatus = app.ImportsStatus;
 export type ImportsStatus = app.ImportsStatus;
 export const InstructionCheck = app.InstructionCheck;
 export type InstructionCheck = app.InstructionCheck;
-export const MoveDuplicatesResult = app.MoveDuplicatesResult;
-export type MoveDuplicatesResult = app.MoveDuplicatesResult;
-export const MoveRejectsResult = app.MoveRejectsResult;
-export type MoveRejectsResult = app.MoveRejectsResult;
+export const MoveDuplicatesResult = moves.MoveDuplicatesResult;
+export type MoveDuplicatesResult = moves.MoveDuplicatesResult;
+export const MoveRejectsResult = moves.MoveRejectsResult;
+export type MoveRejectsResult = moves.MoveRejectsResult;
 export type PausedCloudRun = app.PausedCloudRun;
 export type PhotoDetails = app.PhotoDetails;
 export type PhotoFace = app.PhotoFace;
@@ -59,13 +59,13 @@ export const RatingFiles = ratings.RatingFiles;
 export type RatingFiles = ratings.RatingFiles;
 export const RecentShoot = app.RecentShoot;
 export type RecentShoot = app.RecentShoot;
-export const RejectPlan = app.RejectPlan;
-export type RejectPlan = app.RejectPlan;
-export const SimilarGroup = app.SimilarGroup;
-export type SimilarGroup = app.SimilarGroup;
-export type SimilarShot = app.SimilarShot;
-export const UndoDuplicatesResult = app.UndoDuplicatesResult;
-export type UndoDuplicatesResult = app.UndoDuplicatesResult;
+export const RejectPlan = moves.RejectPlan;
+export type RejectPlan = moves.RejectPlan;
+export const SimilarGroup = moves.SimilarGroup;
+export type SimilarGroup = moves.SimilarGroup;
+export type SimilarShot = moves.SimilarShot;
+export const UndoDuplicatesResult = moves.UndoDuplicatesResult;
+export type UndoDuplicatesResult = moves.UndoDuplicatesResult;
 export const VLMDetailedStatus = app.VLMDetailedStatus;
 export type VLMDetailedStatus = app.VLMDetailedStatus;
 

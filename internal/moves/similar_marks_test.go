@@ -1,4 +1,4 @@
-package app
+package moves
 
 import (
 	"cullsnap/internal/model"

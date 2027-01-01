@@ -390,7 +390,7 @@ func (a *App) MoveImports() (err error) {
 	cleared, clearErr := mover.ClearSources(appCtx)
 	a.setImportsMoveProblems(append(res.Problems, cleared.Problems...))
 	if len(res.Problems)+len(cleared.Problems) > 0 {
-		reportFailures(ctx, job, len(res.Moved), "Some imported photos could not be moved.")
+		job.ReportFailures(ctx, len(res.Moved), "Some imported photos could not be moved.")
 	}
 
 	moved := []ImportsFolderMove{}

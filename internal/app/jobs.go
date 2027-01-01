@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/model"
+	"cullsnap/internal/moves"
 	"cullsnap/internal/photofiles"
 	"path/filepath"
 )
@@ -12,11 +13,11 @@ import (
 const (
 	jobScan          = "scan"
 	jobThumbnails    = "thumbnails"
-	jobDuplicates    = "duplicates"
-	jobDuplicateMove = "duplicate-move"
-	jobDuplicateUndo = "duplicate-undo"
-	jobRejects       = "rejects"
-	jobRejectsUndo   = "rejects-undo"
+	jobDuplicates    = moves.JobDuplicates
+	jobDuplicateMove = moves.JobDuplicateMove
+	jobDuplicateUndo = moves.JobDuplicateUndo
+	jobRejects       = moves.JobRejects
+	jobRejectsUndo   = moves.JobRejectsUndo
 	jobAnalysis      = "analysis"
 	jobExport        = "export"
 	jobImport        = "import"
@@ -96,17 +97,6 @@ func (a *App) failAnalysis(ctx context.Context, step, message string) {
 func (a *App) failAIStep(ctx context.Context, step, message string) {
 	analysisJob(ctx).Problem(message)
 	a.emit("ai:step-failed", map[string]interface{}{"step": step, "error": message})
-}
-
-// reportFailures records that some or all of a job's items failed. With nothing
-// that worked the job has failed, otherwise it is partly done. After a cancel, the
-// deferred Finish decides, so that it isn't reported as a failure.
-func reportFailures(ctx context.Context, job *jobs.Handle, succeeded int, message string) {
-	if succeeded == 0 && ctx.Err() == nil {
-		job.End(userError(message))
-		return
-	}
-	job.Problem(message)
 }
 
 // photosDir returns the folder that holds all of these photos, or "" if there is

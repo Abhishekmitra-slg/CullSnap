@@ -101,7 +101,7 @@ func (l agentLibrary) People(_ context.Context, dir string) (map[string][]int, e
 
 // Groups implements actions.Library.
 func (l agentLibrary) Groups(ctx context.Context, dir string) (map[string]actions.Group, error) {
-	stored, err := l.a.similarGroups(ctx, dir)
+	stored, err := l.a.moves.SimilarGroups(ctx, dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the similar shots: %w", err)
 	}
@@ -110,7 +110,7 @@ func (l agentLibrary) Groups(ctx context.Context, dir string) (map[string]action
 		for i := range stored[g].Shots {
 			shot := &stored[g].Shots[i]
 			for j := range shot.Files {
-				groups[shot.Files[j].Path] = actions.Group{Key: stored[g].key, Keep: shot.Keep}
+				groups[shot.Files[j].Path] = actions.Group{Key: stored[g].Key(), Keep: shot.Keep}
 			}
 		}
 	}

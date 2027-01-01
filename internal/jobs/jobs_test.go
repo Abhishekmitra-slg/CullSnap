@@ -244,3 +244,33 @@ func TestPause(t *testing.T) {
 		})
 	}
 }
+
+func TestReportFailures(t *testing.T) {
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	tests := []struct {
+		name      string
+		ctx       context.Context
+		succeeded int
+		state     State
+	}{
+		{name: "nothing worked", ctx: context.Background(), state: Failed},
+		{name: "some worked", ctx: context.Background(), succeeded: 2, state: Partial},
+		{name: "after a cancel the end decides", ctx: stopped, state: Cancelled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var list List
+			job := list.Start("kind", "dir", "photos", nil)
+			job.ReportFailures(tt.ctx, tt.succeeded, "Some could not be done.")
+			err := tt.ctx.Err()
+			job.Finish(tt.ctx, &err)
+
+			ended := list.Jobs()[0]
+			assert.Equal(t, tt.state, ended.State)
+			if tt.state != Cancelled {
+				assert.Equal(t, "Some could not be done.", ended.Message)
+			}
+		})
+	}
+}

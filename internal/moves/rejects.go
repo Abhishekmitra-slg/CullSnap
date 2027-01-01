@@ -1,9 +1,8 @@
-package app
+package moves
 
 import (
 	"context"
 	"cullsnap/internal/filemove"
-	"cullsnap/internal/jobs"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/ratings"
 	"cullsnap/internal/raw"
@@ -21,50 +20,11 @@ import (
 	"time"
 )
 
-// SetPhotoFlags marks photos as picked ("pick"), rejected ("reject") or neither
-// ("none"), all of them or none. It takes a list so that marking many photos is
-// one step. sessionID is the opened folder, as for ToggleSelection.
-func (a *App) SetPhotoFlags(paths []string, sessionID, flag string) (err error) {
-	_, end, err := a.begin("flagging photos")
-	if err != nil {
-		return err
-	}
-	defer end(&err)
-	logger.Log.Debug("app: flagging photos", "photos", len(paths), "flag", flag)
-	by, err := a.store.Person()
-	if err != nil {
-		return err
-	}
-	if err := a.store.SetFlags(by, paths, sessionID, storage.Flag(flag)); err != nil {
-		return fmt.Errorf("failed to flag %d photos: %w", len(paths), err)
-	}
-	return nil
-}
-
-// GetRejected returns the rejected photos below a folder.
-func (a *App) GetRejected(dirPath string) (_ []string, err error) {
-	_, end, err := a.begin("listing rejected photos")
-	if err != nil {
-		return nil, err
-	}
-	defer end(&err)
-	paths, err := a.store.GetRejectedInDirectory(dirPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list rejected photos of %s: %w", dirPath, err)
-	}
-	return paths, nil
-}
-
-// GetRejectUndoCount returns how many files UndoRejectMove would put back. Unlike
+// RejectUndoCount returns how many files UndoRejectMove would put back. Unlike
 // PlanRejects it reads no disk and leaves the last plan valid, so the window can
 // ask after every move and undo.
-func (a *App) GetRejectUndoCount(dirPath string) (_ int, err error) {
-	_, end, err := a.begin("counting moved rejects")
-	if err != nil {
-		return 0, err
-	}
-	defer end(&err)
-	moves, err := a.store.GetLastMoves(storage.MoveReject, filepath.Clean(dirPath))
+func (s *Service) RejectUndoCount(dirPath string) (int, error) {
+	moves, err := s.store.GetLastMoves(storage.MoveReject, filepath.Clean(dirPath))
 	if err != nil {
 		return 0, fmt.Errorf("failed to check for undoable moves in %s: %w", dirPath, err)
 	}
@@ -137,22 +97,13 @@ type rejectsFound struct {
 // withPartners the RAW or JPEG partner of a rejected photo moves too, unless it
 // is picked. The rejected files in leave stay: the window shows a RAW and its JPEG
 // as one photo, which is not rejected while only one of the two is.
-func (a *App) PlanRejects(dirPath string, withPartners bool, leave []string) (_ *RejectPlan, err error) {
-	ctx, end, err := a.begin("planning the move of rejects")
-	if err != nil {
-		return nil, err
-	}
-	defer end(&err)
-	return a.planRejects(ctx, dirPath, withPartners, leave)
-}
-
-func (a *App) planRejects(ctx context.Context, dirPath string, withPartners bool, leave []string) (*RejectPlan, error) {
+func (s *Service) PlanRejects(ctx context.Context, dirPath string, withPartners bool, leave []string) (*RejectPlan, error) {
 	dir := filepath.Clean(dirPath)
-	found, err := a.findRejects(ctx, dir, withPartners, leave)
+	found, err := s.findRejects(ctx, dir, withPartners, leave)
 	if err != nil {
 		return nil, err
 	}
-	undoable, err := a.store.GetLastMoves(storage.MoveReject, dir)
+	undoable, err := s.store.GetLastMoves(storage.MoveReject, dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to check for undoable moves: %w", err)
 	}
@@ -175,26 +126,26 @@ func (a *App) planRejects(ctx context.Context, dirPath string, withPartners bool
 		}
 	}
 
-	a.rejectsMu.Lock()
-	defer a.rejectsMu.Unlock()
-	a.rejectsPlans = append(a.rejectsPlans, rejectsPlan{id: plan.ID, dir: dir, withPartners: withPartners, leave: leave, shots: found.shots})
-	if extra := len(a.rejectsPlans) - keptPlans; extra > 0 {
-		a.rejectsPlans = slices.Delete(a.rejectsPlans, 0, extra)
+	s.rejectsMu.Lock()
+	defer s.rejectsMu.Unlock()
+	s.rejectsPlans = append(s.rejectsPlans, rejectsPlan{id: plan.ID, dir: dir, withPartners: withPartners, leave: leave, shots: found.shots})
+	if extra := len(s.rejectsPlans) - keptPlans; extra > 0 {
+		s.rejectsPlans = slices.Delete(s.rejectsPlans, 0, extra)
 	}
 	logger.Log.Debug("rejects: planned", "path", dir, "shots", len(plan.Shots), "files", plan.Files, "notFound", len(plan.NotFound))
 	return plan, nil
 }
 
 // findRejects matches the rejected photos below dir with what is on disk.
-func (a *App) findRejects(ctx context.Context, dir string, withPartners bool, leave []string) (*rejectsFound, error) {
-	rejected, err := a.store.GetRejectedInDirectory(dir)
+func (s *Service) findRejects(ctx context.Context, dir string, withPartners bool, leave []string) (*rejectsFound, error) {
+	rejected, err := s.store.GetRejectedInDirectory(dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list rejected photos: %w", err)
 	}
 	rejected = slices.DeleteFunc(rejected, func(path string) bool { return slices.Contains(leave, path) })
 	// A rejected photo that was moved already keeps its flag, so that an undo
 	// brings it back. It is not missing.
-	movedBefore, err := a.store.MovedFrom(dir)
+	movedBefore, err := s.store.MovedFrom(dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list moved rejects: %w", err)
 	}
@@ -217,7 +168,7 @@ func (a *App) findRejects(ctx context.Context, dir string, withPartners bool, le
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("failed to plan the move of rejects: %w", err)
 		}
-		if err := a.findRejectsIn(ctx, folder, byFolder[folder], movedBefore, withPartners, leave, found); err != nil {
+		if err := s.findRejectsIn(ctx, folder, byFolder[folder], movedBefore, withPartners, leave, found); err != nil {
 			return nil, err
 		}
 	}
@@ -246,7 +197,7 @@ func listedBelow(dir, path string) bool {
 }
 
 // findRejectsIn adds the rejected photos of one folder to found.
-func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []string, movedBefore map[string][]storage.DuplicateMove, withPartners bool, leave []string, found *rejectsFound) error {
+func (s *Service) findRejectsIn(ctx context.Context, folder string, rejected []string, movedBefore map[string][]storage.DuplicateMove, withPartners bool, leave []string, found *rejectsFound) error {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		// Most likely the drive is unplugged. Nothing of this folder moves.
@@ -273,7 +224,7 @@ func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []strin
 	isRejected := make(map[string]bool, len(rejected))
 	for _, path := range rejected {
 		if present[path] {
-			newcomer, err := a.tookPlaceOfReject(path, movedBefore[path])
+			newcomer, err := s.tookPlaceOfReject(path, movedBefore[path])
 			if err != nil {
 				return err
 			}
@@ -287,7 +238,7 @@ func (a *App) findRejectsIn(ctx context.Context, folder string, rejected []strin
 		return nil
 	}
 
-	flags, err := a.store.FlagsOf(append(slices.Clone(images), others...))
+	flags, err := s.store.FlagsOf(append(slices.Clone(images), others...))
 	if err != nil {
 		return fmt.Errorf("failed to read the flags of %s: %w", folder, err)
 	}
@@ -379,11 +330,11 @@ func heldPair(files, leave []string) map[string]bool {
 // rejected photo that was moved from there: the person has not rejected this one
 // since the move, and it has another size, or the moved one is still where it went.
 // The moves of Find Duplicates count too, because the flag stays behind then as well.
-func (a *App) tookPlaceOfReject(path string, moves []storage.DuplicateMove) (bool, error) {
+func (s *Service) tookPlaceOfReject(path string, moves []storage.DuplicateMove) (bool, error) {
 	if len(moves) == 0 {
 		return false, nil
 	}
-	rejectedAt, err := a.store.RejectedAt(path)
+	rejectedAt, err := s.store.RejectedAt(path)
 	if err != nil {
 		return false, fmt.Errorf("failed to check the flag of %s: %w", path, err)
 	}
@@ -406,77 +357,53 @@ func (a *App) tookPlaceOfReject(path string, moves []storage.DuplicateMove) (boo
 	return false, nil
 }
 
-func (a *App) emitRejectsProgress(current, total int, message string) {
-	a.emit("rejects-progress", map[string]interface{}{
-		"current": current,
-		"total":   total,
-		"message": message,
-	})
-}
-
-// startRejectsJob lists a move or undo of rejects as a job, as startDedupeJob does
-// for duplicates.
-func (a *App) startRejectsJob(parent context.Context, kind, dir string) (context.Context, func(current, total int, message string), *jobs.Handle) {
-	ctx, cancel := context.WithCancel(parent)
-	job := a.jobs.Start(kind, filepath.Clean(dir), unitPhotos, cancel)
-	return ctx, func(current, total int, message string) {
-		job.Progress(int64(current), int64(total), message)
-		a.emitRejectsProgress(current, total, message)
-	}, job
-}
-
 // MoveRejects moves the photos of a plan into the "CullSnap Rejects" subfolder of
 // their folder. Nothing is deleted, and UndoRejectMove brings them back.
-func (a *App) MoveRejects(dirPath, planID string) (_ *MoveRejectsResult, err error) {
-	appCtx, end, err := a.begin("move of rejects")
-	if err != nil {
-		return nil, err
-	}
-	defer end(&err)
-	ctx, finish, err := a.locks.StartRun(appCtx)
+func (s *Service) MoveRejects(appCtx context.Context, dirPath, planID string) (_ *MoveRejectsResult, err error) {
+	ctx, finish, err := s.locks.StartRun(appCtx)
 	if err != nil {
 		return nil, err
 	}
 	defer finish()
-	ctx, progress, job := a.startRejectsJob(ctx, jobRejects, dirPath)
+	ctx, progress, job := s.listedJob(ctx, JobRejects, dirPath, "rejects-progress")
 	defer job.Finish(ctx, &err)
-	res, err := a.moveRejects(ctx, dirPath, planID, progress)
+	res, err := s.moveRejects(ctx, dirPath, planID, progress)
 	if res != nil && len(res.Errors) > 0 {
-		reportFailures(ctx, job, len(res.Moved), "Some rejected photos could not be moved. Details are in the log.")
+		job.ReportFailures(ctx, len(res.Moved), "Some rejected photos could not be moved. Details are in the log.")
 	}
 	return res, err
 }
 
-func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress func(current, total int, message string)) (*MoveRejectsResult, error) {
+func (s *Service) moveRejects(ctx context.Context, dirPath, planID string, progress func(current, total int, message string)) (*MoveRejectsResult, error) {
 	dir := filepath.Clean(dirPath)
 
-	a.rejectsMu.Lock()
-	found := slices.IndexFunc(a.rejectsPlans, func(p rejectsPlan) bool { return p.id == planID && p.dir == dir })
+	s.rejectsMu.Lock()
+	found := slices.IndexFunc(s.rejectsPlans, func(p rejectsPlan) bool { return p.id == planID && p.dir == dir })
 	var plan rejectsPlan
 	accepted := found >= 0
 	if accepted {
-		plan = a.rejectsPlans[found]
-		a.rejectsPlans = nil // one confirmation uses up every plan
+		plan = s.rejectsPlans[found]
+		s.rejectsPlans = nil // one confirmation uses up every plan
 	}
-	a.rejectsMu.Unlock()
+	s.rejectsMu.Unlock()
 	if !accepted {
 		return nil, errors.New("the list of rejects is out of date, check it again")
 	}
 
 	// So that no export or edit file changes a shot halfway through the move.
-	if err := a.locks.Files.LockContext(ctx); err != nil {
+	if err := s.locks.Files.LockContext(ctx); err != nil {
 		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
 	}
-	defer a.locks.Files.Unlock()
+	defer s.locks.Files.Unlock()
 	// The edit files move with their photos, so they must hold the latest stars.
-	a.ratings.WriteWaiting(ctx)
-	if a.ratings.DriveStalled(dirPath) {
+	s.ratings.WriteWaiting(ctx)
+	if s.ratings.DriveStalled(dirPath) {
 		return nil, ratings.ErrDriveNotAnswering
 	}
 
 	// Files can have changed since the plan was shown. An edit file that is new
 	// since then moves along, but no other photo than the user confirmed.
-	current, err := a.findRejects(ctx, dir, plan.withPartners, plan.leave)
+	current, err := s.findRejects(ctx, dir, plan.withPartners, plan.leave)
 	if err != nil {
 		return nil, err
 	}
@@ -492,25 +419,25 @@ func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress 
 	}
 	sweepTemporaryCopies(planned, filemove.RejectsFolder)
 
-	journal := &moveJournal{store: a.store, kind: storage.MoveReject, batchID: time.Now().UnixNano(), dir: dir}
+	journal := &moveJournal{store: s.store, kind: storage.MoveReject, batchID: time.Now().UnixNano(), dir: dir}
 	res := &MoveRejectsResult{Moved: []MovedDuplicate{}, Skipped: []string{}, Errors: []string{}}
 	for i, shot := range plan.shots {
 		if ctx.Err() != nil {
 			res.Cancelled = true
 			break
 		}
-		a.moveRejectedShot(shot, now, journal, res)
+		s.moveRejectedShot(shot, now, journal, res)
 		progress(i+1, len(plan.shots), "Moving rejected photos...")
 	}
 	return res, nil
 }
 
 // moveRejectedShot moves one shot of the plan, if it is still as planned.
-func (a *App) moveRejectedShot(planned plannedShot, now map[string]plannedShot, journal filemove.Journal, res *MoveRejectsResult) {
+func (s *Service) moveRejectedShot(planned plannedShot, now map[string]plannedShot, journal filemove.Journal, res *MoveRejectsResult) {
 	shot, ok := now[planned.key()]
 	if ok {
 		// Right before the move, so that a key pressed during a long run counts.
-		flags, err := a.store.FlagsOf(shot.files)
+		flags, err := s.store.FlagsOf(shot.files)
 		if err != nil {
 			res.Errors = append(res.Errors, fmt.Sprintf("failed to move %s: %v", planned.photos[0], err))
 			return
@@ -536,35 +463,25 @@ func (a *App) moveRejectedShot(planned plannedShot, now map[string]plannedShot, 
 
 // UndoRejectMove puts the most recently moved rejects of dirPath back where they
 // came from. It works after a restart.
-func (a *App) UndoRejectMove(dirPath string) (_ *UndoDuplicatesResult, err error) {
-	appCtx, end, err := a.begin("undo of a move of rejects")
-	if err != nil {
-		return nil, err
-	}
-	defer end(&err)
-	ctx, finish, err := a.locks.StartRun(appCtx)
+func (s *Service) UndoRejectMove(appCtx context.Context, dirPath string) (_ *UndoDuplicatesResult, err error) {
+	ctx, finish, err := s.locks.StartRun(appCtx)
 	if err != nil {
 		return nil, err
 	}
 	defer finish()
-	ctx, progress, job := a.startRejectsJob(ctx, jobRejectsUndo, dirPath)
+	ctx, progress, job := s.listedJob(ctx, JobRejectsUndo, dirPath, "rejects-progress")
 	defer job.Finish(ctx, &err)
-	if err := a.locks.Files.LockContext(ctx); err != nil {
+	if err := s.locks.Files.LockContext(ctx); err != nil {
 		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
 	}
-	defer a.locks.Files.Unlock()
-	a.ratings.WriteWaiting(ctx)
-	if a.ratings.DriveStalled(dirPath) {
+	defer s.locks.Files.Unlock()
+	s.ratings.WriteWaiting(ctx)
+	if s.ratings.DriveStalled(dirPath) {
 		return nil, ratings.ErrDriveNotAnswering
 	}
-	res, err := a.undoMoves(ctx, storage.MoveReject, dirPath, progress)
+	res, err := s.undoMoves(ctx, storage.MoveReject, dirPath, progress)
 	if res != nil && len(res.Errors) > 0 {
-		reportFailures(ctx, job, res.Restored, "Some photos could not be restored. Details are in the log.")
+		job.ReportFailures(ctx, res.Restored, "Some photos could not be restored. Details are in the log.")
 	}
 	return res, err
-}
-
-// CancelRejects stops a move or an undo of rejects after the current photo.
-func (a *App) CancelRejects() {
-	a.CancelDeduplicate()
 }
