@@ -3,6 +3,7 @@ package providers
 
 import (
 	"cullsnap/internal/llm"
+	"cullsnap/internal/llm/anthropic"
 	"cullsnap/internal/llm/openaicompat"
 	"errors"
 	"fmt"
@@ -17,12 +18,19 @@ func New(e llm.Endpoint) (llm.Provider, error) {
 	if e.Profile.BaseURLFixed && e.BaseURL != e.Profile.BaseURL {
 		return nil, ErrFixedAddress
 	}
-	if e.Profile.Adapter != openaicompat.Adapter {
-		return nil, fmt.Errorf("providers: no adapter %q", e.Profile.Adapter)
+	switch e.Profile.Adapter {
+	case openaicompat.Adapter:
+		p, err := openaicompat.New(e)
+		if err != nil {
+			return nil, err // not p, which would be a Provider that is not nil
+		}
+		return p, nil
+	case anthropic.Adapter:
+		p, err := anthropic.New(e)
+		if err != nil {
+			return nil, err
+		}
+		return p, nil
 	}
-	p, err := openaicompat.New(e)
-	if err != nil {
-		return nil, err
-	}
-	return p, nil
+	return nil, fmt.Errorf("providers: no adapter %q", e.Profile.Adapter)
 }

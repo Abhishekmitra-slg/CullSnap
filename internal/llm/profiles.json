@@ -60,6 +60,24 @@
     "tested": ""
   },
   {
+    "id": "anthropic",
+    "name": "Anthropic",
+    "adapter": "anthropic",
+    "baseURL": "https://api.anthropic.com/v1",
+    "baseURLFixed": true,
+    "needsKey": true,
+    "keyPage": "https://platform.claude.com/settings/keys",
+    "privacyPage": "https://www.anthropic.com/legal/privacy",
+    "auth": "x-api-key",
+    "dialect": {"answer": "schema", "maxTokens": "max_tokens", "effort": "low"},
+    "pictureForm": "object",
+    "maxPictures": 5,
+    "workers": 4,
+    "suggested": [{"id": "claude-haiku-5-5", "why": "cheapest"}, {"id": "claude-sonnet-5-6", "why": "stronger"}],
+    "notes": [],
+    "tested": ""
+  },
+  {
     "id": "custom",
     "name": "Custom",
     "adapter": "openaicompat",

@@ -124,6 +124,10 @@ type Call struct {
 	Body   []byte // JSON, or nil
 	Limit  int64  // most bytes of an answer
 	Model  string // for the log
+	// Header holds what an API asks of every request and is no secret, such as
+	// its version. It is apart from Authorize, whose headers are cut out of all
+	// that the server says.
+	Header http.Header
 
 	// Authorize adds the key to the request, after it has compared the request's
 	// host with the endpoint's. Every header that it adds is treated as secret.
@@ -228,6 +232,9 @@ func (c *Client) Do(ctx context.Context, call Call) (*Reply, error) {
 	req.Header.Set("Accept", "application/json")
 	if call.Body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for name, values := range call.Header {
+		req.Header[http.CanonicalHeaderKey(name)] = values
 	}
 	if call.Authorize != nil {
 		before := req.Header.Clone()

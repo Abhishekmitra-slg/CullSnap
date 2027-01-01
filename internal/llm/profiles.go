@@ -15,6 +15,9 @@ import (
 const (
 	AuthBearer = "bearer"
 	AuthAPIKey = "api-key"
+	// AuthXAPIKey is the x-api-key header of Anthropic's API. It is a value of a
+	// profile only: a custom server can't choose it.
+	AuthXAPIKey = "x-api-key"
 )
 
 // The forms of a picture in an OpenAI-compatible request.

@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/budget"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/llm/llmtest"
+	"cullsnap/internal/llm/openaicompat"
 	"cullsnap/internal/llm/providers"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/secrets"
@@ -60,6 +61,9 @@ func request(p llm.Profile) llm.Request {
 // The whole body of a request of each profile.
 func TestRequestGolden(t *testing.T) {
 	for _, p := range llm.Profiles() {
+		if p.Adapter != openaicompat.Adapter {
+			continue
+		}
 		t.Run(p.ID, func(t *testing.T) {
 			s := llmtest.New(t)
 			_, err := provider(t, s, p).Complete(context.Background(), request(p))
