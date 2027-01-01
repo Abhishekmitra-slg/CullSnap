@@ -135,7 +135,10 @@ function App() {
     const orderRatings = useScoreOrder(folder.photosDir, marks.loadedDir, photoRatings, order === 'stars');
     const rejects = useRejects({
         dir: folder.photosDir,
-        remove: gone => folder.update(list => list.filter(p => !gone.has(p.Path))),
+        remove: gone => {
+            folder.update(list => list.filter(p => !gone.has(p.Path)));
+            duplicates.reread(); // a photo that was to stay may be among them
+        },
         reload: openFolder,
     }, pairs.halfRejected, marks.history);
     // Photos on their way out of the folder, or back into it, can't be marked or exported.

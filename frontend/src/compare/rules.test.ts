@@ -69,4 +69,10 @@ describe('similar shots', () => {
             .toEqual([[['a', 'b'], ['d']]]);
         expect(rejected).toBe(1);
     });
+
+    it('take nothing from a group where nothing would stay', () => {
+        const kept = reviewGroups(stored, present).flatMap(g => [...g.kept]);
+        const marks = { picked: new Set<string>(), rejected: new Set(kept) };
+        expect(planMoves(reviewGroups(stored, present), marks, present).plan).toEqual([]);
+    });
 });

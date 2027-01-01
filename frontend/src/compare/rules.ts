@@ -101,6 +101,8 @@ export function reviewGroups(stored: app.SimilarGroup[], present: model.Photo[])
 /**
  * What "Move similar shots" takes: every shot that is not meant to stay and has
  * neither a pick nor a reject. Rejects go their own way, with the other rejects.
+ * A group where nothing would stay gives nothing, or moving its rejects later
+ * would empty it.
  */
 export function planMoves(
     groups: ReviewGroup[], marks: Pick<Marked, 'picked' | 'rejected'>, photos: model.Photo[],
@@ -119,7 +121,7 @@ export function planMoves(
             if (marked(marks.rejected)) rejected++;
             else (shot.keep || marked(marks.picked) ? stays : move).push(pictured(shot) as app.DuplicateShot);
         }
-        if (move.length > 0) plan.push({ stays, move });
+        if (stays.length > 0 && move.length > 0) plan.push({ stays, move });
     }
     return { plan, rejected };
 }
