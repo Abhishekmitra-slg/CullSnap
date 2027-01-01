@@ -768,3 +768,17 @@ describe('undo', () => {
         expect(screen.queryByText(/no longer in this folder/)).toBeNull();
     });
 });
+
+describe('command box', () => {
+    it('opens with Command+K and runs a command on the current photo', async () => {
+        vi.mocked(backend.GetRecentShoots).mockResolvedValue([]);
+        const user = await openFolder();
+        press('ArrowRight');
+        press('k', { metaKey: true });
+        await screen.findByRole('dialog', { name: 'Commands' });
+        await user.keyboard('reject{Enter}');
+
+        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/photos/b.jpg'], '/photos', 'reject'));
+        expect(screen.queryByRole('dialog', { name: 'Commands' })).toBeNull();
+    });
+});

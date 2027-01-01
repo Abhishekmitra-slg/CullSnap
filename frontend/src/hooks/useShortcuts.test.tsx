@@ -6,7 +6,7 @@ afterEach(cleanup);
 
 const actions = (): ShortcutActions =>
     ({
-        undo: vi.fn(), redo: vi.fn(), toggleAIPanel: vi.fn(), togglePick: vi.fn(), reject: vi.fn(), unflag: vi.fn(), rate: vi.fn(), clearRating: vi.fn(), move: vi.fn(),
+        openCommandBox: vi.fn(), openShortcuts: vi.fn(), undo: vi.fn(), redo: vi.fn(), toggleAIPanel: vi.fn(), togglePick: vi.fn(), reject: vi.fn(), unflag: vi.fn(), rate: vi.fn(), clearRating: vi.fn(), move: vi.fn(),
         extend: vi.fn(), selectAll: vi.fn(), resizeCells: vi.fn(), collapseSelection: vi.fn(),
         togglePanels: vi.fn(), showGrid: vi.fn(), showCull: vi.fn(), open: vi.fn(), back: vi.fn(),
         pickAndNext: vi.fn(), rejectAndNext: vi.fn(), rateAndNext: vi.fn(),
@@ -41,6 +41,8 @@ it('selects all photos when the menu selects the page, not when the pointer does
 
 it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
     ['z', { metaKey: true }, 'undo', []],
+    ['k', { metaKey: true }, 'openCommandBox', []],
+    ['?', { shiftKey: true }, 'openShortcuts', []],
     ['Z', { metaKey: true, shiftKey: true }, 'redo', []],
     ['y', { ctrlKey: true }, 'redo', []],
     ['a', {}, 'toggleAIPanel', []],
@@ -97,6 +99,21 @@ it('leaves Enter to the button that has the focus', () => {
     button.remove();
 
     expect(given.open).not.toHaveBeenCalled();
+});
+
+it('opens only the command box and the key list over a page that takes the keys', () => {
+    const given = actions();
+    renderHook(() => useShortcuts(given));
+    const page = document.body.appendChild(document.createElement('div'));
+    page.setAttribute('data-takes-keys', '');
+    fireEvent.keyDown(window, { key: 'p' });
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.keyDown(window, { key: '?', shiftKey: true });
+    page.remove();
+
+    expect(given.togglePick).not.toHaveBeenCalled();
+    expect(given.openCommandBox).toHaveBeenCalled();
+    expect(given.openShortcuts).toHaveBeenCalled();
 });
 
 it('keeps a held Command+A from the web view', () => {
