@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/cloudsource/providers/googledrive"
 	"cullsnap/internal/cloudsource/providers/icloud"
 	"cullsnap/internal/device"
+	"cullsnap/internal/exporting"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
@@ -78,6 +79,7 @@ type App struct {
 	locks         photofiles.Locks // the photos of the open folders
 	ratings       *ratings.Service
 	moves         *moves.Service
+	exports       *exporting.Service
 	importsMove   importsMoveState
 	deviceImport  deviceImportState
 	preloadMu     sync.Mutex
@@ -138,6 +140,7 @@ func NewApp(store *storage.SQLiteStore) *App {
 	a.ratings = ratings.New(a.ratingsDeps())
 	a.moves = moves.New(a.movesDeps())
 	a.review = review.New(store, reviewWindow{a})
+	a.exports = exporting.New(a.exportingDeps())
 	return a
 }
 

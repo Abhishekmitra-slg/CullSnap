@@ -8,6 +8,7 @@ import (
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/trace"
+	"cullsnap/internal/vlm"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -63,6 +64,9 @@ type PhotoOpinion struct {
 	// description. Each is left out where there is no such result.
 	Measured  *ResultMaker `json:"measured,omitempty"`
 	Described *ResultMaker `json:"described,omitempty"`
+	// Outdated says that the description was written with other instructions
+	// than today's. It is about this photo, not about any folder.
+	Outdated bool `json:"outdated"`
 }
 
 // ResultMaker is who made a result that is shown, and when.
@@ -170,6 +174,8 @@ func (a *App) photoOpinion(path string) (*PhotoOpinion, error) {
 		return nil, fmt.Errorf("failed to get the description: %w", err)
 	}
 	if described != nil {
+		opinion.Outdated = described.PromptVersion != vlm.PromptVersion ||
+			described.CustomInstructionsHash != vlm.HashCustomInstructions(a.GetVLMCustomInstructions())
 		opinion.Scene = described.SceneType
 		opinion.Description = strings.TrimSpace(described.Explanation)
 		opinion.Issues = descriptionIssues(described.Issues)

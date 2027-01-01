@@ -19,7 +19,7 @@ const line = (changes: Partial<AIUsageLine> = {}) => ({
     inputTokens: 2_000_000, outputTokens: 100_000, totalTokens: 2_100_000, costUSD: 0.42, costKnown: true, ...changes,
 });
 const local = line({
-    kind: 'local', sourceID: '', source: 'This computer', model: 'gemma-4-e4b-it',
+    kind: 'local', sourceID: '', source: 'CullSnap’s model', model: 'gemma-4-e4b-it',
     inputTokens: 0, outputTokens: 0, totalTokens: 310_000, costUSD: 0,
 });
 const budget = (changes: Partial<AIBudget> = {}) => ({
@@ -86,7 +86,7 @@ describe('the item in the status line', () => {
         await user.click(await item());
         const panel = await screen.findByRole('dialog');
         expect(panel.textContent).toContain('OpenAIgpt-6-luna2.1M tokens · $0.42');
-        expect(panel.textContent).toContain('This computergemma-4-e4b-it310k tokens · no cost');
+        expect(panel.textContent).toContain('CullSnap’s modelgemma-4-e4b-it310k tokens · no cost');
         expect(panel.textContent).toContain('OpenAI budget: $0.42 of $5.00');
         expect(panel.textContent).toContain('Last paid run: 5k tokens · $0.01');
 
@@ -134,7 +134,7 @@ describe('the token use in Settings', () => {
         const rows = within(table).getAllByRole('row').map(row => row.textContent);
         expect(rows[1]).toBe('OpenAI · gpt-6-luna12102,000,000100,0002,100,000$0.42');
         // The local engine tells only a total.
-        expect(rows[2]).toBe('This computer · gemma-4-e4b-it—10——310,000no cost');
+        expect(rows[2]).toBe('CullSnap’s model · gemma-4-e4b-it—10——310,000no cost');
         const runs = screen.getByRole('table', {name: 'Runs of providers'});
         expect(within(runs).getByRole('columnheader', {name: 'Source'})).toBeTruthy();
         expect(within(runs).getByRole('cell', {name: 'OpenAI · gpt-6-luna'})).toBeTruthy();

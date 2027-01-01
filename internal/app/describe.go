@@ -486,6 +486,17 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 	if engineOK {
 		defer a.recordDescribeFailures(out.failed)
 	}
+	// Before a stopped run is left: what it described was used all the same.
+	if out.described > 0 {
+		_ = a.store.RecordTokenUsage(storage.TokenUsageRow{
+			Provider:     modelInfo.Backend + "/" + modelInfo.Name,
+			FolderPath:   folderPath,
+			Stage:        "stage4",
+			TokensOutput: out.tokens,
+			PhotoCount:   out.described,
+		})
+		a.usageChanged()
+	}
 	if ctx.Err() != nil {
 		return out.described, engineOK
 	}
@@ -508,18 +519,6 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 		msPerPhoto := int(stage4Elapsed.Milliseconds()) / len(vlmPhotos)
 		key := vlm.CalibrationKey(plan.HardwareTier, modelInfo.Backend, modelInfo.Name)
 		_ = a.store.SetConfig(key, strconv.Itoa(msPerPhoto))
-	}
-
-	// Record token usage.
-	if out.described > 0 {
-		_ = a.store.RecordTokenUsage(storage.TokenUsageRow{
-			Provider:     modelInfo.Backend + "/" + modelInfo.Name,
-			FolderPath:   folderPath,
-			Stage:        "stage4",
-			TokensOutput: out.tokens,
-			PhotoCount:   out.described,
-		})
-		a.usageChanged()
 	}
 	return out.described, engineOK
 }

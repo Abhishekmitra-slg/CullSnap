@@ -1076,7 +1076,6 @@
   "Camera",
   "Composition",
   "Description by",
-  "Descriptions are out of date.",
   "Dimensions",
   "Eyes may be closed on",
   "Face sharpness",
@@ -1101,6 +1100,7 @@
   "The file beside the photo has other stars.",
   "The stars are not saved beside the file yet.",
   "The stars could not be saved beside the file.",
+  "This description is out of date.",
   "of"
  ],
  "inspector/history.ts": [

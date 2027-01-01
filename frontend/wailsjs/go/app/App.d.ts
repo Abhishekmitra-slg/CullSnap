@@ -6,6 +6,7 @@ import {device} from '../models';
 import {model} from '../models';
 import {storage} from '../models';
 import {cloudsource} from '../models';
+import {exporting} from '../models';
 import {jobs} from '../models';
 import {assistant} from '../models';
 import {review} from '../models';
@@ -130,7 +131,7 @@ export function GetCloudSources():Promise<Array<cloudsource.CloudSourceStatus>>;
 
 export function GetConnectedDevices():Promise<Array<device.Device>>;
 
-export function GetExportPlace(arg1:string,arg2:string):Promise<app.ExportPlace>;
+export function GetExportPlace(arg1:string,arg2:string):Promise<exporting.Place>;
 
 export function GetExportedStatus(arg1:string):Promise<Record<string, boolean>>;
 
