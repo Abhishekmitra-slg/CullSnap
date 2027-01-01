@@ -15,6 +15,7 @@ bash scripts/wails.sh generate module   # Regenerate frontend/wailsjs (CI fails 
 # Build
 make build                   # Lint + build (VERSION=vX.Y.Z for release)
 make test                    # Go tests: go test ./internal/...
+make generate                # After changing internal/actions: tools.json, the commands and docs/automation.md (CI fails if stale)
 CULLSNAP_TEST_MODELS=1 go test -v -run TestRealModels ./internal/app  # Whole analyses with the real AI models (270 MB download)
 make lint                    # go fmt + go vet
 CULLSNAP_DATA_DIR=/abs/dir   # Keep all app data below this folder, so tests and builds never touch real data. Not redirected: sign-in tokens (keychain) and the system's temp folder
@@ -47,9 +48,13 @@ internal/
   work/              — What may run and when: `Host` refuses work while closing, waits for startup, turns panics into errors and sends the events. `App` and the backend's services share it
   photofiles/        — The locks on the files of shots, and the one-scan-or-move-at-a-time lock
   shoot/             — The photos of a folder as the window shows them (`Index`, RAW and JPEG as one photo, marks merged), for callers without a window. The rules are those of `frontend/src/shots.ts`: add a case to `testdata/pairs.json`, which both test
+  exporting/         — The export sheet's backend: where to, how much, and the export as a job. `App` keeps the bound methods; it owns no state
   moves/             — Moving rejects and duplicates aside, undoing it, and the search for similar shots with its groups. `App` keeps the bound methods; it knows no AI (the search gets `KeeperScores` handed in)
   ratings/           — Keeps star ratings and `.xmp` files agreeing (its worker and its questions); `App`'s rating methods only call it
   actions/           — The one list of what callers (agents, the person's own programs) can do. **Every exported method of `App` needs an entry in `list.go`** (open or `Closed`), or a test fails. `List.Invoke` is the only way a handler runs; setting keys also go into `AskableSettings`. Tools read the app only through `actions.Library` (`internal/app/agent_library.go`) and put things before the person only through `actions.Desk`, which a caller's `Scope` implements; they answer with ids, never with a file's name or path, and every field of an answer has a `sees` tag naming its line of the setup sheet
+  actiongen/         — Writes what follows from `actions` (run by `tools/actiongen`) and compares the tools with an older version
+  connect/command/   — What a command is, apart so that the generator builds without its own output
+  connect/cli/       — The commands of `cullsnap` for the person's own programs, generated (the program itself does not exist yet)
   review/            — What assistants and connected programs put before the person: suggested marks (compared with the photos on every read; nothing is marked until the person applies, through `ChangeMarks` with `Proposal`), offers and requests. Implements `actions.Desk`. Must not import `storage`
   suggest/           — The types of a stored suggestion, apart so that `review` needs no database package
   permission/        — What the person allows each caller, and the pure gate `Decide`. No session or connection in it
@@ -139,6 +144,12 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Platform build tags** on device/ and heic/ packages for cross-platform compilation
 - **No CGO**: All inference (ONNX, future VLM) uses purego or external subprocesses. Keeps cross-compilation clean and CI simple
 - **External binary pattern**: FFmpeg and ONNX Runtime are provisioned at runtime to `~/.cullsnap/`. New runtimes (llama-server, MLX) follow this same pattern. Never run or load a downloaded file that has not matched a pinned hash, including one already on disk: use `provision.Ensure`, `ModelManager.VerifiedPath` for ONNX models, and `internal/vlm/verify.go` for the photo description engine
+
+## A feature is an action
+
+Whatever a person can do in the window has an entry in `internal/actions`, with its effect, its exposure to assistants and to connected programs, and why it is closed if it is. A new exported method of `App` without one fails the build. Open an action with `actions.Open`, which takes both kinds of caller; close it with `actions.Closed` and a reason. Never open an action to save time: closed is the default, and opening one is a decision that names its guard.
+
+After changing the list run `make generate` and commit `internal/actions/testdata/tools.json`, `internal/connect/cli/commands_gen.go` and `docs/automation.md`; CI fails if they are stale. Never write a tool or a command by hand. Don't rename or remove a tool, a parameter or a field of an answer, or make a parameter required, without raising `actions.ToolsVersion`: people's scripts depend on them.
 
 ## AI Scoring
 

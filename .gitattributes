@@ -2,3 +2,7 @@ internal/xmp/testdata/*.xmp -text
 # Compared byte for byte by a test, so no line ending conversion on Windows.
 internal/vlm/testdata/local_prompt.golden text eol=lf
 internal/llm/openaicompat/testdata/*.json text eol=lf
+# Generated from internal/actions and compared byte for byte by a test.
+internal/actions/testdata/tools.json text eol=lf
+internal/connect/cli/commands_gen.go text eol=lf
+docs/automation.md text eol=lf

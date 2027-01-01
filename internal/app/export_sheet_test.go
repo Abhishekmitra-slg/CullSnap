@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/exporting"
 	"cullsnap/internal/model"
 	"os"
 	"path/filepath"
@@ -15,7 +16,7 @@ func TestGetExportPlace(t *testing.T) {
 
 	place, err := a.GetExportPlace("", "Session")
 	require.NoError(t, err)
-	assert.Equal(t, ExportPlace{FreeBytes: -1}, place)
+	assert.Equal(t, exporting.Place{FreeBytes: -1}, place)
 
 	dest := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(dest, "Taken"), 0o700))
@@ -60,7 +61,7 @@ func TestNoExportToADestinationThatIsGone(t *testing.T) {
 	assert.NoDirExists(t, gone)
 	place, err := a.GetExportPlace(gone, "Session")
 	require.NoError(t, err)
-	assert.Equal(t, ExportPlace{Destination: gone, FreeBytes: -1, Missing: true}, place)
+	assert.Equal(t, exporting.Place{Destination: gone, FreeBytes: -1, Missing: true}, place)
 }
 
 func TestSetSettingChangesOnlyTheNamedValue(t *testing.T) {

@@ -2,11 +2,11 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/exporting"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/model"
 	"cullsnap/internal/moves"
 	"cullsnap/internal/photofiles"
-	"path/filepath"
 )
 
 // The kinds of work in the list of jobs. The window names and orders them.
@@ -19,7 +19,7 @@ const (
 	jobRejects       = moves.JobRejects
 	jobRejectsUndo   = moves.JobRejectsUndo
 	jobAnalysis      = "analysis"
-	jobExport        = "export"
+	jobExport        = exporting.JobExport
 	jobImport        = "import"
 	jobCloudDownload = "cloud-download"
 	jobImportsMove   = "imports-move"
@@ -100,23 +100,5 @@ func (a *App) failAIStep(ctx context.Context, step, message string) {
 }
 
 // photosDir returns the folder that holds all of these photos, or "" if there is
-// none. A folder is read with its subfolders, so the first photo's is not enough.
-func photosDir(photos []model.Photo) string {
-	if len(photos) == 0 {
-		return ""
-	}
-	dir := filepath.Dir(photos[0].Path)
-	for i := range photos {
-		for !isWithin(photos[i].Path, dir) {
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				return ""
-			}
-			dir = parent
-		}
-	}
-	return dir
-}
-
-// isWithin reports whether path is below dir.
-func isWithin(path, dir string) bool { return photofiles.IsWithin(path, dir) }
+// none.
+func photosDir(photos []model.Photo) string { return photofiles.CommonDir(photos) }

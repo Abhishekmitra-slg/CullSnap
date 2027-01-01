@@ -84,6 +84,12 @@ const (
 	UndoMove    Undo = "move"    // the files are put back
 )
 
+// ToolsVersion counts the changes that can break a program of the person's own:
+// a tool, a parameter or a field of an answer that is gone or has another type,
+// or a parameter that is newly required. Their scripts depend on these names, so
+// CI fails such a change unless this number goes up (internal/actiongen).
+const ToolsVersion = 1
+
 // Exposure says who may use an action. The zero value is closed. It can only be
 // opened by Open, which takes both kinds of caller, so that neither is forgotten.
 type Exposure struct {
@@ -122,7 +128,10 @@ type Spec struct {
 	Folder      Folder
 	Undo        Undo
 	Methods     []string // the methods of the window that do the same
-	Exposure    Exposure
+	// Main is the parameter that a command takes as plain arguments, such as the
+	// ids of photos. Empty where every parameter is a flag.
+	Main     string
+	Exposure Exposure
 }
 
 // Action is one thing that can be done with CullSnap.
@@ -199,6 +208,25 @@ func (a *Action) IsOpen() bool { return a.spec.Exposure.open }
 // Ready reports whether the action is open and has its handler.
 func (a *Action) Ready() bool { return a.IsOpen() && a.run != nil }
 
+// Hints say how careful a program's own dialogs should be with a tool. They are
+// advice to the program; the gate of internal/permission is what holds.
+type Hints struct {
+	ReadOnly    bool `json:"read_only"`
+	Destructive bool `json:"destructive"`
+	Idempotent  bool `json:"idempotent"`
+	OpenWorld   bool `json:"open_world"` // reaches beyond this computer
+}
+
+// Hints are made from the action's effect, so that no tool declares its own.
+func (a *Action) Hints() Hints {
+	return Hints{
+		ReadOnly:    a.spec.Effect == Read,
+		Destructive: a.spec.Effect == Move,
+		Idempotent:  a.spec.Effect == Mark,
+		OpenWorld:   a.spec.Effect == Spend,
+	}
+}
+
 // Schemas returns the schemas of parameters and result. Both are nil for an
 // action without a handler. The caller must not change them.
 func (a *Action) Schemas() (in, out *jsonschema.Schema) { return a.in, a.out }
@@ -253,6 +281,9 @@ func (a *Action) check() error {
 	}
 	if !slices.Contains([]Undo{UndoNone, UndoHistory, UndoMove}, s.Undo) {
 		fail("unknown way back %q", s.Undo)
+	}
+	if s.Main != "" && a.in != nil && a.in.Properties[s.Main] == nil {
+		fail("its main parameter %q is not one of its parameters", s.Main)
 	}
 	for _, origin := range permission.Origins() {
 		r := a.Operation(origin).Range

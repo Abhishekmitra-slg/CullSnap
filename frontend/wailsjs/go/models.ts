@@ -762,24 +762,6 @@ export namespace app {
 	    }
 	}
 	
-	export class ExportPlace {
-	    destination: string;
-	    folderExists: boolean;
-	    missing: boolean;
-	    freeBytes: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new ExportPlace(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.destination = source["destination"];
-	        this.folderExists = source["folderExists"];
-	        this.missing = source["missing"];
-	        this.freeBytes = source["freeBytes"];
-	    }
-	}
 	export class HistoryLine {
 	    id: number;
 	    at: number;
@@ -1485,6 +1467,29 @@ export namespace device {
 		    }
 		    return a;
 		}
+	}
+
+}
+
+export namespace exporting {
+	
+	export class Place {
+	    destination: string;
+	    folderExists: boolean;
+	    missing: boolean;
+	    freeBytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Place(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.destination = source["destination"];
+	        this.folderExists = source["folderExists"];
+	        this.missing = source["missing"];
+	        this.freeBytes = source["freeBytes"];
+	    }
 	}
 
 }

@@ -1,4 +1,4 @@
-package app
+package exporting
 
 import (
 	"cullsnap/internal/logger"
@@ -11,8 +11,8 @@ import (
 
 const exportDestinationKey = "export_destination"
 
-// ExportPlace is what the export sheet says about where the files go.
-type ExportPlace struct {
+// Place is what the export sheet says about where the files go.
+type Place struct {
 	// Destination is the given folder, or else the one of the last export, or empty.
 	Destination string `json:"destination"`
 	// FolderExists reports that the new folder is there already. Files are added to
@@ -24,22 +24,16 @@ type ExportPlace struct {
 	FreeBytes int64 `json:"freeBytes"`
 }
 
-// GetExportPlace describes where an export would go. An empty destDir stands for the
+// Place describes where an export would go. An empty destDir stands for the
 // destination of the last export.
-func (a *App) GetExportPlace(destDir, folderName string) (place ExportPlace, err error) {
-	_, end, err := a.begin("export destination")
-	if err != nil {
-		return ExportPlace{}, err
-	}
-	defer end(&err)
-
+func (s *Service) Place(destDir, folderName string) (place Place, err error) {
 	if destDir == "" {
-		destDir, err = a.store.GetConfig(exportDestinationKey)
+		destDir, err = s.store.GetConfig(exportDestinationKey)
 		if err != nil {
-			return ExportPlace{}, fmt.Errorf("failed to read the last export destination: %w", err)
+			return Place{}, fmt.Errorf("failed to read the last export destination: %w", err)
 		}
 	}
-	place = ExportPlace{Destination: destDir, FreeBytes: -1}
+	place = Place{Destination: destDir, FreeBytes: -1}
 	if destDir == "" {
 		return place, nil
 	}
@@ -64,10 +58,10 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// rememberExportDestination offers this destination again at the next export. The
+// rememberDestination offers this destination again at the next export. The
 // export itself must not fail for it.
-func (a *App) rememberExportDestination(destDir string) {
-	if err := a.store.SetConfig(exportDestinationKey, destDir); err != nil {
+func (s *Service) rememberDestination(destDir string) {
+	if err := s.store.SetConfig(exportDestinationKey, destDir); err != nil {
 		logger.Log.Warn("export: failed to remember the destination", "error", err)
 	}
 }
