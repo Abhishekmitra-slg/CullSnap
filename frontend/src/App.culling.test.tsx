@@ -306,6 +306,50 @@ describe('similar shots', () => {
     });
 });
 
+describe('the open folder read again', () => {
+    it('keeps the current photo while its list comes in parts, in the order it had', async () => {
+        vi.mocked(backend.GetRecentFolders).mockResolvedValue(['/photos']);
+        // Taken in another order than the names: d.jpg is the first one shown.
+        const order = ['d', 'a', 'b', 'c', 'e', 'f'];
+        vi.mocked(backend.GetPhotoInfo).mockResolvedValue(order.map((n, i) => ({
+            path: `/photos/${n}.jpg`, takenAt: `2026-01-01T10:0${i}:00.000`, width: 0, height: 0,
+        })) as never);
+        const user = await openFolder();
+        await waitFor(() => expect(highlighted()).toBe('d.jpg'));
+
+        // A folder of more than one batch: the photos come as events, the page draws
+        // between them, and the answer at the end is empty.
+        let scanId = '';
+        let answer: (photos: never[]) => void = () => {};
+        vi.mocked(backend.ScanDirectory).mockImplementation((_, id) => {
+            scanId = id;
+            return new Promise(resolve => { answer = resolve; });
+        });
+        await user.click(screen.getByTitle('/photos'));
+        for (const part of [names.slice(0, 2), names.slice(2)]) {
+            await send('scan-batch', { scanId, photos: part.map(name => photo(name)) });
+            await act(() => new Promise(resolve => setTimeout(resolve, 20)));
+            expect(highlighted()).toBe('d.jpg');
+        }
+        await act(async () => answer([]));
+
+        await waitFor(() => expect(highlighted()).toBe('d.jpg'));
+        expect(shown()).toEqual(order.map(n => `${n}.jpg`));
+    });
+
+    it('goes on to the next photo when the current file is gone', async () => {
+        vi.mocked(backend.GetRecentFolders).mockResolvedValue(['/photos']);
+        const user = await openFolder();
+        await user.keyboard('{ArrowRight}{ArrowRight}');
+        expect(highlighted()).toBe('c.jpg');
+
+        vi.mocked(backend.ScanDirectory).mockResolvedValue(names.filter(n => n !== 'c.jpg').map(n => photo(n)));
+        await user.click(screen.getByTitle('/photos'));
+
+        await waitFor(() => expect(highlighted()).toBe('d.jpg'));
+    });
+});
+
 describe('compare', () => {
     const pane = (name: RegExp) => screen.getByRole('group', { name });
     const view = () => screen.queryByRole('region', { name: 'Compare' });
@@ -569,6 +613,17 @@ describe('duplicates', () => {
         const dialog = await screen.findByRole('dialog', { name: /move 2 similar shots/i });
         return { user, dialog };
     }
+
+    it('still says after the review opened what could not be compared', async () => {
+        vi.mocked(backend.FindDuplicates).mockResolvedValue(app.DedupeResult.createFrom({ ...found, notCompared: 1 }));
+        const user = await openFolder();
+        vi.mocked(backend.GetSimilarGroups).mockResolvedValue(stored('a.jpg', 'b.jpg', 'c.jpg'));
+        await user.click(screen.getByRole('button', { name: /similar shots/i }));
+        await user.click(await screen.findByRole('button', { name: /^Move 2 similar shots/ }));
+
+        const dialog = await screen.findByRole('dialog', { name: /move 2 similar shots/i });
+        expect(dialog.textContent).toContain('1 photo could not be compared.');
+    });
 
     it('moves the confirmed photos, the shown one too, and offers to undo', async () => {
         vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
@@ -884,6 +939,21 @@ describe('undo', () => {
         await user.click(sources().getByRole('button', { name: /Similar shots/ }));
         await confirmMove(user);
     }
+
+    it('reads the groups of similar shots again after rejects were moved', async () => {
+        vi.mocked(backend.PlanRejects).mockResolvedValue(app.RejectPlan.createFrom(
+            { id: 'one', shots: [{ photo: '/photos/a.jpg', files: ['/photos/a.jpg'] }], files: 1, bytes: 5, partnersStay: 0, notFound: [] }));
+        vi.mocked(backend.MoveRejects).mockResolvedValue(app.MoveRejectsResult.createFrom(
+            { moved: [{ originalPath: '/photos/a.jpg', movedPath: '/photos/r/a.jpg' }], skipped: [], errors: [], cancelled: false }));
+        const user = await openFolder();
+        press('x');
+        await user.click(sources().getByRole('button', { name: /^Rejected/ }));
+        vi.mocked(backend.GetSimilarGroups).mockClear();
+        await user.click(screen.getByRole('button', { name: /^Move 1 reject…/ }));
+        await user.click(await screen.findByRole('button', { name: 'Move rejects' }));
+
+        await waitFor(() => expect(backend.GetSimilarGroups).toHaveBeenCalledWith('/photos'));
+    });
 
     it('withdraws the Undo of the rejects notice once Command+Z has put them back', async () => {
         vi.mocked(backend.PlanRejects).mockResolvedValue(app.RejectPlan.createFrom(
