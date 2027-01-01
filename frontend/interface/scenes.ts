@@ -79,7 +79,7 @@ export const scenes: Scene[] = [
     }},
     {name: 'compare-similar-move', backend: 'stacks', folder: true, open: async page => {
         await page.getByRole('button', {name: /^Similar shots/}).click();
-        await page.getByRole('button', {name: /^Move \d+ similar shots/}).click();
+        await page.getByRole('button', {name: /^Move \d+ similar shots?/}).click();
         await dialog(page);
         await page.mouse.move(0, 0);
     }},
