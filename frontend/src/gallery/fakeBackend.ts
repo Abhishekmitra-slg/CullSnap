@@ -48,7 +48,7 @@ function runAnswers(scene: string): Answers {
     const estimate = {
         id: 'ticket', providerID: 'openai-1a2b3c', provider: 'OpenAI', host: 'api.openai.com', model: 'gpt-6-luna',
         photos: 1240, rejected: 35, videos: 0, groups: 90, described: 70, otherModel: 0, otherText: 0,
-        missingPhotos: 1240, pickedPhotos: 212, allPhotos: 1310, priced: true, local: false,
+        missingPhotos: 1240, pickedPhotos: 212, shownPhotos: 40, allPhotos: 1310, priced: true, local: false,
         expectedUSD: 0.35, capUSD: 0.72, expectedTokens: 2_100_000, capTokens: 0, limitUSD: 5, monthLeftUSD: 4.58,
         spentUSD: 0.42, limitTokens: 0, monthLeftTokens: 0, spentTokens: 0, enough: 0, problem: '', reason: '',
     };

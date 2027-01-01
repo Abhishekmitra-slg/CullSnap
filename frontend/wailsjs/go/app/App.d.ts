@@ -73,7 +73,7 @@ export function DownloadVLMModel(arg1:string):Promise<void>;
 
 export function DroppedFolder(arg1:Array<string>):Promise<string>;
 
-export function EstimateCloudRun(arg1:string,arg2:string):Promise<app.CloudRunEstimate>;
+export function EstimateCloudRun(arg1:string,arg2:string,arg3:Array<string>):Promise<app.CloudRunEstimate>;
 
 export function EstimateExport(arg1:Array<string>,arg2:model.ExportOptions):Promise<model.ExportContents>;
 

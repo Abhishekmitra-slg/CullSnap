@@ -4,7 +4,7 @@
 import {useSyncExternalStore} from 'react';
 import {ClearAIData, ContinueCloudRun, GetAppConfig, RunAIAnalysis} from '../../wailsjs/go/app/App';
 
-export type Scope = 'missing' | 'picked' | 'all';
+export type Scope = 'missing' | 'picked' | 'shown' | 'all';
 
 export interface AnalysisRequest {
     /** 'all' analyzes the folder again. */

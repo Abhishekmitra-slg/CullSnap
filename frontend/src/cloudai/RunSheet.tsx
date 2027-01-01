@@ -46,17 +46,23 @@ function changes(before: CloudRunEstimate, now: CloudRunEstimate): string {
     return `The estimate was out of date and was made again. ${parts.length ? `Changed: ${parts.join(', ')}.` : 'The numbers are the same.'}`;
 }
 
+/** The photos that a selection or a filter leaves, or null with neither. */
+export type Narrowed = {paths: string[]; selected: boolean} | null;
+
 interface RunSheetProps {
     request: RunSheetRequest;
     /** The open photo, shown as the sample under "What is sent". '' for none. */
     photoPath: string;
+    narrowed?: Narrowed;
     onOpenSettings: () => void;
     onClose: () => void;
 }
 
 /** What a run would send and cost, before anything is sent. Cancel has the focus. */
-export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheetProps) {
+export function RunSheet({request, photoPath, narrowed = null, onOpenSettings, onClose}: RunSheetProps) {
     const {dir, forgetPeople} = request;
+    // As they were when the sheet opened: a score that arrives may refilter.
+    const [only] = useState(narrowed);
     const [scope, setScope] = useState<Scope>(request.scope);
     const [est, setEst] = useState<CloudRunEstimate | null>(null);
     const [counting, setCounting] = useState(true);
@@ -76,7 +82,7 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
         setCounting(true);
         setCap(null);
         try {
-            const found = await EstimateCloudRun(dir, of);
+            const found = await EstimateCloudRun(dir, of, only?.paths ?? []);
             if (mine !== asked.current) return null;
             if (found) rememberEstimate(found);
             setEst(found);
@@ -90,7 +96,7 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
             setCounting(false);
             return null;
         }
-    }, [dir]);
+    }, [dir, only]);
     useEffect(() => { void count(scope); }, [count, scope]);
     useEffect(() => {
         GetAIScoringStatus().then(s => setLocalReady(!!s?.ready && !!s.hasModels))
@@ -231,6 +237,7 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
     };
 
     const nothing = scope === 'picked' ? 'No picked photo is without a description.'
+        : scope === 'shown' ? `No ${only?.selected ? 'selected' : 'shown'} photo is without a description.`
         : scope === 'all' ? 'There are no photos to describe here.' : 'All photos have a description.';
 
     return (
@@ -254,6 +261,7 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
                         <div role="radiogroup" aria-label="Which photos" className={styles.part}>
                             {choice('missing', 'Photos without a description', est?.missingPhotos)}
                             {choice('picked', 'Only picked ones of these', est?.pickedPhotos)}
+                            {only && choice('shown', only.selected ? 'Only selected ones of these' : 'Only shown ones of these', est?.shownPhotos)}
                             {choice('all', 'All photos again', est?.allPhotos)}
                         </div>
                     )}
@@ -352,7 +360,7 @@ export function endText(paid: PaidResult, described: number): string {
 }
 
 /** The run sheet while a run is asked about, and what a paid run used once it ends. */
-export function RunSheetHost({photoPath, onOpenSettings}: {photoPath: string; onOpenSettings: () => void}) {
+export function RunSheetHost({photoPath, narrowed, onOpenSettings}: {photoPath: string; narrowed?: Narrowed; onOpenSettings: () => void}) {
     const request = useRunSheetRequest();
     useBackendEvent('ai:complete', (data: {described?: number; paid?: PaidResult} | undefined) => {
         const text = data?.paid ? endText(data.paid, data.described ?? 0) : '';
@@ -361,7 +369,7 @@ export function RunSheetHost({photoPath, onOpenSettings}: {photoPath: string; on
     // The request is kept outside React, so it goes with the window that showed it.
     useEffect(() => closeRunSheet, []);
     return request && (
-        <RunSheet key={`${request.dir}|${request.scope}`} request={request} photoPath={photoPath}
+        <RunSheet key={`${request.dir}|${request.scope}`} request={request} photoPath={photoPath} narrowed={narrowed}
             onOpenSettings={onOpenSettings} onClose={closeRunSheet} />
     );
 }

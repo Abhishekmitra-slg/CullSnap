@@ -243,6 +243,9 @@ function App() {
     const emptyAction = () => hiding.length > 0 ? { label: 'Clear filters', onClick: photoFilters.clear } : undefined;
     // Also a single photo that is not the current one, so that what a key marks is seen.
     const several = targets.length > 1 || (targets.length === 1 && targets[0] !== activePhotoPath);
+    // A paid run can be kept to these.
+    const narrowed = several ? { paths: targets, selected: true }
+        : filtered.shown.length < staying.length ? { paths: filtered.shown.map(p => p.Path), selected: false } : null;
     // After a mark the next photo, if that is asked for. Never with several, which
     // would leave all but one of them behind, and not after a mark was taken away.
     const advance = (marked: boolean, asked = layout.advance) => {
@@ -1114,7 +1117,7 @@ function App() {
                     onClose={imports.closeResult}
                 />
             )}
-            <RunSheetHost photoPath={activePhotoPath || ''} onOpenSettings={() => openSettings('ai')} />
+            <RunSheetHost photoPath={activePhotoPath || ''} narrowed={narrowed} onOpenSettings={() => openSettings('ai')} />
             <ImportsMoveModal onShowFolder={showInFileManager} onMoved={followMoves} />
             {dialogs.isOpen('whatsNew') && <WhatsNewModal onClose={() => dialogs.close('whatsNew')} />}
 

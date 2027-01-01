@@ -3,11 +3,13 @@ package app
 import (
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
+	stdimage "image"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/disintegration/imaging"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -193,4 +195,40 @@ func TestDescribeOnlyRunKeepsPeopleAndScores(t *testing.T) {
 		assert.NotEmpty(t, row.Provider)
 	}
 	assert.Len(t, f.described(), 2)
+}
+
+// The photos that the window shows are a scope of their own: any file of a shot
+// stands for it, and a name outside the folder opens nothing.
+func TestCloudRunOfShownPhotos(t *testing.T) {
+	f := newCloudApp(t, 3)
+	f.shown = []string{filepath.Join(f.folder, "2.png"), filepath.Join(t.TempDir(), "other.png")}
+
+	est := f.estimate(scopeShown)
+	assert.Equal(t, 1, est.Photos)
+	assert.Equal(t, 1, est.ShownPhotos)
+	assert.Equal(t, 3, est.MissingPhotos)
+	f.run(scopeShown)
+
+	assert.Equal(t, 1, f.sent())
+	require.Len(t, f.described(), 1)
+	assert.Equal(t, filepath.Join(f.folder, "2.png"), f.described()[0].PhotoPath)
+	assert.Equal(t, "nothing", f.estimate(scopeShown).Reason)
+}
+
+// Either file of a RAW and JPEG pair stands for the pair, and naming nothing
+// selects nothing.
+func TestCloudRunOfShownPairs(t *testing.T) {
+	f := newCloudApp(t, 2)
+	jpg, raw := filepath.Join(f.folder, "1.jpg"), filepath.Join(f.folder, "1.cr3")
+	require.NoError(t, os.Remove(filepath.Join(f.folder, "1.png")))
+	require.NoError(t, imaging.Save(stdimage.NewGray(stdimage.Rect(0, 0, 40, 30)), jpg))
+	require.NoError(t, os.WriteFile(raw, []byte("not a picture"), 0o600))
+
+	assert.Equal(t, 0, f.estimate(scopeShown).Photos)
+	for _, file := range []string{jpg, raw} {
+		f.shown = []string{file}
+		est := f.estimate(scopeShown)
+		assert.Equal(t, 1, est.Photos, file)
+		assert.Equal(t, 1, est.ShownPhotos, file)
+	}
 }
