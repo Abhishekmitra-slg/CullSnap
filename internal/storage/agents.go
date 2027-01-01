@@ -1,0 +1,104 @@
+package storage
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// AgentInstalled is the source of an assistant that CullSnap installed itself.
+const AgentInstalled = "installed"
+
+// Agent is an assistant the person has added.
+type Agent struct {
+	ID     string // catalog id, or "custom-<n>"
+	Source string // AgentInstalled, "found" or "custom"
+	Path   string // of one found or added by its command
+	Args   []string
+	// Model is the person's choice, "" for the assistant's own.
+	Model            string
+	AgreementVersion string
+	AgreementAt      int64
+	// ConsentVersion is the version of the setup sheet that was agreed to, 0 for
+	// none.
+	ConsentVersion int
+}
+
+// AgentAction is one tool call of a run.
+type AgentAction struct {
+	At       int64  `json:"at"` // Unix seconds
+	Action   string `json:"action"`
+	Decision string `json:"decision"`
+	Photos   int    `json:"photos"`
+	Result   string `json:"result"`
+}
+
+// Agent returns an added assistant, and whether there is one of this id.
+func (s *SQLiteStore) Agent(id string) (agent Agent, found bool, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var args string
+	err = s.db.QueryRow(`SELECT id, source, path, args, model, agreement_version, agreement_at, consent_version
+		FROM agents WHERE id = ?`, id).Scan(&agent.ID, &agent.Source, &agent.Path, &args, &agent.Model,
+		&agent.AgreementVersion, &agent.AgreementAt, &agent.ConsentVersion)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Agent{}, false, nil
+	}
+	if err != nil {
+		return Agent{}, false, fmt.Errorf("failed to read an assistant: %w", err)
+	}
+	if err := json.Unmarshal([]byte(args), &agent.Args); err != nil {
+		return Agent{}, false, fmt.Errorf("failed to read an assistant's command: %w", err)
+	}
+	return agent, true, nil
+}
+
+// SaveAgent adds an assistant or replaces what is stored of it.
+func (s *SQLiteStore) SaveAgent(agent Agent) error {
+	args, err := json.Marshal(append([]string{}, agent.Args...))
+	if err != nil {
+		return fmt.Errorf("failed to write an assistant's command: %w", err)
+	}
+	err = s.inTransaction(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO agents (id, source, path, args, model, agreement_version, agreement_at,
+			consent_version, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (id) DO UPDATE SET source = excluded.source, path = excluded.path, args = excluded.args,
+			model = excluded.model, agreement_version = excluded.agreement_version,
+			agreement_at = excluded.agreement_at, consent_version = excluded.consent_version`,
+			agent.ID, agent.Source, agent.Path, string(args), agent.Model, agent.AgreementVersion,
+			agent.AgreementAt, agent.ConsentVersion, time.Now().Unix())
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("failed to save an assistant: %w", err)
+	}
+	return nil
+}
+
+// AgentActions returns the tool calls of a run, the oldest first.
+func (s *SQLiteStore) AgentActions(run int64) (actions []AgentAction, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(`SELECT at, action, decision, photos, result FROM agent_actions WHERE run_id = ? ORDER BY id`, run)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the tool calls: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+
+	actions = []AgentAction{}
+	for rows.Next() {
+		var a AgentAction
+		if err := rows.Scan(&a.At, &a.Action, &a.Decision, &a.Photos, &a.Result); err != nil {
+			return nil, fmt.Errorf("failed to read a tool call: %w", err)
+		}
+		actions = append(actions, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read the tool calls: %w", err)
+	}
+	return actions, nil
+}

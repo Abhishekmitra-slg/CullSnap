@@ -150,6 +150,14 @@ func (m *Manager) Close(ctx context.Context) error {
 	}
 }
 
+// Who returns the id of the assistant of the conversation, or "".
+func (m *Manager) Who() string {
+	if c := m.conversation(); c != nil {
+		return c.who.ID
+	}
+	return ""
+}
+
 // Folder returns the folder of the conversation, or "".
 func (m *Manager) Folder() string {
 	if c := m.conversation(); c != nil {
@@ -237,6 +245,20 @@ func (m *Manager) SetModel(ctx context.Context, id string) error {
 		return fmt.Errorf("failed to choose the model: %w", err)
 	}
 	return nil
+}
+
+// PhotoIDs returns the ids under which the assistant knows these photos of its
+// folder, which is how CullSnap names photos to it.
+func (m *Manager) PhotoIDs(files []string) []string {
+	c := m.conversation()
+	if c == nil {
+		return nil
+	}
+	ids := make([]string, len(files))
+	for i, file := range files {
+		ids[i] = c.ids.Photo(file)
+	}
+	return ids
 }
 
 // Suggested tells the window how the suggestions of a run stand now. A run of

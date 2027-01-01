@@ -14,6 +14,7 @@ import (
 	"cullsnap/internal/photofiles"
 	"cullsnap/internal/ratings"
 	"cullsnap/internal/raw"
+	"cullsnap/internal/review"
 	"cullsnap/internal/safely"
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/scoring"
@@ -125,6 +126,8 @@ type App struct {
 	jobs                    jobs.List           // background work, as the window shows it
 	cloudAI                 cloudAI             // providers with the person's own key, and their paid runs
 	usageNews               usageNotifier       // tells the window what AI has used
+	review                  *review.Service     // what assistants have suggested and asked
+	agents                  agentState          // the conversation with an assistant
 }
 
 // NewApp creates a new App application struct
@@ -132,6 +135,7 @@ func NewApp(store *storage.SQLiteStore) *App {
 	a := &App{store: store}
 	a.ratings = ratings.New(a.ratingsDeps())
 	a.moves = moves.New(a.movesDeps())
+	a.review = review.New(store, reviewWindow{a})
 	return a
 }
 
@@ -318,6 +322,9 @@ func (a *App) Shutdown() {
 		return
 	}
 	a.work.Cancel()
+
+	// Before the engine: a turn may be waiting for an answer of it.
+	a.closeAssistant(ctx)
 
 	// Before waiting, because work may be waiting for an answer of the engine.
 	if a.vlmManager != nil {

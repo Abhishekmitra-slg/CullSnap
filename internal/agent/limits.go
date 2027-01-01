@@ -3,6 +3,11 @@ package agent
 import "time"
 
 // The times a conversation is held to (design-agents.md 7.5). They are not settings.
+// ConsentVersion is the version of what the setup sheet says a person agrees
+// to: where their photos go and what an assistant sees. A change there raises
+// it, and the person is asked again.
+const ConsentVersion = 1
+
 const (
 	// StartTimeout bounds the start of an agent; FirstStartTimeout the first one
 	// after an install, when the system checks the new files.

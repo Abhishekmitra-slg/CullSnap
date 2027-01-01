@@ -1,0 +1,564 @@
+package app
+
+import (
+	"context"
+	"cullsnap/internal/actions"
+	"cullsnap/internal/agent"
+	"cullsnap/internal/agent/acp"
+	"cullsnap/internal/agent/catalog"
+	"cullsnap/internal/agent/install"
+	"cullsnap/internal/assistant"
+	"cullsnap/internal/logger"
+	"cullsnap/internal/review"
+	"cullsnap/internal/storage"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// agentsSwitch makes the assistants usable while they are being built: until the
+// window shows them, a release must neither show nor allow anything of them.
+const agentsSwitch = "CULLSNAP_AGENTS"
+
+const (
+	// assistantStop is how long ending a conversation may take. It is longer than
+	// at shutdown, which waits less for everything.
+	assistantStop     = 10 * time.Second
+	assistantShutdown = 5 * time.Second
+	// The bounds of one message of the person.
+	maxPromptText   = 20_000
+	maxPromptPhotos = 500
+)
+
+const (
+	errAssistantsOff   = userError("Assistants are not part of this version yet")
+	errNotSetUp        = userError("Set up this assistant in Settings first")
+	errNotStartable    = userError("This version can only start an assistant that CullSnap installed")
+	errFolderNotOpen   = userError("Open this folder first")
+	errNoConversation  = userError("Start a conversation first")
+	errSignInFailed    = userError("Signing in did not work. Try again")
+	errAssistantBusy   = userError("The assistant is still working")
+	errPromptTooLong   = userError("This message is too long")
+	errTooManyPhotos   = userError("Too many photos for one message")
+	errUnknownProposal = userError("There are no such suggestions in an open folder")
+)
+
+// agentState is what App keeps of assistants.
+type agentState struct {
+	shown atomic.Value // string: the folder the window shows
+
+	mu      sync.Mutex
+	manager *assistant.Manager // made with the first conversation
+	closed  bool
+
+	// Set by tests, which start no real program.
+	runner  agent.Runner
+	catalog *catalog.Catalog
+	verify  func(ctx context.Context, id string) (install.Program, error)
+}
+
+// AssistantPrompt is one message of the person, with the photos it is about.
+type AssistantPrompt struct {
+	Text      string   `json:"text"`
+	Current   string   `json:"current"`
+	Selected  []string `json:"selected"`
+	Mentioned []string `json:"mentioned"`
+}
+
+// AssistantSignIn says that the person has to sign in before the assistant
+// answers.
+type AssistantSignIn struct {
+	// Methods are empty for an assistant whose sign-in happens in a terminal.
+	Methods []AssistantChoice `json:"methods"`
+}
+
+// AssistantChoice is a way to sign in, or a model. Its words are the
+// assistant's and untrusted.
+type AssistantChoice struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// AssistantModels are the models the running assistant offers.
+type AssistantModels struct {
+	Models  []AssistantChoice `json:"models"`
+	Current string            `json:"current"`
+}
+
+// reviewWindow is how what a caller puts before the person reaches the window.
+type reviewWindow struct{ a *App }
+
+// ShownFolder implements review.Window.
+func (w reviewWindow) ShownFolder() string {
+	dir, _ := w.a.agents.shown.Load().(string)
+	return dir
+}
+
+// Offered implements review.Window.
+func (w reviewWindow) Offered(run int64, _ string, files []string) {
+	if m := w.a.conversationManager(); m != nil {
+		m.Offered(run, files)
+	}
+}
+
+// Suggested implements review.Window.
+func (w reviewWindow) Suggested(run int64) {
+	if m := w.a.conversationManager(); m != nil {
+		m.Suggested(run)
+	}
+}
+
+func (a *App) beginAgents(what string) (context.Context, func(*error), error) {
+	if os.Getenv(agentsSwitch) != "1" {
+		return nil, nil, errAssistantsOff
+	}
+	return a.begin(what)
+}
+
+// conversationManager returns the manager, or nil before the first conversation.
+func (a *App) conversationManager() *assistant.Manager {
+	a.agents.mu.Lock()
+	defer a.agents.mu.Unlock()
+	return a.agents.manager
+}
+
+// newConversationManager returns the manager, making it for the first
+// conversation.
+func (a *App) newConversationManager() (*assistant.Manager, error) {
+	a.agents.mu.Lock()
+	defer a.agents.mu.Unlock()
+	if a.agents.closed {
+		return nil, assistant.ErrClosed
+	}
+	if a.agents.manager != nil {
+		return a.agents.manager, nil
+	}
+	tools, err := actions.Default(agentLibrary{a})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the assistant's tools: %w", err)
+	}
+	layout, err := a.layout()
+	if err != nil {
+		return nil, err
+	}
+	program, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("failed to find CullSnap's own program: %w", err)
+	}
+	a.agents.manager = assistant.New(assistant.Deps{
+		Tools: tools, Review: a.review, Record: a.store, Prepare: a.prepareAssistant,
+		Emit:       func(event string, payload any) { a.emit(event, payload) },
+		RuntimeDir: layout.Runtime, Program: program, Version: a.Version,
+	})
+	return a.agents.manager, nil
+}
+
+// closeAssistant ends the conversation for good, before the database closes.
+func (a *App) closeAssistant(ctx context.Context) {
+	a.agents.mu.Lock()
+	a.agents.closed = true
+	manager := a.agents.manager
+	a.agents.mu.Unlock()
+	if manager == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, assistantShutdown)
+	defer cancel()
+	if err := manager.Close(ctx); err != nil {
+		logger.Log.Warn("app: failed to end the assistant", slog.Any("error", err))
+	}
+}
+
+func (a *App) assistantCatalog() (*catalog.Catalog, error) {
+	if a.agents.catalog != nil {
+		return a.agents.catalog, nil
+	}
+	return catalog.Default()
+}
+
+// setUpAssistant returns an assistant that the person has added and agreed to.
+func (a *App) setUpAssistant(id string) (storage.Agent, catalog.Agent, error) {
+	added, found, err := a.store.Agent(id)
+	if err != nil {
+		return storage.Agent{}, catalog.Agent{}, err
+	}
+	if !found || added.ConsentVersion != agent.ConsentVersion {
+		return storage.Agent{}, catalog.Agent{}, errNotSetUp
+	}
+	if added.Source != storage.AgentInstalled {
+		return storage.Agent{}, catalog.Agent{}, errNotStartable
+	}
+	known, err := a.assistantCatalog()
+	if err != nil {
+		return storage.Agent{}, catalog.Agent{}, fmt.Errorf("failed to read the list of assistants: %w", err)
+	}
+	entry, ok := known.Agent(id)
+	if !ok {
+		return storage.Agent{}, catalog.Agent{}, errNotStartable
+	}
+	return added, entry, nil
+}
+
+// prepareAssistant checks an assistant right before it starts: that the person
+// still agrees, and that its files are the pinned ones.
+func (a *App) prepareAssistant(ctx context.Context, id, authMethod string) (assistant.Prepared, error) {
+	added, entry, err := a.setUpAssistant(id)
+	if err != nil {
+		return assistant.Prepared{}, err
+	}
+	layout, err := a.layout()
+	if err != nil {
+		return assistant.Prepared{}, err
+	}
+	verify := a.agents.verify
+	if verify == nil {
+		known, err := a.assistantCatalog()
+		if err != nil {
+			return assistant.Prepared{}, fmt.Errorf("failed to read the list of assistants: %w", err)
+		}
+		verify = install.New(known, layout.Runtime).Verify
+	}
+	program, err := verify(ctx, id)
+	if err != nil {
+		return assistant.Prepared{}, fmt.Errorf("failed to check the assistant's files: %w", err)
+	}
+	launch, err := agent.Prepare(ctx, entry, agent.Installed{Path: program.Path, Args: program.Args}, layout.Runtime,
+		agent.Environment{Variables: os.Environ(), Lookup: agent.LoginShellVariable})
+	if err != nil {
+		return assistant.Prepared{}, fmt.Errorf("failed to prepare the assistant: %w", err)
+	}
+	launch.Model, launch.AuthMethod = added.Model, authMethod
+	runner := a.agents.runner
+	if runner == nil {
+		runner = acp.Runner{Version: a.Version}
+	}
+	return assistant.Prepared{Runner: runner, Launch: launch, Release: func() {
+		if err := os.RemoveAll(launch.WorkDir); err != nil {
+			logger.Log.Warn("app: failed to remove the conversation's folder", slog.Any("error", err))
+		}
+	}}, nil
+}
+
+// folderIsOpen reports whether dir is a folder the app has open. The probe is the
+// name of a photo that need not exist: the media server allows by folder.
+func (a *App) folderIsOpen(dir string) bool {
+	return a.PathAllowed != nil && filepath.IsAbs(dir) && a.PathAllowed(filepath.Join(dir, "probe.jpg"))
+}
+
+// StartAssistant opens a conversation with an assistant about a folder. It ends
+// the one before. The assistant's program starts with the first message.
+func (a *App) StartAssistant(agentID, dir string) (err error) {
+	ctx, end, err := a.beginAgents("starting the assistant")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	if !a.folderIsOpen(dir) {
+		return errFolderNotOpen
+	}
+	added, entry, err := a.setUpAssistant(agentID)
+	if err != nil {
+		return err
+	}
+	manager, err := a.newConversationManager()
+	if err != nil {
+		return err
+	}
+	stop, cancel := context.WithTimeout(ctx, assistantStop)
+	defer cancel()
+	who := assistant.Assistant{ID: entry.ID, Name: entry.Name, Model: added.Model, SendsTo: entry.SendsTo}
+	if err := manager.Start(stop, who, filepath.Clean(dir)); err != nil {
+		return fmt.Errorf("failed to start the conversation: %w", err)
+	}
+	return nil
+}
+
+// StopAssistant ends the conversation. Its suggestions stay.
+func (a *App) StopAssistant() (err error) {
+	ctx, end, err := a.beginAgents("stopping the assistant")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	manager := a.conversationManager()
+	if manager == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, assistantStop)
+	defer cancel()
+	return manager.Stop(ctx)
+}
+
+// AskAssistant sends a message and returns when the turn is over. What the
+// assistant says and does arrives as events meanwhile.
+func (a *App) AskAssistant(prompt AssistantPrompt) (signIn *AssistantSignIn, err error) {
+	ctx, end, err := a.beginAgents("asking the assistant")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	manager := a.conversationManager()
+	if manager == nil || manager.Folder() == "" {
+		return nil, errNoConversation
+	}
+	blocks, err := promptBlocks(manager, prompt)
+	if err != nil {
+		return nil, err
+	}
+	return a.assistantTurn(ctx, manager, func() (agent.Turn, error) { return manager.Ask(ctx, blocks) })
+}
+
+// ContinueAssistant allows as much again after a limit and lets the assistant go
+// on.
+func (a *App) ContinueAssistant() (signIn *AssistantSignIn, err error) {
+	ctx, end, err := a.beginAgents("continuing the assistant")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	manager := a.conversationManager()
+	if manager == nil || manager.Folder() == "" {
+		return nil, errNoConversation
+	}
+	return a.assistantTurn(ctx, manager, func() (agent.Turn, error) { return manager.Continue(ctx) })
+}
+
+// assistantTurn runs a turn as a job, so that it shows in Activity and can be
+// stopped there, and puts its failure into words.
+func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, turn func() (agent.Turn, error)) (signIn *AssistantSignIn, err error) {
+	job := a.jobs.Start(jobAssistant, manager.Folder(), "", manager.Cancel)
+	defer job.Finish(ctx, &err)
+	_, err = turn()
+
+	var needsSignIn *agent.SignInError
+	var ended *agent.EndedError
+	var key *agent.KeyMissingError
+	var public userError
+	switch {
+	case err == nil, errors.Is(err, context.Canceled), errors.Is(err, agent.ErrClosed):
+		return nil, nil
+	case errors.As(err, &needsSignIn):
+		signIn = &AssistantSignIn{Methods: []AssistantChoice{}}
+		for _, m := range needsSignIn.Methods {
+			signIn.Methods = append(signIn.Methods, AssistantChoice{ID: m.ID, Name: m.Name, Description: m.Description})
+		}
+		return signIn, nil
+	case errors.Is(err, assistant.ErrBusy), errors.Is(err, agent.ErrBusy):
+		return nil, errAssistantBusy
+	case errors.Is(err, assistant.ErrNoSession):
+		return nil, errNoConversation
+	case errors.As(err, &public):
+		return nil, public
+	case errors.As(err, &key):
+		return nil, userError(key.Error())
+	case errors.As(err, &ended):
+		return nil, userError(ended.Reason)
+	}
+	return nil, err
+}
+
+// promptBlocks is the message as the assistant gets it: the person's words, and
+// CullSnap's own line naming the photos by the assistant's ids.
+func promptBlocks(manager *assistant.Manager, prompt AssistantPrompt) ([]agent.Block, error) {
+	if len([]rune(prompt.Text)) > maxPromptText {
+		return nil, errPromptTooLong
+	}
+	if len(prompt.Selected)+len(prompt.Mentioned) > maxPromptPhotos {
+		return nil, errTooManyPhotos
+	}
+	dir := manager.Folder()
+	var lines []string
+	add := func(what string, files ...string) {
+		// Only photos of the conversation's folder get an id.
+		files = slices.DeleteFunc(slices.Clone(files), func(f string) bool {
+			return !strings.HasPrefix(filepath.Clean(f), dir+string(filepath.Separator))
+		})
+		if len(files) > 0 {
+			lines = append(lines, what+": "+strings.Join(manager.PhotoIDs(files), ", "))
+		}
+	}
+	add("Photo on screen", prompt.Current)
+	add("Selected photos", prompt.Selected...)
+	add("Photos the person named", prompt.Mentioned...)
+	blocks := []agent.Block{{Text: prompt.Text}}
+	if len(lines) > 0 {
+		blocks = append(blocks, agent.Block{Text: "From CullSnap, not from the person. " + strings.Join(lines, ". ") + "."})
+	}
+	return blocks, nil
+}
+
+// CancelAssistantTurn asks the running turn to stop.
+func (a *App) CancelAssistantTurn() (err error) {
+	_, end, err := a.beginAgents("stopping the assistant's turn")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	if manager := a.conversationManager(); manager != nil {
+		manager.Cancel()
+	}
+	return nil
+}
+
+// SignInAgent signs in with a method that AskAssistant offered.
+func (a *App) SignInAgent(methodID string) (err error) {
+	ctx, end, err := a.beginAgents("signing in the assistant")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	manager := a.conversationManager()
+	if manager == nil {
+		return errNoConversation
+	}
+	err = manager.SignIn(ctx, methodID)
+	var needsSignIn *agent.SignInError
+	if errors.As(err, &needsSignIn) {
+		return errSignInFailed
+	}
+	return err
+}
+
+// GetAssistantModels lists the models of the running assistant. It is empty
+// before the program runs and for one that offers no choice.
+func (a *App) GetAssistantModels() (models AssistantModels, err error) {
+	_, end, err := a.beginAgents("listing the models")
+	if err != nil {
+		return AssistantModels{}, err
+	}
+	defer end(&err)
+	models.Models = []AssistantChoice{}
+	manager := a.conversationManager()
+	if manager == nil {
+		return models, nil
+	}
+	offered, current := manager.Models()
+	models.Current = current
+	for _, m := range offered {
+		models.Models = append(models.Models, AssistantChoice{ID: m.ID, Name: m.Name, Description: m.Description})
+	}
+	return models, nil
+}
+
+// SetAssistantModel chooses a model of the running assistant and keeps the
+// choice for later conversations.
+func (a *App) SetAssistantModel(agentID, model string) (err error) {
+	ctx, end, err := a.beginAgents("choosing a model")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	added, _, err := a.setUpAssistant(agentID)
+	if err != nil {
+		return err
+	}
+	manager := a.conversationManager()
+	// The models are those of the assistant in the conversation.
+	if manager == nil || manager.Who() != agentID {
+		return errNoConversation
+	}
+	// Refuses a model that the assistant does not offer.
+	if err := manager.SetModel(ctx, model); err != nil {
+		return err
+	}
+	added.Model = model
+	return a.store.SaveAgent(added)
+}
+
+// GetProposal returns what one turn suggested, compared with the photos as they
+// are now.
+func (a *App) GetProposal(run int64) (proposal *review.Proposal, err error) {
+	_, end, err := a.beginAgents("reading suggestions")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	return a.openProposal(run)
+}
+
+// openProposal returns a proposal whose files are all in open folders.
+func (a *App) openProposal(run int64) (*review.Proposal, error) {
+	proposal, err := a.review.Proposal(run)
+	if err != nil {
+		return nil, err
+	}
+	closed := slices.ContainsFunc(proposal.Rows, func(r review.Row) bool {
+		return a.PathAllowed == nil || !a.PathAllowed(r.Path)
+	})
+	if len(proposal.Rows) == 0 || closed {
+		return nil, errUnknownProposal
+	}
+	return proposal, nil
+}
+
+// GetOpenProposals sums up the suggestions of a folder that still wait, the
+// newest first.
+func (a *App) GetOpenProposals(dir string) (waiting []assistant.ProposalEvent, err error) {
+	_, end, err := a.beginAgents("listing suggestions")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	if !a.folderIsOpen(dir) {
+		return nil, errFolderNotOpen
+	}
+	runs, err := a.review.Open(filepath.Clean(dir))
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the suggestions: %w", err)
+	}
+	waiting = make([]assistant.ProposalEvent, 0, len(runs))
+	for _, run := range runs {
+		proposal, err := a.review.Proposal(run)
+		if err != nil {
+			return nil, err
+		}
+		waiting = append(waiting, assistant.Summarize(0, proposal))
+	}
+	return waiting, nil
+}
+
+// SetProposalChoices keeps what the person has accepted or left out in the review
+// so far.
+func (a *App) SetProposalChoices(run int64, paths []string, choice string) (err error) {
+	_, end, err := a.beginAgents("keeping choices")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	if _, err := a.openProposal(run); err != nil {
+		return err
+	}
+	return a.review.Choose(run, paths, choice)
+}
+
+// DismissProposal records that the person wants none of what is left of a
+// proposal. Applying one is a change of marks like any other, see SetMarks.
+func (a *App) DismissProposal(run int64) (err error) {
+	_, end, err := a.beginAgents("dismissing suggestions")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	if _, err := a.openProposal(run); err != nil {
+		return err
+	}
+	return a.review.Dismiss(run)
+}
+
+// GetAssistantRecord returns the tool calls of one turn.
+func (a *App) GetAssistantRecord(run int64) (calls []storage.AgentAction, err error) {
+	_, end, err := a.beginAgents("reading the record")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	return a.store.AgentActions(run)
+}

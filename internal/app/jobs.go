@@ -27,6 +27,7 @@ const (
 	jobAIModels      = "ai-models-download"
 	jobVLMModel      = "vlm-model-download"
 	jobDates         = "dates"
+	jobAssistant     = "assistant"
 )
 
 const (

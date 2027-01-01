@@ -385,7 +385,9 @@ func (c *conversation) Now(ctx context.Context) (review.Acting, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	turn, err := c.live()
-	if err != nil || ctx.Value(turnKey{}) != turn {
+	// The context of a call that ran out of time has ended: what it still brings
+	// is not taken, as the caller was told that it failed and may try again.
+	if err != nil || ctx.Value(turnKey{}) != turn || ctx.Err() != nil {
 		return review.Acting{}, actions.Errorf(actions.CodeRefused, "this turn is over")
 	}
 	return review.Acting{By: turn.by, Kind: trace.KindAssistant, Ref: c.who.ID, Folder: c.dir}, nil

@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/model"
 	"cullsnap/internal/scanner"
 	"fmt"
+	"path/filepath"
 )
 
 const scanBatchSize = 50
@@ -47,6 +48,7 @@ func (a *App) ScanDirectory(path, scanID string) (firstBatch []model.Photo, err 
 	a.enrichMu.Unlock()
 
 	logger.Log.Info("Scanning directory", "path", path, "scanID", scanID)
+	a.agents.shown.Store(filepath.Clean(path))
 	_ = a.store.AddRecent(path)
 	if a.OnAllowDir != nil {
 		a.OnAllowDir(path)
