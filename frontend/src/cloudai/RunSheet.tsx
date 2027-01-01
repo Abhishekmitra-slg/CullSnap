@@ -294,6 +294,7 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
                                 <p className={styles.hint}>
                                     The AI models on this computer aren’t ready, so photos get a description only:
                                     no sharpness, faces or people.
+                                    {forgetPeople && scope === 'all' && ' The people you asked to forget are still forgotten, and can’t be found again until the models work.'}
                                 </p>
                             )}
                             {est.stale > 0 && (

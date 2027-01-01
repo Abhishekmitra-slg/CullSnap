@@ -8,6 +8,7 @@ import (
 	"cullsnap/internal/storage"
 	"fmt"
 	"os"
+	"slices"
 )
 
 // The overall score is worked out whenever scores are read. The stored one was
@@ -39,20 +40,27 @@ func (a *App) aiScoresForFolder(folderPath string) ([]storage.AIScore, error) {
 
 // comparableScores returns the overall scores of photos that compete with each
 // other, by path. A description usually lowers the score of a sharp photo, so what
-// the description model says only counts if it has described all of them.
+// the description model says only counts if it has described all of them. A photo
+// that was described but never measured has no score that compares with a
+// measured one, so it is left out where there is one.
 func (a *App) comparableScores(photoPaths []string) map[string]float64 {
 	var scores []*storage.AIScore
-	allDescribed := true
 	for _, path := range photoPaths {
 		score, err := a.store.GetAIScore(path)
 		if err != nil {
 			logger.Log.Warn("app: failed to load AI score", "path", path, "error", err)
 			continue
 		}
-		if score == nil {
-			continue
+		if score != nil {
+			scores = append(scores, score)
 		}
-		scores = append(scores, score)
+	}
+	if slices.ContainsFunc(scores, func(s *storage.AIScore) bool { return !neverMeasured(s) }) {
+		scores = slices.DeleteFunc(scores, neverMeasured)
+	}
+
+	allDescribed := true
+	for _, score := range scores {
 		if score.AestheticScore <= 0 || score.CompositionScore <= 0 {
 			allDescribed = false
 		}
@@ -98,6 +106,13 @@ func (a *App) localScoring() bool {
 func unmeasured(s *storage.AIScore) bool {
 	return (s.Provider == "" || s.Provider == unmeasuredTurned) && s.OverallScore == 0 &&
 		s.AestheticScore == 0 && s.CompositionScore == 0 && s.SharpnessScore == 0 && s.FaceCount == 0
+}
+
+// neverMeasured reports whether the models of this computer never looked at the
+// photo of a stored row. It may still have the numbers of a description.
+func neverMeasured(s *storage.AIScore) bool {
+	return s.OverallScore == 0 && s.SharpnessScore == 0 && s.FaceCount == 0 &&
+		(s.Provider == "" || s.Provider == unmeasuredTurned)
 }
 
 // unmeasuredTurned is the provider of such a row for a turned RAW photo. As after

@@ -1094,16 +1094,24 @@ func (a *App) runLimits(t *cloudTicket) func() (budget.Limits, error) {
 
 // prepareCloudRun marks, before a new run, what it replaces. Descriptions stay
 // until their replacement has arrived. Where the models of this computer can't
-// work, people and scores stay: nothing could make them again.
+// work, scores stay: nothing could make them again. People are still forgotten
+// when that was asked for, because face data goes when the person says so.
 func (a *App) prepareCloudRun(run *cloudRun) error {
 	t := run.ticket
-	if run.describeOnly || !run.first || !t.forgetPeople && t.scope != scopeAll {
+	if !run.first || !t.forgetPeople && t.scope != scopeAll {
 		return nil
 	}
 	if t.forgetPeople {
 		if err := a.store.DeleteFacesForFolder(t.folder); err != nil {
 			return err
 		}
+	}
+	if run.describeOnly {
+		if !t.forgetPeople {
+			return nil
+		}
+		a.removeOutdatedRankings(t.folder)
+		return a.clearFacePictures()
 	}
 	// Without their faces, photos have to be scored again as well.
 	if err := a.store.MarkAIScoresOutdated(t.folder); err != nil {

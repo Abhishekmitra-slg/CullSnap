@@ -132,13 +132,56 @@ func TestEnsureScoreRow(t *testing.T) {
 
 // Describing everything again where the models can't work forgets nobody and
 // outdates no score, as nothing could make them again.
+func TestDescribeOnlyRunForgetsPeopleWhenAsked(t *testing.T) {
+	f := newCloudApp(t, 2)
+	f.samePerson()
+	f.withoutModels()
+	before, err := f.a.store.GetAIScoresForFolder(f.folder)
+	require.NoError(t, err)
+	est := f.estimate(scopeAll)
+	require.NotEmpty(t, est.ID, est.Problem)
+	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{ForgetPeople: true}))
+	f.wait()
+
+	people, err := f.a.store.GetAllFaceClusters(f.folder)
+	require.NoError(t, err)
+	assert.Empty(t, people)
+	rows, err := f.a.store.GetAIScoresForFolder(f.folder)
+	require.NoError(t, err)
+	require.Len(t, rows, len(before))
+	for i := range rows {
+		assert.Equal(t, before[i].SharpnessScore, rows[i].SharpnessScore, "the measurements stay")
+	}
+	assert.Len(t, f.described(), 2)
+}
+
+func TestComparableScoresLeaveOutUnmeasuredPhotos(t *testing.T) {
+	a := newVLMTestApp(t)
+	const measured, described, other = "/photos/measured.jpg", "/photos/described.jpg", "/photos/other.jpg"
+	require.NoError(t, a.store.SaveAIScore(&storage.AIScore{PhotoPath: measured, Provider: "models", SharpnessScore: 0.8}))
+	for path, score := range map[string]float64{described: 0.9, other: 0.4} {
+		require.NoError(t, a.store.SaveAIScore(&storage.AIScore{PhotoPath: path}))
+		require.NoError(t, a.store.SaveVLMScore(storage.VLMScoreRow{
+			PhotoPath: path, FolderPath: "/photos", Aesthetic: score, Composition: score,
+		}))
+	}
+
+	mixed := a.comparableScores([]string{measured, described})
+	assert.Contains(t, mixed, measured)
+	assert.NotContains(t, mixed, described)
+
+	alike := a.comparableScores([]string{described, other})
+	require.Len(t, alike, 2, "descriptions compare with each other")
+	assert.Greater(t, alike[described], alike[other])
+}
+
 func TestDescribeOnlyRunKeepsPeopleAndScores(t *testing.T) {
 	f := newCloudApp(t, 2)
 	f.samePerson()
 	f.withoutModels()
 	est := f.estimate(scopeAll)
 	require.NotEmpty(t, est.ID, est.Problem)
-	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{ForgetPeople: true}))
+	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
 	f.wait()
 
 	people, err := f.a.store.GetAllFaceClusters(f.folder)

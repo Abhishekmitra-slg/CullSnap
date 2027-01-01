@@ -28,7 +28,7 @@ You can keep culling while it runs. At the end, **Activity** says what this run 
 The AI only gives an opinion. It never picks, rejects or moves a photo.
 
 ## What counts in the score
-Sharpness is always measured. Faces count only where there are some. Look and composition count only for photos that have a description, see [page:describe]. Under [setting:aiWeights] you say how much each part counts. The scores change at once, without a new analysis.
+Sharpness is measured wherever the AI models on this computer work; a photo that only a provider described has none, see [page:describe]. Faces count only where there are some. Look and composition count only for photos that have a description, see [page:describe]. Under [setting:aiWeights] you say how much each part counts. The scores change at once, without a new analysis.
 
 **Re-analyze from scratch** makes all results of the folder again. To delete the descriptions and rankings of all folders, or the model that makes them, use [setting:aiData]. Scores, faces and people stay.
 `,
@@ -162,7 +162,7 @@ The sheet also says when the AI models on this computer aren't ready, and how ma
 **Skip descriptions and score on this computer only** runs the analysis without the provider.
 
 ## Without the AI models
-A provider can describe photos even where the [setting:aiModels] aren't downloaded or can't work. The photos then get a description and a score from it, but no sharpness, faces or people. Once the models work, **Analyze with AI** adds those and keeps the descriptions.
+A provider can describe photos even where the [setting:aiModels] aren't downloaded or can't work. The photos then get a description and a score from it, but no sharpness, faces or people. Once the models work, **Analyze with AI** adds those and keeps the descriptions. If you chose to forget the people when analyzing from scratch, they are forgotten all the same.
 
 ## Pause
 **Pause** under **Activity** sends nothing new and waits up to half a minute for what is already on its way, so that it counts at its real price. **Stop** cuts off at once.
