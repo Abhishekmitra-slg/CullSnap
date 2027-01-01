@@ -27,7 +27,7 @@ func TestGenerateThumbnail_HEIC_Routing(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for fake HEIC file")
 	}
-	// Verify the error comes from the HEIC conversion path, not the generic photo path
+	// The error must come from the HEIC conversion, not the generic photo path.
 	if !strings.Contains(err.Error(), "HEIC") && !strings.Contains(err.Error(), "heic") {
 		t.Errorf("expected HEIC-related error, got: %v", err)
 	}

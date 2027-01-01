@@ -7,12 +7,10 @@ import (
 	"strings"
 )
 
-// Moving returns the files that move when, of the shot's photo files, only the
-// given ones do. With all of them that is every file of the shot.
-//
-// An edit file named after one file, such as IMG_1.CR3.xmp, goes with that file.
-// IMG_1.xmp goes with the RAW, and stays unless every RAW of the shot moves. A
-// Live Photo's video goes with its still, so it stays while one of those does.
+// Moving returns the files that move when only the given photo files of the shot
+// do. An edit file named after one file goes with it. IMG_1.xmp goes with the
+// RAW and stays unless every RAW moves. A Live Photo's video goes with its
+// still, so it stays while one of the stills does.
 func (s *Shot) Moving(photos []string) []string {
 	moving := make(map[string]bool, len(photos))
 	for _, file := range photos {
@@ -66,9 +64,8 @@ func (s *Shot) Moving(photos []string) []string {
 	return moved
 }
 
-// EditsOf returns the edit files named after one file, such as IMG_1.MOV.xmp.
-// files are the other files with such names, which tell apart names that differ
-// only in case.
+// EditsOf returns the edit files named after file, such as IMG_1.MOV.xmp. files
+// are the other files with such names, to tell apart names differing in case.
 func EditsOf(file string, sidecars, files []string) []string {
 	var edits []string
 	for _, sidecar := range sidecars {
@@ -79,8 +76,8 @@ func EditsOf(file string, sidecars, files []string) []string {
 	return edits
 }
 
-// namedAfter returns the file that name refers to: the exact one, or else the only
-// one that differs in case, since tools mix cases. It returns "" for none.
+// namedAfter returns the file that name refers to: the exact one, else the only
+// one differing in case, as tools mix cases. "" means none.
 func namedAfter(name string, files []string) string {
 	if slices.Contains(files, name) {
 		return name

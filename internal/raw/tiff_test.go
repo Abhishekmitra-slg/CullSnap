@@ -13,15 +13,11 @@ import (
 )
 
 func init() {
-	// Initialize logger for tests so Debug calls don't panic.
 	if logger.Log == nil {
 		logger.Log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	}
 }
 
-// --- Test helper functions ---
-
-// writeTIFFHeader writes an 8-byte TIFF header into buf at position 0.
 func writeTIFFHeader(buf []byte, bo binary.ByteOrder, magic uint16, ifd0Offset uint32) {
 	if bo == binary.LittleEndian {
 		buf[0], buf[1] = 'I', 'I'
@@ -32,7 +28,6 @@ func writeTIFFHeader(buf []byte, bo binary.ByteOrder, magic uint16, ifd0Offset u
 	bo.PutUint32(buf[4:8], ifd0Offset)
 }
 
-// writeIFDEntry writes a single 12-byte IFD entry into buf.
 func writeIFDEntry(buf []byte, bo binary.ByteOrder, tag, typ uint16, count, value uint32) {
 	bo.PutUint16(buf[0:2], tag)
 	bo.PutUint16(buf[2:4], typ)
@@ -40,23 +35,20 @@ func writeIFDEntry(buf []byte, bo binary.ByteOrder, tag, typ uint16, count, valu
 	bo.PutUint32(buf[8:12], value)
 }
 
-// writeIFDEntryShortInline writes an IFD entry with a SHORT value inline.
 func writeIFDEntryShortInline(buf []byte, bo binary.ByteOrder, tag uint16, value uint16) {
 	bo.PutUint16(buf[0:2], tag)
 	bo.PutUint16(buf[2:4], 3) // SHORT
-	bo.PutUint32(buf[4:8], 1) // count=1
+	bo.PutUint32(buf[4:8], 1)
 	// SHORT value in first 2 bytes of value field, rest zero.
 	bo.PutUint16(buf[8:10], value)
 	buf[10] = 0
 	buf[11] = 0
 }
 
-// fakeJPEG returns fake JPEG data starting with SOI marker.
 func fakeJPEG(size int) []byte {
 	data := make([]byte, size)
 	data[0] = 0xFF
 	data[1] = 0xD8
-	// Fill the rest with non-zero data.
 	for i := 2; i < size; i++ {
 		data[i] = byte(i % 251)
 	}
@@ -77,7 +69,6 @@ func buildMinimalTIFF(bo binary.ByteOrder, jpegSize int) []byte {
 	totalSize := int(jpegDataOffset) + jpegSize
 	buf := make([]byte, totalSize)
 
-	// Header.
 	writeTIFFHeader(buf, bo, tiffMagic, ifdOffset)
 
 	// IFD at offset 8.
@@ -100,7 +91,6 @@ func buildMinimalTIFF(bo binary.ByteOrder, jpegSize int) []byte {
 	// Next IFD = 0 (end of chain).
 	bo.PutUint32(buf[pos:pos+4], 0)
 
-	// JPEG data.
 	copy(buf[jpegDataOffset:], jpeg)
 
 	return buf
@@ -115,8 +105,6 @@ func writeTempFile(t *testing.T, data []byte) string {
 	}
 	return p
 }
-
-// --- Tests ---
 
 func TestParseTIFF_LittleEndian(t *testing.T) {
 	data := buildMinimalTIFF(binary.LittleEndian, 100)
@@ -229,7 +217,7 @@ func TestParseTIFF_OffsetBeyondEOF(t *testing.T) {
 	pos += 2
 	writeIFDEntryShortInline(buf[pos:], bo, tagCompression, compressionJPEG)
 	pos += 12
-	writeIFDEntry(buf[pos:], bo, tagStripOffsets, 4, 1, 999999) // way past EOF
+	writeIFDEntry(buf[pos:], bo, tagStripOffsets, 4, 1, 999999)
 	pos += 12
 	writeIFDEntry(buf[pos:], bo, tagStripByteCounts, 4, 1, 100)
 	pos += 12
@@ -305,7 +293,7 @@ func TestParseTIFF_MultipleStrips(t *testing.T) {
 	bo := binary.LittleEndian
 
 	// Two strips of JPEG data. First strip has SOI, second has more data.
-	strip1 := fakeJPEG(40) // starts with 0xFFD8
+	strip1 := fakeJPEG(40)
 	strip2 := make([]byte, 60)
 	for i := range strip2 {
 		strip2[i] = byte((i + 100) % 251)
@@ -346,15 +334,12 @@ func TestParseTIFF_MultipleStrips(t *testing.T) {
 
 	bo.PutUint32(buf[pos:], 0) // no next IFD
 
-	// Write strip offsets array.
 	bo.PutUint32(buf[stripOffsetsArr:], strip1Off)
 	bo.PutUint32(buf[stripOffsetsArr+4:], strip2Off)
 
-	// Write strip byte counts array.
 	bo.PutUint32(buf[stripByteCountsArr:], 40)
 	bo.PutUint32(buf[stripByteCountsArr+4:], 60)
 
-	// Write strip data.
 	copy(buf[strip1Off:], strip1)
 	copy(buf[strip2Off:], strip2)
 
@@ -448,11 +433,9 @@ func TestParseTIFF_JPEGInterchangeFormat(t *testing.T) {
 	bo.PutUint16(buf[pos:], numEntries)
 	pos += 2
 
-	// JPEGInterchangeFormat.
 	writeIFDEntry(buf[pos:], bo, tagJPEGInterchangeFormat, 4, 1, jpegOff)
 	pos += 12
 
-	// JPEGInterchangeFormatLength.
 	writeIFDEntry(buf[pos:], bo, tagJPEGInterchangeFormatLen, 4, 1, 150)
 	pos += 12
 

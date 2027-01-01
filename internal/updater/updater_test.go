@@ -113,7 +113,6 @@ func TestStateTransitions(t *testing.T) {
 		t.Fatalf("expected initial state Idle, got %v", u.GetState())
 	}
 
-	// Idle can transition to Checking or Downloading
 	if !u.canTransitionTo(StateChecking) {
 		t.Error("should allow Idle -> Checking")
 	}
@@ -121,7 +120,6 @@ func TestStateTransitions(t *testing.T) {
 		t.Error("should allow Idle -> Downloading")
 	}
 
-	// Set to downloading, can't download again
 	u.mu.Lock()
 	u.state = StateDownloading
 	u.mu.Unlock()
@@ -141,7 +139,6 @@ func TestStart_OffMode(t *testing.T) {
 	u := NewUpdater(context.TODO(), "v1.0.0", nil, "off")
 	// Start should return immediately without spawning a goroutine
 	u.Start()
-	// If we get here without hanging, the test passes
 	if u.GetState() != StateIdle {
 		t.Errorf("expected state Idle after Start with off mode, got %v", u.GetState())
 	}
@@ -268,15 +265,12 @@ func TestNewUpdater_AutoMode(t *testing.T) {
 func TestDownload_NilRelease(t *testing.T) {
 	u := NewUpdater(context.TODO(), "v1.0.0", nil, "notify")
 	u.ctx = nil
-	// Set state to Idle so it can transition to Downloading
 	u.mu.Lock()
 	u.state = StateIdle
 	u.latestRelease = nil
 	u.mu.Unlock()
 
-	// download() should transition to Downloading but fail since release is nil
-	// Actually it will call EventsEmit which needs non-nil ctx...
-	// Set state so canTransitionTo returns false
+	// From Ready the transition is rejected, so the nil release is never reached.
 	u.mu.Lock()
 	u.state = StateReady
 	u.mu.Unlock()
@@ -289,14 +283,12 @@ func TestDownload_NilRelease(t *testing.T) {
 
 func TestCheck_NilContext(t *testing.T) {
 	u := NewUpdater(context.TODO(), "v1.0.0", nil, "notify")
-	// Set ctx to nil -- check() will call DetectLatest(nil, ...) which will fail,
-	// and handleError will skip EventsEmit since ctx is nil
+	// A nil ctx makes DetectLatest fail and handleError skip EventsEmit.
 	u.ctx = nil
 
 	u.check()
 
 	state := u.GetState()
-	// After a check with nil ctx, DetectLatest will fail -> handleError -> StateError
 	if state != StateError {
 		t.Errorf("expected state Error after nil-context check, got %v", state)
 	}
@@ -304,14 +296,12 @@ func TestCheck_NilContext(t *testing.T) {
 
 func TestCheck_InvalidTransition(t *testing.T) {
 	u := NewUpdater(context.TODO(), "v1.0.0", nil, "notify")
-	// Set state to Ready, which cannot transition to Checking
 	u.mu.Lock()
 	u.state = StateReady
 	u.mu.Unlock()
 
 	u.check()
 
-	// State should remain Ready since the transition was rejected
 	if u.GetState() != StateReady {
 		t.Errorf("expected state Ready (transition rejected), got %v", u.GetState())
 	}
@@ -319,21 +309,18 @@ func TestCheck_InvalidTransition(t *testing.T) {
 
 func TestDownload_InvalidTransition(t *testing.T) {
 	u := NewUpdater(context.TODO(), "v1.0.0", nil, "notify")
-	// Set state to Ready, which cannot transition to Downloading
 	u.mu.Lock()
 	u.state = StateReady
 	u.mu.Unlock()
 
 	u.download()
 
-	// State should remain Ready since the transition was rejected
 	if u.GetState() != StateReady {
 		t.Errorf("expected state Ready (transition rejected), got %v", u.GetState())
 	}
 }
 
 func TestParseECDSAPublicKey_ValidKey(t *testing.T) {
-	// Generate a real ECDSA key pair for testing
 	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatalf("failed to generate ECDSA key: %v", err)
@@ -359,7 +346,6 @@ func TestParseECDSAPublicKey_ValidKey(t *testing.T) {
 }
 
 func TestParseECDSAPublicKey_NonECDSAKey(t *testing.T) {
-	// Create a PEM block with invalid DER data to test parse failure
 	pemData := pem.EncodeToMemory(&pem.Block{
 		Type:  "PUBLIC KEY",
 		Bytes: []byte("not a valid DER-encoded key"),
@@ -444,12 +430,10 @@ func TestCheckNow_SuccessfulTrigger(t *testing.T) {
 	// Set ctx to nil so the spawned goroutine's check() -> handleError skips EventsEmit
 	u.ctx = nil
 
-	// Ensure enough time has elapsed since lastCheck (zero value)
 	err := u.CheckNow()
 	if err != nil {
 		t.Errorf("expected no error for valid CheckNow, got: %v", err)
 	}
-	// Give the goroutine a moment to run
 	time.Sleep(200 * time.Millisecond)
 }
 

@@ -8,21 +8,18 @@ import (
 )
 
 func TestShots(t *testing.T) {
-	// Setup Source Directory
 	srcDir, err := os.MkdirTemp("", "cullsnap_export_src")
 	if err != nil {
 		t.Fatalf("Failed to create src dir: %v", err)
 	}
 	defer os.RemoveAll(srcDir)
 
-	// Setup Destination Directory
 	destDir, err := os.MkdirTemp("", "cullsnap_export_dest")
 	if err != nil {
 		t.Fatalf("Failed to create dest dir: %v", err)
 	}
 	defer os.RemoveAll(destDir)
 
-	// Create source files
 	srcFiles := []string{"photo1.jpg", "photo2.jpg"}
 	var photos []model.Photo
 
@@ -34,7 +31,6 @@ func TestShots(t *testing.T) {
 		photos = append(photos, model.Photo{Path: path})
 	}
 
-	// Test Export
 	result, err := Shots(t.Context(), photos, destDir, DefaultOptions(), nil)
 	if err != nil {
 		t.Fatalf("export failed: %v", err)
@@ -47,7 +43,6 @@ func TestShots(t *testing.T) {
 		t.Errorf("Expected no failures, got %v", result.Failures)
 	}
 
-	// Verify files existence in dest
 	for _, f := range srcFiles {
 		destPath := filepath.Join(destDir, f)
 		if _, err := os.Stat(destPath); os.IsNotExist(err) {

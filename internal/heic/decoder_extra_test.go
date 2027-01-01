@@ -19,13 +19,11 @@ func TestConvertToJPEG_HeifExtension(t *testing.T) {
 	if err := os.WriteFile(src, []byte("fake heif"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Will fail at the conversion step (not a real HEIF file),
-	// but should not fail at the extension check
+	// Not a real HEIF file, so only the conversion may fail.
 	err := ConvertToJPEG(src, filepath.Join(tmp, "out.jpg"), false)
 	if err == nil {
 		t.Log("ConvertToJPEG succeeded for fake .heif (unexpected but ok)")
 	}
-	// The error should NOT be about unsupported extension
 	if err != nil && err.Error() == `heic: unsupported extension ".heif"` {
 		t.Error("should not reject .heif extension")
 	}
@@ -40,11 +38,9 @@ func TestConvertToJPEG_OutputDirCreation(t *testing.T) {
 	outDir := filepath.Join(tmp, "nested", "dir")
 	out := filepath.Join(outDir, "out.jpg")
 
-	// Should not fail because output dir doesn't exist (it should create it)
-	// Will fail at actual conversion (no real HEIC data or ffmpeg)
+	// A missing output folder is created, even though the conversion then fails.
 	_ = ConvertToJPEG(src, out, false)
 
-	// Verify the output directory was created
 	info, err := os.Stat(outDir)
 	if err != nil {
 		t.Fatalf("output dir not created: %v", err)

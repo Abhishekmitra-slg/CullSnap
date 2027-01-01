@@ -150,7 +150,6 @@ func (c *CacheManager) DeleteAlbum(providerID, albumID string) error {
 	if err := c.store.DeleteCloudMirror(providerID, albumID); err != nil {
 		return fmt.Errorf("cache: delete mirror record: %w", err)
 	}
-	// Clean up media metadata (staleness records) for files in this album
 	if err := c.store.DeleteCloudMediaMetaByPrefix(dir); err != nil {
 		logger.Log.Warn("cache: failed to clean media metadata", "dir", dir, "error", err)
 	}
@@ -192,10 +191,9 @@ func (c *CacheManager) EvictIfNeeded(requiredBytes int64, excludeProviderID, exc
 
 	limitBytes := c.maxCacheMB.Load() * 1024 * 1024
 	if currentUsage+requiredBytes <= limitBytes {
-		return nil, nil // enough space
+		return nil, nil
 	}
 
-	// Sort by SyncedAt ascending (oldest first) for LRU eviction.
 	sort.Slice(albums, func(i, j int) bool {
 		return albums[i].SyncedAt.Before(albums[j].SyncedAt)
 	})

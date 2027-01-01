@@ -18,9 +18,8 @@ import (
 	"testing"
 )
 
-// App is the service with its database, and what the app does around a move:
-// marking photos and rating them. It has the names of the app's methods, so that
-// the tests read as calls of the window.
+// App is the service with its database and what the app does around a move. It
+// has the app's method names, so that tests read as calls of the window.
 type App struct {
 	*Service
 	store      *storage.SQLiteStore
@@ -31,7 +30,6 @@ type App struct {
 	thumbCache *cullImage.ThumbCache
 }
 
-// NewApp builds the service as the app does.
 func NewApp(store *storage.SQLiteStore) *App {
 	a := &App{store: store}
 	a.ratings = ratings.New(ratings.Deps{
@@ -131,7 +129,6 @@ func newTestStore(t *testing.T) (*storage.SQLiteStore, error) {
 	return storage.NewSQLiteStore(filepath.Join(t.TempDir(), "test.db"))
 }
 
-// actor is who the tests' own writes are by.
 func actor(store interface{ Person() (trace.By, error) }) trace.By {
 	by, err := store.Person()
 	if err != nil {

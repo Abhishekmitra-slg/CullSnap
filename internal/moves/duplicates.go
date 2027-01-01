@@ -37,7 +37,6 @@ type UndoDuplicatesResult struct {
 	Cancelled bool     `json:"cancelled"`
 }
 
-// moveJournal records one batch of moves in the database.
 type moveJournal struct {
 	store   Store
 	kind    storage.MoveKind
@@ -54,7 +53,6 @@ func (j *moveJournal) RecordMove(originalPath, movedPath string, size int64) (in
 	return j.store.RecordMove(by, j.kind, j.batchID, j.dir, originalPath, movedPath, size)
 }
 
-// ForgetMove implements filemove.Journal.
 func (j *moveJournal) ForgetMove(id int64) error {
 	by, err := j.store.Person()
 	if err != nil {
@@ -63,9 +61,8 @@ func (j *moveJournal) ForgetMove(id int64) error {
 	return j.store.EndMove(by, id, storage.NotMoved, "")
 }
 
-// MoveDuplicates moves photos that the user confirmed into "duplicates" folders.
-// Every path must be in one of the groups that GetSimilarGroups returns for
-// dirPath and belong to a photo that is not meant to stay.
+// MoveDuplicates moves confirmed photos into "duplicates" folders. Every path
+// must be in a GetSimilarGroups group of dirPath and of a photo not meant to stay.
 func (s *Service) MoveDuplicates(appCtx context.Context, dirPath string, paths []string) (_ *MoveDuplicatesResult, err error) {
 	ctx, finish, err := s.locks.StartRun(appCtx)
 	if err != nil {
@@ -97,8 +94,8 @@ func (s *Service) moveDuplicates(ctx context.Context, dirPath string, paths []st
 	if err != nil {
 		return nil, err
 	}
-	// The files that go along were looked up just now, so there can be more of
-	// them than were asked for, such as a rating file written just before.
+	// Looked up just now, so there can be more files than were asked for, such as a
+	// rating file written just before.
 	var files []string
 	for _, shot := range shots {
 		files = append(files, shot...)
@@ -126,8 +123,8 @@ func (s *Service) moveDuplicates(ctx context.Context, dirPath string, paths []st
 	return res, nil
 }
 
-// UndoDuplicateMove puts the most recently moved batch for dirPath back where it
-// came from. It works after a restart because moves are recorded in the database.
+// UndoDuplicateMove puts back the latest moved batch of dirPath. It works after
+// a restart because moves are recorded in the database.
 func (s *Service) UndoDuplicateMove(appCtx context.Context, dirPath string) (_ *UndoDuplicatesResult, err error) {
 	ctx, finish, err := s.locks.StartRun(appCtx)
 	if err != nil {
@@ -156,7 +153,6 @@ func (s *Service) undoDuplicateMove(ctx context.Context, dirPath string, progres
 	return s.undoMoves(ctx, storage.MoveDuplicate, dirPath, progress)
 }
 
-// folderOf returns the subfolder that moves of a kind go to.
 func folderOf(kind storage.MoveKind) string {
 	if kind == storage.MoveReject {
 		return filemove.RejectsFolder
@@ -164,7 +160,6 @@ func folderOf(kind storage.MoveKind) string {
 	return filemove.DuplicatesFolder
 }
 
-// undoMoves puts the most recent batch of one kind for dirPath back.
 func (s *Service) undoMoves(ctx context.Context, kind storage.MoveKind, dirPath string, progress func(current, total int, message string)) (*UndoDuplicatesResult, error) {
 	moves, err := s.store.GetLastMoves(kind, filepath.Clean(dirPath))
 	if err != nil {
@@ -195,8 +190,8 @@ func (s *Service) undoMoves(ctx context.Context, kind storage.MoveKind, dirPath 
 	return res, nil
 }
 
-// groupMovesByShot puts the files of one photo together, so that a RAW, its
-// JPEG and their edit files are restored together. Files are matched the same way as in the scan.
+// groupMovesByShot groups one photo's files, matched as in the scan, so that they
+// are restored together.
 func groupMovesByShot(moves []storage.DuplicateMove) [][]storage.DuplicateMove {
 	var shots [][]storage.DuplicateMove
 	index := make(map[raw.ShotKey]int)
@@ -213,8 +208,8 @@ func groupMovesByShot(moves []storage.DuplicateMove) [][]storage.DuplicateMove {
 	return shots
 }
 
-// undoShot restores the files of one photo and drops their records. When it returns
-// an error from the restore itself, the records stay so that the user can retry.
+// undoShot restores one photo's files and drops their records. If the restore
+// fails, the records stay for a retry.
 func (s *Service) undoShot(shot []storage.DuplicateMove, folder, sessionID string, res *UndoDuplicatesResult) error {
 	var files []storage.DuplicateMove
 	for _, m := range shot {
@@ -230,16 +225,16 @@ func (s *Service) undoShot(shot []storage.DuplicateMove, folder, sessionID strin
 		return nil
 	}
 
-	// An interrupted undo may have restored part of the photo already. The rest then
-	// has to follow under the names chosen at that time, or they would not match. If
-	// one name is missing, the undo stopped before it moved anything.
+	// An interrupted undo may have restored part of the photo. The rest must follow
+	// under the names chosen then, or they would not match. A missing name means it
+	// stopped before moving anything.
 	resume := true
 	for _, m := range files {
 		resume = resume && m.RestorePath != ""
 	}
 	requests := make([]filemove.Move, 0, len(files))
-	wanted := make(map[string]string, len(files)) // by moved path
-	batchOf := make(map[string]int64, len(files)) // by moved path
+	wanted := make(map[string]string, len(files))
+	batchOf := make(map[string]int64, len(files))
 	journal := &restoreJournal{store: s.store, ids: make(map[string]int64, len(files))}
 	for _, m := range files {
 		target := m.OriginalPath
@@ -272,18 +267,18 @@ func (s *Service) undoShot(shot []storage.DuplicateMove, folder, sessionID strin
 	return err
 }
 
-// checkRestorable reports whether a moved file is there to be restored. It drops
-// records that no longer describe a moved file.
+// checkRestorable reports whether a moved file can be restored. It drops records
+// that no longer describe one.
 func (s *Service) checkRestorable(m storage.DuplicateMove, folder, sessionID string, res *UndoDuplicatesResult) (bool, error) {
-	// If the original folder is unreachable, the drive is probably unplugged.
-	// Treating the photos as missing would then throw away the undo record.
+	// An unreachable original folder is probably an unplugged drive: treating the
+	// photos as missing would throw away the undo record.
 	if _, err := os.Stat(filepath.Dir(m.OriginalPath)); err != nil {
 		return false, fmt.Errorf("failed to reach the original folder: %w", err)
 	}
 
 	if m.RestorePath != "" {
-		// The crash may have come while a restored file was moved back again because
-		// another file of the photo failed. Its place then only holds the name.
+		// A crash may have come while a restored file was moved back because another
+		// failed. Its place then only holds the name.
 		if _, err := filemove.DiscardUnfinished(m.MovedPath, m.RestorePath, folder); err != nil {
 			return false, err
 		}
@@ -292,7 +287,6 @@ func (s *Service) checkRestorable(m storage.DuplicateMove, folder, sessionID str
 	moved, err := os.Lstat(m.MovedPath)
 	switch {
 	case errors.Is(err, os.ErrNotExist) && wasRestored(m):
-		// An earlier undo restored this file but stopped before dropping its record.
 		res.Restored++
 		if m.RestorePath != m.OriginalPath {
 			res.Renamed = append(res.Renamed, m.RestorePath)
@@ -305,7 +299,6 @@ func (s *Service) checkRestorable(m storage.DuplicateMove, folder, sessionID str
 		}
 		return false, s.endMove(m.ID, storage.MovedBack, m.RestorePath)
 	case errors.Is(err, os.ErrNotExist) && isIntact(m):
-		// Somebody else already put the photo back.
 		res.Restored++
 		if err := s.store.CarryMarks(m.MovedPath, m.OriginalPath, sessionID, time.Unix(0, m.BatchID)); err != nil {
 			return false, err
@@ -322,8 +315,8 @@ func (s *Service) checkRestorable(m storage.DuplicateMove, folder, sessionID str
 		return false, fmt.Errorf("failed to inspect moved photo: %w", err)
 	}
 
-	// The app can crash after recording a move but before finishing it. The
-	// original is then still in place, and the other file only holds the name.
+	// A crash after recording a move leaves the original in place and the other
+	// file only holding the name.
 	unfinished, err := filemove.DiscardUnfinished(m.MovedPath, m.OriginalPath, folder)
 	if err != nil {
 		return false, err
@@ -338,9 +331,8 @@ func (s *Service) checkRestorable(m storage.DuplicateMove, folder, sessionID str
 	return true, nil
 }
 
-// movePhotoData lets the marks of a photo follow it to the name it was restored
-// under. If another file has the old name, what was marked since the move belongs
-// to that file.
+// movePhotoData lets a photo's marks follow it to its restored name. If another
+// file has the old name, marks made since the move are that file's.
 func (s *Service) movePhotoData(oldPath, newPath string, batchID int64) error {
 	var markedBefore time.Time
 	if _, err := os.Lstat(oldPath); err == nil {
@@ -349,8 +341,7 @@ func (s *Service) movePhotoData(oldPath, newPath string, batchID int64) error {
 	return s.store.MovePhotoData(oldPath, newPath, markedBefore)
 }
 
-// wasRestored reports whether an earlier undo already put the photo at the place it
-// had chosen for it.
+// wasRestored reports whether an earlier undo already put the photo in place.
 func wasRestored(m storage.DuplicateMove) bool {
 	if m.RestorePath == "" {
 		return false
@@ -359,19 +350,17 @@ func wasRestored(m storage.DuplicateMove) bool {
 	return err == nil && info.Size() == m.Size && !filemove.IsReservation(m.RestorePath, m.MovedPath)
 }
 
-// Taken keeps a restore from giving a photo a numbered name under which another
-// photo's marks are stored, which would then be lost.
+// Taken keeps a restore from a numbered name under which another photo's marks
+// are stored, which would be lost.
 func (j *restoreJournal) Taken(path string) (bool, error) {
 	return j.store.HasMarks(path)
 }
 
-// restoreJournal stores where an undo puts each file, before it moves.
 type restoreJournal struct {
 	store Store
-	ids   map[string]int64 // record IDs by the path in the duplicates folder
+	ids   map[string]int64
 }
 
-// RecordMove implements filemove.Journal.
 func (j *restoreJournal) RecordMove(originalPath, movedPath string, _ int64) (int64, error) {
 	id, ok := j.ids[originalPath]
 	if !ok {
@@ -380,14 +369,14 @@ func (j *restoreJournal) RecordMove(originalPath, movedPath string, _ int64) (in
 	return id, j.store.SetDuplicateRestorePath(id, movedPath)
 }
 
-// ForgetMove implements filemove.Journal. The record itself stays, because the
-// photo is still in the folder it was moved to.
+// ForgetMove implements filemove.Journal. The record stays, because the photo is
+// still in the folder it was moved to.
 func (j *restoreJournal) ForgetMove(id int64) error {
 	return j.store.SetDuplicateRestorePath(id, "")
 }
 
-// sweepTemporaryCopies removes unfinished copies that a crash left next to any of the
-// given files. Leftovers are harmless, so a failure does not stop the caller.
+// sweepTemporaryCopies removes copies a crash left. They are harmless, so a
+// failure does not stop the caller.
 func sweepTemporaryCopies(paths []string, folder string) {
 	swept := make(map[string]bool)
 	for _, path := range paths {
@@ -404,7 +393,6 @@ func sweepTemporaryCopies(paths []string, folder string) {
 	}
 }
 
-// isIntact reports whether the photo is at its original place with its full size.
 func isIntact(m storage.DuplicateMove) bool {
 	info, err := os.Lstat(m.OriginalPath)
 	return err == nil && info.Size() == m.Size

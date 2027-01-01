@@ -61,9 +61,8 @@ func IsJPEGExt(ext string) bool {
 	return jpegExtensions[strings.ToLower(ext)]
 }
 
-// PairRAWJPEG identifies RAW+JPEG companion pairs in a photo list.
-// Same base filename + same directory = pair. Case-insensitive.
-// RAW is primary, JPEG is marked as companion.
+// PairRAWJPEG links the RAW and JPEG file of a shot (same ShotKey) and marks the
+// JPEG as the companion.
 func PairRAWJPEG(photos []model.Photo) []model.Photo {
 	rawFiles := make(map[ShotKey]int)
 	jpegFiles := make(map[ShotKey]int)

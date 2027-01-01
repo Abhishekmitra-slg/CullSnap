@@ -11,7 +11,6 @@ import (
 	"sort"
 )
 
-// TIFF tag IDs.
 const (
 	tagNewSubFileType           = 0x00FE
 	tagCompression              = 0x0103
@@ -22,13 +21,11 @@ const (
 	tagSubIFDs                  = 0x014A
 )
 
-// Compression values.
 const (
 	compressionOJPEG = 6
 	compressionJPEG  = 7
 )
 
-// Safety limits.
 const (
 	maxIFDs   = 20
 	maxValues = 1 << 16 // values read from one tag
@@ -42,7 +39,7 @@ const (
 	rw2Magic   = 0x0055 // Panasonic RW2
 )
 
-// jpegPreview holds information about a JPEG preview found in an IFD.
+// jpegPreview is where a JPEG preview is stored in the file.
 type jpegPreview struct {
 	offset uint32
 	size   uint32
@@ -68,7 +65,6 @@ func extractTIFFPreview(path string, watch *readWatch) ([]byte, error) {
 		return nil, errors.New("tiff: file too small for TIFF header")
 	}
 
-	// Read 8-byte TIFF header.
 	var hdr [8]byte
 	if _, err := src.ReadAt(hdr[:], 0); err != nil {
 		return nil, fmt.Errorf("tiff: read header: %w", err)
@@ -104,7 +100,6 @@ func extractTIFFPreview(path string, watch *readWatch) ([]byte, error) {
 	ifdCount := 0
 	var previews []jpegPreview
 
-	// walkIFDChain follows the linked list of IFDs.
 	var walkIFDChain func(offset uint32) error
 	walkIFDChain = func(offset uint32) error {
 		for offset != 0 {
@@ -126,7 +121,6 @@ func extractTIFFPreview(path string, watch *readWatch) ([]byte, error) {
 				previews = append(previews, *p)
 			}
 
-			// Recurse into SubIFDs.
 			for _, sub := range subIFDOffsets {
 				if err := walkIFDChain(sub); err != nil {
 					return err
@@ -169,7 +163,6 @@ func extractTIFFPreview(path string, watch *readWatch) ([]byte, error) {
 	}
 	logger.Log.Debug("tiff: selected largest preview", "offset", best.offset, "size", best.size)
 
-	// Read the JPEG data.
 	if int64(best.offset)+int64(best.size) > fileSize {
 		return nil, fmt.Errorf("tiff: preview at offset %d size %d exceeds file size %d", best.offset, best.size, fileSize)
 	}
@@ -186,8 +179,8 @@ func extractTIFFPreview(path string, watch *readWatch) ([]byte, error) {
 	return buf, nil
 }
 
-// parseIFD reads a single IFD at the given offset. Returns a jpegPreview (if
-// this IFD contains one), the next-IFD offset, any SubIFD offsets, and error.
+// parseIFD reads the IFD at offset and returns its JPEG preview (or nil), the
+// next IFD's offset and any SubIFD offsets.
 func parseIFD(f io.ReaderAt, bo binary.ByteOrder, offset uint32, fileSize int64, index int) (*jpegPreview, uint32, []uint32, error) {
 	if int64(offset)+2 > fileSize {
 		return nil, 0, nil, fmt.Errorf("tiff: IFD offset %d beyond EOF", offset)
@@ -206,7 +199,6 @@ func parseIFD(f io.ReaderAt, bo binary.ByteOrder, offset uint32, fileSize int64,
 		return nil, 0, nil, fmt.Errorf("tiff: IFD at %d with %d entries extends beyond EOF", offset, entryCount)
 	}
 
-	// Read all entries at once.
 	entriesSize := int(entryCount) * 12
 	entriesBuf := make([]byte, entriesSize+4) // +4 for next IFD pointer
 	if _, err := f.ReadAt(entriesBuf, int64(offset)+2); err != nil {
@@ -249,7 +241,7 @@ func parseIFD(f io.ReaderAt, bo binary.ByteOrder, offset uint32, fileSize int64,
 				subIFDOffsets = readTagValues(f, bo, typ, count, valueOrOffset, fileSize)
 			}
 		case tagNewSubFileType:
-			// Read but we don't filter on it; we collect all JPEG previews and pick the largest.
+			// Not filtered on: all JPEG previews are collected and the largest wins.
 			_ = readTagValue(bo, typ, count, valueOrOffset)
 		}
 	}
@@ -260,7 +252,7 @@ func parseIFD(f io.ReaderAt, bo binary.ByteOrder, offset uint32, fileSize int64,
 
 	isJPEGCompression := hasCompression && (compression == compressionOJPEG || compression == compressionJPEG)
 
-	// Path 1: StripOffsets + StripByteCounts with JPEG compression.
+	// A preview is stored either as strips with JPEG compression
 	if isJPEGCompression && len(stripOffsets) > 0 && len(stripByteCounts) > 0 && len(stripOffsets) == len(stripByteCounts) {
 		var totalSize uint32
 		for _, bc := range stripByteCounts {
@@ -272,7 +264,7 @@ func parseIFD(f io.ReaderAt, bo binary.ByteOrder, offset uint32, fileSize int64,
 		}
 	}
 
-	// Path 2: JPEGInterchangeFormat + JPEGInterchangeFormatLength.
+	// or in JPEGInterchangeFormat; if both exist, the larger one counts.
 	if jpegOffset > 0 && jpegLength > 0 {
 		candidate := jpegPreview{offset: jpegOffset, size: jpegLength}
 		if preview == nil || candidate.size > preview.size {
@@ -301,9 +293,8 @@ func readTagValue(bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset [
 	}
 }
 
-// readTagValues reads an array of values from a tag. If they fit in 4 bytes,
-// the values are inline in the offset field; otherwise, the offset field points
-// to the data location in the file.
+// readTagValues reads the values of a tag. If they fit in 4 bytes they are in
+// the offset field, which otherwise points to them.
 func readTagValues(f io.ReaderAt, bo binary.ByteOrder, typ uint16, count uint32, valueOrOffset []byte, fileSize int64) []uint32 {
 	if count == 0 || count > maxValues {
 		return nil
@@ -321,10 +312,8 @@ func readTagValues(f io.ReaderAt, bo binary.ByteOrder, typ uint16, count uint32,
 
 	var data []byte
 	if totalBytes <= 4 {
-		// Value stored inline in the offset field.
 		data = valueOrOffset[:totalBytes]
 	} else {
-		// Value stored at the offset pointed to by the field.
 		off := bo.Uint32(valueOrOffset[0:4])
 		if int64(off)+totalBytes > fileSize {
 			return nil
@@ -351,8 +340,7 @@ func readTagValues(f io.ReaderAt, bo binary.ByteOrder, typ uint16, count uint32,
 	return result
 }
 
-// isAcceptedTIFFMagic returns true if the magic number is standard TIFF (42)
-// or a known camera-vendor variant (Olympus ORF, Panasonic RW2).
+// isAcceptedTIFFMagic accepts standard TIFF and the Olympus and Panasonic variants.
 func isAcceptedTIFFMagic(magic uint16) bool {
 	switch magic {
 	case tiffMagic, orfMagicOR, orfMagicRS, rw2Magic:

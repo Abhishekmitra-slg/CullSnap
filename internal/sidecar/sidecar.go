@@ -58,20 +58,18 @@ func (f *File) Rating() (stars int, rated bool, err error) {
 	return max(stars, 0), rated, nil
 }
 
-// Folder is one listing of a folder, from which the sidecar of each of its photos
-// is found. It is read once, because a folder can hold thousands of photos, so a
-// new comparison needs a new Folder. It is not safe for concurrent use.
+// Folder is one listing of a folder, read once because it can hold thousands of
+// photos: a new comparison needs a new Folder. Not safe for concurrent use.
 type Folder struct {
 	dir string
 	// sidecars maps a lower case name to the names that are spelled like it. Disks
 	// that tell case apart can hold several.
 	sidecars map[string][]string
-	photos   map[string]*shots.Shot // by the path of each photo file
+	photos   map[string]*shots.Shot
 	stems    map[raw.ShotKey]*stem
-	spelled  map[string]int // how many files have a name, ignoring case
+	spelled  map[string]int // ignoring case
 }
 
-// stem counts the files that share a name without its extension.
 type stem struct{ files, raws int }
 
 // List reads the folder at dir.
@@ -94,8 +92,7 @@ func List(ctx context.Context, dir string) (*Folder, error) {
 		if scanner.IsHidden(f.dir, path) {
 			continue
 		}
-		// Whatever has a sidecar's name is listed, also what is not a file: writing
-		// has to see it and refuse.
+		// Anything with a sidecar's name is listed: writing has to see it and refuse.
 		if raw.IsSidecar(path) {
 			if sweepReservation(path) {
 				continue
@@ -149,14 +146,12 @@ func (f *Folder) addSidecar(name string) {
 	}
 }
 
-// Locate returns where the sidecar of photo is, or where a new one goes, without
-// reading it.
+// Locate returns where the sidecar of photo is, or would be, without reading it.
 func (f *Folder) Locate(photo string) (string, error) {
 	return f.path(photo)
 }
 
-// Read returns the sidecar of photo. Without one, the result says where a new one
-// would go.
+// Read returns the sidecar of photo, or where a new one would go.
 func (f *Folder) Read(photo string) (File, error) {
 	path, err := f.path(photo)
 	if err != nil {
@@ -224,7 +219,7 @@ func (f *Folder) path(photo string) (string, error) {
 	return filepath.Join(f.dir, full), nil
 }
 
-// ownsShortName says whether IMG_1.xmp belongs to this file, which is not a RAW.
+// ownsShortName says whether IMG_1.xmp belongs to this non-RAW file.
 func (f *Folder) ownsShortName(photo string, counts *stem) bool {
 	if counts.raws > 0 {
 		return false
@@ -284,16 +279,15 @@ func read(path string) (File, error) {
 	return File{Path: path, Exists: true, Data: data, Size: info.Size(), ModTime: info.ModTime()}, nil
 }
 
-// Write stores stars as the rating of photo, if its sidecar still says base
-// stars, and returns the sidecar as it then is. A sidecar that already says the
-// wanted stars is not touched, and none is created to say 0.
+// Write stores stars as the rating of photo if its sidecar still says base
+// stars, and returns the sidecar as it then is. One that already says so is
+// not touched, and none is created to say 0.
 //
-// The new content is complete on the disk before it takes the file's name. The
-// file is compared once more right before that, and it is left as it is if the
-// photo has gone or ctx has ended meanwhile: a caller that gave up on a slow disk
-// no longer keeps the files from being moved. Another program that saves the
-// same sidecar between this comparison and the rename loses that save. The gap is
-// far below a millisecond and exists only for the photo being rated.
+// The new content is on disk before it takes the file's name. The file is
+// compared once more right before, and left alone if the photo has gone or ctx
+// has ended: a caller that gave up on a slow disk no longer holds off moves.
+// Another program saving between that comparison and the rename loses its save;
+// the gap is far below a millisecond.
 func (f *Folder) Write(ctx context.Context, photo string, base, stars int) (File, error) {
 	if info, err := os.Stat(photo); errors.Is(err, fs.ErrNotExist) || (err == nil && info.IsDir()) {
 		return File{}, fmt.Errorf("failed to rate %s: %w", photo, ErrNoPhoto)
@@ -410,10 +404,9 @@ func reservedFor(path string) string {
 	return filepath.Base(path)
 }
 
-// replace puts data at old.Path, if that still holds what old does. It returns
-// what it wrote, with the size and date the file had before it took the name.
-// Reading the name again could return what another program saved since, which
-// the caller would then take for its own rating.
+// replace puts data at old.Path if that still holds what old does. It returns
+// what it wrote, with size and date from before the rename: reading the name
+// again could return another program's save, taken for the caller's own rating.
 func replace(old *File, data []byte, stillWanted func() error) (saved File, err error) {
 	var info fs.FileInfo
 	if old.Exists {
@@ -508,8 +501,6 @@ func writable(path string) (fs.FileInfo, error) {
 	return info, nil
 }
 
-// unchanged checks that the name still holds what was read, or is still only
-// reserved.
 func unchanged(old *File) error {
 	if !old.Exists {
 		if !filemove.IsReservation(old.Path, reservedFor(old.Path)) {

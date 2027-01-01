@@ -31,15 +31,13 @@ const (
 	nsRDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 	nsXMP = "http://ns.adobe.com/xap/1.0/"
 
-	// MaxSize is the largest file that is read. Sidecars are far smaller, even
-	// with a long edit history.
+	// MaxSize is the largest file that is read.
 	MaxSize = 64 << 20
 
 	// maxDepth and maxNamespaces bound the work that a hostile file can cause.
 	maxDepth      = 256
 	maxNamespaces = 256
 
-	// space is what XML counts as white space.
 	space = " \t\r\n"
 )
 
@@ -52,20 +50,17 @@ var (
 	readOnlyPattern = regexp.MustCompile(`(^|\s)end\s*=\s*("r"|'r')`)
 )
 
-// span is a range of bytes in the file.
 type span struct{ from, to int }
 
-// location says where the rating of a file is, or where one can be added.
 type location struct {
-	value  string          // the rating as written
-	at     span            // the bytes of the value, without quotes or tags
-	found  int             // how many ratings the file has
-	insert int             // after the name of the first top-level description, or -1
-	prefix string          // prefix bound to the XMP namespace there, or ""
-	taken  map[string]bool // prefixes that are in use there
+	value  string
+	at     span
+	found  int // how many ratings the file has
+	insert int
+	prefix string
+	taken  map[string]bool
 }
 
-// element is an open element. Its scope maps each prefix to its namespace.
 type element struct {
 	prefix, local, namespace string
 	scope                    map[string]string
@@ -94,8 +89,7 @@ func Rating(data []byte) (int, bool, error) {
 }
 
 // WithRating returns a copy of data in which only the rating differs. A file
-// without a rating gets one attribute on its first description. data is not
-// changed.
+// without a rating gets one attribute on its first description.
 func WithRating(data []byte, rating int) ([]byte, error) {
 	if err := checkRange(rating); err != nil {
 		return nil, err
@@ -189,9 +183,8 @@ func parseRating(value string) (int, error) {
 
 func unsupported(why string) error { return fmt.Errorf("%w: %s", ErrUnsupported, why) }
 
-// scanner walks the tokens of a file. encoding/xml accepts much that is not well
-// formed (tags that do not match, repeated attributes, undeclared prefixes,
-// several roots), so those are checked here.
+// scanner walks the tokens of a file. It checks what encoding/xml lets pass:
+// mismatched tags, repeated attributes, undeclared prefixes, several roots.
 type scanner struct {
 	data   []byte
 	stack  []element
@@ -201,7 +194,6 @@ type scanner struct {
 	rating int // depth of the open rating element, or 0
 }
 
-// locate reads the whole file and returns where its rating is.
 func locate(data []byte) (location, error) {
 	if len(data) > MaxSize {
 		return location{}, unsupported("too large")
@@ -320,14 +312,11 @@ func (s *scanner) start(name xml.Name, at span) error {
 	return nil
 }
 
-// isRDF says whether the open element that many levels up is rdf:RDF.
 func (s *scanner) isRDF(up int) bool {
 	i := len(s.stack) - up
 	return i >= 0 && s.stack[i].namespace == nsRDF && s.stack[i].local == "RDF"
 }
 
-// description notes where a rating can be added and reads a rating that is
-// written as an attribute.
 func (s *scanner) description(nameEnd int, scope map[string]string, attrs []attribute) {
 	if s.loc.insert < 0 {
 		s.loc.insert = nameEnd
@@ -350,8 +339,8 @@ func (s *scanner) description(nameEnd int, scope map[string]string, attrs []attr
 	}
 }
 
-// scope returns the namespaces that hold inside an element with these attributes,
-// and refuses repeated attributes and undeclared prefixes.
+// scope returns the namespaces inside an element with these attributes, and
+// refuses repeated attributes and undeclared prefixes.
 func (s *scanner) scope(attrs []attribute) (map[string]string, error) {
 	var scope map[string]string
 	if len(s.stack) > 0 {
@@ -424,9 +413,8 @@ func (s *scanner) end(name xml.Name, at span) error {
 	return nil
 }
 
-// attributes returns where the name of a start tag ends and what attributes it
-// has, with positions counted from the start of the file. The tag has been
-// accepted by encoding/xml, which does not report positions of attributes.
+// attributes returns where a start tag's name ends and its attributes, with
+// positions in the file, which encoding/xml does not report. It has accepted tag.
 func attributes(tag []byte, base int) (nameEnd int, attrs []attribute, err error) {
 	i := 1
 	skip := func(set string) {

@@ -12,7 +12,6 @@ const (
 	busyFirstWait = 10 * time.Millisecond
 )
 
-// Tests replace this to simulate a busy file on every system.
 var isBusy = isBusyError
 
 // retryWhileBusy repeats operation while another program has the file open. Windows
@@ -33,8 +32,8 @@ func retryWhileBusy(operation func() error) error {
 	}
 }
 
-// RetryWhileBusy repeats operation while another program has the file open, for
-// callers that replace a file in a user's folder themselves.
+// RetryWhileBusy is retryWhileBusy for callers that replace a file in a user's
+// folder themselves.
 func RetryWhileBusy(operation func() error) error {
 	return retryWhileBusy(operation)
 }

@@ -50,7 +50,6 @@ func (e *env) open() {
 	e.store = store
 }
 
-// restart closes the database and opens it again.
 func (e *env) restart() {
 	require.NoError(e.t, e.store.Close())
 	e.open()
@@ -61,7 +60,6 @@ func (e *env) mover() *imports.Mover {
 	return imports.NewMover(e.store, root, []string{e.old}, filepath.Join(e.base, "config", "move.lock"), nil)
 }
 
-// copyOnly makes renaming a source folder fail, as between two disks.
 func (e *env) copyOnly(m *imports.Mover) *imports.Mover {
 	var previous imports.Ops
 	previous = m.Replace(imports.Ops{Rename: func(from, to string) error {
@@ -82,7 +80,6 @@ func write(t *testing.T, path, content string) {
 
 func join(dir, rel string) string { return filepath.Join(dir, filepath.FromSlash(rel)) }
 
-// tree returns the files below dir with their content, by slash path.
 func tree(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
@@ -134,7 +131,6 @@ func (e *env) noHidden() {
 	assert.Empty(e.t, found, "unfinished copies left")
 }
 
-// runAll does what a start and then "Move now" do.
 func runAll(t *testing.T, m *imports.Mover) imports.Result {
 	t.Helper()
 	ctx := context.Background()
@@ -560,7 +556,6 @@ func TestCommitFailure(t *testing.T) {
 	assert.NoDirExists(t, source)
 }
 
-// TestResume covers each saved state with what can be on the disk.
 func TestResume(t *testing.T) {
 	const s, tg, h = "source", "target", "hidden"
 	tests := []struct {
@@ -568,7 +563,7 @@ func TestResume(t *testing.T) {
 		state imports.State
 		disk  []string
 		want  string            // folder below the imports folder that ends up with the photo, "" for none
-		kept  map[string]string // folders below the imports folder that stay as they are
+		kept  map[string]string // folders below it that stay as they are
 	}{
 		{name: "planned, source only", state: imports.StatePlanned, disk: []string{s}, want: "phone"},
 		{name: "planned, source and stale hidden", state: imports.StatePlanned, disk: []string{s, h}, want: "phone"},
@@ -722,7 +717,6 @@ func TestChosenFolderMissingOrChanged(t *testing.T) {
 	assert.FileExists(t, filepath.Join(source, "a.jpg"))
 	assert.NoDirExists(t, e.to)
 
-	// Planned, only the source: the move is planned again in the current folder.
 	res := runAll(t, e.mover())
 	require.Len(t, res.Moved, 1)
 	assert.Equal(t, filepath.Join(e.to, "phone"), res.Moved[0].To)

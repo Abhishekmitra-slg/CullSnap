@@ -69,7 +69,6 @@ func MoveTokens(oldDir, newDir string) (string, error) {
 	return newDir, nil
 }
 
-// tokenFiles returns the names of the token files in dir.
 func tokenFiles(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
