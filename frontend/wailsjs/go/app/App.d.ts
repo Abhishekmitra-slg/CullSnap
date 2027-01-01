@@ -108,7 +108,7 @@ export function GetAIRuns(arg1:number):Promise<Array<app.RunLine>>;
 
 export function GetAIScoringStatus():Promise<app.AIScoringStatus>;
 
-export function GetAIStorageInfo():Promise<app.AIStorageInfo>;
+export function GetAIStorageInfo():Promise<analysis.AIStorageInfo>;
 
 export function GetAIUsage(arg1:string):Promise<app.AIUsage>;
 
@@ -194,17 +194,17 @@ export function GetSelections(arg1:string):Promise<Record<string, boolean>>;
 
 export function GetSimilarGroups(arg1:string):Promise<Array<moves.SimilarGroup>>;
 
-export function GetStaleVLMStatus():Promise<app.VLMStaleStatus>;
+export function GetStaleVLMStatus():Promise<analysis.VLMStaleStatus>;
 
 export function GetTheme():Promise<string>;
 
 export function GetVLMCustomInstructions():Promise<string>;
 
-export function GetVLMDetailedStatus():Promise<app.VLMDetailedStatus>;
+export function GetVLMDetailedStatus():Promise<analysis.VLMDetailedStatus>;
 
 export function GetVLMRankingsForFolder(arg1:string):Promise<Array<storage.VLMRankingGroupRow>>;
 
-export function GetVLMStatus():Promise<app.VLMStatus>;
+export function GetVLMStatus():Promise<analysis.VLMStatus>;
 
 export function HideFaceCluster(arg1:number,arg2:boolean):Promise<void>;
 

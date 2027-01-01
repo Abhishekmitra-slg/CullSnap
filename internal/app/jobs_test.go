@@ -121,7 +121,7 @@ func TestJobsOfAnAnalysis(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			describer := &fakeDescriber{}
 			a, folder, _, _ := newDescribingApp(t, describer, 2)
-			a.vlmHWProfile.Tier = vlm.TierBasic
+			a.engine.Use(a.engine.Manager(), vlm.HardwareProfile{Tier: vlm.TierBasic})
 			describer.onPhoto = func() error { return tt.onPhoto(a) }
 
 			ctx, cancel := context.WithCancel(t.Context())

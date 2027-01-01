@@ -7,6 +7,17 @@ import (
 	"cullsnap/internal/storage"
 )
 
+func (a *App) engineDeps() analysis.EngineDeps {
+	return analysis.EngineDeps{
+		Work:            &a.work,
+		Store:           a.store,
+		Jobs:            &a.jobs,
+		Layout:          a.layout,
+		Thumbs:          func() *cullImage.ThumbCache { return a.thumbCache },
+		AnalysisRunning: func() bool { return a.analysesRunning.Load() > 0 },
+	}
+}
+
 func (a *App) analysisDeps() analysis.Deps {
 	return analysis.Deps{
 		Store: a.store,

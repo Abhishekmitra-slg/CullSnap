@@ -1006,8 +1006,8 @@ func TestAnalyzeAgainKeepsPaidDescriptions(t *testing.T) {
 			paid := f.described()
 			require.Len(t, paid, 2)
 			require.NoError(t, f.a.UseAIProvider(localAIProvider))
-			f.a.vlmHWProfile.Tier = vlm.TierBasic // a computer that can run the engine
-			engine := f.a.vlmManager
+			f.a.engine.Use(f.a.engine.Manager(), vlm.HardwareProfile{Tier: vlm.TierBasic}) // a computer that can run the engine
+			engine := f.a.engine.Manager()
 			again := func() {
 				require.NoError(t, f.a.ClearAIData(f.folder, forgetPeople))
 				require.NoError(t, f.a.RunAIAnalysis(f.folder))
@@ -1019,7 +1019,7 @@ func TestAnalyzeAgainKeepsPaidDescriptions(t *testing.T) {
 			require.NoError(t, err)
 			assert.Len(t, rankings, 1)
 
-			f.a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), nil)
+			f.a.engine.Use(vlm.NewManager(vlm.DefaultManagerConfig(), nil), vlm.HardwareProfile{Tier: f.a.engine.Tier()})
 			again()
 			kept := f.described()
 			require.Len(t, kept, 2)
@@ -1028,7 +1028,7 @@ func TestAnalyzeAgainKeepsPaidDescriptions(t *testing.T) {
 				assert.Equal(t, paid[i].Explanation, kept[i].Explanation)
 			}
 
-			f.a.vlmManager = engine
+			f.a.engine.Use(engine, vlm.HardwareProfile{Tier: f.a.engine.Tier()})
 			again()
 			replaced := f.described()
 			require.Len(t, replaced, 2)

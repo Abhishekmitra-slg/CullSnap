@@ -113,7 +113,7 @@ func (a *App) SetSetting(key, value string) (err error) {
 
 	switch key {
 	case "keepAIEngineRunning":
-		a.keepEngineRunning(cfg.KeepAIEngineRunning)
+		a.engine.KeepRunning(cfg.KeepAIEngineRunning)
 	case "ratingsInXMP":
 		if cfg.RatingsInXMP != ratingsWere {
 			a.ratings.FilesSwitched()
@@ -132,9 +132,7 @@ func (a *App) forgetAIPreferences() {
 	if a.pipeline != nil {
 		a.pipeline.SetWeights(scoring.DefaultWeights())
 	}
-	if a.vlmManager != nil {
-		a.vlmManager.SetCustomInstructions("")
-	}
+	a.engine.ForgetInstructions()
 }
 
 // CacheSizes is the disk space of the pictures that CullSnap makes for itself. They are

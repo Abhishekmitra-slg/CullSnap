@@ -5,7 +5,6 @@ import (
 	"cullsnap/internal/export"
 	"cullsnap/internal/exporting"
 	"cullsnap/internal/model"
-	"cullsnap/internal/vlm"
 	"errors"
 	"os"
 	"path/filepath"
@@ -318,17 +317,4 @@ func TestShortenedExportIsRecorded(t *testing.T) {
 			assert.Len(t, exported, 1)
 		})
 	}
-}
-
-func TestShutdownEndsEngineEvents(t *testing.T) {
-	a, _ := newRunningApp(t)
-	a.vlmEvents = make(chan vlm.ManagerEvent, 1)
-	a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), a.vlmEvents)
-	forwarded := make(chan struct{})
-	go func() {
-		defer close(forwarded)
-		a.forwardVLMEvents(a.vlmEvents)
-	}()
-	within(t, 5*time.Second, "Shutdown", a.Shutdown)
-	within(t, 5*time.Second, "the end of the event goroutine", func() { <-forwarded })
 }
