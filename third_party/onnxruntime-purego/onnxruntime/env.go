@@ -19,6 +19,14 @@ func (r *Runtime) NewEnv(logID string, logLevel LoggingLevel) (*Env, error) {
 	logIDBytes := append([]byte(logID), 0)
 	var envPtr api.OrtEnv
 
+	// Official Windows builds record telemetry events unless told not to, and
+	// CullSnap collects none. This comes before CreateEnv, which records the
+	// first one. ONNX Runtime keeps the switch for the whole process and ignores
+	// the environment passed here (checked in the source of 1.23).
+	if err := r.statusError(r.apiFuncs.DisableTelemetryEvents(0)); err != nil {
+		return nil, fmt.Errorf("failed to turn off telemetry: %w", err)
+	}
+
 	status := r.apiFuncs.CreateEnv(logLevel, &logIDBytes[0], &envPtr)
 	if err := r.statusError(status); err != nil {
 		return nil, fmt.Errorf("failed to create environment: %w", err)

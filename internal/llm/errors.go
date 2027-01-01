@@ -135,7 +135,7 @@ func statusKind(status int, code string) (Kind, Billed) {
 	switch {
 	case status >= 300 && status < 400:
 		return Redirect, BilledNo
-	case code == "billing_error" || (status == http.StatusTooManyRequests && code == "insufficient_quota"):
+	case code == "billing_error" || code == "enforced_spend_limit_reached" || (status == http.StatusTooManyRequests && code == "insufficient_quota"):
 		return NoCredit, BilledNo
 	}
 	switch status {
@@ -151,6 +151,9 @@ func statusKind(status int, code string) (Kind, Billed) {
 		return RateLimit, BilledNo
 	}
 	switch {
+	// The request ran and then took too long, so it may be billed.
+	case status == http.StatusGatewayTimeout || code == "timeout_error":
+		return Unavailable, BilledMaybe
 	case status >= 500:
 		return Unavailable, BilledNo
 	case status >= 400:

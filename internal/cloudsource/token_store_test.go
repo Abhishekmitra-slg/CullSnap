@@ -7,10 +7,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zalando/go-keyring"
+
 	"golang.org/x/oauth2"
 )
 
 func TestMain(m *testing.M) {
+	// The tests must never reach the keychain of whoever runs them.
+	keyring.MockInit()
 	logger.Init(os.DevNull)
 	os.Exit(m.Run())
 }
