@@ -21,14 +21,14 @@ func TestAgentLibraryReadsWhatTheWindowShows(t *testing.T) {
 	jpg := detailsJPEG(t, "one.jpg")
 	dir := filepath.Dir(jpg)
 
-	require.NoError(t, a.store.SaveAIScore(&storage.AIScore{PhotoPath: jpg, FaceCount: 1, SharpnessScore: 0.5, Provider: "test"}))
-	shown, err := a.store.SaveFaceCluster(&storage.FaceCluster{FolderPath: dir, Label: "Ada"})
+	require.NoError(t, a.store.SaveAIScore(actor(a.store), &storage.AIScore{PhotoPath: jpg, FaceCount: 1, SharpnessScore: 0.5, Provider: "test"}))
+	shown, err := a.store.SaveFaceCluster(actor(a.store), &storage.FaceCluster{FolderPath: dir, Label: "Ada"})
 	require.NoError(t, err)
-	hidden, err := a.store.SaveFaceCluster(&storage.FaceCluster{FolderPath: dir, Label: "Passer-by"})
+	hidden, err := a.store.SaveFaceCluster(actor(a.store), &storage.FaceCluster{FolderPath: dir, Label: "Passer-by"})
 	require.NoError(t, err)
-	require.NoError(t, a.store.HideFaceCluster(hidden, true))
+	require.NoError(t, a.store.HideFaceCluster(actor(a.store), hidden, true))
 	for _, cluster := range []int64{shown, hidden} {
-		_, err = a.store.SaveFaceDetection(&storage.FaceDetection{PhotoPath: jpg, ClusterID: &cluster})
+		_, err = a.store.SaveFaceDetection(actor(a.store), &storage.FaceDetection{PhotoPath: jpg, ClusterID: &cluster})
 		require.NoError(t, err)
 	}
 	require.NoError(t, a.store.SetConfig(vlm.ConfigKeyCustomInstructions, "Eyes open."))
