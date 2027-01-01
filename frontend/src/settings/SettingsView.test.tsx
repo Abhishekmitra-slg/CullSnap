@@ -239,7 +239,7 @@ describe('SettingsView', () => {
         stored.aiScoringEnabled = true;
         vi.mocked(backend.SetVLMCustomInstructions).mockImplementation(async text => text);
         const { user } = show('ai');
-        await user.type(await screen.findByRole('textbox', { name: 'Custom instructions' }), 'No blur');
+        await user.type(await screen.findByRole('textbox', { name: 'Your instructions' }), 'No blur');
 
         cleanup();
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ClearAllVLMData, DeleteVLMModel, DownloadAIModels, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights,
-    GetVLMCustomInstructions, GetVLMDetailedStatus, SetAIWeights, SetVLMCustomInstructions, StartVLMEngine, StopVLMEngine,
+    GetVLMDetailedStatus, SetAIWeights, StartVLMEngine, StopVLMEngine,
 } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 import { useModelCheck } from '../hooks/useModelCheck';
@@ -180,47 +180,6 @@ export function Weights({ report }: { report: Report }) {
             <div className={styles.buttons}>
                 <Button size="small" kind="quiet" onClick={() => void save(DEFAULT_WEIGHTS)}>Reset weights</Button>
             </div>
-        </div>
-    );
-}
-
-export function Instructions({ report, labels }: { report: Report; labels: { 'aria-labelledby': string; 'aria-describedby': string | undefined } }) {
-    const [text, setText] = useState('');
-    const saved = useRef('');
-    const latest = useRef('');
-    const change = (next: string) => {
-        latest.current = next;
-        setText(next);
-    };
-
-    useEffect(() => {
-        GetVLMCustomInstructions().then(found => {
-            saved.current = found ?? '';
-            change(found ?? '');
-        }).catch(e => console.error('[settings] failed to load the custom instructions:', e));
-    }, []);
-
-    const save = () => {
-        const value = latest.current;
-        if (value === saved.current) return;
-        void report('aiInstructions', async () => {
-            // The answer is the text without what was refused.
-            const kept = await SetVLMCustomInstructions(value);
-            saved.current = kept;
-            change(kept);
-        });
-    };
-    // Closing the view while the box has the focus sends no blur.
-    const saveNow = useRef(save);
-    useEffect(() => { saveNow.current = save; });
-    useEffect(() => () => saveNow.current(), []);
-
-    return (
-        <div className={styles.block}>
-            <textarea {...labels} className={styles.instructions} maxLength={500} value={text}
-                placeholder="e.g. Prefer photos with natural lighting. Penalise motion blur."
-                onChange={e => change(e.target.value)} onBlur={save} />
-            <div className={styles.muted}>{text.length}/500</div>
         </div>
     );
 }

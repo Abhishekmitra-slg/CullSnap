@@ -36,6 +36,8 @@ export function CheckDeviceDependencies():Promise<device.DependencyStatus>;
 
 export function CheckForUpdate():Promise<void>;
 
+export function CheckInstructions(arg1:string):Promise<app.InstructionCheck>;
+
 export function CheckRatingFiles(arg1:string):Promise<void>;
 
 export function ChooseImportsFolder():Promise<app.ImportsStatus>;
@@ -137,6 +139,8 @@ export function GetPhotoAIScore(arg1:string):Promise<app.PhotoAIScore>;
 export function GetPhotoDetails(arg1:string):Promise<app.PhotoDetails>;
 
 export function GetPhotoInfo(arg1:string):Promise<Array<app.PhotoInfo>>;
+
+export function GetPromptPreview(arg1:string):Promise<app.PromptPreview>;
 
 export function GetRatingFiles(arg1:string):Promise<app.RatingFiles>;
 
