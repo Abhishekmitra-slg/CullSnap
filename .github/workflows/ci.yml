@@ -246,6 +246,32 @@ jobs:
       - name: Verify Go build
         run: go build ./...
 
+      # Tools and commands are made from internal/actions, never written by hand.
+      - name: Check that the generated tools and commands are up to date
+        run: |
+          go generate ./internal/actions
+          generated=(internal/actions/testdata/tools.json internal/connect/cli docs/automation.md)
+          if [ -n "$(git -c core.fileMode=false status --porcelain -- "${generated[@]}")" ]; then
+            git -c core.fileMode=false status --short -- "${generated[@]}"
+            git -c core.fileMode=false diff -- "${generated[@]}"
+            echo "::error::Generated files are out of date. Run 'make generate' and commit the result."
+            exit 1
+          fi
+
+      # People's own scripts depend on the names of the tools and their fields.
+      - name: Check that no tool changed in a way that breaks scripts
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          file=internal/actions/testdata/tools.json
+          git fetch --no-tags --depth=1 origin "$BASE"
+          if git cat-file -e "$BASE:$file"; then
+            git show "$BASE:$file" > "$RUNNER_TEMP/tools-before.json"
+            go run ./tools/actiongen -compare "$RUNNER_TEMP/tools-before.json"
+          else
+            echo "The base has no $file yet."
+          fi
+
       - name: Install Linux build libraries
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
 
