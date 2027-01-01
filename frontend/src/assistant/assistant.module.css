@@ -1,0 +1,229 @@
+.conversation {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-3);
+    border-bottom: 1px solid var(--color-line);
+}
+
+.title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.title h2 {
+    font-size: var(--font-13);
+}
+
+.title button {
+    margin-left: auto;
+}
+
+.entries {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    overflow-wrap: anywhere;
+}
+
+.entries * {
+    user-select: text;
+}
+
+.entries button * {
+    user-select: none;
+}
+
+/* The person's words: filled and without an edge, so that it is no button. */
+.prompt {
+    align-self: flex-end;
+    max-width: 90%;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-panel);
+    background: var(--color-press);
+    white-space: pre-wrap;
+}
+
+.markdown {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    line-height: 1.5;
+}
+
+.markdown p {
+    white-space: pre-wrap;
+}
+
+.markdown ul,
+.markdown ol {
+    padding-left: var(--space-5);
+}
+
+.markdown li[data-indent='1'] {
+    margin-left: var(--space-4);
+}
+
+.markdown li[data-indent='2'] {
+    margin-left: var(--space-6);
+}
+
+.markdown li[data-indent='3'] {
+    margin-left: var(--space-8);
+}
+
+.markdown pre,
+.table {
+    overflow-x: auto;
+    max-width: 100%;
+}
+
+.markdown pre {
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--color-raised);
+    font-size: var(--font-12);
+}
+
+.table table {
+    border-collapse: collapse;
+    font-size: var(--font-12);
+    overflow-wrap: normal;
+}
+
+.table th,
+.table td {
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--color-line);
+    text-align: left;
+}
+
+.heading {
+    font-weight: 600;
+}
+
+.link {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    text-decoration: underline;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.entries .link {
+    user-select: text;
+}
+
+.steps,
+.working,
+.note {
+    color: var(--color-text-2);
+    font-size: var(--font-12);
+}
+
+.working {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface);
+}
+
+/* What the assistant suggests is an opinion: violet, and hollow until applied. */
+.suggestion {
+    padding-left: var(--space-2);
+    border-left: 2px solid var(--color-ai);
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.requests {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    list-style: none;
+}
+
+.requests li {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.examples {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+}
+
+.composer {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-top: 1px solid var(--color-line);
+}
+
+.composer button[aria-disabled='true'],
+.examples button[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.composer textarea {
+    flex: 1;
+    min-width: 0;
+    resize: none;
+    /* Six lines and the padding. */
+    max-height: calc(6 * 20px + 2 * var(--space-2));
+    padding: var(--space-2);
+    border: 1px solid var(--color-control-line);
+    border-radius: var(--radius-control);
+    background: var(--color-base);
+    color: var(--color-text);
+    font: inherit;
+    line-height: 20px;
+    user-select: text;
+}
+
+/* Read aloud, not seen. */
+.hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

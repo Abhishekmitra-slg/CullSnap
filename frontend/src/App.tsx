@@ -19,6 +19,7 @@ import { useImports } from './add/useImports';
 import { CommandBox } from './command-box/CommandBox';
 import { ShortcutSheet } from './command-box/ShortcutSheet';
 import { COMMANDS } from './commands';
+import { AnalysisCounts } from './components/AnalysisCounts';
 import { AboutModal } from './components/AboutModal';
 import { Guide } from './guide/Guide';
 import { pageInFront } from './guide/inFront';
@@ -674,8 +675,7 @@ function App() {
                 </>
             ) : summary && (
                 <>
-                    <p>{summary.scored} photos analyzed, {summary.faces} faces, {summary.clusters} people.</p>
-                    {summary.described > 0 && <p>{summary.described} photos described.</p>}
+                    <AnalysisCounts summary={summary} />
                     {summary.undescribed > 0 && <p>{summary.undescribed} without a description yet. Click “{analyzeLabel}” to continue.</p>}
                     {summary.undescribable > 0 && <p>{summary.undescribable} without a description because the AI failed on them several times.</p>}
                 </>

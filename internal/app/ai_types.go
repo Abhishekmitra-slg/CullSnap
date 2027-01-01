@@ -12,6 +12,8 @@ type AIScoringStatus struct {
 	Plugins   []scoring.PluginStatus `json:"plugins"`
 	Ready     bool                   `json:"ready"`
 	HasModels bool                   `json:"hasModels"`
+	// MissingBytes is the size of the models that a download would still fetch.
+	MissingBytes int64 `json:"missingBytes"`
 }
 
 // AIResults contains the complete AI analysis results for a folder.

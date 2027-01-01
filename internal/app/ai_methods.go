@@ -45,6 +45,8 @@ func (a *App) GetAIScoringStatus() (*AIScoringStatus, error) {
 		Plugins:   statuses,
 		Ready:     a.registry.Available(),
 		HasModels: a.hasModelFiles(),
+
+		MissingBytes: a.missingModelBytes(),
 	}
 	return status, nil
 }
@@ -53,6 +55,16 @@ func (a *App) GetAIScoringStatus() (*AIScoringStatus, error) {
 // not mean that they can be loaded.
 func (a *App) hasModelFiles() bool {
 	return a.onDisk(a.registry.DownloadableModels())
+}
+
+// missingModelBytes returns the size of the models whose file is not on disk.
+func (a *App) missingModelBytes() (size int64) {
+	for _, model := range a.registry.DownloadableModels() {
+		if !a.onDisk([]scoring.ModelSpec{model}) {
+			size += model.Size
+		}
+	}
+	return size
 }
 
 // recognitionDamaged reports whether the face recognition model was downloaded but

@@ -55,6 +55,7 @@ type APIFuncs interface {
 	// Environment
 	CreateEnv(OrtLoggingLevel, *byte, *OrtEnv) OrtStatus
 	ReleaseEnv(OrtEnv)
+	DisableTelemetryEvents(OrtEnv) OrtStatus
 
 	// Allocator
 	GetAllocatorWithDefaultOptions(*OrtAllocator) OrtStatus

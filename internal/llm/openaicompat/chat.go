@@ -1,7 +1,6 @@
 package openaicompat
 
 import (
-	"bytes"
 	"context"
 	"cullsnap/internal/llm"
 	"encoding/base64"
@@ -14,14 +13,6 @@ import (
 )
 
 var _ llm.Chatter = (*Provider)(nil)
-
-const (
-	// maxExtra bounds what is kept of a provider's own fields to send back.
-	maxExtra = 256 << 10
-	// maxID bounds the id of a call, which is sent back and paid for with every
-	// later request.
-	maxID = 128
-)
 
 // extra is what a message of the assistant gets back with it.
 type extra struct {
@@ -184,40 +175,15 @@ var finished = []string{"tool_calls", "stop", "function_call", "tool_use", "end_
 // asking are the reasons that announce calls.
 var asking = []string{"tool_calls", "function_call", "tool_use"}
 
-// holdsKey reports whether the key is in JSON, as written or as it is read: a
-// server can write it with escapes, in a value or in a name.
-func holdsKey(reply *llm.Reply, raw []byte) bool {
-	if reply.Scrub(string(raw)) != string(raw) {
-		return true
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	for {
-		token, err := decoder.Token()
-		if err != nil {
-			return false // the end, or no JSON: then the text above is all there is
-		}
-		if s, ok := token.(string); ok && reply.Scrub(s) != s {
-			return true
-		}
-	}
-}
-
-// usableID reports whether an id can be sent back as it is.
-func usableID(reply *llm.Reply, id string) bool {
-	return len(id) <= maxID && reply.Scrub(id) == id &&
-		strings.IndexFunc(id, func(r rune) bool { return r < ' ' || r > '~' }) < 0
-}
-
 // toolCall reads one call. What can't be used as the model wrote it is refused
 // or replaced, never changed and run.
 func toolCall(reply *llm.Reply, a answeredCall) (llm.ToolCall, bool) {
 	call := llm.ToolCall{Name: reply.Scrub(a.Function.Name)}
-	if usableID(reply, a.ID) {
+	if reply.UsableID(a.ID) {
 		call.ID = a.ID
 	}
 	if present(a.ExtraContent) {
-		if len(a.ExtraContent) > maxExtra || holdsKey(reply, a.ExtraContent) {
+		if len(a.ExtraContent) > llm.MaxExtra || reply.HoldsKey(a.ExtraContent) {
 			return llm.ToolCall{}, false
 		}
 		call.Extra = a.ExtraContent
@@ -227,7 +193,7 @@ func toolCall(reply *llm.Reply, a answeredCall) (llm.ToolCall, bool) {
 	if json.Unmarshal(a.Function.Arguments, &text) == nil {
 		arguments = strings.TrimSpace(text)
 	}
-	if holdsKey(reply, []byte(arguments)) {
+	if reply.HoldsKey([]byte(arguments)) {
 		call.Refused = "The arguments can't be used."
 		arguments = "{}"
 	}
@@ -336,7 +302,7 @@ func keep(reply *llm.Reply, e extra) (json.RawMessage, bool) {
 		return nil, true
 	}
 	data, err := json.Marshal(e)
-	if err != nil || len(data) > maxExtra || holdsKey(reply, data) {
+	if err != nil || len(data) > llm.MaxExtra || reply.HoldsKey(data) {
 		return nil, false
 	}
 	return data, true

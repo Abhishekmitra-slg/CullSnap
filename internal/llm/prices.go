@@ -108,13 +108,31 @@ type Price struct {
 	Date   string
 }
 
+// BilledPrice is the price at which a use is counted: without the surcharge
+// where the answer rules it out.
+func (u Usage) BilledPrice(price budget.Price) budget.Price {
+	if u.AtListPrice {
+		price.SurchargePercent = 0
+	}
+	return price
+}
+
 // ResolvePrice picks the price of a model: nothing for a local endpoint, else
 // what the person typed, what the provider's list said when the model was chosen,
 // the bundled file, or unknown. typed and listed count only if Known.
 func ResolvePrice(e Endpoint, model string, typed, listed budget.Price) Price {
-	switch {
-	case e.Local():
+	if e.Local() {
 		return Price{Price: budget.Price{Known: true}, Source: PriceLocal}
+	}
+	price := resolvePaidPrice(e, model, typed, listed)
+	if price.Known {
+		price.SurchargePercent = e.Profile.SurchargePercent
+	}
+	return price
+}
+
+func resolvePaidPrice(e Endpoint, model string, typed, listed budget.Price) Price {
+	switch {
 	case typed.Known:
 		return Price{Price: typed, Source: PriceTyped}
 	case listed.Known:

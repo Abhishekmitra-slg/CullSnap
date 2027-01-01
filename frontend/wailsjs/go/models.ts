@@ -298,6 +298,7 @@ export namespace app {
 	    plugins: scoring.PluginStatus[];
 	    ready: boolean;
 	    hasModels: boolean;
+	    missingBytes: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIScoringStatus(source);
@@ -309,6 +310,7 @@ export namespace app {
 	        this.plugins = this.convertValues(source["plugins"], scoring.PluginStatus);
 	        this.ready = source["ready"];
 	        this.hasModels = source["hasModels"];
+	        this.missingBytes = source["missingBytes"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

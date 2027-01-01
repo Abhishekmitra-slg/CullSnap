@@ -24,7 +24,8 @@ func TestImportRules(t *testing.T) {
 		"secrets":          {"logger"},
 		"llm":              {"secrets", "budget", "netguard", "logger"},
 		"llm/openaicompat": {"llm", "budget", "secrets", "logger"},
-		"llm/providers":    {"llm", "llm/openaicompat", "logger"},
+		"llm/anthropic":    {"llm", "secrets", "logger"},
+		"llm/providers":    {"llm", "llm/openaicompat", "llm/anthropic", "logger"},
 		"llm/llmtest":      {"llm", "secrets"},
 	}
 	// must are those for which only the ban on app holds: they import more.

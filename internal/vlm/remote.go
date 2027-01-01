@@ -304,7 +304,7 @@ func (r *Remote) send(ctx context.Context, req llm.Request, hold *budget.Hold, p
 	switch u := resp.Usage; {
 	case u.Known:
 		out.tokens = int(u.Input + u.Output)
-		amount := r.cfg.Price.Of(u.Input, u.Output)
+		amount := u.BilledPrice(r.cfg.Price).Of(u.Input, u.Output)
 		if u.HasCost {
 			amount.Cost = u.Cost
 		}

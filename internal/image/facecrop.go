@@ -17,7 +17,8 @@ import (
 )
 
 const (
-	// MaxFaceCrops is how many faces of one photo are cut out, the largest first.
+	// MaxFaceCrops is how many faces of one photo are cut out by size. The ones the
+	// caller asks for come on top.
 	MaxFaceCrops = 6
 	// faceCropSide is the largest side of a crop, in pixels of the photo. A larger face
 	// is cut at its middle and not shrunk, because the crops are there to judge focus.
@@ -40,15 +41,17 @@ type FaceCrop struct {
 
 // FaceCrops returns pictures of the faces of a photo at its real pixels, turned the way
 // the photo is shown, making them below cacheDir if needed. boxes are in a copy of the
-// photo that is boxWidth wide. key identifies the content of the photo. open returns
+// photo that is boxWidth wide. The largest faces are cut out, and those in always
+// whatever their size: a face the app says something about has to be there to look
+// at. key identifies the content of the photo. open returns
 // the full JPEG or PNG of the photo, and is only called if a crop is missing. All crops
 // come from one decode within the memory set aside for decoding, and ctx ends the wait
 // for it, so that a photo that was left is not decoded.
-func FaceCrops(ctx context.Context, cacheDir, key string, boxes []image.Rectangle, boxWidth int, open func() (io.ReadSeekCloser, error)) ([]FaceCrop, error) {
+func FaceCrops(ctx context.Context, cacheDir, key string, boxes []image.Rectangle, boxWidth int, open func() (io.ReadSeekCloser, error), always ...int) ([]FaceCrop, error) {
 	if boxWidth <= 0 {
 		return nil, fmt.Errorf("faces in a picture %d wide", boxWidth)
 	}
-	crops := largestFaces(boxes)
+	crops := shownFaces(boxes, always)
 	missing := false
 	for i := range crops {
 		box := boxes[crops[i].Box]
@@ -135,9 +138,9 @@ func ClearFacePictures(cacheDir string) error {
 	return nil
 }
 
-// largestFaces returns the faces worth showing, the largest first. Equal ones keep
+// shownFaces returns the faces worth showing, the largest first. Equal ones keep
 // their order, so that the row of faces does not change from one call to the next.
-func largestFaces(boxes []image.Rectangle) []FaceCrop {
+func shownFaces(boxes []image.Rectangle, always []int) []FaceCrop {
 	var crops []FaceCrop
 	for i, box := range boxes {
 		if !box.Empty() {
@@ -146,7 +149,13 @@ func largestFaces(boxes []image.Rectangle) []FaceCrop {
 	}
 	area := func(c FaceCrop) int { return boxes[c.Box].Dx() * boxes[c.Box].Dy() }
 	slices.SortStableFunc(crops, func(x, y FaceCrop) int { return area(y) - area(x) })
-	return crops[:min(len(crops), MaxFaceCrops)]
+	kept := crops[:0]
+	for rank, crop := range crops {
+		if rank < MaxFaceCrops || slices.Contains(always, crop.Box) {
+			kept = append(kept, crop)
+		}
+	}
+	return kept
 }
 
 // faceRegion is faceSquare with a largest side, around the same middle.

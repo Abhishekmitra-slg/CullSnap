@@ -31,6 +31,10 @@ func newImportsApp(t *testing.T) (*App, string) {
 	}
 	a.settings.current.Store(&AppConfig{CacheDir: a.Paths.Thumbs()})
 
+	// The folders are the ones above. The redirect of TestMain would only stop
+	// the move of earlier imports, which leaves redirected data alone.
+	t.Setenv(paths.DataDirEnv, "")
+
 	// The system temp folder is refused, and the test folders are inside it.
 	temp := filepath.Join(root, "temp")
 	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {

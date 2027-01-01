@@ -95,7 +95,9 @@ type Usage struct {
 	Input, Output int64
 	Cost          budget.Money
 	HasCost       bool // the provider told the cost itself
-	Known         bool
+	// AtListPrice: the answer says that the profile's surcharge was not billed.
+	AtListPrice bool
+	Known       bool
 }
 
 // Tri is yes, no or unknown.

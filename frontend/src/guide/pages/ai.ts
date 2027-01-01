@@ -15,10 +15,10 @@ The analysis gives each photo a score, finds faces and groups them by person. Th
 
 ## The first time
 1. Turn on [setting:aiScoringEnabled].
-2. Under [setting:aiModels], press **Download models**. That is about 270 MB, once.
+2. Under [setting:aiModels], press **Download models**. That is about 270 MB, once. If some models are there already, only the rest is downloaded, and Settings shows how much that is.
 3. Open a folder and press **Analyze with AI** in the sidebar.
 
-You can keep culling while it runs. See [page:activity].
+You can keep culling while it runs. At the end, **Activity** says what this run did: the photos it analyzed, not those done earlier. See [page:activity].
 
 ## Use the results
 - The inspector shows the score and its reasons under **AI opinion**.
@@ -38,7 +38,7 @@ Sharpness is always measured. Faces count only where there are some. Look and co
             'GetPhotoAIScore', 'GetAIWeights', 'SetAIWeights', 'ClearAIData', 'ClearVLMData', 'ClearAllVLMData',
         ],
         sources: [
-            'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',
+            'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'components/AnalysisCounts.tsx', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',
             'settings/ai.tsx',
         ],
     },
@@ -128,7 +128,7 @@ This is optional. Small copies of your photos go to the company you choose, and 
 A small copy of each photo you confirm, and your instructions. **Show the text that is sent** in the question about sending shows the words. Not sent are the original file, its name, the date, the place, camera data and names of people. Faces can be recognised in the copy, so think of the people in it, and of your clients.
 
 ## Money
-CullSnap stops at your budget. It counts for itself and can be a little off, so also set a limit at the provider. See [page:usage] for what you have used.
+CullSnap stops at your budget. It counts for itself and can be a little off, so also set a limit at the provider. Anthropic bills a tenth more for an account set to process in the US, and CullSnap counts that higher price unless the answer says otherwise. See [page:usage] for what you have used.
 
 Your key is stored in the keychain of your system. **Withdraw permission** stops any sending. **Remove provider…** also deletes the key.
 

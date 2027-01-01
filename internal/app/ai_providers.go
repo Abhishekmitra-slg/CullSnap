@@ -760,7 +760,7 @@ type testHold struct {
 }
 
 func (h testHold) Settle(u llm.Usage) error {
-	amount := h.price.Of(u.Input, u.Output)
+	amount := u.BilledPrice(h.price).Of(u.Input, u.Output)
 	if u.HasCost {
 		amount.Cost = u.Cost
 	}
