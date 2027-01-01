@@ -3,6 +3,7 @@ package trace
 import (
 	"cullsnap/internal/logger"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -16,7 +17,8 @@ import (
 // by the same statements as the app's.
 func begin(t *testing.T) *sql.Tx {
 	t.Helper()
-	require.NoError(t, logger.Init(filepath.Join(t.TempDir(), "test.log")))
+	// Not a file below t.TempDir(): Windows cannot remove one that is still open.
+	require.NoError(t, logger.Init(os.DevNull))
 	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "record.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, db.Close()) })
