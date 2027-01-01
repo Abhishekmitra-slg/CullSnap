@@ -162,6 +162,10 @@ export function GetAIResults(arg1) {
   return window['go']['app']['App']['GetAIResults'](arg1);
 }
 
+export function GetAIRuns(arg1) {
+  return window['go']['app']['App']['GetAIRuns'](arg1);
+}
+
 export function GetAIScoringStatus() {
   return window['go']['app']['App']['GetAIScoringStatus']();
 }
@@ -296,6 +300,10 @@ export function GetRejectUndoCount(arg1) {
 
 export function GetRejected(arg1) {
   return window['go']['app']['App']['GetRejected'](arg1);
+}
+
+export function GetRunPhotos(arg1) {
+  return window['go']['app']['App']['GetRunPhotos'](arg1);
 }
 
 export function GetSelections(arg1) {

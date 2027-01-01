@@ -322,10 +322,19 @@ func (c *conversation) takeOptions(options []sdk.SessionConfigOption) {
 			if choice.Description != nil {
 				model.Description = line(*choice.Description)
 			}
-			models = append(models, model)
+			// An id is sent back and recorded, so one of no sensible length is
+			// not offered.
+			if len(model.ID) <= maxModelID {
+				models = append(models, model)
+			}
+		}
+		// The one in use counts only if it is one of those offered.
+		current := string(s.CurrentValue)
+		if !slices.ContainsFunc(models, func(m agent.Model) bool { return m.ID == current }) {
+			current = ""
 		}
 		c.mu.Lock()
-		c.models, c.model, c.modelID = models, string(s.CurrentValue), s.Id
+		c.models, c.model, c.modelID = models, current, s.Id
 		c.mu.Unlock()
 		return
 	}

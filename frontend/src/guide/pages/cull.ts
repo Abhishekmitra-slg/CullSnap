@@ -71,6 +71,7 @@ The filters are in the bar above the photos. In a narrow window they are in one 
 - **Picked**, **Unreviewed** and, once there are any, **Rejected**.
 - **Type:** RAW, JPEG or video.
 - **More:** exported photos, photos with faces, a lowest AI score, and people.
+- **One AI run** is there after **Show these photos** in **Activity**, see [page:ai]. Press it to turn it off.
 
 Filters add up: with two of them, a photo has to pass both. **Clear filters** shows everything again. If photos seem to be missing, look here first.
 

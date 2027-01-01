@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -23,6 +24,12 @@ const maxMessage = 1 << 20
 
 // maxCalls bounds the calls of one caller that run at once; the others wait.
 const maxCalls = 4
+
+// callLimit is how long a caller waits for a call, the wait for a place among
+// those that run included. A read of a drive that does
+// not answer can't be stopped, so the call is left behind, and keeps its place
+// among the calls that run at once until it returns.
+const callLimit = 2 * time.Minute
 
 // instructions tell a model what these tools are and what the results mean. They
 // help it, and protect nothing: the gate does.
@@ -40,6 +47,7 @@ type Server struct {
 	scope actions.Scope
 	mcp   *mcp.Server
 	slots chan struct{} // one per running call
+	limit time.Duration // callLimit
 
 	listedOnce sync.Once
 	asked      chan struct{} // closed when a caller has asked for the tools
@@ -54,6 +62,7 @@ func NewServer(ctx context.Context, list *actions.List, scope actions.Scope, ver
 		list:  list,
 		scope: scope,
 		slots: make(chan struct{}, maxCalls),
+		limit: callLimit,
 		mcp: mcp.NewServer(&mcp.Implementation{Name: "cullsnap", Version: version}, &mcp.ServerOptions{
 			Instructions: instructions,
 			// Said also while there is no tool, so that a later one is noticed.
@@ -120,6 +129,45 @@ func (s *Server) Refresh(ctx context.Context) error {
 	return nil
 }
 
+// failed is a tool's failure as a result, so that the model reads why.
+func failed(err error) *mcp.CallToolResult {
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}
+}
+
+func tooLong() error {
+	return actions.Errorf(actions.CodeFailed, "CullSnap could not do this in time")
+}
+
+// invoke runs a call that holds a slot, and gives the slot back when the call
+// returns, which may be after the caller was answered.
+func (s *Server) invoke(ctx context.Context, cancel context.CancelFunc, name string, arguments []byte) (actions.Reply, error) {
+	type answer struct {
+		reply actions.Reply
+		err   error
+	}
+	answered := make(chan answer, 1)
+	// Invoke turns a panic of a handler into an error.
+	go func() {
+		defer func() { <-s.slots }()
+		defer cancel()
+		reply, err := s.list.Invoke(ctx, s.scope, name, arguments)
+		answered <- answer{reply, err}
+	}()
+	select {
+	case a := <-answered:
+		return a.reply, a.err
+	case <-ctx.Done():
+		// The answer can have come in the same moment.
+		select {
+		case a := <-answered:
+			return a.reply, a.err
+		default:
+			logger.Log.Warn("agent: a tool call took too long", slog.String("tool", name))
+			return actions.Reply{}, tooLong()
+		}
+	}
+}
+
 // Handle serves one connection until it ends or ctx is cancelled. It is the
 // Handler of a Listener.
 func (s *Server) Handle(ctx context.Context, conn io.ReadWriteCloser) {
@@ -156,16 +204,16 @@ func tool(a *actions.Action) *mcp.Tool {
 
 func (s *Server) call(name string) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		ctx, cancel := context.WithTimeout(ctx, s.limit)
 		select {
 		case s.slots <- struct{}{}:
-			defer func() { <-s.slots }()
 		case <-ctx.Done():
-			return nil, fmt.Errorf("the call ended while it waited: %w", ctx.Err())
+			cancel()
+			return failed(tooLong()), nil
 		}
-		reply, err := s.list.Invoke(ctx, s.scope, name, req.Params.Arguments)
+		reply, err := s.invoke(ctx, cancel, name, req.Params.Arguments)
 		if err != nil {
-			// A tool's failure is a result, so that the model reads why.
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
+			return failed(err), nil
 		}
 		content := []mcp.Content{&mcp.TextContent{Text: string(reply.JSON)}}
 		for _, image := range reply.Images {
