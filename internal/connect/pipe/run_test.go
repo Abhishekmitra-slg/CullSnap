@@ -3,6 +3,7 @@ package pipe
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -18,13 +19,20 @@ import (
 const testID = "cabcdef"
 
 func TestOnlyTheMCPStartIsTaken(t *testing.T) {
-	for _, args := range [][]string{{"cullsnap"}, {"cullsnap", "--agent-bridge"}, {"cullsnap", "mcp"}, {"cullsnap", "/some/folder"}} {
+	for _, args := range [][]string{{"cullsnap"}, {"cullsnap", "--agent-bridge"}, {"cullsnap", "/some/folder"}} {
 		_, asked := mcpArguments(args)
 		assert.False(t, asked, "%v", args)
 	}
-	id, asked := mcpArguments([]string{"cullsnap", "mcp", "--connection", testID})
-	assert.True(t, asked)
-	assert.Equal(t, testID, id)
+	for _, args := range [][]string{{"--connection", testID}, {"--connection=" + testID}} {
+		id, asked := mcpArguments(append([]string{"cullsnap", "mcp"}, args...))
+		assert.True(t, asked)
+		assert.Equal(t, testID, id, "%v", args)
+	}
+	for _, args := range [][]string{nil, {"--connection"}, {testID}, {"--conn", testID}, {"--connection", testID, "x"}} {
+		id, asked := mcpArguments(append([]string{"cullsnap", "mcp"}, args...))
+		assert.True(t, asked, "%v", args)
+		assert.Empty(t, id, "%v", args)
+	}
 }
 
 // app stands in for the running CullSnap: it answers one greeting and reports
@@ -116,10 +124,23 @@ func TestTheSecretIsNotSentIntoAFolderOthersCanEnter(t *testing.T) {
 	t.Setenv(Switch, "1")
 	config, greeted := app(t, Accepted, 0o755)
 	var said bytes.Buffer
-	assert.Equal(t, ExitNotRunning, Run(config, testID, strings.NewReader(""), io.Discard, &said))
+	assert.Equal(t, ExitFailed, Run(config, testID, strings.NewReader(""), io.Discard, &said))
+	assert.Contains(t, said.String(), "not in a private folder")
 	select {
 	case line := <-greeted:
 		t.Fatalf("sent %q", line)
 	default:
 	}
+}
+
+func TestTheSecretIsNotSentToAPeerThatIsNotTrusted(t *testing.T) {
+	t.Setenv(Switch, "1")
+	real := samePeer
+	samePeer = func(net.Conn) error { return errors.New("another user") }
+	t.Cleanup(func() { samePeer = real })
+
+	config, greeted := app(t, Accepted, 0o700)
+	var said bytes.Buffer
+	assert.Equal(t, ExitFailed, Run(config, testID, strings.NewReader(""), io.Discard, &said))
+	assert.Empty(t, <-greeted)
 }

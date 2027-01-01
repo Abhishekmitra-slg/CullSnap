@@ -57,6 +57,7 @@ type Scopes struct {
 
 	mu     sync.Mutex
 	byID   map[string]*Scope
+	gone   []*Scope // forgotten, but a call of theirs may still run
 	closed bool
 }
 
@@ -80,7 +81,7 @@ func (s *Scopes) For(id string) (*Scope, error) {
 	}
 	scope := s.byID[id]
 	if scope == nil {
-		scope = &Scope{cfg: &s.cfg, id: id, ids: actions.NewIDs(), runs: map[string]*run{}}
+		scope = &Scope{cfg: &s.cfg, id: id, ids: actions.NewIDs(), runs: map[string]*run{}, open: map[int]openCall{}}
 		scope.Desk = s.cfg.Review.Desk(id, scope)
 		s.byID[id] = scope
 	}
@@ -92,6 +93,9 @@ func (s *Scopes) Forget(id string) {
 	s.mu.Lock()
 	scope := s.byID[id]
 	delete(s.byID, id)
+	if scope != nil {
+		s.gone = append(s.gone, scope)
+	}
 	s.mu.Unlock()
 	if scope != nil {
 		scope.end()
@@ -112,16 +116,32 @@ func (s *Scopes) EndOld() {
 	}
 }
 
-// Close ends every scope and its runs. Call it after the Manager was closed and
-// before the database is.
-func (s *Scopes) Close() {
+// Close ends every scope and its runs, after waiting until ctx ends for the
+// calls that still run: a caller is answered before such a call is over. Those
+// left are recorded as unfinished and write nothing later. Call it after the
+// Manager was closed and before the database is.
+func (s *Scopes) Close(ctx context.Context) {
 	s.mu.Lock()
 	s.closed = true
-	scopes := s.byID
-	s.byID = map[string]*Scope{}
+	scopes := append(slices.Collect(maps.Values(s.byID)), s.gone...)
+	s.byID, s.gone = map[string]*Scope{}, nil
 	s.mu.Unlock()
 	for _, scope := range scopes {
 		scope.end()
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for _, scope := range scopes {
+			scope.calling.Wait()
+		}
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		for _, scope := range scopes {
+			scope.abandon()
+		}
 	}
 }
 
@@ -140,8 +160,17 @@ type Scope struct {
 	over                   bool
 	calls, pictures, marks lastHour
 	running                int
+	calling                sync.WaitGroup // the calls that have not ended
+	open                   map[int]openCall
+	lastCall               int
 	runs                   map[string]*run
 	touched                time.Time
+}
+
+// openCall is a call that has no line in the record yet.
+type openCall struct {
+	action string
+	run    *run
 }
 
 // run is the record of the calls on one folder within an hour.
@@ -252,24 +281,53 @@ func (s *Scope) Began(ctx context.Context, spec actions.Spec, dir string) (conte
 		s.cfg.Used(s.id, now)
 	}
 
+	s.mu.Lock()
+	s.lastCall++
+	number := s.lastCall
+	s.open[number] = openCall{action: spec.ID, run: r}
+	s.mu.Unlock()
+
 	return context.WithValue(ctx, callKey{}, r), func(ended actions.Ended) {
-		result := "ok"
-		if ended.Failed {
-			result = "failed"
-		}
-		if err := s.cfg.Store.SaveAgentAction(r.by.Run(), spec.ID, string(ended.Verdict), ended.Pictures, result); err != nil {
-			logger.Log.Warn("connect: a call was not recorded", slog.String("connection", s.id), slog.Any("error", err))
-		}
+		defer s.calling.Done()
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.running--
 		if reserved > 0 {
 			s.pictures.giveBack(now, reserved-ended.Pictures)
 		}
+		// A call that outlived the app's patience was written down as unfinished.
+		if _, open := s.open[number]; !open {
+			return
+		}
+		delete(s.open, number)
+		result := "ok"
+		if ended.Failed {
+			result = "failed"
+		}
+		s.save(r, spec.ID, string(ended.Verdict), ended.Pictures, result)
 		r.active--
 		r.photos += ended.Pictures
 		s.close(r)
 	}, nil
+}
+
+// save writes down one call. s.mu is held.
+func (s *Scope) save(r *run, action, decision string, pictures int, result string) {
+	if err := s.cfg.Store.SaveAgentAction(r.by.Run(), action, decision, pictures, result); err != nil {
+		logger.Log.Warn("connect: a call was not recorded", slog.String("connection", s.id), slog.Any("error", err))
+	}
+}
+
+// abandon records the calls that still run as unfinished and ends their runs.
+func (s *Scope) abandon() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for number, call := range s.open {
+		delete(s.open, number)
+		s.save(call.run, call.action, "", 0, "unfinished")
+		call.run.active--
+		s.close(call.run)
+	}
 }
 
 // admit holds a call to the limits and finds its run. used says that the use of
@@ -295,6 +353,7 @@ func (s *Scope) admit(c *connection.Connection, spec actions.Spec, dir string, n
 		return nil, 0, false, err
 	}
 	s.running++
+	s.calling.Add(1)
 	r.active++
 	used = now.Sub(s.touched) >= touchEvery
 	if used {

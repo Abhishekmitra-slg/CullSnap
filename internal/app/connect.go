@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"cullsnap/internal/actions"
 	"cullsnap/internal/agent/toolserver"
@@ -25,6 +26,10 @@ type programState struct {
 	mu      sync.Mutex
 	manager *connect.Manager // nil while connections are off
 	scopes  *connect.Scopes
+
+	// Set by tests.
+	now   func() time.Time
+	every time.Duration // how often old runs are ended
 }
 
 // startConnections lets the person's own programs reach the app. The screens
@@ -60,7 +65,11 @@ func (a *App) startConnections() {
 	manager, err = connect.New(connect.Config{
 		Store: a.store, ConfigDir: layout.Config, RuntimeDir: layout.Runtime,
 		Handler: func(ctx context.Context, conn io.ReadWriteCloser, hello pipe.Hello) {
-			<-ready
+			select {
+			case <-ready:
+			case <-ctx.Done():
+				return
+			}
 			a.serveProgram(ctx, list, scopes, conn, &hello)
 		},
 	})
@@ -74,12 +83,14 @@ func (a *App) startConnections() {
 		Used:       manager.Used,
 		Shown:      reviewWindow{a}.ShownFolder,
 		Recent:     a.store.GetRecents,
+		Now:        a.programs.now,
 	})
 	close(ready)
 	a.programs.manager, a.programs.scopes = manager, scopes
 
+	every := cmp.Or(a.programs.every, endOldRunsEvery)
 	a.runInBackground("end of old connection runs", func(ctx context.Context) {
-		tick := time.NewTicker(endOldRunsEvery)
+		tick := time.NewTicker(every)
 		defer tick.Stop()
 		for {
 			select {
@@ -122,5 +133,5 @@ func (a *App) closeConnections(ctx context.Context) {
 	if err := a.programs.manager.Close(ctx); err != nil {
 		logger.Log.Warn("app: failed to end the connections", slog.Any("error", err))
 	}
-	a.programs.scopes.Close()
+	a.programs.scopes.Close(ctx)
 }

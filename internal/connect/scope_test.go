@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -117,7 +118,7 @@ func newScopeFixture(t *testing.T) *scopeFixture {
 		Recent: func() ([]string, error) { return f.recent, nil },
 		Now:    func() time.Time { return f.now },
 	})
-	t.Cleanup(f.scopes.Close)
+	t.Cleanup(func() { f.scopes.Close(context.Background()) })
 	return f
 }
 
@@ -330,7 +331,7 @@ func TestARunIsAnHourOnOneFolder(t *testing.T) {
 	}
 	assert.Equal(t, 2, ended)
 
-	f.scopes.Close()
+	f.scopes.Close(context.Background())
 	for _, run := range f.runs() {
 		assert.Equal(t, trace.OutcomeDone, run.Outcome)
 	}
@@ -370,8 +371,21 @@ func (f *scopeFixture) began(ctx context.Context, dir string) (context.Context, 
 	f.t.Helper()
 	bound, ended, err := f.scope().Began(ctx, actions.Spec{ID: "photos.list"}, dir)
 	require.NoError(f.t, err)
-	f.t.Cleanup(func() { ended(actions.Ended{}) })
-	return bound, ended
+	var once sync.Once
+	end := func(how actions.Ended) { once.Do(func() { ended(how) }) }
+	f.t.Cleanup(func() { end(actions.Ended{}) })
+	return bound, end
+}
+
+// results are those of the calls of the first run.
+func (f *scopeFixture) results() (results []string) {
+	f.t.Helper()
+	calls, err := f.store.AgentActions(f.runs()[0].ID)
+	require.NoError(f.t, err)
+	for i := range calls {
+		results = append(results, calls[i].Result)
+	}
+	return results
 }
 
 // The window may show another folder between the read and the record of it.
@@ -482,4 +496,40 @@ func TestOldRunsEndWithoutAnotherCall(t *testing.T) {
 	f.now = f.now.Add(runLength)
 	f.scopes.EndOld()
 	assert.Equal(t, trace.OutcomeDone, f.runs()[0].Outcome)
+}
+
+// A call is answered before it is over, so the end of the app has to wait for it.
+func TestClosingWaitsForACallThatStillRuns(t *testing.T) {
+	f := newScopeFixture(t)
+	scope := f.scope()
+	_, ended := f.began(t.Context(), f.folder)
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		f.scopes.Close(context.Background())
+	}()
+	select {
+	case <-closed:
+		t.Fatal("closed during a call")
+	case <-time.After(100 * time.Millisecond):
+	}
+	ended(actions.Ended{})
+	<-closed
+	assert.Equal(t, trace.OutcomeDone, f.runs()[0].Outcome)
+	assert.Empty(t, scope.open)
+}
+
+func TestACallThatTakesTooLongIsRecordedAsUnfinished(t *testing.T) {
+	f := newScopeFixture(t)
+	scope := f.scope()
+	_, ended := f.began(t.Context(), f.folder)
+	f.scopes.Forget(f.c.ID)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	f.scopes.Close(ctx)
+	assert.Equal(t, trace.OutcomeDone, f.runs()[0].Outcome)
+	assert.Empty(t, scope.open)
+	assert.Equal(t, []string{"unfinished"}, f.results())
+	ended(actions.Ended{})
+	assert.Equal(t, []string{"unfinished"}, f.results(), "a late end writes nothing")
 }
