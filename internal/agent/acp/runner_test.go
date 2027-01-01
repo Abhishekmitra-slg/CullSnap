@@ -149,7 +149,7 @@ func newSetup(t *testing.T, mode string, rule agent.Recognise) *setup {
 				"GORACE": "atexit_sleep_ms=0",
 			}),
 			AuthMethods: []string{"api-key", "chat-gpt"},
-			OwnTools:    []string{"sleep"},
+			OwnTools:    []string{"sleep", "list_mcp_resources"},
 		},
 		tools: agent.Tools{Server: listener.Spec(program), Asked: server.Asked()},
 		sink:  &recorder{},
@@ -198,6 +198,16 @@ func ended(t *testing.T, c agent.Conversation, err error, reason string) {
 	assert.ErrorAs(t, again, &over, "an ended conversation stays ended")
 }
 
+// Listing resources does nothing, so it may go on; no other tool of the
+// server that Codex reports them under may.
+func TestCodexListingResourcesGoesOn(t *testing.T) {
+	s := newSetup(t, "ok", agent.RecogniseCodex)
+	c, err := s.start(t)
+	require.NoError(t, err)
+	_, err = prompt(t, c, "runs resources")
+	require.NoError(t, err)
+}
+
 // The whole way, as each of the three adapters goes about CullSnap's tools.
 func TestOurToolsAreUsed(t *testing.T) {
 	for _, rule := range []agent.Recognise{agent.RecogniseClaude, agent.RecogniseGemini, agent.RecogniseCodex} {
@@ -243,6 +253,7 @@ func TestAToolThatRanAnywayEndsTheConversation(t *testing.T) {
 	}{
 		{"runs own", agent.RecogniseClaude},
 		{"runs other-server", agent.RecogniseCodex},
+		{"runs read-resource", agent.RecogniseCodex},
 		{"runs gemini", agent.RecogniseGemini},
 		{"leaves", agent.RecogniseGemini},
 	}
