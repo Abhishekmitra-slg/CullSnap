@@ -3,9 +3,12 @@ package app
 import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
+	"cullsnap/internal/paths"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/zalando/go-keyring"
 )
 
 func TestMain(m *testing.M) {
@@ -17,6 +20,12 @@ func TestMain(m *testing.M) {
 	logPath := filepath.Join(tmpDir, "test.log")
 	if err := logger.Init(logPath); err != nil {
 		panic("failed to init logger: " + err.Error())
+	}
+	// The tests must never reach the keychain or the folders of whoever runs
+	// them. Without this, a test of the cache sizes wrote into the real cache.
+	keyring.MockInit()
+	if err := os.Setenv(paths.DataDirEnv, filepath.Join(tmpDir, "data")); err != nil {
+		panic("failed to redirect the data folder: " + err.Error())
 	}
 	code := m.Run()
 	os.RemoveAll(tmpDir)

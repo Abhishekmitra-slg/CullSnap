@@ -16,6 +16,8 @@ export interface Scene {
     open?: (page: Page) => Promise<unknown>;
     /** The gallery page of the base components instead of the app. */
     components?: boolean;
+    /** A gallery page of the assistant, which the app does not show yet. */
+    assistant?: 'assistant' | 'assistant-cards' | 'assistant-narrow';
 }
 
 const dialog = (page: Page) => expect(page.getByRole('dialog')).toBeVisible();
@@ -303,6 +305,9 @@ export const scenes: Scene[] = [
         await expect(page.getByText('Could not export')).toBeVisible();
         await page.mouse.move(0, 0);
     }},
+    {name: 'assistant', assistant: 'assistant'},
+    {name: 'assistant-cards', assistant: 'assistant-cards', viewport: {width: 1280, height: 1300}},
+    {name: 'assistant-narrow', assistant: 'assistant-narrow', viewport: {width: 1280, height: 1000}},
 ];
 
 export type Theme = 'dark' | 'light';
@@ -320,7 +325,9 @@ export async function show(page: Page, scene: Scene, theme: Theme): Promise<stri
     if (scene.viewport) await page.setViewportSize(scene.viewport);
     // The export folder is named after the time.
     await page.clock.setFixedTime(new Date('2026-10-04T18:30:00Z'));
-    if (scene.components) {
+    if (scene.assistant) {
+        await page.goto(`/gallery.html?scene=${scene.assistant}&theme=${theme}`);
+    } else if (scene.components) {
         await page.goto(`/gallery.html?scene=components&theme=${theme}`);
     } else {
         await page.goto(`/gallery.html?scene=${scene.backend ?? 'default'}&theme=${theme}`);

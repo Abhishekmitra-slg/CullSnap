@@ -17,6 +17,10 @@ import (
 )
 
 const (
+	// Before a newer version: 1.23 collects telemetry on Windows only, which the
+	// environment turns off. Later versions also send it over the network, on
+	// every system, unless ORT_DISABLE_TELEMETRY=1 is set before the library
+	// loads (docs/Privacy.md of ONNX Runtime).
 	ortVersion     = "1.23.0"
 	ortReleaseBase = "https://github.com/microsoft/onnxruntime/releases/download/v" + ortVersion + "/"
 )

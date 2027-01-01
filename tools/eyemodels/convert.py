@@ -13,11 +13,15 @@ belong in internal/scoring/eyes_models.go.
 
 import hashlib
 import io
+import os
 import pathlib
 import sys
 import tempfile
 import urllib.request
 import zipfile
+
+# ONNX Runtime sends telemetry to Microsoft unless this is set before it loads.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
 import numpy as np
 import onnx

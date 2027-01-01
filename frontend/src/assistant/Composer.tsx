@@ -1,0 +1,51 @@
+import {useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react';
+import {Button} from '../ui/Button/Button';
+import styles from './assistant.module.css';
+
+export interface ComposerProps {
+    name: string;
+    /** While the assistant works, the next question can be written but not sent. */
+    busy: boolean;
+    onSend: (text: string) => void;
+    /** Escape: gives the focus back to the grid or the photo. */
+    onLeave: () => void;
+}
+
+/** The text field. It grows to six lines, then scrolls. */
+export function Composer({name, busy, onSend, onLeave}: ComposerProps) {
+    const [text, setText] = useState('');
+    const field = useRef<HTMLTextAreaElement>(null);
+
+    useLayoutEffect(() => {
+        const el = field.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`; // CSS limits it
+    }, [text]);
+
+    const send = () => {
+        if (busy || !text.trim()) return;
+        onSend(text.trim());
+        setText('');
+    };
+    const keyDown = (e: KeyboardEvent) => {
+        // An input method finishes a word with Enter or leaves with Escape.
+        // Safari says so by the key code 229 alone, after composing has ended.
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            send();
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            onLeave();
+        }
+    };
+    return (
+        <div className={styles.composer}>
+            <textarea ref={field} rows={1} value={text} aria-label={`Ask ${name}`} placeholder={`Ask ${name}`}
+                onChange={e => setText(e.target.value)} onKeyDown={keyDown} />
+            <Button size="small" onClick={send} aria-disabled={busy || !text.trim()}>Send</Button>
+        </div>
+    );
+}

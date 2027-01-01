@@ -1,0 +1,141 @@
+import {memo, useLayoutEffect, useRef, type ReactNode} from 'react';
+import {Button} from '../ui/Button/Button';
+import {useConversation} from './assistantStore';
+import {Card, LimitCard, ProposalCard, RequestsCard, type ProposalActions, type RequestActions} from './cards';
+import {Composer} from './Composer';
+import {Markdown} from './Markdown';
+import {visible} from './parseMarkdown';
+import {doing, limitsUsed, stepsDone} from './sentences';
+import type {Item, Snapshot} from './types';
+import styles from './assistant.module.css';
+
+export interface ConversationActions extends ProposalActions, RequestActions {
+    onSend: (text: string) => void;
+    onStop: () => void;
+    onContinue: () => void;
+    onSignIn: () => void;
+    onTryAgain: () => void;
+    onStartNew: () => void;
+    onLeave: () => void;
+}
+
+export interface ConversationProps {
+    /** The assistant's name, and where the photos go: both come from the catalog
+     * and the one sentence for it. */
+    name: string;
+    where: string;
+    folder: string;
+    /** The model select, once there is one to choose. */
+    model?: ReactNode;
+    actions: ConversationActions;
+}
+
+const EXAMPLES = ['Which of these is sharpest?', 'Find photos with closed eyes', 'Suggest picks for this shoot'];
+
+// Each entry draws only when it changes, so that a long conversation costs
+// nothing while its last answer grows.
+const Entry = memo(function Entry({item, name, actions}: {item: Item; name: string; actions: ConversationActions}) {
+    switch (item.kind) {
+        case 'prompt': return <p className={styles.prompt}><span className={styles.hidden}>You: </span>{visible(item.text)}</p>;
+        case 'text': return <Markdown text={item.text} />;
+        case 'steps': {
+            const line = stepsDone(item.steps);
+            return line ? <p className={styles.steps}>{line}</p> : null;
+        }
+        case 'proposal': return <ProposalCard name={name} proposal={item.proposal} actions={actions} />;
+        case 'requests': return <RequestsCard name={name} requests={item.requests} actions={actions} />;
+        case 'limit': return <LimitCard name={name} limit={item.limit} onContinue={actions.onContinue} />;
+    }
+});
+
+// The paragraphs that are finished, for a screen reader: it hears whole
+// paragraphs, not each piece as it arrives.
+function finished({items, state}: Snapshot): {at: string; text: string}[] {
+    const last = items[items.length - 1];
+    if (last?.kind !== 'text') return [];
+    const paragraphs = visible(last.text).split(/\n{2,}/);
+    if (state === 'working') paragraphs.pop();
+    // Each keeps its key, so that only a new one is read.
+    return paragraphs.map((text, i) => ({at: `${last.key}.${i}`, text})).filter(p => p.text.trim()).slice(-3);
+}
+
+function running(items: readonly Item[]) {
+    const last = items[items.length - 1];
+    return last?.kind === 'steps' ? [...last.steps].reverse().find(step => !step.done) : undefined;
+}
+
+export function Conversation({name, where, folder, model, actions}: ConversationProps) {
+    const conversation = useConversation();
+    const {state, reason, items, usage, clipped} = conversation;
+    const busy = state === 'starting' || state === 'working' || state === 'stopping';
+    const suggested = items.some(item => item.kind === 'proposal');
+    const stop = <Button size="small" onClick={actions.onStop} busy={state === 'stopping'}>Stop</Button>;
+    const scroller = useRef<HTMLDivElement>(null);
+    const atEnd = useRef(true);
+
+    // New text scrolls into view only for somebody who is reading the end.
+    useLayoutEffect(() => {
+        const el = scroller.current;
+        if (el && atEnd.current) el.scrollTop = el.scrollHeight;
+    }, [items, state]);
+
+    return (
+        <div className={styles.conversation}>
+            <header className={styles.head}>
+                <div className={styles.title}>
+                    <h2>{name}</h2>
+                    <span className={styles.note}>{folder}</span>
+                    {model}
+                    {busy && stop}
+                </div>
+                <p className={styles.note}>{where}</p>
+                {usage && <p className={styles.note}>{limitsUsed(usage)}</p>}
+            </header>
+            {/* It scrolls, so the keyboard must reach it. */}
+            {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex */}
+            <div ref={scroller} className={styles.entries} tabIndex={0} role="group" aria-label="Conversation"
+                onScroll={e => {
+                    const el = e.currentTarget;
+                    atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+                }}>
+                {items.length === 0 && state !== 'ended' && (
+                    <div className={styles.examples}>
+                        {EXAMPLES.map(example => (
+                            <Button key={example} size="small" aria-disabled={busy} onClick={() => !busy && actions.onSend(example)}>{example}</Button>
+                        ))}
+                    </div>
+                )}
+                {clipped && <p className={styles.note}>Older messages are no longer shown.</p>}
+                {items.map(item => <Entry key={item.key} item={item} name={name} actions={actions} />)}
+                {state === 'signin' && (
+                    <Card label="Sign in" actions={<>
+                        <Button size="small" kind="primary" onClick={actions.onSignIn}>Sign in</Button>
+                        <Button size="small" onClick={actions.onTryAgain}>Try again</Button>
+                    </>}>
+                        <p>Sign in to {name} to continue.</p>
+                    </Card>
+                )}
+                {state === 'ended' && (
+                    <Card label="Ended" actions={<Button size="small" onClick={actions.onStartNew}>Start a new one</Button>}>
+                        <p>This conversation has ended.</p>
+                        {reason && <p className={styles.note}>{reason}</p>}
+                        {suggested && <p className={styles.note}>Its suggestions so far are kept.</p>}
+                    </Card>
+                )}
+                {/* Stop stands here too: it is where the eye is while one waits. */}
+                {busy && (
+                    <div className={styles.working}>
+                        <p role="status">
+                            {state === 'starting' ? `Starting ${name}…` : state === 'stopping' ? 'Stopping…' : doing(name, running(items))}
+                        </p>
+                        {stop}
+                    </div>
+                )}
+            </div>
+            <div className={styles.hidden} role="log" aria-label={`${name} says`}>
+                {finished(conversation).map(p => <p key={p.at}>{p.text}</p>)}
+            </div>
+            <Composer name={name} busy={busy} onSend={actions.onSend} onLeave={actions.onLeave} />
+        </div>
+    );
+}
