@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { GetFaceCrops } from '../../wailsjs/go/app/App';
-import type { app } from '../../wailsjs/go/models';
+import type {PhotoFace} from '../backend';
 import { reportError } from '../errorLog';
 import { REST_MS } from '../loupe/usePictures';
 
 export interface FaceCropsState {
     /** Null until the faces of this very photo are here. */
-    faces: app.PhotoFace[] | null;
+    faces: PhotoFace[] | null;
     failed: boolean;
 }
 
@@ -15,7 +15,7 @@ export interface FaceCropsState {
  * nothing is to be loaded. revision changes when the faces may have changed.
  */
 export function useFaceCrops(path: string, revision: string): FaceCropsState {
-    const [answer, setAnswer] = useState<{ path: string; faces: app.PhotoFace[] | null } | null>(null);
+    const [answer, setAnswer] = useState<{ path: string; faces: PhotoFace[] | null } | null>(null);
 
     useEffect(() => {
         if (!path) return;

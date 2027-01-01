@@ -1,13 +1,13 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {GetAIProviders} from '../../wailsjs/go/app/App';
-import type {app} from '../../wailsjs/go/models';
+import type {AIProviders} from '../backend';
 import {reportError} from '../errorLog';
 import {useBackendEvent} from '../hooks/useBackendEvent';
 import {messageOf} from '../settings/useSettings';
 
 /** The providers of the backend, null until they are read. reload reads again after a change. */
 export function useProviders(version: number) {
-    const [data, setData] = useState<app.AIProviders | null>(null);
+    const [data, setData] = useState<AIProviders | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
     // An answer that was asked for before the newest one would undo it on screen.
     const asked = useRef(0);

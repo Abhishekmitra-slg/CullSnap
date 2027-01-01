@@ -2,14 +2,14 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
-import { app, model } from '../wailsjs/go/models';
+import {Photo, RecentShoot} from './backend';
 import App from './App';
 import { drop, reset } from './hooks/fakeRuntime';
 
 vi.mock('../wailsjs/go/app/App');
 vi.mock('../wailsjs/runtime/runtime', () => import('./hooks/fakeRuntime'));
 
-const photo = model.Photo.createFrom({ Path: '/photos/a.jpg', ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
+const photo = Photo.createFrom({ Path: '/photos/a.jpg', ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
 
 beforeEach(() => {
     vi.stubGlobal('ResizeObserver', class {
@@ -81,7 +81,7 @@ describe('a late answer', () => {
 
     it('about a recent folder does not open behind the sheet that adds photos', async () => {
         vi.mocked(backend.GetRecentShoots).mockResolvedValue([
-            app.RecentShoot.createFrom({ path: '/shoots/Harbour', photos: 2, date: '', cover: '' }),
+            RecentShoot.createFrom({ path: '/shoots/Harbour', photos: 2, date: '', cover: '' }),
         ]);
         let answer: (exists: boolean) => void = () => {};
         const user = userEvent.setup();

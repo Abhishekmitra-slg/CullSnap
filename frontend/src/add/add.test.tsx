@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { app, cloudsource, device } from '../../wailsjs/go/models';
+import {Album, CloudSourceStatus, Device, ImportsStatus} from '../backend';
 import { emit, reset } from '../hooks/fakeRuntime';
 import { ToastRegion } from '../ui/Toast/ToastRegion';
 import { AddSheet, type AddTab } from './AddSheet';
@@ -44,19 +44,19 @@ function Screen({ tab, os = 'darwin' }: { tab: AddTab; os?: string }) {
     );
 }
 
-const status = (more: object = {}) => app.ImportsStatus.createFrom({ dir: '/pictures/CullSnap Imports', ...more });
-const source = (isConnected: boolean) => cloudsource.CloudSourceStatus.createFrom({
+const status = (more: object = {}) => ImportsStatus.createFrom({ dir: '/pictures/CullSnap Imports', ...more });
+const source = (isConnected: boolean) => CloudSourceStatus.createFrom({
     providerID: 'icloud', displayName: 'iCloud Photos', isAvailable: true, isConnected,
 });
 const send = (name: string, data: object) => act(async () => { emit(name, data); });
 
 beforeEach(() => {
     for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockResolvedValue(undefined);
-    vi.mocked(backend.GetConnectedDevices).mockResolvedValue([device.Device.createFrom({ name: 'Camera', serial: 'S1', type: 'storage' })]);
+    vi.mocked(backend.GetConnectedDevices).mockResolvedValue([Device.createFrom({ name: 'Camera', serial: 'S1', type: 'storage' })]);
     vi.mocked(backend.GetImportsStatus).mockResolvedValue(status());
     vi.mocked(backend.ImportFromDevice).mockReturnValue(new Promise(() => {}));
     vi.mocked(backend.GetCloudSources).mockResolvedValue([source(true)]);
-    vi.mocked(backend.ListCloudAlbums).mockResolvedValue([cloudsource.Album.createFrom({ id: 'a1', title: 'Harbour', mediaCount: 3 })]);
+    vi.mocked(backend.ListCloudAlbums).mockResolvedValue([Album.createFrom({ id: 'a1', title: 'Harbour', mediaCount: 3 })]);
     vi.mocked(backend.MirrorCloudAlbum).mockReturnValue(new Promise(() => {}));
 });
 
@@ -278,7 +278,7 @@ describe('cloud downloads', () => {
     });
 
     it('shows how to use Image Capture for an iPhone on a Mac, and starts no import', async () => {
-        vi.mocked(backend.GetConnectedDevices).mockResolvedValue([device.Device.createFrom({ name: 'iPhone', serial: 'P1', type: 'iphone' })]);
+        vi.mocked(backend.GetConnectedDevices).mockResolvedValue([Device.createFrom({ name: 'iPhone', serial: 'P1', type: 'iphone' })]);
         vi.mocked(backend.OpenImageCapture).mockResolvedValue();
         render(<Screen tab="device" />);
 

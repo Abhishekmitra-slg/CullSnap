@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FolderInput } from 'lucide-react';
 import { CancelImportsMove, DismissImportsMoveNotice, GetImportsMove, MoveImports } from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {ImportsMoveStatus, type ImportsFolderMove} from '../backend';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 import { Button } from '../ui/Button/Button';
 import { Dialog } from '../ui/Dialog/Dialog';
@@ -10,7 +10,7 @@ import styles from './ImportsMoveModal.module.css';
 interface ImportsMoveModalProps {
     onShowFolder: (dir: string) => void;
     /** Called after "Move now", with the folders that have a new place. */
-    onMoved: (moves: app.ImportsFolderMove[]) => void;
+    onMoved: (moves: ImportsFolderMove[]) => void;
 }
 
 const formatBytes = (bytes: number) => {
@@ -22,7 +22,7 @@ const formatBytes = (bytes: number) => {
 
 /** Tells the user about the move of earlier imports out of the cache folder, and asks before copying. */
 export function ImportsMoveModal({ onShowFolder, onMoved }: ImportsMoveModalProps) {
-    const [status, setStatus] = useState<app.ImportsMoveStatus | null>(null);
+    const [status, setStatus] = useState<ImportsMoveStatus | null>(null);
     const [moving, setMoving] = useState(false);
     const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export function ImportsMoveModal({ onShowFolder, onMoved }: ImportsMoveModalProp
 
     useBackendEvent('imports-move-progress', (data: { done: number; total: number }) => setProgress(data));
 
-    useBackendEvent('imports-moved', (data: { moved: app.ImportsFolderMove[] }) => {
+    useBackendEvent('imports-moved', (data: { moved: ImportsFolderMove[] }) => {
         if (data?.moved?.length) onMoved(data.moved);
         void load(); // also ends the progress view of a window that was reloaded
     });
@@ -70,7 +70,7 @@ export function ImportsMoveModal({ onShowFolder, onMoved }: ImportsMoveModalProp
         } catch (e) {
             console.error('[imports-move] failed to dismiss:', e);
         }
-        setStatus(prev => prev && app.ImportsMoveStatus.createFrom({ ...prev, moved: [] }));
+        setStatus(prev => prev && ImportsMoveStatus.createFrom({ ...prev, moved: [] }));
     };
 
     if (!status) return null;

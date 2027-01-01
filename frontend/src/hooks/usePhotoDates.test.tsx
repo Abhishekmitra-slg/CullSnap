@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { model } from '../../wailsjs/go/models';
+import {Photo} from '../backend';
 import type { FolderLoad } from './useFolder';
 import { usePhotoDates } from './usePhotoDates';
 
@@ -11,7 +11,7 @@ const info = (path: string) => ({ path, takenAt: '2026-05-01T09:00:00.000' }) as
 const load = (extra: Partial<FolderLoad> = {}): FolderLoad => ({
     dir: '/a',
     isStale: () => false,
-    photos: () => [model.Photo.createFrom({ Path: '/a/1.jpg' }), model.Photo.createFrom({ Path: '/a/2.mov', IsVideo: true })],
+    photos: () => [Photo.createFrom({ Path: '/a/1.jpg' }), Photo.createFrom({ Path: '/a/2.mov', IsVideo: true })],
     ...extra,
 });
 

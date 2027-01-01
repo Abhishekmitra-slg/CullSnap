@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GetAIResults, GetPhotoAIScore } from '../../wailsjs/go/app/App';
-import type { storage } from '../../wailsjs/go/models';
+import type {FaceCluster, FaceDetection} from '../backend';
 import type { Scores } from '../filters/filtering';
 import { useBackendEvent } from './useBackendEvent';
 
@@ -11,10 +11,10 @@ export interface AIResults {
     loadedDir: string;
     /** Scored photos that the next analysis would describe. */
     undescribed: ReadonlySet<string>;
-    people: storage.FaceCluster[];
-    hiddenPeople: storage.FaceCluster[];
+    people: FaceCluster[];
+    hiddenPeople: FaceCluster[];
     /** The faces of the highlighted photo. */
-    faces: (Omit<storage.FaceDetection, 'clusterId' | 'convertValues'> & { clusterId?: number })[];
+    faces: (Omit<FaceDetection, 'clusterId' | 'convertValues'> & { clusterId?: number })[];
     /** Loads the results again, after people or score weights have changed. */
     reload: () => void;
     clear: () => void;
@@ -27,9 +27,9 @@ export interface AIResults {
 export function useAIResults(dir: string, activePath: string, keepPeople: (ids: number[]) => void): AIResults {
     const [scores, setScores] = useState<Scores>({});
     const [undescribed, setUndescribed] = useState<ReadonlySet<string>>(new Set<string>());
-    const [people, setPeople] = useState<storage.FaceCluster[]>([]);
-    const [hiddenPeople, setHiddenPeople] = useState<storage.FaceCluster[]>([]);
-    const [detections, setDetections] = useState<storage.FaceDetection[]>([]);
+    const [people, setPeople] = useState<FaceCluster[]>([]);
+    const [hiddenPeople, setHiddenPeople] = useState<FaceCluster[]>([]);
+    const [detections, setDetections] = useState<FaceDetection[]>([]);
     const [version, setVersion] = useState(0);
     const [loadedDir, setLoadedDir] = useState('');
     // Photos whose score arrived since the saved results were last requested.

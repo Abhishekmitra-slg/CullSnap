@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import type { cloudsource } from '../../wailsjs/go/models';
+import type {Album} from '../backend';
 import { Button } from '../ui/Button/Button';
 import { IconButton } from '../ui/IconButton/IconButton';
 import styles from './add.module.css';
@@ -7,10 +7,10 @@ import styles from './add.module.css';
 interface CloudAlbumsProps {
     provider: string;
     /** null while they are loading. */
-    albums: cloudsource.Album[] | null;
+    albums: Album[] | null;
     downloading: boolean;
     onRefresh: () => void;
-    onDownload: (album: cloudsource.Album) => void;
+    onDownload: (album: Album) => void;
 }
 
 /** The albums of one cloud source. */

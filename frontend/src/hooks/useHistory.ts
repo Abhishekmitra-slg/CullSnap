@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 import { stepTitle, type MoveKind, type Step } from '../history';
 import { baseName } from '../paths';
 import { toast } from '../ui/Toast/toast';
-import type { storage } from '../../wailsjs/go/models';
+import type {MarkChange} from '../backend';
 import type { Marks } from './useMarks';
 
 type Way = 'undo' | 'redo';
@@ -89,7 +89,7 @@ async function apply(
     { marks, options }: { marks: Marks; options: HistoryOptions },
     step: Extract<Step, { kind: 'marks' }>, way: Way, title: string,
 ): Promise<void> {
-    const changes: storage.MarkChange[] = [];
+    const changes: MarkChange[] = [];
     const elsewhere: string[] = [];
     for (const { path, flag, stars } of step.changes) {
         if (!options.present(path)) continue;

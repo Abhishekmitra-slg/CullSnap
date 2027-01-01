@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { GetCacheSizes, OpenLog, ResetAppConfig } from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import type {AppConfig, CacheSizes} from '../backend';
 import { DescribeWith } from '../cloudai/DescribeWith';
 import type { Providers } from '../cloudai/providers';
 import { CELL } from '../grid/gridLayout';
@@ -23,7 +23,7 @@ import styles from './settings.module.css';
 
 /** What the controls work with. */
 export interface Context {
-    config: app.AppConfig;
+    config: AppConfig;
     labels: Labels;
     save: (key: ConfigKey, value: string | number | boolean) => Promise<void>;
     report: (id: string, change: () => Promise<unknown>) => Promise<boolean>;
@@ -86,7 +86,7 @@ function NativeDecoder({ config, labels, save }: Context) {
 }
 
 function CacheSizes({ version }: { version: number }) {
-    const [sizes, setSizes] = useState<app.CacheSizes | null>(null);
+    const [sizes, setSizes] = useState<CacheSizes | null>(null);
     useEffect(() => {
         GetCacheSizes().then(setSizes).catch(e => console.error('[settings] failed to measure the cache:', e));
     }, [version]);

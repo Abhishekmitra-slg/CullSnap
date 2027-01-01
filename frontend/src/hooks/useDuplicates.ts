@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
     CheckDedupStatus, FindDuplicates, GetSimilarGroups, MoveDuplicates, SetSimilarKeep, UndoDuplicateMove,
 } from '../../wailsjs/go/app/App';
-import { app, model } from '../../wailsjs/go/models';
+import type {DuplicateShot, Photo, SimilarGroup} from '../backend';
 import { parentPath } from '../paths';
 import type { SimilarShots } from '../stacks';
 import type { ActivePhoto } from './useActivePhoto';
@@ -11,8 +11,8 @@ import type { History } from '../history';
 
 /** One group as the confirmation shows it: what stays and what goes. */
 export interface MovePlan {
-    stays: app.DuplicateShot[];
-    move: app.DuplicateShot[];
+    stays: DuplicateShot[];
+    move: DuplicateShot[];
 }
 
 /** Finding, moving and restoring the duplicates of the open folder. */
@@ -20,7 +20,7 @@ export interface Duplicates {
     /** The groups of similar shots of the open folder that are still together. */
     similar: SimilarShots[];
     /** The same groups with all the backend says about their shots. */
-    stored: app.SimilarGroup[];
+    stored: SimilarGroup[];
     completed: boolean;
     undoCount: number;
     /** What is in the folder “duplicates” of the open folder, if anything is. */
@@ -57,14 +57,14 @@ export interface Duplicates {
 
 // The photo that becomes current when the current one is moved away: the next one
 // that stays, or the one before it.
-function successor(photos: model.Photo[], path: string, gone: { has: (path: string) => boolean }): model.Photo | null {
+function successor(photos: Photo[], path: string, gone: { has: (path: string) => boolean }): Photo | null {
     const at = photos.findIndex(p => p.Path === path);
-    const stays = (p: model.Photo) => !gone.has(p.Path);
+    const stays = (p: Photo) => !gone.has(p.Path);
     return photos.slice(at + 1).find(stays) ?? photos.slice(0, Math.max(at, 0)).reverse().find(stays) ?? null;
 }
 
 const NOTHING: ReadonlySet<string> = new Set();
-const NO_STORED: app.SimilarGroup[] = [];
+const NO_STORED: SimilarGroup[] = [];
 
 /** Holds the state of the duplicate operations. */
 export function useDuplicates(folder: Folder, active: ActivePhoto, history: History): Duplicates {
@@ -167,7 +167,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
             void readSimilar(dir);
             // Show photos by date taken. Files that were not compared, such as videos, go last.
             const order = new Map((result.uniquePhotos || []).map((p, i) => [p.Path, i]));
-            const rank = (p: model.Photo) => order.get(p.Path) ?? order.size;
+            const rank = (p: Photo) => order.get(p.Path) ?? order.size;
             folder.update(list => [...list].sort((a, b) => rank(a) - rank(b)));
             if (groups.length === 0) setNotice(`No duplicates found. No files were moved. ${note}`.trim());
         });

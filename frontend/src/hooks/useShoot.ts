@@ -1,6 +1,6 @@
 import { newChoice } from './latestChoice';
 import { OpenFolderInFinder, SelectDirectory } from '../../wailsjs/go/app/App';
-import { app, model } from '../../wailsjs/go/models';
+import {Photo, type ImportsFolderMove} from '../backend';
 import { useActivePhoto } from './useActivePhoto';
 import { useDuplicates } from './useDuplicates';
 import { useFolder } from './useFolder';
@@ -48,7 +48,7 @@ export function useShoot() {
     };
 
     // The open folder may be among the imports that got a new place.
-    const followMoves = (moves: app.ImportsFolderMove[]) => {
+    const followMoves = (moves: ImportsFolderMove[]) => {
         const move = moves.find(m => folder.dir === m.from
             || folder.dir.startsWith(`${m.from}/`) || folder.dir.startsWith(`${m.from}\\`));
         if (move) void openFolder(move.to + folder.dir.slice(move.from.length));
@@ -67,6 +67,6 @@ export function useShoot() {
 }
 
 // The models of the bindings are classes, so a changed copy has to be made with createFrom.
-function withTrim(photo: model.Photo, start: number, end: number): model.Photo {
-    return model.Photo.createFrom({ ...photo, TrimStart: start, TrimEnd: end });
+function withTrim(photo: Photo, start: number, end: number): Photo {
+    return Photo.createFrom({ ...photo, TrimStart: start, TrimEnd: end });
 }

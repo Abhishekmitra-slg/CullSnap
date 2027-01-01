@@ -1,9 +1,9 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { model } from '../../wailsjs/go/models';
+import {Photo} from '../backend';
 import { useActivePhoto, type Direction } from './useActivePhoto';
 
-const photos = ['a', 'b', 'c'].map(Path => model.Photo.createFrom({ Path }));
+const photos = ['a', 'b', 'c'].map(Path => Photo.createFrom({ Path }));
 
 afterEach(cleanup);
 

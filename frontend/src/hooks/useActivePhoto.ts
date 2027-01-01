@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { model } from '../../wailsjs/go/models';
+import type {Photo} from '../backend';
 
 /** Which way an arrow key moves the highlight. */
 export type Direction = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
@@ -7,16 +7,16 @@ export type Direction = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 /** The highlighted photo, which the viewer shows. */
 export interface ActivePhoto {
     /** The photo in the viewer. */
-    photo: model.Photo | null;
+    photo: Photo | null;
     /** The path of the highlighted photo, '' for none. */
     path: string;
     /** Highlights a photo and shows it at once. */
-    show: (photo: model.Photo | null) => void;
+    show: (photo: Photo | null) => void;
     /** Follows the photos of a folder load; `again` says that the folder was already shown. */
-    follow: (photos: model.Photo[], again: boolean) => void;
+    follow: (photos: Photo[], again: boolean) => void;
     /** Moves the highlight through the grid, stopping at both ends. Returns where it went. */
-    step: (photos: model.Photo[], direction: Direction, columns: number) => model.Photo | null;
-    update: (change: (photo: model.Photo) => model.Photo) => void;
+    step: (photos: Photo[], direction: Direction, columns: number) => Photo | null;
+    update: (change: (photo: Photo) => Photo) => void;
 }
 
 // Returns where the highlight goes. An index of -1 means that no listed photo has it.
@@ -31,16 +31,16 @@ function target(index: number, count: number, direction: Direction, columns: num
 
 /** Holds the highlighted photo. */
 export function useActivePhoto(): ActivePhoto {
-    const [photo, setPhoto] = useState<model.Photo | null>(null);
+    const [photo, setPhoto] = useState<Photo | null>(null);
     const [path, setPath] = useState('');
-    const show = useCallback((next: model.Photo | null) => {
+    const show = useCallback((next: Photo | null) => {
         setPath(next?.Path ?? '');
         setPhoto(next);
     }, []);
 
     // A new folder starts at its first photo. A folder that is read again keeps
     // the current one; if its file is gone, whoever shows the list moves on.
-    const follow = useCallback((photos: model.Photo[], again: boolean) => {
+    const follow = useCallback((photos: Photo[], again: boolean) => {
         const first = photos[0] ?? null;
         if (!again) {
             show(first);
@@ -50,7 +50,7 @@ export function useActivePhoto(): ActivePhoto {
         setPath(current => current || (first?.Path ?? ''));
     }, [show]);
 
-    const step = (photos: model.Photo[], direction: Direction, columns: number) => {
+    const step = (photos: Photo[], direction: Direction, columns: number) => {
         if (photos.length === 0) return null;
         const index = path ? photos.findIndex(p => p.Path === path) : -1;
         const to = target(index, photos.length, direction, columns);
@@ -60,7 +60,7 @@ export function useActivePhoto(): ActivePhoto {
         return next;
     };
 
-    const update = useCallback((change: (current: model.Photo) => model.Photo) => {
+    const update = useCallback((change: (current: Photo) => Photo) => {
         setPhoto(prev => prev ? change(prev) : prev);
     }, []);
 

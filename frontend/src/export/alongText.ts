@@ -1,7 +1,7 @@
-import type { model } from '../../wailsjs/go/models';
+import type {ExportContents} from '../backend';
 
 /** Says what came along with the picked photos, or undefined if nothing did. */
-export function alongText(contents: model.ExportContents | undefined): string | undefined {
+export function alongText(contents: ExportContents | undefined): string | undefined {
     if (!contents) return undefined;
     const kinds: Array<[number, string, string]> = [
         [contents.sidecars?.files ?? 0, '.xmp file', '.xmp files'],

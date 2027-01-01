@@ -2,7 +2,7 @@ import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import {app} from '../../wailsjs/go/models';
+import {AIConsentRequest, AIModel, AIProviderInfo, AIProviders, AITestResult, AppConfig, VLMDetailedStatus} from '../backend';
 import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
 import {SettingsView} from '../settings/SettingsView';
 import {forgetEstimate, photosFor, rememberEstimate, testCost} from './estimate';
@@ -15,7 +15,7 @@ vi.mock('../../wailsjs/runtime/runtime', () => ({EventsOn: vi.fn(() => () => {})
 // Made up. Written in two parts so that the secret scan does not take it for a real key.
 const KEY = 'sk-' + 'test-0123456789abcd';
 
-type Info = Partial<app.AIProviderInfo>;
+type Info = Partial<AIProviderInfo>;
 const info = (changes: Info = {}): Info => ({
     id: 'openai-1', profile: 'openai', name: 'OpenAI', host: 'api.openai.com', model: 'gpt-6-luna',
     baseURL: 'https://api.openai.com/v1', plainHTTP: false, auth: 'bearer', keyState: 'set', keyHint: 'abcd',
@@ -29,15 +29,15 @@ let active: string;
 let scoring: boolean;
 
 const model = (id: string, why: string, pictures = 'yes') =>
-    app.AIModel.createFrom({id, name: id, why, pictures, priceIn: '0.1', priceOut: '0.5', priceSource: 'bundled'});
+    AIModel.createFrom({id, name: id, why, pictures, priceIn: '0.1', priceOut: '0.5', priceSource: 'bundled'});
 
 beforeEach(() => {
     stored = [];
     active = 'local';
     for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockReset().mockResolvedValue(undefined);
     scoring = true;
-    vi.mocked(backend.GetAppConfig).mockImplementation(async () => app.AppConfig.createFrom({aiScoringEnabled: scoring, probe: {OS: 'linux'}}));
-    vi.mocked(backend.GetAIProviders).mockImplementation(async () => app.AIProviders.createFrom({
+    vi.mocked(backend.GetAppConfig).mockImplementation(async () => AppConfig.createFrom({aiScoringEnabled: scoring, probe: {OS: 'linux'}}));
+    vi.mocked(backend.GetAIProviders).mockImplementation(async () => AIProviders.createFrom({
         profiles: [{id: 'openai', name: 'OpenAI', baseURLFixed: true, needsKey: true, keyPage: 'https://example.com/keys', notes: []}],
         providers: stored.map(p => ({...p, active: p.id === active})),
         active,
@@ -98,7 +98,7 @@ describe('the block in Settings', () => {
 
     it('asks for AI scoring first, and still lets permission be withdrawn', async () => {
         stored = [info()];
-        vi.mocked(backend.GetAppConfig).mockResolvedValue(app.AppConfig.createFrom({aiScoringEnabled: false, probe: {OS: 'linux'}}));
+        vi.mocked(backend.GetAppConfig).mockResolvedValue(AppConfig.createFrom({aiScoringEnabled: false, probe: {OS: 'linux'}}));
         const user = show();
 
         await user.click(await screen.findByRole('button', {name: 'Withdraw permission for OpenAI'}));
@@ -109,7 +109,7 @@ describe('the block in Settings', () => {
     });
 
     it('offers to set up the model of this computer', async () => {
-        vi.mocked(backend.GetVLMDetailedStatus).mockResolvedValue(app.VLMDetailedStatus.createFrom({modelName: '', state: 'not_installed'}));
+        vi.mocked(backend.GetVLMDetailedStatus).mockResolvedValue(VLMDetailedStatus.createFrom({modelName: '', state: 'not_installed'}));
         const user = show();
         const group = await screen.findByRole('radiogroup', {name: 'Who describes photos'});
 
@@ -218,8 +218,8 @@ describe('the provider sheet', () => {
     it('shows a failed test with a short quote, and a test that works', async () => {
         stored = [info({tested: false})];
         vi.mocked(backend.TestAIProvider)
-            .mockResolvedValueOnce(app.AITestResult.createFrom({works: false, problem: 'OpenAI refused the key', kind: 'key', quote: 'q'.repeat(400)}))
-            .mockResolvedValueOnce(app.AITestResult.createFrom({works: true, seconds: 2.14}));
+            .mockResolvedValueOnce(AITestResult.createFrom({works: false, problem: 'OpenAI refused the key', kind: 'key', quote: 'q'.repeat(400)}))
+            .mockResolvedValueOnce(AITestResult.createFrom({works: true, seconds: 2.14}));
         const user = show();
         const sheet = await openSheet(user, 'Edit OpenAI');
         const test = within(sheet).getByRole('button', {name: 'Test connection'});
@@ -250,7 +250,7 @@ describe('the provider sheet', () => {
 });
 
 describe('the consent sheet', () => {
-    const request = (changes: object = {}) => app.AIConsentRequest.createFrom({
+    const request = (changes: object = {}) => AIConsentRequest.createFrom({
         version: 1, name: 'OpenAI', host: 'api.openai.com', local: false, privacyPage: 'https://openai.com/policies/',
         sent: ['picture', 'instructions'], notSent: ['original', 'names'], notes: ['forwards'],
         sample: {src: 'data:image/jpeg;base64,AA==', width: 1024, height: 683, bytes: 178_176}, ...changes,
@@ -299,7 +299,7 @@ describe('figures', () => {
         expect(photosFor(5, 0.00029)).toBe('17,000');
         expect(testCost({priceIn: '0.1', priceOut: '0.5'})).toBe('Costs less than a cent.');
         expect(testCost({priceIn: '4', priceOut: '20'})).toBe('Costs about $0.02.');
-        expect(monthUse(app.AIProviderInfo.createFrom(info({limitUSD: 0})))).toBe('$0.42 this month · no monthly budget');
-        expect(monthUse(app.AIProviderInfo.createFrom(info({priceIn: '', priceOut: ''})))).toBe('5k of 2.0M tokens this month');
+        expect(monthUse(AIProviderInfo.createFrom(info({limitUSD: 0})))).toBe('$0.42 this month · no monthly budget');
+        expect(monthUse(AIProviderInfo.createFrom(info({priceIn: '', priceOut: ''})))).toBe('5k of 2.0M tokens this month');
     });
 });

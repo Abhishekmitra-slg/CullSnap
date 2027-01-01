@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { model } from '../wailsjs/go/models';
+import type {Photo} from './backend';
 import { stackPhotos, type SimilarShots } from './stacks';
 
-const list = (...names: string[]) => names.map(Path => ({ Path }) as model.Photo);
+const list = (...names: string[]) => names.map(Path => ({ Path }) as Photo);
 const group = (...names: string[]): SimilarShots => ({ shots: names.map(n => ({ paths: [n], keep: n.endsWith('*') })) });
 const all = list('a', 'b', 'c*', 'd', 'e');
 

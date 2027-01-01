@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, MoreHorizontal, X } from 'lucide-react';
 import {
     GetVLMRankingsForFolder, HideFaceCluster, MergeFaceClusters, RenameFaceCluster,
 } from '../../wailsjs/go/app/App';
-import type { storage } from '../../wailsjs/go/models';
+import type {VLMRankingGroupRow} from '../backend';
 import { reportError } from '../errorLog';
 import { formatCount } from '../numbers';
 import { Button } from '../ui/Button/Button';
@@ -48,7 +48,7 @@ export function PeopleView(props: PeopleViewProps) {
     const [mergeWith, setMergeWith] = useState<number | null>(null);
     const [menu, setMenu] = useState<{ x: number; y: number; id: number } | null>(null);
     const [showHidden, setShowHidden] = useState(false);
-    const [rankings, setRankings] = useState<storage.VLMRankingGroupRow[]>([]);
+    const [rankings, setRankings] = useState<VLMRankingGroupRow[]>([]);
     const [ranked, setRanked] = useState<number | null>(null);
     const view = useRef<HTMLElement>(null);
 

@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import type { storage } from '../../wailsjs/go/models';
+import type {MarkChange} from '../backend';
 import { toast } from '../ui/Toast/toast';
 import { useHistory, type HistoryOptions } from './useHistory';
 import { useMarks, type Flag } from './useMarks';
@@ -25,7 +25,7 @@ beforeEach(() => {
     vi.mocked(backend.SetPhotoRatings).mockImplementation(async (paths, rating) => {
         for (const path of paths) stars.set(path, rating);
     });
-    vi.mocked(backend.SetMarks).mockImplementation(async (_, changes: storage.MarkChange[]) => {
+    vi.mocked(backend.SetMarks).mockImplementation(async (_, changes: MarkChange[]) => {
         const left: string[] = [];
         for (const c of changes) {
             if (c.setFlag && flagIn(c.path) !== c.flagFrom || c.setStars && starsIn(c.path) !== c.starsFrom) {

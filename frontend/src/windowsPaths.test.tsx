@@ -1,6 +1,6 @@
 import { fireEvent, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { model } from '../wailsjs/go/models';
+import {Photo} from './backend';
 import * as App from '../wailsjs/go/app/App';
 import { PeopleView } from './people/PeopleView';
 import { Activity } from './shell/Activity';
@@ -32,7 +32,7 @@ vi.mock('@tanstack/react-virtual', () => ({
 
 const folder = 'C:\\Users\\a\\Pictures\\Trip';
 const file = `${folder}\\IMG_1.jpg`;
-const photo = model.Photo.createFrom({ Path: file, ThumbnailPath: file });
+const photo = Photo.createFrom({ Path: file, ThumbnailPath: file });
 
 beforeEach(() => {
     vi.stubGlobal('ResizeObserver', class {

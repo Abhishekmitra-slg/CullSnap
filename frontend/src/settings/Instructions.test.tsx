@@ -2,14 +2,14 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {InstructionCheck, PromptPreview} from '../backend';
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime';
 import { Instructions } from './Instructions';
 
 vi.mock('../../wailsjs/go/app/App');
 vi.mock('../../wailsjs/runtime/runtime');
 
-const checked = (over: Partial<app.InstructionCheck> = {}) => app.InstructionCheck.createFrom({
+const checked = (over: Partial<InstructionCheck> = {}) => InstructionCheck.createFrom({
     kept: '', dropped: [], localCharacters: 0, tokensPerPhoto: 150, usdPerThousandPhotos: 0.02, priced: true, ...over,
 });
 
@@ -23,7 +23,7 @@ describe('Instructions', () => {
         vi.mocked(backend.GetVLMCustomInstructions).mockResolvedValue('Prefer natural light.');
         vi.mocked(backend.CheckInstructions).mockResolvedValue(checked());
         vi.mocked(backend.SetVLMCustomInstructions).mockImplementation(async text => text);
-        vi.mocked(backend.GetPromptPreview).mockImplementation(async step => app.PromptPreview.createFrom({
+        vi.mocked(backend.GetPromptPreview).mockImplementation(async step => PromptPreview.createFrom({
             system: 'Judge the photo.', yours: 'Prefer natural light.', message: `the ${step} message`,
         }));
         vi.mocked(ClipboardSetText).mockResolvedValue(true);

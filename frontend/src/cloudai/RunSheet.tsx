@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {TriangleAlert} from 'lucide-react';
 import {EstimateCloudRun, GetAIScoringStatus, StartCloudRun} from '../../wailsjs/go/app/App';
-import {app} from '../../wailsjs/go/models';
+import {CloudRunOptions, type AIConsentRequest, type CloudRunEstimate} from '../backend';
 import {reportError} from '../errorLog';
 import {useBackendEvent} from '../hooks/useBackendEvent';
 import {formatCount} from '../numbers';
@@ -26,14 +26,14 @@ const IN_SETTINGS = ['noProvider', 'aiOff', 'key', 'test', 'consent'];
 const photos = (n: number) => `${formatCount(n)} ${n === 1 ? 'photo' : 'photos'}`;
 
 /** How many photos the limit allows, if not all of them. */
-const allowed = (e: app.CloudRunEstimate) => e.enough > 0 && e.enough < e.photos ? e.enough : null;
+const allowed = (e: CloudRunEstimate) => e.enough > 0 && e.enough < e.photos ? e.enough : null;
 
 /** The limit of the run as it is shown: never above what the month has left. */
-const capUSD = (e: app.CloudRunEstimate) =>
+const capUSD = (e: CloudRunEstimate) =>
     e.limitUSD > 0 && e.capUSD >= e.monthLeftUSD - 1e-9 ? floorCents(e.monthLeftUSD) : Number(capDollars(e.capUSD).slice(1));
 
 /** What the new numbers say that the old ones did not. */
-function changes(before: app.CloudRunEstimate, now: app.CloudRunEstimate): string {
+function changes(before: CloudRunEstimate, now: CloudRunEstimate): string {
     const parts: string[] = [];
     if (now.model !== before.model) parts.push(`the model is ${now.model} (was ${before.model})`);
     if (now.photos !== before.photos) parts.push(`${photos(now.photos)} (was ${formatCount(before.photos)})`);
@@ -58,7 +58,7 @@ interface RunSheetProps {
 export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheetProps) {
     const {dir, forgetPeople} = request;
     const [scope, setScope] = useState<Scope>(request.scope);
-    const [est, setEst] = useState<app.CloudRunEstimate | null>(null);
+    const [est, setEst] = useState<CloudRunEstimate | null>(null);
     const [counting, setCounting] = useState(true);
     const [problem, setProblem] = useState<string | null>(null);
     const [news, setNews] = useState('');
@@ -66,7 +66,7 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
     const [cap, setCap] = useState<string | null>(null);
     const [sending, setSending] = useState(false);
     const [localReady, setLocalReady] = useState(false);
-    const [sent, setSent] = useState<app.AIConsentRequest | null>(null);
+    const [sent, setSent] = useState<AIConsentRequest | null>(null);
     const cancel = useRef<HTMLButtonElement>(null);
     // An estimate of an earlier choice must not replace a newer one.
     const asked = useRef(0);
@@ -112,7 +112,7 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
         setProblem(null);
         setNews('');
         try {
-            await StartCloudRun(est.id, app.CloudRunOptions.createFrom({
+            await StartCloudRun(est.id, CloudRunOptions.createFrom({
                 // Only for all photos: the other choices don't say that names go.
                 forgetPeople: forgetPeople && scope === 'all',
                 capUSD: est.priced && capValue !== null ? capValue : 0,
@@ -169,12 +169,12 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
         </label>
     );
 
-    const left = (e: app.CloudRunEstimate) => [
+    const left = (e: CloudRunEstimate) => [
         e.rejected > 0 && `${formatCount(e.rejected)} rejected ${e.rejected === 1 ? 'photo' : 'photos'}`,
         e.videos > 0 && `${formatCount(e.videos)} ${e.videos === 1 ? 'video' : 'videos'}`,
     ].filter(Boolean).join(' and ');
 
-    const limit = (e: app.CloudRunEstimate): ReactNode => {
+    const limit = (e: CloudRunEstimate): ReactNode => {
         if (cap !== null) {
             return (
                 <span className={styles.row}>
@@ -200,7 +200,7 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
         );
     };
 
-    const facts = (e: app.CloudRunEstimate) => {
+    const facts = (e: CloudRunEstimate) => {
         const part = allowed(e) ?? e.photos;
         const share = e.photos > 0 ? part / e.photos : 1;
         const month = e.local ? `${tokenWords(e.spentTokens)} tokens used · no cost`

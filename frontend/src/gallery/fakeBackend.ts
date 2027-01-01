@@ -2,7 +2,7 @@
 // unchanged against it. A call without a prepared answer fails, so that a screen
 // which starts calling something new can't be pictured half empty by mistake.
 import type * as backend from '../../wailsjs/go/app/App';
-import type {app, model} from '../../wailsjs/go/models';
+import type {AppConfig, Photo} from '../backend';
 import {mediaURL} from './mediaURL';
 
 type Backend = typeof backend;
@@ -22,7 +22,7 @@ const photos = Array.from({length: 60}, (_, i) => {
         TrimEnd: 0,
         isRAW: raw,
         RAWFormat: raw ? 'CR3' : '',
-    } as unknown as model.Photo;
+    } as unknown as Photo;
 });
 
 const config = {
@@ -40,7 +40,7 @@ const config = {
     importsDir: '/Users/sam/Pictures/CullSnap Imports',
     keepAIEngineRunning: false,
     probe: {OS: 'darwin', Arch: 'arm64', CPUs: 8, RAMMB: 16384, FDSoftLimit: 4096, FFmpegReady: true, StorageHint: 'SSD'},
-} as unknown as app.AppConfig;
+} as unknown as AppConfig;
 
 // The run sheet and the run it starts, with a provider chosen.
 function runAnswers(scene: string): Answers {

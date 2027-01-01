@@ -1,7 +1,7 @@
 // The rules of Compare that need no window: which photos it shows and what
 // "this one wins" does to the others.
 
-import type { app, model } from '../../wailsjs/go/models';
+import type {DuplicateShot, Photo, SimilarGroup, SimilarShot} from '../backend';
 import type { MovePlan } from '../hooks/useDuplicates';
 
 /** More than this many at once are too small to judge. */
@@ -16,9 +16,9 @@ const ORIGINAL_PIXELS = 120_000_000;
  * before for the last). Videos are left out.
  */
 export function compareWith(
-    current: string, list: model.Photo[], selected: model.Photo[], group: model.Photo[],
-): model.Photo[] {
-    const stills = (photos: model.Photo[]) => photos.filter(p => !p.IsVideo);
+    current: string, list: Photo[], selected: Photo[], group: Photo[],
+): Photo[] {
+    const stills = (photos: Photo[]) => photos.filter(p => !p.IsVideo);
     for (const photos of [stills(selected), stills(group)]) {
         if (photos.length >= 2) return photos;
     }
@@ -80,11 +80,11 @@ export interface ReviewGroup {
     /** Why the search would keep a photo, for the one it suggests. */
     suggested: ReadonlyMap<string, string>;
     /** The shots, in the order of paths. */
-    shots: app.SimilarShot[];
+    shots: SimilarShot[];
 }
 
 /** The stored groups with at least two shots among the photos that are present. */
-export function reviewGroups(stored: app.SimilarGroup[], present: model.Photo[]): ReviewGroup[] {
+export function reviewGroups(stored: SimilarGroup[], present: Photo[]): ReviewGroup[] {
     const here = new Set(present.map(p => p.Path));
     return stored.flatMap(group => {
         const found = group.shots.flatMap(shot => {
@@ -108,17 +108,17 @@ export function reviewGroups(stored: app.SimilarGroup[], present: model.Photo[])
  * would empty it.
  */
 export function planMoves(
-    groups: ReviewGroup[], marks: Pick<Marked, 'picked' | 'rejected' | 'ratings'>, photos: model.Photo[],
+    groups: ReviewGroup[], marks: Pick<Marked, 'picked' | 'rejected' | 'ratings'>, photos: Photo[],
 ): { plan: MovePlan[]; rejected: number } {
     // The confirmation needs the thumbnails, which the stored groups don't carry.
     const byPath = new Map(photos.map(p => [p.Path, p]));
-    const pictured = (shot: app.SimilarShot) =>
+    const pictured = (shot: SimilarShot) =>
         ({ files: shot.files.map(f => byPath.get(f.Path) ?? f), sidecars: shot.sidecars });
     const plan: MovePlan[] = [];
     let rejected = 0;
     for (const { shots } of groups) {
-        const move: app.DuplicateShot[] = [];
-        const stays: app.DuplicateShot[] = [];
+        const move: DuplicateShot[] = [];
+        const stays: DuplicateShot[] = [];
         for (const shot of shots) {
             const marked = (set: ReadonlySet<string>) => shot.files.some(f => set.has(f.Path));
             if (marked(marks.rejected)) rejected++;
@@ -126,7 +126,7 @@ export function planMoves(
                 // A Live Photo's video is not among the files, and can be marked on its own.
                 const all = [...shot.files.map(f => f.Path), ...shot.sidecars];
                 const wanted = shot.keep || all.some(path => marks.picked.has(path) || marks.ratings[path]);
-                (wanted ? stays : move).push(pictured(shot) as app.DuplicateShot);
+                (wanted ? stays : move).push(pictured(shot) as DuplicateShot);
             }
         }
         if (stays.length > 0 && move.length > 0) plan.push({ stays, move });

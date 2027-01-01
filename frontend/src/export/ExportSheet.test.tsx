@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { app, model } from '../../wailsjs/go/models';
+import {AppConfig, ExportContents, ExportPlace, ExportResult, Photo, type ExportOptions} from '../backend';
 import { ExportFailuresModal } from '../components/ExportFailuresModal';
 import { alongText } from './alongText';
 import { ExportSheet } from './ExportSheet';
@@ -11,11 +11,11 @@ import { useExportSheet, type ExportChoices } from './useExportSheet';
 vi.mock('../../wailsjs/go/app/App');
 
 const onComplete = vi.fn();
-const photo = (name: string) => model.Photo.createFrom({ Path: `/in/${name}` });
+const photo = (name: string) => Photo.createFrom({ Path: `/in/${name}` });
 
 const count = (files: number, bytes = files * 1e6) => ({ files, bytes });
 // One .xmp file and two Live Photo videos come along, and three RAW files are there.
-const estimateFor = (paths: string[], options: model.ExportOptions) => model.ExportContents.createFrom({
+const estimateFor = (paths: string[], options: ExportOptions) => ExportContents.createFrom({
     picked: count(paths.length),
     sidecars: count(options.sidecars ? 1 : 0),
     liveVideos: count(options.liveVideo ? 2 : 0),
@@ -46,12 +46,12 @@ function Screen({ choices }: { choices: ExportChoices }) {
 }
 
 const place = (more: object = {}) =>
-    app.ExportPlace.createFrom({ destination: '/out', folderExists: false, freeBytes: -1, ...more });
-const result = (more: object) => model.ExportResult.createFrom({ exported: [], failures: [], ...more });
+    ExportPlace.createFrom({ destination: '/out', folderExists: false, freeBytes: -1, ...more });
+const result = (more: object) => ExportResult.createFrom({ exported: [], failures: [], ...more });
 
 beforeEach(() => {
     vi.mocked(backend.GetAppConfig).mockResolvedValue(
-        app.AppConfig.createFrom({ exportSidecars: true, exportLiveVideo: true, exportRAW: false }));
+        AppConfig.createFrom({ exportSidecars: true, exportLiveVideo: true, exportRAW: false }));
     vi.mocked(backend.GetExportPlace).mockResolvedValue(place());
     vi.mocked(backend.EstimateExport).mockImplementation((paths, options) =>
         Promise.resolve(estimateFor(paths, options)) as ReturnType<typeof backend.EstimateExport>);
@@ -237,6 +237,6 @@ describe('alongText', () => {
         [{ sidecars: count(3), liveVideos: count(1) }, 'With 3 .xmp files and 1 Live Photo video.'],
         [{ sidecars: count(1), liveVideos: count(2), raws: count(3) }, 'With 1 .xmp file, 2 Live Photo videos and 3 RAW files.'],
     ])('names what came along: %j', (contents, text) => {
-        expect(alongText(model.ExportContents.createFrom(contents))).toBe(text);
+        expect(alongText(ExportContents.createFrom(contents))).toBe(text);
     });
 });

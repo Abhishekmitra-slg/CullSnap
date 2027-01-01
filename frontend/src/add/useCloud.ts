@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthenticateCloudSource, DisconnectCloudSource, GetCloudSources, ListCloudAlbums } from '../../wailsjs/go/app/App';
-import type { cloudsource } from '../../wailsjs/go/models';
+import type {Album, CloudSourceStatus} from '../backend';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 
 /** The cloud sources, sign-in, and the albums of the chosen one. */
 export function useCloud() {
-    const [providers, setProviders] = useState<cloudsource.CloudSourceStatus[] | null>(null);
+    const [providers, setProviders] = useState<CloudSourceStatus[] | null>(null);
     const [selected, setSelected] = useState('');
-    const [albums, setAlbums] = useState<cloudsource.Album[] | null>(null);
+    const [albums, setAlbums] = useState<Album[] | null>(null);
     const [connecting, setConnecting] = useState('');
     const [problem, setProblem] = useState('');
     const [permissionDenied, setPermissionDenied] = useState(false);

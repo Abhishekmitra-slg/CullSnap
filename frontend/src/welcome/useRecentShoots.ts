@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FolderExists, GetRecentShoots, RemoveRecentFolder } from '../../wailsjs/go/app/App';
-import type { app } from '../../wailsjs/go/models';
+import type {RecentShoot} from '../backend';
 import { newChoice } from '../hooks/latestChoice';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 
@@ -30,7 +30,7 @@ async function lookFor(dir: string): Promise<FolderState | null> {
 
 /** The folders opened before, each checked in the background. */
 export function useRecentShoots(open: (dir: string) => void) {
-    const [shoots, setShoots] = useState<app.RecentShoot[]>([]);
+    const [shoots, setShoots] = useState<RecentShoot[]>([]);
     const [states, setStates] = useState<Record<string, FolderState | undefined>>({});
 
     const setState = (dir: string, state: FolderState | null) =>

@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {RecentShoot} from '../backend';
 import { CommandBox, type CommandBoxProps } from './CommandBox';
 
 vi.mock('../../wailsjs/go/app/App');
@@ -10,7 +10,7 @@ vi.mock('../../wailsjs/go/app/App');
 beforeEach(() => {
     Element.prototype.scrollIntoView = () => {};
     vi.mocked(backend.GetRecentShoots).mockResolvedValue(
-        [app.RecentShoot.createFrom({ path: '/shoots/wedding', photos: 3, date: '', cover: '' })]);
+        [RecentShoot.createFrom({ path: '/shoots/wedding', photos: 3, date: '', cover: '' })]);
 });
 
 afterEach(() => {

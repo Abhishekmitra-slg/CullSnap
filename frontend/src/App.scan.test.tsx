@@ -2,14 +2,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
-import { model } from '../wailsjs/go/models';
+import {Photo} from './backend';
 import * as runtime from '../wailsjs/runtime/runtime';
 import App from './App';
 
 vi.mock('../wailsjs/go/app/App');
 vi.mock('../wailsjs/runtime/runtime');
 
-const photo = (path: string) => model.Photo.createFrom({ Path: path, ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
+const photo = (path: string) => Photo.createFrom({ Path: path, ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 });
 const handlers = new Map<string, (data: unknown) => void>();
 const emit = (name: string, data: unknown) => act(() => { handlers.get(name)?.(data); });
 const scanId = (call: number) => vi.mocked(backend.ScanDirectory).mock.calls[call][1];
@@ -47,7 +47,7 @@ async function openFolder(user: ReturnType<typeof userEvent.setup>) {
 
 describe('opening a second folder during a scan', () => {
     it('gives every scan its own id and ignores what the first one still sends', async () => {
-        let finishFirst: (photos: model.Photo[]) => void = () => {};
+        let finishFirst: (photos: Photo[]) => void = () => {};
         vi.mocked(backend.ScanDirectory)
             .mockReturnValueOnce(new Promise(resolve => { finishFirst = resolve; }))
             .mockResolvedValue([photo('/second/b.jpg')]);

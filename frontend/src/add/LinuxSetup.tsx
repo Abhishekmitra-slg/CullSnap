@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Copy, RefreshCw } from 'lucide-react';
 import { CheckDeviceDependencies } from '../../wailsjs/go/app/App';
-import type { device } from '../../wailsjs/go/models';
+import type {DependencyStatus} from '../backend';
 import { ClipboardSetText } from '../../wailsjs/runtime/runtime';
 import { Button } from '../ui/Button/Button';
 import { IconButton } from '../ui/IconButton/IconButton';
@@ -32,7 +32,7 @@ function Command({ label, command }: { label: string; command: string }) {
 
 /** The system packages that reading devices needs on Linux, while some are missing. */
 export function LinuxSetup() {
-    const [status, setStatus] = useState<device.DependencyStatus | null>(null);
+    const [status, setStatus] = useState<DependencyStatus | null>(null);
     const [checking, setChecking] = useState(false);
 
     const check = () => {

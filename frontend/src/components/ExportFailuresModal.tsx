@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { model } from '../../wailsjs/go/models';
+import type {ExportFailure} from '../backend';
 import { baseName } from '../paths';
 import { Button } from '../ui/Button/Button';
 import { Dialog } from '../ui/Dialog/Dialog';
@@ -8,7 +8,7 @@ import styles from './ExportFailuresModal.module.css';
 
 interface ExportFailuresModalProps {
     exportedCount: number;
-    failures: model.ExportFailure[];
+    failures: ExportFailure[];
     /** Set when the export could not run at all, so there is no per-file list. */
     fatalError?: string;
     /** Exports the files of the list again, to the same folder. */

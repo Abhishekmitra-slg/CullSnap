@@ -2,14 +2,14 @@ import { expectFocusReturn } from '../focusReturn.testing';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { app } from '../../wailsjs/go/models';
+import {DuplicateShot} from '../backend';
 import { DuplicateReviewModal } from './DuplicateReviewModal';
 
 vi.mock('../mediaURL', () => ({ mediaURL: (path: string) => path }));
 
 afterEach(cleanup);
 
-const shot = (file: string, sidecars: string[]) => app.DuplicateShot.createFrom({ files: [{ Path: file }], sidecars });
+const shot = (file: string, sidecars: string[]) => DuplicateShot.createFrom({ files: [{ Path: file }], sidecars });
 const groups = [{
     stays: [shot('/p/IMG_1.HEIC', ['/p/IMG_1.MOV'])],
     move: [shot('/p/IMG_2.HEIC', ['/p/IMG_2.MOV', '/p/IMG_2.xmp'])],

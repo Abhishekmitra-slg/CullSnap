@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
-import { app, model } from '../wailsjs/go/models';
+import {DedupStatus, DedupeResult, MoveDuplicatesResult, MoveRejectsResult, Photo, RejectPlan, SimilarGroup, UndoDuplicatesResult} from './backend';
 import App from './App';
 import { emit, reset } from './hooks/fakeRuntime';
 
@@ -13,7 +13,7 @@ vi.mock('../wailsjs/go/app/App');
 vi.mock('../wailsjs/runtime/runtime', () => import('./hooks/fakeRuntime'));
 
 const photo = (name: string, extra: Record<string, unknown> = {}) =>
-    model.Photo.createFrom({ Path: `/photos/${name}`, ThumbnailPath: '', TrimStart: 0, TrimEnd: 0, ...extra });
+    Photo.createFrom({ Path: `/photos/${name}`, ThumbnailPath: '', TrimStart: 0, TrimEnd: 0, ...extra });
 // Six photos in the grid of four columns, which the 800 px of jsdom give.
 const names = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg'];
 
@@ -205,7 +205,7 @@ describe('filmstrip', () => {
 describe('similar shots', () => {
     const groups = (...names: string[]) => [{
         shots: names.map((name, i) => ({ keep: i === 1, files: [photo(name)], sidecars: [] })),
-    }] as unknown as app.SimilarGroup[];
+    }] as unknown as SimilarGroup[];
 
     it('are one cell, which its count opens and closes', async () => {
         vi.mocked(backend.GetSimilarGroups).mockResolvedValue(groups('b.jpg', 'c.jpg', 'd.jpg'));
@@ -286,7 +286,7 @@ describe('similar shots', () => {
     });
 
     it('that arrive late open rather than move the photo the person is on', async () => {
-        let arrive: (groups: app.SimilarGroup[]) => void = () => {};
+        let arrive: (groups: SimilarGroup[]) => void = () => {};
         vi.mocked(backend.GetSimilarGroups).mockReturnValue(new Promise(resolve => { arrive = resolve; }) as never);
         await openFolder();
         press('ArrowRight');
@@ -592,18 +592,18 @@ describe('filters and order', () => {
 
 describe('duplicates', () => {
     const shot = (name: string) => ({ files: [photo(name)], sidecars: [] });
-    const found = app.DedupeResult.createFrom({
+    const found = DedupeResult.createFrom({
         uniquePhotos: names.map(name => photo(name)),
         duplicateGroups: [{ keep: shot('a.jpg'), duplicates: [shot('b.jpg'), shot('c.jpg')] }],
         notCompared: 0,
     });
     // The first photo is the one that is meant to stay.
-    const stored = (...files: string[]) => [app.SimilarGroup.createFrom({
+    const stored = (...files: string[]) => [SimilarGroup.createFrom({
         shots: files.map((name, i) => ({ keep: i === 0, files: [photo(name)], sidecars: [] })),
     })];
     // The backend lists a group until its photos have been moved. It is read more
     // than once before that, such as after a mark.
-    const untilMoved = (groups: app.SimilarGroup[]) => {
+    const untilMoved = (groups: SimilarGroup[]) => {
         vi.mocked(backend.MoveDuplicates).mockClear();
         vi.mocked(backend.GetSimilarGroups).mockImplementation(async () =>
             vi.mocked(backend.MoveDuplicates).mock.calls.length ? [] : groups);
@@ -622,7 +622,7 @@ describe('duplicates', () => {
     }
 
     it('still says after the review opened what could not be compared', async () => {
-        vi.mocked(backend.FindDuplicates).mockResolvedValue(app.DedupeResult.createFrom({ ...found, notCompared: 1 }));
+        vi.mocked(backend.FindDuplicates).mockResolvedValue(DedupeResult.createFrom({ ...found, notCompared: 1 }));
         const user = await openFolder();
         vi.mocked(backend.GetSimilarGroups).mockResolvedValue(stored('a.jpg', 'b.jpg', 'c.jpg'));
         await user.click(screen.getByRole('button', { name: /similar shots/i }));
@@ -646,7 +646,7 @@ describe('duplicates', () => {
     });
 
     it('moves the confirmed photos, the shown one too, and offers to undo', async () => {
-        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(MoveDuplicatesResult.createFrom(
             { moved: moved('b.jpg', 'c.jpg'), errors: [], cancelled: false }));
         const { user, dialog } = await find();
         fireEvent.click(cards()[1]); // b.jpg, which is about to move
@@ -660,7 +660,7 @@ describe('duplicates', () => {
         // The next photo that is still there, not the first one.
         expect(highlighted()).toBe('d.jpg');
 
-        vi.mocked(backend.UndoDuplicateMove).mockResolvedValue(app.UndoDuplicatesResult.createFrom(
+        vi.mocked(backend.UndoDuplicateMove).mockResolvedValue(UndoDuplicatesResult.createFrom(
             { restored: 2, renamed: [], missing: [], errors: [], cancelled: false }));
         vi.mocked(backend.ScanDirectory).mockClear();
         await user.click(screen.getByRole('button', { name: 'Undo Last Move' }));
@@ -671,7 +671,7 @@ describe('duplicates', () => {
     });
 
     it('offers the duplicates folder where there is no record to undo from', async () => {
-        vi.mocked(backend.CheckDedupStatus).mockResolvedValue(app.DedupStatus.createFrom({
+        vi.mocked(backend.CheckDedupStatus).mockResolvedValue(DedupStatus.createFrom({
             hasDuplicates: true, duplicateCount: 2, undoCount: 0,
             duplicates: [{ Path: '/photos/duplicates/x.jpg' }, { Path: '/photos/duplicates/y.jpg' }],
         }));
@@ -695,7 +695,7 @@ describe('duplicates', () => {
         expect(highlighted()).toBe('d.jpg');
         expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Export/ }).disabled).toBe(true);
 
-        await act(async () => finish(app.MoveDuplicatesResult.createFrom(
+        await act(async () => finish(MoveDuplicatesResult.createFrom(
             { moved: moved('b.jpg'), errors: ['c.jpg: busy'], cancelled: false })));
         // What could not be moved is back.
         expect(shown()).toEqual(['a.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
@@ -718,7 +718,7 @@ describe('duplicates', () => {
     });
 
     it('says which files could not be moved', async () => {
-        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(MoveDuplicatesResult.createFrom(
             { moved: moved('b.jpg'), errors: ['c.jpg: permission denied'], cancelled: false }));
         const { user, dialog } = await find();
         await user.click(within(dialog).getByRole('button', { name: 'Move 2 similar shots' }));
@@ -758,7 +758,7 @@ describe('duplicates', () => {
     });
 
     it('says so when nothing is found', async () => {
-        vi.mocked(backend.FindDuplicates).mockResolvedValue(app.DedupeResult.createFrom(
+        vi.mocked(backend.FindDuplicates).mockResolvedValue(DedupeResult.createFrom(
             { uniquePhotos: [], duplicateGroups: [], notCompared: 1 }));
         const user = await openFolder();
         await user.click(screen.getByRole('button', { name: /similar shots/i }));
@@ -836,7 +836,7 @@ describe('menu', () => {
 describe('a folder load', () => {
     it('adds the batches that arrive after the first one', async () => {
         const user = userEvent.setup();
-        let finish: (photos: model.Photo[]) => void = () => {};
+        let finish: (photos: Photo[]) => void = () => {};
         vi.mocked(backend.ScanDirectory).mockReturnValue(new Promise(resolve => { finish = resolve; }) as never);
         render(<App />);
         await user.click(screen.getByRole('button', { name: /open folder/i }));
@@ -892,13 +892,13 @@ describe('undo', () => {
 
     it('puts a move of similar shots back with Command+Z, and only once', async () => {
         const shot = (name: string) => ({ files: [photo(name)], sidecars: [] });
-        vi.mocked(backend.FindDuplicates).mockResolvedValue(app.DedupeResult.createFrom({
+        vi.mocked(backend.FindDuplicates).mockResolvedValue(DedupeResult.createFrom({
             uniquePhotos: [], notCompared: 0, duplicateGroups: [{ keep: shot('a.jpg'), duplicates: [shot('b.jpg')] }],
         }));
-        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom({
+        vi.mocked(backend.MoveDuplicates).mockResolvedValue(MoveDuplicatesResult.createFrom({
             moved: [{ originalPath: '/photos/b.jpg', movedPath: '/photos/duplicates/b.jpg' }], errors: [], cancelled: false,
         }));
-        vi.mocked(backend.UndoDuplicateMove).mockResolvedValue(app.UndoDuplicatesResult.createFrom(
+        vi.mocked(backend.UndoDuplicateMove).mockResolvedValue(UndoDuplicatesResult.createFrom(
             { restored: 1, renamed: [], missing: [], errors: [], cancelled: false }));
         const user = await openFolder();
         storedOnce('b.jpg');
@@ -914,10 +914,10 @@ describe('undo', () => {
 
     const shot = (name: string) => ({ files: [photo(name)], sidecars: [] });
     const similar = (name: string) => {
-        vi.mocked(backend.FindDuplicates).mockResolvedValue(app.DedupeResult.createFrom({
+        vi.mocked(backend.FindDuplicates).mockResolvedValue(DedupeResult.createFrom({
             uniquePhotos: [], notCompared: 0, duplicateGroups: [{ keep: shot('a.jpg'), duplicates: [shot(name)] }],
         }));
-        return app.MoveDuplicatesResult.createFrom({
+        return MoveDuplicatesResult.createFrom({
             moved: [{ originalPath: `/photos/${name}`, movedPath: `/photos/duplicates/${name}` }], errors: [], cancelled: false,
         });
     };
@@ -925,7 +925,7 @@ describe('undo', () => {
     // Listed until its photo has been moved; it is read more than once before that.
     const storedOnce = (name: string) => {
         const moves = vi.mocked(backend.MoveDuplicates).mock.calls.length;
-        const group = app.SimilarGroup.createFrom({
+        const group = SimilarGroup.createFrom({
             shots: ['a.jpg', name].map((file, i) => ({ keep: i === 0, files: [photo(file)], sidecars: [] })),
         });
         vi.mocked(backend.GetSimilarGroups).mockImplementation(async () =>
@@ -943,9 +943,9 @@ describe('undo', () => {
     }
 
     it('reads the groups of similar shots again after rejects were moved', async () => {
-        vi.mocked(backend.PlanRejects).mockResolvedValue(app.RejectPlan.createFrom(
+        vi.mocked(backend.PlanRejects).mockResolvedValue(RejectPlan.createFrom(
             { id: 'one', shots: [{ photo: '/photos/a.jpg', files: ['/photos/a.jpg'] }], files: 1, bytes: 5, partnersStay: 0, notFound: [] }));
-        vi.mocked(backend.MoveRejects).mockResolvedValue(app.MoveRejectsResult.createFrom(
+        vi.mocked(backend.MoveRejects).mockResolvedValue(MoveRejectsResult.createFrom(
             { moved: [{ originalPath: '/photos/a.jpg', movedPath: '/photos/r/a.jpg' }], skipped: [], errors: [], cancelled: false }));
         const user = await openFolder();
         press('x');
@@ -958,11 +958,11 @@ describe('undo', () => {
     });
 
     it('withdraws the Undo of the rejects notice once Command+Z has put them back', async () => {
-        vi.mocked(backend.PlanRejects).mockResolvedValue(app.RejectPlan.createFrom(
+        vi.mocked(backend.PlanRejects).mockResolvedValue(RejectPlan.createFrom(
             { id: 'one', shots: [{ photo: '/photos/a.jpg', files: ['/photos/a.jpg'] }], files: 1, bytes: 5, partnersStay: 0, notFound: [] }));
-        vi.mocked(backend.MoveRejects).mockResolvedValue(app.MoveRejectsResult.createFrom(
+        vi.mocked(backend.MoveRejects).mockResolvedValue(MoveRejectsResult.createFrom(
             { moved: [{ originalPath: '/photos/a.jpg', movedPath: '/photos/r/a.jpg' }], skipped: [], errors: [], cancelled: false }));
-        vi.mocked(backend.UndoRejectMove).mockResolvedValue(app.UndoDuplicatesResult.createFrom(
+        vi.mocked(backend.UndoRejectMove).mockResolvedValue(UndoDuplicatesResult.createFrom(
             { restored: 1, renamed: [], missing: [], errors: [], cancelled: false }));
         const user = await openFolder();
         press('x');
@@ -985,7 +985,7 @@ describe('undo', () => {
         const user = await openFolder();
         await moveSimilar(user);
         vi.mocked(backend.SelectDirectory).mockResolvedValue('/other');
-        vi.mocked(backend.ScanDirectory).mockResolvedValue([model.Photo.createFrom(
+        vi.mocked(backend.ScanDirectory).mockResolvedValue([Photo.createFrom(
             { Path: '/other/z.jpg', ThumbnailPath: '', TrimStart: 0, TrimEnd: 0 })]);
         press('o', { metaKey: true });
         await send('menu:open-folder');

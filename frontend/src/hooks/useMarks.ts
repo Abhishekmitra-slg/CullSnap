@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import {
     GetExportedStatus, GetRatingsForDirectory, GetRejected, GetSelections, SetMarks, SetPhotoFlags, SetPhotoRatings,
 } from '../../wailsjs/go/app/App';
-import type { storage } from '../../wailsjs/go/models';
+import type {MarkChange} from '../backend';
 import { History, type Flag, type Step } from '../history';
 import { baseName } from '../paths';
 import type { FolderLoad } from './useFolder';
@@ -44,7 +44,7 @@ export interface Marks {
      * Returns the files the backend left out because they had changed, or null
      * if nothing was saved.
      */
-    change: (changes: storage.MarkChange[]) => Promise<string[] | null>;
+    change: (changes: MarkChange[]) => Promise<string[] | null>;
     /** Says which change could not be saved and was taken back. */
     problem: string | null;
     dismissProblem: () => void;
@@ -325,7 +325,7 @@ export function useMarks(dir: string): Marks {
         }
     }, [showPicked, showRejected]);
 
-    const change = useCallback(async (changes: storage.MarkChange[]) => {
+    const change = useCallback(async (changes: MarkChange[]) => {
         if (changes.length === 0) return [];
         const flags = changes.filter(c => c.setFlag);
         const stars = changes.filter(c => c.setStars);

@@ -1,5 +1,5 @@
 import { Cloud, FolderOpen, Image as ImageIcon, Smartphone } from 'lucide-react';
-import type { app } from '../../wailsjs/go/models';
+import type {RecentShoot} from '../backend';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
 import { Button } from '../ui/Button/Button';
@@ -22,7 +22,7 @@ const TROUBLE: Record<FolderState, string> = {
 };
 
 // "212 photos · 4 Oct 2026", with only what is known.
-function facts(shoot: app.RecentShoot): string {
+function facts(shoot: RecentShoot): string {
     const parts = [];
     if (shoot.photos >= 0) parts.push(`${shoot.photos} ${shoot.photos === 1 ? 'photo' : 'photos'}`);
     if (shoot.date) parts.push(new Date(shoot.date).toLocaleDateString(undefined, { dateStyle: 'medium' }));
@@ -30,7 +30,7 @@ function facts(shoot: app.RecentShoot): string {
 }
 
 function Card({ shoot, state, onChoose, onRemove }: {
-    shoot: app.RecentShoot;
+    shoot: RecentShoot;
     state: FolderState | undefined;
     onChoose: () => void;
     onRemove: () => void;

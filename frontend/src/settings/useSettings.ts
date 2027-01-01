@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GetAppConfig, SetSetting } from '../../wailsjs/go/app/App';
-import { app } from '../../wailsjs/go/models';
+import {AppConfig} from '../backend';
 import type { ConfigKey } from './settings';
 
 const SAVED_MS = 2000;
@@ -52,7 +52,7 @@ export function useSaveStates() {
  * is then read back, so that one that failed or was limited shows what is in force.
  */
 export function useSettings(report: (id: string, change: () => Promise<unknown>) => Promise<boolean>) {
-    const [config, setConfig] = useState<app.AppConfig | null>(null);
+    const [config, setConfig] = useState<AppConfig | null>(null);
     const [problem, setProblem] = useState<string | null>(null);
 
     // An answer that was asked for before the newest change would undo it on screen.
@@ -68,7 +68,7 @@ export function useSettings(report: (id: string, change: () => Promise<unknown>)
 
     const save = useCallback(async (key: ConfigKey, value: string | number | boolean) => {
         asked.current++;
-        setConfig(previous => previous && app.AppConfig.createFrom({ ...previous, [key]: value }));
+        setConfig(previous => previous && AppConfig.createFrom({ ...previous, [key]: value }));
         await report(key, () => SetSetting(key, String(value)));
         await reload();
     }, [report, reload]);

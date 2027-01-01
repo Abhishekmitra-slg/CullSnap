@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
     EstimateExport, ExportPhotos, GetAppConfig, GetExportPlace, SelectExportDirectory, SetSetting,
 } from '../../wailsjs/go/app/App';
-import { app, model } from '../../wailsjs/go/models';
+import {ExportOptions, type ExportContents, type ExportFailure, type ExportPlace, type ExportResult, type Photo} from '../backend';
 
 /** What went wrong with an export. */
 export interface ExportProblem {
     exportedCount: number;
-    failures: model.ExportFailure[];
+    failures: ExportFailure[];
     fatalError?: string;
 }
 
@@ -15,7 +15,7 @@ export interface ExportProblem {
 export type ExportWhat = 'picked' | 'selected' | 'shown';
 
 /** The photos the sheet can offer, as they were when it was opened. */
-export type ExportChoices = Record<ExportWhat, model.Photo[]>;
+export type ExportChoices = Record<ExportWhat, Photo[]>;
 
 /** The switches that decide which files come along. */
 export type FileSwitch = 'sidecars' | 'liveVideo' | 'raw';
@@ -30,7 +30,7 @@ const SETTINGS: Record<Switch, string> = {
 
 /** What the export would write: in total, and for each kind if its switch were on. */
 export interface Estimate {
-    total: model.ExportContents;
+    total: ExportContents;
     kinds: Record<FileSwitch, number>;
 }
 
@@ -41,10 +41,10 @@ interface Sheet {
     what: ExportWhat | '';
     folderName: string;
     destDir: string;
-    options: model.ExportOptions;
+    options: ExportOptions;
 }
 
-export function sum(contents: model.ExportContents): { files: number; bytes: number } {
+export function sum(contents: ExportContents): { files: number; bytes: number } {
     const counts = [contents.picked, contents.sidecars, contents.liveVideos, contents.raws];
     return counts.reduce((total, c) => ({ files: total.files + c.files, bytes: total.bytes + c.bytes }), { files: 0, bytes: 0 });
 }
@@ -56,24 +56,24 @@ function sessionName(): string {
     return `Session_${local.toISOString().replace(/[-:T]/g, '').slice(0, 14)}`;
 }
 
-const kindOf = (contents: model.ExportContents, which: FileSwitch): number =>
+const kindOf = (contents: ExportContents, which: FileSwitch): number =>
     ({ sidecars: contents.sidecars, liveVideo: contents.liveVideos, raw: contents.raws })[which].files;
 
 // The estimate for the chosen photos and switches. An answer that a newer question
 // has overtaken is dropped.
-function useEstimate(photos: model.Photo[] | undefined, options: model.ExportOptions | undefined): { estimate: Estimate | null; failed: boolean } {
-    const [found, setFound] = useState<{ photos: model.Photo[]; key: string; estimate: Estimate | null } | null>(null);
+function useEstimate(photos: Photo[] | undefined, options: ExportOptions | undefined): { estimate: Estimate | null; failed: boolean } {
+    const [found, setFound] = useState<{ photos: Photo[]; key: string; estimate: Estimate | null } | null>(null);
     const key = options ? `${options.sidecars} ${options.liveVideo} ${options.raw}` : '';
     useEffect(() => {
         if (!photos || photos.length === 0 || !options) return;
         let overtaken = false;
         const paths = photos.map(p => p.Path);
-        const ask = (chosen: model.ExportOptions) => EstimateExport(paths, chosen);
+        const ask = (chosen: ExportOptions) => EstimateExport(paths, chosen);
         const estimate = async (): Promise<Estimate> => {
             const total = await ask(options);
             const kinds = {} as Record<FileSwitch, number>;
             for (const which of FILE_SWITCHES) {
-                const contents = options[which] ? total : await ask(model.ExportOptions.createFrom({ ...options, [which]: true }));
+                const contents = options[which] ? total : await ask(ExportOptions.createFrom({ ...options, [which]: true }));
                 kinds[which] = kindOf(contents, which);
             }
             return { total, kinds };
@@ -94,8 +94,8 @@ function useEstimate(photos: model.Photo[] | undefined, options: model.ExportOpt
 
 // Where the files would go. Asked again when the folder or its name changes. An
 // answer counts only for the sheet and the destination it was asked for.
-function usePlace(sheet: Sheet | null): app.ExportPlace | null {
-    const [found, setFound] = useState<{ id: number; destDir: string; place: app.ExportPlace | null } | null>(null);
+function usePlace(sheet: Sheet | null): ExportPlace | null {
+    const [found, setFound] = useState<{ id: number; destDir: string; place: ExportPlace | null } | null>(null);
     const id = sheet?.id;
     const destDir = sheet?.destDir;
     const folderName = sheet?.folderName ?? '';
@@ -111,7 +111,7 @@ function usePlace(sheet: Sheet | null): app.ExportPlace | null {
 }
 
 /** The export sheet and the export it starts. */
-export function useExportSheet(onComplete: (result: model.ExportResult) => void) {
+export function useExportSheet(onComplete: (result: ExportResult) => void) {
     const [sheet, setSheet] = useState<Sheet | null>(null);
     const [lastTarget, setLastTarget] = useState('');
     // Kept after its dialog is closed, so that Activity can show it again.
@@ -120,7 +120,7 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
     const [exporting, setExporting] = useState(false);
     // What "Try these again" repeats.
     const last = useRef<{
-        photos: model.Photo[]; destDir: string; folderName: string; options: model.ExportOptions;
+        photos: Photo[]; destDir: string; folderName: string; options: ExportOptions;
     } | null>(null);
     const opening = useRef(0);
 
@@ -132,10 +132,10 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
 
     const open = async (choices: ExportChoices) => {
         const mine = ++opening.current;
-        let options = model.ExportOptions.createFrom({ sidecars: true, liveVideo: true, raw: false, datePrefix: false });
+        let options = ExportOptions.createFrom({ sidecars: true, liveVideo: true, raw: false, datePrefix: false });
         try {
             const config = await GetAppConfig();
-            options = model.ExportOptions.createFrom({
+            options = ExportOptions.createFrom({
                 sidecars: config.exportSidecars, liveVideo: config.exportLiveVideo, raw: config.exportRAW,
                 datePrefix: config.exportDatePrefix,
             });
@@ -160,11 +160,11 @@ export function useExportSheet(onComplete: (result: model.ExportResult) => void)
 
     const setSwitch = (which: Switch, on: boolean) => {
         if (!sheet) return;
-        update({ options: model.ExportOptions.createFrom({ ...sheet.options, [which]: on }) });
+        update({ options: ExportOptions.createFrom({ ...sheet.options, [which]: on }) });
         SetSetting(SETTINGS[which], String(on)).catch(e => console.error('[export] failed to save the choice:', e));
     };
 
-    const run = async (chosen: model.Photo[], destDir: string, folderName: string, options: model.ExportOptions) => {
+    const run = async (chosen: Photo[], destDir: string, folderName: string, options: ExportOptions) => {
         last.current = { photos: chosen, destDir, folderName, options };
         setExporting(true);
         setLastTarget('');

@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { model } from '../../wailsjs/go/models';
+import {Photo} from '../backend';
 import { Viewer } from './Viewer';
 
 vi.mock('../../wailsjs/go/app/App');
 
 const photo = (path: string, extra: Record<string, unknown> = {}) =>
-    model.Photo.createFrom({ Path: path, Size: 1, TakenAt: '', TrimStart: 0, TrimEnd: 0, ...extra });
+    Photo.createFrom({ Path: path, Size: 1, TakenAt: '', TrimStart: 0, TrimEnd: 0, ...extra });
 
 const face = (bboxX: number, bboxY: number) =>
     ({ bboxX, bboxY, bboxW: 30, bboxH: 30, eyeSharpness: 0, expression: 0, confidence: 1 });

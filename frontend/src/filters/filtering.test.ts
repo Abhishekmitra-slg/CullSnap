@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { model, storage } from '../../wailsjs/go/models';
+import {FaceCluster, Photo} from '../backend';
 import { applyFilters, filterNames, NO_FILTERS, passes, sortPhotos, type Facts, type Filters, type Order } from './filtering';
 
-const photo = (name: string, extra: Partial<model.Photo> = {}) => model.Photo.createFrom({ Path: `/p/${name}`, ...extra });
+const photo = (name: string, extra: Partial<Photo> = {}) => Photo.createFrom({ Path: `/p/${name}`, ...extra });
 const photos = [
     photo('IMG_10.jpg'),
     photo('IMG_2.CR3', { isRAW: true }),
@@ -15,9 +15,9 @@ const facts: Facts = {
     exported: new Set(['/p/IMG_3.mov']),
     ratings: { '/p/IMG_10.jpg': 4, '/p/IMG_2.CR3': 2 },
     scores: { '/p/IMG_10.jpg': { score: 0.5, faceCount: 0 }, '/p/IMG_4.jpg': { score: 0.9, faceCount: 2 } },
-    people: [storage.FaceCluster.createFrom({ id: 7, photoPaths: ['/p/IMG_4.jpg', '/p/IMG_4.jpg'] })],
+    people: [FaceCluster.createFrom({ id: 7, photoPaths: ['/p/IMG_4.jpg', '/p/IMG_4.jpg'] })],
 };
-const names = (list: model.Photo[]) => list.map(p => p.Path.slice(3));
+const names = (list: Photo[]) => list.map(p => p.Path.slice(3));
 const only = (change: Partial<Filters>) => ({ ...NO_FILTERS, ...change });
 
 describe('applyFilters', () => {
@@ -106,7 +106,7 @@ describe('the order by time', () => {
 });
 
 describe('a photo that stands for its RAW file', () => {
-    const photos = [model.Photo.createFrom({ Path: '/a/1.jpg' }), model.Photo.createFrom({ Path: '/a/2.jpg' })];
+    const photos = [Photo.createFrom({ Path: '/a/1.jpg' }), Photo.createFrom({ Path: '/a/2.jpg' })];
     const facts = {
         picked: new Set<string>(), rejected: new Set<string>(), exported: new Set<string>(), ratings: {}, scores: {}, people: [],
         withRAW: new Map([['/a/1.jpg', '/a/1.cr3']]),
