@@ -46,6 +46,7 @@ import { useAIRun } from './hooks/useAIRun';
 import { useBackendEvent } from './hooks/useBackendEvent';
 import { useDialogs } from './hooks/useDialogs';
 import { useHistory } from './hooks/useHistory';
+import { useEditMenu } from './hooks/useEditMenu';
 import { OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
@@ -489,6 +490,7 @@ function App() {
         },
     };
     useShortcuts(keyActions);
+    useEditMenu(keyActions);
 
     // Update state in place instead of reloading the folder: a reload drops the trim
     // points of files that failed, so a retry would export the untrimmed video.

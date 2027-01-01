@@ -5,6 +5,7 @@ import (
 	"cullsnap/internal/agent/bridge"
 	"cullsnap/internal/app"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/macmenu"
 	"cullsnap/internal/media"
 	"cullsnap/internal/paths"
 	"cullsnap/internal/raw"
@@ -194,6 +195,10 @@ func main() {
 		OnStartup: func(ctx context.Context) {
 			appCtx = ctx
 			application.Startup(ctx)
+		},
+		// The menu exists by now, which macmenu needs.
+		OnDomReady: func(ctx context.Context) {
+			macmenu.Route(func(event string) { wailsRuntime.EventsEmit(ctx, event) })
 		},
 		OnShutdown: func(ctx context.Context) {
 			serverCancel()
