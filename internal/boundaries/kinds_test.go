@@ -41,6 +41,9 @@ var rules = []rule{
 	// The sessions of assistants run separate programs and nothing else.
 	{of: "assistant", never: []string{"llm", "budget", "secrets", "vlm", "scoring"}},
 	{of: "actions", never: kinds},
+	{of: "connection", never: kinds},
+	// `cullsnap` starts for every call and must not open the app's data.
+	{of: "connect/pipe", never: []string{"storage", "logger", "actions"}},
 	{of: "permission", never: kinds},
 	{of: "review", never: kinds},
 	{of: "trace", never: kinds},
