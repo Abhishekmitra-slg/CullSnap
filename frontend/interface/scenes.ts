@@ -129,7 +129,20 @@ export const scenes: Scene[] = [
         await expect(page.getByRole('list', {name: 'Running'})).toBeVisible();
         await page.mouse.move(0, 0);
     }},
-    {name: 'help', folder: true, open: press('Shortcuts')},
+    {name: 'guide', folder: true, open: press('Guide')},
+    {name: 'guide-search', folder: true, open: async page => {
+        await press('Guide')(page);
+        await page.getByRole('searchbox', {name: 'Search the guide'}).fill('sharp');
+        await expect(page.getByRole('list', {name: 'Pages found'})).toBeVisible();
+    }},
+    // The smallest window.
+    {name: 'guide-low', folder: true, viewport: {width: 1100, height: 700}, open: press('Guide')},
+    // Over a sheet, at its page: settings are named and can't be opened from here.
+    {name: 'guide-over-sheet', folder: true, open: async page => {
+        await press('Export (2)')(page);
+        await page.keyboard.press('F1');
+        await expect(page.getByRole('heading', {name: 'Export photos'})).toBeFocused();
+    }},
     {name: 'commands', folder: true, open: async page => {
         await page.keyboard.press('Control+k');
         await expect(page.getByRole('option', {name: /^Pick ?P$/})).toBeVisible();

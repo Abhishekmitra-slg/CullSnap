@@ -74,6 +74,7 @@ export function ExportSheet({ sheet, onChoose, onRename, onChooseDestination, on
     const name = useRef<HTMLInputElement>(null);
     return (
         <Dialog
+            guide="export"
             title="Export"
             onClose={onClose}
             initialFocus={name}

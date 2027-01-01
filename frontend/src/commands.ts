@@ -37,6 +37,8 @@ export interface Command {
     overPages?: boolean;
     /** Works from a text box too. On a Mac only with Command there: Control edits the text. */
     fromText?: boolean;
+    /** Works while a dialog is open too. */
+    overDialogs?: boolean;
     run?: (actions: ShortcutActions) => void;
 }
 
@@ -106,6 +108,7 @@ export const COMMANDS: readonly Command[] = [
 
     { id: 'app.commands', title: 'Command box', group: 'App', keys: ['mod+k'], overPages: true, fromText: true, run: a => a.openCommandBox() },
     { id: 'app.shortcuts', title: 'Keyboard shortcuts', group: 'App', keys: ['?'], overPages: true, words: ['keys', 'help'], run: a => a.openShortcuts() },
+    { id: 'app.guide', title: 'Guide', group: 'App', keys: ['f1'], menuKeys: ['mod+?'], overPages: true, fromText: true, overDialogs: true, words: ['help', 'manual', 'how to'], run: a => a.openGuide() },
     { id: 'app.settings', title: 'Settings', group: 'App', menuKeys: ['mod+,'] },
     { id: 'app.close', title: 'Close CullSnap', group: 'App', menuKeys: ['mod+w'] },
     { id: 'app.minimise', title: 'Minimise the window', group: 'App', menuKeys: ['mod+m'] },
@@ -172,6 +175,7 @@ const ROWS: readonly [string, readonly string[]][] = [
     ['Open a folder', ['shoot.open']],
     ['Command box', ['app.commands']],
     ['This list of keys', ['app.shortcuts']],
+    ['The guide, at the page for what is on the screen', ['app.guide']],
     ['Settings', ['app.settings']],
 ];
 
@@ -180,6 +184,8 @@ export interface KeyRow {
     what: string;
     group: CommandGroup;
     keys: string[];
+    /** The commands that the keys run. */
+    commands: readonly string[];
 }
 
 /** The table of keys for the README, the shortcut sheet and Help. */
@@ -188,7 +194,7 @@ export function keyRows(): KeyRow[] {
         const commands = ids.flatMap(id => COMMANDS.filter(c => c.id === id));
         // The second way to write the plus key is the same key to the person.
         const keys = commands.flatMap(c => [...c.keys ?? [], ...c.menuKeys ?? []]);
-        return { what, group: commands[0].group, keys: keys.filter(k => k !== 'mod++') };
+        return { what, group: commands[0].group, keys: keys.filter(k => k !== 'mod++'), commands: ids };
     });
 }
 

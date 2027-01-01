@@ -13,11 +13,11 @@ const ARROW_KEY_INPUTS = new Set(['radio', 'range']);
 // aria-modal="true". A menu is found by its role: it takes letters and arrows, and the
 // zoom keys are read before the menu would see them. A view that covers the photos, such
 // as the settings, is marked data-takes-keys.
-export function isShortcutBlocked(event: KeyboardEvent, { withModifier = false, overPages = false, fromText = false } = {}): boolean {
+export function isShortcutBlocked(event: KeyboardEvent, { withModifier = false, overPages = false, fromText = false, overDialogs = false } = {}): boolean {
     // Combinations such as Cmd+A or Ctrl+1 belong to the system or the webview.
     // A shortcut that has a modifier itself says so.
     if (!withModifier && (event.metaKey || event.ctrlKey || event.altKey)) return true;
-    if (document.querySelector('[aria-modal="true"], [role="menu"]')) return true;
+    if (document.querySelector(overDialogs ? '[role="menu"]' : '[aria-modal="true"], [role="menu"]')) return true;
     if (!overPages && document.querySelector('[data-takes-keys]')) return true;
 
     if (fromText) return false;

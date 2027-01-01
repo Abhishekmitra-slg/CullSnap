@@ -1,0 +1,163 @@
+import type { Page } from '../page.ts';
+
+export const ai: readonly Page[] = [
+    {
+        id: 'ai',
+        group: 'AI',
+        title: 'AI analysis',
+        summary: 'Scores, faces and sharpness, worked out on your computer.',
+        words: 'artificial intelligence score analyze best eyes closed blink sharp local offline private model machine learning',
+        onSystem: {
+            windows: 'On Windows the analysis needs the Visual C++ Redistributable from Microsoft. If it is missing, CullSnap says so.',
+        },
+        text: `
+The analysis gives each photo a score, finds faces and groups them by person. The photos stay on this computer. Photos are sent out only if you add an AI provider yourself, see [page:providers].
+
+## The first time
+1. Turn on [setting:aiScoringEnabled].
+2. Under [setting:aiModels], press **Download models**. That is about 270 MB, once.
+3. Open a folder and press **Analyze with AI** in the sidebar.
+
+You can keep culling while it runs. See [page:activity].
+
+## Use the results
+- The inspector shows the score and its reasons under **AI opinion**.
+- Sort by **AI score**, or show only the best with the filter **More**.
+- **Eyes may be closed** is a hint, and it can be wrong: laughing or looking down can look like closed eyes. It never changes a score.
+
+The AI only gives an opinion. It never picks, rejects or moves a photo.
+
+## What counts in the score
+Sharpness is always measured. Faces count only where there are some. Look and composition count only for photos that have a description, see [page:describe]. Under [setting:aiWeights] you say how much each part counts. The scores change at once, without a new analysis.
+
+**Re-analyze from scratch** makes all results of the folder again. To delete the results of all folders, use [setting:aiData].
+`,
+        settings: ['aiScoringEnabled', 'aiModels', 'aiWeights', 'aiData'],
+        methods: [
+            'SetAIScoringEnabled', 'GetAIScoringStatus', 'DownloadAIModels', 'RunAIAnalysis', 'CancelAIAnalysis', 'GetAIResults',
+            'GetPhotoAIScore', 'GetAIWeights', 'SetAIWeights', 'ClearAIData', 'ClearVLMData', 'ClearAllVLMData',
+        ],
+        sources: [
+            'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',
+            'settings/ai.tsx',
+        ],
+    },
+    {
+        id: 'people',
+        group: 'AI',
+        title: 'People',
+        summary: 'Find all photos of one person, and the best of them.',
+        words: 'faces names group rename merge hide recognise portrait private',
+        text: `
+People appear after an analysis, see [page:ai]. Faces are compared on this computer.
+
+1. Press **People** at the top of the window.
+2. Click a face to see only the photos of that person.
+3. Click the name to change it.
+
+## Put them in order
+Click the three dots beside a person, or right-click the face:
+
+- **Merge with...** when one person is there twice. This can’t be undone.
+- **Hide from filter** for people who don’t matter. They are kept under **Hidden people** and can be shown again.
+
+**Best first** ranks the photos of one person. It is there once the photos have descriptions, see [page:describe].
+
+## Check faces up close
+The tab **People** of the inspector shows each face of the current photo at 100%. Click one to jump there in the large photo.
+
+Names stay when you analyze the folder again, unless you choose to forget the people.
+`,
+        methods: [
+            'RenameFaceCluster', 'MergeFaceClusters', 'HideFaceCluster', 'GetPersonPicture', 'GetFaceCrops', 'GetVLMRankingsForFolder',
+        ],
+        sources: ['people/'],
+    },
+    {
+        id: 'describe',
+        group: 'AI',
+        title: 'Descriptions',
+        summary: 'Let a model on your computer say what is good about a photo.',
+        words: 'gemma vlm caption aesthetic composition explain engine memory instructions prompt tokens llama mlx',
+        onSystem: {
+            windows: 'The model that describes photos on this computer does not run on Windows. An AI provider can describe them instead.',
+        },
+        text: `
+A description says in words how a photo is composed and lit, and adds these two to its score. It is optional, and needs the AI analysis to be on.
+
+1. Under [setting:aiEngine], press **Set up AI model**.
+2. Choose a model. CullSnap recommends one that fits this computer. The download is 4 to 6 GB.
+3. Press **Analyze with AI**. Descriptions are made after the scores and take much longer.
+
+The photos stay on this computer.
+
+## Tell it what you like
+Write it under [setting:aiInstructions], for example that you prefer natural light. This changes new descriptions only. The inspector says when older ones are out of date.
+
+## Memory
+The model needs several gigabytes of memory while it works. With [setting:keepAIEngineRunning] it stays there, so that the next analysis starts faster.
+`,
+        settings: ['aiEngine', 'keepAIEngineRunning', 'aiInstructions', 'aiTokens'],
+        methods: [
+            'GetVLMStatus', 'GetVLMDetailedStatus', 'GetStaleVLMStatus', 'DownloadVLMModel', 'DeleteVLMModel', 'StartVLMEngine', 'StopVLMEngine',
+            'GetVLMCustomInstructions', 'SetVLMCustomInstructions', 'GetTokenUsageSummary',
+        ],
+        sources: ['components/AIOnboardingModal.tsx', 'components/SystemStatus.tsx', 'settings/ai.tsx'],
+    },
+    {
+        id: 'providers',
+        group: 'AI',
+        title: 'Use an AI provider',
+        summary: 'Let a company such as OpenAI describe your photos, with your own key.',
+        words: 'openai chatgpt gemini google openrouter api key cloud cost budget privacy consent agreement ollama custom endpoint',
+        text: `
+This is optional. Small copies of your photos go to the company you choose, and it bills you. Scores and faces are still worked out on this computer.
+
+1. Under [setting:aiDescribeWith], press **Add a provider…**.
+2. Choose the provider and paste your key. **Get a key** opens its page. Then press **Save key**.
+3. Choose a model and a budget for a month.
+4. Press **Test connection**. It sends a drawing and none of your photos.
+5. Read what would be sent, and agree if that is fine with you.
+
+## What is sent
+A small copy of each photo you confirm, and your instructions. Not sent are the original file, its name, the date, the place, camera data and names of people. Faces can be recognised in the copy, so think of the people in it, and of your clients.
+
+## Money
+CullSnap stops at your budget. It counts for itself and can be a little off, so also set a limit at the provider.
+
+Your key is stored in the keychain of your system. **Withdraw permission** stops any sending. **Remove provider…** also deletes the key.
+
+How to start a run: [page:paid].
+`,
+        settings: ['aiDescribeWith'],
+        methods: [
+            'GetAIProviders', 'SaveAIProvider', 'SaveAIProviderKey', 'ListAIModels', 'TestAIProvider', 'CancelAITest', 'GetAIConsent',
+            'AgreeToAIProvider', 'WithdrawAIConsent', 'UseAIProvider', 'RemoveAIProvider',
+        ],
+        sources: ['cloudai/ConsentSheet.tsx', 'cloudai/DescribeWith.tsx', 'cloudai/ProviderSheet.tsx', 'cloudai/format.ts'],
+    },
+    {
+        id: 'paid',
+        group: 'AI',
+        title: 'A run with an AI provider',
+        summary: 'See the cost before anything is sent, and stay below a limit.',
+        words: 'price estimate dollars tokens limit budget spend send photos openai gemini',
+        text: `
+First set up a provider, see [page:providers].
+
+1. Press **Analyze with AI** in the sidebar. CullSnap shows how many photos it would send and about what that costs. Nothing has been sent yet.
+2. Choose which photos: all without a description, only the picked ones of these, or all again.
+3. Change the limit of this run if you want to.
+4. Press the button that sends them. With **Cancel** nothing is sent.
+
+To save money, cull first and send only the picked photos. Rejected photos and videos are never sent.
+
+**Skip descriptions and score on this computer only** runs the analysis without the provider.
+
+## When a limit is reached
+The run stops. The photos it finished keep their descriptions. Press **Continue** under **Activity**, or start again with a higher limit.
+`,
+        methods: ['EstimateCloudRun', 'StartCloudRun', 'PausedCloudRun', 'ContinueCloudRun'],
+        sources: ['cloudai/RunSheet.tsx', 'cloudai/estimate.ts', 'shell/Activity.tsx'],
+    },
+];

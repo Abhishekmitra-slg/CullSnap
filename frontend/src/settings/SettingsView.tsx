@@ -111,7 +111,8 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
     };
 
     return (
-        <section className={styles.view} aria-label="Settings" data-takes-keys>
+        <section className={styles.view} aria-label="Settings" data-takes-keys
+            data-guide={searching ? 'settings' : SECTIONS.find(({ id }) => id === section)?.guide}>
             <header className={styles.header}>
                 <h2>Settings</h2>
                 <label className={styles.search}>

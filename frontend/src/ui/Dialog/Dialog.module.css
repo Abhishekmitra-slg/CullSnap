@@ -36,6 +36,10 @@
   width: 760px;
 }
 
+.wide {
+  width: 920px;
+}
+
 .header {
   display: flex;
   align-items: center;

@@ -14,7 +14,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
     const input = useRef<HTMLInputElement>(null);
     const rows = match(ROWS, query, ROWS.length).map(found => found.row);
     return (
-        <Dialog title="Keyboard shortcuts" size="large" onClose={onClose} initialFocus={input}>
+        <Dialog guide="commands" title="Keyboard shortcuts" size="large" onClose={onClose} initialFocus={input}>
             <input
                 ref={input}
                 className={styles.filter}

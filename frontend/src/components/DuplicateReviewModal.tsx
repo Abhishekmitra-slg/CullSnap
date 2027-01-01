@@ -76,6 +76,7 @@ export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onC
 
     return (
         <Dialog
+            guide="similar"
             size="large"
             title={`Move ${label}${fileCount > shots.length ? ` (${fileCount} files)` : ''}?`}
             description={

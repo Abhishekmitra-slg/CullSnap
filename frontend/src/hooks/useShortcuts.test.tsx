@@ -6,7 +6,7 @@ afterEach(cleanup);
 
 const actions = (): ShortcutActions =>
     ({
-        openCommandBox: vi.fn(), openShortcuts: vi.fn(), undo: vi.fn(), redo: vi.fn(), toggleAIPanel: vi.fn(), togglePick: vi.fn(), reject: vi.fn(), unflag: vi.fn(), rate: vi.fn(), clearRating: vi.fn(), move: vi.fn(),
+        openCommandBox: vi.fn(), openShortcuts: vi.fn(), openGuide: vi.fn(), undo: vi.fn(), redo: vi.fn(), toggleAIPanel: vi.fn(), togglePick: vi.fn(), reject: vi.fn(), unflag: vi.fn(), rate: vi.fn(), clearRating: vi.fn(), move: vi.fn(),
         extend: vi.fn(), selectAll: vi.fn(), resizeCells: vi.fn(), collapseSelection: vi.fn(),
         togglePanels: vi.fn(), compare: vi.fn(), showGrid: vi.fn(), showCull: vi.fn(), open: vi.fn(), back: vi.fn(),
         pickAndNext: vi.fn(), rejectAndNext: vi.fn(), rateAndNext: vi.fn(),
@@ -43,6 +43,7 @@ it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
     ['z', { metaKey: true }, 'undo', []],
     ['k', { metaKey: true }, 'openCommandBox', []],
     ['?', { shiftKey: true }, 'openShortcuts', []],
+    ['F1', {}, 'openGuide', []],
     ['Z', { metaKey: true, shiftKey: true }, 'redo', []],
     ['y', { ctrlKey: true }, 'redo', []],
     ['a', {}, 'toggleAIPanel', []],

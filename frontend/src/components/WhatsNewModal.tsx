@@ -92,6 +92,7 @@ export function WhatsNewModal({ onClose }: WhatsNewModalProps) {
 
     return (
         <Dialog
+            guide="updates"
             title={`What's new in ${changelog.version}`}
             initialFocus={dismiss}
             onClose={handleDismiss}

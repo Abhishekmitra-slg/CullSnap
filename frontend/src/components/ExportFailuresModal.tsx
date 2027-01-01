@@ -23,6 +23,7 @@ export function ExportFailuresModal({ exportedCount, failures, fatalError, onRet
     const close = useRef<HTMLButtonElement>(null);
     return (
         <Dialog
+            guide="export"
             alert
             title={fatalError ? 'Export failed' : `${failures.length} of ${total} ${total === 1 ? 'file' : 'files'} not exported`}
             icon={<AlertTriangle size={16} />}

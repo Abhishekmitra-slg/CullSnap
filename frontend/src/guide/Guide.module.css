@@ -1,0 +1,247 @@
+/* One height for every page, so that the dialog keeps its size. */
+.guide {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: var(--space-5);
+  height: min(calc(100vh - 140px), 600px);
+  font-size: var(--font-13);
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  /* Room for the focus ring. */
+  margin: 3px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  color: var(--color-text-3);
+}
+
+/* The ring goes around the whole box, not around the text inside it. */
+.search:focus-within {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.search input:focus-visible {
+  outline: none;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.list,
+.results,
+.page {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.list h3 {
+  margin: var(--space-3) var(--space-2) var(--space-1);
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+  font-weight: 600;
+}
+
+.list div:first-child h3 {
+  margin-top: 0;
+}
+
+.list ul,
+.results ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list button,
+.results li button {
+  display: block;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.list button:focus-visible,
+.results li button:focus-visible {
+  outline-offset: -2px;
+}
+
+.list button:hover,
+.results li button:hover {
+  background: var(--color-hover);
+}
+
+.list button[aria-current] {
+  background: var(--color-press);
+  color: var(--color-text);
+}
+
+.results strong {
+  display: block;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.results span {
+  font-size: var(--font-12);
+}
+
+.quiet {
+  margin: 0 var(--space-2) var(--space-2);
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.page {
+  flex: 1;
+  padding: 3px var(--space-3) var(--space-3) 3px;
+  line-height: 1.55;
+}
+
+/* Lines that are easy to read, whatever the width of the window. */
+.page > * {
+  max-width: 66ch;
+}
+
+.page h2 {
+  width: fit-content;
+  margin: 0 0 var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-20);
+  font-weight: 600;
+}
+
+.page h3 {
+  margin: var(--space-5) 0 var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-13);
+  font-weight: 600;
+}
+
+.page p,
+.page ol,
+.page ul {
+  margin: 0 0 var(--space-3);
+}
+
+.page ol,
+.page ul {
+  padding-left: var(--space-5);
+}
+
+.page li {
+  margin-bottom: var(--space-1);
+}
+
+.page .summary {
+  color: var(--color-text-2);
+}
+
+.note {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.settings,
+.settings dd {
+  margin: 0;
+}
+
+.settings div {
+  margin-bottom: var(--space-2);
+}
+
+.settings dd {
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.next {
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+/* The words line up with the page, not the edge of the button. */
+.next button {
+  margin-left: calc(-1 * var(--space-3));
+}
+
+.loading {
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.log {
+  font-size: var(--font-12);
+  line-height: 1.6;
+}
+
+.release {
+  margin-bottom: var(--space-2);
+}
+
+.version {
+  padding: var(--space-1) 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.date {
+  color: var(--color-text-2);
+  font-weight: 400;
+}
+
+.changes {
+  padding-left: var(--space-3);
+  color: var(--color-text-2);
+}
+
+.kind {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-12);
+  font-weight: 600;
+}
+
+.change {
+  margin-bottom: 2px;
+  padding-left: var(--space-2);
+}

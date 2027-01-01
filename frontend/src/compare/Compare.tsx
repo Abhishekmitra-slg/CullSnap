@@ -227,7 +227,7 @@ export function Compare(props: CompareProps) {
     const stripFrom = Math.max(0, Math.min(paths.indexOf(focused) - STRIP_BEFORE, paths.length - STRIP));
 
     return (
-        <section ref={section} className={styles.compare} aria-label="Compare" tabIndex={-1} data-takes-keys data-canvas={props.canvas}>
+        <section ref={section} className={styles.compare} aria-label="Compare" tabIndex={-1} data-takes-keys data-guide="compare" data-canvas={props.canvas}>
             <div className={styles.head}>
                 <h2>Compare</h2>
                 <p>Enter picks the focused photo and rejects the others without a mark. Esc goes back.</p>
