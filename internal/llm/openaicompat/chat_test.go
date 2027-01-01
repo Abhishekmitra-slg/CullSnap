@@ -49,7 +49,7 @@ func sent(t *testing.T, s *llmtest.Server) []map[string]json.RawMessage {
 // A call, its result with a picture, and what comes back with them.
 func TestChatRoundTrip(t *testing.T) {
 	for _, p := range llm.Profiles() {
-		// Other adapters hold no conversations yet.
+		// Other adapters have their own round trip, in their own package.
 		if p.Adapter != openaicompat.Adapter {
 			continue
 		}

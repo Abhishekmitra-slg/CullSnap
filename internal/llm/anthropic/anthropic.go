@@ -48,7 +48,7 @@ func New(e llm.Endpoint) (*Provider, error) {
 }
 
 // reserved are the fields that a profile's body can't set.
-var reserved = []string{"model", "messages", "system", "max_tokens", "output_config"}
+var reserved = []string{"model", "messages", "system", "max_tokens", "output_config", "tools", "tool_choice", "stream"}
 
 type source struct {
 	Type      string `json:"type"`
