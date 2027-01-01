@@ -146,9 +146,10 @@ func TestSessionNoticesAnEndAtRestAndStartsAnewOnlyWhenAsked(t *testing.T) {
 	assert.Equal(t, 1, opened, "no silent restart")
 	_, err = s.Prompt(context.Background(), nil)
 	require.NoError(t, err)
-	opened, released := o.counts()
+	opened, _ = o.counts()
 	assert.Equal(t, 2, opened)
-	assert.Equal(t, 1, released)
+	// The state is set before the old conversation is released.
+	assert.Eventually(t, func() bool { _, released := o.counts(); return released == 1 }, 5*time.Second, 5*time.Millisecond)
 }
 
 func TestSessionStopAndTurnLimit(t *testing.T) {
