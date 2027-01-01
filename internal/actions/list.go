@@ -183,6 +183,8 @@ func closed() []Action {
 			"StartAssistant", "StopAssistant", "AskAssistant", "CancelAssistantTurn", "ContinueAssistant", "SignInAgent",
 			"GetAssistantModels", "SetAssistantModel", "GetProposal", "GetOpenProposals", "SetProposalChoices",
 			"DismissProposal", "GetAssistantRecord"),
+		Closed("assistant.setup", "Adding, removing and agreeing to an assistant is the person's decision alone",
+			"GetAgents", "GetAgentAgreement", "InstallAgent", "RemoveAgent", "EnableAgent"),
 		Closed("ai.providers", "Keys, permission to send photos and budgets are the person's own",
 			"GetAIProviders", "SaveAIProvider", "SaveAIProviderKey", "ListAIModels", "TestAIProvider", "CancelAITest",
 			"GetAIConsent", "AgreeToAIProvider", "WithdrawAIConsent", "UseAIProvider", "RemoveAIProvider"),

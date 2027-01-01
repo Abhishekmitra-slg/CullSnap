@@ -148,6 +148,7 @@ These have no tool yet.
 | ai: usage | Names the person's providers and what they spend, which is theirs to see |
 | app: lifecycle | Starting and ending the app belongs to the system |
 | app: update | Replaces the program that guards its callers |
+| assistant: setup | Adding, removing and agreeing to an assistant is the person's decision alone |
 | assistant: window | Is the person's side of a conversation with an assistant, which must not start, ask or answer itself |
 | cloud: accounts | Signing in belongs to the person and the provider |
 | cloud: read | Lists the person's accounts and downloaded albums, with their names |

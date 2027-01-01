@@ -2,6 +2,7 @@ package vlm
 
 import (
 	"context"
+	"cullsnap/internal/describe"
 	"errors"
 	"sync"
 	"testing"
@@ -59,7 +60,7 @@ func (p *engineProvider) Health(context.Context) error {
 	return nil
 }
 
-func (p *engineProvider) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScore, error) {
+func (p *engineProvider) ScorePhoto(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error) {
 	p.mu.Lock()
 	gate := p.inferGate
 	if req.PhotoPath == p.dieOn {
@@ -83,7 +84,7 @@ func (p *engineProvider) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLM
 			return nil, err
 		}
 	}
-	return &VLMScore{Explanation: "ok"}, nil
+	return &describe.VLMScore{Explanation: "ok"}, nil
 }
 
 func (p *engineProvider) counts() (running, maxRunning, starts int) {
@@ -134,7 +135,7 @@ func TestManagerIdleTimerWaitsForInference(t *testing.T) {
 
 	result := make(chan error, 1)
 	go func() {
-		_, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "a"})
+		_, err := m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "a"})
 		result <- err
 	}()
 	time.Sleep(150 * time.Millisecond)
@@ -153,7 +154,7 @@ func TestManagerSecondCallerWaitsForStart(t *testing.T) {
 	results := make(chan error, 2)
 	for range 2 {
 		go func() {
-			_, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "a"})
+			_, err := m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "a"})
 			results <- err
 		}()
 	}
@@ -281,7 +282,7 @@ func TestManagerRecoversFromCrash(t *testing.T) {
 
 	failed := 0
 	for _, photo := range []string{"a", "bad", "b", "c"} {
-		if _, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: photo}); err != nil {
+		if _, err := m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: photo}); err != nil {
 			failed++
 			if photo != "bad" || errors.Is(err, ErrEngineUnavailable) {
 				t.Errorf("%s: %v", photo, err)
@@ -300,7 +301,7 @@ func TestManagerRecoversFromCrash(t *testing.T) {
 func TestManagerRepeatsPhotoAfterCrash(t *testing.T) {
 	p := &engineProvider{dieOn: "a", dieOnce: true}
 	m := testManager(t, p, nil)
-	if _, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "a"}); err != nil {
+	if _, err := m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "a"}); err != nil {
 		t.Errorf("the photo was lost: %v", err)
 	}
 	if running, _, starts := p.counts(); running != 1 || starts != 2 {
@@ -313,10 +314,10 @@ func TestManagerKeepsGoingBetweenBadPhotos(t *testing.T) {
 	p := &engineProvider{dieOn: "bad"}
 	m := testManager(t, p, func(c *ManagerConfig) { c.MaxRestarts = 2 })
 	for range 4 {
-		if _, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "bad"}); err == nil || errors.Is(err, ErrEngineUnavailable) {
+		if _, err := m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "bad"}); err == nil || errors.Is(err, ErrEngineUnavailable) {
 			t.Fatalf("bad photo: error = %v, want a failure of this photo only", err)
 		}
-		if _, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "good"}); err != nil {
+		if _, err := m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "good"}); err != nil {
 			t.Fatalf("good photo: %v", err)
 		}
 	}
@@ -328,7 +329,7 @@ func TestManagerGivesUpOnCrashingEngine(t *testing.T) {
 	m := testManager(t, p, func(c *ManagerConfig) { c.MaxRestarts = 2 })
 	var err error
 	for range 2 {
-		_, err = m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "bad"})
+		_, err = m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "bad"})
 	}
 	if !errors.Is(err, ErrEngineUnavailable) {
 		t.Errorf("error = %v, want ErrEngineUnavailable", err)
@@ -346,7 +347,7 @@ func TestManagerStopDuringRestart(t *testing.T) {
 	m := testManager(t, p, func(c *ManagerConfig) { c.RestartBackoff = time.Hour })
 	scored := make(chan error, 1)
 	go func() {
-		_, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "bad"})
+		_, err := m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "bad"})
 		scored <- err
 	}()
 	waitForState(t, m, StateCrashed)
@@ -363,7 +364,7 @@ func TestManagerStopDuringPhoto(t *testing.T) {
 	m := testManager(t, p, nil)
 	scored := make(chan error, 1)
 	go func() {
-		_, err := m.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "a"})
+		_, err := m.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "a"})
 		scored <- err
 	}()
 	waitForState(t, m, StateReady)
@@ -455,7 +456,7 @@ func TestManagerCancelDuringRestart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	scored := make(chan error, 1)
 	go func() {
-		_, err := m.ScorePhoto(ctx, ScoreRequest{PhotoPath: "bad"})
+		_, err := m.ScorePhoto(ctx, describe.ScoreRequest{PhotoPath: "bad"})
 		scored <- err
 	}()
 	waitForState(t, m, StateCrashed)
