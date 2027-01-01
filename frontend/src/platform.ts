@@ -5,8 +5,9 @@ export function isMac(): boolean {
     return navigator.userAgent.includes('Mac');
 }
 
-const macKeys: Record<string, string> = {mod: '⌘', shift: '⇧', alt: '⌥', enter: '↩', escape: 'Esc'};
-const otherKeys: Record<string, string> = {mod: 'Ctrl', shift: 'Shift', alt: 'Alt', enter: 'Enter', escape: 'Esc'};
+const arrows: Record<string, string> = {arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓'};
+const macKeys: Record<string, string> = {...arrows, mod: '⌘', shift: '⇧', alt: '⌥', enter: '↩', escape: 'Esc'};
+const otherKeys: Record<string, string> = {...arrows, mod: 'Ctrl', shift: 'Shift', alt: 'Alt', enter: 'Enter', escape: 'Esc'};
 
 /** The same shortcut as aria-keyshortcuts writes it, such as "Meta+K" or "Control+K". */
 export function ariaShortcut(keys: string): string {

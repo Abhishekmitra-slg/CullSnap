@@ -3,6 +3,9 @@ import type { ShortcutActions } from './hooks/useShortcuts';
 /** What the command box and the shortcut sheet put together. */
 export type CommandGroup = 'Photo' | 'View' | 'Go' | 'Shoot' | 'App';
 
+/** What a command acts on. */
+export type Need = 'folder' | 'photo' | 'undo' | 'redo';
+
 /**
  * One thing the person can do. The key handler, the zoom keys, the table in the
  * README and later the shortcut sheet and command box are all made from this
@@ -28,21 +31,27 @@ export interface Command {
     menuKeys?: readonly string[];
     /** Only while the photo is zoomed, or only where zoom can be used. useZoom runs these. */
     zoom?: 'zoomed' | 'zoomable';
+    /** What there has to be for it to do anything. Without it, it always can. */
+    needs?: Need;
+    /** Works on the settings and the people view too, which take every photo key. */
+    overPages?: boolean;
+    /** Works from a text box too. On a Mac only with Command there: Control edits the text. */
+    fromText?: boolean;
     run?: (actions: ShortcutActions) => void;
 }
 
 const history: readonly Command[] = [
-    { id: 'edit.undo', title: 'Undo', group: 'Photo', keys: ['mod+z'], words: ['back', 'take back'], run: a => a.undo() },
-    { id: 'edit.redo', title: 'Redo', group: 'Photo', keys: ['mod+shift+z', 'mod+y'], words: ['again'], run: a => a.redo() },
+    { id: 'edit.undo', title: 'Undo', group: 'Photo', keys: ['mod+z'], words: ['back', 'take back'], needs: 'undo', run: a => a.undo() },
+    { id: 'edit.redo', title: 'Redo', group: 'Photo', keys: ['mod+shift+z', 'mod+y'], words: ['again'], needs: 'redo', run: a => a.redo() },
 ];
 
 const stars = [1, 2, 3, 4, 5].flatMap((n): Command[] => [
     {
-        id: `photo.stars.${n}`, title: n === 1 ? '1 star' : `${n} stars`, group: 'Photo', keys: [`${n}`],
+        id: `photo.stars.${n}`, needs: 'photo', title: n === 1 ? '1 star' : `${n} stars`, group: 'Photo', keys: [`${n}`],
         words: ['rate', 'rating'], run: a => a.rate(n),
     },
     {
-        id: `photo.stars.${n}.next`, title: n === 1 ? '1 star and move on' : `${n} stars and move on`, group: 'Photo',
+        id: `photo.stars.${n}.next`, needs: 'photo', title: n === 1 ? '1 star and move on' : `${n} stars and move on`, group: 'Photo',
         keys: [`shift+${n}`], words: ['rate', 'rating', 'next'], run: a => a.rateAndNext(n),
     },
 ]);
@@ -66,27 +75,27 @@ const moves = arrows.flatMap(([way, key]): Command[] => [
 
 /** Every command, in the order a list shows them. */
 export const COMMANDS: readonly Command[] = [
-    { id: 'photo.pick', title: 'Pick', group: 'Photo', keys: ['p', 's'], words: ['select', 'keep'], run: a => a.togglePick() },
-    { id: 'photo.reject', title: 'Reject', group: 'Photo', keys: ['x'], run: a => a.reject() },
-    { id: 'photo.unflag', title: 'Take pick and reject away', group: 'Photo', keys: ['u'], words: ['unflag', 'unpick'], run: a => a.unflag() },
-    { id: 'photo.pick.next', title: 'Pick and move on', group: 'Photo', keys: ['shift+p', 'shift+s'], run: a => a.pickAndNext() },
-    { id: 'photo.reject.next', title: 'Reject and move on', group: 'Photo', keys: ['shift+x'], run: a => a.rejectAndNext() },
+    { id: 'photo.pick', needs: 'photo', title: 'Pick', group: 'Photo', keys: ['p', 's'], words: ['select', 'keep'], run: a => a.togglePick() },
+    { id: 'photo.reject', needs: 'photo', title: 'Reject', group: 'Photo', keys: ['x'], run: a => a.reject() },
+    { id: 'photo.unflag', needs: 'photo', title: 'Take pick and reject away', group: 'Photo', keys: ['u'], words: ['unflag', 'unpick'], run: a => a.unflag() },
+    { id: 'photo.pick.next', needs: 'photo', title: 'Pick and move on', group: 'Photo', keys: ['shift+p', 'shift+s'], run: a => a.pickAndNext() },
+    { id: 'photo.reject.next', needs: 'photo', title: 'Reject and move on', group: 'Photo', keys: ['shift+x'], run: a => a.rejectAndNext() },
     ...stars,
-    { id: 'photo.stars.0', title: 'Clear stars', group: 'Photo', keys: ['0'], words: ['rating'], run: a => a.clearRating() },
+    { id: 'photo.stars.0', needs: 'photo', title: 'Clear stars', group: 'Photo', keys: ['0'], words: ['rating'], run: a => a.clearRating() },
     ...history,
 
     ...moves,
-    { id: 'go.open', title: 'Look at the photo large', group: 'Go', keys: ['enter'], run: a => a.open() },
+    { id: 'go.open', needs: 'photo', title: 'Look at the photo large', group: 'Go', keys: ['enter'], run: a => a.open() },
     { id: 'go.back', title: 'Back', group: 'Go', keys: ['escape'], run: a => a.back() },
-    { id: 'go.select.all', title: 'Select all photos', group: 'Go', keys: ['mod+a'], run: a => a.selectAll() },
-    { id: 'go.select.one', title: 'Select only the current photo', group: 'Go', keys: ['mod+d'], run: a => a.collapseSelection() },
+    { id: 'go.select.all', needs: 'photo', title: 'Select all photos', group: 'Go', keys: ['mod+a'], run: a => a.selectAll() },
+    { id: 'go.select.one', needs: 'photo', title: 'Select only the current photo', group: 'Go', keys: ['mod+d'], run: a => a.collapseSelection() },
 
-    { id: 'view.grid', title: 'Grid', group: 'View', keys: ['g'], run: a => a.showGrid() },
-    { id: 'view.cull', title: 'One large photo', group: 'View', keys: ['e'], words: ['cull', 'loupe'], run: a => a.showCull() },
+    { id: 'view.grid', needs: 'folder', title: 'Grid', group: 'View', keys: ['g'], run: a => a.showGrid() },
+    { id: 'view.cull', needs: 'folder', title: 'One large photo', group: 'View', keys: ['e'], words: ['cull', 'loupe'], run: a => a.showCull() },
     { id: 'view.inspector', title: 'Show or hide the inspector', group: 'View', keys: ['i', 'a'], menuKeys: ['mod+i'], run: a => a.toggleAIPanel() },
     { id: 'view.panels', title: 'Show or hide both side panels', group: 'View', keys: ['h'], run: a => a.togglePanels() },
-    { id: 'view.cells.larger', title: 'Larger photos in the grid', group: 'View', keys: ['mod+=', 'mod++'], repeats: true, run: a => a.resizeCells(1) },
-    { id: 'view.cells.smaller', title: 'Smaller photos in the grid', group: 'View', keys: ['mod+-'], repeats: true, run: a => a.resizeCells(-1) },
+    { id: 'view.cells.larger', needs: 'folder', title: 'Larger photos in the grid', group: 'View', keys: ['mod+=', 'mod++'], repeats: true, run: a => a.resizeCells(1) },
+    { id: 'view.cells.smaller', needs: 'folder', title: 'Smaller photos in the grid', group: 'View', keys: ['mod+-'], repeats: true, run: a => a.resizeCells(-1) },
     { id: 'view.zoom', title: 'Zoom to 100% or fit', group: 'View', keys: ['z'], zoom: 'zoomable' },
     { id: 'view.face', title: 'Zoom to the next face', group: 'View', keys: ['f'], zoom: 'zoomable' },
     { id: 'view.zoom.end', title: 'End zoom', group: 'View', keys: ['escape'], zoom: 'zoomed' },
@@ -94,6 +103,8 @@ export const COMMANDS: readonly Command[] = [
 
     { id: 'shoot.open', title: 'Open a folder', group: 'Shoot', menuKeys: ['mod+o'] },
 
+    { id: 'app.commands', title: 'Command box', group: 'App', keys: ['mod+k'], overPages: true, fromText: true, run: a => a.openCommandBox() },
+    { id: 'app.shortcuts', title: 'Keyboard shortcuts', group: 'App', keys: ['?'], overPages: true, words: ['keys', 'help'], run: a => a.openShortcuts() },
     { id: 'app.settings', title: 'Settings', group: 'App', menuKeys: ['mod+,'] },
     { id: 'app.close', title: 'Close CullSnap', group: 'App', menuKeys: ['mod+w'] },
     { id: 'app.minimise', title: 'Minimise the window', group: 'App', menuKeys: ['mod+m'] },
@@ -136,8 +147,7 @@ export function commandFor(e: KeyPress, among: (command: Command) => boolean): C
  */
 export const runsOn = (command: Command, e: { repeat: boolean }) => !e.repeat || !!command.repeats;
 
-/** The keys of the README: each line is one row of its table. */
-const README_ROWS: readonly [string, readonly string[]][] = [
+const ROWS: readonly [string, readonly string[]][] = [
     ['Pick, or take the pick away', ['photo.pick']],
     ['Reject', ['photo.reject']],
     ['Take pick and reject away', ['photo.unflag']],
@@ -158,8 +168,27 @@ const README_ROWS: readonly [string, readonly string[]][] = [
     ['Both side panels', ['view.panels']],
     ['Sidebar', ['view.sidebar']],
     ['Open a folder', ['shoot.open']],
+    ['Command box', ['app.commands']],
+    ['This list of keys', ['app.shortcuts']],
     ['Settings', ['app.settings']],
 ];
+
+/** One line of a table of keys, where five stars are one line. */
+export interface KeyRow {
+    what: string;
+    group: CommandGroup;
+    keys: string[];
+}
+
+/** The table of keys for the README, the shortcut sheet and Help. */
+export function keyRows(): KeyRow[] {
+    return ROWS.map(([what, ids]) => {
+        const commands = ids.flatMap(id => COMMANDS.filter(c => c.id === id));
+        // The second way to write the plus key is the same key to the person.
+        const keys = commands.flatMap(c => [...c.keys ?? [], ...c.menuKeys ?? []]);
+        return { what, group: commands[0].group, keys: keys.filter(k => k !== 'mod++') };
+    });
+}
 
 const WRITTEN: Record<string, string> = {
     mod: 'Ctrl/⌘', shift: 'Shift', enter: 'Enter', escape: 'Esc',
@@ -174,13 +203,6 @@ const written = (chord: string) => {
 
 /** The table of keys as the README holds it. A test keeps the two the same. */
 export function readmeTable(): string {
-    const rows = README_ROWS.map(([what, ids]) => {
-        // The second way to write the plus key is the same key to the person.
-        const keys = ids.flatMap(id => {
-            const command = COMMANDS.find(c => c.id === id);
-            return [...command?.keys ?? [], ...command?.menuKeys ?? []].filter(k => k !== 'mod++');
-        });
-        return `| ${keys.map(written).join(' ')} | ${what} |`;
-    });
+    const rows = keyRows().map(({ what, keys }) => `| ${keys.map(written).join(' ')} | ${what} |`);
     return ['| Keys | What they do |', '|---|---|', ...rows].join('\n');
 }

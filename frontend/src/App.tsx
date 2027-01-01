@@ -15,6 +15,9 @@ import type { SectionId } from './settings/settings';
 import { AddSheet, type AddRequest, type AddTab } from './add/AddSheet';
 import { CloudResultDialog } from './add/CloudResultDialog';
 import { useImports } from './add/useImports';
+import { CommandBox } from './command-box/CommandBox';
+import { ShortcutSheet } from './command-box/ShortcutSheet';
+import { COMMANDS } from './commands';
 import { AboutModal } from './components/AboutModal';
 import { HelpModal, type HelpTopic } from './components/HelpModal';
 import { ReanalyzeModal } from './components/ReanalyzeModal';
@@ -57,7 +60,7 @@ import { useShoot } from './hooks/useShoot';
 import { useScoreOrder } from './hooks/useScoreOrder';
 import { useShootEntry } from './hooks/useShootEntry';
 import { useSelection } from './hooks/useSelection';
-import { useShortcuts } from './hooks/useShortcuts';
+import { useShortcuts, type ShortcutActions } from './hooks/useShortcuts';
 import { useStartup } from './hooks/useStartup';
 import { useTheme } from './hooks/useTheme';
 import { mediaURL } from './mediaURL';
@@ -110,6 +113,8 @@ function App() {
     const ai = useAIRun(currentDir, results.clear);
     const modelCheck = useModelCheck();
     const [settingsSection, setSettingsSection] = useState<SectionId>('general');
+    const [settingsQuery, setSettingsQuery] = useState('');
+    const [settingsAsked, setSettingsAsked] = useState(0);
     const [inspectorTab, setInspectorTab] = useState('info');
     const { order } = layout;
     // While this folder is analyzed, the order by score is the one from when it was
@@ -274,9 +279,12 @@ function App() {
         closePage();
         showDialog('people');
     };
-    const openSettings = (section: SectionId = 'general') => {
+    const openSettings = (section: SectionId = 'general', query = '') => {
         dialogs.close('people');
         setSettingsSection(section);
+        setSettingsQuery(query);
+        // Asking for the same setting again shows it again, whatever the search says by now.
+        if (query) setSettingsAsked(n => n + 1);
         showDialog('settings');
     };
     const changeView = (view: View) => {
@@ -363,7 +371,9 @@ function App() {
         },
     });
 
-    useShortcuts({
+    const keyActions: ShortcutActions = {
+        openCommandBox: () => showDialog('commandBox'),
+        openShortcuts: () => showDialog('shortcuts'),
         undo: () => void history.undo(),
         redo: () => void history.redo(),
         toggleAIPanel,
@@ -395,7 +405,8 @@ function App() {
             if (several) selection.collapse();
             else if (cameFromGrid.current) changeView('grid');
         },
-    });
+    };
+    useShortcuts(keyActions);
 
     // Update state in place instead of reloading the folder: a reload drops the trim
     // points of files that failed, so a retry would export the untrimmed video.
@@ -492,6 +503,41 @@ function App() {
             )}
         </>
     );
+
+    // What the command box can start. Over the settings and the people view it
+    // acts on no photo, as the keys there don't.
+    const overPage = dialogs.isOpen('people') || dialogs.isOpen('settings');
+    const commandRuns: Partial<Record<string, () => void>> = {
+        // Moving one photo on is for keys.
+        ...Object.fromEntries(COMMANDS.filter(c => c.run && c.group !== 'Go' && c.id !== 'app.commands')
+            .map(c => [c.id, () => c.run!(keyActions)])),
+        // In the large view there is nothing to open.
+        ...(layout.view === 'grid' ? { 'go.open': openPhoto } : {}),
+        'go.select.all': keyActions.selectAll,
+        'go.select.one': keyActions.collapseSelection,
+        'view.sidebar': toggleSidebar,
+        'shoot.open': () => { closePage(); void chooseFolder(); },
+        'app.settings': () => openSettings(),
+    };
+    const rejected = shoot.count('rejected');
+    const moreCommands = [
+        { id: 'people', title: 'Show people', words: 'faces', run: openPeople },
+        ...(currentDir && !overPage && displayPhotos.length > 0 ? [{ id: 'export', title: 'Export…', words: 'copy save', run: startExport }] : []),
+        ...(!overPage && rejected > 0 && !rejects.busy
+            ? [{ id: 'rejects', title: `Move ${formatCount(rejected)} ${rejected === 1 ? 'reject' : 'rejects'}…`, run: rejects.ask }] : []),
+        ...(!overPage && photos.length > 0 && !duplicates.isRunning
+            ? [{ id: 'similar', title: 'Search for similar shots', words: 'duplicates', run: () => void duplicates.find() }] : []),
+        ...(!overPage && ai.enabled && photos.length > 0 && !ai.isAnalyzing
+            ? [{ id: 'analyze', title: analyzeLabel, words: 'ai score', run: ai.start }] : []),
+    ];
+    const showFile = (path: string) => {
+        const photo = displayPhotos.find(p => p.Path === path);
+        if (!photo) return;
+        closePage();
+        selection.select(path);
+        active.show(photo);
+        setView('cull');
+    };
 
     const openActivity = () => {
         setInspectorTab('activity');
@@ -628,7 +674,7 @@ function App() {
                         ) : <SizeSlider size={layout.cell} onChange={setCell} />}
                     />
                     {!several && keysHint.shown && photos.length > 0 && (
-                        <KeysHint onShowAll={() => openHelp('Shortcuts')} onClose={keysHint.close} />
+                        <KeysHint onShowAll={() => showDialog('shortcuts')} onClose={keysHint.close} />
                     )}
                 </>)}
                 photo={currentDir && (
@@ -725,8 +771,9 @@ function App() {
                     />
                 ) : dialogs.isOpen('settings') && (
                     <SettingsView
-                        key={settingsSection}
+                        key={`${settingsSection} ${settingsAsked}`}
                         initialSection={settingsSection}
+                        initialQuery={settingsQuery}
                         theme={themeChoice}
                         onThemeChange={setTheme}
                         pairs={layout.pairs}
@@ -837,6 +884,28 @@ function App() {
                     onCancel={duplicates.cancelPlan}
                 />
             )}
+
+            {dialogs.isOpen('commandBox') && (
+                <CommandBox
+                    has={{
+                        folder: !!currentDir && !overPage,
+                        photo: targets.length > 0 && !overPage,
+                        undo: !overPage && !!marks.history.next('undo'),
+                        redo: !overPage && !!marks.history.next('redo'),
+                    }}
+                    run={commandRuns}
+                    more={moreCommands}
+                    people={results.people.map(c => ({ id: c.id, label: c.label || 'Unnamed person' }))}
+                    onPerson={showPerson}
+                    files={currentDir ? displayPhotos.map(p => ({ path: p.Path, name: baseName(p.Path) })) : []}
+                    mac={probe?.OS === 'darwin'}
+                    onFile={showFile}
+                    onSetting={openSettings}
+                    onFolder={dir => { closePage(); void openFolder(dir); }}
+                    onClose={() => dialogs.close('commandBox')}
+                />
+            )}
+            {dialogs.isOpen('shortcuts') && <ShortcutSheet onClose={() => dialogs.close('shortcuts')} />}
 
             {dialogs.isOpen('about') && <AboutModal onClose={() => dialogs.close('about')} />}
             {dialogs.isOpen('help') && <HelpModal initialTab={helpTopic} onClose={() => dialogs.close('help')} />}
