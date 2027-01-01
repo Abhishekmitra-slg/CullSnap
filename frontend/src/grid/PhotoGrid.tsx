@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
 import type { model } from '../../wailsjs/go/models';
-import { Thumbnail } from '../components/Thumbnail';
-import { mediaURL } from '../mediaURL';
-import { baseName } from '../paths';
 import { PANES_SETTLED } from '../shell/Shell';
 import { Button } from '../ui/Button/Button';
 import { GridCell, type ClickKind } from './GridCell';
@@ -16,7 +13,6 @@ export type { ClickKind };
 
 export interface PhotoGridProps {
     photos: model.Photo[];
-    duplicateGroups?: model.Photo[][];
     picked: ReadonlySet<string>;
     rejected: ReadonlySet<string>;
     exported: ReadonlySet<string>;
@@ -69,14 +65,14 @@ function useStableHandlers(props: PhotoGridProps) {
 
 /** The photos of a shoot, of which only the rows near the screen are drawn. */
 export function PhotoGrid(props: PhotoGridProps) {
-    const { photos, duplicateGroups, currentPath, cellSize, onColumnsChange, multiSelected, footer } = props;
+    const { photos, currentPath, cellSize, onColumnsChange, multiSelected, footer } = props;
     const scrollRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(800);
     const handlers = useStableHandlers(props);
 
     // The list is not there while there is nothing to show, so it is watched once it is.
-    const hasList = photos.length > 0 || (duplicateGroups?.length ?? 0) > 0;
+    const hasList = photos.length > 0;
     useEffect(() => {
         const list = scrollRef.current;
         if (!list) return;
@@ -130,7 +126,6 @@ export function PhotoGrid(props: PhotoGridProps) {
         scrolled.current = { paths: photos.map(p => p.Path), current: currentPath ?? '', row: currentRow, columns, rowHeight };
         if (onlyAdded) return;
         if (currentRow >= 0) virtualizer.scrollToIndex(currentRow, { align: 'auto' });
-        // The current photo may be among the Hidden Duplicates, below the grid.
         else if (last && changed) virtualizer.scrollToOffset(0);
     });
 
@@ -210,27 +205,6 @@ export function PhotoGrid(props: PhotoGridProps) {
                         </div>
                     ))}
                 </div>
-
-                {duplicateGroups && duplicateGroups.length > 0 && (
-                    <details className="duplicates-section">
-                        <summary>
-                            Hidden Duplicates ({duplicateGroups.reduce((acc, g) => acc + g.length, 0)})
-                        </summary>
-                        <div className="photo-grid">
-                            {duplicateGroups.flat().map(photo => (
-                                <button
-                                    type="button"
-                                    key={photo.Path}
-                                    className={`thumbnail-card ${styles.moved} ${currentPath === photo.Path ? 'active' : ''}`}
-                                    onClick={() => props.onPhotoClick(photo, 'only')}
-                                    onDoubleClick={() => props.onPhotoOpen?.(photo)}
-                                >
-                                    <Thumbnail src={mediaURL(photo.ThumbnailPath || photo.Path)} alt={baseName(photo.Path)} />
-                                </button>
-                            ))}
-                        </div>
-                    </details>
-                )}
             </div>
             {footer}
         </>

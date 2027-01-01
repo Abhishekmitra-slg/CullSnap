@@ -316,3 +316,17 @@ func TestUpgradeFromRejectFlag(t *testing.T) {
 	assert.Equal(t, "/photos/a.jpg", queryString(t, db, "SELECT path FROM rejected"))
 	assert.Equal(t, "0", queryString(t, db, "SELECT COUNT(*) FROM photo_info"))
 }
+
+// Keep was not recorded apart from the search's suggestion before this step, so
+// every stored group counts as chosen and no mark takes a Keep back.
+func TestUpgradeKeepsChoicesInStoredSimilarGroups(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "cullsnap.db")
+	db := openRaw(t, dbPath)
+	before := len(upgradeSteps) - 1
+	require.NoError(t, upgradeDatabase(db, dbPath, upgradeSteps[:before]))
+	_, err := db.Exec("INSERT INTO similar_groups (folder_path, group_no, photo_path, keep) VALUES ('/photos', 0, '/photos/a.jpg', 1)")
+	require.NoError(t, err)
+
+	require.NoError(t, upgradeDatabase(db, dbPath, upgradeSteps))
+	assert.Equal(t, "1", queryString(t, db, "SELECT chosen FROM similar_groups"))
+}

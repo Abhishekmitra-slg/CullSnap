@@ -25,6 +25,8 @@ export interface ComparePaneProps {
     rating: number;
     /** In a review of similar shots, whether this one stays. */
     kept: boolean;
+    /** Why the search for similar shots would keep this photo. */
+    suggested?: string;
     actualSize: boolean;
     center: Point;
     /** Whether this pane may load the original file, which takes much memory. */
@@ -74,7 +76,7 @@ export function ComparePane(props: ComparePaneProps) {
     const picture = box ? styles.picture : `${styles.picture} ${styles.fill}`;
 
     const state = [
-        props.kept && 'kept', props.picked && 'picked', props.rejected && 'rejected',
+        props.suggested && `suggested: ${props.suggested.toLowerCase()}`, props.kept && 'kept', props.picked && 'picked', props.rejected && 'rejected',
         props.rating > 0 && (props.rating === 1 ? '1 star' : `${props.rating} stars`),
     ].filter(Boolean).join(', ');
 
@@ -120,6 +122,7 @@ export function ComparePane(props: ComparePaneProps) {
                     }} />}
             </div>
             <div className={styles.line} aria-hidden="true">
+                {props.suggested && <span className={styles.suggested}>Suggested · {props.suggested}</span>}
                 {props.kept && <span className={styles.kept}>Kept</span>}
                 {props.picked && <span className={`${styles.flag} ${styles.pick}`}><Check size={12} strokeWidth={3} /></span>}
                 {props.rejected && <span className={`${styles.flag} ${styles.reject}`}><X size={12} strokeWidth={3} /></span>}

@@ -79,7 +79,7 @@ After an update, CullSnap shows what is new once. You find it again under [setti
         summary: 'What to try first, and what to send with a report.',
         words: 'error bug crash slow log help support troubleshoot diagnostics performance missing photos',
         text: `
-- **Photos are missing:** look at the filters first, see [page:filters]. Also look under **Rejected** and **Similar shots** in the sidebar.
+- **Photos are missing:** look at the filters first, see [page:filters]. Also look under **Rejected** in the sidebar, and in the folder “duplicates” beside them, where moved similar shots go.
 - **Files could not be read:** check that the drive is still connected and that you may open the folder.
 - **Videos have no picture:** CullSnap could not download its video tools. Check the connection and start CullSnap again.
 - **It is slow:** [setting:metrics] shows what the computer is doing. A photo on a network drive or an old card takes longer.

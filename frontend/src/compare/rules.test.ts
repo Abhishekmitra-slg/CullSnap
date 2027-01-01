@@ -63,16 +63,31 @@ describe('similar shots', () => {
     });
 
     it('move neither what stays nor what is picked or rejected', () => {
-        const marks = { picked: new Set(['b']), rejected: new Set(['c']) };
+        const marks = { picked: new Set(['b']), rejected: new Set(['c']), ratings: {} };
         const { plan, rejected } = planMoves(reviewGroups(stored, present), marks, present);
         expect(plan.map(g => [g.stays.map(s => s.files[0].Path), g.move.map(s => s.files[0].Path)]))
             .toEqual([[['a', 'b'], ['d']]]);
         expect(rejected).toBe(1);
     });
 
+    it('do not move a starred shot', () => {
+        const marks = { picked: new Set<string>(), rejected: new Set<string>(), ratings: { d: 2 } };
+        const { plan } = planMoves(reviewGroups(stored, present), marks, present);
+        expect(plan.flatMap(g => g.move.map(s => s.files[0].Path))).not.toContain('d');
+    });
+
+    it('do not move a Live Photo whose video is starred', () => {
+        const live = reviewGroups(stored, present);
+        const shot = live.flatMap(g => g.shots).find(s => s.files[0].Path === 'd')!;
+        shot.sidecars = ['d.mov'];
+        const marks = { picked: new Set<string>(), rejected: new Set<string>(), ratings: { 'd.mov': 2 } };
+        const { plan } = planMoves(live, marks, present);
+        expect(plan.flatMap(g => g.move.map(s => s.files[0].Path))).not.toContain('d');
+    });
+
     it('take nothing from a group where nothing would stay', () => {
         const kept = reviewGroups(stored, present).flatMap(g => [...g.kept]);
-        const marks = { picked: new Set<string>(), rejected: new Set(kept) };
+        const marks = { picked: new Set<string>(), rejected: new Set(kept), ratings: {} };
         expect(planMoves(reviewGroups(stored, present), marks, present).plan).toEqual([]);
     });
 });

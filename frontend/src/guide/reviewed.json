@@ -1,6 +1,7 @@
 {
  "App.tsx": [
   "%. This happens only when they are new or have changed.",
+  "A picked or starred photo stays",
   "AI analysis",
   "Activity",
   "All",
@@ -28,7 +29,6 @@
   "No photos match:",
   "No picks yet. Press P on a photo to pick it.",
   "No rejects. Press X on a photo to reject it.",
-  "No similar shots were moved aside.",
   "Not saved",
   "Not undone",
   "Nothing to compare",
@@ -43,6 +43,7 @@
   "Review",
   "Search again",
   "Search for similar shots",
+  "Show duplicates folder",
   "Show people",
   "Show the folder",
   "Show what failed",
@@ -61,9 +62,12 @@
   "folder or file",
   "folders or files",
   "groups in",
+  "in the folder “duplicates”",
   "not analyzed",
   "not described",
   "not shown.",
+  "photo is",
+  "photos are",
   "photos •",
   "picked",
   "the native decoder",
@@ -662,6 +666,7 @@
   ", not 100%",
   "Kept",
   "Screen size",
+  "Suggested ·",
   "Thumbnail"
  ],
  "components/AIOnboardingModal.tsx": [
@@ -951,7 +956,6 @@
  ],
  "grid/PhotoGrid.tsx": [
   "HEIC",
-  "Hidden Duplicates (",
   "JPEG",
   "No photos loaded",
   "Open Folder",

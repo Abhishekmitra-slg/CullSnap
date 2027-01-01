@@ -32,6 +32,13 @@ func SelectKeepers(ctx context.Context, groups []*DuplicateGroup, similarityThre
 		if err := FindBestPhotos(ctx, contests, thumbnailDir, progressCallback, aiScoreFn); err != nil {
 			return nil, err
 		}
+		// A contest compares only the kept photos, so its winner cannot claim to
+		// lead its whole new group in anything.
+		for _, contest := range contests {
+			if keeper := contest.Keeper(); keeper != nil {
+				keeper.KeepReason = bestOverall
+			}
+		}
 		groups = merged
 	}
 }

@@ -3,6 +3,7 @@ import {
     CheckDedupStatus, FindDuplicates, GetSimilarGroups, MoveDuplicates, SetSimilarKeep, UndoDuplicateMove,
 } from '../../wailsjs/go/app/App';
 import { app, model } from '../../wailsjs/go/models';
+import { parentPath } from '../paths';
 import type { SimilarShots } from '../stacks';
 import type { ActivePhoto } from './useActivePhoto';
 import type { Folder, FolderLoad } from './useFolder';
@@ -16,15 +17,15 @@ export interface MovePlan {
 
 /** Finding, moving and restoring the duplicates of the open folder. */
 export interface Duplicates {
-    /** Photos that were moved aside, one list per move. */
-    groups: model.Photo[][];
     /** The groups of similar shots of the open folder that are still together. */
     similar: SimilarShots[];
     /** The same groups with all the backend says about their shots. */
     stored: app.SimilarGroup[];
     completed: boolean;
     undoCount: number;
-    /** The photos that a move or an undo is taking somewhere right now. */
+    /** What is in the folder “duplicates” of the open folder, if anything is. */
+    movedAside: { count: number; path: string } | null;
+    /** The photos that a move is taking away right now. */
     movingPaths: ReadonlySet<string>;
     /** A search of the open folder found groups that nobody has looked at yet. */
     found: boolean;
@@ -67,11 +68,11 @@ const NO_STORED: app.SimilarGroup[] = [];
 
 /** Holds the state of the duplicate operations. */
 export function useDuplicates(folder: Folder, active: ActivePhoto, history: History): Duplicates {
-    const [groups, setGroups] = useState<model.Photo[][]>([]);
     // Kept with their folder, as a search or a move can end after another one is open.
     const [stored, setStored] = useState({ dir: '', groups: NO_STORED });
     const [completed, setCompleted] = useState(false);
     const [undoCount, setUndoCount] = useState(0);
+    const [movedAside, setMovedAside] = useState<Duplicates['movedAside']>(null);
     // What a search found, kept with its folder and offered only while that one is open.
     const [found, setFound] = useState<{ dir: string; groups: number; note: string; seen: boolean } | null>(null);
     const [asked, setAsked] = useState<{ dir: string; plan: MovePlan[] } | null>(null);
@@ -113,19 +114,18 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
 
     const restore = async (load: FolderLoad) => {
         restores.current++;
-        setGroups([]);
         setCompleted(false);
         setUndoCount(0);
+        setMovedAside(null);
         // Not waited for: reading them looks at every file of the groups.
         void readSimilar(load.dir);
         try {
             const status = await CheckDedupStatus(load.dir);
             if (load.isStale()) return;
             setUndoCount(status?.undoCount || 0);
-            if (status && status.hasDuplicates && status.duplicates) {
-                setGroups([status.duplicates]);
-                setCompleted(true);
-            }
+            const first = status?.duplicates?.[0]?.Path;
+            if (first) setMovedAside({ count: status.duplicateCount, path: parentPath(first) });
+            if (status?.hasDuplicates) setCompleted(true);
         } catch (e) {
             // No earlier results, that's fine
             console.debug('[duplicates] no saved status:', e);
@@ -196,10 +196,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
         const before = restores.current;
         return run('Moving duplicates failed', () => whileMoving(leaving, async () => {
             const result = await MoveDuplicates(dir, paths);
-            const newPaths = new Map(result.moved.map(m => [m.originalPath, m.movedPath]));
-            const movedPhotos = planned
-                .filter(p => newPaths.has(p.Path))
-                .map(p => model.Photo.createFrom({ ...p, Path: newPaths.get(p.Path) }));
+            const newPaths = new Set(result.moved.map(m => m.originalPath));
 
             // In another folder by now, there is nothing on screen to change. The
             // folder shows the result when it is opened again.
@@ -210,9 +207,8 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
                 await reload(dir);
             } else if (open) {
                 if (result.moved.length > 0) setUndoCount(result.moved.length);
-                if (movedPhotos.length > 0) {
+                if (newPaths.size > 0) {
                     now.current.folder.update(list => list.filter(p => !newPaths.has(p.Path)));
-                    setGroups(prev => [...prev, movedPhotos]);
                     setCompleted(true);
                 }
             }
@@ -239,8 +235,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
         if (!dir) return;
         // As for rejects: whichever way it is asked, the step goes.
         history.dropMove(dir, 'similar');
-        const returning = new Set(groups.flat().map(p => p.Path));
-        return run('Undo failed', () => whileMoving(returning, async () => {
+        return run('Undo failed', async () => {
             const result = await UndoDuplicateMove(dir);
             // Waited for, so that the photos stay out of reach until the new list is there.
             // Reading the folder again reads the groups, too.
@@ -253,7 +248,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be restored: ${result.errors[0]}`);
             setNoticeIsProblem(result.errors.length > 0 || result.missing.length > 0);
             setNotice(parts.join(' '));
-        }));
+        });
     };
 
     const setKeep = async (path: string, keep: boolean) => {
@@ -269,7 +264,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
     };
 
     return {
-        groups, completed, undoCount, plan, stored: groupsHere, similar, setKeep,
+        completed, undoCount, movedAside, plan, stored: groupsHere, similar, setKeep,
         found: !!here && !here.seen,
         // Kept after it was looked at: the confirmation still tells what was not compared.
         seen: () => setFound(found => found && found.dir === folder.dir ? { ...found, seen: true } : found),
