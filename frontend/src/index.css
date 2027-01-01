@@ -298,23 +298,6 @@ h2 {
 }
 
 /* ═══════════════════════════════════════════════
-   DUPLICATES SECTION
-   ═══════════════════════════════════════════════ */
-
-.duplicates-section {
-  margin: 16px 0;
-  cursor: pointer;
-}
-
-.duplicates-section summary {
-  font-size: 0.8125rem;
-  color: var(--color-text-2);
-  font-weight: 600;
-  padding: 8px 0;
-  opacity: 0.8;
-}
-
-/* ═══════════════════════════════════════════════
    VIDEO TRIM SLIDERS
    ═══════════════════════════════════════════════ */
 

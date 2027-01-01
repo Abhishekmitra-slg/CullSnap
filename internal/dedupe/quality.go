@@ -313,6 +313,72 @@ func normalizeMinMax(values []float64) []float64 {
 	return result
 }
 
+// keepClaim is something that can be said about a photo: how well it does in one
+// measure, from 0 to 1, and how much that measure counts.
+type keepClaim struct {
+	words  string
+	value  float64
+	weight float64
+}
+
+// keepCandidate is a photo that could be kept, with its score.
+type keepCandidate struct {
+	score    *photoScores
+	weighted float64
+	claims   []keepClaim
+}
+
+// bestOverall is said of a kept photo that leads in no single measure.
+const bestOverall = "Best overall"
+
+// keepReason says why best is kept. It only claims a measure in which no other
+// photo that could be kept does better, and takes the one that put best furthest
+// ahead of the runner-up.
+func keepReason(scores []*photoScores, eligible []keepCandidate, best *photoScores, photos int) string {
+	// A photo that could not be measured leaves nothing to compare with.
+	if len(scores) < photos {
+		return bestOverall
+	}
+	var winner, second *keepCandidate
+	for i := range eligible {
+		c := &eligible[i]
+		switch {
+		case c.score == best:
+			winner = c
+		case second == nil || c.weighted > second.weighted:
+			second = c
+		}
+	}
+	if winner == nil {
+		return bestOverall
+	}
+	if second == nil {
+		// The others are smaller, recompressed or converted copies of it.
+		smaller := !slices.ContainsFunc(scores, func(s *photoScores) bool { return s != best && s.pixels >= best.pixels })
+		switch {
+		case smaller && best.pixels == math.MaxInt:
+			return "Has the RAW"
+		case smaller:
+			return "Full size"
+		default:
+			return "Original file"
+		}
+	}
+	reason, lead := bestOverall, 0.0
+	for k, claim := range winner.claims {
+		leads := !slices.ContainsFunc(eligible, func(c keepCandidate) bool {
+			return k < len(c.claims) && c.claims[k].value > claim.value
+		})
+		if k >= len(second.claims) || !leads {
+			continue
+		}
+		if ahead := claim.weight * (claim.value - second.claims[k].value); ahead > lead {
+			reason, lead = claim.words, ahead
+		}
+	}
+	return reason
+}
+
 // FindBestPhotos selects the best photo in each duplicate group using
 // multi-factor quality scoring: sharpness, exposure, noise, and contrast.
 // If aiScoreFn is non-nil and returns a score for a photo, that score
@@ -453,6 +519,7 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 
 				bestIdx := 0
 				bestScore := math.Inf(-1)
+				var eligible []keepCandidate
 				for i := range scores {
 					if px := scores[i].pixels; float64(px) < minKeeperPixelShare*float64(maxPixels) {
 						if logger.Log != nil {
@@ -500,16 +567,34 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 						)
 					}
 
+					claims := []keepClaim{
+						{"Sharpest", normSharpness[i], weightSharpness},
+						{"Best exposure", normExposure[i], weightExposure},
+						{"Least noise", invertedNoise, weightNoise},
+						{"Most contrast", normContrast[i], weightContrast},
+					}
+					if groupHasAI && scores[i].hasAIScore {
+						for c := range claims {
+							claims[c].weight *= 1.0 - aiFaceWeight
+						}
+						claims = append(claims, keepClaim{"Highest AI score", scores[i].aiScore, aiFaceWeight})
+					}
+					eligible = append(eligible, keepCandidate{score: scores[i], weighted: weighted, claims: claims})
+
 					if weighted > bestScore {
 						bestScore = weighted
 						bestIdx = i
 					}
 				}
 				bestPhoto = scores[bestIdx].photo
+				bestPhoto.KeepReason = keepReason(scores, eligible, scores[bestIdx], len(group.Photos))
 			}
 
 			for _, photo := range group.Photos {
 				photo.IsUnique = photo == bestPhoto && bestPhoto != nil
+				if photo != bestPhoto {
+					photo.KeepReason = ""
+				}
 			}
 
 			if bestPhoto == nil && len(group.Photos) > 0 {

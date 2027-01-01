@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ClearAllVLMData, DeleteVLMModel, DownloadAIModels, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights,
-    GetVLMCustomInstructions, GetVLMDetailedStatus, SetAIWeights, SetVLMCustomInstructions, StartVLMEngine, StopVLMEngine,
+    GetVLMDetailedStatus, SetAIWeights, StartVLMEngine, StopVLMEngine,
 } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 import { useModelCheck } from '../hooks/useModelCheck';
@@ -17,21 +17,26 @@ type Report = (id: string, change: () => Promise<unknown>) => Promise<boolean>;
 // although the others can still score photos.
 const modelState = () => GetAIScoringStatus()
     .then(status => {
+        const missingBytes = status?.missingBytes ?? 0;
         const missing = (status?.plugins ?? []).filter(plugin => !plugin.available);
-        if (status?.hasModels && missing.length === 0) return 'installed' as const;
+        if (status?.hasModels && missing.length === 0) return { found: 'installed' as const, missingBytes };
         const onlyEyes = status?.ready && missing.every(plugin => plugin.category === 'expression');
-        return onlyEyes ? 'eyes-missing' as const : 'missing' as const;
+        return { found: onlyEyes ? 'eyes-missing' as const : 'missing' as const, missingBytes };
     })
     .catch(e => {
         console.warn('[settings] failed to load the model status:', e);
-        return 'missing' as const;
+        return { found: 'missing' as const, missingBytes: 0 };
     });
 
 export function ModelDownload() {
     const [state, setState] = useState<'idle' | 'busy' | 'ready'>('idle');
     const [problem, setProblem] = useState<string | null>(null);
+    const [missingBytes, setMissingBytes] = useState(0);
     useEffect(() => {
-        void modelState().then(found => { if (found === 'installed') setState('ready'); });
+        void modelState().then(status => {
+            setMissingBytes(status.missingBytes);
+            if (status.found === 'installed') setState('ready');
+        });
     }, []);
     const download = async () => {
         setState('busy');
@@ -39,7 +44,8 @@ export function ModelDownload() {
         try {
             await DownloadAIModels();
             // A download can succeed and a model still fail to load.
-            const found = await modelState();
+            const { found, missingBytes: left } = await modelState();
+            setMissingBytes(left);
             setState(found === 'installed' ? 'ready' : 'idle');
             if (found === 'eyes-missing') {
                 setProblem('Scoring is ready, but the eye check could not be installed. The log says why.');
@@ -56,6 +62,7 @@ export function ModelDownload() {
         <div className={styles.block}>
             <div className={styles.buttons}>
                 {state !== 'ready' && <Button size="small" busy={state === 'busy'} onClick={() => void download()}>Download models</Button>}
+                {state !== 'ready' && missingBytes > 0 && <span className={styles.muted}>{formatBytes(missingBytes)} to download</span>}
                 {state === 'ready' && <span role="status" className={styles.muted}>Models ready</span>}
             </div>
             {problem && <div role="alert" className={styles.failed}>{problem}</div>}
@@ -173,47 +180,6 @@ export function Weights({ report }: { report: Report }) {
             <div className={styles.buttons}>
                 <Button size="small" kind="quiet" onClick={() => void save(DEFAULT_WEIGHTS)}>Reset weights</Button>
             </div>
-        </div>
-    );
-}
-
-export function Instructions({ report, labels }: { report: Report; labels: { 'aria-labelledby': string; 'aria-describedby': string | undefined } }) {
-    const [text, setText] = useState('');
-    const saved = useRef('');
-    const latest = useRef('');
-    const change = (next: string) => {
-        latest.current = next;
-        setText(next);
-    };
-
-    useEffect(() => {
-        GetVLMCustomInstructions().then(found => {
-            saved.current = found ?? '';
-            change(found ?? '');
-        }).catch(e => console.error('[settings] failed to load the custom instructions:', e));
-    }, []);
-
-    const save = () => {
-        const value = latest.current;
-        if (value === saved.current) return;
-        void report('aiInstructions', async () => {
-            // The answer is the text without what was refused.
-            const kept = await SetVLMCustomInstructions(value);
-            saved.current = kept;
-            change(kept);
-        });
-    };
-    // Closing the view while the box has the focus sends no blur.
-    const saveNow = useRef(save);
-    useEffect(() => { saveNow.current = save; });
-    useEffect(() => () => saveNow.current(), []);
-
-    return (
-        <div className={styles.block}>
-            <textarea {...labels} className={styles.instructions} maxLength={500} value={text}
-                placeholder="e.g. Prefer photos with natural lighting. Penalise motion blur."
-                onChange={e => change(e.target.value)} onBlur={save} />
-            <div className={styles.muted}>{text.length}/500</div>
         </div>
     );
 }

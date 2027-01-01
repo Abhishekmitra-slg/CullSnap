@@ -3,8 +3,10 @@ package vlm
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Config KV key constants for the SQLite app_config table.
@@ -17,7 +19,14 @@ const (
 	ConfigKeySetupComplete      = "vlm_setup_complete"
 
 	// MaxCustomInstructionsLen is the maximum number of characters allowed in custom instructions.
-	MaxCustomInstructionsLen = 500
+	MaxCustomInstructionsLen = 2000
+
+	// MaxLocalInstructionsBytes is how much of the instructions the engine on this
+	// computer gets. Its context has 4096 tokens for five pictures, CullSnap's
+	// text, the person's and the answer. A token is never less than a byte, so this
+	// many bytes fit in any language. 2,000 characters do not: measured with the
+	// E2B model, they are 391 tokens of English and up to 8,000 of rare script.
+	MaxLocalInstructionsBytes = 2000
 )
 
 // ManagerConfig holds runtime configuration for the VLM manager.
@@ -56,37 +65,44 @@ var sanitizePrefixes = []string{
 // SanitizeCustomInstructions removes potentially dangerous lines from user-supplied
 // custom instructions and enforces the MaxCustomInstructionsLen limit.
 //
-// Lines are rejected if they start with "System:", "Respond with:", "{", or "}".
+// Lines are rejected if they start with one of sanitizePrefixes.
 // The result is trimmed and truncated to MaxCustomInstructionsLen runes.
 func SanitizeCustomInstructions(input string) string {
-	lines := strings.Split(input, "\n")
-	kept := make([]string, 0, len(lines))
+	kept, _ := FilterCustomInstructions(input)
+	return kept
+}
 
-	for _, line := range lines {
+// FilterCustomInstructions is SanitizeCustomInstructions that also returns the
+// lines it left out, so that the person can be told.
+func FilterCustomInstructions(input string) (kept string, dropped []string) {
+	var lines []string
+	for _, line := range strings.Split(input, "\n") {
 		trimmed := strings.TrimSpace(line)
-		rejected := false
-
-		for _, prefix := range sanitizePrefixes {
-			if strings.HasPrefix(trimmed, prefix) {
-				rejected = true
-				break
-			}
+		if slices.ContainsFunc(sanitizePrefixes, func(prefix string) bool { return strings.HasPrefix(trimmed, prefix) }) {
+			dropped = append(dropped, trimmed)
+			continue
 		}
-
-		if !rejected {
-			kept = append(kept, line)
-		}
+		lines = append(lines, line)
 	}
 
-	result := strings.TrimSpace(strings.Join(kept, "\n"))
-
-	// Truncate to MaxCustomInstructionsLen runes.
-	runes := []rune(result)
-	if len(runes) > MaxCustomInstructionsLen {
-		result = string(runes[:MaxCustomInstructionsLen])
+	kept = strings.TrimSpace(strings.Join(lines, "\n"))
+	if runes := []rune(kept); len(runes) > MaxCustomInstructionsLen {
+		kept = string(runes[:MaxCustomInstructionsLen])
 	}
+	return kept, dropped
+}
 
-	return result
+// LocalInstructions returns the part of the instructions that the engine on this
+// computer gets: the start, cut between characters at MaxLocalInstructionsBytes.
+func LocalInstructions(sanitized string) string {
+	if len(sanitized) <= MaxLocalInstructionsBytes {
+		return sanitized
+	}
+	end := MaxLocalInstructionsBytes
+	for end > 0 && !utf8.RuneStart(sanitized[end]) {
+		end--
+	}
+	return sanitized[:end]
 }
 
 // HashCustomInstructions returns a short deterministic hash used to key cached

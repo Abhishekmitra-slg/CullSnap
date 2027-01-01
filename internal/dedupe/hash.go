@@ -39,6 +39,7 @@ type PhotoInfo struct {
 	Sidecars   []string // other files that move with the shot: edits (.xmp) and a Live Photo's video
 	Hash       *goimagehash.ImageHash
 	IsUnique   bool
+	KeepReason string    // why the photo is the one to keep, in the words the window shows
 	GroupID    string    // used to bind duplicate photos together
 	DateTaken  time.Time // cached EXIF date
 	HasDate    bool      // whether DateTaken is valid

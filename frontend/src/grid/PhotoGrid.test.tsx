@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { model } from '../../wailsjs/go/models';
 import { PhotoGrid } from './PhotoGrid';
 
-// The duplicates section shows the same cards as the grid, whose rows need a
-// layout that the test browser doesn't have.
+// One card is enough for what it says about its picture.
 function gridWith(activePhotoPath: string) {
     const photo = model.Photo.createFrom({ Path: '/photos/a.jpg' });
+    // jsdom has no layout, and the grid only draws the rows that fit its size.
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(2000);
     return (
         <PhotoGrid
-            photos={[]}
-            duplicateGroups={[[photo]]}
+            photos={[photo]}
             picked={new Set()}
             rejected={new Set()}
             exported={new Set()}
@@ -35,6 +35,7 @@ describe('thumbnail shimmer', () => {
     });
     afterEach(() => {
         cleanup();
+        vi.restoreAllMocks();
         vi.unstubAllGlobals();
     });
 
@@ -153,13 +154,6 @@ describe('cells', () => {
         rerender(grid(then));
         return scrollTo;
     };
-
-    it('stays where it is when a Hidden Duplicate becomes current', () => {
-        const duplicateGroups = [[model.Photo.createFrom({ Path: '/photos/duplicates/d.jpg' })]];
-        const scrollTo = scrollsFor({ duplicateGroups }, { duplicateGroups, currentPath: '/photos/duplicates/d.jpg' });
-
-        expect(scrollTo).not.toHaveBeenCalled();
-    });
 
     it('stays where it is when a scan adds photos at the end', () => {
         const scrollTo = scrollsFor({ photos: photos.slice(0, 2) }, { photos });

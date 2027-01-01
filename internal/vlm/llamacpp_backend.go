@@ -576,7 +576,7 @@ func (b *LlamaCppBackend) RankPhotos(ctx context.Context, req RankRequest) (*Ran
 		)
 	}
 
-	systemPrompt, userPrompt := rankPrompts(req, req.UseCase)
+	systemPrompt, userPrompt := localRankPrompts(req)
 
 	maxTokens := req.TokenBudget
 	if maxTokens <= 0 {

@@ -30,7 +30,7 @@ function Table({caption, first, second, rows}: {caption: string; first: string; 
                 <tr>
                     <th scope="col">{first}</th>
                     {second && <th scope="col" className={styles.text}>{second}</th>}
-                    {['Requests', 'Photos', 'Tokens in', 'Out', 'Total', 'Cost'].map(head => <th key={head} scope="col">{head}</th>)}
+                    {['Requests', 'Descriptions', 'Tokens in', 'Out', 'Total', 'Cost'].map(head => <th key={head} scope="col">{head}</th>)}
                 </tr>
             </thead>
             <tbody>
@@ -38,7 +38,8 @@ function Table({caption, first, second, rows}: {caption: string; first: string; 
                     <tr key={row.key}>
                         <th scope="row">{row.label}</th>
                         {second && <td className={styles.text}>{row.source2}</td>}
-                        <td>{row.requests.toLocaleString('en-US')}</td>
+                        {/* Of this computer only what a step of a run used is recorded. */}
+                        <td>{row.kind === 'local' ? '—' : row.requests.toLocaleString('en-US')}</td>
                         <td>{row.photos.toLocaleString('en-US')}</td>
                         <td>{split(row.inputTokens, row)}</td>
                         <td>{split(row.outputTokens, row)}</td>

@@ -601,13 +601,20 @@ describe('duplicates', () => {
     const stored = (...files: string[]) => [app.SimilarGroup.createFrom({
         shots: files.map((name, i) => ({ keep: i === 0, files: [photo(name)], sidecars: [] })),
     })];
+    // The backend lists a group until its photos have been moved. It is read more
+    // than once before that, such as after a mark.
+    const untilMoved = (groups: app.SimilarGroup[]) => {
+        vi.mocked(backend.MoveDuplicates).mockClear();
+        vi.mocked(backend.GetSimilarGroups).mockImplementation(async () =>
+            vi.mocked(backend.MoveDuplicates).mock.calls.length ? [] : groups);
+    };
     const moved = (...files: string[]) => files.map(name =>
         ({ originalPath: `/photos/${name}`, movedPath: `/photos/duplicates/${name}` }));
 
     async function find() {
         vi.mocked(backend.FindDuplicates).mockResolvedValue(found);
         const user = await openFolder();
-        vi.mocked(backend.GetSimilarGroups).mockResolvedValueOnce(stored('a.jpg', 'b.jpg', 'c.jpg')).mockResolvedValue([]);
+        untilMoved(stored('a.jpg', 'b.jpg', 'c.jpg'));
         await user.click(screen.getByRole('button', { name: /similar shots/i }));
         await user.click(await screen.findByRole('button', { name: /^Move 2 similar shots/ }));
         const dialog = await screen.findByRole('dialog', { name: /move 2 similar shots/i });
@@ -625,6 +632,19 @@ describe('duplicates', () => {
         expect(dialog.textContent).toContain('1 photo could not be compared.');
     });
 
+    it('says which photo of a group the search suggests, and why', async () => {
+        const user = await openFolder();
+        const [group] = stored('a.jpg', 'b.jpg');
+        group.shots[0].reason = 'Sharpest';
+        vi.mocked(backend.FindDuplicates).mockResolvedValue(found);
+        vi.mocked(backend.GetSimilarGroups).mockResolvedValue([group]);
+        await user.click(screen.getByRole('button', { name: /similar shots/i }));
+
+        expect(await screen.findByRole('group', { name: 'a.jpg, suggested: sharpest, kept' })).toBeTruthy();
+        expect(screen.getByText('Suggested · Sharpest')).toBeTruthy();
+        expect(screen.getByRole('group', { name: 'b.jpg' }).textContent).not.toContain('Suggested');
+    });
+
     it('moves the confirmed photos, the shown one too, and offers to undo', async () => {
         vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
             { moved: moved('b.jpg', 'c.jpg'), errors: [], cancelled: false }));
@@ -639,7 +659,6 @@ describe('duplicates', () => {
         expect(shown()).toEqual(['a.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
         // The next photo that is still there, not the first one.
         expect(highlighted()).toBe('d.jpg');
-        expect(screen.getByText('Hidden Duplicates (2)')).toBeTruthy();
 
         vi.mocked(backend.UndoDuplicateMove).mockResolvedValue(app.UndoDuplicatesResult.createFrom(
             { restored: 2, renamed: [], missing: [], errors: [], cancelled: false }));
@@ -651,22 +670,17 @@ describe('duplicates', () => {
         await waitFor(() => expect(shown()).toEqual(names));
     });
 
-    it('marks no moved photo that became current through another entry', async () => {
-        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
-            { moved: moved('b.jpg', 'c.jpg'), errors: [], cancelled: false }));
-        const { user, dialog } = await find();
-        await user.click(within(dialog).getByRole('button', { name: 'Move 2 similar shots' }));
-        await screen.findByText(/Moved 2 of 2 files/);
-        const sidebar = within(screen.getByRole('navigation', { name: 'Sources' }));
-        await user.click(sidebar.getByRole('button', { name: /^Similar shots/ }));
-        expect(shown()).toEqual(['b.jpg', 'c.jpg']);
-        await user.click(sidebar.getByRole('button', { name: /^All/ }));
-        (document.activeElement as HTMLElement).blur();
-        press('p');
+    it('offers the duplicates folder where there is no record to undo from', async () => {
+        vi.mocked(backend.CheckDedupStatus).mockResolvedValue(app.DedupStatus.createFrom({
+            hasDuplicates: true, duplicateCount: 2, undoCount: 0,
+            duplicates: [{ Path: '/photos/duplicates/x.jpg' }, { Path: '/photos/duplicates/y.jpg' }],
+        }));
+        const user = await openFolder();
 
-        await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalled());
-        const [paths] = vi.mocked(backend.SetPhotoFlags).mock.calls[0];
-        expect(paths).toEqual(['/photos/a.jpg']);
+        expect(await screen.findByText('2 photos are in the folder “duplicates”')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Undo Last Move' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Show duplicates folder' }));
+        expect(backend.OpenFolderInFinder).toHaveBeenCalledWith('/photos/duplicates');
     });
 
     it('takes the photos out of reach while they move, and can\'t export them meanwhile', async () => {
@@ -685,24 +699,6 @@ describe('duplicates', () => {
             { moved: moved('b.jpg'), errors: ['c.jpg: busy'], cancelled: false })));
         // What could not be moved is back.
         expect(shown()).toEqual(['a.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
-    });
-
-    it('marks nothing that an undo is taking back', async () => {
-        vi.mocked(backend.MoveDuplicates).mockResolvedValue(app.MoveDuplicatesResult.createFrom(
-            { moved: moved('b.jpg', 'c.jpg'), errors: [], cancelled: false }));
-        vi.mocked(backend.UndoDuplicateMove).mockReturnValue(new Promise(() => {}) as never);
-        const { user, dialog } = await find();
-        await user.click(within(dialog).getByRole('button', { name: 'Move 2 similar shots' }));
-        await user.click(screen.getByRole('button', { name: /^similar shots/i }));
-        expect(highlighted()).toBe('b.jpg');
-
-        await user.click(screen.getByRole('button', { name: 'Undo Last Move' }));
-        press('p');
-        press('3');
-
-        expect(shown()).toEqual([]);
-        expect(backend.SetPhotoFlags).not.toHaveBeenCalled();
-        expect(backend.SetPhotoRatings).not.toHaveBeenCalled();
     });
 
     it('moves on from a photo that is moving when the folder is read again', async () => {
@@ -926,9 +922,15 @@ describe('undo', () => {
         });
     };
     // What the search stored, read once and gone afterwards, as after a move.
-    const storedOnce = (name: string) => vi.mocked(backend.GetSimilarGroups).mockResolvedValueOnce([app.SimilarGroup.createFrom({
-        shots: ['a.jpg', name].map((file, i) => ({ keep: i === 0, files: [photo(file)], sidecars: [] })),
-    })]).mockResolvedValue([]);
+    // Listed until its photo has been moved; it is read more than once before that.
+    const storedOnce = (name: string) => {
+        const moves = vi.mocked(backend.MoveDuplicates).mock.calls.length;
+        const group = app.SimilarGroup.createFrom({
+            shots: ['a.jpg', name].map((file, i) => ({ keep: i === 0, files: [photo(file)], sidecars: [] })),
+        });
+        vi.mocked(backend.GetSimilarGroups).mockImplementation(async () =>
+            vi.mocked(backend.MoveDuplicates).mock.calls.length > moves ? [] : [group]);
+    };
     async function confirmMove(user: ReturnType<typeof userEvent.setup>) {
         await user.click(await screen.findByRole('button', { name: /^Move 1 similar shot…/ }));
         await user.click(await screen.findByRole('button', { name: 'Move 1 similar shot' }));
@@ -1007,23 +1009,6 @@ describe('undo', () => {
 
         await act(async () => { press('z', { metaKey: true }); });
         expect(highlighted()).toBe('b.jpg');
-    });
-
-    it('takes back a mark on a photo under Similar shots', async () => {
-        vi.mocked(backend.SetMarks).mockResolvedValue([]);
-        vi.mocked(backend.MoveDuplicates).mockResolvedValue(similar('b.jpg'));
-        const user = await openFolder();
-        await moveSimilar(user);
-        await screen.findByText('Moved 1 of 1 files.');
-        await user.click(sources().getByRole('button', { name: /^Similar shots/ }));
-        expect(shown()).toEqual(['b.jpg']);
-        (document.activeElement as HTMLElement).blur();
-        press('p');
-
-        await act(async () => { press('z', { metaKey: true }); });
-        expect(backend.SetMarks).toHaveBeenLastCalledWith('/photos', [expect.objectContaining(
-            { path: '/photos/duplicates/b.jpg', flagFrom: 'pick', flagTo: 'none' })]);
-        expect(screen.queryByText(/no longer in this folder/)).toBeNull();
     });
 });
 

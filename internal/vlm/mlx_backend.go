@@ -479,7 +479,7 @@ func (b *MLXBackend) RankPhotos(ctx context.Context, req RankRequest) (*RankingR
 		)
 	}
 
-	systemPrompt, userPrompt := rankPrompts(req, req.UseCase)
+	systemPrompt, userPrompt := localRankPrompts(req)
 
 	maxTokens := req.TokenBudget
 	if maxTokens <= 0 {

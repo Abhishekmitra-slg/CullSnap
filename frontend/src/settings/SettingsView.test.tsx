@@ -153,6 +153,15 @@ describe('SettingsView', () => {
         await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Download models' })).toHaveLength(offered));
     });
 
+    it('says how much is still to download, which is only what is missing', async () => {
+        vi.mocked(backend.GetAIScoringStatus).mockResolvedValue(
+            { hasModels: false, ready: true, plugins: loaded(false), missingBytes: 7 * 1024 * 1024 } as never);
+        stored = { ...stored, aiScoringEnabled: true };
+        show('ai');
+
+        expect(await screen.findByText('7.0 MB to download')).toBeTruthy();
+    });
+
     it('keeps the download offered when a downloaded model does not load', async () => {
         vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ hasModels: true, ready: true, plugins: loaded(false) } as never);
         stored = { ...stored, aiScoringEnabled: true };
@@ -230,7 +239,7 @@ describe('SettingsView', () => {
         stored.aiScoringEnabled = true;
         vi.mocked(backend.SetVLMCustomInstructions).mockImplementation(async text => text);
         const { user } = show('ai');
-        await user.type(await screen.findByRole('textbox', { name: 'Custom instructions' }), 'No blur');
+        await user.type(await screen.findByRole('textbox', { name: 'Your instructions' }), 'No blur');
 
         cleanup();
 

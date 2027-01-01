@@ -298,6 +298,7 @@ export namespace app {
 	    plugins: scoring.PluginStatus[];
 	    ready: boolean;
 	    hasModels: boolean;
+	    missingBytes: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIScoringStatus(source);
@@ -309,6 +310,7 @@ export namespace app {
 	        this.plugins = this.convertValues(source["plugins"], scoring.PluginStatus);
 	        this.ready = source["ready"];
 	        this.hasModels = source["hasModels"];
+	        this.missingBytes = source["missingBytes"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -793,6 +795,7 @@ export namespace app {
 	export class DuplicateShot {
 	    files: model.Photo[];
 	    sidecars: string[];
+	    reason: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new DuplicateShot(source);
@@ -802,6 +805,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.files = this.convertValues(source["files"], model.Photo);
 	        this.sidecars = source["sidecars"];
+	        this.reason = source["reason"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -990,6 +994,28 @@ export namespace app {
 	        this.deviceStats = source["deviceStats"];
 	        this.devicePaths = source["devicePaths"];
 	        this.earlierDirs = source["earlierDirs"];
+	    }
+	}
+	export class InstructionCheck {
+	    kept: string;
+	    dropped: string[];
+	    localCharacters: number;
+	    tokensPerPhoto: number;
+	    usdPerThousandPhotos: number;
+	    priced: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new InstructionCheck(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kept = source["kept"];
+	        this.dropped = source["dropped"];
+	        this.localCharacters = source["localCharacters"];
+	        this.tokensPerPhoto = source["tokensPerPhoto"];
+	        this.usdPerThousandPhotos = source["usdPerThousandPhotos"];
+	        this.priced = source["priced"];
 	    }
 	}
 	export class MirrorStats {
@@ -1274,6 +1300,22 @@ export namespace app {
 	    }
 	}
 	
+	export class PromptPreview {
+	    system: string;
+	    yours: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PromptPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.system = source["system"];
+	        this.yours = source["yours"];
+	        this.message = source["message"];
+	    }
+	}
 	export class RatingFiles {
 	    saved: number;
 	    waiting: number;
@@ -1376,6 +1418,7 @@ export namespace app {
 	export class SimilarShot {
 	    files: model.Photo[];
 	    sidecars: string[];
+	    reason: string;
 	    keep: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -1386,6 +1429,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.files = this.convertValues(source["files"], model.Photo);
 	        this.sidecars = source["sidecars"];
+	        this.reason = source["reason"];
 	        this.keep = source["keep"];
 	    }
 	

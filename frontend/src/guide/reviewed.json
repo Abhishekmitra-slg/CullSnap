@@ -1,6 +1,7 @@
 {
  "App.tsx": [
   "%. This happens only when they are new or have changed.",
+  "A picked or starred photo stays",
   "AI analysis",
   "Activity",
   "All",
@@ -28,7 +29,6 @@
   "No photos match:",
   "No picks yet. Press P on a photo to pick it.",
   "No rejects. Press X on a photo to reject it.",
-  "No similar shots were moved aside.",
   "Not saved",
   "Not undone",
   "Nothing to compare",
@@ -43,6 +43,7 @@
   "Review",
   "Search again",
   "Search for similar shots",
+  "Show duplicates folder",
   "Show people",
   "Show the folder",
   "Show what failed",
@@ -58,16 +59,15 @@
   "ai score",
   "copy save",
   "could not be read and",
-  "faces,",
   "folder or file",
   "folders or files",
   "groups in",
+  "in the folder “duplicates”",
   "not analyzed",
   "not described",
   "not shown.",
-  "people.",
-  "photos analyzed,",
-  "photos described.",
+  "photo is",
+  "photos are",
   "photos •",
   "picked",
   "the native decoder",
@@ -211,6 +211,7 @@
   "People in the photos can be recognised in the copy.",
   "Read them",
   "Send photos to",
+  "Show the text that is sent",
   "The copy that",
   "The photos go to the program at",
   "This is what",
@@ -255,6 +256,22 @@
   "no model chosen",
   "no model set up",
   "still has your permission to receive photos."
+ ],
+ "cloudai/PromptDialog.tsx": [
+  "Close",
+  "Compare",
+  "Copied",
+  "Copy",
+  "CullSnap’s instructions",
+  "Describe",
+  "None",
+  "Sent with each photo",
+  "Sent with the photos that are compared",
+  "Step",
+  "The full prompt",
+  "The text could not be copied.",
+  "Your instructions",
+  "the clipboard did not take it"
  ],
  "cloudai/ProviderSheet.tsx": [
   ", ends in",
@@ -649,6 +666,7 @@
   ", not 100%",
   "Kept",
   "Screen size",
+  "Suggested ·",
   "Thumbnail"
  ],
  "components/AIOnboardingModal.tsx": [
@@ -689,6 +707,12 @@
   "Wails",
   "You're up to date!",
   "Your photos, curated with precision."
+ ],
+ "components/AnalysisCounts.tsx": [
+  "No new photos were analyzed.",
+  "analyzed",
+  "described.",
+  "in this folder."
  ],
  "components/DeviceToast.tsx": [
   "Add its photos to CullSnap",
@@ -932,7 +956,6 @@
  ],
  "grid/PhotoGrid.tsx": [
   "HEIC",
-  "Hidden Duplicates (",
   "JPEG",
   "No photos loaded",
   "Open Folder",
@@ -1200,12 +1223,12 @@
   "Photo description engine"
  ],
  "setting aiInstructions": [
-  "Custom instructions",
-  "Added to every description request. Changes apply to new analyses only."
+  "Your instructions",
+  "Added to CullSnap’s own instructions for every photo, on this computer and with a provider."
  ],
  "setting aiModels": [
   "Face and sharpness models",
-  "About 270 MB, downloaded once."
+  "Downloaded once."
  ],
  "setting aiScoringEnabled": [
   "AI scoring",
@@ -1347,6 +1370,19 @@
   "Total disk usage:",
   "Use default"
  ],
+ "settings/Instructions.tsx": [
+  "CullSnap left out",
+  "Photos already described keep their description. Analyze again to use the new text.",
+  "Show the full prompt",
+  "The model on this computer reads only the first",
+  "characters.",
+  "e.g. Prefer photos with natural lighting. Penalise motion blur.",
+  "like CullSnap’s own answer format: “",
+  "lines because they look",
+  "one line because it looks",
+  "tokens per photo",
+  "· adds about"
+ ],
  "settings/SettingsView.tsx": [
   "Close settings",
   "Escape",
@@ -1401,10 +1437,10 @@
   "again costs money. What you spent stays counted.",
   "could not be deleted:",
   "descriptions came",
-  "e.g. Prefer photos with natural lighting. Penalise motion blur.",
   "from an AI provider, and making",
   "in total",
   "tier",
+  "to download",
   "· Restarts:"
  ],
  "settings/controls.tsx": [
@@ -1434,7 +1470,7 @@
   "Slower decoding is in use.",
   "Storage",
   "Theme",
-  "This includes the AI model choice, score weights and custom instructions. The imports folder, the theme and whether ratings are saved beside photos stay as they are. Your photos are not touched.",
+  "This includes the AI model choice, score weights and your instructions. The imports folder, the theme and whether ratings are saved beside photos stay as they are. Your photos are not touched.",
   "Thumbnails:",
   "Turn on AI scoring",
   "Use FFmpeg",
@@ -1509,10 +1545,10 @@
  "usage/TokenUse.tsx": [
   "By source",
   "Cost",
+  "Descriptions",
   "Month",
   "No AI was used in this month.",
   "Out",
-  "Photos",
   "Requests",
   "Run",
   "Runs of providers",

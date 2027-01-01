@@ -6,7 +6,8 @@ export interface Scene {
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
     backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'people' | 'stacks'
         | 'ai' | 'ai-off' | 'ai-new' | 'ai-key' | 'ai-failing' | 'ai-consent'
-        | 'run' | 'run-low' | 'run-unpriced' | 'run-sending' | 'ai-usage' | 'ai-usage-calm' | 'ai-usage-out';
+        | 'run' | 'run-low' | 'run-unpriced' | 'run-sending' | 'ai-usage' | 'ai-usage-calm' | 'ai-usage-out'
+        | 'ai-instructions' | 'ai-prompt';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -81,7 +82,7 @@ export const scenes: Scene[] = [
     }},
     {name: 'compare-similar-move', backend: 'stacks', folder: true, open: async page => {
         await page.getByRole('button', {name: /^Similar shots/}).click();
-        await page.getByRole('button', {name: /^Move \d+ similar shots/}).click();
+        await page.getByRole('button', {name: /^Move \d+ similar shots?/}).click();
         await dialog(page);
         await page.mouse.move(0, 0);
     }},
@@ -175,6 +176,19 @@ export const scenes: Scene[] = [
         await page.getByRole('button', {name: 'Settings', exact: true}).click();
         await page.getByRole('searchbox', {name: 'Search settings'}).fill('tokens');
         await expect(page.getByRole('table', {name: 'By source'})).toBeVisible();
+    }},
+    // The person's own instructions, and the whole prompt they are part of.
+    {name: 'ai-instructions', backend: 'ai-instructions', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Settings', exact: true}).click();
+        await page.getByRole('searchbox', {name: 'Search settings'}).fill('prompt');
+        await expect(page.getByText(/tokens per photo/)).toBeVisible();
+    }},
+    {name: 'ai-prompt', backend: 'ai-prompt', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Settings', exact: true}).click();
+        await page.getByRole('searchbox', {name: 'Search settings'}).fill('prompt');
+        await page.getByRole('button', {name: 'Show the full prompt'}).click();
+        await expect(page.getByRole('tab', {name: 'Describe'})).toBeVisible();
+        await page.mouse.move(0, 0);
     }},
     {name: 'commands', folder: true, open: async page => {
         await page.keyboard.press('Control+k');
