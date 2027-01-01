@@ -462,6 +462,7 @@ func createRecord(tx *sql.Tx) error {
 			value TEXT NOT NULL DEFAULT '',
 			was TEXT NOT NULL DEFAULT '',
 			was_source INTEGER NOT NULL DEFAULT 0,
+			was_approved INTEGER NOT NULL DEFAULT 0,
 			answers INTEGER NOT NULL DEFAULT 0
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_photo_history_photo ON photo_history (photo_id, id)`,

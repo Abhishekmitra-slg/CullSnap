@@ -66,6 +66,16 @@ func Person(tx *sql.Tx) (By, error) {
 	return bare(tx, KindPerson)
 }
 
+// CullSnap returns the app itself, for what it does that nobody asked for and no
+// model did.
+func CullSnap(tx *sql.Tx) (By, error) {
+	id, err := sourceID(tx, Source{Kind: KindOwn, Name: "CullSnap"})
+	if err != nil {
+		return By{}, err
+	}
+	return By{source: id}, nil
+}
+
 // File returns what a file said, which somebody set in another program.
 func File(tx *sql.Tx) (By, error) {
 	return bare(tx, KindFile)

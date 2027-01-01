@@ -52,12 +52,12 @@ func (a *App) endRun(ctx context.Context, by trace.By, outcome trace.Outcome, ph
 
 // endMove takes a move out of the journal and records how it ended, as the
 // person's doing.
-func (a *App) endMove(id int64, end storage.MoveEnd) error {
+func (a *App) endMove(id int64, end storage.MoveEnd, at string) error {
 	by, err := a.store.Person()
 	if err != nil {
 		return err
 	}
-	return a.store.EndMove(by, id, end)
+	return a.store.EndMove(by, id, end, at)
 }
 
 // clearMarks drops the marks of a photo that is gone.

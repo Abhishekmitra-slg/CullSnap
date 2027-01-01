@@ -72,17 +72,23 @@ type MoveEnd int
 const (
 	// MovedBack: the file is at its old place again.
 	MovedBack MoveEnd = iota + 1
-	// NotMoved: the file never left, or can't be told to have been moved.
+	// NotMoved: the move never happened.
 	NotMoved
+	// MovedAndGone: the file was moved, and is not where it was moved to.
+	MovedAndGone
 )
 
-// EndMove removes a move from the journal and records how it ended.
-func (s *SQLiteStore) EndMove(by trace.By, id int64, end MoveEnd) error {
+// EndMove removes a move from the journal and records how it ended. The line is
+// written on the photo that has the path at now: an undo can give a photo another
+// name. "" for the path it was moved from.
+func (s *SQLiteStore) EndMove(by trace.By, id int64, end MoveEnd, at string) error {
 	action := trace.ActionMovedBack
 	switch end {
 	case MovedBack:
 	case NotMoved:
 		action = trace.ActionNotMoved
+	case MovedAndGone:
+		action = trace.ActionMissing
 	default:
 		return fmt.Errorf("failed to end a move: unknown end %d", end)
 	}
@@ -94,6 +100,9 @@ func (s *SQLiteStore) EndMove(by trace.By, id int64, end MoveEnd) error {
 		}
 		if _, err := tx.Exec(`DELETE FROM duplicate_moves WHERE id = ?`, id); err != nil {
 			return err
+		}
+		if at != "" {
+			path = at
 		}
 		_, err = trace.Record(tx, by, trace.Entry{Path: path, Action: action})
 		return err
@@ -414,12 +423,12 @@ func (s *SQLiteStore) ClearMarks(by trace.By, path string, batchID int64) error 
 		}
 		if earlierReject.Valid {
 			// A flag that is left is about a file that has the name now.
-			maker, err := restoredMaker(tx, by, path, trace.ActionFlag, string(FlagReject))
+			maker, err := restoredMaker(tx, path, trace.ActionFlag, string(FlagReject))
 			if err != nil {
 				return err
 			}
-			_, err = tx.Exec(`INSERT OR IGNORE INTO rejected (path, rejected_at, source_id) VALUES (?, ?, ?)`,
-				path, time.Unix(0, earlierReject.Int64).UTC(), maker.source)
+			_, err = tx.Exec(`INSERT OR IGNORE INTO rejected (path, rejected_at, source_id, approved) VALUES (?, ?, ?, ?)`,
+				path, time.Unix(0, earlierReject.Int64).UTC(), maker.source, maker.approved)
 			if err != nil {
 				return fmt.Errorf("failed to restore the reject flag: %w", err)
 			}

@@ -108,16 +108,15 @@ func stillAsExpected(tx *sql.Tx, change *MarkChange) (bool, error) {
 }
 
 // restoredMaker is who a mark that is given back was by. Without it, undoing and
-// redoing the marks of an assistant would turn them into the person's.
-func restoredMaker(tx *sql.Tx, by trace.By, path string, action trace.Action, value string) (markMaker, error) {
-	source, found, err := trace.MakerOf(tx, path, action, value)
+// redoing the marks of an assistant would turn them into the person's. Where the
+// history does not say, as after the record was cleared, nobody is named: it may
+// have been anyone.
+func restoredMaker(tx *sql.Tx, path string, action trace.Action, value string) (markMaker, error) {
+	source, approved, _, err := trace.MakerOf(tx, path, action, value)
 	if err != nil {
 		return markMaker{}, err
 	}
-	if !found {
-		source = by.Source()
-	}
-	return markMaker{source: source}, nil
+	return markMaker{source: source, approved: approved}, nil
 }
 
 // restoreFlag is setFlag for undo and redo.
@@ -129,12 +128,12 @@ func restoreFlag(tx *sql.Tx, by trace.By, path, sessionID string, flag Flag, now
 	if was != flag {
 		restored := markMaker{}
 		if flag != FlagNone {
-			if restored, err = restoredMaker(tx, by, path, trace.ActionFlag, string(flag)); err != nil {
+			if restored, err = restoredMaker(tx, path, trace.ActionFlag, string(flag)); err != nil {
 				return err
 			}
 		}
 		if _, err := trace.Record(tx, by, trace.Entry{
-			Path: path, Action: trace.ActionFlag, Value: string(flag), Was: string(was), WasSource: maker.source,
+			Path: path, Action: trace.ActionFlag, Value: string(flag), Was: string(was), WasSource: maker.source, WasApproved: maker.approved,
 		}); err != nil {
 			return err
 		}
@@ -152,11 +151,11 @@ func restoreRating(tx *sql.Tx, by trace.By, path string, stars int, now time.Tim
 	if was != stars {
 		restored := markMaker{}
 		if stars > 0 {
-			if restored, err = restoredMaker(tx, by, path, trace.ActionStars, strconv.Itoa(stars)); err != nil {
+			if restored, err = restoredMaker(tx, path, trace.ActionStars, strconv.Itoa(stars)); err != nil {
 				return err
 			}
 		}
-		if _, err := trace.Record(tx, by, starsEntry(path, was, stars, maker.source)); err != nil {
+		if _, err := trace.Record(tx, by, starsEntry(path, was, stars, maker)); err != nil {
 			return err
 		}
 		maker = restored

@@ -109,7 +109,7 @@ func setFlag(tx *sql.Tx, by trace.By, lines *[]trace.Entry, path, sessionID stri
 	// Setting what is there already changes nothing about who made it.
 	if was != flag {
 		*lines = append(*lines, trace.Entry{
-			Path: path, Action: trace.ActionFlag, Value: string(flag), Was: string(was), WasSource: maker.source,
+			Path: path, Action: trace.ActionFlag, Value: string(flag), Was: string(was), WasSource: maker.source, WasApproved: maker.approved,
 		})
 		maker = markMaker{source: by.Source()}
 	}
@@ -167,14 +167,17 @@ func setRating(tx *sql.Tx, by trace.By, lines *[]trace.Entry, path string, ratin
 	}
 	rating = max(rating, 0)
 	if was != rating {
-		*lines = append(*lines, starsEntry(path, was, rating, maker.source))
+		*lines = append(*lines, starsEntry(path, was, rating, maker))
 		maker = markMaker{source: by.Source()}
 	}
 	return writeRating(tx, path, rating, maker, now)
 }
 
-func starsEntry(path string, was, stars int, wasSource int64) trace.Entry {
-	return trace.Entry{Path: path, Action: trace.ActionStars, Value: strconv.Itoa(stars), Was: strconv.Itoa(was), WasSource: wasSource}
+func starsEntry(path string, was, stars int, maker markMaker) trace.Entry {
+	return trace.Entry{
+		Path: path, Action: trace.ActionStars, Value: strconv.Itoa(stars), Was: strconv.Itoa(was),
+		WasSource: maker.source, WasApproved: maker.approved,
+	}
 }
 
 // writeRating stores stars with their maker. Only a method that also writes the

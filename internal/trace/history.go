@@ -14,18 +14,20 @@ type Action string
 // The actions of the history. The values that go with them are made by CullSnap
 // and never hold text of a model.
 const (
-	ActionScored        Action = "scored"
-	ActionFaces         Action = "faces"
-	ActionDescribed     Action = "described"
-	ActionRanked        Action = "ranked"
-	ActionFlag          Action = "flag"
-	ActionStars         Action = "stars"
-	ActionKeep          Action = "keep"
-	ActionSuggested     Action = "suggested"
-	ActionDismissed     Action = "dismissed"
-	ActionMoved         Action = "moved"
-	ActionMovedBack     Action = "moved_back"
-	ActionNotMoved      Action = "not_moved"
+	ActionScored    Action = "scored"
+	ActionFaces     Action = "faces"
+	ActionDescribed Action = "described"
+	ActionRanked    Action = "ranked"
+	ActionFlag      Action = "flag"
+	ActionStars     Action = "stars"
+	ActionKeep      Action = "keep"
+	ActionSuggested Action = "suggested"
+	ActionDismissed Action = "dismissed"
+	ActionMoved     Action = "moved"
+	ActionMovedBack Action = "moved_back"
+	ActionNotMoved  Action = "not_moved"
+	// ActionMissing: the photo was moved, and somebody else took it away.
+	ActionMissing       Action = "missing"
 	ActionExported      Action = "exported"
 	ActionCleared       Action = "cleared"
 	ActionPeople        Action = "people"
@@ -35,7 +37,7 @@ const (
 var actions = map[Action]bool{
 	ActionScored: true, ActionFaces: true, ActionDescribed: true, ActionRanked: true, ActionFlag: true,
 	ActionStars: true, ActionKeep: true, ActionSuggested: true, ActionDismissed: true, ActionMoved: true,
-	ActionMovedBack: true, ActionNotMoved: true, ActionExported: true, ActionCleared: true,
+	ActionMovedBack: true, ActionNotMoved: true, ActionMissing: true, ActionExported: true, ActionCleared: true,
 	ActionPeople: true, ActionRecordCleared: true,
 }
 
@@ -48,6 +50,9 @@ type Entry struct {
 	// Was is the value that was replaced, and WasSource who had made it.
 	Was       string
 	WasSource int64
+	// WasApproved says that the person had applied what that source proposed, so
+	// that undo can give the mark back as it was.
+	WasApproved bool
 	// Answers is the line this one decides or undoes.
 	Answers int64
 }
@@ -62,7 +67,8 @@ func Record(tx *sql.Tx, by By, entries ...Entry) ([]int64, error) {
 		return nil, nil
 	}
 	insert, err := tx.Prepare(`INSERT INTO photo_history
-		(at, photo_id, source_id, run_id, action, value, was, was_source, answers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		(at, photo_id, source_id, run_id, action, value, was, was_source, was_approved, answers)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return nil, fmt.Errorf("failed to prepare the history: %w", err)
 	}
@@ -82,7 +88,7 @@ func Record(tx *sql.Tx, by By, entries ...Entry) ([]int64, error) {
 			}
 			photos[e.Path] = photo
 		}
-		result, err := insert.Exec(at, photo, by.source, by.run, string(e.Action), e.Value, e.Was, e.WasSource, e.Answers)
+		result, err := insert.Exec(at, photo, by.source, by.run, string(e.Action), e.Value, e.Was, e.WasSource, e.WasApproved, e.Answers)
 		if err != nil {
 			return nil, fmt.Errorf("failed to record history: %w", err)
 		}
@@ -181,18 +187,18 @@ func Clear(tx *sql.Tx, by By) error {
 // because a line of an undo is written by the person who undoes and gives the
 // mark back to another. found is false where the history never saw the value
 // replaced.
-func MakerOf(tx *sql.Tx, path string, action Action, value string) (source int64, found bool, err error) {
+func MakerOf(tx *sql.Tx, path string, action Action, value string) (source int64, approved, found bool, err error) {
 	photo, err := knownPhoto(tx, path)
 	if err != nil || photo == 0 {
-		return 0, false, err
+		return 0, false, false, err
 	}
-	err = tx.QueryRow(`SELECT was_source FROM photo_history WHERE photo_id = ? AND action = ? AND was = ?
-		ORDER BY id DESC LIMIT 1`, photo, string(action), value).Scan(&source)
+	err = tx.QueryRow(`SELECT was_source, was_approved FROM photo_history WHERE photo_id = ? AND action = ? AND was = ?
+		ORDER BY id DESC LIMIT 1`, photo, string(action), value).Scan(&source, &approved)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
+		return 0, false, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("failed to look up who had made a mark: %w", err)
+		return 0, false, false, fmt.Errorf("failed to look up who had made a mark: %w", err)
 	}
-	return source, true, nil
+	return source, approved, true, nil
 }

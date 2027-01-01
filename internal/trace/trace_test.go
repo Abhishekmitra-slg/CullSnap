@@ -32,7 +32,7 @@ func begin(t *testing.T) *sql.Tx {
 		`CREATE UNIQUE INDEX idx_history_photos_path ON history_photos (path) WHERE gone = 0`,
 		`CREATE TABLE photo_history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, photo_id INTEGER NOT NULL,
 			source_id INTEGER NOT NULL, run_id INTEGER NOT NULL DEFAULT 0, action TEXT NOT NULL, value TEXT NOT NULL DEFAULT '',
-			was TEXT NOT NULL DEFAULT '', was_source INTEGER NOT NULL DEFAULT 0, answers INTEGER NOT NULL DEFAULT 0)`,
+			was TEXT NOT NULL DEFAULT '', was_source INTEGER NOT NULL DEFAULT 0, was_approved INTEGER NOT NULL DEFAULT 0, answers INTEGER NOT NULL DEFAULT 0)`,
 	} {
 		_, err := db.Exec(query)
 		require.NoError(t, err)

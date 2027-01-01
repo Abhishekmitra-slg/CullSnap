@@ -15,6 +15,8 @@ type rankOutcome struct {
 	groups, tokens, cacheHits int
 	failed                    int   // people who could not be ranked
 	stop                      error // why the run stopped early, or nil
+	unsaved                   int   // rankings that could not be stored
+	photos                    int   // in the rankings that were stored
 }
 
 // rankPeople compares the photos of each person of a folder.
@@ -72,7 +74,7 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 		out.stop = err
 		return out
 	}
-	defer func() { a.endRun(ctx, by, stepOutcome(out.stop, out.failed), out.groups) }()
+	defer func() { a.endRun(ctx, by, stepOutcome(out.stop, out.failed+out.unsaved), out.photos) }()
 
 	one := func(i int) {
 		cluster := clusters[i]
@@ -173,8 +175,16 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 		})
 		if saveErr != nil {
 			logger.Log.Warn("app: failed to save ranking", "cluster", cluster.Label, "error", saveErr)
-		} else if d.ranked != nil {
-			d.ranked(cluster.Label)
+			mu.Lock()
+			out.unsaved++
+			mu.Unlock()
+		} else {
+			mu.Lock()
+			out.photos += len(rankings)
+			mu.Unlock()
+			if d.ranked != nil {
+				d.ranked(cluster.Label)
+			}
 		}
 		progress(i)
 	}

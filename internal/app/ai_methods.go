@@ -664,7 +664,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		if len(toScore) > 0 {
 			var ok bool
 			if scored, faces, ok = a.scorePhotos(ctx, scoring, toScore, total-len(toScore)); !ok {
-				a.endRun(ctx, scoring, outcome, 0)
+				a.endRun(ctx, scoring, outcome, scored)
 				return
 			}
 		}
@@ -676,7 +676,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 			outcome = trace.OutcomePartial
 		}
 		a.endRun(ctx, scoring, outcome, scored)
-	} else if by, err := a.store.Person(); err != nil {
+	} else if by, err := a.store.CullSnap(); err != nil {
 		logger.Log.Warn("app: outdated comparisons stay", "error", err)
 	} else {
 		a.removeOutdatedRankings(by, folderPath)
@@ -777,7 +777,8 @@ func (a *App) groupFaces(ctx context.Context, by trace.By, folderPath string) in
 
 // scorePhotos runs the ONNX models on photos and returns how many worked and how
 // many faces they have. skipped is the number of photos in the folder that already
-// had a score. ok is false if the run ended here, which the frontend knows by then.
+// had a score. ok is false if the run ended here, which the frontend knows by then;
+// the counts then say what was saved before it ended.
 func (a *App) scorePhotos(ctx context.Context, by trace.By, toScore []model.Photo, skipped int) (photoCount, faceCount int, ok bool) {
 	// Step 3: Score photos with worker pool.
 	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scoring", Current: skipped, Total: skipped + len(toScore)})
@@ -836,14 +837,14 @@ func (a *App) scorePhotos(ctx context.Context, by trace.By, toScore []model.Phot
 	if ctx.Err() != nil {
 		logger.Log.Info("app: AI analysis cancelled during scoring")
 		a.failAnalysis(ctx, "scoring", "Analysis cancelled")
-		return 0, 0, false
+		return int(scored), int(totalFaces), false
 	}
 
 	message, stop := scoringFailure(int(failed), int(scored), skipped)
 	if stop {
 		logger.Log.Error("app: no photo could be analysed", "photos", len(toScore))
 		a.failAnalysis(ctx, "scoring", message)
-		return 0, 0, false
+		return int(scored), int(totalFaces), false
 	}
 	if message != "" {
 		logger.Log.Warn("app: some photos could not be analysed", "failed", failed, "total", len(toScore))

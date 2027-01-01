@@ -142,7 +142,7 @@ func (s *SQLiteStore) TakeRating(path string, compared, stars int) (bool, error)
 			if err != nil {
 				return err
 			}
-			if _, err := trace.Record(tx, by, starsEntry(path, now, stars, maker.source)); err != nil {
+			if _, err := trace.Record(tx, by, starsEntry(path, now, stars, maker)); err != nil {
 				return err
 			}
 			maker = markMaker{source: by.Source()}

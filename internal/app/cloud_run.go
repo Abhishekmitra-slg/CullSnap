@@ -1169,6 +1169,13 @@ func (a *App) sendable(run *cloudRun) (photos []model.Photo, shotFiles map[strin
 		logger.Log.Warn("app: the flags can't be read, so nothing is sent", "error", err)
 		return nil, shotFiles
 	}
+	var upkeep trace.By
+	if run.describeOnly {
+		if upkeep, err = a.store.CullSnap(); err != nil {
+			logger.Log.Warn("app: nothing can be recorded, so nothing is sent", "error", err)
+			return nil, shotFiles
+		}
+	}
 	for _, shot := range todo {
 		file, ok := t.files[shot.path]
 		if rejectedShot(shot.files, flags) || !ok || !file.unchanged(shot.path) {
@@ -1182,11 +1189,7 @@ func (a *App) sendable(run *cloudRun) (photos []model.Photo, shotFiles map[strin
 			}
 		}
 		if run.describeOnly {
-			by, err := a.store.Person()
-			if err == nil {
-				err = a.ensureScoreRow(by, shot.path)
-			}
-			if err != nil {
+			if err := a.ensureScoreRow(upkeep, shot.path); err != nil {
 				logger.Log.Warn("app: a photo is not sent", "path", shot.path, "error", err)
 				continue
 			}
@@ -1297,7 +1300,7 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 	run.job = analysisJob(ctx)
 	run.mu.Unlock()
 
-	copier, err := a.store.Person()
+	copier, err := a.store.CullSnap()
 	if err != nil {
 		logger.Log.Warn("app: descriptions are not copied to the other file of a shot", "error", err)
 	}

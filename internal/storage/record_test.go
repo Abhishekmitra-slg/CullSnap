@@ -188,38 +188,62 @@ var unrecorded = map[string]string{
 var writeStatement = regexp.MustCompile(`(?is)(INSERT(\s+OR\s+\w+)?\s+INTO|UPDATE(\s+OR\s+\w+)?|DELETE\s+FROM)\s+(` +
 	strings.Join(resultTables, "|") + `|%s|')`)
 
+// writes reports whether n holds a statement that changes a result table, or the
+// name of a package value that holds one.
+func writes(t *testing.T, n ast.Node, values map[string]bool) bool {
+	t.Helper()
+	found := false
+	ast.Inspect(n, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+			text, err := strconv.Unquote(lit.Value)
+			require.NoError(t, err)
+			found = found || writeStatement.MatchString(text)
+		}
+		if ident, ok := n.(*ast.Ident); ok && values[ident.Name] {
+			found = true
+		}
+		return true
+	})
+	return found
+}
+
 // functionsThatWrite finds every function of this package with a statement
 // that changes a result table, named or put in at run time.
 func functionsThatWrite(t *testing.T) []string {
 	t.Helper()
 	files, err := filepath.Glob("*.go")
 	require.NoError(t, err)
-	var names []string
+	var parsed []*ast.File
 	for _, file := range files {
 		// Upgrade steps change the shape of old data, not who made it.
 		if strings.HasSuffix(file, "_test.go") || file == "upgrade_steps.go" {
 			continue
 		}
-		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		source, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
 		require.NoError(t, err)
-		for _, decl := range parsed.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
+		parsed = append(parsed, source)
+	}
+	values := map[string]bool{}
+	for _, file := range parsed {
+		for _, decl := range file.Decls {
+			gen, ok := decl.(*ast.GenDecl)
 			if !ok {
 				continue
 			}
-			writes := false
-			ast.Inspect(fn, func(n ast.Node) bool {
-				if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-					text, err := strconv.Unquote(lit.Value)
-					require.NoError(t, err)
-					writes = writes || writeStatement.MatchString(text)
+			for _, spec := range gen.Specs {
+				if value, ok := spec.(*ast.ValueSpec); ok && writes(t, value, nil) {
+					for _, name := range value.Names {
+						values[name.Name] = true
+					}
 				}
-				if ident, ok := n.(*ast.Ident); ok && ident.Name == "photoVLMDeletes" {
-					writes = true
-				}
-				return true
-			})
-			if writes {
+			}
+		}
+	}
+	require.Contains(t, values, "markScoresOutdatedQuery", "statements outside functions are found")
+	var names []string
+	for _, file := range parsed {
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && writes(t, fn, values) {
 				names = append(names, fn.Name.Name)
 			}
 		}
@@ -337,11 +361,11 @@ func TestAMoveIsRecordedWithItsJournal(t *testing.T) {
 	require.NoError(t, err)
 	second, err := store.RecordMove(by, MoveDuplicate, 2, recordFolder, recordOther, "/shoot/duplicates/b.jpg", 1)
 	require.NoError(t, err)
-	require.ErrorIs(t, store.EndMove(trace.By{}, first, MovedBack), trace.ErrNoActor)
-	require.Error(t, store.EndMove(by, first, 0))
-	require.NoError(t, store.EndMove(by, first, MovedBack))
-	require.NoError(t, store.EndMove(by, second, NotMoved))
-	require.NoError(t, store.EndMove(by, second, NotMoved), "a move that is gone already")
+	require.ErrorIs(t, store.EndMove(trace.By{}, first, MovedBack, ""), trace.ErrNoActor)
+	require.Error(t, store.EndMove(by, first, 0, ""))
+	require.NoError(t, store.EndMove(by, first, MovedBack, ""))
+	require.NoError(t, store.EndMove(by, second, NotMoved, ""))
+	require.NoError(t, store.EndMove(by, second, NotMoved, ""), "a move that is gone already")
 
 	var got []string
 	for _, l := range history(t, store, 0) {
@@ -535,4 +559,81 @@ func BenchmarkFlagFiveThousandPhotos(b *testing.B) {
 	for i := 0; b.Loop(); i++ {
 		require.NoError(b, store.SetFlags(by, paths, recordFolder, flags[i%2]))
 	}
+}
+
+// Undo gives back whether the person had applied the proposal.
+func TestUndoKeepsThatAMarkWasApplied(t *testing.T) {
+	store := newTestStore(t)
+	claude, person := assistant(t, store), actor(store)
+	require.NoError(t, store.SaveRating(claude, recordPhoto, 4))
+	_, err := store.db.Exec(`UPDATE ratings SET approved = 1`)
+	require.NoError(t, err)
+	require.NoError(t, store.SaveRating(person, recordPhoto, 1))
+
+	_, err = store.ChangeMarks(person, recordFolder, []MarkChange{{Path: recordPhoto, SetStars: true, StarsFrom: 1, StarsTo: 4}})
+	require.NoError(t, err)
+
+	var approved bool
+	require.NoError(t, store.db.QueryRow(`SELECT approved FROM ratings WHERE path = ?`, recordPhoto).Scan(&approved))
+	assert.True(t, approved)
+	_, stars := makers(t, store, recordPhoto)
+	assert.Equal(t, "assistant", stars)
+}
+
+// Once the record is cleared, nobody knows who a mark that comes back was by.
+func TestUndoAfterTheRecordWasClearedNamesNobody(t *testing.T) {
+	store := newTestStore(t)
+	claude, person := assistant(t, store), actor(store)
+	require.NoError(t, store.SaveRating(claude, recordPhoto, 4))
+	require.NoError(t, store.SetFlags(claude, []string{recordPhoto}, recordFolder, FlagPick))
+	require.NoError(t, store.SaveRating(person, recordPhoto, 1))
+	require.NoError(t, store.SetFlags(person, []string{recordPhoto}, recordFolder, FlagNone))
+	require.NoError(t, store.inTransaction(func(tx *sql.Tx) error { return trace.Clear(tx, person) }))
+
+	_, err := store.ChangeMarks(person, recordFolder, []MarkChange{{
+		Path: recordPhoto, SetFlag: true, FlagFrom: "none", FlagTo: "pick", SetStars: true, StarsFrom: 1, StarsTo: 4,
+	}})
+	require.NoError(t, err)
+
+	flag, stars := makers(t, store, recordPhoto)
+	assert.Empty(t, flag)
+	assert.Empty(t, stars)
+}
+
+// A rejected photo comes back under another name, because a new file has taken
+// its old one. The lines of its move belong to it, not to the new file.
+func TestTheLinesOfAMoveFollowARestoredPhoto(t *testing.T) {
+	store := newTestStore(t)
+	by := actor(store)
+	const restored = "/shoot/a (1).jpg"
+	require.NoError(t, store.SaveRating(by, recordPhoto, 1))
+	batch := time.Now()
+	id, err := store.RecordMove(by, MoveReject, batch.UnixNano(), recordFolder, recordPhoto, "/shoot/rejects/a.jpg", 1)
+	require.NoError(t, err)
+	time.Sleep(5 * time.Millisecond)
+	require.NoError(t, store.SaveRating(by, recordPhoto, 5)) // the new file
+
+	require.NoError(t, store.MovePhotoData(recordPhoto, restored, batch))
+	require.NoError(t, store.EndMove(by, id, MovedBack, restored))
+
+	var lines []string
+	for _, l := range history(t, store, 0) {
+		lines = append(lines, l.Path+" "+l.Action+" "+l.Value)
+	}
+	assert.Equal(t, []string{
+		restored + " stars 1", restored + " moved rejects",
+		recordPhoto + " stars 5", restored + " moved_back ",
+	}, lines)
+}
+
+func TestAPhotoThatIsGoneWasMoved(t *testing.T) {
+	store := newTestStore(t)
+	by := actor(store)
+	id, err := store.RecordMove(by, MoveReject, 1, recordFolder, recordPhoto, "/shoot/rejects/a.jpg", 1)
+	require.NoError(t, err)
+
+	require.NoError(t, store.EndMove(by, id, MovedAndGone, ""))
+
+	lines := history(t, store, 0)
+	assert.Equal(t, "missing", lines[len(lines)-1].Action)
 }

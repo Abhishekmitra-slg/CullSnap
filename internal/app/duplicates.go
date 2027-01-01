@@ -61,7 +61,7 @@ func (j *moveJournal) ForgetMove(id int64) error {
 	if err != nil {
 		return err
 	}
-	return j.store.EndMove(by, id, storage.NotMoved)
+	return j.store.EndMove(by, id, storage.NotMoved, "")
 }
 
 func (a *App) emitDedupeProgress(current, total int, message string) {
@@ -298,7 +298,7 @@ func (a *App) undoShot(shot []storage.DuplicateMove, folder, sessionID string, r
 			err = errors.Join(err, a.movePhotoData(original, file.OriginalPath, batchOf[file.MovedPath]))
 		}
 		err = errors.Join(err, a.store.CarryMarks(file.MovedPath, file.OriginalPath, sessionID, time.Unix(0, batchOf[file.MovedPath])))
-		err = errors.Join(err, a.endMove(journal.ids[file.MovedPath], storage.MovedBack))
+		err = errors.Join(err, a.endMove(journal.ids[file.MovedPath], storage.MovedBack, file.OriginalPath))
 	}
 	return err
 }
@@ -334,21 +334,21 @@ func (a *App) checkRestorable(m storage.DuplicateMove, folder, sessionID string,
 		if err := a.store.CarryMarks(m.MovedPath, m.RestorePath, sessionID, time.Unix(0, m.BatchID)); err != nil {
 			return false, err
 		}
-		return false, a.endMove(m.ID, storage.MovedBack)
+		return false, a.endMove(m.ID, storage.MovedBack, m.RestorePath)
 	case errors.Is(err, os.ErrNotExist) && isIntact(m):
 		// Somebody else already put the photo back.
 		res.Restored++
 		if err := a.store.CarryMarks(m.MovedPath, m.OriginalPath, sessionID, time.Unix(0, m.BatchID)); err != nil {
 			return false, err
 		}
-		return false, a.endMove(m.ID, storage.MovedBack)
+		return false, a.endMove(m.ID, storage.MovedBack, "")
 	case errors.Is(err, os.ErrNotExist):
 		res.Missing = append(res.Missing, m.MovedPath)
 		// Or a later file under the old name would be taken for a rejected one.
 		if err := a.clearMarks(m.OriginalPath, m.BatchID); err != nil {
 			return false, err
 		}
-		return false, a.endMove(m.ID, storage.NotMoved)
+		return false, a.endMove(m.ID, storage.MovedAndGone, "")
 	case err != nil:
 		return false, fmt.Errorf("failed to inspect moved photo: %w", err)
 	}
@@ -360,11 +360,11 @@ func (a *App) checkRestorable(m storage.DuplicateMove, folder, sessionID string,
 		return false, err
 	}
 	if unfinished {
-		return false, a.endMove(m.ID, storage.NotMoved)
+		return false, a.endMove(m.ID, storage.NotMoved, "")
 	}
 	if isIntact(m) && moved.Size() != m.Size {
 		logger.Log.Warn("dedup: move never finished, original is intact", "original", m.OriginalPath, "partial", m.MovedPath)
-		return false, a.endMove(m.ID, storage.NotMoved)
+		return false, a.endMove(m.ID, storage.NotMoved, "")
 	}
 	return true, nil
 }

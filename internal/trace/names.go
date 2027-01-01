@@ -10,8 +10,9 @@ import (
 // Rename follows a photo that got another name. A photo that was known at the
 // new name is another file, which keeps its history but no longer its name.
 //
-// Lines written after since, if it is set, are about the file that took the old
-// name in the meantime, and stay there.
+// since, if it is set, is when the photo was moved away, and says that another
+// file took the old name afterwards. The lines about that one stay there: those
+// written after the line of the move.
 func Rename(tx *sql.Tx, from, to string, since time.Time) error {
 	if from == to {
 		return nil
@@ -29,7 +30,16 @@ func Rename(tx *sql.Tx, from, to string, since time.Time) error {
 	if since.IsZero() {
 		return nil
 	}
-	return moveLines(tx, id, from, since)
+	// The move's own line is written after since, and is about this photo.
+	var move sql.NullInt64
+	if err := tx.QueryRow(`SELECT MIN(id) FROM photo_history WHERE photo_id = ? AND action = ? AND at >= ?`,
+		id, string(ActionMoved), since.UnixMilli()).Scan(&move); err != nil {
+		return fmt.Errorf("failed to look for the line of a move: %w", err)
+	}
+	if move.Valid {
+		return moveLines(tx, id, from, `id > ?`, move.Int64)
+	}
+	return moveLines(tx, id, from, `at > ?`, since.UnixMilli())
 }
 
 // Carry gives the lines written about the photo at from after since to the photo
@@ -39,15 +49,16 @@ func Carry(tx *sql.Tx, from, to string, since time.Time) error {
 	if err != nil || id == 0 || from == to {
 		return err
 	}
-	return moveLines(tx, id, to, since)
+	return moveLines(tx, id, to, `at > ?`, since.UnixMilli())
 }
 
-// moveLines gives the lines of a photo that were written after since to the
-// photo at path. It is the only place where a line's photo changes.
-func moveLines(tx *sql.Tx, photo int64, path string, since time.Time) error {
+// moveLines gives the lines of a photo that newer picks out, a condition with one
+// value, to the photo at path. It is the only place where a line's photo changes.
+func moveLines(tx *sql.Tx, photo int64, path, newer string, value int64) error {
 	var later bool
-	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM photo_history WHERE photo_id = ? AND at > ?)`,
-		photo, since.UnixMilli()).Scan(&later); err != nil {
+	//nolint:gosec // G202: the condition is one of the constants of this file
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM photo_history WHERE photo_id = ? AND `+newer+`)`,
+		photo, value).Scan(&later); err != nil {
 		return fmt.Errorf("failed to look for later history: %w", err)
 	}
 	if !later {
@@ -57,8 +68,9 @@ func moveLines(tx *sql.Tx, photo int64, path string, since time.Time) error {
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE photo_history SET photo_id = ? WHERE photo_id = ? AND at > ?`,
-		target, photo, since.UnixMilli()); err != nil {
+	//nolint:gosec // G202: as above
+	if _, err := tx.Exec(`UPDATE photo_history SET photo_id = ? WHERE photo_id = ? AND `+newer,
+		target, photo, value); err != nil {
 		return fmt.Errorf("failed to move later history: %w", err)
 	}
 	return nil

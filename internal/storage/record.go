@@ -21,6 +21,19 @@ func (s *SQLiteStore) Person() (by trace.By, err error) {
 	return by, nil
 }
 
+// CullSnap returns who the app's own upkeep is recorded as: work that nobody
+// clicked for, such as dropping what a changed file made untrue.
+func (s *SQLiteStore) CullSnap() (by trace.By, err error) {
+	err = s.inTransaction(func(tx *sql.Tx) error {
+		by, err = trace.CullSnap(tx)
+		return err
+	})
+	if err != nil {
+		return trace.By{}, fmt.Errorf("failed to name the app: %w", err)
+	}
+	return by, nil
+}
+
 // StartRun records that a piece of work begins, and returns who does it.
 func (s *SQLiteStore) StartRun(run trace.NewRun) (by trace.By, err error) {
 	err = s.inTransaction(func(tx *sql.Tx) error {
