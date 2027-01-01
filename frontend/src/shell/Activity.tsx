@@ -6,6 +6,7 @@ import { capDollars, tokenWords } from '../cloudai/format';
 import { cloudChosen, continuePaidRun, requestAnalysis } from '../cloudai/runRequest';
 import { reportError } from '../errorLog';
 import { markJobsSeen, useJobs, type Job } from '../jobsStore';
+import { ON_THIS_COMPUTER } from '../aiWords';
 import { amountText, isRoutine, jobName, sendingText, stepText, timeLeftText } from '../jobText';
 import { baseName } from '../paths';
 import { Button } from '../ui/Button/Button';
@@ -24,13 +25,14 @@ const forgettable = (job: Job) => isRoutine(job.kind) && (job.state === 'done' |
 
 const RESULTS: Record<string, string> = { done: 'Done', partial: 'Done, with problems', failed: 'Failed', cancelled: 'Stopped' };
 
-// What a running job does now.
+// What a running job does now, and for a step of an analysis that sends nothing, where.
 function doing(job: Job): string {
     if (job.state === 'stopping') return 'Stopping';
     if (job.state === 'pausing') return 'Pausing';
     // Until the engine is loaded the analysis has no step to name.
     if (job.kind === 'analysis' && !job.step) return 'Starting';
-    return stepText(job.kind, job.step);
+    const step = stepText(job.kind, job.step);
+    return step && `${step} · ${ON_THIS_COMPUTER}`;
 }
 
 function continueLabel(cloud: boolean, paid: BackendPausedCloudRun | null): string {

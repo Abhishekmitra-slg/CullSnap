@@ -4,6 +4,7 @@ import {
     GetVLMDetailedStatus, SetAIWeights, StartVLMEngine, StopVLMEngine,
 } from '../../wailsjs/go/app/App';
 import {AIWeightsConfig, type AIStorageInfo, type VLMDetailedStatus} from '../backend';
+import { modelStateText } from '../aiWords';
 import { useModelCheck } from '../hooks/useModelCheck';
 import { AlertDialog } from '../ui/AlertDialog/AlertDialog';
 import { Button } from '../ui/Button/Button';
@@ -98,7 +99,7 @@ export function Engine({ setupOpen, onSetUp }: { setupOpen: boolean; onSetUp: ()
     const ready = status?.state === 'ready';
     return (
         <div className={styles.block}>
-            {status && <div>State: {status.state}</div>}
+            {status && <div>{modelStateText(status.state, !!status.modelName)}</div>}
             {status?.setupIssue && <div role="alert" className={styles.warning}>{status.setupIssue}</div>}
             {status?.modelName && (
                 <>

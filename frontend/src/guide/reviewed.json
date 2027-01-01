@@ -200,6 +200,16 @@
  ],
  "aiWords.ts": [
   "CullSnap’s model",
+  "Describing photos",
+  "Downloaded",
+  "Failed",
+  "Loaded",
+  "Loading",
+  "Not available",
+  "Not downloaded",
+  "Stopped unexpectedly",
+  "Stopping",
+  "Unknown",
   "on this computer",
   "sending to"
  ],
@@ -840,7 +850,7 @@
   "selected"
  ],
  "components/SystemStatus.tsx": [
-  "AI:"
+  "Description model:"
  ],
  "components/UpdateToast.tsx": [
   "Copy command",
@@ -1099,9 +1109,9 @@
   "Background work",
   "Cloud download",
   "Describing photos",
-  "Description model download",
+  "Downloading face and sharpness models",
+  "Downloading the description model",
   "Export",
-  "Face and sharpness models download",
   "Filtering candidates",
   "Grouping faces",
   "Import",
@@ -1443,7 +1453,6 @@
   "Scoring is ready, but the eye check could not be installed. The log says why.",
   "Sharpness",
   "Start",
-  "State:",
   "Stop",
   "The AI data",
   "The AI data could not be counted:",
