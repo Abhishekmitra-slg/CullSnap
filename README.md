@@ -5,7 +5,7 @@
 <h1 align="center">CullSnap</h1>
 
 <p align="center">
-  <strong>A blazing-fast, native desktop photo &amp; video culling tool for photographers.</strong>
+  <strong>A fast, native photo and video culling tool for photographers.</strong>
 </p>
 
 <p align="center">
