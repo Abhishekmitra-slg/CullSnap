@@ -38,7 +38,7 @@ func TestScanDirectoryDeliversPhotosInFolderOrder(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := &App{}
+			a := NewApp(nil)
 			dir := scanFolder(t, tt.photos)
 
 			var names, got, enriched []string
@@ -74,7 +74,7 @@ func TestScanDirectoryDeliversPhotosInFolderOrder(t *testing.T) {
 
 // A second folder opened during a long scan must silence the first scan.
 func TestScanDirectoryIsCancelledByTheNextScan(t *testing.T) {
-	a := &App{}
+	a := NewApp(nil)
 	slow := scanFolder(t, 3*scanBatchSize)
 	next := scanFolder(t, 1)
 

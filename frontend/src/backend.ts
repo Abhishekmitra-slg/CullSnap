@@ -1,7 +1,7 @@
 // The types of the Go backend, by name. Wails groups them by Go package, so a
 // type that moves to another package changes its line here and nothing else.
 // Nothing else imports wailsjs/go/models.
-import {app, cloudsource, device, jobs, model, storage} from '../wailsjs/go/models';
+import {app, cloudsource, device, jobs, model, ratings, storage} from '../wailsjs/go/models';
 
 export type AIBudget = app.AIBudget;
 export const AIConsentRequest = app.AIConsentRequest;
@@ -55,8 +55,8 @@ export type PhotoDetails = app.PhotoDetails;
 export type PhotoFace = app.PhotoFace;
 export const PromptPreview = app.PromptPreview;
 export type PromptPreview = app.PromptPreview;
-export const RatingFiles = app.RatingFiles;
-export type RatingFiles = app.RatingFiles;
+export const RatingFiles = ratings.RatingFiles;
+export type RatingFiles = ratings.RatingFiles;
 export const RecentShoot = app.RecentShoot;
 export type RecentShoot = app.RecentShoot;
 export const RejectPlan = app.RejectPlan;

@@ -5,6 +5,7 @@ import {device} from '../models';
 import {model} from '../models';
 import {cloudsource} from '../models';
 import {jobs} from '../models';
+import {ratings} from '../models';
 import {storage} from '../models';
 import {context} from '../models';
 
@@ -142,7 +143,7 @@ export function GetPhotoInfo(arg1:string):Promise<Array<app.PhotoInfo>>;
 
 export function GetPromptPreview(arg1:string):Promise<app.PromptPreview>;
 
-export function GetRatingFiles(arg1:string):Promise<app.RatingFiles>;
+export function GetRatingFiles(arg1:string):Promise<ratings.RatingFiles>;
 
 export function GetRatingsForDirectory(arg1:string):Promise<Record<string, number>>;
 

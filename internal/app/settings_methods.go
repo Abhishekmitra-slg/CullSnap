@@ -116,7 +116,7 @@ func (a *App) SetSetting(key, value string) (err error) {
 		a.keepEngineRunning(cfg.KeepAIEngineRunning)
 	case "ratingsInXMP":
 		if cfg.RatingsInXMP != ratingsWere {
-			a.ratingFilesSwitched()
+			a.ratings.FilesSwitched()
 		}
 	case "maxCloudCacheMB":
 		if a.mirrorManager != nil && a.mirrorManager.Cache != nil {
