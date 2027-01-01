@@ -22,7 +22,7 @@ export function Popover({trigger, label, triggerClassName, title, open, onOpenCh
             <Base.Trigger className={triggerClassName} aria-label={label}>{trigger}</Base.Trigger>
             <Base.Portal>
                 <Base.Positioner className={styles.positioner} side="top" align="end" sideOffset={6}>
-                    <Base.Popup className={styles.popup}>
+                    <Base.Popup className={styles.popup} data-popover="">
                         <Base.Title className={styles.title}>{title}</Base.Title>
                         {children}
                     </Base.Popup>

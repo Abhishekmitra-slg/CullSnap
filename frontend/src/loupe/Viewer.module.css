@@ -1,0 +1,177 @@
+/* The viewer itself is placed by the global .viewer-* rules of index.css. */
+.relative {
+  position: relative;
+}
+
+.blank {
+  color: var(--color-text-3);
+  text-align: center;
+}
+
+.blankIcon {
+  opacity: 0.3;
+}
+
+.blankText {
+  margin-top: 12px;
+  font-size: var(--font-13);
+}
+
+.video.video {
+  max-height: calc(100vh - 120px);
+}
+
+/* Its size is that of the photo as drawn, which is measured. */
+.faces {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+/* --face is the colour that stands for the sharpness of the eyes. */
+.face {
+  position: absolute;
+  padding: 0;
+  background: transparent;
+  border: 2px solid var(--face);
+  border-radius: 3px;
+  cursor: default;
+  pointer-events: all;
+  transition: box-shadow var(--fast) var(--ease);
+}
+
+.face.person {
+  cursor: pointer;
+}
+
+.face:hover,
+.face:focus-visible {
+  box-shadow: 0 0 0 1px var(--face);
+}
+
+.faceLabel {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 4px;
+  padding: 2px 6px;
+  background: var(--color-overlay);
+  border-radius: 4px;
+  color: var(--color-on-overlay);
+  font-size: var(--font-11);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.facesToggle {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: var(--color-overlay);
+  border: 1px solid var(--color-overlay-line);
+  border-radius: 6px;
+  color: var(--color-on-overlay);
+  cursor: pointer;
+}
+
+.facesToggle:hover {
+  border-color: var(--color-on-overlay);
+}
+
+/* Doubled, to win over .glass-panel. */
+.trim.trim {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 400px;
+  max-width: 90%;
+  padding: 12px 20px;
+  border-radius: 12px;
+  transform: translateX(-50%);
+}
+
+.trimHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.trimTitle {
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.trimButtons {
+  display: flex;
+  gap: 8px;
+}
+
+.trimButtons .trimButton {
+  padding: 4px 10px;
+  font-size: var(--font-12);
+}
+
+/* Two range inputs lie over one track, one for each end. */
+.range {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  margin: 4px 0;
+}
+
+.track,
+.chosen {
+  position: absolute;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.track {
+  width: 100%;
+  background: var(--color-line);
+}
+
+.chosen {
+  background: var(--color-primary);
+}
+
+.range input {
+  position: absolute;
+  z-index: 2;
+  width: 100%;
+  background: transparent;
+}
+
+.range input:global(.end-slider) {
+  z-index: 3;
+}
+
+.times {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-text-3);
+  font-size: var(--font-11);
+}
+
+.name {
+  color: var(--color-text);
+  font-size: var(--font-13);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.size {
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}

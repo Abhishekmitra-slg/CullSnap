@@ -12,6 +12,13 @@ export function isTextField(element: EventTarget | null): boolean {
         || (element instanceof HTMLElement && Boolean(element.isContentEditable));
 }
 
+/**
+ * Whether an Escape belongs to a small panel that is open, such as token use. Such a panel
+ * is the topmost layer but not a dialog, so what lies under it must ask before it closes.
+ */
+export const isPanelEscape = (event: KeyboardEvent) =>
+    event.key === 'Escape' && document.querySelector('[data-popover]') !== null;
+
 // Whether a menu, a dialog (unless overDialogs) or a view over the photos (unless overPages) is open.
 export function isCovered(overPages = false, overDialogs = false): boolean {
     if (document.querySelector(overDialogs ? '[role="menu"]' : '[aria-modal="true"], [role="menu"]')) return true;
@@ -30,7 +37,7 @@ export function isShortcutBlocked(event: KeyboardEvent, { withModifier = false, 
     // Combinations such as Cmd+A or Ctrl+1 belong to the system or the webview.
     // A shortcut that has a modifier itself says so.
     if (!withModifier && (event.metaKey || event.ctrlKey || event.altKey)) return true;
-    if (isCovered(overPages, overDialogs)) return true;
+    if (isPanelEscape(event) || isCovered(overPages, overDialogs)) return true;
 
     if (fromText) return false;
 
