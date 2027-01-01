@@ -212,3 +212,20 @@
   background: var(--color-surface);
   border-top: 1px solid var(--color-line);
 }
+
+/* High contrast draws every border, the see-through ones too, so only the chosen cells may show theirs. */
+@media (forced-colors: active) {
+  .cell {
+    border-color: Canvas;
+  }
+
+  .cell:global(.multi),
+  .cell:global(.active) {
+    border-color: Highlight;
+  }
+
+  .cell:global(.active) {
+    outline: 2px solid Highlight;
+    outline-offset: -4px;
+  }
+}

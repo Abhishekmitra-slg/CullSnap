@@ -187,3 +187,16 @@
   border-color: var(--color-line);
   opacity: 1;
 }
+
+/* High contrast draws see-through borders too, so only the chosen ones may show. */
+@media (forced-colors: active) {
+  .pane,
+  .candidate {
+    border-color: Canvas;
+  }
+
+  .focused,
+  .placed {
+    border-color: Highlight;
+  }
+}

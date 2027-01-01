@@ -285,7 +285,7 @@ func TestIDs(t *testing.T) {
 	assert.Equal(t, "p2", ids.Photo("/b.jpg"))
 	assert.Equal(t, "p1", ids.Photo("/a.jpg"))
 	assert.Equal(t, "person1", ids.Person(7))
-	assert.Equal(t, "group1", ids.Group(3))
+	assert.Equal(t, "group1", ids.Group("/c.jpg"))
 
 	path, err := ids.PhotoPath("p2")
 	require.NoError(t, err)
@@ -293,9 +293,9 @@ func TestIDs(t *testing.T) {
 	cluster, err := ids.PersonCluster("person1")
 	require.NoError(t, err)
 	assert.Equal(t, 7, cluster)
-	group, err := ids.GroupNumber("group1")
+	group, err := ids.GroupKey("group1")
 	require.NoError(t, err)
-	assert.Equal(t, 3, group)
+	assert.Equal(t, "/c.jpg", group)
 
 	for _, bad := range []string{"", "p", "p0", "p3", "p02", "p+1", "p-1", "P1", "person1", "1", "p1 ", "/a.jpg"} {
 		_, err := ids.PhotoPath(bad)
