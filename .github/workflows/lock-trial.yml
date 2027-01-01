@@ -1,0 +1,40 @@
+name: Lock trial
+
+# LK-1: does a system lock hold the agents on macOS and Windows? Lives on the
+# trial branch only. Other people's programs run here, so no rights or secrets.
+on:
+  push:
+    branches: ['claude/project-thread-6fm5al']
+    paths:
+      - 'tools/locktrial/**'
+      - 'internal/agent/conformance/lock_trial_test.go'
+      - '.github/workflows/lock-trial.yml'
+
+permissions: {}
+
+jobs:
+  trial:
+    name: Lock trial (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+
+      - name: Try the lock
+        shell: bash
+        run: |
+          go build -o "$RUNNER_TEMP/lock/locktrial$(go env GOEXE)" ./tools/locktrial
+          export CULLSNAP_LOCK="$RUNNER_TEMP/lock/locktrial$(go env GOEXE)"
+          export CULLSNAP_CONFORMANCE="codex gemini claude"
+          go test -v -count=1 -timeout 40m -run 'TestLockProbe|TestAgentsInsideALock' ./internal/agent/conformance | grep -v 'level=DEBUG'
