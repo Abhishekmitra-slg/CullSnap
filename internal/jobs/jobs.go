@@ -44,6 +44,25 @@ var errPanicked = errors.New("the work stopped because of an unexpected error")
 // userMessage is implemented by errors that are written to be shown as they are.
 type userMessage interface{ UserMessage() string }
 
+// itemFailure is a message of ReportFailures.
+type itemFailure string
+
+func (e itemFailure) Error() string { return string(e) }
+
+// UserMessage makes the job show the message as it stands.
+func (e itemFailure) UserMessage() string { return string(e) }
+
+// ReportFailures records that some or all of a job's items failed. With nothing
+// that worked the job has failed, otherwise it is partly done. After a cancel, the
+// deferred Finish decides, so that it isn't reported as a failure.
+func (h *Handle) ReportFailures(ctx context.Context, succeeded int, message string) {
+	if succeeded == 0 && ctx.Err() == nil {
+		h.End(itemFailure(message))
+		return
+	}
+	h.Problem(message)
+}
+
 // Job describes one piece of work. It holds no photos and no results.
 type Job struct {
 	ID   int64  `json:"id"`
