@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // PhotoInfo is what was read from a photo file. FileSize and FileModified name the
@@ -16,6 +17,12 @@ type PhotoInfo struct {
 	Width        int
 	Height       int
 	Orientation  int
+}
+
+// Describes reports whether p was read from a file of this size and date, and so
+// still says what that file holds.
+func (p PhotoInfo) Describes(size int64, modified time.Time) bool {
+	return p.FileSize == size && p.FileModified == modified.UnixNano()
 }
 
 // PhotoInfosBelow returns what is stored about the files in dir and its folders, by
