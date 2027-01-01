@@ -6,7 +6,7 @@ export interface Scene {
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
     backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'people' | 'stacks'
         | 'ai' | 'ai-off' | 'ai-new' | 'ai-key' | 'ai-failing' | 'ai-consent'
-        | 'run' | 'run-low' | 'run-unpriced' | 'run-sending';
+        | 'run' | 'run-low' | 'run-unpriced' | 'run-sending' | 'ai-usage';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -113,6 +113,20 @@ export const scenes: Scene[] = [
         await page.getByRole('tab', {name: 'Activity'}).click();
         await expect(page.getByRole('list', {name: 'Running'})).toBeVisible();
         await page.mouse.move(0, 0);
+    }},
+    // What AI has used: in the status line, in its panel and in Settings.
+    {name: 'ai-usage', backend: 'ai-usage', folder: true, open: async page => {
+        await page.getByRole('button', {name: /^AI this month/}).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    {name: 'ai-usage-narrow', backend: 'ai-usage', folder: true, viewport: {width: 1000, height: 700}, open: async page => {
+        await expect(page.getByRole('button', {name: /^AI this month/})).toBeVisible();
+    }},
+    {name: 'ai-usage-settings', backend: 'ai-usage', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Settings', exact: true}).click();
+        await page.getByRole('searchbox', {name: 'Search settings'}).fill('tokens');
+        await expect(page.getByRole('table', {name: 'By source'})).toBeVisible();
     }},
     {name: 'help', folder: true, open: press('Shortcuts')},
     {name: 'commands', folder: true, open: async page => {

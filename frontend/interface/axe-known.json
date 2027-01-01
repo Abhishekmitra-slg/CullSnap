@@ -92,5 +92,11 @@
   "stack-dark": {},
   "stack-open-dark": {},
   "stack-light": {},
-  "stack-open-light": {}
+  "stack-open-light": {},
+  "ai-usage-dark": {},
+  "ai-usage-narrow-dark": {},
+  "ai-usage-settings-dark": {},
+  "ai-usage-light": {},
+  "ai-usage-narrow-light": {},
+  "ai-usage-settings-light": {}
 }

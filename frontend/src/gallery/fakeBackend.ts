@@ -112,6 +112,24 @@ function aiAnswers(scene: string): Answers {
     };
 }
 
+// A month with a provider near its budget and the engine of this computer.
+function usageAnswer(scene: string) {
+    const month = {month: '2026-12', months: ['2026-12', '2026-11']};
+    if (scene !== 'ai-usage') return {...month, lines: [], budgets: [], runs: []};
+    const line = (kind: string, source: string, model: string, input: number, output: number, costUSD: number) => ({
+        kind, sourceID: kind === 'key' ? 'openai-1a2b3c' : '', source, model, requests: 412, photos: 380,
+        inputTokens: input, outputTokens: output, totalTokens: input + output || 310_000, costUSD, costKnown: true,
+    });
+    const paid = line('key', 'OpenAI', 'gpt-6-luna', 1_920_000, 180_000, 4.1);
+    return {
+        ...month,
+        lines: [paid, line('local', 'This computer', 'gemma-4-e4b-it', 0, 0, 0)],
+        budgets: [{sourceID: 'openai-1a2b3c', source: 'OpenAI', spentUSD: 4.1, limitUSD: 5, spentTokens: 2_100_000, limitTokens: 0}],
+        runs: [{...paid, ended: 1_798_000_000}],
+        lastRun: paid,
+    };
+}
+
 function answers(scene: string): Answers {
     return {
         LogFrontendError: () => undefined,
@@ -206,7 +224,7 @@ function answers(scene: string): Answers {
             Array.from({length: 64}, (_, i) => Math.round(1000 * Math.exp(-(((i - peak) / 12) ** 2))))),
         GetAIStorageInfo: () => ({modelSizeMB: 270, runtimeSizeMB: 40, scoresDBSizeMB: 1, totalMB: 311, modelName: '', runtimeName: ''}),
         GetCacheSizes: () => ({thumbnailBytes: 188_743_680, previewBytes: 41_943_040}),
-        GetTokenUsageSummary: () => [],
+        GetAIUsage: () => usageAnswer(scene),
         SetSetting: () => {},
         GetAIWeights: () => ({aesthetic: 0.25, sharpness: 0.25, face: 0.25, composition: 0.25}),
         GetVLMCustomInstructions: () => '',

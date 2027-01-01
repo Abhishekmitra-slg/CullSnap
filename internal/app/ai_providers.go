@@ -827,7 +827,7 @@ func (a *App) TestAIProvider(id string) (_ AITestResult, err error) {
 		return AITestResult{}, err
 	}
 	price := priceOf(&p, endpoint.Profile)
-	run, err := budget.NewRun(a.store, budget.Entry{RunID: runID, ProviderID: p.ID, ProviderName: p.Name, Model: p.Model},
+	run, err := budget.NewRun(a.ledger(), budget.Entry{RunID: runID, ProviderID: p.ID, ProviderName: p.Name, Model: p.Model},
 		price.Price, func() (budget.Limits, error) {
 			fresh, err := a.provider(id)
 			l := budget.Limits{RunTokens: testRunTokens}

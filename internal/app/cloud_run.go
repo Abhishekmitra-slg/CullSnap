@@ -190,6 +190,17 @@ func (a *App) endCloudRun(run *cloudRun, job *jobs.Handle) {
 	logger.Log.Debug("app: a paid run can be continued", "folder", run.ticket.folder)
 }
 
+// runningPaidRuns returns the ids of the runs that are under way.
+func (a *App) runningPaidRuns() []string {
+	a.cloudAI.mu.Lock()
+	defer a.cloudAI.mu.Unlock()
+	ids := make([]string, 0, len(a.cloudAI.running))
+	for run := range a.cloudAI.running {
+		ids = append(ids, run.ticket.id)
+	}
+	return ids
+}
+
 // paidRunGoing reports whether a run to a provider is under way.
 func (a *App) paidRunGoing() bool {
 	a.cloudAI.mu.Lock()
@@ -970,7 +981,7 @@ func (a *App) runTicket(ctx context.Context, t *cloudTicket, first bool) (err er
 	if err != nil {
 		return fmt.Errorf("failed to reach the provider: %w", err)
 	}
-	spending, err := budget.NewRun(a.store,
+	spending, err := budget.NewRun(a.ledger(),
 		budget.Entry{RunID: t.id, ProviderID: t.provider.ID, ProviderName: t.provider.Name, Model: t.provider.Model},
 		t.price.Price, a.runLimits(t))
 	if err != nil {

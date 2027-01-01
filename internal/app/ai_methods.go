@@ -1230,7 +1230,11 @@ func (a *App) ClearAllVLMData() error {
 		return err
 	}
 	logger.Log.Info("app: clearing all VLM data")
-	return a.store.ClearAllVLMData()
+	if err := a.store.ClearAllVLMData(); err != nil {
+		return err
+	}
+	a.usageChanged() // the counts of this computer went with it
+	return nil
 }
 
 // GetStaleVLMStatus checks if any folders have outdated VLM scores against
@@ -1247,11 +1251,6 @@ func (a *App) GetStaleVLMStatus() VLMStaleStatus {
 		StaleFolders:  folders,
 		CurrentPrompt: vlm.PromptVersion,
 	}
-}
-
-// GetTokenUsageSummary returns aggregated VLM token usage statistics.
-func (a *App) GetTokenUsageSummary() ([]storage.TokenUsageSummary, error) {
-	return a.store.GetTokenUsageSummary()
 }
 
 // GetVLMCustomInstructions returns the persisted custom instructions for the

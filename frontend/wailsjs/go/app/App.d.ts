@@ -90,6 +90,8 @@ export function GetAIScoringStatus():Promise<app.AIScoringStatus>;
 
 export function GetAIStorageInfo():Promise<app.AIStorageInfo>;
 
+export function GetAIUsage(arg1:string):Promise<app.AIUsage>;
+
 export function GetAIWeights():Promise<app.AIWeightsConfig>;
 
 export function GetAboutInfo():Promise<app.AboutInfo>;
@@ -155,8 +157,6 @@ export function GetSimilarGroups(arg1:string):Promise<Array<app.SimilarGroup>>;
 export function GetStaleVLMStatus():Promise<app.VLMStaleStatus>;
 
 export function GetTheme():Promise<string>;
-
-export function GetTokenUsageSummary():Promise<Array<storage.TokenUsageSummary>>;
 
 export function GetVLMCustomInstructions():Promise<string>;
 
