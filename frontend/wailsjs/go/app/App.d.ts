@@ -133,7 +133,7 @@ export function GetJobs():Promise<Array<jobs.Job>>;
 
 export function GetLayout():Promise<string>;
 
-export function GetMarkMakers(arg1:string):Promise<Record<string, Array<string>>>;
+export function GetMarkMakers(arg1:string):Promise<Array<app.MarkMaker>>;
 
 export function GetMediaURL():Promise<string>;
 

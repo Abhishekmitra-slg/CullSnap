@@ -1,7 +1,7 @@
 // Which photos the chips leave and in which order. Pure, so that every rule is a
 // row of a test table.
 
-import type {FaceCluster, Photo} from '../backend';
+import type {FaceCluster, MarkMaker, Photo} from '../backend';
 
 /** What the AI analysis found out about each photo, by path. */
 export type Scores = Record<string, { score: number; faceCount: number }>;
@@ -43,7 +43,7 @@ export interface Facts {
     /** The photos that stand for a RAW file as well, by path. */
     withRAW?: ReadonlyMap<string, unknown>;
     /** Who gave the marks that a photo has now. */
-    makers?: Readonly<Record<string, readonly string[]>>;
+    makers?: Readonly<Record<string, MarkMaker>>;
 }
 
 export type Group = keyof Filters;
@@ -113,10 +113,20 @@ export function inRun(path: string, run: ReadonlySet<string>, facts: Pick<Facts,
     return run.has(path) || (typeof raw === 'string' && run.has(raw));
 }
 
-/** Reports whether a mark of the photo, or of the RAW file it stands for, is by that maker. */
+/**
+ * Reports whether a mark that the photo shows is by that maker. Of a RAW and
+ * JPEG shown as one photo, a reject of one file only and the lower stars are
+ * not shown, so they don't count.
+ */
 function markedBy(path: string, maker: MakerFilter, facts: Facts): boolean {
+    const shows = (file: string) => {
+        const mark = facts.makers?.[file];
+        if (!mark) return false;
+        const flags = mark.flag === 'pick' ? facts.picked : facts.rejected;
+        return (mark.flagBy === maker && flags.has(path)) || (mark.starsBy === maker && mark.stars === facts.ratings[path]);
+    };
     const raw = facts.withRAW?.get(path);
-    return Boolean(facts.makers?.[path]?.includes(maker) || (typeof raw === 'string' && facts.makers?.[raw]?.includes(maker)));
+    return shows(path) || (typeof raw === 'string' && shows(raw));
 }
 
 function emptyCounts(): Counts {

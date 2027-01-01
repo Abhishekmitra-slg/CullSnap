@@ -892,6 +892,26 @@ export namespace app {
 	        this.priced = source["priced"];
 	    }
 	}
+	export class MarkMaker {
+	    path: string;
+	    flag: string;
+	    flagBy: string;
+	    stars: number;
+	    starsBy: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MarkMaker(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.flag = source["flag"];
+	        this.flagBy = source["flagBy"];
+	        this.stars = source["stars"];
+	        this.starsBy = source["starsBy"];
+	    }
+	}
 	export class MirrorStats {
 	    totalMB: number;
 	

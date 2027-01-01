@@ -38,8 +38,8 @@ func TestMarkMakers(t *testing.T) {
 
 	makers, err := store.MarkMakers("/s")
 	require.NoError(t, err)
-	assert.Equal(t, map[string][]trace.Kind{
-		"/s/a.jpg":     {trace.KindAssistant, trace.KindPerson},
-		"/s/sub/b.jpg": {trace.KindConnection},
+	assert.Equal(t, map[string]MarkMaker{
+		"/s/a.jpg":     {Flag: FlagPick, FlagBy: trace.KindAssistant, Stars: 3, StarsBy: trace.KindPerson},
+		"/s/sub/b.jpg": {Flag: FlagReject, FlagBy: trace.KindConnection},
 	}, makers)
 }
