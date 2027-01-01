@@ -61,7 +61,6 @@ func parseWPDDevices(data []byte) ([]Device, error) {
 
 	now := time.Now()
 
-	// Try array first — the normal case for two or more devices.
 	var wpds []wpdDevice
 	if err := json.Unmarshal(data, &wpds); err == nil {
 		devices := make([]Device, 0, len(wpds))
@@ -74,7 +73,7 @@ func parseWPDDevices(data []byte) ([]Device, error) {
 		return devices, nil
 	}
 
-	// Fall back to a single object — PowerShell quirk for exactly one result.
+	// PowerShell emits a bare object, not an array, for exactly one result.
 	var single wpdDevice
 	if err := json.Unmarshal(data, &single); err != nil {
 		return nil, fmt.Errorf("powershell: parse WPD devices: %w", err)

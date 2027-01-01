@@ -31,11 +31,8 @@ func powershellExePath() (string, error) {
 	return powershellExe, nil
 }
 
-// runPowerShell executes a PowerShell script with hardened flags and no stdin.
-// Used by the device detection script which produces JSON output but takes no
-// parameters. The script is encoded as base64 UTF-16LE to avoid quoting issues.
-// Returns combined stdout output. Stderr is captured separately and logged on
-// error to aid debugging.
+// runPowerShell runs a script without stdin and returns its stdout. Stderr is
+// logged on error.
 func runPowerShell(ctx context.Context, script string) ([]byte, error) {
 	if _, err := powershellExePath(); err != nil {
 		return nil, err
@@ -68,11 +65,8 @@ func runPowerShell(ctx context.Context, script string) ([]byte, error) {
 	return stdout, nil
 }
 
-// runPowerShellWithStdin executes a PowerShell script with hardened flags,
-// piping stdinData into the process's stdin. This allows passing structured
-// JSON parameters to scripts without putting them on the command line.
-// Returns separate stdout and stderr buffers so callers can parse progress
-// lines from stdout while preserving error detail from stderr.
+// runPowerShellWithStdin runs a script with stdinData on its stdin, so that
+// parameters never appear on the command line. It returns stdout and stderr.
 func runPowerShellWithStdin(ctx context.Context, script string, stdinData []byte) (stdout, stderr []byte, err error) {
 	if _, err2 := powershellExePath(); err2 != nil {
 		return nil, nil, err2
@@ -103,25 +97,17 @@ func runPowerShellWithStdin(ctx context.Context, script string, stdinData []byte
 	return stdout, stderr, nil
 }
 
-// execPowerShell is the low-level helper that assembles the hardened command
-// line and runs the process. It is separated from the public functions to keep
-// them focused on logging and error wrapping.
+// execPowerShell builds the command line and runs it.
 //
-// Security notes:
-//   - The executable path is always the package-level constant powershellExe;
-//     it is never derived from user input, so there is no PATH-hijacking risk.
-//   - encodedScript is the output of encodePowerShellScript, which produces
-//     standard base64 (alphabet A-Z a-z 0-9 + / =). It cannot carry shell
-//     metacharacters. exec.CommandContext passes each element as a separate
-//     argv entry — the OS/runtime never re-parses them through a shell.
+// The executable is always the constant powershellExe, never derived from input,
+// so there is no PATH hijacking. encodedScript is base64 only and each argument
+// is a separate argv entry, so no shell parses it.
 func execPowerShell(ctx context.Context, encodedScript string, stdinData []byte) (stdout, stderr []byte, err error) {
-	// Use the hard-coded constant directly so static analysis can confirm the
-	// executable path is not influenced by any variable data.
 	args := []string{
 		"-NoProfile",
 		"-NonInteractive",
 		"-ExecutionPolicy", "Bypass",
-		"-EncodedCommand", encodedScript, // base64-only; see security note above
+		"-EncodedCommand", encodedScript, // base64 only
 	}
 
 	// #nosec G204 -- exe is the package-level constant powershellExe; args

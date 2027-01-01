@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/llm/llmtest"
@@ -231,7 +232,7 @@ func (f *cloudFixture) samePerson() {
 		})
 		require.NoError(f.t, err)
 	}
-	f.a.runFaceClustering(actor(f.a.store), f.folder)
+	f.a.analysis.ClusterFaces(actor(f.a.store), f.folder)
 }
 
 func TestCloudRunDescribesAndRanks(t *testing.T) {
@@ -821,12 +822,12 @@ func TestOutdatedScoresKeepTheUprightMark(t *testing.T) {
 	t.Cleanup(func() { _ = store.Close() })
 	folder := t.TempDir()
 	turned, plain := filepath.Join(folder, "a.cr3"), filepath.Join(folder, "b.jpg")
-	require.NoError(t, store.SaveAIScore(actor(store), &storage.AIScore{PhotoPath: turned, Provider: "local:detector" + uprightMark}))
+	require.NoError(t, store.SaveAIScore(actor(store), &storage.AIScore{PhotoPath: turned, Provider: "local:detector" + analysis.UprightMark}))
 	require.NoError(t, store.SaveAIScore(actor(store), &storage.AIScore{PhotoPath: plain, Provider: "local:detector"}))
 	require.NoError(t, store.MarkAIScoresOutdated(folder))
 	score, err := store.GetAIScore(turned)
 	require.NoError(t, err)
-	assert.True(t, strings.HasSuffix(score.Provider, uprightMark))
+	assert.True(t, strings.HasSuffix(score.Provider, analysis.UprightMark))
 	assert.NotContains(t, score.Provider, "detector")
 	score, err = store.GetAIScore(plain)
 	require.NoError(t, err)
@@ -880,7 +881,7 @@ func TestCloudRunPickedComparesWholePeople(t *testing.T) {
 	third := filepath.Join(f.folder, "3.png")
 	_, err := f.a.store.SaveFaceDetection(actor(f.a.store), &storage.FaceDetection{PhotoPath: third, Embedding: float32SliceToBytes(personVector(0))})
 	require.NoError(t, err)
-	f.a.runFaceClustering(actor(f.a.store), f.folder)
+	f.a.analysis.ClusterFaces(actor(f.a.store), f.folder)
 	require.NoError(t, f.a.store.SetFlags(actor(f.a.store),
 		[]string{filepath.Join(f.folder, "1.png"), filepath.Join(f.folder, "2.png")}, "s", storage.FlagPick))
 	rankings := func() int {
@@ -957,7 +958,7 @@ func TestCloudRunPhotoAddedAfterTheEstimate(t *testing.T) {
 	f.wait()
 	_, err = f.a.store.SaveFaceDetection(actor(f.a.store), &storage.FaceDetection{PhotoPath: third, Embedding: float32SliceToBytes(personVector(0))})
 	require.NoError(t, err)
-	f.a.runFaceClustering(actor(f.a.store), f.folder)
+	f.a.analysis.ClusterFaces(actor(f.a.store), f.folder)
 
 	require.NoError(t, f.a.StartCloudRun(est.ID, CloudRunOptions{}))
 	f.wait()

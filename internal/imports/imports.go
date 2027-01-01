@@ -17,10 +17,9 @@ import (
 	"strings"
 )
 
-// CheckFolder reports why dir, a folder the user chose, cannot be the imports
-// folder. forbidden holds CullSnap's own and temporary folders, which get
-// emptied: dir may neither be in one nor hold one. The user's home folder is
-// allowed although it holds some of them.
+// CheckFolder reports why dir cannot be the imports folder. It may neither be in
+// nor hold a forbidden folder, which gets emptied; the home folder is allowed
+// although it holds some.
 func CheckFolder(dir string, forbidden []string) error {
 	logger.Log.Debug("imports: checking folder", "dir", dir, "forbidden", forbidden)
 	if !filepath.IsAbs(dir) {
@@ -87,8 +86,8 @@ func CheckWritable(dir string) error {
 func WriteError(dir string, err error) error { return writeError(dir, runtime.GOOS, err) }
 
 func writeError(dir, goos string, err error) error {
-	// The cause without the name of the file that was tried, which is often the
-	// test file of CheckWritable and means nothing to the person who reads it.
+	// Without the tried name, often CheckWritable's test file, which means nothing
+	// to the reader.
 	var pathErr *fs.PathError
 	if errors.As(err, &pathErr) {
 		err = pathErr.Err
@@ -99,7 +98,7 @@ func writeError(dir, goos string, err error) error {
 	return fmt.Errorf("cannot save files in %q: %w", dir, err)
 }
 
-// Contains reports whether child is parent or lies inside it, following links.
+// Contains reports whether child is parent or inside it, following links.
 // Neither has to exist. Case is ignored on macOS and Windows.
 func Contains(parent, child string) (bool, error) {
 	if !filepath.IsAbs(parent) || !filepath.IsAbs(child) {
@@ -108,10 +107,9 @@ func Contains(parent, child string) (bool, error) {
 	return within(resolveExisting(parent), resolveExisting(child)), nil
 }
 
-// IsFile reports whether path, which has the given mode, is a file with content of
-// its own and not a link or a special file. Go calls the files that OneDrive keeps
-// online irregular, but the photos in them are as real as any other, and one of
-// them can be the only copy.
+// IsFile reports whether path is a file with content of its own, not a link or
+// special file. Go calls OneDrive's online files irregular, but such a photo is
+// real and can be the only copy.
 func IsFile(path string, mode fs.FileMode) bool {
 	if mode.IsRegular() {
 		return true
@@ -127,8 +125,8 @@ func IsFile(path string, mode fs.FileMode) bool {
 // beside the imported photos.
 const earlierStaging = "gphoto2 staging"
 
-// HoldsImports reports whether dir, a folder that earlier versions imported to,
-// still holds any file. What cannot be read counts, because it may be a photo.
+// HoldsImports reports whether dir, an earlier imports folder, still holds a
+// file. What cannot be read counts, as it may be a photo.
 func HoldsImports(dir string) bool {
 	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = resolved // WalkDir does not follow a link, not even the first one
@@ -190,8 +188,7 @@ func resolveExisting(path string) string {
 	}
 }
 
-// within compares two clean absolute paths component by component, so that
-// /a/bc is not inside /a/b.
+// within compares component by component, so that /a/bc is not inside /a/b.
 func within(parent, child string) bool {
 	parts := func(path string) []string {
 		return slices.DeleteFunc(strings.Split(path, string(filepath.Separator)), func(part string) bool { return part == "" })

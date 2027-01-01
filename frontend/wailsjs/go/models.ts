@@ -1,3 +1,96 @@
+export namespace analysis {
+	
+	export class AIResults {
+	    scores: storage.AIScore[];
+	    clusters: storage.FaceCluster[];
+	    hiddenClusters: storage.FaceCluster[];
+	    undescribed: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AIResults(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scores = this.convertValues(source["scores"], storage.AIScore);
+	        this.clusters = this.convertValues(source["clusters"], storage.FaceCluster);
+	        this.hiddenClusters = this.convertValues(source["hiddenClusters"], storage.FaceCluster);
+	        this.undescribed = source["undescribed"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PhotoAIScore {
+	    score?: storage.AIScore;
+	    detections: storage.FaceDetection[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PhotoAIScore(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.score = this.convertValues(source["score"], storage.AIScore);
+	        this.detections = this.convertValues(source["detections"], storage.FaceDetection);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PhotoFace {
+	    picture: string;
+	    clusterId: number;
+	    x: number;
+	    y: number;
+	    eyes: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PhotoFace(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.picture = source["picture"];
+	        this.clusterId = source["clusterId"];
+	        this.x = source["x"];
+	        this.y = source["y"];
+	        this.eyes = source["eyes"];
+	    }
+	}
+
+}
+
 export namespace app {
 	
 	export class AIBudget {
@@ -237,42 +330,6 @@ export namespace app {
 	        this.profiles = this.convertValues(source["profiles"], AIProfileInfo);
 	        this.providers = this.convertValues(source["providers"], AIProviderInfo);
 	        this.active = source["active"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class AIResults {
-	    scores: storage.AIScore[];
-	    clusters: storage.FaceCluster[];
-	    hiddenClusters: storage.FaceCluster[];
-	    undescribed: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new AIResults(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.scores = this.convertValues(source["scores"], storage.AIScore);
-	        this.clusters = this.convertValues(source["clusters"], storage.FaceCluster);
-	        this.hiddenClusters = this.convertValues(source["hiddenClusters"], storage.FaceCluster);
-	        this.undescribed = source["undescribed"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1042,38 +1099,6 @@ export namespace app {
 	        this.reason = source["reason"];
 	    }
 	}
-	export class PhotoAIScore {
-	    score?: storage.AIScore;
-	    detections: storage.FaceDetection[];
-	
-	    static createFrom(source: any = {}) {
-	        return new PhotoAIScore(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.score = this.convertValues(source["score"], storage.AIScore);
-	        this.detections = this.convertValues(source["detections"], storage.FaceDetection);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class ResultMaker {
 	    kind: string;
 	    name: string;
@@ -1205,26 +1230,6 @@ export namespace app {
 		    }
 		    return a;
 		}
-	}
-	export class PhotoFace {
-	    picture: string;
-	    clusterId: number;
-	    x: number;
-	    y: number;
-	    eyes: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new PhotoFace(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.picture = source["picture"];
-	        this.clusterId = source["clusterId"];
-	        this.x = source["x"];
-	        this.y = source["y"];
-	        this.eyes = source["eyes"];
-	    }
 	}
 	export class PhotoInfo {
 	    path: string;

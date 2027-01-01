@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/budget"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/llm"
@@ -338,7 +339,7 @@ func (a *App) currentDescription(path string) (*storage.VLMScoreRow, error) {
 		return nil, err
 	}
 	if score != nil {
-		if info, err := os.Stat(path); err != nil || fileChanged(score, info) {
+		if info, err := os.Stat(path); err != nil || analysis.FileChanged(score, info) {
 			return nil, nil
 		}
 	}
@@ -501,7 +502,7 @@ func (a *App) staleShot(shot sentShot) (bool, error) {
 		if score == nil {
 			continue
 		}
-		if info, err := os.Stat(file); err == nil && staleMeasurement(score, info) {
+		if info, err := os.Stat(file); err == nil && analysis.StaleMeasurement(score, info) {
 			return true, nil
 		}
 	}
@@ -595,7 +596,7 @@ func (a *App) countGroups(folder, scope, modelName, instructions string, c *coun
 			continue
 		}
 		if scope != scopeAll && slices.ContainsFunc(rankings, func(r storage.VLMRankingGroupRow) bool {
-			return rankingMatches(&r, &people[i], photosOf[people[i].ID]) && r.PromptVersion == vlm.PromptVersion &&
+			return analysis.RankingMatches(&r, &people[i], photosOf[people[i].ID]) && r.PromptVersion == vlm.PromptVersion &&
 				r.CustomInstructionsHash == hash && (len(r.Rankings) > 0 || r.ModelName == modelName)
 		}) {
 			continue
@@ -1149,7 +1150,7 @@ func (a *App) prepareCloudRun(run *cloudRun) error {
 		if !t.forgetPeople {
 			return nil
 		}
-		a.removeOutdatedRankings(by, t.folder)
+		a.analysis.RemoveOutdatedRankings(by, t.folder)
 		return a.clearFacePictures()
 	}
 	// Without their faces, photos have to be scored again as well.

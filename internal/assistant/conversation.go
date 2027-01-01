@@ -415,7 +415,7 @@ const (
 
 // Began implements actions.Watcher: it ties the call to the turn, shows it as a
 // step, and writes it down when it is over.
-func (c *conversation) Began(ctx context.Context, spec actions.Spec) (context.Context, func(actions.Ended), error) {
+func (c *conversation) Began(ctx context.Context, spec actions.Spec, _ string) (context.Context, func(actions.Ended), error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	turn, err := c.live()

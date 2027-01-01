@@ -189,6 +189,29 @@ func (m *Manager) List() []connection.Connection {
 	return all
 }
 
+// Connection returns one connection as it is now.
+func (m *Manager) Connection(id string) (connection.Connection, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.entries[id]
+	return c, ok
+}
+
+// Used notes that a connection was just used.
+func (m *Manager) Used(id string, at time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.entries[id]
+	if !ok {
+		return
+	}
+	c.LastUsed = at
+	m.entries[id] = c
+	if err := m.store.TouchConnection(id, at); err != nil {
+		logger.Log.Warn("connect: the last use was not stored", slog.String("connection", id), slog.Any("error", err))
+	}
+}
+
 // ElsewhereOpen reports whether another CullSnap has the connections, so that
 // nothing can connect to this one and nothing can be changed here.
 func (m *Manager) ElsewhereOpen() bool {

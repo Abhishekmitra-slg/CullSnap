@@ -5,6 +5,7 @@
 package review
 
 import (
+	"cmp"
 	"context"
 	"cullsnap/internal/actions"
 	"cullsnap/internal/logger"
@@ -58,6 +59,9 @@ type Acting struct {
 	Kind   trace.Kind // assistant or connection
 	Ref    string     // the id of the assistant or program
 	Folder string
+	// PerRun is how many files may wait under one run, MarksPerTurn if 0: a run
+	// of a connected program is an hour and not one turn.
+	PerRun int
 }
 
 // Window is what the desk tells the window.
@@ -161,7 +165,7 @@ func (d *Desk) Mark(ctx context.Context, folder string, _ bool, marks []actions.
 	if err != nil {
 		return actions.Marked{}, err
 	}
-	waiting, unchanged, err := d.service.store.AddSuggestions(now.By, folder, files, suggest.Limits{PerRun: MarksPerTurn, PerDay: maxPerDay})
+	waiting, unchanged, err := d.service.store.AddSuggestions(now.By, folder, files, suggest.Limits{PerRun: cmp.Or(now.PerRun, MarksPerTurn), PerDay: maxPerDay})
 	if errors.Is(err, suggest.ErrRunOver) {
 		return actions.Marked{}, actions.Errorf(actions.CodeRefused, "this turn is over")
 	}

@@ -16,8 +16,8 @@ import (
 
 // Shot is one photo and the files that belong to it.
 type Shot struct {
-	Photo      string   // the file that stands for the shot
-	Companions []string // other photo files of the shot, such as the RAW next to a JPEG
+	Photo      string
+	Companions []string // other photo files, such as the RAW next to a JPEG
 	Sidecars   []string // edit files, such as .xmp
 	LiveVideos []string // the video of a Live Photo
 }
@@ -32,12 +32,10 @@ func (s *Shot) Files() []string {
 	return slices.Concat(s.PhotoFiles(), s.LiveVideos, s.Sidecars)
 }
 
-// Group turns the files of one or more folders into shots, in the order of photos.
-// sidecars are the edit files found beside them and others are all remaining
-// files: a Live Photo's video is one of those, and a file of an unknown type can
-// share a name with an edit file, which then has no clear owner.
-//
-// The only error is that ctx ended while files were read.
+// Group turns files into shots, in the order of photos. sidecars are the edit
+// files beside them and others all remaining files: a Live Photo's video is one,
+// and a file of unknown type can share an edit file's name, leaving no clear
+// owner. The only error is that ctx ended while files were read.
 func Group(ctx context.Context, photos, sidecars, others []string) ([]*Shot, error) {
 	found := groupShots(photos)
 	// Videos come first: once a video belongs to a photo, "IMG_1.xmp" can too.
@@ -49,14 +47,10 @@ func Group(ctx context.Context, photos, sidecars, others []string) ([]*Shot, err
 	return found, nil
 }
 
-// groupShots turns file paths into photos. A RAW file and the JPEG or HEIC with the
-// same name in the same folder are one photo, because the camera wrote them for one
-// shot. Comparing them with each other would always report a duplicate and split
-// them up.
-//
-// The JPEG or else the HEIC represents the shot, since a RAW preview may not decode.
-// Files without a RAW stay separate photos: a JPEG next to a HEIC is a converted
-// copy, which is a duplicate.
+// groupShots makes one photo of a RAW and the JPEG or HEIC of the same name in a
+// folder: one shot, which comparing would report as duplicates and split. The
+// JPEG or HEIC represents it, since a RAW preview may not decode. Without a RAW
+// files stay separate: a JPEG next to a HEIC is a converted copy, a duplicate.
 func groupShots(paths []string) []*Shot {
 	type shot struct{ jpegs, heics, raws []string }
 	shots := make(map[raw.ShotKey]*shot)
@@ -112,7 +106,7 @@ func attachSidecars(photos []*Shot, sidecars, otherFiles []string) {
 	byLowerPath := make(map[string][]*Shot)
 	type owners struct {
 		withRAW []*Shot
-		all     int // photos and other files with this name
+		all     int
 		any     *Shot
 	}
 	byShot := make(map[raw.ShotKey]*owners)
@@ -155,7 +149,7 @@ func attachSidecars(photos []*Shot, sidecars, otherFiles []string) {
 			case len(o.withRAW) == 1:
 				owner = o.withRAW[0]
 			case len(o.withRAW) == 0 && o.all == 1:
-				owner = o.any // nil if the only file is not a photo
+				owner = o.any
 			}
 		}
 		if owner == nil {

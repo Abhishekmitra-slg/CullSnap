@@ -17,8 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// folder writes the files, each holding its name unless it is a rating, and lists
-// them.
+// folder writes the files, each holding its name unless it is a rating.
 func folder(t *testing.T, files ...string) (string, *Folder) {
 	t.Helper()
 	dir := t.TempDir()
@@ -181,7 +180,6 @@ func TestWriteLeavesAlone(t *testing.T) {
 	}
 }
 
-// refused checks that a write fails with want and changes no file.
 func refused(t *testing.T, dir string, f *Folder, base int, want error) {
 	t.Helper()
 	before := contents(t, dir)
@@ -371,7 +369,6 @@ func TestPhotoElsewhere(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// age makes a file look as old as d.
 func age(t *testing.T, path string, d time.Duration) {
 	t.Helper()
 	then := time.Now().Add(-d)

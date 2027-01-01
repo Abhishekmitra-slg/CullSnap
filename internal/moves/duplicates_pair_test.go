@@ -14,8 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newPairFolder creates one RAW and JPEG pair per name. All of them show the same
-// picture, so every file looks like a duplicate of every other file.
+// newPairFolder creates one RAW and JPEG pair per name, all of the same picture.
 func newPairFolder(t *testing.T, names ...string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -142,8 +141,7 @@ func TestDuplicates_EditFilesFollowTheirPhoto(t *testing.T) {
 	paths := proposedPaths(res)
 	require.Len(t, paths, 4)
 
-	// Leaving the edits behind is not possible: asked for the photo files only, the
-	// move takes the edits too.
+	// Asked for the photo files only, the move takes the edits too.
 	moved, err := a.moveDuplicates(ctx, dir, paths[:2], noProgress)
 	require.NoError(t, err)
 	require.Len(t, moved.Moved, 4)
@@ -168,7 +166,7 @@ func TestDuplicates_EditFilesFollowTheirPhoto(t *testing.T) {
 }
 
 // reservation is what a killed move leaves at a name that src was about to get.
-// TestMove_CrashLeavesRecoverableState in the dedupe package checks that this is the
+// TestMove_CrashLeavesRecoverableState in the filemove package checks that this is the
 // state a crash really produces.
 func reservation(src string) []byte {
 	return []byte("CullSnap reserved this name for " + src + "\n")
@@ -184,7 +182,6 @@ func TestUndoDuplicateMove_AfterCrashDuringMove(t *testing.T) {
 	moved, err := a.moveDuplicates(ctx, dir, proposedPaths(res), noProgress)
 	require.NoError(t, err)
 
-	// The JPEG moved, but the crash came before the RAW did.
 	rawMove := moved.Moved[1]
 	require.NoError(t, os.Rename(rawMove.MovedPath, rawMove.OriginalPath))
 	require.NoError(t, os.WriteFile(rawMove.MovedPath, reservation(rawMove.OriginalPath), 0o644))
@@ -211,7 +208,6 @@ func TestUndoDuplicateMove_AfterCrashDuringUndo(t *testing.T) {
 	moved, err := a.moveDuplicates(ctx, dir, proposedPaths(res), noProgress)
 	require.NoError(t, err)
 
-	// The JPEG went back, but the crash came before the RAW did.
 	jpegMove, rawMove := moved.Moved[0], moved.Moved[1]
 	require.NoError(t, os.Rename(jpegMove.MovedPath, jpegMove.OriginalPath))
 	require.NoError(t, os.WriteFile(rawMove.OriginalPath, reservation(rawMove.MovedPath), 0o644))
@@ -271,7 +267,6 @@ func TestUndoDuplicateMove_AfterCrashDuringNumberedUndo(t *testing.T) {
 				delete(want, r.MovedPath)
 				require.NoError(t, store.SetDuplicateRestorePath(r.ID, numbered))
 			}
-			// Only the first name is taken, so the other file could get its own name back.
 			require.NoError(t, os.WriteFile(records[0].OriginalPath, []byte("newer"), 0o644))
 			want[records[0].OriginalPath] = snapshot(t, dir)[records[0].OriginalPath]
 			tt.crash(t, moved, target)

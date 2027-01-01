@@ -244,18 +244,11 @@ type importParams struct {
 	ConvertsPhotos bool `json:"convertsPhotos"`
 }
 
-// ImportFromDevice imports photos from a connected device via MTP or direct copy
-// on Windows. For mass storage devices (SD cards, USB drives), it copies files
-// directly. For MTP devices (phones, cameras), it uses a PowerShell script with
-// the Shell.Application COM object.
+// ImportFromDevice imports the photos of a connected device and returns the
+// import folder and the number of files in it. Memory cards and drives are copied
+// directly, phones and cameras by importScript.
 //
-// Returns the import directory path, count of imported files, and any error.
-//
-// Security:
-//   - serial is sanitized via SanitizeSerial before use in path construction
-//   - importDir is validated to be strictly under baseDir via validateDestDir
-//   - PowerShell script is a compile-time constant, parameters passed via stdin JSON
-//   - The imports folder belongs to the user: nothing in it is deleted or replaced
+// The imports folder belongs to the user: nothing in it is deleted or replaced.
 func ImportFromDevice(ctx context.Context, serial, baseDir, _ string) (string, int, error) {
 	cleanSerial := SanitizeSerial(serial)
 	importDir := filepath.Join(baseDir, cleanSerial)
@@ -284,7 +277,6 @@ func ImportFromDevice(ctx context.Context, serial, baseDir, _ string) (string, i
 		"importDir", importDir,
 	)
 
-	// Mass storage: direct file copy (no Shell.Application needed).
 	if dev.Type == "storage" && dev.MountPath != "" {
 		count, err := importDCIM(ctx, dev.MountPath+`\`, importDir) // "E:" alone is a relative path
 		if err != nil {
@@ -295,7 +287,6 @@ func ImportFromDevice(ctx context.Context, serial, baseDir, _ string) (string, i
 		return importDir, count, nil
 	}
 
-	// MTP/PTP devices: Shell.Application via PowerShell.
 	return importFromPortable(ctx, importScript, dev, importDir)
 }
 
@@ -331,13 +322,10 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 		return "", 0, fmt.Errorf("device: failed to marshal import params: %w", err)
 	}
 
-	// Execute via runPowerShellWithStdin which uses the hardened execPowerShell
-	// helper (hardcoded powershellExe constant, no variable executable path).
 	stdout, stderr, runErr := runPowerShellWithStdin(ctx, script, paramsJSON)
 	// The script may have been stopped with a photo on its way in.
 	removePartFiles(importDir, partName)
 
-	// Parse NDJSON progress lines from the buffered stdout.
 	var (
 		lastErr    error
 		enumerated bool
@@ -439,7 +427,6 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 		return importDir, countFilesRecursive(importDir), fmt.Errorf("device: import cancelled: %w", ctx.Err())
 	}
 
-	// Handle PowerShell execution error.
 	if runErr != nil && lastErr == nil {
 		stderrOut := bytes.TrimSpace(stderr)
 		logger.Log.Error("device: PowerShell process exited with error",
@@ -467,7 +454,6 @@ func importFromPortable(ctx context.Context, script string, dev Device, importDi
 		return importDir, countFilesRecursive(importDir), lastErr
 	}
 
-	// Post-copy check: log anything that leads out of the import directory.
 	reportLinksLeavingFolder(importDir)
 
 	finalCount := countFilesRecursive(importDir)

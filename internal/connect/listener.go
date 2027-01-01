@@ -193,6 +193,7 @@ func (l *listener) accept() {
 		}
 		wait = 0
 		if !l.track(conn) {
+			refuse(conn, pipe.CodeBusy, "too many connections are open")
 			_ = conn.Close()
 			continue
 		}
@@ -253,8 +254,9 @@ func (l *listener) serve(conn net.Conn) {
 	l.pending--
 	l.mu.Unlock()
 	switch {
-	// A connection without a word tried nothing and gets none.
+	// It tried nothing, so nothing is counted.
 	case silent:
+		refuse(conn, pipe.CodeBusy, "no greeting arrived")
 		return
 	case code == "":
 		code = l.manager.admit(l, conn, &hello, cancel)
@@ -294,6 +296,9 @@ func (l *listener) serve(conn net.Conn) {
 	}
 }
 
+// refuse answers before the connection is closed. A program that has sent nothing
+// must get this line: on Windows it can miss the closing itself, and would then
+// wait for ever.
 func refuse(conn net.Conn, code, sentence string) {
 	if err := conn.SetWriteDeadline(time.Now().Add(helloTimeout)); err != nil {
 		return

@@ -19,20 +19,19 @@ import (
 // SimilarShot is one photo of a group of similar shots.
 type SimilarShot struct {
 	DuplicateShot
-	Keep bool `json:"keep"` // it is meant to stay when the others are moved
+	Keep bool `json:"keep"`
 }
 
 // SimilarGroup is a group of similar shots as it is on disk now.
 type SimilarGroup struct {
 	Shots  []SimilarShot `json:"shots"`
-	chosen bool          // the person has said which of them stay
-	key    string        // the first file stored for it: the numbers start over with every search
+	chosen bool
+	key    string // the first file stored for it: numbers start over with every search
 }
 
-// SimilarGroups returns the groups that the last search of dirPath found,
-// without searching again. Photos that have changed or are gone are left out, and
-// so is a group with one photo left. Nothing is deleted for that: the photos are
-// back in their group after an undo, or when their drive is plugged in again.
+// SimilarGroups returns the groups of the last search of dirPath without
+// searching again. Changed or missing photos, and groups of one, are left out but
+// stay stored, so an undo or a replugged drive brings them back.
 func (s *Service) SimilarGroups(ctx context.Context, dirPath string) ([]SimilarGroup, error) {
 	groups, err := s.similarGroups(ctx, filepath.Clean(dirPath))
 	if err != nil {
@@ -44,12 +43,12 @@ func (s *Service) SimilarGroups(ctx context.Context, dirPath string) ([]SimilarG
 	return groups, nil
 }
 
-// Key names a group for as long as its stored files stay the same: the numbers
-// of the groups start over with every search.
+// Key names a group while its stored files stay the same; group numbers start
+// over with every search.
 func (g *SimilarGroup) Key() string { return g.key }
 
-// SetSimilarKeep says whether the photo that photoPath belongs to stays when the
-// others of its group are moved. One photo of every group always stays.
+// SetSimilarKeep says whether photoPath's photo stays when the others of its
+// group move. One photo of every group always stays.
 func (s *Service) SetSimilarKeep(ctx context.Context, dirPath, photoPath string, keep bool) error {
 	// Two choices at once could together leave a group without a photo that stays.
 	s.similarKeepMu.Lock()
@@ -86,7 +85,6 @@ func (s *Service) SetSimilarKeep(ctx context.Context, dirPath, photoPath string,
 	return errors.New("the photo is not in a group of similar shots")
 }
 
-// saveSimilarGroups stores what a search of dir found.
 func (s *Service) saveSimilarGroups(dir string, groups []DuplicateGroup) error {
 	var rows []storage.SimilarFile
 	for g := range groups {
@@ -94,7 +92,6 @@ func (s *Service) saveSimilarGroups(dir string, groups []DuplicateGroup) error {
 			for i := range shot.Files {
 				info, err := os.Stat(shot.Files[i].Path)
 				if err != nil {
-					// Without its size and date the photo is left out of its group.
 					logger.Log.Warn("similar: photo not stored", "path", shot.Files[i].Path, "error", err)
 					continue
 				}
@@ -112,14 +109,12 @@ func (s *Service) saveSimilarGroups(dir string, groups []DuplicateGroup) error {
 	return s.store.ReplaceSimilarGroups(dir, rows)
 }
 
-// similarGroups compares the stored groups of dir with the files on disk.
 func (s *Service) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, error) {
 	rows, err := s.store.SimilarFiles(dir)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
 
-	// Which photo each file belongs to now, and which edit files go with it.
 	photoOf := map[string]*dedupe.PhotoInfo{}
 	listed := map[string]bool{}
 	for _, row := range rows {
@@ -177,8 +172,8 @@ func (s *Service) similarGroups(ctx context.Context, dir string) ([]SimilarGroup
 	return groups, nil
 }
 
-// similarMarks reads the picks, rejects and stars of the stored files and of what
-// goes with them, as a Live Photo's video can be marked on its own.
+// similarMarks reads picks, rejects and stars, also of companions, as a Live
+// Photo's video can be marked on its own.
 func (s *Service) similarMarks(dir string, rows []storage.SimilarFile, photoOf map[string]*dedupe.PhotoInfo) (map[string]storage.Flag, map[string]int, error) {
 	paths := make([]string, 0, len(rows))
 	for i := range rows {
@@ -198,19 +193,16 @@ func (s *Service) similarMarks(dir string, rows []storage.SimilarFile, photoOf m
 	return flags, ratings, nil
 }
 
-// Said of the suggested photo when the person's own mark puts it first.
 const (
 	reasonPick  = "Your pick"
 	reasonStars = "Your stars"
 )
 
-// pickRank puts any picked photo above any number of stars.
 const pickRank = 10
 
-// preferMarked lets the person's picks and stars count before what the search
-// measured. A picked or starred photo always stays, the best marked one is the
-// one suggested, and while the person has not chosen otherwise the unmarked ones
-// are the ones to move. It is done on every read, as marks change after a search.
+// preferMarked puts the person's picks and stars before the search's measure:
+// marked photos stay and the best is suggested; unless the person chose, the
+// unmarked ones move. Done on every read, as marks change after a search.
 func preferMarked(group *SimilarGroup, flags map[string]storage.Flag, ratings map[string]int) {
 	ranks := make([]int, len(group.Shots))
 	best := 0
@@ -239,7 +231,6 @@ func preferMarked(group *SimilarGroup, flags map[string]storage.Flag, ratings ma
 		return
 	}
 
-	// Among equals the search's own choice stays the suggestion, with its reason.
 	suggested := slices.Index(ranks, best)
 	for i := range group.Shots {
 		if ranks[i] == best && group.Shots[i].Reason != "" {
@@ -261,9 +252,8 @@ func preferMarked(group *SimilarGroup, flags map[string]storage.Flag, ratings ma
 	group.Shots[suggested].Reason = reason
 }
 
-// groupOf builds one group from its stored files. A photo is only in it if all its
-// files are there as the search saw them: a RAW that arrived later, say, would
-// move along without ever having been shown.
+// groupOf builds a group from its stored files. A photo is in it only if all its
+// files are as the search saw them: a RAW that arrived later would move unseen.
 func groupOf(rows []storage.SimilarFile, photoOf map[string]*dedupe.PhotoInfo, unchanged map[string]model.Photo) SimilarGroup {
 	stored := map[string]bool{}
 	for _, row := range rows {
@@ -292,15 +282,12 @@ func groupOf(rows []storage.SimilarFile, photoOf map[string]*dedupe.PhotoInfo, u
 		kept = kept || shot.Keep
 		group.Shots = append(group.Shots, shot)
 	}
-	// The photo that was to stay may be gone.
 	if !kept && len(group.Shots) > 0 {
 		group.Shots[0].Keep = true
 	}
 	return group
 }
 
-// describeSimilar adds what the window shows about a RAW and its JPEG. Capture
-// times come from GetPhotoInfo, as for every photo.
 func describeSimilar(photo model.Photo, files []string) model.Photo {
 	ext := filepath.Ext(photo.Path)
 	if raw.IsRAWExt(ext) {
@@ -319,11 +306,9 @@ func describeSimilar(photo model.Photo, files []string) model.Photo {
 	return photo
 }
 
-// selectSimilar turns the files that the person confirmed into the photos to move,
-// each with all its files. It takes only files of the stored groups that are still
-// as the search saw them, and none that is meant to stay. One photo of every
-// group always is, so a group can never be emptied: Wails exposes the move to the
-// whole page, so this is checked here.
+// selectSimilar turns confirmed files into photos to move, with all their files.
+// Only unchanged files of stored groups not meant to stay are taken, and one
+// photo of every group stays. Checked here: Wails exposes the move to the page.
 func (s *Service) selectSimilar(ctx context.Context, dir string, paths []string) ([][]string, error) {
 	if len(paths) == 0 {
 		return nil, errors.New("no photos were chosen to move")

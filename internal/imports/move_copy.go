@@ -16,7 +16,6 @@ import (
 
 const chunkSize = 1 << 20
 
-// tree lists what is below a folder, with paths relative to it.
 type tree struct {
 	dirs  []string // parents come before their children, and "." is first
 	files []string
@@ -46,8 +45,8 @@ func readTree(root string) (tree, error) {
 	return t, err
 }
 
-// copyFolder copies the source into a hidden folder, verifies the copy and
-// publishes it. The source is not changed.
+// copyFolder copies the source into a hidden folder, verifies and publishes it.
+// The source is not changed.
 func (r *run) copyFolder(row Move, size int64) {
 	free, err := r.ops.freeSpace(filepath.Dir(row.TargetDir))
 	if err != nil {
@@ -190,16 +189,15 @@ func (r *run) copyFile(source, target string) (err error) {
 	if err := r.ops.chtimes(target, info.ModTime(), info.ModTime()); err != nil {
 		return fmt.Errorf("keep the time of %s: %w", source, err)
 	}
-	// This comes after the time, which Windows cannot set on a read-only file.
-	// Some file systems have no permissions.
+	// After setting the time, which Windows cannot do on a read-only file. Some
+	// file systems have no permissions.
 	if err := r.ops.chmod(target, info.Mode().Perm()); err != nil {
 		logger.Log.Debug("imports: permissions not kept", "path", target, "error", err)
 	}
 	return nil
 }
 
-// equal reports whether both are files, not one and the same, with the
-// same content.
+// equal reports whether both are distinct files with the same content.
 func (r *run) equal(source, target string, read func(int)) (bool, error) {
 	first, err := os.Lstat(source)
 	if err != nil {
@@ -254,13 +252,10 @@ func (r *run) equal(source, target string, read func(int)) (bool, error) {
 	}
 }
 
-// discardHidden removes an unfinished copy of a planned move. It reports whether
-// the move can continue.
-//
-// This is the only place that deletes a folder with its content, and only one
-// with the name of our own copy, while the source folder exists. A copy that
-// holds more than the source does is kept: the system may have emptied part of
-// the cache since it was made. The move then gets a new row, and so a new name.
+// discardHidden removes an unfinished copy and reports whether the move can go
+// on. Only here is a folder deleted with its content: one with our copy's name,
+// while the source exists. A copy holding more than the source is kept, as the
+// system may have emptied part of the cache; the move gets a new row and name.
 func (r *run) discardHidden(row *Move) bool {
 	hidden := hiddenPath(*row)
 	if found, err := isFolder(hidden); err != nil || !found {
@@ -300,9 +295,9 @@ func (r *run) discardHidden(row *Move) bool {
 	return true
 }
 
-// coveredBy reports whether every file below copy has a file at the same place
-// below source that is at least as long. A copy with anything but files and
-// folders is not covered: we never made that, so it cannot be judged.
+// coveredBy reports whether every file below copied has one at the same place
+// below source that is at least as long. Anything but files and folders was not
+// made by us, so it is not covered.
 func coveredBy(copied, source string) (bool, error) {
 	t, err := readTree(copied)
 	if err != nil {
@@ -331,8 +326,8 @@ func coveredBy(copied, source string) (bool, error) {
 	return true, nil
 }
 
-// ClearSources removes the originals of the folders that were copied and whose
-// paths are saved: each file only right after it was compared with its copy.
+// ClearSources removes the originals of copied folders with saved paths, each
+// file only right after comparing it with its copy.
 func (m *Mover) ClearSources(ctx context.Context) (Result, error) {
 	unlock, err := LockFile(m.LockPath)
 	if err != nil {

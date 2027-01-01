@@ -22,7 +22,7 @@ import (
 
 var taken = time.Date(2019, 6, 15, 10, 30, 20, 0, time.UTC)
 
-// put creates the files of a test, each with its name as content unless given.
+// put creates files, each with its name as content unless given.
 func put(t *testing.T, dir string, names ...string) {
 	t.Helper()
 	for _, name := range names {
@@ -71,7 +71,7 @@ func picks(dir string, names ...string) []model.Photo {
 	return photos
 }
 
-// export runs an export and checks that it left the sources untouched.
+// export runs an export and checks that the sources are untouched.
 func export(t *testing.T, src string, photos []model.Photo, dest string, options Options) model.ExportResult {
 	t.Helper()
 	before := snapshot(t, src)
@@ -282,7 +282,7 @@ func TestShots_Cancelled(t *testing.T) {
 func TestShots_EditsNeverReachAnotherShot(t *testing.T) {
 	tests := []struct {
 		name  string
-		there []string // in the destination before
+		there []string
 		src   []string
 		pick  []string
 		want  []string

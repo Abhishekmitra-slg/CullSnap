@@ -18,38 +18,31 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// An iPhone stores a Live Photo as a still and a video with the same name. A name
-// alone is no proof: an ordinary video can share it, for example after two cameras
-// were copied into one folder. Apple therefore writes the same identifier into
-// both files, and only that pairs them here. A video without it stays in place.
+// An iPhone stores a Live Photo as a still and a video with the same name. The
+// name is no proof (two cameras' files in one folder can share it), so only the
+// identifier that Apple writes into both pairs them. A video without it stays.
 
-// Where the identifier is stored.
 const (
-	// makerNoteHeader starts the Apple maker note in the EXIF data of the still.
-	makerNoteHeader = "Apple iOS\x00"
-	// tagContentIdentifier is the maker note entry that holds the identifier.
+	makerNoteHeader      = "Apple iOS\x00"
 	tagContentIdentifier = 0x0011
-	// contentIdentifierKey names the identifier in the metadata of the video.
 	contentIdentifierKey = "com.apple.quicktime.content.identifier"
 )
 
 // Limits for untrusted files. Real Live Photos stay far below all of them.
 const (
-	maxStillScan        = 64 << 20 // bytes of a still that are searched for the maker note
-	maxMakerNotes       = 16       // maker notes looked at in one still
+	maxStillScan        = 64 << 20 // bytes of a still searched for the maker note
+	maxMakerNotes       = 16
 	maxMakerNoteEntries = 512
 	maxIdentifier       = 128
-	maxBoxes            = 1024 // boxes looked at on one level of a video
+	maxBoxes            = 1024
 	maxMetadata         = 1 << 20
 )
 
 const stillChunk = 64 << 10
 
 // attachLiveVideos adds the video of each Live Photo to the files that move with
-// the photo. It returns the edit files and other files that are still unclaimed.
-//
-// A video that several photos could own stays where it is, because moving it could
-// take it away from a photo that is kept.
+// the photo, and returns the edit and other files still unclaimed. A video that
+// several photos could own stays, as moving it could take it from a kept photo.
 func attachLiveVideos(ctx context.Context, photos []*Shot, sidecars, otherFiles []string) (restSidecars, restOther []string, err error) {
 	videos := make(map[raw.ShotKey][]string)
 	for _, path := range otherFiles {
@@ -106,8 +99,8 @@ func attachLiveVideos(ctx context.Context, photos []*Shot, sidecars, otherFiles 
 	return slices.DeleteFunc(slices.Clone(sidecars), isClaimed), slices.DeleteFunc(slices.Clone(otherFiles), isClaimed), nil
 }
 
-// attachVideoEdits adds the edit files that some editors keep for a video, such as
-// "IMG_1.MOV.xmp", to the photo that owns the video. It returns the added files.
+// attachVideoEdits adds edit files of a video, such as "IMG_1.MOV.xmp", to the
+// photo that owns the video. It returns the added files.
 func attachVideoEdits(owners map[string]*Shot, videos map[raw.ShotKey][]string, sidecars []string) map[string]bool {
 	// Tools mix cases, but on some disks IMG_1.MOV and img_1.mov are two videos.
 	byLowerPath := make(map[string][]string)
@@ -133,13 +126,11 @@ func attachVideoEdits(owners map[string]*Shot, videos map[raw.ShotKey][]string, 
 	return added
 }
 
-// liveMatch is a video and the only photo that it belongs to.
 type liveMatch struct {
 	owner *Shot
 	video string
 }
 
-// matchLiveVideos pairs the videos of one name with the photos of that name.
 func matchLiveVideos(photos []*Shot, videos []string) []liveMatch {
 	ids := make([][]string, len(photos))
 	for i, p := range photos {
@@ -191,8 +182,8 @@ func logUnpaired(message, path string, reason error) {
 
 var errNoIdentifier = errors.New("no Live Photo identifier")
 
-// openRegular opens a file for reading. Links and devices are refused: a link
-// cannot be moved, and reading a pipe would never end.
+// openRegular refuses links and devices: a link cannot be moved, and reading a
+// pipe would never end.
 func openRegular(path string) (*os.File, int64, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -208,17 +199,15 @@ func openRegular(path string) (*os.File, int64, error) {
 	return f, info.Size(), nil
 }
 
-// stillIdentifier returns the identifier in the Apple maker note of a photo.
-//
-// JPEG and HEIC store EXIF data in different containers, but the maker note is
-// found the same way in both: it has its own header, and its offsets count from
-// that header. Searching for the header therefore needs neither container parser.
+// stillIdentifier returns the identifier in the Apple maker note of a photo. The
+// note has its own header, from which its offsets count, so searching for it
+// needs neither a JPEG nor a HEIC container parser.
 func stillIdentifier(path string) (string, error) {
 	f, size, err := openRegular(path)
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = f.Close() }() // read-only
+	defer func() { _ = f.Close() }()
 
 	// The chunks overlap, so that a header on a boundary is found.
 	overlap := len(makerNoteHeader) - 1
@@ -246,9 +235,8 @@ func stillIdentifier(path string) (string, error) {
 	return "", errNoIdentifier
 }
 
-// makerNoteIdentifier reads the identifier from a maker note that starts at the
-// beginning of r. The header is followed by a version, the byte order and one
-// TIFF-style directory.
+// makerNoteIdentifier reads the identifier from a maker note at the start of r:
+// header, version, byte order and one TIFF-style directory.
 func makerNoteIdentifier(r io.ReaderAt) (string, bool) {
 	var header [16]byte
 	if _, err := r.ReadAt(header[:], 0); err != nil {
@@ -294,7 +282,7 @@ func videoIdentifier(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = f.Close() }() // read-only
+	defer func() { _ = f.Close() }()
 
 	movie, ok := childBox(f, size, "moov")
 	if !ok {
@@ -346,8 +334,8 @@ func videoIdentifier(path string) (string, error) {
 	return string(value), nil
 }
 
-// keyIndex returns the position of a name in the "keys" box of meta, counting
-// from 1, or 0 if it is not there.
+// keyIndex returns the position of name in the "keys" box of meta, counting from
+// 1, or 0 if it is not there.
 func keyIndex(meta *io.SectionReader, name string) uint32 {
 	keys, ok := childBox(meta, meta.Size(), "keys")
 	if !ok || keys.Size() < 8 || keys.Size() > maxMetadata {
@@ -359,7 +347,6 @@ func keyIndex(meta *io.SectionReader, name string) uint32 {
 	}
 	count := binary.BigEndian.Uint32(data[4:])
 	data = data[8:]
-	// Each entry is its length, a namespace and the name.
 	for index := uint32(1); index <= count && len(data) >= 8; index++ {
 		length := binary.BigEndian.Uint32(data)
 		if length < 8 || uint64(length) > uint64(len(data)) {
@@ -373,8 +360,8 @@ func keyIndex(meta *io.SectionReader, name string) uint32 {
 	return 0
 }
 
-// childBox returns the content of the first box of the given type among the boxes
-// in the first size bytes of r.
+// childBox returns the content of the first box of type kind in the first size
+// bytes of r.
 func childBox(r io.ReaderAt, size int64, kind string) (*io.SectionReader, bool) {
 	var pos int64
 	for i := 0; i < maxBoxes && size-pos >= 8; i++ {
@@ -384,9 +371,9 @@ func childBox(r io.ReaderAt, size int64, kind string) (*io.SectionReader, bool) 
 		}
 		length, start := int64(binary.BigEndian.Uint32(header[:4])), int64(8)
 		switch length {
-		case 0: // the box reaches the end
+		case 0:
 			length = size - pos
-		case 1: // the real length follows
+		case 1:
 			if _, err := r.ReadAt(header[8:], pos+8); err != nil {
 				return nil, false
 			}

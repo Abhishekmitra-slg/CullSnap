@@ -11,9 +11,8 @@ import (
 	"github.com/disintegration/imaging"
 )
 
-// GetThumbnail generates a thumbnail for the image at the given path.
-// It attempts to extract the embedded thumbnail from EXIF data first (fast),
-// and falls back to decoding and resizing the image (slow).
+// GetThumbnail returns a thumbnail of the photo: the one embedded in its EXIF data
+// if there is one (fast), else a resized copy (slow).
 func GetThumbnail(path string) (image.Image, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -21,7 +20,6 @@ func GetThumbnail(path string) (image.Image, error) {
 	}
 	defer func() { _ = f.Close() }() // read-only
 
-	// 1. Try to extract embedded thumbnail from EXIF
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
@@ -34,7 +32,6 @@ func GetThumbnail(path string) (image.Image, error) {
 		}
 	}
 
-	// 2. Fallback: Full decode and resize
 	if _, err := f.Seek(0, 0); err != nil {
 		return nil, err
 	}

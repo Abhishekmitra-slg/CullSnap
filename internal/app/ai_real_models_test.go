@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/paths"
 	"cullsnap/internal/scoring"
 	"fmt"
@@ -112,7 +113,7 @@ func TestRealModelsAreLoadedAgain(t *testing.T) {
 		if first == nil {
 			first = look
 		}
-		similarity := scoring.CosineSim(bytesToFloat32Slice(first), bytesToFloat32Slice(look))
+		similarity := scoring.CosineSim(analysis.Embedding(first), analysis.Embedding(look))
 		require.Greater(t, similarity, float32(0.999), "a model that was loaded again gives the same result")
 
 		used := residentMB(t)

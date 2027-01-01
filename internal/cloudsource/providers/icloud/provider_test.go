@@ -329,8 +329,6 @@ func TestValidatePhotoID_Invalid(t *testing.T) {
 	}
 }
 
-// canned osascript output fixtures
-
 const cannedPageOutput = `IMG_0001.HEIC|||ABC-001|||Sunday, January 5, 2025 at 10:15:30 AM|||3145728###IMG_0002.JPG|||ABC-002|||Monday, January 6, 2025 at 11:20:45 AM|||2097152###IMG_0003.MOV|||ABC-003|||Tuesday, January 7, 2025 at 2:30:00 PM|||52428800`
 
 const cannedPageOutputEmpty = ""
@@ -377,7 +375,6 @@ func TestParseMediaOutput_ThreeItems(t *testing.T) {
 		t.Fatalf("expected 3 items, got %d", len(media))
 	}
 
-	// first item
 	if media[0].Filename != "IMG_0001.HEIC" {
 		t.Errorf("item 0 filename: got %q, want %q", media[0].Filename, "IMG_0001.HEIC")
 	}
@@ -388,7 +385,6 @@ func TestParseMediaOutput_ThreeItems(t *testing.T) {
 		t.Errorf("item 0 size: got %d, want 3145728", media[0].SizeBytes)
 	}
 
-	// third item (video)
 	if media[2].Filename != "IMG_0003.MOV" {
 		t.Errorf("item 2 filename: got %q, want %q", media[2].Filename, "IMG_0003.MOV")
 	}
@@ -434,7 +430,7 @@ func (a *attemptLog) try() error {
 }
 
 func TestRetryLogic_SucceedsOnFirstAttempt(t *testing.T) {
-	log := &attemptLog{failUntil: 0} // always succeed
+	log := &attemptLog{failUntil: 0}
 	var err error
 	for attempt := 1; attempt <= maxDownloadAttempts; attempt++ {
 		err = log.try()
@@ -468,7 +464,7 @@ func TestRetryLogic_SucceedsOnThirdAttempt(t *testing.T) {
 }
 
 func TestRetryLogic_ExhaustsAllAttempts(t *testing.T) {
-	log := &attemptLog{failUntil: 999} // always fail
+	log := &attemptLog{failUntil: 999}
 	var err error
 	for attempt := 1; attempt <= maxDownloadAttempts; attempt++ {
 		err = log.try()

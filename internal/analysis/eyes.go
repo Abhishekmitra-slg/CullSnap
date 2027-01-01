@@ -1,4 +1,4 @@
-package app
+package analysis
 
 import "cullsnap/internal/storage"
 
@@ -6,8 +6,8 @@ import "cullsnap/internal/storage"
 // nothing is scored, ranked or rejected by it, because laughing and looking down
 // read as closed eyes and are often the photos worth keeping.
 const (
-	eyesMayBeClosed = "closed"
-	eyesUnsure      = "unsure"
+	EyesMayBeClosed = "closed"
+	EyesUnsure      = "unsure"
 
 	// The limits of the blink score were chosen on real photos: above eyesClosedAbove
 	// about nine in ten faces had closed or lowered lids, below eyesUnsureFrom most
@@ -16,22 +16,22 @@ const (
 	eyesUnsureFrom  = 0.3
 )
 
-// eyesVerdict returns eyesMayBeClosed, eyesUnsure, or "" if there is nothing to say.
-func eyesVerdict(blink float64) string {
+// EyesVerdict returns EyesMayBeClosed, EyesUnsure, or "" if there is nothing to say.
+func EyesVerdict(blink float64) string {
 	switch {
 	case blink > eyesClosedAbove:
-		return eyesMayBeClosed
+		return EyesMayBeClosed
 	case blink >= eyesUnsureFrom, blink == storage.EyeBlinkNotJudged:
-		return eyesUnsure
+		return EyesUnsure
 	default:
 		return ""
 	}
 }
 
-// closedEyes counts the faces whose eyes may be closed, as the window says it.
-func closedEyes(faces []storage.FaceDetection) (closed int) {
+// ClosedEyes counts the faces whose eyes may be closed, as the window says it.
+func ClosedEyes(faces []storage.FaceDetection) (closed int) {
 	for i := range faces {
-		if eyesVerdict(faces[i].EyeBlink) == eyesMayBeClosed {
+		if EyesVerdict(faces[i].EyeBlink) == EyesMayBeClosed {
 			closed++
 		}
 	}

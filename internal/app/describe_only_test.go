@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
 	stdimage "image"
@@ -131,7 +132,7 @@ func TestEnsureScoreRow(t *testing.T) {
 	assert.Equal(t, 1, row.DescribeFailures, "a row of the same file is left alone")
 
 	// The mark of a turned photo's row counts as no result.
-	assert.True(t, unmeasured(&storage.AIScore{Provider: unmeasuredTurned}))
+	assert.True(t, analysis.Unmeasured(&storage.AIScore{Provider: analysis.UnmeasuredTurned}))
 	assert.True(t, f.a.needsAnalysis(path))
 }
 
@@ -171,11 +172,11 @@ func TestComparableScoresLeaveOutUnmeasuredPhotos(t *testing.T) {
 		}))
 	}
 
-	mixed := a.comparableScores([]string{measured, described})
+	mixed := a.analysis.ComparableScores([]string{measured, described})
 	assert.Contains(t, mixed, measured)
 	assert.NotContains(t, mixed, described)
 
-	alike := a.comparableScores([]string{described, other})
+	alike := a.analysis.ComparableScores([]string{described, other})
 	require.Len(t, alike, 2, "descriptions compare with each other")
 	assert.Greater(t, alike[described], alike[other])
 }

@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// writePair creates a throwaway JPEG and RAW and returns their paths.
 func writePair(t *testing.T, dir string) []string {
 	t.Helper()
 	files := []string{filepath.Join(dir, "IMG_1.jpg"), filepath.Join(dir, "IMG_1.cr3")}
@@ -66,7 +65,6 @@ func TestRestoreDuplicate_PairGetsTheSameNumber(t *testing.T) {
 	}
 }
 
-// failRenameOf makes renaming (and the copy fallback) fail for one file name.
 func failRenameOf(t *testing.T, ext string, times int) {
 	t.Helper()
 	fails := func(path string) bool {

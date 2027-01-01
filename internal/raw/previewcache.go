@@ -52,7 +52,7 @@ func noteUse(cachePath string) {
 	}
 }
 
-// CachePreview writes a preview JPEG to the disk cache atomically (temp + rename).
+// CachePreview writes a preview JPEG to the disk cache atomically.
 func CachePreview(path string, data []byte) error {
 	cachePath := previewCachePath(path)
 	tmpPath := cachePath + ".tmp"
