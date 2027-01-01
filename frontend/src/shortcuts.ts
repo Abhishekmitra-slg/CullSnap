@@ -5,6 +5,19 @@ const NON_TEXT_INPUTS = new Set(['button', 'checkbox', 'color', 'file', 'image',
 // Inputs that the arrow keys change.
 const ARROW_KEY_INPUTS = new Set(['radio', 'range']);
 
+/** Whether typed text goes into the element, so that undo there means undoing typing. */
+export function isTextField(element: EventTarget | null): boolean {
+    if (element instanceof HTMLInputElement) return !NON_TEXT_INPUTS.has(element.type);
+    return element instanceof HTMLTextAreaElement
+        || (element instanceof HTMLElement && Boolean(element.isContentEditable));
+}
+
+// Whether a dialog, a menu or (unless overPages) a view over the photos is open.
+export function isCovered(overPages = false): boolean {
+    if (document.querySelector('[aria-modal="true"], [role="menu"]')) return true;
+    return !overPages && document.querySelector('[data-takes-keys]') !== null;
+}
+
 // isShortcutBlocked reports whether a key press belongs to something other than the photo
 // shortcuts (S, A, 1 to 5 and the arrows).
 //
@@ -17,8 +30,7 @@ export function isShortcutBlocked(event: KeyboardEvent, { withModifier = false, 
     // Combinations such as Cmd+A or Ctrl+1 belong to the system or the webview.
     // A shortcut that has a modifier itself says so.
     if (!withModifier && (event.metaKey || event.ctrlKey || event.altKey)) return true;
-    if (document.querySelector('[aria-modal="true"], [role="menu"]')) return true;
-    if (!overPages && document.querySelector('[data-takes-keys]')) return true;
+    if (isCovered(overPages)) return true;
 
     if (fromText) return false;
 
