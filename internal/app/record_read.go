@@ -131,3 +131,38 @@ func (a *App) GetRunPhotos(run int64) (_ []string, err error) {
 	logger.Log.Debug("app: photos of a run", "run", run, "recorded", len(paths), "open", len(open))
 	return open, nil
 }
+
+// MarkMaker says which marks a file has and who gave them: "person",
+// "assistant" or "connection", empty where none of them did.
+type MarkMaker struct {
+	Path    string `json:"path"`
+	Flag    string `json:"flag"` // "pick" or "reject" where flagBy is set
+	FlagBy  string `json:"flagBy"`
+	Stars   int    `json:"stars"`
+	StarsBy string `json:"starsBy"`
+}
+
+// GetMarkMakers returns who gave the marks of the photos in dir. It is for the
+// filter "Marked by". A list, because Wails writes no type for what is only the
+// value of a map.
+func (a *App) GetMarkMakers(dir string) (_ []MarkMaker, err error) {
+	_, end, err := a.begin("who marked")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+
+	makers, err := a.store.MarkMakers(dir)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MarkMaker, 0, len(makers))
+	for path, maker := range makers {
+		out = append(out, MarkMaker{
+			Path: path, Flag: string(maker.Flag), FlagBy: string(maker.FlagBy),
+			Stars: maker.Stars, StarsBy: string(maker.StarsBy),
+		})
+	}
+	logger.Log.Debug("app: who marked read", "photos", len(out))
+	return out, nil
+}

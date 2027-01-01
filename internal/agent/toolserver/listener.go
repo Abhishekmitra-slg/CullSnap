@@ -106,7 +106,7 @@ func Listen(runtimeDir string, handler Handler) (*Listener, error) {
 		conns:   make(map[net.Conn]struct{}),
 	}
 	preferred := filepath.Join(runtimeDir, socketDir)
-	ln, err := listenIn(preferred, name)
+	ln, err := ListenPrivate(preferred, name)
 	if err != nil {
 		logger.Log.Info("agent: using a temporary folder for the tool socket", slog.Any("reason", err))
 		l.tempDir, err = os.MkdirTemp("", "cullsnap-")
@@ -114,7 +114,7 @@ func Listen(runtimeDir string, handler Handler) (*Listener, error) {
 			return nil, fmt.Errorf("failed to create a folder for the tool socket: %w", err)
 		}
 		preferred = l.tempDir
-		if ln, err = listenIn(preferred, name); err != nil {
+		if ln, err = ListenPrivate(preferred, name); err != nil {
 			_ = os.Remove(l.tempDir)
 			return nil, fmt.Errorf("failed to open the tool socket: %w", err)
 		}
@@ -129,7 +129,10 @@ func Listen(runtimeDir string, handler Handler) (*Listener, error) {
 	return l, nil
 }
 
-func listenIn(dir, name string) (net.Listener, error) {
+// ListenPrivate opens a socket called name in dir, so that only this user can
+// reach it: the folder is made, or checked to be the user's own and closed to
+// others. It fails for a path that is too long for a socket.
+func ListenPrivate(dir, name string) (net.Listener, error) {
 	path := filepath.Join(dir, name)
 	if len(path) > maxSocketPath {
 		return nil, fmt.Errorf("socket path is %d bytes long, more than %d", len(path), maxSocketPath)

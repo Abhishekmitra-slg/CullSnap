@@ -267,7 +267,8 @@ func TestATurn(t *testing.T) {
 	models, current := f.m.Models()
 	assert.Len(t, models, 1)
 	assert.Equal(t, "fast", current)
-	require.NoError(t, f.m.SetModel(context.Background(), "fast"))
+	require.NoError(t, f.m.SetModel(context.Background(), "claude", "fast"))
+	require.ErrorIs(t, f.m.SetModel(context.Background(), "codex", "fast"), ErrNoSession, "another assistant's")
 	assert.Equal(t, f.folder, f.m.Folder())
 	require.NoError(t, f.m.Stop(context.Background()))
 	assert.Equal(t, 1, f.released)
@@ -374,7 +375,7 @@ func TestWithoutAConversation(t *testing.T) {
 	_, err = m.Continue(context.Background())
 	require.ErrorIs(t, err, ErrNoSession)
 	require.ErrorIs(t, m.SignIn(context.Background(), ""), ErrNoSession)
-	require.ErrorIs(t, m.SetModel(context.Background(), ""), ErrNoSession)
+	require.ErrorIs(t, m.SetModel(context.Background(), "claude", ""), ErrNoSession)
 	m.Cancel()
 	m.Suggested(1)
 	assert.False(t, m.Offered(1, nil))
@@ -660,4 +661,28 @@ func TestAStopBeforeTheSessionHasTheTurnSendsNoPrompt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, agent.StopCancelled, result.Stop)
 	assert.False(t, prompted)
+}
+
+// A call that was answered as out of time must not suggest anything after all.
+func TestACallWhoseTimeIsOverActsNoMore(t *testing.T) {
+	f := setup(t)
+	f.script(func(p *program) {
+		watcher, ok := p.sink.(actions.Watcher)
+		assert.True(t, ok)
+		turn, ok := p.sink.(review.Turn)
+		assert.True(t, ok)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		bound, done, err := watcher.Began(ctx, actions.Spec{ID: "marks.set"})
+		if !assert.NoError(t, err) {
+			return
+		}
+		defer done(actions.Ended{})
+		_, err = turn.Now(bound)
+		assert.NoError(t, err)
+		cancel()
+		_, err = turn.Now(bound)
+		assert.Equal(t, actions.CodeRefused, refusal(err))
+	})
+	f.ask(t)
 }

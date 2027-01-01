@@ -39,6 +39,8 @@ export interface Marks {
     starsOf: (path: string) => number;
     /** Waits for the saves of these files that are still running. */
     settled: (paths: string[]) => Promise<void>;
+    /** Waits for every save that is still running. */
+    allSaved: () => Promise<void>;
     /**
      * Applies the changes of an undo or redo, which are not steps themselves.
      * Returns the files the backend left out because they had changed, or null
@@ -390,6 +392,8 @@ export function useMarks(dir: string): Marks {
         await Promise.all([...writesRef.current].filter(([, of]) => of.some(p => wanted.has(p))).map(([write]) => write));
     }, []);
 
+    const allSaved = useCallback(async () => { await Promise.all(writesRef.current.keys()); }, []);
+
     const asOneStep = useCallback((act: () => void) => history.asOneStep(act), [history]);
 
     const rate = (paths: string[], stars: number) =>
@@ -399,7 +403,7 @@ export function useMarks(dir: string): Marks {
 
     return {
         picked, rejected, exported, ratings, restore, loadedDir, setFlag, togglePick, setRating, rate, reloadRatings, markExported,
-        history, asOneStep, flagOf, starsOf, settled, change,
+        history, asOneStep, flagOf, starsOf, settled, allSaved, change,
         problem, dismissProblem: () => setProblem(null),
     };
 }

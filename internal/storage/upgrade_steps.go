@@ -28,6 +28,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "remember why a similar shot is suggested", apply: addSimilarReason},
 	{name: "record who did what on a photo", apply: createRecord},
 	{name: "keep what assistants suggest", apply: createAgentTables},
+	{name: "add the programs the person lets in", apply: createConnections},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.

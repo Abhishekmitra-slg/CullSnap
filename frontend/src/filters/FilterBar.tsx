@@ -140,6 +140,17 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
             }),
         }]),
     ];
+    // Only once something other than you has marked a photo here: until then the
+    // choice would say nothing.
+    if (counts.markedBy.assistant > 0 || counts.markedBy.connection > 0 || filters.markedBy !== 'any') {
+        moreGroups.push({
+            label: 'Marked by',
+            kind: 'one',
+            choices: ([['any', 'Anyone'], ['person', 'You'], ['assistant', 'An assistant'], ['connection', 'A connected program']] as const).map(([maker, label]) => ({
+                label, count: counts.markedBy[maker], checked: filters.markedBy === maker, onSelect: () => onChange({ markedBy: maker }),
+            })),
+        });
+    }
     const orderGroups: ChoiceGroup[] = [{
         label: 'Order',
         kind: 'one',
@@ -148,7 +159,7 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
         })),
     }];
 
-    const moreCount = [filters.exported, filters.hasFaces, filters.minScore > 0].filter(Boolean).length + filters.people.length;
+    const moreCount = [filters.exported, filters.hasFaces, filters.minScore > 0, filters.markedBy !== 'any'].filter(Boolean).length + filters.people.length;
     const count = moreCount + [stars.mode !== 'any', filters.flag !== 'any', filters.type !== 'any', filters.run.length > 0].filter(Boolean).length;
     const starsName = stars.mode === 'any' ? 'Stars'
         : stars.mode === 'none' ? 'No stars'
