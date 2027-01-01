@@ -875,7 +875,7 @@
         "recognise": "codex",
         "files": {
           "AGENTS.md": "",
-          "config.toml": ""
+          "config.toml": "check_for_update_on_startup = false\n\n[analytics]\nenabled = false\n\n[feedback]\nenabled = false\n\n[otel]\nmetrics_exporter = \"none\"\n\n[features]\napps = false\nplugins = false\nremote_plugin = false\n"
         },
         "ownTools": [
           "apply_patch",
@@ -883,7 +883,11 @@
           "list_mcp_resources",
           "list_mcp_resource_templates"
         ],
-        "checkedUpTo": "2.18.0"
+        "checkedUpTo": "2.18.0",
+        "stillSends": {
+          "text": "CullSnap has switched off Codex's usage reports. When it starts, Codex still asks OpenAI which of its features to use, and sends a random number for this installation, your system and its version, Codex's version, and how you signed in. CullSnap can't switch this off.",
+          "readIn": "2.18.0"
+        }
       },
       "signIn": {
         "kind": "agent",
@@ -1197,7 +1201,7 @@
       "lockdown": {
         "recognise": "gemini",
         "files": {
-          ".gemini/settings.json": "{\n  \"mcp\": {\n    \"allowed\": [\n      \"cullsnap\"\n    ]\n  },\n  \"hooksConfig\": {\n    \"enabled\": false\n  },\n  \"skills\": {\n    \"enabled\": false\n  },\n  \"general\": {\n    \"enableAutoUpdate\": false,\n    \"enableAutoUpdateNotification\": false\n  },\n  \"security\": {\n    \"auth\": {\n      \"selectedType\": \"gemini-api-key\",\n      \"enforcedType\": \"gemini-api-key\"\n    }\n  }\n}\n",
+          ".gemini/settings.json": "{\n  \"mcp\": {\n    \"allowed\": [\n      \"cullsnap\"\n    ]\n  },\n  \"hooksConfig\": {\n    \"enabled\": false\n  },\n  \"skills\": {\n    \"enabled\": false\n  },\n  \"general\": {\n    \"enableAutoUpdate\": false,\n    \"enableAutoUpdateNotification\": false\n  },\n  \"privacy\": {\n    \"usageStatisticsEnabled\": false\n  },\n  \"security\": {\n    \"auth\": {\n      \"selectedType\": \"gemini-api-key\",\n      \"enforcedType\": \"gemini-api-key\"\n    }\n  }\n}\n",
           "policy.toml": "# CullSnap switches Gemini's own tools off by name: a rule for \"*\" would block\n# CullSnap's tools too.\n[[rule]]\ntoolName = [\"update_topic\",\"list_directory\",\"read_file\",\"read_many_files\",\"grep_search\",\"glob\",\"replace\",\"write_file\",\"web_fetch\",\"run_shell_command\",\"list_background_processes\",\"read_background_output\",\"google_web_search\",\"enter_plan_mode\",\"exit_plan_mode\",\"invoke_agent\",\"activate_skill\",\"save_memory\",\"write_todos\",\"ask_user\"]\ndecision = \"deny\"\npriority = 900\n\n[[rule]]\nmcpName = \"cullsnap\"\ntoolName = \"*\"\ndecision = \"ask_user\"\npriority = 990\n"
         },
         "checkedUpTo": "0.74.1"
@@ -4630,6 +4634,7 @@
       "launch": {
         "entry": "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
         "env": {
+          "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
           "DISABLE_AUTOUPDATER": "1"
         }
       },
