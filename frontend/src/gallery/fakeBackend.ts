@@ -211,7 +211,11 @@ function answers(scene: string): Answers {
         GetFaceCrops: () => scene === 'people'
             ? [{picture: photos[1].Path, clusterId: 1, x: 0.3, y: 0.3}, {picture: photos[2].Path, clusterId: 0, x: 0.6, y: 0.4}]
             : [],
-        GetPhotoAIScore: () => ({detections: []}),
+        // Two faces in thumbnail pixels, one near a corner, so that at 100% it lies outside the view.
+        GetPhotoAIScore: () => ({detections: scene === 'face-boxes' ? [
+            {bboxX: 30, bboxY: 30, bboxW: 6, bboxH: 6, eyeSharpness: 0.9},
+            {bboxX: 260, bboxY: 180, bboxW: 6, bboxH: 6, eyeSharpness: 0.6},
+        ] : []}),
         GetPhotoDetails: path => ({
             path, name: path.slice(path.lastIndexOf('/') + 1), folder, size: 4_200_000, width: 6000, height: 4000,
             takenAt: '2026-10-04T18:00:00.00', dateFromFile: false,

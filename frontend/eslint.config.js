@@ -4,14 +4,6 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-// Screens written before the accessibility rules, which still break them. New
-// files are checked. Take a file off this list when it passes; never add one.
-const notYetAccessible = [
-    'src/components/AIPanel.tsx',
-    'src/components/Grid.tsx',
-    'src/loupe/Viewer.tsx',
-];
-
 const eventsOff = {
     group: ['**/wailsjs/runtime/runtime'],
     importNames: ['EventsOff', 'EventsOffAll'],
@@ -110,10 +102,9 @@ export default tseslint.config(
     },
     {
         // Styles are in CSS files. What stays in style={{…}} is a size or a place
-        // that is measured while the app runs. Viewer.tsx is rebuilt with Compare,
-        // and the screen for a crash must look right without any style sheet.
+        // that is measured while the app runs. The screen for a crash must look right without any style sheet.
         files: ['src/**/*.tsx'],
-        ignores: ['src/**/*.test.tsx', 'src/loupe/Viewer.tsx', 'src/components/ErrorBoundary.tsx', 'src/gallery/**'],
+        ignores: ['src/**/*.test.tsx', 'src/components/ErrorBoundary.tsx', 'src/gallery/**'],
         rules: {
             'no-restricted-syntax': ['error',
                 {selector: `Literal[value=${colourValue}]`, message: useToken},
@@ -126,7 +117,6 @@ export default tseslint.config(
     },
     {
         files: ['src/**/*.tsx'],
-        ignores: notYetAccessible,
         extends: [jsxA11y.configs.recommended],
     },
 );

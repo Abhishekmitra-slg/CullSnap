@@ -14,6 +14,7 @@ import { isAutoNamed, sortPeople, takeFocus, type Person } from './people';
 import { PersonMenu } from './PersonMenu';
 import { PersonPicture } from './PersonPicture';
 import styles from './PeopleView.module.css';
+import {isPanelEscape} from '../shortcuts';
 
 interface PeopleViewProps {
     people: Person[];
@@ -114,7 +115,7 @@ export function PeopleView(props: PeopleViewProps) {
 
     const onEscape = useEffectEvent((e: KeyboardEvent) => {
         // A dialog or menu above the view takes Escape itself, and so does a name being typed.
-        if (e.key !== 'Escape' || document.querySelector('[aria-modal="true"], [role="menu"]')) return;
+        if (e.key !== 'Escape' || isPanelEscape(e) || document.querySelector('[aria-modal="true"], [role="menu"]')) return;
         if (e.target instanceof HTMLInputElement) return;
         // The key ends here: it means something to the photo shortcuts, too.
         e.preventDefault();
