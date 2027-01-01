@@ -246,6 +246,10 @@ export function GetLayout() {
   return window['go']['app']['App']['GetLayout']();
 }
 
+export function GetMarkMakers(arg1) {
+  return window['go']['app']['App']['GetMarkMakers'](arg1);
+}
+
 export function GetMediaURL() {
   return window['go']['app']['App']['GetMediaURL']();
 }

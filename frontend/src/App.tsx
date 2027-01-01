@@ -62,6 +62,7 @@ import { RejectsDialog } from './components/RejectsDialog';
 import { filesOf, shownAs } from './shots';
 import { useModelCheck } from './hooks/useModelCheck';
 import { usePhotoFilters } from './hooks/usePhotoFilters';
+import { useMarkMakers } from './hooks/useMarkMakers';
 import { useRatingFiles } from './hooks/useRatingFiles';
 import { useShoot } from './hooks/useShoot';
 import { useScoreOrder } from './hooks/useScoreOrder';
@@ -152,10 +153,11 @@ function App() {
     const shootMarks = { picked: pickedPhotos, rejected: rejectedPhotos, ratings: photoRatings, exported: exportedPhotos };
     const setFlagFilter = (flag: FlagFilter) => photoFilters.set({ flag });
     const shoot = useShootEntry(staying, shootMarks, filters.flag, setFlagFilter);
+    const makers = useMarkMakers(folder.photosDir, marks);
     const facts = useMemo(() => ({
         picked: pickedPhotos, rejected: rejectedPhotos, exported: exportedPhotos, ratings: photoRatings,
-        scores: results.scores, people: results.people, withRAW: raws,
-    }), [pickedPhotos, rejectedPhotos, exportedPhotos, photoRatings, results.scores, results.people, raws]);
+        scores: results.scores, people: results.people, withRAW: raws, makers,
+    }), [pickedPhotos, rejectedPhotos, exportedPhotos, photoRatings, results.scores, results.people, raws, makers]);
 
     // The current photo stays when a mark makes it fail the filters, but not when
     // the filters change. Set during the render, so that it is never missing for one frame.

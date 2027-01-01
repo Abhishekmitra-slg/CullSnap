@@ -131,3 +131,26 @@ func (a *App) GetRunPhotos(run int64) (_ []string, err error) {
 	logger.Log.Debug("app: photos of a run", "run", run, "recorded", len(paths), "open", len(open))
 	return open, nil
 }
+
+// GetMarkMakers returns who gave the marks of the photos in dir, by path:
+// "person", "assistant" and "connection". It is for the filter "Marked by".
+func (a *App) GetMarkMakers(dir string) (_ map[string][]string, err error) {
+	_, end, err := a.begin("who marked")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+
+	makers, err := a.store.MarkMakers(dir)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]string, len(makers))
+	for path, kinds := range makers {
+		for _, kind := range kinds {
+			out[path] = append(out[path], string(kind))
+		}
+	}
+	logger.Log.Debug("app: who marked read", "photos", len(out))
+	return out, nil
+}

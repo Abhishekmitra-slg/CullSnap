@@ -927,10 +927,13 @@
   "Session_"
  ],
  "filters/FilterBar.tsx": [
+  "A connected program",
   "AI score",
   "All types",
+  "An assistant",
   "Any score",
   "Any stars",
+  "Anyone",
   "Capture time",
   "Clear filters",
   "Exactly",
@@ -940,6 +943,7 @@
   "Filters (",
   "Filters and order",
   "JPEG",
+  "Marked by",
   "Marks",
   "More",
   "More (",
@@ -960,15 +964,19 @@
   "Unreviewed",
   "Video",
   "With faces",
+  "You",
   "or more"
  ],
  "filters/filtering.ts": [
   "AI score",
   "JPEG",
   "RAW",
+  "a connected program",
+  "an assistant",
   "at least",
   "from one AI run",
   "has faces",
+  "marked by",
   "no stars",
   "or more"
  ],

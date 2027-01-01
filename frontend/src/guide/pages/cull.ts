@@ -71,6 +71,7 @@ The filters are in the bar above the photos. In a narrow window they are in one 
 - **Picked**, **Unreviewed** and, once there are any, **Rejected**.
 - **Type:** RAW, JPEG or video.
 - **More:** exported photos, photos with faces, a lowest AI score, and people.
+- **Marked by** is under **More** once an assistant or a connected program has marked a photo in the folder. It shows the photos that have a pick, a reject or stars from you, from an assistant or from a connected program. Marks read from a file, or made before CullSnap recorded who made them, are under none of the three.
 - **One AI run** is there after **Show these photos** in **Activity**, see [page:ai]. Press it to turn it off.
 
 Filters add up: with two of them, a photo has to pass both. **Clear filters** shows everything again. If photos seem to be missing, look here first.
@@ -78,7 +79,7 @@ Filters add up: with two of them, a photo has to pass both. **Clear filters** sh
 ## Order
 The menu at the right sorts by **Capture time**, **Name**, **Stars** or **AI score**.
 `,
-        methods: ['ReadPhotoInfo', 'GetPhotoInfo'],
+        methods: ['ReadPhotoInfo', 'GetPhotoInfo', 'GetMarkMakers'],
         sources: ['filters/'],
     },
     {
