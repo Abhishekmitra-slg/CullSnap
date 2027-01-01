@@ -37,7 +37,6 @@ export interface PhotoGridProps {
     onColumnsChange?: (columns: number) => void;
     /** Why there is nothing to show, if a folder is open. */
     emptyText?: string;
-    /** What can be done about an empty list. */
     emptyAction?: { label: string; onClick: () => void };
     /** Offered while there is no folder. */
     onOpenFolder?: () => void;

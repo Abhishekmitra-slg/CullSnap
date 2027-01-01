@@ -9,7 +9,6 @@ import styles from './Grid.module.css';
 import { NAME_MIN } from './gridLayout';
 import { useLargePicture } from './useLargePicture';
 
-/** What a click on a cell asks for. */
 export type ClickKind = 'only' | 'range' | 'add';
 
 export interface GridCellProps {

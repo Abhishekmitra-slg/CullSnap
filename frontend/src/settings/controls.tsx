@@ -21,7 +21,6 @@ import type { ConfigKey, SettingId } from './settings';
 import { messageOf } from './useSettings';
 import styles from './settings.module.css';
 
-/** What the controls work with. */
 export interface Context {
     config: AppConfig;
     labels: Labels;

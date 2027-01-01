@@ -164,12 +164,10 @@ function Entry({ job, note, resume }: EntryProps) {
 /** The work that runs in the background, and what has finished. */
 export function Activity({ notes, folder = '', onShowPhotos }: {
     notes: Record<string, JobNote | undefined>;
-    /** The open folder. */
     folder?: string;
     onShowPhotos: (paths: string[]) => boolean;
 }) {
     const { jobs } = useJobs();
-    // What is on screen here has been seen.
     useEffect(markJobsSeen, [jobs]);
 
     const newestOfKind = new Map(jobs.map(job => [job.kind, job.id]));

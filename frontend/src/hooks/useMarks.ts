@@ -9,13 +9,11 @@ import type { FolderLoad } from './useFolder';
 
 export type { Flag } from '../history';
 
-/** What the user decided about the photos. */
 export interface Marks {
     picked: Set<string>;
     rejected: Set<string>;
     exported: Set<string>;
     ratings: Record<string, number>;
-    /** Loads the saved marks of a folder. */
     restore: (load: FolderLoad) => Promise<void>;
     /** The folder whose saved marks are there, '' before the first. */
     loadedDir: string;
@@ -30,7 +28,6 @@ export interface Marks {
     reloadRatings: (dir: string) => Promise<void>;
     /** Exporting marks a photo and leaves its pick. */
     markExported: (paths: string[]) => void;
-    /** The steps that can be taken back. */
     history: History;
     /** Makes all marks set by act one step of the history. act must not wait. */
     asOneStep: (act: () => void) => Step | null;
@@ -64,7 +61,6 @@ interface Saves {
     steps: Step[];
 }
 
-// Starts a save and returns its number.
 function startSave(all: Map<string, Saves>, path: string): [Saves, number] {
     let saves = all.get(path);
     if (!saves) {
@@ -75,7 +71,6 @@ function startSave(all: Map<string, Saves>, path: string): [Saves, number] {
     return [saves, ++saves.latest];
 }
 
-// A copy of the set with the paths in it or not.
 function withPaths(set: Set<string>, paths: string[], present: (path: string) => boolean): Set<string> {
     const next = new Set(set);
     for (const path of paths) {
@@ -85,7 +80,6 @@ function withPaths(set: Set<string>, paths: string[], present: (path: string) =>
     return next;
 }
 
-// A copy of the ratings with new ones for the paths.
 function withRatings(ratings: Record<string, number>, paths: string[], stars: (path: string) => number) {
     const next = { ...ratings };
     for (const path of paths) next[path] = stars(path);
@@ -149,7 +143,6 @@ export function useMarks(dir: string): Marks {
         if (load.isStale()) return;
         setExported(new Set(Object.keys(exportedStatus || {})));
 
-        // Restore persisted selections from previous session
         let selections = new Set<string>();
         try {
             selections = new Set(Object.keys(await GetSelections(load.dir) || {}));

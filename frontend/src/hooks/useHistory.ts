@@ -18,9 +18,7 @@ export interface Moves {
 export interface HistoryOptions {
     /** How many shown photos these files are. */
     count: (paths: string[]) => number;
-    /** Whether the file is still in the folder. */
     present: (path: string) => boolean;
-    /** Brings the view to one of these files. */
     show: (paths: string[]) => void;
     moves: Record<MoveKind, Moves>;
 }
@@ -137,7 +135,6 @@ function forget(marks: Marks, step: Step, paths: string[]): void {
     marks.history.forget(step, paths, 'stars');
 }
 
-// Says what was done, and what was left as it is.
 function report(way: Way, title: string, applied: number, skipped: number): void {
     const done = way === 'undo' ? 'Undid' : 'Redid';
     if (skipped === 0) {

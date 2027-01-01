@@ -3,7 +3,6 @@ import type {Photo} from './backend';
 /** The parts of a shoot that the sidebar lists and that filter the photos. */
 export type ShootEntry = 'all' | 'picked' | 'unreviewed' | 'rejected';
 
-/** What has been decided about the photos, by path. */
 export interface Marks {
     picked: Set<string>;
     rejected: Set<string>;
@@ -11,7 +10,6 @@ export interface Marks {
     exported: Set<string>;
 }
 
-/** Reports whether a photo of the folder belongs to an entry. */
 export function inEntry(photo: Photo, entry: ShootEntry, marks: Marks): boolean {
     switch (entry) {
     case 'all': return true;

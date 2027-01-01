@@ -5,7 +5,6 @@
 
 import type {Photo} from './backend';
 
-/** The list with each pair as one photo. */
 export interface Pairs {
     /** The photos to show: a pair is there as its JPEG or HEIC. */
     photos: Photo[];
@@ -57,7 +56,6 @@ export function shownAs(path: string, raws: ReadonlyMap<string, string>): string
     return path;
 }
 
-/** The marks of the files. */
 export interface FileMarks {
     picked: Set<string>;
     rejected: Set<string>;

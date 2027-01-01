@@ -3,7 +3,6 @@ import { isShortcutBlocked } from './shortcuts';
 
 afterEach(() => { document.body.innerHTML = ''; });
 
-// pressOn returns what the shortcut handler on window would decide for a key press
 // made while the given element has the focus.
 function pressOn(html: string, init: KeyboardEventInit = { key: 's' }): boolean {
     document.body.innerHTML = html;
