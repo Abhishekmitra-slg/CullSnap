@@ -27,7 +27,7 @@
   font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--normal) var(--ease);
+  transition: background-color var(--fast) var(--ease);
   font-family: inherit;
 }
 
@@ -376,7 +376,6 @@ h2 {
   font-weight: 500;
   z-index: 10;
   opacity: 0;
-  transition: opacity 150ms ease;
   pointer-events: none;
 }
 .viewer-selected-bar.visible {

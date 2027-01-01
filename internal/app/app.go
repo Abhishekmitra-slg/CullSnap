@@ -12,6 +12,7 @@ import (
 	"cullsnap/internal/model"
 	"cullsnap/internal/paths"
 	"cullsnap/internal/photofiles"
+	"cullsnap/internal/ratings"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/safely"
 	"cullsnap/internal/scanner"
@@ -78,7 +79,7 @@ type App struct {
 	settings      settings
 	importsMu     sync.Mutex       // held during an import or a change of imports folder
 	locks         photofiles.Locks // the photos of the open folders
-	ratingFiles   ratingFiles
+	ratings       *ratings.Service
 	importsMove   importsMoveState
 	deviceImport  deviceImportState
 	preloadMu     sync.Mutex
@@ -131,7 +132,9 @@ type App struct {
 
 // NewApp creates a new App application struct
 func NewApp(store *storage.SQLiteStore) *App {
-	return &App{store: store}
+	a := &App{store: store}
+	a.ratings = ratings.New(a.ratingsDeps())
+	return a
 }
 
 // HoldUntilStarted makes methods that need Startup wait for it. Call it before the window
@@ -470,7 +473,7 @@ func (a *App) SaveAppConfig(cfg AppConfig) error {
 	a.settings.current.Store(&cfg)
 	a.keepEngineRunning(cfg.KeepAIEngineRunning)
 	if cfg.RatingsInXMP != ratingsWere {
-		a.ratingFilesSwitched()
+		a.ratings.FilesSwitched()
 	}
 
 	// Propagate cache limit change to the live CacheManager
@@ -579,7 +582,7 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 	cfg.ImportsDir = a.config().ImportsDir
 	// Nor start writing files beside the photos again.
 	cfg.RatingsInXMP = a.config().RatingsInXMP
-	announced, err := a.store.GetConfig(ratingsAnnouncedKey)
+	announced, err := a.store.GetConfig(ratings.AnnouncedKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the settings: %w", err)
 	}
@@ -594,7 +597,7 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 	if err := a.writeTheme(theme); err != nil {
 		return nil, err
 	}
-	if err := a.store.SetConfig(ratingsAnnouncedKey, announced); err != nil {
+	if err := a.store.SetConfig(ratings.AnnouncedKey, announced); err != nil {
 		return nil, fmt.Errorf("failed to keep that the notice was seen: %w", err)
 	}
 	if err := a.persistConfig(&cfg); err != nil {
@@ -1147,11 +1150,11 @@ func (a *App) SetPhotoRating(path string, rating int) error {
 	if rating < 0 || rating > 5 {
 		return fmt.Errorf("rating must be between 0 and 5")
 	}
-	asked := a.askedAbout([]string{path})
+	asked := a.ratings.AskedAbout([]string{path})
 	if err := a.store.SaveRating(path, rating); err != nil {
 		return err
 	}
-	a.ratedByHand([]string{path}, asked)
+	a.ratings.RatedByHand([]string{path}, asked)
 	return nil
 }
 
@@ -1166,11 +1169,11 @@ func (a *App) SetPhotoRatings(paths []string, rating int) (err error) {
 		return fmt.Errorf("rating must be between 0 and 5")
 	}
 	logger.Log.Debug("app: rating photos", "photos", len(paths), "rating", rating)
-	asked := a.askedAbout(paths)
+	asked := a.ratings.AskedAbout(paths)
 	if err := a.store.SaveRatings(paths, rating); err != nil {
 		return fmt.Errorf("failed to rate %d photos: %w", len(paths), err)
 	}
-	a.ratedByHand(paths, asked)
+	a.ratings.RatedByHand(paths, asked)
 	return nil
 }
 

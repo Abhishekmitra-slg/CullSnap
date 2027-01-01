@@ -31,6 +31,6 @@ func (a *App) SetMarks(sessionID string, changes []storage.MarkChange) (left []s
 		return nil, fmt.Errorf("failed to change the marks of %d files: %w", len(changes), err)
 	}
 	logger.Log.Debug("app: changed marks", "files", len(changes), "left", len(left))
-	a.ratedByUndo(slices.DeleteFunc(rated, func(path string) bool { return slices.Contains(left, path) }))
+	a.ratings.RatedByUndo(slices.DeleteFunc(rated, func(path string) bool { return slices.Contains(left, path) }))
 	return left, nil
 }
