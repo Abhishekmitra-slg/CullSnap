@@ -22,9 +22,15 @@ import (
 type fakeRatings struct {
 	written int
 	stalled string // the folder whose drive does not answer
+	during  func() // what happens while the waiting ratings are written
 }
 
-func (f *fakeRatings) WriteWaiting(context.Context) { f.written++ }
+func (f *fakeRatings) WriteWaiting(context.Context) {
+	f.written++
+	if f.during != nil {
+		f.during()
+	}
+}
 
 func (f *fakeRatings) DriveStalled(dir string) bool { return f.stalled == dir }
 
@@ -96,4 +102,35 @@ func TestNoExportWhileARatingFileIsStillBeingWritten(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(dest, "Session"))
 	require.Len(t, list.Jobs(), 1)
 	assert.Equal(t, jobs.Failed, list.Jobs()[0].State)
+}
+
+// A stop, or quitting, while the write of a rating hangs is not a failed drive.
+func TestStopWhileARatingWriteHangs(t *testing.T) {
+	for _, quit := range []bool{false, true} {
+		t.Run(map[bool]string{false: "stop", true: "quit"}[quit], func(t *testing.T) {
+			s, rated, list := newService(t)
+			photo := photoFile(t)
+			rated.stalled = filepath.Dir(photo.Path)
+			appCtx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			rated.during = func() {
+				if quit {
+					cancel()
+					return
+				}
+				list.Stop(list.Jobs()[0].ID)
+			}
+
+			result, err := s.Export(appCtx, []model.Photo{photo}, t.TempDir(), "Session", model.ExportOptions{})
+
+			if quit {
+				require.ErrorIs(t, err, context.Canceled)
+				assert.False(t, result.Stopped)
+				return
+			}
+			require.NoError(t, err)
+			assert.True(t, result.Stopped)
+			assert.Equal(t, jobs.Cancelled, list.Jobs()[0].State)
+		})
+	}
 }

@@ -115,6 +115,16 @@ func (s *Service) Export(appCtx context.Context, photos []model.Photo, destDir, 
 	// A write that has not returned can still change an .xmp file halfway through
 	// its copy, so nothing is copied, as nothing is moved.
 	if s.stalled(photos) {
+		// A stop also ends the wait for a write that hangs, and stays a stop.
+		if appCtx.Err() != nil {
+			return result, fmt.Errorf("failed to write the waiting ratings: %w", appCtx.Err())
+		}
+		if ctx.Err() != nil {
+			logger.Log.Info("export: stopped while waiting for the ratings", "dest", sessionDir)
+			result.Stopped = true
+			return result, nil
+		}
+		logger.Log.Debug("export: refused, a drive does not answer", "dest", sessionDir)
 		return result, ratings.ErrDriveNotAnswering
 	}
 	result, exportErr := export.Shots(ctx, photos, sessionDir, options, func(progress model.ExportProgress) {
