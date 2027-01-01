@@ -255,6 +255,7 @@ function answers(scene: string): Answers {
             state: 'not_installed', modelName: '', backend: '', uptime: '', available: false, hardwareTier: '',
             setupIssue: '', restartCount: 0, inferCount: 0, ramUsageMB: 0,
         }),
+        GetMarkMakers: () => [],
         GetStaleVLMStatus: () => ({stale: false, staleFolders: [], currentPrompt: 1}),
         GetVLMRankingsForFolder: () => [],
         SelectExportDirectory: () => '/Users/sam/Desktop',
