@@ -14,7 +14,9 @@ export interface DialogProps {
      */
     alert?: boolean;
     description?: ReactNode;
-    size?: 'small' | 'medium' | 'large';
+    size?: 'small' | 'medium' | 'large' | 'wide';
+    /** The page of the guide that F1 opens over it. */
+    guide?: string;
     onClose: () => void;
     /** false: Escape and clicks outside do nothing, only buttons close. For work that must not be left. */
     dismissible?: boolean;
@@ -28,7 +30,7 @@ export interface DialogProps {
  * A modal dialog. Render it only while it is open. It gives the focus back when it
  * is removed, and sets aria-modal, which keeps the photo shortcuts off behind it.
  */
-export function Dialog({title, icon, alert = false, description, size = 'medium', onClose, dismissible = true, footer, initialFocus, children}: DialogProps) {
+export function Dialog({title, icon, alert = false, description, size = 'medium', guide, onClose, dismissible = true, footer, initialFocus, children}: DialogProps) {
     const [opener] = useState(clickedWithoutFocus);
     return (
         <Base.Root
@@ -42,7 +44,7 @@ export function Dialog({title, icon, alert = false, description, size = 'medium'
         >
             <Base.Portal>
                 <Base.Backdrop className={styles.backdrop} />
-                <Base.Popup className={`${styles.popup} ${styles[size]}`} aria-modal="true" initialFocus={initialFocus} {...(opener && {finalFocus: () => (opener.isConnected ? opener : true)})} {...(alert && {role: 'alertdialog'})}>
+                <Base.Popup className={`${styles.popup} ${styles[size]}`} aria-modal="true" data-guide={guide} initialFocus={initialFocus} {...(opener && {finalFocus: () => (opener.isConnected ? opener : true)})} {...(alert && {role: 'alertdialog'})}>
                     <div className={styles.header}>
                         <Base.Title className={styles.title}>
                             {icon && <span className={styles.icon} aria-hidden="true">{icon}</span>}

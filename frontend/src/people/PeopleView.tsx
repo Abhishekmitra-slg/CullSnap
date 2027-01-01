@@ -160,7 +160,7 @@ export function PeopleView(props: PeopleViewProps) {
     const closeMenu = useCallback(() => setMenu(null), []);
 
     return (
-        <section ref={view} className={styles.view} aria-label="People" data-takes-keys tabIndex={-1}>
+        <section ref={view} className={styles.view} aria-label="People" data-takes-keys data-guide="people" tabIndex={-1}>
             <header className={styles.header}>
                 <h2>People</h2>
                 <IconButton label="Close people" shortcut="escape" icon={<X size={16} strokeWidth={1.5} />} onClick={onClose} />

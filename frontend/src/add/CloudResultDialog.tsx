@@ -34,6 +34,7 @@ export function CloudResultDialog({ result, onOpen, onRetry, onClose }: {
     const advice = reasons.length > 0 ? hint(reasons[0][0]) : '';
     return (
         <Dialog
+            guide="cloud"
             title={`${result.failed} of ${result.total} files not downloaded`}
             icon={<AlertTriangle size={16} />}
             description={`From “${result.albumTitle}”. ${here} came through.`}

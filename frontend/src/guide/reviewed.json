@@ -1,0 +1,1566 @@
+{
+ "App.tsx": [
+  "%. This happens only when they are new or have changed.",
+  "AI analysis",
+  "Activity",
+  "All",
+  "Analyze with AI",
+  "Analyzing…",
+  "ArrowRight",
+  "Background behind the photo",
+  "Checking the AI model files:",
+  "Clear filters",
+  "Compare needs two photos.",
+  "Continue analysis",
+  "CullSnap could not set up its video tools, so new videos get no picture or length. It tries again at the next start.",
+  "Every photo has been reviewed.",
+  "Export stopped",
+  "Exported",
+  "Export…",
+  "FFmpeg (slower)",
+  "Go",
+  "Group",
+  "HEIC via",
+  "Info",
+  "Inspector",
+  "Move",
+  "No photos in this folder",
+  "No photos match:",
+  "No picks yet. Press P on a photo to pick it.",
+  "No rejects. Press X on a photo to reject it.",
+  "No similar shots were moved aside.",
+  "Not saved",
+  "Not undone",
+  "Nothing to compare",
+  "One photo of a group has to stay",
+  "People",
+  "Picked",
+  "Picked 1",
+  "Picked 1, rejected",
+  "Put back",
+  "Re-analyze from scratch",
+  "Rejected",
+  "Review",
+  "Search again",
+  "Search for similar shots",
+  "Show people",
+  "Show the folder",
+  "Show what failed",
+  "Similar shots",
+  "Some files are not shown",
+  "Undo",
+  "Undo Last Move",
+  "Unnamed person",
+  "Unreviewed",
+  "Video tools are missing",
+  "You marked photos after that. Cmd/Ctrl+Z takes back one step at a time.",
+  "a person",
+  "ai score",
+  "copy save",
+  "could not be read and",
+  "faces,",
+  "folder or file",
+  "folders or files",
+  "groups in",
+  "not analyzed",
+  "not described",
+  "not shown.",
+  "people.",
+  "photos analyzed,",
+  "photos described.",
+  "photos •",
+  "picked",
+  "the native decoder",
+  "without a description because the AI failed on them several times.",
+  "without a description yet. Click “",
+  "” to continue."
+ ],
+ "add/AddSheet.tsx": [
+  "Add photos",
+  "Cloud",
+  "Device",
+  "Folder",
+  "Where the photos are"
+ ],
+ "add/CloudAlbums.tsx": [
+  "A download is running. Activity shows it.",
+  "Album",
+  "Albums in",
+  "Download",
+  "Load the albums again",
+  "Loading albums…",
+  "No albums found"
+ ],
+ "add/CloudResultDialog.tsx": [
+  "Close",
+  "From “",
+  "In Photos, open Settings, iCloud, choose “Download Originals to this Mac”, then try again.",
+  "Open the others",
+  "Restarting Photos may help. With a large album, try a smaller one first.",
+  "Some photos took too long. Try again: the ones that failed are tried again.",
+  "Try again",
+  "came through.",
+  "files not downloaded",
+  "not available on this computer (iCloud only)",
+  "timed out during export"
+ ],
+ "add/CloudTab.tsx": [
+  "A cloud album is copied to this computer. You can remove the copy again in Settings, and the album in the cloud stays as it is.",
+  "Browse",
+  "Connect",
+  "Disconnect",
+  "Load the sources again",
+  "Loading sources…",
+  "No cloud sources available",
+  "Not available on this system",
+  "Sources"
+ ],
+ "add/DeviceTab.tsx": [
+  "An import is running. Activity shows it.",
+  "By hand:",
+  "Click “Download All”, or select photos and click “Download”.",
+  "Connected devices",
+  "CullSnap cannot copy these photos itself. Copy them with Image Capture:",
+  "Failed to detect devices:",
+  "For Android, choose the USB mode “Photo Transfer (PTP)”.",
+  "For Android, choose “File Transfer” mode.",
+  "Import Photos",
+  "Look for devices again",
+  "Looking for devices…",
+  "No devices found. Connect your device by USB and unlock it. If asked, tap “Trust This Computer”.",
+  "Open Image Capture",
+  "Photos are saved to",
+  "Press “Open Image Capture” and select the device in its sidebar.",
+  "This folder syncs to",
+  "Under “Import To” at the bottom, choose “Other” and pick",
+  "Unlock the device. If asked, tap “Trust This Computer”.",
+  "When it has finished, choose the Folder tab here and open that folder.",
+  "a folder on this Mac",
+  "find the DCIM folder of your device in your file manager, copy the photos to a folder, then open that folder in CullSnap.",
+  "open Image Capture, select your device, drag the photos to a folder, then open that folder in CullSnap."
+ ],
+ "add/FolderTab.tsx": [
+  "Open Folder",
+  "Open a folder of photos on this computer, a memory card or a drive.",
+  "The photos stay where they are. You can also drop a folder on the window."
+ ],
+ "add/LinuxSetup.tsx": [
+  "Arch",
+  "Check again",
+  "Copied",
+  "Copy the command for",
+  "CullSnap needs a few system packages to talk to your device.",
+  "Debian/Ubuntu",
+  "Device import setup",
+  "Fedora/RHEL",
+  "This system",
+  "sudo apt install libimobiledevice-utils usbmuxd gphoto2",
+  "sudo dnf install libimobiledevice-utils usbmuxd gphoto2",
+  "sudo pacman -S libimobiledevice usbmuxd gphoto2",
+  "sudo zypper install libimobiledevice-utils usbmuxd gphoto2"
+ ],
+ "add/PermissionHelp.tsx": [
+  "Come back and try again",
+  "CullSnap",
+  "CullSnap needs permission to control Photos. To give it:",
+  "Find",
+  "Go to",
+  "Open",
+  "Photos",
+  "Privacy &amp; Security → Automation",
+  "System Settings",
+  "Try again",
+  "and turn on"
+ ],
+ "add/useCloud.ts": [
+  "Disconnect failed:",
+  "Failed to load albums:",
+  "Failed to load cloud sources:",
+  "PERMISSION_DENIED:",
+  "Sign-in failed:"
+ ],
+ "add/useImports.ts": [
+  "Could not download “",
+  "CullSnap needs permission to control Photos. Turn it on in System Settings,",
+  "Do not delete photos from the device until an import has finished.",
+  "Download stopped",
+  "Downloaded",
+  "Import cancelled",
+  "Import failed",
+  "No photos were saved.",
+  "Open",
+  "PERMISSION_DENIED:",
+  "Privacy & Security, Automation, then download the album again.",
+  "Show what failed",
+  "The import stopped.",
+  "Try again",
+  "context canceled",
+  "from this device",
+  "not downloaded"
+ ],
+ "cloudai/ConsentSheet.tsx": [
+  ", CullSnap sends to",
+  "Allow sending to",
+  "Cancel",
+  "Close",
+  "CullSnap asks again before each run and shows the expected cost.",
+  "If these are a client’s photos, check that you may share them.",
+  "KB.",
+  "Not sent:",
+  "OpenRouter passes the photos on to the company that runs the model. CullSnap asks it to use only companies that don’t collect the data.",
+  "People in the photos can be recognised in the copy.",
+  "Read them",
+  "Send photos to",
+  "The copy that",
+  "The photos go to the program at",
+  "This is what",
+  "To describe and rank photos",
+  "What is sent to",
+  "With a free Gemini key, Google uses what you send to improve its products. With a paid account it says it does not.",
+  "You can withdraw this in Settings under AI at any time.",
+  "a small copy of each photo you confirm, at most 1024 pixels wide or high",
+  "camera data",
+  "earlier AI scores, when it compares photos of a person",
+  "file and folder names",
+  "in your network",
+  "on this computer",
+  "people’s names",
+  "the number of faces and the sharpness that CullSnap measured",
+  "the original file",
+  "would get",
+  "would get:",
+  "your instructions, if you wrote any",
+  "’s own terms decide how long it keeps the photos and what it uses them for."
+ ],
+ "cloudai/DescribeWith.tsx": [
+  ", until CullSnap closes",
+  "Add a provider…",
+  "Choose model",
+  "Edit",
+  "Enter key",
+  "Key missing",
+  "Needs your agreement",
+  "No model chosen",
+  "Not tested yet",
+  "Review",
+  "Set up AI model",
+  "Test",
+  "This computer",
+  "Turn on AI scoring to use this.",
+  "Withdraw permission",
+  "Withdraw permission for",
+  "key ends in",
+  "no key",
+  "no key needed",
+  "no model chosen",
+  "no model set up",
+  "still has your permission to receive photos."
+ ],
+ "cloudai/ProviderSheet.tsx": [
+  ", ends in",
+  ". Paste the key again to use it until CullSnap closes.",
+  "A new address deletes the saved key, the test and your agreement.",
+  "API key",
+  "Add a provider",
+  "Address",
+  "All models",
+  "Allow an unencrypted connection to this computer in my network. Others in the network could read the photos and the key.",
+  "Ask again",
+  "Asking for the models…",
+  "Authorization: Bearer",
+  "Budget",
+  "Budget for a month",
+  "Budget in dollars",
+  "Cancel",
+  "Can’t see pictures",
+  "Change",
+  "Close",
+  "Connection test",
+  "Continue to permission",
+  "Continue without a key",
+  "CullSnap stops sending at this amount. It is CullSnap’s own count, so also set a limit at the provider.",
+  "CullSnap’s list",
+  "Dollars per million tokens in",
+  "Dollars per million tokens out",
+  "Enter",
+  "Enter a whole number of tokens",
+  "Enter at least",
+  "Enter price",
+  "Enter the key first",
+  "Get a key",
+  "How the key is sent",
+  "Its key is deleted from the keychain",
+  "Its key is forgotten",
+  "Keep the old key",
+  "Key",
+  "Key kept until CullSnap closes",
+  "Key saved",
+  "Leave both empty to go back to the known price.",
+  "Model",
+  "Model: save the key first.",
+  "Name",
+  "Name of the model",
+  "No monthly budget",
+  "No monthly limit",
+  "Number of tokens",
+  "On this computer or in your network: no cost.",
+  "Only the limit of each run applies.",
+  "Other amount…",
+  "Other number…",
+  "Price unknown. Enter it, or use a token limit.",
+  "Provider",
+  "Provider:",
+  "Recommended",
+  "Recommended by price. CullSnap has not compared how well models judge photos.",
+  "Remove",
+  "Remove provider…",
+  "Replace",
+  "Save changes",
+  "Save key",
+  "Save price",
+  "Sends one drawing, no photo.",
+  "Set",
+  "Set up",
+  "Stored in your system’s keychain. Other programs you run could read it there, so use a key made for CullSnap with a spending limit at the provider.",
+  "Test connection",
+  "Tested: it works.",
+  "The API key is missing. Enter it again.",
+  "The test failed. See",
+  "This computer has no keychain that CullSnap can use",
+  "Token limit for a month",
+  "Type a name…",
+  "Use this name",
+  "Use until CullSnap closes",
+  "Works. An answer took",
+  "above.",
+  "and your permission to send it photos is withdrawn. The record of what was spent is kept, and descriptions already made stay.",
+  "api-key header",
+  "is enough for about",
+  "lowest cost",
+  "out per million tokens ·",
+  "photos.",
+  "price unknown",
+  "typed by you",
+  "’s list"
+ ],
+ "cloudai/RunSheet.tsx": [
+  ", to",
+  ". RAW and JPEG of one shot count once.",
+  ". The other",
+  "AI analysis",
+  "All photos again",
+  "All photos have a description.",
+  "Cancel",
+  "Change",
+  "Change the budget",
+  "Change the limit of this run",
+  "Changed:",
+  "Choose “All photos again” to renew them.",
+  "Compare photos",
+  "Cost",
+  "CullSnap doesn’t know this model’s price.",
+  "Describe photos",
+  "Describe photos with",
+  "Enter an amount above 0",
+  "Includes about",
+  "Left out:",
+  "Limit of this run in dollars",
+  "Limit of this run in tokens",
+  "Looking at the folder…",
+  "No picked photo is without a description.",
+  "Only picked ones of these",
+  "Open settings",
+  "Photos without a description",
+  "Send",
+  "Sent",
+  "Skip descriptions and score on this computer only",
+  "Stopped at the limit of this run.",
+  "The analysis could not start:",
+  "The estimate is out of date. Look at the new one",
+  "The estimate was out of date and was made again.",
+  "The numbers are the same.",
+  "The settings have changed. Look at the new estimate",
+  "There are no photos to describe here.",
+  "This month",
+  "This month’s budget",
+  "This month’s budget has",
+  "This month’s budget is reached.",
+  "This month’s budget leaves room for about",
+  "Tokens",
+  "What is sent",
+  "Which photos",
+  "about",
+  "are not renewed",
+  "at most",
+  "described by another model. Scores of different models don’t compare well.",
+  "is used up.",
+  "made before you changed your instructions.",
+  "none: the model runs at",
+  "of",
+  "photos of the same person.",
+  "request that compares",
+  "requests that compare",
+  "small copies of",
+  "spent · no monthly budget",
+  "stay without a description",
+  "the model is",
+  "tokens",
+  "tokens left",
+  "tokens spent · no monthly budget",
+  "tokens used · no cost",
+  "tokens used."
+ ],
+ "cloudai/estimate.ts": [
+  "Costs about",
+  "Costs less than a cent."
+ ],
+ "cloudai/format.ts": [
+  "Apr",
+  "Aug",
+  "Dec",
+  "Feb",
+  "Jan",
+  "Jul",
+  "Jun",
+  "Mar",
+  "May",
+  "Nov",
+  "Oct",
+  "Sep",
+  "less than $0.01",
+  "this month",
+  "this month · no monthly budget",
+  "tokens this month",
+  "tokens this month · no cost",
+  "tokens this month · no monthly budget"
+ ],
+ "command app.close": [
+  "Close CullSnap"
+ ],
+ "command app.commands": [
+  "Command box"
+ ],
+ "command app.guide": [
+  "Guide"
+ ],
+ "command app.minimise": [
+  "Minimise the window"
+ ],
+ "command app.settings": [
+  "Settings"
+ ],
+ "command app.shortcuts": [
+  "Keyboard shortcuts"
+ ],
+ "command compare.keep": [
+  "Keep this similar shot, or not"
+ ],
+ "command compare.next": [
+  "Next group of similar shots"
+ ],
+ "command compare.previous": [
+  "Previous group of similar shots"
+ ],
+ "command edit.redo": [
+  "Redo"
+ ],
+ "command edit.undo": [
+  "Undo"
+ ],
+ "command go.back": [
+  "Back"
+ ],
+ "command go.down": [
+  "Move down"
+ ],
+ "command go.extend.down": [
+  "Select downwards"
+ ],
+ "command go.extend.left": [
+  "Select leftwards"
+ ],
+ "command go.extend.right": [
+  "Select rightwards"
+ ],
+ "command go.extend.up": [
+  "Select upwards"
+ ],
+ "command go.left": [
+  "Move left"
+ ],
+ "command go.open": [
+  "Look at the photo large"
+ ],
+ "command go.right": [
+  "Move right"
+ ],
+ "command go.select.all": [
+  "Select all photos"
+ ],
+ "command go.select.one": [
+  "Select only the current photo"
+ ],
+ "command go.up": [
+  "Move up"
+ ],
+ "command photo.pick": [
+  "Pick"
+ ],
+ "command photo.pick.next": [
+  "Pick and move on"
+ ],
+ "command photo.reject": [
+  "Reject"
+ ],
+ "command photo.reject.next": [
+  "Reject and move on"
+ ],
+ "command photo.stars.0": [
+  "Clear stars"
+ ],
+ "command photo.stars.1": [
+  "1 star"
+ ],
+ "command photo.stars.1.next": [
+  "1 star and move on"
+ ],
+ "command photo.stars.2": [
+  "2 stars"
+ ],
+ "command photo.stars.2.next": [
+  "2 stars and move on"
+ ],
+ "command photo.stars.3": [
+  "3 stars"
+ ],
+ "command photo.stars.3.next": [
+  "3 stars and move on"
+ ],
+ "command photo.stars.4": [
+  "4 stars"
+ ],
+ "command photo.stars.4.next": [
+  "4 stars and move on"
+ ],
+ "command photo.stars.5": [
+  "5 stars"
+ ],
+ "command photo.stars.5.next": [
+  "5 stars and move on"
+ ],
+ "command photo.unflag": [
+  "Take pick and reject away"
+ ],
+ "command shoot.open": [
+  "Open a folder"
+ ],
+ "command view.cells.larger": [
+  "Larger photos in the grid"
+ ],
+ "command view.cells.smaller": [
+  "Smaller photos in the grid"
+ ],
+ "command view.compare": [
+  "Compare photos side by side"
+ ],
+ "command view.cull": [
+  "One large photo"
+ ],
+ "command view.face": [
+  "Zoom to the next face"
+ ],
+ "command view.grid": [
+  "Grid"
+ ],
+ "command view.inspector": [
+  "Show or hide the inspector"
+ ],
+ "command view.pan.down": [
+  "Move the zoomed photo down"
+ ],
+ "command view.pan.left": [
+  "Move the zoomed photo left"
+ ],
+ "command view.pan.right": [
+  "Move the zoomed photo right"
+ ],
+ "command view.pan.up": [
+  "Move the zoomed photo up"
+ ],
+ "command view.panels": [
+  "Show or hide both side panels"
+ ],
+ "command view.sidebar": [
+  "Show or hide the sidebar"
+ ],
+ "command view.zoom": [
+  "Zoom to 100% or fit"
+ ],
+ "command view.zoom.end": [
+  "End zoom"
+ ],
+ "command-box/CommandBox.tsx": [
+  "Commands",
+  "Guide",
+  "Nothing found.",
+  "Person",
+  "Photo",
+  "Search commands, settings, the guide, people, folders and photos",
+  "Settings,",
+  "folder open recent",
+  "guide help how to",
+  "person show"
+ ],
+ "command-box/KeyTable.tsx": [
+  "CullSnap",
+  "Marks",
+  "Moving and selecting",
+  "Shoot",
+  "View"
+ ],
+ "command-box/ShortcutSheet.tsx": [
+  "App",
+  "Filter",
+  "Filter the shortcuts",
+  "Go",
+  "Keyboard shortcuts",
+  "No shortcut matches.",
+  "Photo",
+  "Shoot",
+  "View"
+ ],
+ "command-box/match.ts": [
+  "NFC"
+ ],
+ "compare/Compare.tsx": [
+  "Arrow",
+  "Close Compare",
+  "Compare",
+  "Enter picks the focused photo and rejects the others without a mark.",
+  "Esc goes back.",
+  "K keeps a photo or not.",
+  "Move",
+  "Next group",
+  "Other photos to compare",
+  "Previous group",
+  "similar"
+ ],
+ "compare/ComparePane.tsx": [
+  ", not 100%",
+  "Kept",
+  "Screen size",
+  "Thumbnail"
+ ],
+ "components/AIOnboardingModal.tsx": [
+  "Best quality",
+  "Cancel",
+  "Checking hardware compatibility...",
+  "Close",
+  "Done",
+  "Download",
+  "Downloading model",
+  "Downloading runtime",
+  "Downloading...",
+  "Faster, lighter",
+  "Gemma 4 E2B",
+  "Gemma 4 E4B",
+  "RECOMMENDED",
+  "Select model",
+  "Set up AI Description",
+  "Set up AI scoring",
+  "Setup complete!",
+  "Starting download...",
+  "The model is ready. AI descriptions will be available on next analysis.",
+  "VLM not supported on this hardware."
+ ],
+ "components/AboutModal.tsx": [
+  "About CullSnap",
+  "Check failed:",
+  "Check for Updates",
+  "Checking…",
+  "Contributors",
+  "CullSnap",
+  "FFmpeg",
+  "GitHub",
+  "Go",
+  "Loading...",
+  "SQLite",
+  "Tech stack",
+  "Wails",
+  "You're up to date!",
+  "Your photos, curated with precision."
+ ],
+ "components/DeviceToast.tsx": [
+  "Add its photos to CullSnap",
+  "Device",
+  "Import"
+ ],
+ "components/DuplicateReviewModal.tsx": [
+  ", stay together",
+  "Cancel",
+  "HEIC",
+  "JPEG",
+  "Keep",
+  "Live Photo video",
+  "Move",
+  "Nothing has moved yet. The photos marked Move go to a \"duplicates\" folder next to the originals. You can undo this afterwards.",
+  "Picked",
+  "RAW",
+  "not moved here, and",
+  "of the photos to move",
+  "photo is",
+  "photos are",
+  "picked or starred by you.",
+  "to \"CullSnap Rejects\" when you move the rejects."
+ ],
+ "components/ErrorBoundary.tsx": [
+  "Open log",
+  "Reload",
+  "Reload to continue. Your photos have not been changed by this error.",
+  "Something went wrong"
+ ],
+ "components/ExportFailuresModal.tsx": [
+  "Close",
+  "Export failed",
+  "Try these again",
+  "You can export them again.",
+  "not exported"
+ ],
+ "components/ImportsMoveModal.tsx": [
+  ") from earlier imports",
+  ", which will upload the photos. You can choose another folder in Settings first.",
+  ", with their ratings and selections.",
+  "Cancel",
+  "Close",
+  "GB",
+  "Imported photos",
+  "KB",
+  "Later",
+  "MB",
+  "Move now",
+  "Moving photos",
+  "Moving your photos to",
+  "OK",
+  "Show in folder",
+  "TB",
+  "That folder syncs to",
+  "Your imported photos are now in",
+  "still in a cache folder that the system may empty. Move",
+  "to"
+ ],
+ "components/Licences.tsx": [
+  "Licences",
+  "The licences could not be loaded."
+ ],
+ "components/RatingFilesNotice.tsx": [
+  ". They are kept in CullSnap.",
+  "1 photo has other stars in its .xmp file. Keeping CullSnap’s stars writes them over the file’s.",
+  "1 rating from earlier is only in CullSnap.",
+  "CullSnap now also saves star ratings in .xmp files beside the photos.",
+  "Keep CullSnap’s stars",
+  "Open Settings",
+  "Save it beside the photo",
+  "Save them beside the photos",
+  "Star ratings",
+  "The stars of",
+  "Use the files’ stars",
+  "could not be saved beside",
+  "photos have other stars in their .xmp files. Keeping CullSnap’s stars writes them over the files’.",
+  "ratings from earlier are only in CullSnap."
+ ],
+ "components/ReanalyzeModal.tsx": [
+  "Also forget the people in this folder",
+  "Analyze again",
+  "Analyze this folder from scratch?",
+  "Names, merges and hidden people are kept.",
+  "Names, merges and hidden people will be lost. This cannot be undone.",
+  "The AI scores, descriptions and rankings of",
+  "are made again, which can take a while. Your photos, ratings and selections do not change."
+ ],
+ "components/RejectsDialog.tsx": [
+  ", go to a folder named “CullSnap Rejects” beside them. Nothing is deleted, and you can put them back.",
+  "1 rejected photo is not on the disk.",
+  "Also move the RAW or JPEG partner of a rejected photo",
+  "Files to move",
+  "Move",
+  "Move rejects",
+  "and",
+  "more",
+  "rejected photos are not on the disk."
+ ],
+ "components/SelectionBar.tsx": [
+  "Clear selection",
+  "Esc",
+  "No stars",
+  "Pick",
+  "Rate",
+  "Rate 1 star",
+  "Reject",
+  "Selected photos",
+  "Unpick",
+  "selected"
+ ],
+ "components/SystemStatus.tsx": [
+  "AI:"
+ ],
+ "components/UpdateToast.tsx": [
+  "Copy command",
+  "Download & Install",
+  "Downloading update",
+  "Downloading version",
+  "Restart Now",
+  "Restart to use the new version.",
+  "Update",
+  "Update available",
+  "Update failed",
+  "Update ready",
+  "Version",
+  "brew update && brew upgrade --cask cullsnap",
+  "copy the command",
+  "is available through Homebrew",
+  "is ready to download."
+ ],
+ "components/WhatsNewModal.tsx": [
+  "Breaking Changes",
+  "Bug Fixes",
+  "Dismiss",
+  "Documentation",
+  "Miscellaneous",
+  "Performance",
+  "Released",
+  "Security",
+  "What's new in"
+ ],
+ "export/ExportSheet.tsx": [
+  ".xmp files",
+  "2026-05-01_IMG_1234.JPG",
+  "Cancel",
+  "Change…",
+  "Choose what to export.",
+  "Choose…",
+  "Counting files…",
+  "Enter",
+  "Export",
+  "Export:",
+  "Files are added, nothing is replaced.",
+  "Folder name",
+  "Included",
+  "Live Photo videos",
+  "Names",
+  "New folder",
+  "No destination chosen yet",
+  "No photos are picked. Export:",
+  "Put the date taken first",
+  "RAW file",
+  "RAW files of picked JPEG or HEIC photos",
+  "Sum",
+  "The files could not be counted. You can still export.",
+  "This folder can’t be found. Choose another one.",
+  "This may not fit on the drive. You can still export.",
+  "What",
+  "Where",
+  "behind.",
+  "free",
+  "of these photos",
+  "picked photo"
+ ],
+ "export/alongText.ts": [
+  ".xmp file",
+  ".xmp files",
+  "Live Photo video",
+  "Live Photo videos",
+  "RAW file",
+  "RAW files",
+  "With"
+ ],
+ "export/useExportSheet.ts": [
+  "Session_"
+ ],
+ "filters/FilterBar.tsx": [
+  "AI score",
+  "All types",
+  "Any score",
+  "Any stars",
+  "Capture time",
+  "Clear filters",
+  "Exactly",
+  "Exactly this many",
+  "Exported",
+  "Filters",
+  "Filters (",
+  "Filters and order",
+  "JPEG",
+  "Marks",
+  "More",
+  "More (",
+  "More filters",
+  "Name",
+  "No stars",
+  "Only",
+  "Order",
+  "People",
+  "Picked",
+  "RAW",
+  "RAW and JPEG as one photo",
+  "Reading dates",
+  "Rejected",
+  "Stars",
+  "Type",
+  "Unreviewed",
+  "Video",
+  "With faces",
+  "or more"
+ ],
+ "filters/filtering.ts": [
+  "AI score",
+  "JPEG",
+  "RAW",
+  "at least",
+  "has faces",
+  "no stars",
+  "or more"
+ ],
+ "grid/GridCell.tsx": [
+  "AI score",
+  "Close the stack of",
+  "RAW and",
+  "RAW+",
+  "Show the stack of",
+  "in an open stack of similar shots",
+  "similar shots",
+  "stack of"
+ ],
+ "grid/PhotoGrid.tsx": [
+  "HEIC",
+  "Hidden Duplicates (",
+  "JPEG",
+  "No photos loaded",
+  "Open Folder",
+  "Open a folder to begin culling",
+  "Photos"
+ ],
+ "grid/SizeSlider.tsx": [
+  "Photo size"
+ ],
+ "history.ts": [
+  "Clear the stars of",
+  "Mark",
+  "Pick",
+  "Reject",
+  "Unpick",
+  "Unreject"
+ ],
+ "hooks/useAIRun.ts": [
+  "One analysis runs at a time. Wait for it to end, or stop it in Activity.",
+  "The analysis could not start:"
+ ],
+ "hooks/useDuplicates.ts": [
+  "Could not save which photo stays:",
+  "Finding duplicates failed",
+  "Move",
+  "Moved",
+  "Moving duplicates failed",
+  "No duplicates found. No files were moved.",
+  "Restored",
+  "Undo failed",
+  "You cancelled the rest.",
+  "context canceled",
+  "could not be compared.",
+  "could not be moved:",
+  "could not be restored:",
+  "got a new name because the original name was taken.",
+  "were no longer in the duplicates folder."
+ ],
+ "hooks/useHistory.ts": [
+  "Could not",
+  "It was changed elsewhere.",
+  "Its files are no longer in this folder.",
+  "Redid",
+  "Undid",
+  "changed elsewhere.",
+  "one was"
+ ],
+ "hooks/useMarks.ts": [
+  "Could not save the"
+ ],
+ "hooks/usePairs.ts": [
+  "Stars differ:"
+ ],
+ "hooks/useRejects.ts": [
+  "Could not list the rejects",
+  "Could not move the rejects",
+  "Could not put the rejects back",
+  "Move",
+  "Moved",
+  "No rejected photo of this folder is on the disk.",
+  "Nothing to move",
+  "Put back",
+  "Rejects",
+  "Undo",
+  "You cancelled the rest.",
+  "context canceled",
+  "could not be moved:",
+  "could not be put back:",
+  "got a new name because the original name was taken.",
+  "had changed and stayed.",
+  "to CullSnap Rejects.",
+  "were no longer in the rejects folder."
+ ],
+ "inspector/Histogram.tsx": [
+  "Histogram of brightness, red, green and blue",
+  "Histogram of the preview in the file"
+ ],
+ "inspector/InfoTab.tsx": [
+  "AI analysis is off.",
+  "AI opinion",
+  "AI settings",
+  "Aesthetic",
+  "Aperture",
+  "Camera",
+  "Composition",
+  "Descriptions are out of date.",
+  "Dimensions",
+  "Eyes may be closed on",
+  "Face sharpness",
+  "File",
+  "File date",
+  "Folder",
+  "ISO",
+  "Issues",
+  "Lens",
+  "Name",
+  "No camera details in the file.",
+  "No photo selected",
+  "Not analyzed",
+  "Re-analyze",
+  "Saving the stars beside the file…",
+  "Sharpness",
+  "Shutter",
+  "Size",
+  "Stars are saved beside the file.",
+  "Taken",
+  "The details of this photo could not be read.",
+  "The file beside the photo has other stars.",
+  "The stars are not saved beside the file yet.",
+  "The stars could not be saved beside the file.",
+  "of"
+ ],
+ "inspector/reason.ts": [
+  "No face is sharp.",
+  "Not very sharp.",
+  "Nothing stands out.",
+  "The composition is weak.",
+  "The face is soft.",
+  "The look scores low.",
+  "good looking",
+  "well composed"
+ ],
+ "jobText.ts": [
+  "AI analysis",
+  "AI models download",
+  "Background work",
+  "Cloud download",
+  "Describing photos (AI)",
+  "Description model download",
+  "Export",
+  "Filtering candidates",
+  "Grouping faces",
+  "Import",
+  "Moving earlier imports",
+  "Moving rejects",
+  "Moving similar shots",
+  "Putting photos back",
+  "Putting rejects back",
+  "Ranking photos (AI)",
+  "Reading capture times",
+  "Reading folder",
+  "Scanning photos",
+  "Scoring photos",
+  "Similar shots",
+  "Thumbnails",
+  "Video tools download",
+  "min left",
+  "s left",
+  "sending to"
+ ],
+ "loupe/ActionBar.tsx": [
+  "Advance after marking",
+  "Filmstrip instead of the grid",
+  "Keys 1 to 5, and 0 for none",
+  "Mark photo",
+  "Marking options",
+  "Pick",
+  "Pick P",
+  "Rate",
+  "Rate 1 star",
+  "Reject",
+  "Reject X",
+  "selected"
+ ],
+ "loupe/Filmstrip.tsx": [
+  "HEIC",
+  "JPEG",
+  "No photos loaded",
+  "Photos"
+ ],
+ "loupe/Viewer.tsx": [
+  "% sharpness",
+  "End:",
+  "Hide face boxes",
+  "MB",
+  "Picked",
+  "Select a photo to view",
+  "Set End",
+  "Set Start",
+  "Show face boxes",
+  "Start:",
+  "Trim Export"
+ ],
+ "loupe/ZoomControls.tsx": [
+  "Actual pixels (Z)",
+  "Every pixel is already shown",
+  "Fit",
+  "Fit to window (Z)",
+  "Next face",
+  "Not at full size yet",
+  "RAW preview,",
+  "Zoom to the next face (F)"
+ ],
+ "loupe/canvas.ts": [
+  "Black",
+  "Dark grey",
+  "Follow the theme",
+  "Mid grey",
+  "White"
+ ],
+ "people/BestFirst.tsx": [
+  "All people",
+  "Best first:"
+ ],
+ "people/FacesTab.tsx": [
+  "All people",
+  "Eyes may be closed",
+  "Eyes: unsure",
+  "From the preview in the file",
+  "No faces to show in this photo.",
+  "No photo selected",
+  "Not analyzed",
+  "Show",
+  "The faces of this photo could not be shown.",
+  "Unnamed face",
+  "Videos are not searched for faces."
+ ],
+ "people/MergePeopleModal.tsx": [
+  "Choose the name to keep.",
+  "Merge",
+  "Merge as",
+  "This can't be undone."
+ ],
+ "people/PeopleView.tsx": [
+  "Best first",
+  "Best first:",
+  "Cancel",
+  "Choose who to merge with",
+  "Close people",
+  "Enter",
+  "Escape",
+  "Everyone found is hidden",
+  "Filter by",
+  "Hidden people (",
+  "Looking for people…",
+  "Merge with",
+  "Name of",
+  "No people detected",
+  "People",
+  "Rename",
+  "Rename, merge or hide",
+  "Show",
+  "Show again"
+ ],
+ "people/PersonMenu.tsx": [
+  "Hide from filter",
+  "Merge with...",
+  "Rename"
+ ],
+ "setting about": [
+  "About CullSnap"
+ ],
+ "setting advance": [
+  "Advance after marking",
+  "A pick, reject or star moves on to the next photo, unless several are selected. With Shift a key does so anyway."
+ ],
+ "setting aiData": [
+  "AI descriptions and model",
+  "Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay."
+ ],
+ "setting aiDescribeWith": [
+  "Who describes photos"
+ ],
+ "setting aiEngine": [
+  "Photo description engine"
+ ],
+ "setting aiInstructions": [
+  "Custom instructions",
+  "Added to every description request. Changes apply to new analyses only."
+ ],
+ "setting aiModels": [
+  "Face and sharpness models",
+  "About 270 MB, downloaded once."
+ ],
+ "setting aiScoringEnabled": [
+  "AI scoring",
+  "Scores photos on this computer. Small copies are sent to an AI provider only if you add one below and confirm a run."
+ ],
+ "setting aiStorage": [
+  "AI files"
+ ],
+ "setting aiTokens": [
+  "Token use"
+ ],
+ "setting aiWeights": [
+  "Score weights",
+  "Weights are brought to 100% in total. The score only counts what was measured."
+ ],
+ "setting autoUpdate": [
+  "Updates",
+  "Off: no checks and no network calls. Notify only: tells you when a new version is there. Auto-update: downloads and installs it. Changes take effect after a restart."
+ ],
+ "setting cacheSizes": [
+  "Thumbnails and prepared pictures"
+ ],
+ "setting canvas": [
+  "Background behind the photo"
+ ],
+ "setting cloudAlbums": [
+  "Cached cloud albums"
+ ],
+ "setting exportDatePrefix": [
+  "Put the date taken before exported names"
+ ],
+ "setting exportLiveVideo": [
+  "Export the video of a Live Photo"
+ ],
+ "setting exportRAW": [
+  "Export the RAW file of a picked JPEG or HEIC"
+ ],
+ "setting exportSidecars": [
+  "Export .xmp files"
+ ],
+ "setting importsDir": [
+  "Imports folder",
+  "New imports go here. Photos you already imported stay where they are."
+ ],
+ "setting keepAIEngineRunning": [
+  "Keep AI Engine Running",
+  "Starts the next analysis faster, but holds gigabytes of memory while idle."
+ ],
+ "setting logs": [
+  "Logs",
+  "The record of what CullSnap did, for a report of a problem."
+ ],
+ "setting maxCloudCacheMB": [
+  "Cloud cache limit"
+ ],
+ "setting maxConnections": [
+  "Max connections",
+  "Requests the media server answers at once."
+ ],
+ "setting metrics": [
+  "Load right now"
+ ],
+ "setting pairs": [
+  "Show RAW and JPEG as one photo",
+  "A RAW file and the JPEG or HEIC of the same name are one photo in the grid. Marks go to both."
+ ],
+ "setting photoSize": [
+  "Photo size in the grid"
+ ],
+ "setting ratingsInXMP": [
+  "Save star ratings beside the photos",
+  "Saved in .xmp files. Lightroom reads them for RAW photos. It ignores them for JPEG and HEIC, where darktable and digiKam can use them. CullSnap never changes the photos themselves."
+ ],
+ "setting reset": [
+  "Reset to defaults"
+ ],
+ "setting scannerWorkers": [
+  "Scanner workers",
+  "Video lengths read at once."
+ ],
+ "setting strip": [
+  "Filmstrip instead of the grid",
+  "In view Cull the photos are in one row below the large one."
+ ],
+ "setting systemInfo": [
+  "System"
+ ],
+ "setting theme": [
+  "Theme"
+ ],
+ "setting thumbnailWorkers": [
+  "Thumbnail workers",
+  "Thumbnails made at once."
+ ],
+ "setting useNativeSips": [
+  "Use native macOS HEIC decoder",
+  "Uses sips. FFmpeg, the other way, is 3 to 5 times slower."
+ ],
+ "setting whatsNew": [
+  "What’s new"
+ ],
+ "settings/CloudAlbums.tsx": [
+  "1 day ago",
+  "Clear all",
+  "Clear all cache",
+  "Clear all cached cloud albums?",
+  "Google Drive",
+  "No cached albums",
+  "Remove",
+  "Remove cached files of",
+  "Remove the cached files of “",
+  "The copies on this computer are deleted. The photos stay in your cloud account and can be downloaded again.",
+  "days ago",
+  "files · Synced",
+  "h ago",
+  "iCloud Photos",
+  "just now",
+  "m ago",
+  "mo ago",
+  "of",
+  "used,"
+ ],
+ "settings/Diagnostics.tsx": [
+  "CPU",
+  "Disk read / write",
+  "Engine memory",
+  "KB/s",
+  "MB",
+  "MB/s",
+  "Network sent / received"
+ ],
+ "settings/ImportsFolder.tsx": [
+  "Change…",
+  "No imported photos yet",
+  "Photos you imported with earlier versions are still in the cache folder. Tools that clean up caches can delete them, so keep a copy elsewhere.",
+  "Show earlier imports",
+  "Show in folder",
+  "This folder syncs to",
+  "Total disk usage:",
+  "Use default"
+ ],
+ "settings/SettingsView.tsx": [
+  "Close settings",
+  "Escape",
+  "Loading…",
+  "No setting matches “",
+  "Not saved:",
+  "Saved",
+  "Search",
+  "Search settings",
+  "Sections of the settings",
+  "Settings",
+  "The settings could not be loaded:",
+  "Turn on AI scoring to use this."
+ ],
+ "settings/ai.tsx": [
+  "1 description came",
+  "A model was downloaded but could not be loaded. The log says why.",
+  "Aesthetic (AI)",
+  "All descriptions, rankings and the token counts of this computer are deleted and can’t be brought back.",
+  "Change model",
+  "Checking the model:",
+  "Clear",
+  "Clear AI data",
+  "Clear the AI data?",
+  "Composition (AI)",
+  "Delete",
+  "Delete model",
+  "Delete the model and the engine?",
+  "Download models",
+  "Face quality",
+  "Inferences:",
+  "MB",
+  "MB · Engine",
+  "MB · Scores",
+  "Model",
+  "Models ready",
+  "Reset weights",
+  "Scoring is ready, but the eye check could not be installed. The log says why.",
+  "Set up AI model",
+  "Sharpness",
+  "Start",
+  "State:",
+  "Stop",
+  "The AI data",
+  "The AI data could not be counted:",
+  "The download failed:",
+  "The downloaded model and engine files are deleted. They can be downloaded again. Your photos are not touched.",
+  "The engine could not start",
+  "The engine could not stop",
+  "The model",
+  "Your photos are not touched.",
+  "again costs money. What you spent stays counted.",
+  "could not be deleted:",
+  "descriptions came",
+  "e.g. Prefer photos with natural lighting. Penalise motion blur.",
+  "from an AI provider, and making",
+  "in total",
+  "tier",
+  "· Restarts:"
+ ],
+ "settings/controls.tsx": [
+  "About CullSnap",
+  "Auto-update",
+  "Available",
+  "Background",
+  "Both are made again when they are needed.",
+  "CPU cores",
+  "Decode HEIC photos with FFmpeg?",
+  "FFmpeg",
+  "FFmpeg is 3 to 5 times slower than the native macOS decoder, so thumbnails of HEIC photos take much longer.",
+  "MB",
+  "Measuring…",
+  "Memory",
+  "Not found",
+  "Notify only",
+  "OS",
+  "Off",
+  "Open logs",
+  "Photo size",
+  "Prepared pictures:",
+  "Reset",
+  "Reset settings…",
+  "Reset the settings to their defaults?",
+  "Show what’s new",
+  "Slower decoding is in use.",
+  "Storage",
+  "Theme",
+  "This includes the AI model choice, score weights and custom instructions. The imports folder, the theme and whether ratings are saved beside photos stay as they are. Your photos are not touched.",
+  "Thumbnails:",
+  "Turn on AI scoring",
+  "Use FFmpeg",
+  "When a new version is out"
+ ],
+ "shell/Activity.tsx": [
+  "Available when the running analysis ends",
+  "Continue",
+  "Continue · up to",
+  "Continue…",
+  "Done",
+  "Done, with problems",
+  "Failed",
+  "Finished",
+  "Nothing is running.",
+  "Pause",
+  "Paused",
+  "Pausing",
+  "Running",
+  "Starting",
+  "Stop",
+  "Stopped",
+  "Stopping",
+  "The analysis could not continue:",
+  "Working"
+ ],
+ "shell/PaneDivider.tsx": [
+  "ArrowLeft",
+  "ArrowRight"
+ ],
+ "shell/Shell.tsx": [
+  "Grid width",
+  "Inspector",
+  "Inspector width",
+  "Sidebar width"
+ ],
+ "shell/SourceList.tsx": [
+  "Add photos",
+  "All people",
+  "Cloud albums…",
+  "Device…",
+  "Folder…",
+  "Guide",
+  "No recent folders",
+  "People",
+  "Remove from list",
+  "Settings",
+  "Sources",
+  "This folder can’t be found. Its drive may not be plugged in.",
+  "This shoot"
+ ],
+ "shell/StatusLine.tsx": [
+  "finished with problems",
+  "had problems"
+ ],
+ "shell/Toolbar.tsx": [
+  "Cull",
+  "Export (",
+  "Exporting...",
+  "Grid",
+  "Inspector",
+  "People",
+  "Show the folder",
+  "Sidebar",
+  "View"
+ ],
+ "theme.ts": [
+  "Dark",
+  "Follow system",
+  "Light"
+ ],
+ "usage/TokenUse.tsx": [
+  "By source",
+  "Cost",
+  "Month",
+  "No AI was used in this month.",
+  "Out",
+  "Photos",
+  "Requests",
+  "Run",
+  "Runs of providers",
+  "Source",
+  "Tokens in",
+  "Total"
+ ],
+ "usage/UsageStatus.tsx": [
+  "AI this month",
+  "AI use this month",
+  "All use and budgets",
+  "Last paid run:",
+  "Nothing used yet.",
+  "Stop",
+  "This run:",
+  "budget used",
+  "budget:"
+ ],
+ "usage/summary.ts": [
+  "Budget used up",
+  "no cost",
+  "price unknown",
+  "tokens · on this computer"
+ ],
+ "usage/usageStore.ts": [
+  ", this month",
+  "80% of the budget used",
+  "Budget used up"
+ ],
+ "welcome/KeysHint.tsx": [
+  "All shortcuts",
+  "Close the key hints",
+  "Main keys",
+  "grid",
+  "large photo",
+  "pick",
+  "reject",
+  "stars",
+  "to"
+ ],
+ "welcome/Welcome.tsx": [
+  "Drop a folder of photos here",
+  "From a camera or phone",
+  "From the cloud",
+  "Its drive is not answering.",
+  "Not found. Its drive may not be plugged in.",
+  "Open Folder",
+  "Recent shoots",
+  "Remove from list"
+ ]
+}

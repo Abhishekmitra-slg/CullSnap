@@ -302,8 +302,8 @@ describe('the application menu', () => {
 
     it('leaves what is behind a dialog alone', async () => {
         const user = await openFolder();
-        await user.click(screen.getByRole('button', { name: 'Shortcuts' }));
-        await screen.findByRole('dialog', { name: 'Help' });
+        await user.click(screen.getByRole('button', { name: 'Guide' }));
+        await screen.findByRole('dialog', { name: 'CullSnap guide' });
 
         act(() => emit('menu:grid'));
         act(() => emit('menu:open-folder'));

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Cloud, FolderOpen, Plus, Settings, Smartphone, Keyboard } from 'lucide-react';
+import { Cloud, FolderOpen, Plus, Settings, Smartphone, BookOpen } from 'lucide-react';
 import { FolderExists, GetRecentFolders, RemoveRecentFolder } from '../../wailsjs/go/app/App';
 import { newChoice } from '../hooks/latestChoice';
 import { useBackendEvent } from '../hooks/useBackendEvent';
@@ -36,7 +36,7 @@ interface SourceListProps {
     onShowPeople: () => void;
     /** What can be done with the open shoot. */
     actions?: ReactNode;
-    onOpenHelp: () => void;
+    onOpenGuide: () => void;
     onOpenSettings: () => void;
 }
 
@@ -177,7 +177,7 @@ export function SourceList(props: SourceListProps) {
 
             <div className={styles.foot}>
                 <Button kind="quiet" size="small" icon={<Settings {...icon} />} onClick={props.onOpenSettings}>Settings</Button>
-                <Button kind="quiet" size="small" icon={<Keyboard {...icon} />} onClick={props.onOpenHelp}>Shortcuts</Button>
+                <Button kind="quiet" size="small" icon={<BookOpen {...icon} />} onClick={props.onOpenGuide}>Guide</Button>
             </div>
         </nav>
     );

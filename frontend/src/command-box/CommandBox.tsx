@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GetRecentShoots } from '../../wailsjs/go/app/App';
 import { COMMANDS, type Command, type Need } from '../commands';
+import { PAGES } from '../guide/pages';
 import { reportError } from '../errorLog';
 import { baseName } from '../paths';
 import { SETTINGS, SECTIONS, type Setting, type SectionId } from '../settings/settings';
@@ -34,6 +35,7 @@ export interface CommandBoxProps {
     onFile: (path: string) => void;
     onSetting: (section: SectionId, title: string) => void;
     onFolder: (path: string) => void;
+    onGuide: (page: string) => void;
     onClose: () => void;
 }
 
@@ -41,7 +43,7 @@ export interface CommandBoxProps {
  * Cmd or Ctrl with K: any command, setting, person, recent folder or photo by
  * name. It only starts things: what moves or deletes files opens its dialog.
  */
-export function CommandBox({ has, run, more, people, onPerson, files, mac, onFile, onSetting, onFolder, onClose }: CommandBoxProps) {
+export function CommandBox({ has, run, more, people, onPerson, files, mac, onFile, onSetting, onFolder, onGuide, onClose }: CommandBoxProps) {
     const [query, setQuery] = useState('');
     const input = useRef<HTMLInputElement>(null);
     const [recent, setRecent] = useState<{ path: string; name: string }[]>([]);
@@ -65,19 +67,23 @@ export function CommandBox({ has, run, more, people, onPerson, files, mac, onFil
             hint: `Settings, ${SECTIONS.find(section => section.id === s.section)?.title}`,
             run: () => onSetting(s.section, s.title),
         })),
+        ...PAGES.map(page => ({
+            id: `guide.${page.id}`, label: page.title, words: `guide help how to ${page.summary} ${page.words ?? ''}`,
+            hint: 'Guide', run: () => onGuide(page.id),
+        })),
         ...people.map(p => ({ id: `person.${p.id}`, label: p.label, words: 'person show', hint: 'Person', run: () => onPerson(p.id) })),
         ...recent.map(f => ({ id: `folder.${f.path}`, label: f.name, words: 'folder open recent', hint: <span className={styles.path} title={f.path}>{f.path}</span>, run: () => onFolder(f.path) })),
         ...files.map(f => ({ id: `file.${f.path}`, label: f.name, hint: 'Photo', run: () => onFile(f.path) })),
-    ]), [people, recent, files, mac, onSetting, onPerson, onFolder, onFile]);
+    ]), [people, recent, files, mac, onSetting, onPerson, onFolder, onGuide, onFile]);
 
     const found = match(commands, query, LIMIT);
     // With nothing typed the box lists what can be done.
     const items = query.trim() ? found.concat(match(rest, query, LIMIT - found.length)) : found;
 
     return (
-        <Dialog title="Commands" onClose={onClose} initialFocus={input}>
+        <Dialog guide="commands" title="Commands" onClose={onClose} initialFocus={input}>
             <Combobox
-                label="Search commands, settings, people, folders and photos"
+                label="Search commands, settings, the guide, people, folders and photos"
                 value={query}
                 onValueChange={setQuery}
                 items={items}

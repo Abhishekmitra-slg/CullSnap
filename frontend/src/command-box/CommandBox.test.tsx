@@ -25,7 +25,7 @@ async function open(props: Partial<CommandBoxProps> = {}) {
         more: [{ id: 'rejects', title: 'Move 2 rejects…', run: vi.fn() }],
         people: [{ id: 7, label: 'Priya' }], onPerson: vi.fn(),
         files: [{ path: '/p/IMG_0042.CR3', name: 'IMG_0042.CR3' }], onFile: vi.fn(),
-        mac: false, onSetting: vi.fn(), onFolder: vi.fn(), onClose: vi.fn(),
+        mac: false, onSetting: vi.fn(), onFolder: vi.fn(), onGuide: vi.fn(), onClose: vi.fn(),
         ...props,
     };
     const user = userEvent.setup();
@@ -49,7 +49,8 @@ describe('CommandBox', () => {
         ['priya', 'onPerson', [7]],
         ['0042', 'onFile', ['/p/IMG_0042.CR3']],
         ['wedding', 'onFolder', ['/shoots/wedding']],
-        ['theme', 'onSetting', ['appearance', 'Theme']],
+        ['theme dark', 'onSetting', ['appearance', 'Theme']],
+        ['trim', 'onGuide', ['video']],
     ])('finds %s and takes it with Enter', async (typed, called, args) => {
         const { user, given } = await open();
         await user.keyboard(typed);
