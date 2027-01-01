@@ -181,6 +181,18 @@ func TestLoginShellVariable(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, value)
 
+	// The shell leads a group of its own, away from CullSnap's terminal.
+	group := filepath.Join(dir, "group")
+	require.NoError(t, os.WriteFile(shell,
+		[]byte("#!/bin/sh\necho $$ $(ps -o pgid= -p $$) > "+group+"\nexec /bin/sh -c \"$4\"\n"), 0o700))
+	_, err = LoginShellVariable(context.Background(), "STAND_IN_KEY")
+	require.NoError(t, err)
+	data, err := os.ReadFile(group)
+	require.NoError(t, err)
+	ids := strings.Fields(string(data))
+	require.Len(t, ids, 2)
+	assert.Equal(t, ids[0], ids[1])
+
 	// A name that is more than a name never reaches the shell.
 	ran := filepath.Join(dir, "ran")
 	_, err = LoginShellVariable(context.Background(), "x; touch "+ran)

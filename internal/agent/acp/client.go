@@ -20,43 +20,90 @@ var _ sdk.Client = (*client)(nil)
 func (h *client) SessionUpdate(_ context.Context, n sdk.SessionNotification) error {
 	return safely.Do("agent update", func() error {
 		c := h.c
-		if n.SessionId != c.session {
-			return nil
-		}
-		u := n.Update
+		c.updates.Lock()
+		defer c.updates.Unlock()
 		switch {
-		case u.AgentMessageChunk != nil:
-			if text := u.AgentMessageChunk.Content.Text; text != nil {
-				c.sink.Text(clean(text.Text))
-			}
-		case u.AgentThoughtChunk != nil:
-			if text := u.AgentThoughtChunk.Content.Text; text != nil {
-				c.sink.Thought(clean(text.Text))
-			}
-		case u.ToolCall != nil:
-			c.toolCall(u.ToolCall)
-		case u.ToolCallUpdate != nil:
-			c.toolCallUpdate(u.ToolCallUpdate)
-		case u.Plan != nil:
-			entries := make([]agent.PlanEntry, 0, min(len(u.Plan.Entries), 100))
-			for _, e := range u.Plan.Entries[:min(len(u.Plan.Entries), 100)] {
-				entries = append(entries, agent.PlanEntry{
-					Content: line(e.Content), Priority: line(string(e.Priority)), Status: line(string(e.Status)),
-				})
-			}
-			c.sink.Plan(entries)
-		case u.UsageUpdate != nil:
-			usage := agent.ContextUsage{Used: max(u.UsageUpdate.Used, 0), Size: max(u.UsageUpdate.Size, 0)}
-			if cost := u.UsageUpdate.Cost; cost != nil && cost.Amount >= 0 {
-				usage.Cost, usage.CostCurrency = &cost.Amount, clip(clean(cost.Currency), 8)
-			}
-			c.sink.Context(usage)
-		case u.ConfigOptionUpdate != nil:
-			c.takeOptions(u.ConfigOptionUpdate.ConfigOptions)
+		case c.sessionID() != "":
+			c.handle(n)
+		case len(c.early) < maxEarly:
+			c.early = append(c.early, n)
+		default:
+			c.end(c.launch.Name+" sent more than CullSnap accepts", errTooMuch)
 		}
-		// Kinds that are not known are ignored.
 		return nil
 	})
+}
+
+// begin takes the session's id and handles what came before it was known.
+func (c *conversation) begin(id sdk.SessionId) {
+	c.updates.Lock()
+	defer c.updates.Unlock()
+	c.mu.Lock()
+	c.session = id
+	c.mu.Unlock()
+	for i := range c.early {
+		c.handle(c.early[i])
+	}
+	c.early = nil
+}
+
+// handle takes one update. c.updates is held.
+func (c *conversation) handle(n sdk.SessionNotification) {
+	u := n.Update
+	if n.SessionId != c.sessionID() {
+		c.foreign(u)
+		return
+	}
+	switch {
+	case u.AgentMessageChunk != nil:
+		if text := u.AgentMessageChunk.Content.Text; text != nil {
+			c.sink.Text(clean(text.Text))
+		}
+	case u.AgentThoughtChunk != nil:
+		if text := u.AgentThoughtChunk.Content.Text; text != nil {
+			c.sink.Thought(clean(text.Text))
+		}
+	case u.ToolCall != nil:
+		c.toolCall(u.ToolCall)
+	case u.ToolCallUpdate != nil:
+		c.toolCallUpdate(u.ToolCallUpdate)
+	case u.Plan != nil:
+		entries := make([]agent.PlanEntry, 0, min(len(u.Plan.Entries), 100))
+		for _, e := range u.Plan.Entries[:min(len(u.Plan.Entries), 100)] {
+			entries = append(entries, agent.PlanEntry{
+				Content: line(e.Content), Priority: line(string(e.Priority)), Status: line(string(e.Status)),
+			})
+		}
+		c.sink.Plan(entries)
+	case u.UsageUpdate != nil:
+		usage := agent.ContextUsage{Used: max(u.UsageUpdate.Used, 0), Size: max(u.UsageUpdate.Size, 0)}
+		if cost := u.UsageUpdate.Cost; cost != nil && cost.Amount >= 0 {
+			usage.Cost, usage.CostCurrency = &cost.Amount, clip(clean(cost.Currency), 8)
+		}
+		c.sink.Context(usage)
+	case u.ConfigOptionUpdate != nil:
+		c.takeOptions(u.ConfigOptionUpdate.ConfigOptions)
+	}
+	// Kinds that are not known are ignored.
+}
+
+// foreign looks at an update of a session that CullSnap did not open. Adapters
+// report their subagents that way, and what those do is not seen here, so a tool
+// call there counts as a tool of the agent's own.
+func (c *conversation) foreign(u sdk.SessionUpdate) {
+	if c.launch.Recognise == agent.RecogniseNothing {
+		return
+	}
+	switch {
+	case u.ToolCall != nil:
+		c.trip(line(u.ToolCall.Title))
+	case u.ToolCallUpdate != nil:
+		title, ok := u.ToolCallUpdate.Title.Value()
+		if !ok {
+			title = string(u.ToolCallUpdate.ToolCallId)
+		}
+		c.trip(line(title))
+	}
 }
 
 // state returns what is known about a call, new for one not seen. c.mu is held.
@@ -127,7 +174,7 @@ func (h *client) RequestPermission(_ context.Context, r sdk.RequestPermissionReq
 	response.Outcome = sdk.NewRequestPermissionOutcomeCancelled()
 	err = safely.Do("agent permission", func() error {
 		c := h.c
-		if r.SessionId != c.session {
+		if r.SessionId != c.sessionID() {
 			return nil
 		}
 		meta, _ := r.ToolCall.Meta.Value()

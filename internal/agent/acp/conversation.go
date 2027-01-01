@@ -18,7 +18,11 @@ import (
 )
 
 // maxCalls bounds the tool calls remembered of one conversation.
-const maxCalls = 5000
+const (
+	maxCalls = 5000
+	// maxEarly bounds the updates kept until the session's id is known.
+	maxEarly = 1000
+)
 
 // conversation is one program and one session in it.
 type conversation struct {
@@ -29,11 +33,17 @@ type conversation struct {
 	stderr  *ring
 	sink    agent.Sink
 
-	session sdk.SessionId // set by open, before anything else reads it
+	methods []agent.AuthMethod // set by open, before the first prompt
+
+	// updates orders the agent's updates: those that came before the session's id
+	// was known are handled before any later one.
+	updates sync.Mutex
+	early   []sdk.SessionNotification
 
 	busy atomic.Bool
 
 	mu      sync.Mutex
+	session sdk.SessionId // written once, with updates held too
 	calls   map[sdk.ToolCallId]*call
 	models  []agent.Model
 	model   string
@@ -93,7 +103,14 @@ func (c *conversation) end(reason string, cause error) {
 	})
 }
 
-func (c *conversation) endedError() *agent.EndedError {
+func (c *conversation) sessionID() sdk.SessionId {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.session
+}
+
+// Err says why the conversation is over, or nil while it runs.
+func (c *conversation) Err() *agent.EndedError {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.ended
@@ -135,7 +152,7 @@ func (c *conversation) Prompt(ctx context.Context, blocks []agent.Block) (agent.
 		return agent.Turn{}, agent.ErrBusy
 	}
 	defer c.busy.Store(false)
-	if ended := c.endedError(); ended != nil {
+	if ended := c.Err(); ended != nil {
 		return agent.Turn{}, ended
 	}
 	content := make([]sdk.ContentBlock, 0, len(blocks))
@@ -158,7 +175,7 @@ func (c *conversation) Prompt(ctx context.Context, blocks []agent.Block) (agent.
 	defer abandon()
 	answered := make(chan answer, 1)
 	go func() {
-		response, err := c.conn.Prompt(request, sdk.PromptRequest{SessionId: c.session, Prompt: content})
+		response, err := c.conn.Prompt(request, sdk.PromptRequest{SessionId: c.sessionID(), Prompt: content})
 		answered <- answer{response, err}
 	}()
 
@@ -169,12 +186,12 @@ func (c *conversation) Prompt(ctx context.Context, blocks []agent.Block) (agent.
 		case a := <-answered:
 			return c.finish(a)
 		case <-c.ending:
-			return agent.Turn{}, c.endedError()
+			return agent.Turn{}, c.Err()
 		case <-stop:
 		case <-cancelled:
 		case <-grace:
 			c.end(c.launch.Name+" did not stop when asked", nil)
-			return agent.Turn{}, c.endedError()
+			return agent.Turn{}, c.Err()
 		}
 		if grace == nil {
 			stop, cancelled = nil, nil
@@ -199,7 +216,7 @@ func (c *conversation) finish(a answer) (agent.Turn, error) {
 	// A call of the agent's own that never reported its end counts at the end of
 	// the turn.
 	c.sweep()
-	if ended := c.endedError(); ended != nil {
+	if ended := c.Err(); ended != nil {
 		return agent.Turn{}, ended
 	}
 	if a.err != nil {
@@ -208,6 +225,12 @@ func (c *conversation) finish(a answer) (agent.Turn, error) {
 		case <-c.conn.Done():
 		default:
 			var request *sdk.RequestError
+			if errors.As(a.err, &request) && request.Code == authRequired {
+				// Some agents ask for the sign-in only now. The next one is a new
+				// conversation.
+				c.end(c.launch.Name+" needs you to sign in", nil)
+				return agent.Turn{}, &agent.SignInError{Methods: c.methods}
+			}
 			if errors.As(a.err, &request) {
 				// The agent's service failed, not the agent: the conversation stays.
 				return agent.Turn{}, fmt.Errorf("%s: %s", c.launch.Name, line(request.Message))
@@ -215,7 +238,7 @@ func (c *conversation) finish(a answer) (agent.Turn, error) {
 			return agent.Turn{}, fmt.Errorf("failed to prompt %s: %w", c.launch.Name, a.err)
 		}
 		<-c.ending
-		return agent.Turn{}, c.endedError()
+		return agent.Turn{}, c.Err()
 	}
 	turn := agent.Turn{Stop: agent.StopReason(line(string(a.response.StopReason)))}
 	if u := a.response.Usage; u != nil {
@@ -267,7 +290,7 @@ func (c *conversation) SetModel(ctx context.Context, id string) error {
 	}
 	response, err := c.conn.SetSessionConfigOption(ctx, sdk.SetSessionConfigOptionRequest{
 		ValueId: &sdk.SetSessionConfigOptionValueId{
-			SessionId: c.session, ConfigId: config, Value: sdk.SessionConfigValueId(id),
+			SessionId: c.sessionID(), ConfigId: config, Value: sdk.SessionConfigValueId(id),
 		},
 	})
 	if err != nil {

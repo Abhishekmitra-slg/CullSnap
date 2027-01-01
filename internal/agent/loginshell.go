@@ -35,6 +35,7 @@ func LoginShellVariable(ctx context.Context, name string) (string, error) {
 	// The name was checked, so it can stand in the command.
 	script := `printf '\036%s\036' "$` + name + `"`
 	cmd := hiddenexec.CommandContext(ctx, shell, "-l", "-i", "-c", script)
+	ownSession(cmd)
 	// A shell that waits for a child which keeps the output open must not keep
 	// this waiting.
 	cmd.WaitDelay = time.Second

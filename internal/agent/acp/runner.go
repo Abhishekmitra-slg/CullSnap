@@ -93,6 +93,7 @@ func (c *conversation) open(ctx context.Context, version string, tools agent.Too
 		return &agent.EndedError{Reason: fmt.Sprintf("This version of %s speaks a newer protocol than CullSnap", c.launch.Name)}
 	}
 	methods := c.allowedMethods(hello.AuthMethods)
+	c.methods = methods
 
 	if chosen := c.launch.AuthMethod; chosen != "" {
 		// Checked again here, so that an id from the window alone can't start
@@ -132,7 +133,7 @@ func (c *conversation) open(ctx context.Context, version string, tools agent.Too
 		}
 		return fmt.Errorf("new session: %w", err)
 	}
-	c.session = session.SessionId
+	c.begin(session.SessionId)
 	c.takeOptions(session.ConfigOptions)
 
 	if err := c.setMode(step, session); err != nil {
@@ -178,13 +179,13 @@ func (c *conversation) setMode(ctx context.Context, session sdk.NewSessionRespon
 		if s := option.Select; s != nil && s.Category != nil && *s.Category == sdk.SessionConfigOptionCategoryMode {
 			_, err := c.conn.SetSessionConfigOption(ctx, sdk.SetSessionConfigOptionRequest{
 				ValueId: &sdk.SetSessionConfigOptionValueId{
-					SessionId: c.session, ConfigId: s.Id, Value: sdk.SessionConfigValueId(mode),
+					SessionId: c.sessionID(), ConfigId: s.Id, Value: sdk.SessionConfigValueId(mode),
 				},
 			})
 			return err
 		}
 	}
-	_, err := c.conn.SetSessionMode(ctx, sdk.SetSessionModeRequest{SessionId: c.session, ModeId: sdk.SessionModeId(mode)})
+	_, err := c.conn.SetSessionMode(ctx, sdk.SetSessionModeRequest{SessionId: c.sessionID(), ModeId: sdk.SessionModeId(mode)})
 	return err
 }
 

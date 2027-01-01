@@ -314,8 +314,13 @@ func TestAnAgentThatGoesWrongMidTurn(t *testing.T) {
 	for what, reason := range map[string]string{
 		"exit":  "stopped unexpectedly",
 		"flood": "sent more than CullSnap accepts",
+		"child": "used a tool of its own (rm)",
 	} {
 		t.Run(what, func(t *testing.T) {
+			// So that the flood need not be large.
+			limit := maxTurnBytes
+			maxTurnBytes = 8 << 20
+			t.Cleanup(func() { maxTurnBytes = limit })
 			s := newSetup(t, "ok", agent.RecogniseClaude)
 			c, err := s.start(t)
 			require.NoError(t, err)
@@ -477,4 +482,58 @@ func TestManyConversations(t *testing.T) {
 	left, err := filepath.Glob(filepath.Join(s.launch.RuntimeDir, "*", "*.json"))
 	require.NoError(t, err)
 	assert.Empty(t, left)
+}
+
+// Updates that come around the answer that names the session are all taken, in
+// their order, and the tripwire sees the ones that came first.
+func TestUpdatesBeforeTheSessionIsKnown(t *testing.T) {
+	s := newSetup(t, "early", agent.RecogniseClaude)
+	_, err := s.start(t)
+	require.NoError(t, err)
+	assert.Eventually(t, func() bool { return s.sink.said() == "before after" }, 20*time.Second, 10*time.Millisecond,
+		s.sink.said())
+
+	s = newSetup(t, "earlychild", agent.RecogniseClaude)
+	c, err := s.start(t)
+	if err != nil {
+		assert.ErrorContains(t, err, "")
+		return
+	}
+	select {
+	case <-c.Done():
+	case <-time.After(20 * time.Second):
+		t.Fatal("the program did not end")
+	}
+	require.NotNil(t, c.Err())
+	assert.Contains(t, c.Err().Reason, "used a tool of its own")
+}
+
+func TestAToolReportedAfterTheAnswer(t *testing.T) {
+	s := newSetup(t, "ok", agent.RecogniseClaude)
+	c, err := s.start(t)
+	require.NoError(t, err)
+	assert.Nil(t, c.Err())
+	_, err = prompt(t, c, "late")
+	require.NoError(t, err)
+	select {
+	case <-c.Done():
+	case <-time.After(20 * time.Second):
+		t.Fatal("the program did not end")
+	}
+	assert.Contains(t, c.Err().Reason, "used a tool of its own (rm)")
+}
+
+func TestSignInAskedAtThePrompt(t *testing.T) {
+	s := newSetup(t, "ok", agent.RecogniseCodex)
+	c, err := s.start(t)
+	require.NoError(t, err)
+	_, err = prompt(t, c, "signout")
+	var signIn *agent.SignInError
+	require.ErrorAs(t, err, &signIn)
+	assert.Len(t, signIn.Methods, 2)
+	select {
+	case <-c.Done():
+	case <-time.After(20 * time.Second):
+		t.Fatal("the program did not end")
+	}
 }

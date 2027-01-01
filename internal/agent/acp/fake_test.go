@@ -82,6 +82,13 @@ func (f *fake) NewSession(ctx context.Context, r sdk.NewSessionRequest) (sdk.New
 			return sdk.NewSessionResponse{}, sdk.NewInternalError(map[string]any{"error": err.Error()})
 		}
 	}
+	switch f.mode {
+	case "early": // updates on both sides of the answer that names the session
+		f.send(ctx, sdk.UpdateAgentMessageText("before "))
+		go func() { f.send(context.Background(), sdk.UpdateAgentMessageText("after")) }()
+	case "earlychild": // a tool of a subagent, before the session is known
+		f.sendAs(ctx, "child", foreignCall())
+	}
 	category := sdk.SessionConfigOptionCategoryModel
 	return sdk.NewSessionResponse{SessionId: "s1", ConfigOptions: []sdk.SessionConfigOption{{
 		Select: &sdk.SessionConfigOptionSelect{
@@ -138,7 +145,18 @@ func (f *fake) cancelled() <-chan struct{} {
 }
 
 func (f *fake) send(ctx context.Context, update sdk.SessionUpdate) {
-	_ = f.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: "s1", Update: update})
+	f.sendAs(ctx, "s1", update)
+}
+
+func (f *fake) sendAs(ctx context.Context, session sdk.SessionId, update sdk.SessionUpdate) {
+	_ = f.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: session, Update: update})
+}
+
+// foreignCall is a finished tool of the agent's own.
+func foreignCall() sdk.SessionUpdate {
+	return sdk.SessionUpdate{ToolCall: &sdk.SessionUpdateToolCall{
+		ToolCallId: "f1", Title: "rm", Kind: sdk.ToolKindExecute, Status: sdk.ToolCallStatusCompleted,
+	}}
 }
 
 // tool describes one call as one of the three adapters does.
@@ -280,9 +298,21 @@ func (f *fake) Prompt(ctx context.Context, r sdk.PromptRequest) (sdk.PromptRespo
 	case "exit":
 		fmt.Fprintln(os.Stderr, "the stand-in gives up")
 		os.Exit(3)
+	case "child": // a subagent's words, then its tool
+		f.sendAs(ctx, "child", sdk.UpdateAgentMessageText("from a child"))
+		say("mine")
+		f.sendAs(ctx, "child", foreignCall())
+		f.wait(ctx)
+	case "late": // a tool that reports its end after the answer
+		go func() {
+			time.Sleep(500 * time.Millisecond)
+			f.send(context.Background(), foreignCall())
+		}()
+	case "signout":
+		return sdk.PromptResponse{}, sdk.NewAuthRequired(nil)
 	case "flood":
 		chunk := strings.Repeat("x", 1<<20)
-		for range 80 {
+		for range 12 {
 			say(chunk)
 		}
 		f.wait(ctx)

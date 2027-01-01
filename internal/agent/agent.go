@@ -30,7 +30,8 @@ type Tools struct {
 // Conversation is one running agent.
 type Conversation interface {
 	// Prompt runs one turn. Only one runs at a time. After an *EndedError the
-	// conversation is over.
+	// conversation is over, and so it is after a *SignInError, which some agents
+	// give only now.
 	Prompt(ctx context.Context, blocks []Block) (Turn, error)
 	// Cancel asks the running turn to stop.
 	Cancel()
@@ -41,6 +42,8 @@ type Conversation interface {
 	SetModel(ctx context.Context, id string) error
 	// Done is closed when the conversation is over.
 	Done() <-chan struct{}
+	// Err says why the conversation is over, or nil while it runs.
+	Err() *EndedError
 	// Close ends the program and all it started. It can be called again.
 	Close(ctx context.Context) error
 }
@@ -62,6 +65,9 @@ const (
 	StopMaxTurns  StopReason = "max_turn_requests"
 	StopRefusal   StopReason = "refusal"
 	StopCancelled StopReason = "cancelled"
+	// StopTurnLimit is CullSnap's own: the turn took too long. Unlike a stop by
+	// the person, the window offers to go on.
+	StopTurnLimit StopReason = "turn_limit"
 )
 
 // Turn is how a turn ended.

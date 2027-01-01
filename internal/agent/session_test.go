@@ -29,6 +29,7 @@ func TestMain(m *testing.M) {
 // talk is a Conversation of the tests.
 type talk struct {
 	prompt func(context.Context) (Turn, error)
+	reason *EndedError // set before the conversation ends
 	done   chan struct{}
 	once   sync.Once
 	closed atomic.Bool
@@ -46,6 +47,16 @@ func (t *talk) Cancel()                                             {}
 func (t *talk) Models() ([]Model, string)                           { return nil, "" }
 func (t *talk) SetModel(context.Context, string) error              { return nil }
 func (t *talk) Done() <-chan struct{}                               { return t.done }
+
+func (t *talk) Err() *EndedError {
+	select {
+	case <-t.done:
+		return t.reason
+	default:
+		return nil
+	}
+}
+
 func (t *talk) Close(context.Context) error {
 	t.closed.Store(true)
 	t.end()
@@ -170,7 +181,7 @@ func TestSessionStopAndTurnLimit(t *testing.T) {
 		o := &opener{next: waits}
 		turn, err := o.session(t, 0, 20*time.Millisecond).Prompt(context.Background(), nil)
 		require.NoError(t, err)
-		assert.Equal(t, StopCancelled, turn.Stop)
+		assert.Equal(t, StopTurnLimit, turn.Stop)
 	})
 }
 
@@ -256,4 +267,77 @@ func TestSessionCloseStopsAndReleases(t *testing.T) {
 	assert.Equal(t, opened, released)
 	_, err := s.Prompt(context.Background(), nil)
 	assert.ErrorIs(t, err, ErrClosed)
+}
+
+func TestSessionKeepsTheReasonOfAnEnd(t *testing.T) {
+	const reason = "It used a tool of its own"
+	last := func(o *opener) string {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		return o.reasons[len(o.reasons)-1]
+	}
+	t.Run("at rest", func(t *testing.T) {
+		o := &opener{}
+		s := o.session(t, 0, 0)
+		_, err := s.Prompt(context.Background(), nil)
+		require.NoError(t, err)
+		o.opened[0].reason = &EndedError{Reason: reason}
+		o.opened[0].end()
+		assert.Eventually(t, func() bool { return s.State() == StateEnded }, 5*time.Second, time.Millisecond)
+		assert.Equal(t, reason, last(o))
+	})
+	t.Run("as the turn returns", func(t *testing.T) {
+		o := &opener{next: func() (*talk, error) {
+			conversation := newTalk()
+			conversation.prompt = func(context.Context) (Turn, error) {
+				conversation.reason = &EndedError{Reason: reason}
+				conversation.end()
+				return Turn{Stop: StopEndTurn}, nil
+			}
+			return conversation, nil
+		}}
+		s := o.session(t, 0, 0)
+		_, err := s.Prompt(context.Background(), nil)
+		require.NoError(t, err)
+		assert.Eventually(t, func() bool { return s.State() == StateEnded }, 5*time.Second, time.Millisecond)
+		assert.Equal(t, reason, last(o))
+		assert.Eventually(t, func() bool { _, released := o.counts(); return released == 1 }, 5*time.Second, time.Millisecond)
+	})
+}
+
+func TestSessionSignInAskedAtThePrompt(t *testing.T) {
+	o := &opener{next: func() (*talk, error) {
+		conversation := newTalk()
+		conversation.prompt = func(context.Context) (Turn, error) { return Turn{}, &SignInError{} }
+		return conversation, nil
+	}}
+	s := o.session(t, 0, 0)
+	_, err := s.Prompt(context.Background(), nil)
+	var signIn *SignInError
+	require.ErrorAs(t, err, &signIn)
+	assert.Equal(t, StateSignIn, s.State())
+	_, released := o.counts()
+	assert.Equal(t, 1, released)
+}
+
+// Close does not wait for a turn whose agent answers only when it is ended.
+func TestSessionCloseEndsADeafAgent(t *testing.T) {
+	working := make(chan struct{})
+	o := &opener{next: func() (*talk, error) {
+		conversation := newTalk()
+		conversation.prompt = func(context.Context) (Turn, error) {
+			close(working)
+			<-conversation.done
+			return Turn{}, &EndedError{Reason: "closed"}
+		}
+		return conversation, nil
+	}}
+	s := o.session(t, 0, 0)
+	go func() { _, _ = s.Prompt(context.Background(), nil) }()
+	<-working
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	require.NoError(t, s.Close(ctx))
+	_, released := o.counts()
+	assert.Equal(t, 1, released)
 }

@@ -37,9 +37,13 @@ func line(s string) string {
 
 // The limits of what one turn may send (design-agents.md 7.3).
 const (
-	maxTurnBytes    = 64 << 20
 	maxTurnMessages = 50_000
 )
+
+// maxTurnBytes bounds what an agent may send in one turn. It is large because
+// agents send the pictures they were shown back in their updates, some twice;
+// nothing keeps the data. A variable, so that a test can reach it quickly.
+var maxTurnBytes = 256 << 20
 
 var errTooMuch = errors.New("the agent sent more than CullSnap accepts")
 

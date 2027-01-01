@@ -128,10 +128,18 @@ func (s *Session) Prompt(ctx context.Context, blocks []Block) (Turn, error) {
 	}
 	s.mu.Unlock()
 	turn, err := conversation.Prompt(turnCtx, blocks)
+	if turn.Stop == StopCancelled && ctx.Err() == nil && errors.Is(turnCtx.Err(), context.DeadlineExceeded) {
+		turn.Stop = StopTurnLimit
+	}
 
 	var ended *EndedError
-	if errors.As(err, &ended) {
+	var signIn *SignInError
+	switch {
+	case errors.As(err, &ended):
 		s.drop(conversation, StateEnded, ended.Reason)
+		return turn, err
+	case errors.As(err, &signIn):
+		s.drop(conversation, StateSignIn, "")
 		return turn, err
 	}
 	s.mu.Lock()
@@ -184,14 +192,41 @@ func (s *Session) begin(ctx context.Context) (context.Context, context.CancelFun
 
 func (s *Session) finish(cancel context.CancelFunc) {
 	cancel()
+	defer s.work.Done()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.stop = nil
-	if s.current != nil && !s.closed {
+	var over Conversation
+	var release func()
+	switch {
+	case s.current == nil || s.closed:
+	case isOver(s.current):
+		// It ended after its turn returned, while watch saw a busy session.
+		over = s.current
+		release = s.take(StateEnded, endReason(over))
+	default:
 		generation := s.idleGen
 		s.idle = time.AfterFunc(s.config.Idle, func() { s.rest(generation) })
 	}
-	s.work.Done()
+	s.mu.Unlock()
+	if over != nil {
+		closeConversation(context.Background(), over, release)
+	}
+}
+
+func isOver(conversation Conversation) bool {
+	select {
+	case <-conversation.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+func endReason(conversation Conversation) string {
+	if err := conversation.Err(); err != nil {
+		return err.Reason
+	}
+	return "The assistant stopped"
 }
 
 // start opens a conversation and watches for its end.
@@ -219,7 +254,7 @@ func (s *Session) start(ctx context.Context, authMethod string) (Conversation, e
 	}
 	if s.closed {
 		s.mu.Unlock()
-		closeConversation(conversation, release)
+		closeConversation(ctx, conversation, release)
 		s.mu.Lock()
 		return nil, ErrClosed
 	}
@@ -232,40 +267,57 @@ func (s *Session) start(ctx context.Context, authMethod string) (Conversation, e
 func (s *Session) watch(conversation Conversation) {
 	<-conversation.Done()
 	s.mu.Lock()
-	resting := s.current == conversation && s.stop == nil
-	s.mu.Unlock()
-	if resting {
-		s.drop(conversation, StateEnded, "The assistant stopped")
+	if s.current != conversation || s.stop != nil || s.closed {
+		// A turn that runs notices by itself, and Close ends everything.
+		s.mu.Unlock()
+		return
 	}
+	s.discard(StateEnded, endReason(conversation))
 }
 
 // drop takes a conversation that is over out of the session.
 func (s *Session) drop(conversation Conversation, state State, reason string) {
 	s.mu.Lock()
-	if s.current != conversation {
+	if s.current != conversation || s.closed {
 		s.mu.Unlock()
 		return
 	}
-	release := s.release
+	s.discard(state, reason)
+}
+
+// discard takes the current conversation out and closes it. s.mu is held on
+// entry and released here; the session must not be closed.
+func (s *Session) discard(state State, reason string) {
+	conversation := s.current
+	release := s.take(state, reason)
+	s.work.Add(1) // Close waits for this too
+	s.mu.Unlock()
+	defer s.work.Done()
+	closeConversation(context.Background(), conversation, release)
+}
+
+// take removes the current conversation and returns what frees it. s.mu is held.
+func (s *Session) take(state State, reason string) (release func()) {
+	release = s.release
 	s.current, s.release = nil, nil
 	s.set(state, reason)
-	s.mu.Unlock()
-	closeConversation(conversation, release)
+	return release
 }
 
 // rest ends an agent that was not used for a while.
 func (s *Session) rest(generation int) {
 	s.mu.Lock()
-	stale := generation != s.idleGen || s.stop != nil
-	conversation := s.current
-	s.mu.Unlock()
-	if !stale && conversation != nil {
-		s.drop(conversation, StateOff, "")
+	// Checked and taken out in one step, so that a prompt that begins now starts
+	// a new agent and is not handed one that is being closed.
+	if generation != s.idleGen || s.stop != nil || s.current == nil || s.closed {
+		s.mu.Unlock()
+		return
 	}
+	s.discard(StateOff, "")
 }
 
-func closeConversation(conversation Conversation, release func()) {
-	ctx, cancel := context.WithTimeout(context.Background(), CancelGrace+CloseGrace)
+func closeConversation(ctx context.Context, conversation Conversation, release func()) {
+	ctx, cancel := context.WithTimeout(ctx, CancelGrace+CloseGrace)
 	defer cancel()
 	if err := conversation.Close(ctx); err != nil {
 		logger.Log.Warn("agent: failed to end a conversation", slog.Any("error", err))
@@ -288,7 +340,9 @@ func (s *Session) Stop() {
 	s.stop()
 }
 
-// Close ends everything. The session can't be used afterwards.
+// Close ends everything. The session can't be used afterwards. It ends a running
+// conversation itself and does not first wait for the turn, whose agent may not
+// answer.
 func (s *Session) Close(ctx context.Context) error {
 	s.mu.Lock()
 	s.closed = true
@@ -298,15 +352,20 @@ func (s *Session) Close(ctx context.Context) error {
 	if s.idle != nil {
 		s.idle.Stop()
 	}
+	conversation := s.current
+	var release func()
+	if conversation != nil {
+		release = s.take(StateOff, "")
+	}
 	s.mu.Unlock()
 
+	if conversation != nil {
+		closeConversation(ctx, conversation, release)
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		s.work.Wait()
-		if conversation := s.Conversation(); conversation != nil {
-			s.drop(conversation, StateOff, "")
-		}
 	}()
 	select {
 	case <-done:
