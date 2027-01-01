@@ -94,6 +94,10 @@ export const COMMANDS: readonly Command[] = [
 
     { id: 'view.grid', needs: 'folder', title: 'Grid', group: 'View', keys: ['g'], run: a => a.showGrid() },
     { id: 'view.compare', needs: 'photo', title: 'Compare photos side by side', group: 'View', keys: ['c'], words: ['similar', 'best'], run: a => a.compare() },
+    // In Compare, while similar shots are reviewed there. Compare acts on them itself.
+    { id: 'compare.keep', title: 'Keep this similar shot, or not', group: 'View', keys: ['k'] },
+    { id: 'compare.next', title: 'Next group of similar shots', group: 'View', keys: ['n'] },
+    { id: 'compare.previous', title: 'Previous group of similar shots', group: 'View', keys: ['shift+n'] },
     { id: 'view.cull', needs: 'folder', title: 'One large photo', group: 'View', keys: ['e'], words: ['cull', 'loupe'], run: a => a.showCull() },
     { id: 'view.inspector', title: 'Show or hide the inspector', group: 'View', keys: ['i', 'a'], menuKeys: ['mod+i'], run: a => a.toggleAIPanel() },
     { id: 'view.panels', title: 'Show or hide both side panels', group: 'View', keys: ['h'], run: a => a.togglePanels() },
@@ -163,6 +167,7 @@ const ROWS: readonly [string, readonly string[]][] = [
     ['Select all, or only the current photo', ['go.select.all', 'go.select.one']],
     ['Grid, or one large photo', ['view.grid', 'view.cull']],
     ['Compare side by side (there Enter picks one and rejects the rest without a mark)', ['view.compare']],
+    ['Similar shots: keep or not, next group, previous group', ['compare.keep', 'compare.next', 'compare.previous']],
     ['Look at the photo large, and back', ['go.open', 'go.back']],
     ['Larger or smaller photos in the grid', ['view.cells.larger', 'view.cells.smaller']],
     ['Zoom to 100% or fit', ['view.zoom']],

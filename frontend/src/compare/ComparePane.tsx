@@ -23,6 +23,8 @@ export interface ComparePaneProps {
     picked: boolean;
     rejected: boolean;
     rating: number;
+    /** In a review of similar shots, whether this one stays. */
+    kept: boolean;
     actualSize: boolean;
     center: Point;
     /** Whether this pane may load the original file, which takes much memory. */
@@ -72,7 +74,7 @@ export function ComparePane(props: ComparePaneProps) {
     const picture = box ? styles.picture : `${styles.picture} ${styles.fill}`;
 
     const state = [
-        props.picked && 'picked', props.rejected && 'rejected',
+        props.kept && 'kept', props.picked && 'picked', props.rejected && 'rejected',
         props.rating > 0 && (props.rating === 1 ? '1 star' : `${props.rating} stars`),
     ].filter(Boolean).join(', ');
 
@@ -109,8 +111,8 @@ export function ComparePane(props: ComparePaneProps) {
                 }}
             >
                 {/* The thumbnail stands behind until a sharper picture is there. */}
-                {photo.ThumbnailPath && <img className={picture} style={place} src={mediaURL(photo.ThumbnailPath)} alt={size ? '' : baseName(photo.Path)} draggable={false} />}
-                {size && <img className={picture} style={place} src={screenURL(photo)} alt={baseName(photo.Path)} draggable={false} onError={() => setFailed(true)} />}
+                {photo.ThumbnailPath && <img className={picture} style={place} src={mediaURL(photo.ThumbnailPath)} alt={size && !failed ? '' : baseName(photo.Path)} draggable={false} />}
+                {size && !failed && <img className={picture} style={place} src={screenURL(photo)} alt={baseName(photo.Path)} draggable={false} onError={() => setFailed(true)} />}
                 {wantOriginal && <img className={picture} style={place} src={originalURL(photo)} alt="" draggable={false}
                     onLoad={e => {
                         const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
@@ -118,6 +120,7 @@ export function ComparePane(props: ComparePaneProps) {
                     }} />}
             </div>
             <div className={styles.line} aria-hidden="true">
+                {props.kept && <span className={styles.kept}>Kept</span>}
                 {props.picked && <span className={`${styles.flag} ${styles.pick}`}><Check size={12} strokeWidth={3} /></span>}
                 {props.rejected && <span className={`${styles.flag} ${styles.reject}`}><X size={12} strokeWidth={3} /></span>}
                 {props.rating > 0 && (

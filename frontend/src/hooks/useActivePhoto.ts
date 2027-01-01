@@ -12,6 +12,8 @@ export interface ActivePhoto {
     path: string;
     /** Highlights a photo and shows it at once. */
     show: (photo: model.Photo | null) => void;
+    /** Follows the photos of a folder load; `again` says that the folder was already shown. */
+    follow: (photos: model.Photo[], again: boolean) => void;
     /** Moves the highlight through the grid, stopping at both ends. Returns where it went. */
     step: (photos: model.Photo[], direction: Direction, columns: number) => model.Photo | null;
     update: (change: (photo: model.Photo) => model.Photo) => void;
@@ -36,6 +38,18 @@ export function useActivePhoto(): ActivePhoto {
         setPhoto(next);
     }, []);
 
+    // A new folder starts at its first photo. A folder that is read again keeps
+    // the current one; if its file is gone, whoever shows the list moves on.
+    const follow = useCallback((photos: model.Photo[], again: boolean) => {
+        const first = photos[0] ?? null;
+        if (!again) {
+            show(first);
+            return;
+        }
+        setPhoto(current => current ? photos.find(p => p.Path === current.Path) ?? current : first);
+        setPath(current => current || (first?.Path ?? ''));
+    }, [show]);
+
     const step = (photos: model.Photo[], direction: Direction, columns: number) => {
         if (photos.length === 0) return null;
         const index = path ? photos.findIndex(p => p.Path === path) : -1;
@@ -50,5 +64,5 @@ export function useActivePhoto(): ActivePhoto {
         setPhoto(prev => prev ? change(prev) : prev);
     }, []);
 
-    return { photo, path, show, step, update };
+    return { photo, path, show, follow, step, update };
 }

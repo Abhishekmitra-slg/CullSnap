@@ -106,5 +106,9 @@
   "guide-light": {},
   "guide-search-light": {},
   "guide-low-light": {},
-  "guide-over-sheet-light": {}
+  "guide-over-sheet-light": {},
+  "compare-similar-dark": {},
+  "compare-similar-move-dark": {},
+  "compare-similar-light": {},
+  "compare-similar-move-light": {}
 }

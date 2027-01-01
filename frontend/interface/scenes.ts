@@ -72,6 +72,17 @@ export const scenes: Scene[] = [
         await page.keyboard.press('c');
         await expect(page.getByRole('group', {name: 'Other photos to compare'})).toBeVisible();
     }},
+    {name: 'compare-similar', backend: 'stacks', folder: true, open: async page => {
+        await page.getByRole('button', {name: /^Similar shots/}).click();
+        await expect(page.getByText('Group 1 of 1')).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    {name: 'compare-similar-move', backend: 'stacks', folder: true, open: async page => {
+        await page.getByRole('button', {name: /^Similar shots/}).click();
+        await page.getByRole('button', {name: /^Move \d+ similar shots/}).click();
+        await dialog(page);
+        await page.mouse.move(0, 0);
+    }},
     {name: 'settings', folder: true, open: async page => {
         await page.getByRole('button', {name: 'Settings', exact: true}).click();
         await expect(page.getByRole('checkbox', {name: 'Save star ratings beside the photos'})).toBeVisible();

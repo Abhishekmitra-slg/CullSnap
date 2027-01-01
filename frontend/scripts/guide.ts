@@ -186,7 +186,7 @@ export function changes(now: Words, reviewed: Words, pages: readonly Page[]): st
         const after = now[name] ?? [];
         const lines = [...after.filter(w => !before.includes(w)).map(w => `    + ${w}`), ...before.filter(w => !after.includes(w)).map(w => `    - ${w}`)];
         if (lines.length === 0) continue;
-        const look = pagesFor(name, pages).map(page => page.id).join(', ') || 'none, it is gone';
+        const look = pagesFor(name, pages).map(page => page.id).join(', ') || (name in now ? 'none yet' : 'none, it is gone');
         found.push([`${name} (pages: ${look})`, ...lines].join('\n'));
     }
     return found;

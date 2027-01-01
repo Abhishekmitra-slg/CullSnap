@@ -19,6 +19,7 @@
   "Export…",
   "FFmpeg (slower)",
   "Go",
+  "Group",
   "HEIC via",
   "Info",
   "Inspector",
@@ -31,6 +32,7 @@
   "Not saved",
   "Not undone",
   "Nothing to compare",
+  "One photo of a group has to stay",
   "People",
   "Picked",
   "Picked 1",
@@ -450,6 +452,15 @@
  "command app.shortcuts": [
   "Keyboard shortcuts"
  ],
+ "command compare.keep": [
+  "Keep this similar shot, or not"
+ ],
+ "command compare.next": [
+  "Next group of similar shots"
+ ],
+ "command compare.previous": [
+  "Previous group of similar shots"
+ ],
  "command edit.redo": [
   "Redo"
  ],
@@ -625,11 +636,18 @@
   "Arrow",
   "Close Compare",
   "Compare",
-  "Enter picks the focused photo and rejects the others without a mark. Esc goes back.",
-  "Other photos to compare"
+  "Enter picks the focused photo and rejects the others without a mark.",
+  "Esc goes back.",
+  "K keeps a photo or not.",
+  "Move",
+  "Next group",
+  "Other photos to compare",
+  "Previous group",
+  "similar"
  ],
  "compare/ComparePane.tsx": [
   ", not 100%",
+  "Kept",
   "Screen size",
   "Thumbnail"
  ],
@@ -688,8 +706,12 @@
   "Nothing has moved yet. The photos marked Move go to a \"duplicates\" folder next to the originals. You can undo this afterwards.",
   "Picked",
   "RAW",
+  "not moved here, and",
   "of the photos to move",
-  "picked or starred by you."
+  "photo is",
+  "photos are",
+  "picked or starred by you.",
+  "to \"CullSnap Rejects\" when you move the rejects."
  ],
  "components/ErrorBoundary.tsx": [
   "Open log",
@@ -933,6 +955,7 @@
   "The analysis could not start:"
  ],
  "hooks/useDuplicates.ts": [
+  "Could not save which photo stays:",
   "Finding duplicates failed",
   "Move",
   "Moved",

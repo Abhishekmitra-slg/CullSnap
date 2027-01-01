@@ -181,6 +181,7 @@ Adjust in **Settings** → **AI Scoring** → **Score Weights**. Changing the we
 | `Ctrl/⌘+A` `Ctrl/⌘+D` | Select all, or only the current photo |
 | `G` `E` | Grid, or one large photo |
 | `C` | Compare side by side (there Enter picks one and rejects the rest without a mark) |
+| `K` `N` `Shift+N` | Similar shots: keep or not, next group, previous group |
 | `Enter` `Esc` | Look at the photo large, and back |
 | `Ctrl/⌘+=` `Ctrl/⌘+-` | Larger or smaller photos in the grid |
 | `Z` | Zoom to 100% or fit |

@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { app, model } from '../../wailsjs/go/models';
+import type { MovePlan } from '../hooks/useDuplicates';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
 import { Button } from '../ui/Button/Button';
@@ -7,7 +8,9 @@ import { Dialog } from '../ui/Dialog/Dialog';
 import styles from './DuplicateReviewModal.module.css';
 
 interface DuplicateReviewModalProps {
-    groups: app.DuplicateGroup[];
+    groups: MovePlan[];
+    /** Rejected photos of the groups, which this move leaves where they are. */
+    rejected: number;
     selectedPaths: Set<string>;
     ratings: Record<string, number>;
     note: string;
@@ -52,10 +55,10 @@ function sidecarNote(label: string, paths: string[], keep: boolean) {
 }
 
 // An in-app dialog, because window.confirm() does nothing in the macOS webview.
-export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onConfirm, onCancel }: DuplicateReviewModalProps) {
-    const shots = groups.flatMap(g => g.duplicates);
+export function DuplicateReviewModal({ groups, rejected, selectedPaths, ratings, note, onConfirm, onCancel }: DuplicateReviewModalProps) {
+    const shots = groups.flatMap(g => g.move);
     const fileCount = shots.reduce((total, shot) => total + shot.files.length + shot.sidecars.length, 0);
-    const label = `${shots.length} duplicate${shots.length !== 1 ? 's' : ''}`;
+    const label = `${shots.length} similar ${shots.length !== 1 ? 'shots' : 'shot'}`;
     const cancel = useRef<HTMLButtonElement>(null);
     // A Live Photo's video can be marked on its own, so every file that moves counts.
     const markedCount = shots.filter(shot =>
@@ -82,6 +85,7 @@ export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onC
             description={
                 <span className={styles.summary}>
                     Nothing has moved yet. The photos marked Move go to a "duplicates" folder next to the originals. You can undo this afterwards.
+                    {rejected > 0 && ` ${rejected} rejected ${rejected === 1 ? 'photo is' : 'photos are'} not moved here, and ${rejected === 1 ? 'goes' : 'go'} to "CullSnap Rejects" when you move the rejects.`}
                     {note && ` ${note}`}
                 </span>
             }
@@ -103,9 +107,9 @@ export function DuplicateReviewModal({ groups, selectedPaths, ratings, note, onC
             )}
             <div>
                 {groups.map(group => (
-                    <div key={group.keep.files[0].Path} className={styles.group}>
-                        {reviewShot(group.keep, true)}
-                        {group.duplicates.map(shot => reviewShot(shot, false))}
+                    <div key={group.move[0].files[0].Path} className={styles.group}>
+                        {group.stays.map(shot => reviewShot(shot, true))}
+                        {group.move.map(shot => reviewShot(shot, false))}
                     </div>
                 ))}
             </div>

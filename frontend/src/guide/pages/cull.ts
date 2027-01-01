@@ -105,21 +105,25 @@ With more than six photos, the rest are in a row below. The up and down arrows s
         summary: 'Find series of almost the same photo and move the extra ones aside.',
         words: 'duplicates dedupe burst stack group near identical copies clean up',
         text: `
-1. Press **Similar shots** in the sidebar. CullSnap compares all photos of the folder.
-2. Look at the groups it shows. Each has one photo to **Keep**, and the others are marked **Move**.
-3. Confirm to move them, or press **Cancel** to leave every file where it is.
+1. Press **Similar shots** in the sidebar. CullSnap compares all photos of the folder, then shows the first group side by side.
+2. CullSnap has chosen one photo of each group to stay. It says **Kept**. Press [key:compare.keep] to keep another one too, or to let one go. At least one of each group stays.
+3. Press [key:compare.next] for the next group and [key:compare.previous] for the one before. Zoom and marks work as in [page:compare].
+4. Press the **Move** button at the top. It takes the photos of all groups that are neither kept, picked nor rejected. A list shows what stays and what goes, and nothing moves before you confirm it.
+
+To go on later, press **Similar shots** again. Rejected photos are not moved here, see [page:rejects].
 
 Moved photos go to a folder named “duplicates” beside the originals. Nothing is deleted. **Undo Last Move** in the sidebar puts them back.
 
 ## Stacks
-In the grid, similar shots lie on one pile with their number. Click the number to open the pile, and again to close it. Press [key:view.compare] on one to compare the whole group.
+In the grid, similar shots lie on one pile with their number. Click the number to open the pile, and again to close it. Press [key:go.open] on a pile to go through its group as above.
 
-CullSnap chooses the one to keep by sharpness, exposure and noise. That is a suggestion: it can't know which smile you like. A photo that you picked or gave stars is pointed out before it would move.
+CullSnap chooses the one to keep by sharpness, exposure and noise. That is a suggestion: it can't know which smile you like. The list points out photos with stars before they move.
 `,
+        commands: ['compare.keep', 'compare.next', 'compare.previous'],
         methods: [
             'FindDuplicates', 'CheckDedupStatus', 'CancelDeduplicate', 'GetSimilarGroups', 'SetSimilarKeep', 'MoveDuplicates', 'UndoDuplicateMove',
         ],
-        sources: ['components/DuplicateReviewModal.tsx', 'hooks/useDuplicates.ts', 'grid/GridCell.tsx'],
+        sources: ['components/DuplicateReviewModal.tsx', 'hooks/useDuplicates.ts', 'grid/GridCell.tsx', 'compare/'],
     },
     {
         id: 'rejects',
