@@ -14,7 +14,6 @@ export interface ButtonProps extends ComponentPropsWithRef<'button'> {
     busy?: boolean;
 }
 
-/** A button with a text label. */
 export function Button({kind = 'plain', size = 'medium', icon, shortcut, busy, className, children, onClick, ...rest}: ButtonProps) {
     return (
         <button

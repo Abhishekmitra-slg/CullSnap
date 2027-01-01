@@ -15,7 +15,6 @@ interface ToolbarProps {
     onShowFolder: () => void;
     view: View;
     onView: (view: View) => void;
-    /** Whether the People view covers the photos. */
     peopleShown: boolean;
     onPeople: () => void;
     sidebarShown: boolean;
@@ -26,7 +25,6 @@ interface ToolbarProps {
     exporting: boolean;
     /** Similar shots are being moved, which an export would cut in half. */
     moving: boolean;
-    /** There is something on screen that an export could take. */
     canExport: boolean;
     onExport: () => void;
     /** The filters and the order of the photos, between the views and the buttons. */
@@ -53,7 +51,6 @@ function useFullscreen(): boolean {
     return fullscreen;
 }
 
-/** The bar across the top of the window. */
 export function Toolbar(props: ToolbarProps) {
     const fullscreen = useFullscreen();
     const mac = isMac();

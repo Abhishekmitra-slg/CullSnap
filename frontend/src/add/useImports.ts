@@ -3,7 +3,6 @@ import { ImportFromDevice, MirrorCloudAlbum } from '../../wailsjs/go/app/App';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 import { useToast } from '../ui/Toast/useToast';
 
-/** What came of a download from the cloud. */
 export interface CloudResult {
     provider: string;
     albumID: string;

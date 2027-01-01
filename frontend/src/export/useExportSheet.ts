@@ -4,14 +4,12 @@ import {
 } from '../../wailsjs/go/app/App';
 import {ExportOptions, type ExportContents, type ExportFailure, type ExportPlace, type ExportResult, type Photo} from '../backend';
 
-/** What went wrong with an export. */
 export interface ExportProblem {
     exportedCount: number;
     failures: ExportFailure[];
     fatalError?: string;
 }
 
-/** Which photos the export takes. */
 export type ExportWhat = 'picked' | 'selected' | 'shown';
 
 /** The photos the sheet can offer, as they were when it was opened. */
@@ -110,7 +108,6 @@ function usePlace(sheet: Sheet | null): ExportPlace | null {
     return found && found.id === id && found.destDir === destDir ? found.place : null;
 }
 
-/** The export sheet and the export it starts. */
 export function useExportSheet(onComplete: (result: ExportResult) => void) {
     const [sheet, setSheet] = useState<Sheet | null>(null);
     const [lastTarget, setLastTarget] = useState('');

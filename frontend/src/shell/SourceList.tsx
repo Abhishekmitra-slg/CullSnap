@@ -34,7 +34,6 @@ interface SourceListProps {
     filteredPeople: number[];
     onShowPerson: (id: number) => void;
     onShowPeople: () => void;
-    /** What can be done with the open shoot. */
     actions?: ReactNode;
     onOpenGuide: () => void;
     onOpenSettings: () => void;
@@ -43,7 +42,6 @@ interface SourceListProps {
 const icon = { size: 16, strokeWidth: 1.5 };
 const LISTED_PEOPLE = 6;
 
-// The folders opened before, and the one of them that turned out to be gone.
 function useRecentFolders(currentDir: string, open: (dir: string) => void) {
     const [recents, setRecents] = useState<string[]>([]);
     const [gone, setGone] = useState('');

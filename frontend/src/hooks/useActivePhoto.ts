@@ -1,12 +1,10 @@
 import { useCallback, useState } from 'react';
 import type {Photo} from '../backend';
 
-/** Which way an arrow key moves the highlight. */
 export type Direction = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 
 /** The highlighted photo, which the viewer shows. */
 export interface ActivePhoto {
-    /** The photo in the viewer. */
     photo: Photo | null;
     /** The path of the highlighted photo, '' for none. */
     path: string;
@@ -29,7 +27,6 @@ function target(index: number, count: number, direction: Direction, columns: num
     }
 }
 
-/** Holds the highlighted photo. */
 export function useActivePhoto(): ActivePhoto {
     const [photo, setPhoto] = useState<Photo | null>(null);
     const [path, setPath] = useState('');

@@ -130,6 +130,11 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
     const own = profile?.id === 'custom';
     const hasKey = provider?.keyState === 'set' || provider?.keyState === 'session';
     const keyDone = !!provider && provider.keyState !== 'missing' && (hasKey || !profile?.needsKey);
+    // A program on this computer or in the network: nothing here costs money. Before
+    // it is added, only the programs that the list names are known to be one.
+    const free = provider ? provider.local
+        : kind === 'custom' ? /^\s*(http:\/\/|https:\/\/(localhost|127(\.\d+){3}|\[::1\])([:/]|\s*$))/i.test(address ?? '')
+            : !!profile && !profile.needsKey;
 
     /** Runs one change of a part, and says there why it failed. */
     const run = async (part: Part, change: () => Promise<unknown>) => {
@@ -450,7 +455,9 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
                         </div>
                     )}
                     {provider?.keyState === 'missing' && <p className={styles.warning}>The API key is missing. Enter it again.</p>}
-                    <p className={styles.hint}>Stored in your system’s keychain. Other programs you run could read it there, so use a key made for CullSnap with a spending limit at the provider.</p>
+                    <p className={styles.hint}>{free
+                        ? 'Most programs of your own need no key. One that you save is stored in your system’s keychain, where other programs you run could read it.'
+                        : 'Stored in your system’s keychain. Other programs you run could read it there, so use a key made for CullSnap with a spending limit at the provider.'}</p>
                     {failure('key')}
                 </section>
 
@@ -476,7 +483,7 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
                                     </Button>
                                 </div>
                             )}
-                            <p className={styles.hint}>Recommended by price. CullSnap has not compared how well models judge photos.</p>
+                            <p className={styles.hint}>{!free && 'Recommended by price. '}CullSnap has not compared how well models judge photos.</p>
                             {problem && models.length === 0 && <div><Button size="small" onClick={() => setModels(null)}>Ask again</Button></div>}
                         </>
                     )}
@@ -490,7 +497,7 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
                 <section className={styles.part} aria-label="Connection test">
                     <div className={styles.row}>
                         <Button busy={busy === 'test'} disabled={!keyDone || !provider.model} onClick={() => void test()}>Test connection</Button>
-                        <span className={styles.hint}>Sends one drawing, no photo. {testCost(provider ?? {priceIn: '', priceOut: ''})}</span>
+                        <span className={styles.hint}>Sends one drawing, no photo. {free ? 'It costs nothing.' : testCost(provider ?? {priceIn: '', priceOut: ''})}</span>
                     </div>
                     <div role="status">
                         {(result?.works || (!result && provider?.tested && busy !== 'test')) && (

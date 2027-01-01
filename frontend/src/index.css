@@ -1,19 +1,11 @@
 @import './styles/tokens.css';
 @import './styles/base.css';
 
-/* ═══════════════════════════════════════════════
-   APP LAYOUT
-   ═══════════════════════════════════════════════ */
-
 .app-container {
   display: flex;
   height: 100vh;
   padding-bottom: 36px; /* status bar */
 }
-
-/* ═══════════════════════════════════════════════
-   BUTTONS
-   ═══════════════════════════════════════════════ */
 
 .btn {
   display: flex;
@@ -45,7 +37,6 @@
   cursor: not-allowed;
 }
 
-/* The main button */
 .btn-primary {
   background: var(--color-primary);
   color: var(--color-on-primary);
@@ -57,10 +48,6 @@
   background: var(--color-primary-hover);
   border-color: var(--color-primary-hover);
 }
-
-/* ═══════════════════════════════════════════════
-   TYPOGRAPHY
-   ═══════════════════════════════════════════════ */
 
 h1 {
   font-size: 1.25rem;
@@ -75,19 +62,11 @@ h2 {
   margin-bottom: 8px;
 }
 
-/* ═══════════════════════════════════════════════
-   PANELS
-   ═══════════════════════════════════════════════ */
-
 .glass-panel {
   background: var(--color-raised);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-panel);
 }
-
-/* ═══════════════════════════════════════════════
-   PHOTO GRID
-   ═══════════════════════════════════════════════ */
 
 .grid-panel {
   flex: 1;
@@ -97,7 +76,6 @@ h2 {
   background: var(--color-surface);
 }
 
-/* Scrollbar styling */
 .grid-panel::-webkit-scrollbar {
   width: 6px;
 }
@@ -112,7 +90,7 @@ h2 {
   background: var(--color-text-3);
 }
 
-/* Photo grid — CSS Grid (NOT column-count masonry, which breaks loading="lazy") */
+/* Not column-count masonry, which breaks loading="lazy" */
 .photo-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -136,10 +114,6 @@ h2 {
   background-size: 200% 100%;
   animation: shimmer 1.5s ease-in-out infinite;
 }
-
-/* ═══════════════════════════════════════════════
-   VIEWER PANEL
-   ═══════════════════════════════════════════════ */
 
 .viewer-panel {
   flex: 1;
@@ -248,7 +222,6 @@ h2 {
   border-radius: var(--radius-control);
 }
 
-/* Filename overlay in viewer */
 .viewer-info-overlay {
   position: absolute;
   top: 12px;
@@ -260,10 +233,6 @@ h2 {
   gap: 3px;
   min-width: 180px;
 }
-
-/* ═══════════════════════════════════════════════
-   STATUS BAR
-   ═══════════════════════════════════════════════ */
 
 .status-bar {
   position: absolute;
@@ -296,10 +265,6 @@ h2 {
   align-items: center;
   gap: 4px;
 }
-
-/* ═══════════════════════════════════════════════
-   VIDEO TRIM SLIDERS
-   ═══════════════════════════════════════════════ */
 
 .trim-slider {
   -webkit-appearance: none;

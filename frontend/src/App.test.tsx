@@ -153,7 +153,6 @@ describe('several photos', () => {
 });
 
 describe('export results', () => {
-    // exportSelected selects the active photo and exports it under the suggested name.
     const confirmButton = () => screen.getByRole('button', { name: 'Export' }) as HTMLButtonElement;
     async function exportSelected() {
         const user = await openFolder();
@@ -185,7 +184,6 @@ describe('export results', () => {
 
 
 describe('first start', () => {
-    // send delivers an event of the backend to everyone who listens for it.
     const send = (event: string, data?: unknown) => act(() => {
         for (const [name, handler] of vi.mocked(runtime.EventsOn).mock.calls) {
             if (name === event) handler(data);
@@ -253,7 +251,6 @@ describe('analyzing from scratch', () => {
 });
 
 describe('move of earlier imports', () => {
-    // emit calls the handlers that the app has registered for an event.
     const emit = (event: string, data?: unknown) => act(async () => {
         const handlers = vi.mocked(runtime.EventsOn).mock.calls.filter(([name]) => name === event);
         handlers.forEach(([, handler]) => handler(data));

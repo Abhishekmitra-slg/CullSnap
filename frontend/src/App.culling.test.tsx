@@ -433,7 +433,6 @@ describe('filters and order', () => {
     }
 
     type User = ReturnType<typeof userEvent.setup>;
-    // Opens a chip's menu, takes one of its choices and closes it again.
     const choose = async (user: User, chip: RegExp, choice: RegExp) => {
         const bar = screen.getByRole('group', { name: 'Filters and order' });
         await user.click(within(bar).getByRole('button', { name: chip }));

@@ -7,7 +7,6 @@ import { CELL, clampCell } from '../grid/gridLayout';
 
 export type Pane = 'sidebar' | 'grid' | 'inspector';
 
-/** Which of the two ways of looking at a shoot is on screen. */
 export type View = 'grid' | 'cull';
 
 /** What is remembered between starts. */
@@ -18,9 +17,7 @@ export interface Layout {
     inspector: number;
     hidden: { sidebar: boolean; inspector: boolean };
     view: View;
-    /** The width of a cell of the grid. */
     cell: number;
-    /** The order of the photos. */
     order: Order;
     /** Whether a RAW and its JPEG or HEIC are shown as one photo. */
     pairs: boolean;

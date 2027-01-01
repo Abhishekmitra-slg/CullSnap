@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CloudUpload } from 'lucide-react';
+import { CloudUpload, Send } from 'lucide-react';
 import { useJobs, type Job } from '../jobsStore';
 import { amountText, isRoutine, jobName, jobRank, sendingText } from '../jobText';
 import styles from './StatusLine.module.css';
@@ -68,7 +68,9 @@ export function StatusLine({ children, extras, onOpenActivity }: StatusLineProps
             <div className={styles.counts}>{children}</div>
             {sending ? (
                 <button type="button" className={`${styles.job} ${styles.sending}`} onClick={onOpenActivity}>
-                    <CloudUpload size={12} strokeWidth={1.5} aria-hidden="true" />
+                    {sending.destinationNearby
+                        ? <Send size={12} strokeWidth={1.5} aria-hidden="true" />
+                        : <CloudUpload size={12} strokeWidth={1.5} aria-hidden="true" />}
                     {sendingText(sending)}
                     {shown.length > 1 && ` and ${shown.length - 1} more`}
                 </button>
