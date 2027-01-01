@@ -140,3 +140,29 @@ test('a face reached by the keyboard at 100% is shown without scrolling the phot
     expect(inner!.x).toBeGreaterThanOrEqual(outer!.x);
     expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width);
 });
+
+test('the Picked bar leaves the file name free in a narrow view', async ({page}) => {
+    await show(page, {name: 'narrow', folder: true, viewport: {width: 1100, height: 700}}, 'dark');
+    await page.getByRole('button', {name: 'Inspector', exact: true}).click();
+    await page.keyboard.press('ArrowRight');
+
+    const [bar, name] = await Promise.all([page.locator('.viewer-selected-bar.visible').boundingBox(), page.locator('.viewer-info-overlay').boundingBox()]);
+    expect(name!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+});
+
+test('in high contrast the current photo, the open view and the scores can be seen', async ({page}) => {
+    await page.emulateMedia({forcedColors: 'active', colorScheme: 'dark'});
+    await show(page, {name: 'contrast', folder: true}, 'dark');
+    await page.getByRole('button', {name: 'Inspector', exact: true}).click();
+    const outline = (element: Element) => getComputedStyle(element).outlineWidth;
+
+    // The current cell has a ring and an edge that the other cells do not.
+    const edge = (element: Element) => getComputedStyle(element).borderTopColor;
+    const current = page.locator('[role=gridcell][aria-current]');
+    const other = page.locator('[role=gridcell]:not([aria-current])').first();
+    await expect(current).toHaveCSS('outline-style', 'solid');
+    expect(await current.evaluate(edge)).not.toBe(await other.evaluate(edge));
+    await expect.poll(() => page.getByRole('button', {name: /^Cull/}).evaluate(outline)).toBe('3px');
+    const bar = page.getByRole('region', {name: 'AI opinion'}).locator('[class*=fill]').first();
+    await expect(bar).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+});
