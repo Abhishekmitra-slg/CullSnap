@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"cullsnap/internal/permission"
+	"sync"
 )
 
 // The ranges that occur. They are the columns of design-external-tools.md,
@@ -44,7 +45,7 @@ func open(library Library) []Action {
 			Folder: folder, Undo: undo, Methods: methods, Exposure: exposure,
 		})
 	}
-	r := reader{library}
+	r := reader{library: library, waiting: &sync.Map{}}
 	ready := library != nil
 	reading := func(id, title, description string, group permission.Group, folder Folder, methods ...string) Spec {
 		return Spec{
@@ -77,13 +78,26 @@ func open(library Library) []Action {
 			"GetRatingFiles"),
 		defined(ready, reading("instructions.read", "Read the person's instructions", "The person's own text about how they judge photos.", permission.Lists, NoFolder,
 			"GetVLMCustomInstructions"), r.instructions),
+		defined(ready, reading("suggestions.list", "List suggestions",
+			"What this program suggested in the folder, and what became of it.", permission.Lists, AnyFolder), r.suggestions),
+		defined(ready, reading("requests.status", "Check a request",
+			"Whether the person has answered a request. Waits up to 20 seconds.", permission.Lists, NoFolder), r.requestStatus),
+		defined(ready, Spec{
+			ID: "window.show", Title: "Offer to show photos",
+			Description: "Offers to show one photo, or up to 500 as a filter. Nothing changes until the person clicks the offer.",
+			Effect:      View, Group: permission.Lists, Folder: ShownFolder, Undo: UndoNone, Exposure: reads,
+		}, r.show),
 		read("shoots.list", "List recent folders", "Recent folders with dates and counts, without names.", permission.Lists, NoFolder,
 			"GetRecentFolders", "GetRecentShoots"),
 		read("settings.list", "Read settings", "The settings that may be asked for, with their values.", permission.Lists, NoFolder,
 			"GetAppConfig", "GetTheme", "GetAIWeights"),
 
-		planned("marks.set", "Set marks", "Sets flag or stars of photos, each with a reason.", Mark, permission.Marks, AnyFolder, UndoHistory, marks,
-			"SetMarks", "SetPhotoFlags", "SetPhotoRating", "SetPhotoRatings", "ToggleSelection"),
+		defined(ready, Spec{
+			ID: "marks.set", Title: "Set marks",
+			Description: "Suggests a flag, stars or both for up to 500 photos, each with a reason. The person applies them; marks the person made are never changed.",
+			Effect:      Mark, Group: permission.Marks, Folder: AnyFolder, Undo: UndoHistory, Exposure: marks,
+			Methods: []string{"SetMarks", "SetPhotoFlags", "SetPhotoRating", "SetPhotoRatings", "ToggleSelection"},
+		}, r.mark),
 		planned("similar.keep_set", "Choose the shot to keep", "Chooses which shot of a group of similar shots stays.", Mark, permission.Marks, AnyFolder, UndoHistory, marks,
 			"SetSimilarKeep"),
 		planned("rating_conflict.set", "Settle a rating conflict", "Says which of two differing star ratings to keep.", Mark, permission.Marks, AnyFolder, UndoHistory, marks,
