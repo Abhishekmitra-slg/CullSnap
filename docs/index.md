@@ -6,7 +6,7 @@ title: CullSnap
 <!-- This file is auto-generated from README.md by the post-release workflow. Do not edit manually. -->
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Abhishekmitra-slg/CullSnap/e963a50/build/appicon.png" width="128" alt="CullSnap icon" />
+  <img src="https://raw.githubusercontent.com/Abhishekmitra-slg/CullSnap/main/build/appicon.png" width="128" alt="CullSnap icon" />
 </p>
 
 <h1 align="center">CullSnap</h1>

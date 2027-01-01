@@ -12,6 +12,9 @@ import (
 // windowsSizes are the sizes that Windows picks from at the usual screen scales.
 var windowsSizes = []int{16, 20, 24, 32, 40, 48, 64, 128, 256}
 
+// faviconSizes are those of a browser tab and a bookmark.
+var faviconSizes = []int{16, 32, 48}
+
 // Files returns every file made from the logo, by its path in the repository.
 func Files() (map[string][]byte, error) {
 	files := map[string][]byte{
@@ -29,11 +32,16 @@ func Files() (map[string][]byte, error) {
 		}
 		files[path] = data
 	}
-	ico, err := windowsIcon()
-	if err != nil {
-		return nil, fmt.Errorf("failed to make the Windows icon: %w", err)
+	for path, sizes := range map[string][]int{
+		"build/windows/icon.ico": windowsSizes,
+		"docs/favicon.ico":       faviconSizes,
+	} {
+		ico, err := icoFile(sizes)
+		if err != nil {
+			return nil, fmt.Errorf("failed to make %s: %w", path, err)
+		}
+		files[path] = ico
 	}
-	files["build/windows/icon.ico"] = ico
 	return files, nil
 }
 
@@ -68,9 +76,9 @@ export const PICKED = '%s';
 `, size, size, strings.Join(rest, ""), m.picked.placed(scale, centre).svg())
 }
 
-// windowsIcon returns an .ico file. All but the largest picture are bitmaps,
+// icoFile returns an .ico file. All but the largest picture are bitmaps,
 // because some Windows programs can't read a small PNG inside an .ico file.
-func windowsIcon() ([]byte, error) {
+func icoFile(sizes []int) ([]byte, error) {
 	const headerSize, entrySize = 6, 16
 	var directory, pictures bytes.Buffer
 	put := func(b *bytes.Buffer, values ...any) error {
@@ -81,10 +89,10 @@ func windowsIcon() ([]byte, error) {
 		}
 		return nil
 	}
-	if err := put(&directory, uint16(0), uint16(1), uint16(len(windowsSizes))); err != nil {
+	if err := put(&directory, uint16(0), uint16(1), uint16(len(sizes))); err != nil {
 		return nil, err
 	}
-	for _, size := range windowsSizes {
+	for _, size := range sizes {
 		data := bitmap(Icon(size))
 		if size == 256 {
 			var err error
@@ -92,7 +100,7 @@ func windowsIcon() ([]byte, error) {
 				return nil, err
 			}
 		}
-		offset := headerSize + entrySize*len(windowsSizes) + pictures.Len()
+		offset := headerSize + entrySize*len(sizes) + pictures.Len()
 		// A width of 256 is written as 0, which is what uint8 makes of it.
 		err := put(&directory, uint8(size), uint8(size), uint16(0), uint16(1), uint16(32), uint32(len(data)), uint32(offset))
 		if err != nil {
