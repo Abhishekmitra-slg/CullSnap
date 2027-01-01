@@ -162,7 +162,7 @@ The sheet also says when the AI models on this computer aren't ready, and how ma
 **Skip descriptions and score on this computer only** runs the analysis without the provider.
 
 ## Without the AI models
-A provider can describe photos even where the models of [setting:aiModels] aren't downloaded or can't work. The photos then get a description and a score from it, but no sharpness, faces or people. Once the models work, **Analyze with AI** adds those and keeps the descriptions.
+A provider can describe photos even where the [setting:aiModels] aren't downloaded or can't work. The photos then get a description and a score from it, but no sharpness, faces or people. Once the models work, **Analyze with AI** adds those and keeps the descriptions.
 
 ## Pause
 **Pause** under **Activity** sends nothing new and waits up to half a minute for what is already on its way, so that it counts at its real price. **Stop** cuts off at once.
