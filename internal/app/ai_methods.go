@@ -118,6 +118,8 @@ func (a *App) GetAIResults(folderPath string) (*AIResults, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI scores: %w", err)
 	}
+	// A photo that only waits for its description has no score to show.
+	scores = slices.DeleteFunc(scores, func(s storage.AIScore) bool { return unmeasured(&s) })
 
 	people, err := a.store.GetAllFaceClusters(folderPath)
 	if err != nil {
@@ -228,11 +230,15 @@ func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 }
 
 // analysisPreflight returns why AI analysis cannot start, or nil if it can. The
-// message is shown to the user as is.
-func analysisPreflight(enabled, pluginsReady, hasModelFiles bool) error {
+// message is shown to the user as is. cloudReady is for a confirmed run with a
+// provider, which describes photos also where the models of this computer can't
+// work.
+func analysisPreflight(enabled, pluginsReady, hasModelFiles, cloudReady bool) error {
 	switch {
 	case !enabled:
 		return errors.New("AI scoring is disabled. Enable it in Settings")
+	case cloudReady:
+		return nil
 	case !pluginsReady && hasModelFiles:
 		return errors.New("AI models could not be loaded. Download them again in Settings under AI Scoring, which replaces damaged files")
 	case !pluginsReady:
@@ -247,8 +253,7 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 	if err := a.waitReady(); err != nil {
 		return err
 	}
-	pluginsReady := a.registry != nil && a.registry.Available()
-	if err := analysisPreflight(a.config().AIScoringEnabled, pluginsReady, a.registry != nil && a.hasModelFiles()); err != nil {
+	if err := analysisPreflight(a.config().AIScoringEnabled, a.localScoring(), a.registry != nil && a.hasModelFiles(), false); err != nil {
 		logger.Log.Warn("app: AI analysis not started", "folder", folderPath, "error", err)
 		return err
 	}
@@ -580,6 +585,9 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	// With a provider chosen, only a confirmed run describes photos, and it uses
 	// that provider. The engine on this computer stays out.
 	withCloud := cloud != nil || a.cloudActive()
+	// Without the models of this computer, such a run only describes: nothing is
+	// scored or grouped, and what is stored of both stays.
+	describeOnly := cloud != nil && cloud.describeOnly
 
 	// Step 1: Scan directory for photos.
 	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scanning", Total: 0})
@@ -608,7 +616,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 			a.failAnalysis(ctx, "filtering", "Analysis cancelled")
 			return
 		}
-		if a.needsAnalysis(photos[i].Path) {
+		if !describeOnly && a.needsAnalysis(photos[i].Path) {
 			toScore = append(toScore, photos[i])
 		}
 	}
@@ -630,14 +638,11 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	}
 
 	// Step 4: Cluster faces.
-	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
-	clusterCount := a.runFaceClustering(folderPath)
-	a.removeOutdatedRankings(folderPath)
-	if a.recognitionDamaged() {
-		logger.Log.Warn("app: people were not recognised, because the model could not be loaded")
-		a.failAIStep(ctx, "clustering", "New faces could not be grouped by person, because the AI model could not be loaded. Download the models again in Settings under AI Scoring, which replaces damaged files")
+	var clusterCount int
+	if !describeOnly {
+		clusterCount = a.groupFaces(ctx, folderPath)
 	} else {
-		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
+		a.removeOutdatedRankings(folderPath)
 	}
 
 	// A model that was set up but no longer works must not look like a run
@@ -717,6 +722,20 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		"undescribable", missing.givenUp,
 		"elapsedMs", elapsed,
 	)
+}
+
+// groupFaces groups the faces of a folder by person and says how it went.
+func (a *App) groupFaces(ctx context.Context, folderPath string) int {
+	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
+	clusterCount := a.runFaceClustering(folderPath)
+	a.removeOutdatedRankings(folderPath)
+	if a.recognitionDamaged() {
+		logger.Log.Warn("app: people were not recognised, because the model could not be loaded")
+		a.failAIStep(ctx, "clustering", "New faces could not be grouped by person, because the AI model could not be loaded. Download the models again in Settings under AI Scoring, which replaces damaged files")
+	} else {
+		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
+	}
+	return clusterCount
 }
 
 // scorePhotos runs the ONNX models on photos and returns how many worked and how
@@ -883,17 +902,11 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 		return 0, fmt.Errorf("run models: %w", err)
 	}
 
-	earlier, err := a.store.GetAIScore(photoPath)
+	earlier, err := a.dropOutdatedDescription(photoPath, info)
 	if err != nil {
 		return 0, err
 	}
 	replaced := earlier != nil && fileChanged(earlier, info)
-	if replaced {
-		logger.Log.Debug("app: photo changed, dropping its description", "path", photoPath)
-		if err := a.store.DeleteVLMDataForPhoto(photoPath); err != nil {
-			return 0, err
-		}
-	}
 	sideways := earlier != nil && analyzedSideways(photoPath, earlier.Provider)
 
 	// The score comes last, because it marks the photo as analysed.
@@ -927,6 +940,22 @@ func (a *App) analysePhoto(ctx context.Context, photoPath string) (int, error) {
 		return 0, err
 	}
 	return len(cs.Faces), nil
+}
+
+// dropOutdatedDescription deletes the description of a photo that was changed
+// since its row was stored, and returns that row, or nil.
+func (a *App) dropOutdatedDescription(photoPath string, info os.FileInfo) (*storage.AIScore, error) {
+	earlier, err := a.store.GetAIScore(photoPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load the earlier score: %w", err)
+	}
+	if earlier != nil && fileChanged(earlier, info) {
+		logger.Log.Debug("app: photo changed, dropping its description", "path", photoPath)
+		if err := a.store.DeleteVLMDataForPhoto(photoPath); err != nil {
+			return nil, fmt.Errorf("failed to drop the outdated description: %w", err)
+		}
+	}
+	return earlier, nil
 }
 
 // saveFaces replaces the stored faces of a photo with those just found. On an error,
