@@ -158,7 +158,9 @@ func Prune(tx *sql.Tx) error {
 }
 
 // Clear deletes the record and notes that by did so. Runs that the count of use
-// needs stay, without their folder.
+// needs stay, without their folder. Suggestions that still wait stay with their
+// runs and folders, as the person has yet to decide about them, and so do runs
+// that are not over.
 func Clear(tx *sql.Tx, by By) error {
 	if err := by.Check(); err != nil {
 		return err
@@ -166,8 +168,14 @@ func Clear(tx *sql.Tx, by By) error {
 	for _, query := range []string{
 		`DELETE FROM photo_history`,
 		`DELETE FROM history_photos`,
-		`UPDATE ai_runs SET dir = ''`,
-		`DELETE FROM ai_runs WHERE ledger_run = ''`,
+		`DELETE FROM agent_actions`,
+		`DELETE FROM agent_suggestions WHERE state <> 'open'`,
+		// Their lines are gone with the others, and are written anew if needed.
+		`UPDATE agent_suggestions SET history_id = 0`,
+		`UPDATE ai_runs SET dir = '' WHERE id NOT IN (SELECT run_id FROM agent_suggestions)`,
+		`DELETE FROM ai_runs WHERE ledger_run = '' AND ended_at <> 0
+			AND id NOT IN (SELECT run_id FROM agent_suggestions)
+			AND id NOT IN (SELECT run_id FROM agent_turns)`,
 	} {
 		if _, err := tx.Exec(query); err != nil {
 			return fmt.Errorf("failed to clear the record: %w", err)

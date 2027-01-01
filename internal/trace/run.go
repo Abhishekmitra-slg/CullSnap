@@ -3,7 +3,9 @@ package trace
 import (
 	"cullsnap/internal/logger"
 	"database/sql"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -109,4 +111,32 @@ func Within(tx *sql.Tx, by By, kind RunKind, dir string) (By, error) {
 		return By{}, fmt.Errorf("failed to read the id of a run: %w", err)
 	}
 	return By{source: by.source, run: run}, nil
+}
+
+// RunBy returns who does the run with this id, for a line that is written about
+// its work later, such as a suggestion that the person applies. found is false
+// for a run that the record no longer has.
+func RunBy(tx *sql.Tx, run int64) (by By, found bool, err error) {
+	var source int64
+	err = tx.QueryRow(`SELECT source_id FROM ai_runs WHERE id = ?`, run).Scan(&source)
+	if errors.Is(err, sql.ErrNoRows) {
+		return By{}, false, nil
+	}
+	if err != nil {
+		return By{}, false, fmt.Errorf("failed to read who did a run: %w", err)
+	}
+	return By{source: source, run: run}, true, nil
+}
+
+// SuggestedValue is the value of a suggested line. flag is empty where no flag
+// was suggested, and stars below 0 where no stars were.
+func SuggestedValue(flag string, stars int) string {
+	var parts []string
+	if flag != "" {
+		parts = append(parts, "flag="+flag)
+	}
+	if stars >= 0 {
+		parts = append(parts, fmt.Sprintf("stars=%d", stars))
+	}
+	return strings.Join(parts, " ")
 }

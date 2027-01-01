@@ -1,0 +1,224 @@
+// Package review keeps what an assistant or a connected program puts before the
+// person: suggested marks, the offer to show photos, and requests. Nothing here
+// marks or moves anything. A mark is made when the person applies a suggestion,
+// through the same change as their own keys.
+package review
+
+import (
+	"context"
+	"cullsnap/internal/actions"
+	"cullsnap/internal/logger"
+	"cullsnap/internal/suggest"
+	"cullsnap/internal/trace"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+)
+
+// The flags as they are stored.
+const (
+	flagPick   = "pick"
+	flagReject = "reject"
+	flagNone   = "none"
+)
+
+// The limits of suggestions, counted in files, so that both files of a RAW and
+// JPEG pair count. They are not settings.
+const (
+	maxPerTurn = 5_000
+	maxPerDay  = 50_000
+)
+
+// Store is what the service needs of the database.
+type Store interface {
+	AddSuggestions(by trace.By, marks []suggest.Mark, limits suggest.Limits) (waiting, unchanged int, err error)
+	SuggestionsOfRun(run int64) ([]suggest.Suggestion, error)
+	SuggestionsOfMaker(kind trace.Kind, ref, dir string) ([]suggest.Suggestion, error)
+	OpenSuggestionRuns(dir string) ([]int64, error)
+	SettleSuggestions(run int64) error
+	DismissSuggestions(by trace.By, run int64) error
+	ChooseSuggestions(run int64, paths []string, choice string) error
+	Person() (trace.By, error)
+}
+
+// Turn is the work of a caller at this moment. It is asked right before
+// something is written, because the turn can have ended and the person can have
+// opened another folder while a call was on its way.
+type Turn interface {
+	// Now returns who acts, and on which folder. It fails where the caller may
+	// not write anything any more.
+	Now() (Acting, error)
+}
+
+// Acting says who acts now.
+type Acting struct {
+	By     trace.By
+	Kind   trace.Kind // assistant or connection
+	Ref    string     // the id of the assistant or program
+	Folder string
+}
+
+// Window is what the desk tells the window.
+type Window interface {
+	// ShownFolder returns the folder the window shows, or "".
+	ShownFolder() string
+	// Offered shows a line that shows these files when clicked. A later offer of
+	// the same run takes the place of the earlier one.
+	Offered(run int64, folder string, files []string)
+	// Suggested says that the suggestions of a run have changed.
+	Suggested(run int64)
+}
+
+// Service keeps suggestions and requests.
+type Service struct {
+	store    Store
+	window   Window
+	requests *Requests
+}
+
+// New returns the service.
+func New(store Store, window Window) *Service {
+	return &Service{store: store, window: window, requests: NewRequests()}
+}
+
+// Requests returns the requests of all callers.
+func (s *Service) Requests() *Requests { return s.requests }
+
+// Desk returns the desk of one caller. caller is the id its requests are under.
+func (s *Service) Desk(caller string, turn Turn) *Desk {
+	return &Desk{service: s, caller: caller, turn: turn}
+}
+
+// Desk is where one caller puts things before the person.
+type Desk struct {
+	service *Service
+	caller  string
+	turn    Turn
+}
+
+var _ actions.Desk = (*Desk)(nil)
+
+// acting returns the turn, if it still works on folder.
+func (d *Desk) acting(folder string) (Acting, error) {
+	now, err := d.turn.Now()
+	if err != nil {
+		return Acting{}, err
+	}
+	if now.Folder != folder {
+		return Acting{}, actions.Errorf(actions.CodeRefused, "another folder is open now")
+	}
+	return now, nil
+}
+
+// The database's words for a flag, by the words of the actions.
+var flagOf = map[string]string{
+	"":                   "",
+	actions.FlagPicked:   flagPick,
+	actions.FlagRejected: flagReject,
+	actions.FlagNone:     flagNone,
+}
+
+var flagName = map[string]string{
+	flagPick:   actions.FlagPicked,
+	flagReject: actions.FlagRejected,
+	flagNone:   actions.FlagNone,
+}
+
+// Mark implements actions.Desk. It always suggests, also where the caller may
+// mark by itself: marking at once is not built yet, and the answer says that the
+// marks wait.
+func (d *Desk) Mark(ctx context.Context, folder string, _ bool, marks []actions.NewMark) (actions.Marked, error) {
+	var files []suggest.Mark
+	for i := range marks {
+		mark := &marks[i]
+		flag, known := flagOf[mark.Flag]
+		if !known {
+			return actions.Marked{}, actions.Errorf(actions.CodeInvalid, "flag is picked, rejected or none")
+		}
+		stars := -1
+		if mark.Stars != nil {
+			stars = *mark.Stars
+		}
+		for _, path := range mark.Files {
+			if err := ctx.Err(); err != nil {
+				return actions.Marked{}, fmt.Errorf("failed to suggest marks: %w", err)
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				logger.Log.Debug("review: a file to mark cannot be read", "path", path, "error", err)
+				return actions.Marked{}, actions.Errorf(actions.CodeInvalid, "a photo is not there any more, list the folder again")
+			}
+			files = append(files, suggest.Mark{
+				Path: path, Flag: flag, Stars: stars, Reason: mark.Reason, Shot: i,
+				Size: info.Size(), Modified: info.ModTime().UnixNano(),
+			})
+		}
+	}
+	// Asked after the files were read, which can take long on a slow drive.
+	now, err := d.acting(folder)
+	if err != nil {
+		return actions.Marked{}, err
+	}
+	waiting, unchanged, err := d.service.store.AddSuggestions(now.By, files, suggest.Limits{PerRun: maxPerTurn, PerDay: maxPerDay})
+	if errors.Is(err, suggest.ErrTooMany) {
+		return actions.Marked{}, actions.Errorf(actions.CodeLimit, "the limit of suggestions is reached, tell the person")
+	}
+	if err != nil {
+		return actions.Marked{}, fmt.Errorf("failed to suggest marks: %w", err)
+	}
+	d.service.window.Suggested(now.By.Run())
+	return actions.Marked{Suggested: waiting, Unchanged: unchanged}, nil
+}
+
+// Suggestions implements actions.Desk.
+func (d *Desk) Suggestions(ctx context.Context, folder string) ([]actions.Suggestion, error) {
+	now, err := d.acting(folder)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.service.store.SuggestionsOfMaker(now.Kind, now.Ref, folder)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read suggestions: %w", err)
+	}
+	found := make([]actions.Suggestion, 0, len(rows))
+	for i := range rows {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("failed to read suggestions: %w", err)
+		}
+		row := &rows[i]
+		state := row.State
+		if state == suggest.Open {
+			if status := statusOf(row); status == StatusGone || status == StatusChanged {
+				state = actions.SuggestionOutdated
+			}
+		}
+		suggestion := actions.Suggestion{File: row.Path, State: state}
+		if row.SetFlag {
+			suggestion.Flag = flagName[row.FlagTo]
+		}
+		if row.SetStars {
+			suggestion.Stars = &row.StarsTo
+		}
+		found = append(found, suggestion)
+	}
+	return found, nil
+}
+
+// Offer implements actions.Desk.
+func (d *Desk) Offer(_ context.Context, folder string, files []string) error {
+	now, err := d.acting(folder)
+	if err != nil {
+		return err
+	}
+	if d.service.window.ShownFolder() != folder {
+		return actions.Errorf(actions.CodeRefused, "the window does not show this folder")
+	}
+	d.service.window.Offered(now.By.Run(), folder, files)
+	return nil
+}
+
+// Request implements actions.Desk.
+func (d *Desk) Request(ctx context.Context, id string, wait time.Duration) (actions.Request, error) {
+	return d.service.requests.Wait(ctx, d.caller, id, wait)
+}

@@ -63,7 +63,9 @@ func clean(text string, most int, lines bool) string {
 		if n == most {
 			break
 		}
-		if r == '\n' && !lines {
+		// Tabs and the separators of lines and paragraphs would join words or
+		// break a line that is to be one.
+		if unicode.IsSpace(r) && (r != '\n' || !lines) {
 			r = ' '
 		}
 		if r != '\n' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {

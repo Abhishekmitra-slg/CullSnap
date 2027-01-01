@@ -21,6 +21,8 @@ type MarkChange struct {
 	SetStars  bool   `json:"setStars"`
 	StarsFrom int    `json:"starsFrom"`
 	StarsTo   int    `json:"starsTo"`
+	// Proposal is the run whose suggestion the person applies with this change.
+	Proposal int64 `json:"proposal,omitempty"`
 }
 
 func (c *MarkChange) check() error {
@@ -59,6 +61,12 @@ func (s *SQLiteStore) ChangeMarks(by trace.By, sessionID string, changes []MarkC
 			}
 			if !unchanged {
 				left = append(left, change.Path)
+				continue
+			}
+			if change.Proposal != 0 {
+				if err := applySuggested(tx, by, change, sessionID, now); err != nil {
+					return err
+				}
 				continue
 			}
 			if change.SetFlag {

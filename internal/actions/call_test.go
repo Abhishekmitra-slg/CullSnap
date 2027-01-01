@@ -277,6 +277,12 @@ func TestUntrustedTextIsCutAndCleaned(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &text))
 	assert.True(t, strings.HasPrefix(text, "a[31mb\nc"), text)
 	assert.Equal(t, 500, len([]rune(text)))
+
+	// Tabs and separators of lines become spaces, and do not join words.
+	data, err = json.Marshal(actions.UntrustedText("a\tb\u2028c\u2029d"))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(data, &text))
+	assert.Equal(t, "a b c d", text)
 }
 
 func TestIDs(t *testing.T) {
