@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { GetRejectUndoCount, MoveRejects, PlanRejects, UndoRejectMove } from '../../wailsjs/go/app/App';
 import type { app } from '../../wailsjs/go/models';
 import { reportError } from '../errorLog';
+import type { History } from '../history';
 import { toast } from '../ui/Toast/toast';
 
 const NOTHING: ReadonlySet<string> = new Set();
@@ -24,7 +25,7 @@ const files = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'file' : 
  * the one that is confirmed. leave is the rejected files that stay because the
  * photo they are part of is not shown as rejected.
  */
-export function useRejects(folder: RejectsFolder, leave: string[]) {
+export function useRejects(folder: RejectsFolder, leave: string[], history: History) {
     const [asked, setAsked] = useState<{ dir: string; plan: app.RejectPlan; partners: boolean } | null>(null);
     const [planning, setPlanning] = useState(false);
     const [undoable, setUndoable] = useState({ dir: '', files: 0 });
@@ -36,6 +37,15 @@ export function useRejects(folder: RejectsFolder, leave: string[]) {
     const planned = useRef(0);
     const waiting = useRef(false);
     const counted = useRef(0);
+    // The toast of each folder's last move. Its Undo puts back whatever is latest,
+    // so it must go once that is no longer the batch the toast speaks of.
+    const offers = useRef(new Map<string, string>());
+    const withdraw = (dir: string) => {
+        const id = offers.current.get(dir);
+        if (id === undefined) return;
+        offers.current.delete(dir);
+        toast.close(id);
+    };
 
     // Asked from the backend, never worked out here: after one of two moves is
     // undone, or part of one, files are still in the rejects folder.
@@ -96,7 +106,11 @@ export function useRejects(folder: RejectsFolder, leave: string[]) {
         }
     };
 
+    // Every way of putting a move back comes through here: the backend only ever
+    // puts back the latest batch, so its step must not stay in the history.
     const undo = async (dir: string) => {
+        history.dropMove(dir, 'rejects');
+        withdraw(dir);
         setBusy(true);
         try {
             const result = await UndoRejectMove(dir);
@@ -128,15 +142,19 @@ export function useRejects(folder: RejectsFolder, leave: string[]) {
             const result = await MoveRejects(dir, id);
             const gone = new Set(result.moved.map(m => m.originalPath));
             if (now.current.folder.dir === dir) now.current.folder.remove(gone);
+            const moved = shots.filter(shot => shot.files.some(file => gone.has(file))).length;
+            if (moved > 0) history.recordMove(dir, 'rejects', `Move ${moved} ${moved === 1 ? 'reject' : 'rejects'}`);
             const parts = [`Moved ${files(result.moved.length)} to CullSnap Rejects.`];
             if (result.skipped.length > 0) parts.push(`${result.skipped.length} had changed and stayed.`);
             if (result.cancelled) parts.push('You cancelled the rest.');
             if (result.errors.length > 0) parts.push(`${result.errors.length} could not be moved: ${result.errors[0]}`);
-            toast.show({
+            withdraw(dir);
+            const offer = toast.show({
                 title: 'Rejects', detail: parts.join(' '), kind: result.errors.length > 0 ? 'error' : 'success',
                 duration: result.errors.length > 0 ? 0 : 10_000,
                 action: result.moved.length > 0 ? { label: 'Undo', onClick: () => void undo(dir) } : undefined,
             });
+            if (result.moved.length > 0) offers.current.set(dir, offer);
         } catch (e) {
             failed('Could not move the rejects', e);
         } finally {
@@ -163,6 +181,6 @@ export function useRejects(folder: RejectsFolder, leave: string[]) {
         },
         cancel: () => { planned.current++; waiting.current = false; setPlanning(false); setAsked(null); },
         confirm: () => void confirm(),
-        undo: () => void undo(folder.dir),
+        undo: () => undo(folder.dir),
     };
 }

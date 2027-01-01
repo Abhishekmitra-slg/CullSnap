@@ -240,7 +240,7 @@ describe('useHistory', () => {
 
     it('leaves the words about a move to what moves', async () => {
         const { now, undo, options } = await setup();
-        now().marks.history.recordMove('similar', 'Move 2 similar shots');
+        now().marks.history.recordMove('/p', 'similar', 'Move 2 similar shots');
         await undo();
         expect(options.moves.similar.undo).toHaveBeenCalledTimes(1);
         expect(toast.show).not.toHaveBeenCalled();
@@ -271,19 +271,21 @@ describe('useHistory', () => {
     });
 
     it('never puts back an older batch after the button already put one back', async () => {
-        const { now, undo, options } = await setup();
-        now().marks.history.recordMove('rejects', 'Move 1 reject');
-        now().marks.history.recordMove('rejects', 'Move 2 rejects');
+        const all = moves();
+        const { now, undo } = await setup({ moves: all });
+        // What the move hooks do, whichever way they were asked.
+        all.rejects.undo.mockImplementation(async () => now().marks.history.dropMove('/p', 'rejects'));
+        now().marks.history.recordMove('/p', 'rejects', 'Move 1 reject');
+        now().marks.history.recordMove('/p', 'rejects', 'Move 2 rejects');
 
-        await act(() => now().history.undoMove('rejects')); // the toast's button
-        expect(options.moves.rejects.undo).toHaveBeenCalledTimes(1);
+        await act(() => all.rejects.undo()); // the toast's button
         await act(() => now().marks.setFlag(['/p/a.jpg'], 'pick'));
         await undo(); // the pick
-        expect(options.moves.rejects.undo).toHaveBeenCalledTimes(1);
+        expect(all.rejects.undo).toHaveBeenCalledTimes(1);
         await undo(); // the older move, which is what is left
-        expect(options.moves.rejects.undo).toHaveBeenCalledTimes(2);
+        expect(all.rejects.undo).toHaveBeenCalledTimes(2);
         await undo();
-        expect(options.moves.rejects.undo).toHaveBeenCalledTimes(2);
+        expect(all.rejects.undo).toHaveBeenCalledTimes(2);
     });
 
     it('leaves screen and database equal after many marks, undos and redos', async () => {
