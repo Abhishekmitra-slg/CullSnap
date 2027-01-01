@@ -9,7 +9,7 @@
   "Analyzing…",
   "ArrowRight",
   "Background behind the photo",
-  "Checking the AI model files:",
+  "Checking the model files:",
   "Clear filters",
   "Compare needs two photos.",
   "Continue analysis",
@@ -198,9 +198,14 @@
   "from this device",
   "not downloaded"
  ],
+ "aiWords.ts": [
+  "CullSnap’s model",
+  "on this computer",
+  "sending to"
+ ],
  "cloudai/ConsentSheet.tsx": [
   ", CullSnap sends to",
-  "Allow sending to",
+  "Agree to send photos to",
   "Cancel",
   "Close",
   "CullSnap asks again before each run and shows the expected cost.",
@@ -239,6 +244,7 @@
   ", until CullSnap closes",
   "Add a provider…",
   "Choose model",
+  "Download a description model",
   "Edit",
   "Enter key",
   "Key missing",
@@ -246,18 +252,16 @@
   "No model chosen",
   "Not tested yet",
   "Review",
-  "Set up AI model",
   "Test",
-  "This computer",
-  "Turn on AI scoring to use this.",
-  "Withdraw permission",
-  "Withdraw permission for",
+  "Turn on AI analysis to use this.",
+  "Withdraw agreement",
+  "Withdraw agreement for",
   "key ends in",
   "no key",
   "no key needed",
   "no model chosen",
-  "no model set up",
-  "still has your permission to receive photos."
+  "not downloaded",
+  "still has your agreement to receive photos."
  ],
  "cloudai/PromptDialog.tsx": [
   "Close",
@@ -295,7 +299,7 @@
   "Change",
   "Close",
   "Connection test",
-  "Continue to permission",
+  "Continue to agreement",
   "Continue without a key",
   "CullSnap stops sending at this amount. It is CullSnap’s own count, so also set a limit at the provider.",
   "CullSnap’s list",
@@ -320,7 +324,6 @@
   "Name",
   "Name of the model",
   "No monthly budget",
-  "No monthly limit",
   "Number of tokens",
   "On this computer or in your network: no cost.",
   "Only the limit of each run applies.",
@@ -352,7 +355,7 @@
   "Use until CullSnap closes",
   "Works. An answer took",
   "above.",
-  "and your permission to send it photos is withdrawn. The record of what was spent is kept, and descriptions already made stay.",
+  "and your agreement to send it photos is withdrawn. The record of what was spent is kept, and descriptions already made stay.",
   "api-key header",
   "is enough for about",
   "lowest cost",
@@ -397,10 +400,10 @@
   "Sent",
   "Skip descriptions and score on this computer only",
   "Stopped at the limit of this run.",
-  "The AI models on this computer aren’t ready, so photos get a description only: no sharpness, faces or people.",
   "The analysis could not start:",
   "The estimate is out of date. Look at the new one",
   "The estimate was out of date and was made again.",
+  "The face and sharpness models aren’t ready, so photos get a description only: no sharpness, faces or people.",
   "The numbers are the same.",
   "The people you asked to forget are still forgotten, and can’t be found again until the models work.",
   "The settings have changed. Look at the new estimate",
@@ -419,7 +422,7 @@
   "changed since the analysis on this computer and",
   "described by another model. Scores of different models don’t compare well.",
   "is used up.",
-  "left out until the AI models are downloaded.",
+  "left out until the face and sharpness models are downloaded.",
   "made before you changed your instructions.",
   "none: the model runs at",
   "of",
@@ -697,11 +700,11 @@
   "RECOMMENDED",
   "Select model",
   "Set up AI Description",
-  "Set up AI scoring",
+  "Set up AI analysis",
   "Setup complete!",
   "Starting download...",
   "The model is ready. AI descriptions will be available on next analysis.",
-  "VLM not supported on this hardware."
+  "This computer can’t run a description model."
  ],
  "components/AboutModal.tsx": [
   "About CullSnap",
@@ -1093,12 +1096,12 @@
  ],
  "jobText.ts": [
   "AI analysis",
-  "AI models download",
   "Background work",
   "Cloud download",
-  "Describing photos (AI)",
+  "Describing photos",
   "Description model download",
   "Export",
+  "Face and sharpness models download",
   "Filtering candidates",
   "Grouping faces",
   "Import",
@@ -1107,7 +1110,7 @@
   "Moving similar shots",
   "Putting photos back",
   "Putting rejects back",
-  "Ranking photos (AI)",
+  "Ranking photos",
   "Reading capture times",
   "Reading folder",
   "Scanning photos",
@@ -1116,8 +1119,7 @@
   "Thumbnails",
   "Video tools download",
   "min left",
-  "s left",
-  "sending to"
+  "s left"
  ],
  "loupe/ActionBar.tsx": [
   "Advance after marking",
@@ -1234,10 +1236,10 @@
   "Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay."
  ],
  "setting aiDescribeWith": [
-  "Who describes photos"
+  "Describe photos with"
  ],
  "setting aiEngine": [
-  "Photo description engine"
+  "Description model"
  ],
  "setting aiInstructions": [
   "Your instructions",
@@ -1245,11 +1247,11 @@
  ],
  "setting aiModels": [
   "Face and sharpness models",
-  "Downloaded once."
+  "About 270 MB, downloaded once."
  ],
  "setting aiScoringEnabled": [
-  "AI scoring",
-  "Scores photos on this computer. Small copies are sent to an AI provider only if you add one below and confirm a run."
+  "AI analysis",
+  "Scores photos, finds faces and describes photos. With CullSnap’s models everything stays on this computer. Small copies are sent to an AI provider only if you add one below and confirm a run."
  ],
  "setting aiStorage": [
   "AI files"
@@ -1291,7 +1293,7 @@
   "New imports go here. Photos you already imported stay where they are."
  ],
  "setting keepAIEngineRunning": [
-  "Keep AI Engine Running",
+  "Keep the description model loaded",
   "Starts the next analysis faster, but holds gigabytes of memory while idle."
  ],
  "setting logs": [
@@ -1370,8 +1372,8 @@
  ],
  "settings/Diagnostics.tsx": [
   "CPU",
+  "Description model memory",
   "Disk read / write",
-  "Engine memory",
   "KB/s",
   "MB",
   "MB/s",
@@ -1412,7 +1414,7 @@
   "Sections of the settings",
   "Settings",
   "The settings could not be loaded:",
-  "Turn on AI scoring to use this."
+  "Turn on AI analysis to use this."
  ],
  "settings/ai.tsx": [
   "1 description came",
@@ -1427,28 +1429,28 @@
   "Composition (AI)",
   "Delete",
   "Delete model",
-  "Delete the model and the engine?",
+  "Delete the description model?",
+  "Download a description model",
   "Download models",
   "Face quality",
-  "Inferences:",
   "MB",
-  "MB · Engine",
+  "MB · Program to run it",
   "MB · Scores",
   "Model",
   "Models ready",
+  "Requests:",
   "Reset weights",
   "Scoring is ready, but the eye check could not be installed. The log says why.",
-  "Set up AI model",
   "Sharpness",
   "Start",
   "State:",
   "Stop",
   "The AI data",
   "The AI data could not be counted:",
+  "The description model could not start",
+  "The description model could not stop",
   "The download failed:",
-  "The downloaded model and engine files are deleted. They can be downloaded again. Your photos are not touched.",
-  "The engine could not start",
-  "The engine could not stop",
+  "The downloaded files of the description model are deleted. They can be downloaded again. Your photos are not touched.",
   "The model",
   "Your photos are not touched.",
   "again costs money. What you spent stays counted.",
@@ -1487,9 +1489,9 @@
   "Slower decoding is in use.",
   "Storage",
   "Theme",
-  "This includes the AI model choice, score weights and your instructions. The imports folder, the theme and whether ratings are saved beside photos stay as they are. Your photos are not touched.",
+  "This includes the choice of description model, score weights and your instructions. The imports folder, the theme and whether ratings are saved beside photos stay as they are. Your photos are not touched.",
   "Thumbnails:",
-  "Turn on AI scoring",
+  "Turn on AI analysis",
   "Use FFmpeg",
   "When a new version is out"
  ],

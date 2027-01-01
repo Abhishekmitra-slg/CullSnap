@@ -249,13 +249,13 @@ func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 func analysisPreflight(enabled, pluginsReady, hasModelFiles, cloudReady bool) error {
 	switch {
 	case !enabled:
-		return errors.New("AI scoring is disabled. Enable it in Settings")
+		return errors.New("AI analysis is off. Turn it on in Settings")
 	case cloudReady:
 		return nil
 	case !pluginsReady && hasModelFiles:
-		return errors.New("AI models could not be loaded. Download them again in Settings under AI Scoring, which replaces damaged files")
+		return errors.New("AI analysis can’t start, because the face and sharpness models could not be loaded. Download them again in Settings under AI, which replaces damaged files")
 	case !pluginsReady:
-		return errors.New("AI models are not installed. Download them in Settings under AI Scoring")
+		return errors.New("AI analysis can’t start, because the face and sharpness models are not downloaded. Download them in Settings under AI")
 	default:
 		return nil
 	}
@@ -768,7 +768,7 @@ func (a *App) groupFaces(ctx context.Context, by trace.By, folderPath string) in
 	a.removeOutdatedRankings(by, folderPath)
 	if a.recognitionDamaged() {
 		logger.Log.Warn("app: people were not recognised, because the model could not be loaded")
-		a.failAIStep(ctx, "clustering", "New faces could not be grouped by person, because the AI model could not be loaded. Download the models again in Settings under AI Scoring, which replaces damaged files")
+		a.failAIStep(ctx, "clustering", "New faces could not be grouped by person, because the face model could not be loaded. Download the models again in Settings under AI, which replaces damaged files")
 	} else {
 		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
 	}

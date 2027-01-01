@@ -43,7 +43,7 @@ The pages of this guide list the settings that belong to them.
         words: 'storage cache size gigabytes clean thumbnails data free',
         text: `
 - [setting:cacheSizes]: small pictures for the grid. They are made again when needed.
-- [setting:aiStorage]: the models, the engine and the scores of the AI analysis. The largest part is the model that describes photos, and [setting:aiData] can delete it.
+- [setting:aiStorage]: the models, the program that runs them and the scores of the AI analysis. The largest part is the model that describes photos, and [setting:aiData] can delete it.
 - [setting:cloudAlbums]: copies of albums from the cloud. See [page:cloud].
 
 Your photos and imports are never part of this.

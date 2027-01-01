@@ -381,9 +381,9 @@ func (a *App) emitVLMStepFailed(ctx context.Context, step string, err error) {
 	message := a.vlmSetupIssue()
 	switch {
 	case errors.Is(err, vlm.ErrEngineStopped):
-		message = "The photo description engine was stopped, so descriptions and rankings may be missing."
+		message = "The description model was stopped, so descriptions and rankings may be missing."
 	case message == "":
-		message = "The photo description engine could not start, so descriptions and rankings may be missing."
+		message = "The description model could not start, so descriptions and rankings may be missing."
 	}
 	a.failAIStep(ctx, step, message)
 }

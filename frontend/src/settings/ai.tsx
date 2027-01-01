@@ -70,7 +70,7 @@ export function ModelDownload() {
     );
 }
 
-/** The engine that describes photos. */
+/** CullSnap's model that describes photos. */
 export function Engine({ setupOpen, onSetUp }: { setupOpen: boolean; onSetUp: () => void }) {
     const [status, setStatus] = useState<VLMDetailedStatus | null>(null);
     const [busy, setBusy] = useState(false);
@@ -104,7 +104,7 @@ export function Engine({ setupOpen, onSetUp }: { setupOpen: boolean; onSetUp: ()
                 <>
                     <div>{status.modelName} — {status.backend} — {status.hardwareTier} tier</div>
                     <div className={styles.muted}>
-                        Inferences: {status.inferCount ?? 0}{status.ramUsageMB ? ` · Memory: ${status.ramUsageMB} MB` : ''} · Restarts: {status.restartCount ?? 0}
+                        Requests: {status.inferCount ?? 0}{status.ramUsageMB ? ` · Memory: ${status.ramUsageMB} MB` : ''} · Restarts: {status.restartCount ?? 0}
                         {ready && status.uptime ? ` · Up: ${status.uptime}` : ''}
                     </div>
                 </>
@@ -113,12 +113,12 @@ export function Engine({ setupOpen, onSetUp }: { setupOpen: boolean; onSetUp: ()
             <div className={styles.buttons}>
                 {status?.modelName ? (
                     <>
-                        <Button size="small" busy={busy} disabled={ready} onClick={() => void run('The engine could not start', StartVLMEngine)}>Start</Button>
-                        <Button size="small" busy={busy} disabled={!ready} onClick={() => void run('The engine could not stop', StopVLMEngine)}>Stop</Button>
+                        <Button size="small" busy={busy} disabled={ready} onClick={() => void run('The description model could not start', StartVLMEngine)}>Start</Button>
+                        <Button size="small" busy={busy} disabled={!ready} onClick={() => void run('The description model could not stop', StopVLMEngine)}>Stop</Button>
                         <Button size="small" kind="quiet" onClick={onSetUp}>Change model</Button>
                     </>
                 ) : (
-                    <Button size="small" onClick={onSetUp}>Set up AI model</Button>
+                    <Button size="small" onClick={onSetUp}>Download a description model</Button>
                 )}
             </div>
             {problem && <div role="alert" className={styles.failed}>{problem}</div>}
@@ -197,7 +197,7 @@ export function AIStorage({ version }: { version: number }) {
         <div className={styles.block}>
             <div>{formatBytes((info.totalMB ?? 0) * MB)} in total</div>
             <div className={styles.muted}>
-                Model {info.modelSizeMB ?? 0} MB · Engine {info.runtimeSizeMB ?? 0} MB · Scores {info.scoresDBSizeMB ?? 0} MB
+                Model {info.modelSizeMB ?? 0} MB · Program to run it {info.runtimeSizeMB ?? 0} MB · Scores {info.scoresDBSizeMB ?? 0} MB
             </div>
         </div>
     );
@@ -252,9 +252,9 @@ export function AIData({ onDeleted }: { onDeleted: () => void }) {
             {asked && (
                 <AlertDialog
                     danger
-                    title={asked === 'model' ? 'Delete the model and the engine?' : 'Clear the AI data?'}
+                    title={asked === 'model' ? 'Delete the description model?' : 'Clear the AI data?'}
                     description={asked === 'model'
-                        ? 'The downloaded model and engine files are deleted. They can be downloaded again. Your photos are not touched.'
+                        ? 'The downloaded files of the description model are deleted. They can be downloaded again. Your photos are not touched.'
                         : `All descriptions, rankings and the token counts of this computer are deleted and can’t be brought back. ${paidNote(paid)}Your photos are not touched.`}
                     confirmLabel={asked === 'model' ? 'Delete' : 'Clear'}
                     onConfirm={() => void remove(asked)}

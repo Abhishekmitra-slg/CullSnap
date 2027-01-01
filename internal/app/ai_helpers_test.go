@@ -92,7 +92,7 @@ func TestAnalysisPreflight(t *testing.T) {
 		wantSubstr             string // empty means analysis may start
 	}{
 		{"ready", true, true, true, ""},
-		{"disabled", false, true, true, "disabled"},
+		{"disabled", false, true, true, "analysis is off"},
 		{"models missing", true, false, false, "Download"},
 		{"models damaged", true, false, true, "could not be loaded"},
 	}

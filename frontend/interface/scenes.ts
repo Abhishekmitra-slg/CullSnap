@@ -29,7 +29,7 @@ const press = (name: string) => async (page: Page) => {
 const aiSettings = async (page: Page) => {
     await page.getByRole('button', {name: 'Settings', exact: true}).click();
     await page.getByRole('button', {name: 'AI', exact: true}).click();
-    await expect(page.getByRole('radiogroup', {name: 'Who describes photos'})).toBeVisible();
+    await expect(page.getByRole('radiogroup', {name: 'Describe photos with'})).toBeVisible();
 };
 const providerSheet = (button: string) => async (page: Page) => {
     await aiSettings(page);
@@ -107,12 +107,12 @@ export const scenes: Scene[] = [
     {name: 'ai-consent', backend: 'ai-consent', folder: true, open: async page => {
         await aiSettings(page);
         await page.getByRole('button', {name: 'Review: OpenAI'}).click();
-        await expect(page.getByRole('button', {name: 'Allow sending to OpenAI'})).toBeVisible();
+        await expect(page.getByRole('button', {name: 'Agree to send photos to OpenAI'})).toBeVisible();
     }},
     // After a test that worked, without permission yet: the sheet leads on to it.
     {name: 'ai-sheet-permission', backend: 'ai-consent', folder: true, open: async page => {
         await testedSheet(page, /^Works\./);
-        await expect(page.getByRole('button', {name: 'Continue to permission'})).toBeVisible();
+        await expect(page.getByRole('button', {name: 'Continue to agreement'})).toBeVisible();
     }},
     {name: 'ai-sheet-remove', backend: 'ai-key', folder: true, open: async page => {
         await providerSheet('Edit OpenAI')(page);
@@ -123,7 +123,7 @@ export const scenes: Scene[] = [
     {name: 'ai-providers-off', backend: 'ai-off', folder: true, open: async page => {
         await page.getByRole('button', {name: 'Settings', exact: true}).click();
         await page.getByRole('button', {name: 'AI', exact: true}).click();
-        await expect(page.getByRole('button', {name: 'Withdraw permission for OpenAI'})).toBeVisible();
+        await expect(page.getByRole('button', {name: 'Withdraw agreement for OpenAI'})).toBeVisible();
     }},
     // A low window: the sheets scroll inside and their buttons stay in view.
     {name: 'ai-sheet-low', backend: 'ai-failing', folder: true, viewport: {width: 1100, height: 700}, open: page => testedSheet(page, /^The test failed/)},

@@ -81,8 +81,8 @@ describe('the block in Settings', () => {
         stored = [info(), info({id: 'b', name: 'Other', tested: false}), info({id: 'c', name: 'Third', keyState: 'missing'})];
         const user = show();
 
-        const group = await screen.findByRole('radiogroup', {name: 'Who describes photos'});
-        expect(within(group).getByRole('radio', {name: /This computer/})).toHaveProperty('checked', true);
+        const group = await screen.findByRole('radiogroup', {name: 'Describe photos with'});
+        expect(within(group).getByRole('radio', {name: /CullSnap’s model/})).toHaveProperty('checked', true);
         expect(within(group).getByRole('radio', {name: /OpenAI.*key ends in abcd.*\$0\.42 of \$5\.00 this month/})).toHaveProperty('disabled', false);
         expect(within(group).getByRole('radio', {name: /Other/})).toHaveProperty('disabled', true);
         expect(screen.getByText('Not tested yet')).toBeTruthy();
@@ -92,28 +92,28 @@ describe('the block in Settings', () => {
         await user.click(within(group).getByRole('radio', {name: /OpenAI/}));
         expect(backend.UseAIProvider).toHaveBeenCalledWith('openai-1');
 
-        await user.click(screen.getByRole('button', {name: 'Withdraw permission for OpenAI'}));
+        await user.click(screen.getByRole('button', {name: 'Withdraw agreement for OpenAI'}));
         expect(backend.WithdrawAIConsent).toHaveBeenCalledWith('openai-1');
     });
 
-    it('asks for AI scoring first, and still lets permission be withdrawn', async () => {
+    it('asks for AI analysis first, and still lets permission be withdrawn', async () => {
         stored = [info()];
         vi.mocked(backend.GetAppConfig).mockResolvedValue(AppConfig.createFrom({aiScoringEnabled: false, probe: {OS: 'linux'}}));
         const user = show();
 
-        await user.click(await screen.findByRole('button', {name: 'Withdraw permission for OpenAI'}));
+        await user.click(await screen.findByRole('button', {name: 'Withdraw agreement for OpenAI'}));
 
         expect(backend.WithdrawAIConsent).toHaveBeenCalledWith('openai-1');
-        expect(screen.queryByRole('radiogroup', {name: 'Who describes photos'})).toBeNull();
+        expect(screen.queryByRole('radiogroup', {name: 'Describe photos with'})).toBeNull();
         expect(screen.queryByRole('button', {name: 'Add a provider…'})).toBeNull();
     });
 
     it('offers to set up the model of this computer', async () => {
         vi.mocked(backend.GetVLMDetailedStatus).mockResolvedValue(VLMDetailedStatus.createFrom({modelName: '', state: 'not_installed'}));
         const user = show();
-        const group = await screen.findByRole('radiogroup', {name: 'Who describes photos'});
+        const group = await screen.findByRole('radiogroup', {name: 'Describe photos with'});
 
-        await user.click(await within(group).findByRole('button', {name: 'Set up AI model'}));
+        await user.click(await within(group).findByRole('button', {name: 'Download a description model'}));
 
         expect(onSetUpAI).toHaveBeenCalled();
     });
@@ -156,7 +156,7 @@ describe('the provider sheet', () => {
         const user = show();
         const sheet = await openSheet(user, 'Edit OpenAI');
 
-        expect(within(sheet).getByRole('button', {name: 'Continue to permission'})).toBeTruthy();
+        expect(within(sheet).getByRole('button', {name: 'Continue to agreement'})).toBeTruthy();
     });
 
     it('offers memory only where there is no keychain', async () => {
@@ -267,7 +267,7 @@ describe('the provider sheet', () => {
         expect(alert.textContent).toBe('OpenAI refused the key' + 'q'.repeat(300));
         expect(within(sheet).getByRole('region', {name: 'Key'}).contains(alert)).toBe(true);
         expect(within(sheet).getByText('The test failed. See API key above.')).toBeTruthy();
-        expect(within(sheet).queryByRole('button', {name: 'Continue to permission'})).toBeNull();
+        expect(within(sheet).queryByRole('button', {name: 'Continue to agreement'})).toBeNull();
 
         await user.click(test);
         expect(await within(sheet).findByText('Works. An answer took 2.1 s.')).toBeTruthy();
@@ -312,7 +312,7 @@ describe('the consent sheet', () => {
         expect(backend.AgreeToAIProvider).not.toHaveBeenCalled();
 
         await user.click(await screen.findByRole('button', {name: 'Review: OpenAI'}));
-        await user.click(await screen.findByRole('button', {name: 'Allow sending to OpenAI'}));
+        await user.click(await screen.findByRole('button', {name: 'Agree to send photos to OpenAI'}));
         expect(backend.AgreeToAIProvider).toHaveBeenCalledWith('openai-1', 1, 'api.openai.com');
     });
 
