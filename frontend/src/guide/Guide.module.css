@@ -95,7 +95,8 @@
   background: var(--color-hover);
 }
 
-.list button[aria-current] {
+.list button[aria-current],
+.results li button[aria-current] {
   background: var(--color-press);
   color: var(--color-text);
 }
@@ -133,6 +134,16 @@
   color: var(--color-text);
   font-size: var(--font-20);
   font-weight: 600;
+}
+
+/* It has the focus for screen readers, and nothing to press. */
+.page h2:focus-visible {
+  outline: none;
+}
+
+/* Within a sentence a faint edge makes a key read as a stray letter. */
+.page kbd {
+  border-color: var(--color-control-line);
 }
 
 .page h3 {

@@ -1069,6 +1069,7 @@ function App() {
                     os={probe?.OS ?? ''}
                     onSetting={guide.over ? undefined : (section, title) => { setGuide(null); openSettings(section, title); }}
                     onCommands={guide.over ? undefined : () => { setGuide(null); showDialog('commandBox'); }}
+                    onShortcuts={guide.over ? undefined : () => { setGuide(null); showDialog('shortcuts'); }}
                     onClose={() => setGuide(null)}
                 />
             )}

@@ -16,7 +16,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function open(props: Partial<GuideProps> = {}) {
-    const given = { page: 'start', os: 'darwin', onSetting: vi.fn(), onCommands: vi.fn(), onClose: vi.fn(), ...props };
+    const given = { page: 'start', os: 'darwin', onSetting: vi.fn(), onCommands: vi.fn(), onShortcuts: vi.fn(), onClose: vi.fn(), ...props };
     return { user: userEvent.setup(), given, ...render(<Guide {...given} />) };
 }
 const title = () => screen.getByRole('heading', { level: 2, name: name => name !== 'CullSnap guide' });
@@ -76,6 +76,25 @@ describe('Guide', () => {
         await user.type(screen.getByRole('searchbox'), 'zzzz');
         await user.click(screen.getByRole('button', { name: 'Search in the command box' }));
         expect(given.onCommands).toHaveBeenCalledOnce();
+    });
+
+    it('shows the best page while typing, and Enter goes to it', async () => {
+        const { user } = open();
+        await user.type(screen.getByRole('searchbox'), 'lightroom');
+        expect(title().textContent).toBe('Stars in other programs');
+        expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+        await user.keyboard('{Escape}');
+        expect(title().textContent).toBe('Your first shoot');
+        await user.type(screen.getByRole('searchbox'), 'lightroom{Enter}');
+        await waitFor(() => expect(document.activeElement).toBe(title()));
+        expect(title().textContent).toBe('Stars in other programs');
+        expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('');
+    });
+
+    it('opens the list of all keys', async () => {
+        const { user, given } = open({ page: 'commands' });
+        await user.click(screen.getByRole('button', { name: 'Show all keys' }));
+        expect(given.onShortcuts).toHaveBeenCalledOnce();
     });
 
     it('closes alone with Escape when it is over a dialog', async () => {

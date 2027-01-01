@@ -8,7 +8,7 @@ export const add: readonly Page[] = [
         summary: 'Work on photos where they are, on the computer, a card or a drive.',
         words: 'directory disk external drive memory card recent drop drag',
         text: `
-1. Press [key:shoot.open], or **Open Folder** on the first screen.
+1. Press [key:shoot.open], **Open Folder** on the first screen, or **Add photos** in the sidebar.
 2. Choose the folder. CullSnap also reads the folders inside it.
 
 You can also drop a folder on the window. Nothing is copied: the photos stay where they are.

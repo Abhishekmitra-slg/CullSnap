@@ -8,11 +8,11 @@ export const start: readonly Page[] = [
         summary: 'From a full memory card to a folder with your keepers.',
         words: 'getting started begin tutorial workflow how to overview quick',
         text: `
-1. Press **Open Folder** and choose a folder of photos. Photos still on a phone or camera: see [page:devices].
+1. Press **Open Folder**, or **Add photos** in the sidebar, and choose a folder of photos. Photos still on a phone or camera: see [page:devices].
 2. Move with the arrow keys. Press [key:view.cull] to see one photo large, and [key:view.grid] to go back to the grid.
 3. Press [key:photo.pick] to pick a photo you want to keep and [key:photo.reject] to reject one. Give stars with [key:photo.stars.1] to [key:photo.stars.5].
 4. Press **Similar shots** in the sidebar to find series of almost the same photo, and [key:view.compare] to compare them side by side.
-5. Press the export button at the top right. CullSnap copies what you picked to a new folder.
+5. Press **Export** at the top right. CullSnap copies what you picked to a new folder.
 
 Your photos stay as they are. CullSnap never changes a photo, and it moves files only after you confirm it. Marks are saved at once, so you can stop at any time and go on later.
 

@@ -8,7 +8,7 @@ export const exporting: readonly Page[] = [
         summary: 'Copy your keepers to a new folder.',
         words: 'copy save deliver output rename session destination',
         text: `
-1. Press the export button at the top right.
+1. Press **Export** at the top right.
 2. Choose what to export: the picked photos, the selected ones, or all that are shown.
 3. Press **Choose…** and select a place. CullSnap makes a new folder there, and you can change its name.
 4. Look at the number of files and the free space, then press **Export**.

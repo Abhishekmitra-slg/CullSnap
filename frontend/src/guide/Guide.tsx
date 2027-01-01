@@ -9,7 +9,7 @@ import { Kbd } from '../ui/Kbd/Kbd';
 import { Changes } from './Changes';
 import { GROUPS, type Page, type System } from './page';
 import { PAGES } from './pages';
-import { commandOf, keyOf, pageOf, searchGuide, settingOf } from './search';
+import { commandOf, keyOf, pageOf, searchGuide, settingOf, type Hit } from './search';
 import { blocksOf, covers, type Inline } from './text';
 import styles from './Guide.module.css';
 
@@ -32,13 +32,19 @@ export interface GuideProps {
     onSetting?: (section: SectionId, title: string) => void;
     /** Opens the command box, for what the guide doesn't know. Left out like onSetting. */
     onCommands?: () => void;
+    /** Opens the list of all keys. Left out like onSetting. */
+    onShortcuts?: () => void;
     onClose: () => void;
 }
 
 /** The guide: one page for each thing CullSnap does, with a list and a search. */
-export function Guide({ page: asked, os, onSetting, onCommands, onClose }: GuideProps) {
-    const [shown, setShown] = useState(() => asked ?? last.page);
+export function Guide({ page: asked, os, onSetting, onCommands, onShortcuts, onClose }: GuideProps) {
+    const [chosen, setChosen] = useState(() => asked ?? last.page);
     const [query, setQuery] = useState('');
+    const searching = query.trim() !== '';
+    const hits = searching ? searchGuide(query) : [];
+    // While typing, the best page shows beside the results. Without the search, the chosen one is back.
+    const shown = hits[0]?.page.id ?? chosen;
     const scroller = useRef<HTMLDivElement>(null);
     const heading = useRef<HTMLHeadingElement>(null);
 
@@ -63,7 +69,7 @@ export function Guide({ page: asked, os, onSetting, onCommands, onClose }: Guide
     }, []);
 
     const open = (id: string) => {
-        setShown(id);
+        setChosen(id);
         setQuery('');
         // A screen reader goes on at the page. Without scrolling, which the page does itself.
         requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
@@ -72,7 +78,6 @@ export function Guide({ page: asked, os, onSetting, onCommands, onClose }: Guide
     const page = pageOf(shown);
     const at = PAGES.findIndex(p => p.id === shown);
     const next = at < 0 ? undefined : PAGES[at + 1];
-    const searching = query.trim() !== '';
 
     return (
         <Dialog title="CullSnap guide" size="wide" onClose={onClose} initialFocus={heading}>
@@ -81,14 +86,15 @@ export function Guide({ page: asked, os, onSetting, onCommands, onClose }: Guide
                     <label className={styles.search}>
                         <Search size={14} strokeWidth={1.5} aria-hidden="true" />
                         <input type="search" aria-label="Search the guide" placeholder="Search" value={query}
-                            onChange={e => setQuery(e.target.value)} />
+                            onChange={e => setQuery(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter' && hits.length > 0) open(shown); }} />
                     </label>
-                    {searching ? <Results query={query} onOpen={open} onCommands={onCommands} />
+                    {searching ? <Results hits={hits} shown={shown} onOpen={open} onCommands={onCommands} />
                         : <List shown={shown} onOpen={open} />}
                 </div>
                 <div ref={scroller} className={styles.page} onScroll={e => { last.scroll = e.currentTarget.scrollTop; }}>
                     <h2 ref={heading} tabIndex={-1}>{page?.title ?? CHANGES_TITLE}</h2>
-                    {page ? <PageText page={page} os={os} onOpen={open} onSetting={onSetting} /> : <Changes />}
+                    {page ? <PageText page={page} os={os} onOpen={open} onSetting={onSetting} onShortcuts={onShortcuts} /> : <Changes />}
                     {next && (
                         <div className={styles.next}>
                             <Button kind="quiet" onClick={() => open(next.id)}>
@@ -128,8 +134,7 @@ function List({ shown, onOpen }: { shown: string; onOpen: (id: string) => void }
     );
 }
 
-function Results({ query, onOpen, onCommands }: { query: string; onOpen: (id: string) => void; onCommands?: () => void }) {
-    const hits = searchGuide(query);
+function Results({ hits, shown, onOpen, onCommands }: { hits: Hit[]; shown: string; onOpen: (id: string) => void; onCommands?: () => void }) {
     return (
         <div className={styles.results}>
             <p role="status" className={styles.quiet}>
@@ -139,7 +144,7 @@ function Results({ query, onOpen, onCommands }: { query: string; onOpen: (id: st
             <ul aria-label="Pages found">
                 {hits.map(({ page, line }) => (
                     <li key={page.id}>
-                        <button type="button" onClick={() => onOpen(page.id)}>
+                        <button type="button" aria-current={page.id === shown ? 'page' : undefined} onClick={() => onOpen(page.id)}>
                             <strong>{page.title}</strong>
                             <span>{line}</span>
                         </button>
@@ -162,7 +167,15 @@ function SettingName({ setting, onSetting }: { setting: Setting; onSetting: OnSe
     );
 }
 
-function PageText({ page, os, onOpen, onSetting }: { page: Page; os: string; onOpen: (id: string) => void; onSetting: OnSetting }) {
+interface PageTextProps {
+    page: Page;
+    os: string;
+    onOpen: (id: string) => void;
+    onSetting: OnSetting;
+    onShortcuts: GuideProps['onShortcuts'];
+}
+
+function PageText({ page, os, onOpen, onSetting, onShortcuts }: PageTextProps) {
     // A setting that only a Mac has can't be opened elsewhere.
     const settings = (page.settings ?? []).flatMap(id => settingOf(id) ?? []).filter(setting => !setting.macOnly || os === 'darwin');
     const rows = keyRows().filter(row => row.commands.some(id => covers(page.commands, id)));
@@ -204,6 +217,7 @@ function PageText({ page, os, onOpen, onSetting }: { page: Page; os: string; onO
                 <>
                     <h3>Keys</h3>
                     <KeyTable groups={KEY_GROUPS.map(group => ({ group, rows: rows.filter(row => row.group === group) }))} />
+                    {onShortcuts && <Button size="small" onClick={onShortcuts}>Show all keys</Button>}
                 </>
             )}
             {settings.length > 0 && (
