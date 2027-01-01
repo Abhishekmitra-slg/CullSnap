@@ -349,7 +349,7 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
                     options={[
                         ...presets.map(n => ({value: String(n), label: priced ? `$${n}` : `${tokens(n)} tokens`})),
                         {value: 'other', label: priced ? 'Other amount…' : 'Other number…'},
-                        {value: 'none', label: priced ? 'No monthly budget' : 'No monthly limit'},
+                        {value: 'none', label: 'No monthly budget'},
                     ]}
                     onChange={value => {
                         if (value === 'other') { setOtherBudget(limit ? String(limit) : ''); return; }
@@ -381,7 +381,7 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
                 {provider && !added.current && <Button kind="quiet" className={styles.apart} onClick={() => setRemoving(true)}>Remove provider…</Button>}
                 <Button onClick={close}>Close</Button>
                 {provider?.tested && !provider.consented && keyDone && !failed && (
-                    <Button kind="primary" onClick={() => onConsent(provider.id)}>Continue to permission</Button>
+                    <Button kind="primary" onClick={() => onConsent(provider.id)}>Continue to agreement</Button>
                 )}
             </>}>
             <div className={styles.sheet}>
@@ -513,7 +513,7 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
                 <AlertDialog
                     danger
                     title={`Remove ${provider.name}?`}
-                    description={`${provider.keyState === 'session' ? 'Its key is forgotten' : 'Its key is deleted from the keychain'} and your permission to send it photos is withdrawn. The record of what was spent is kept, and descriptions already made stay.`}
+                    description={`${provider.keyState === 'session' ? 'Its key is forgotten' : 'Its key is deleted from the keychain'} and your agreement to send it photos is withdrawn. The record of what was spent is kept, and descriptions already made stay.`}
                     confirmLabel="Remove"
                     onConfirm={() => void remove()}
                     onClose={() => setRemoving(false)}

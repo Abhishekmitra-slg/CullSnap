@@ -28,7 +28,7 @@ You can keep culling while it runs. At the end, **Activity** says what this run 
 The AI only gives an opinion. It never picks, rejects or moves a photo.
 
 ## What counts in the score
-Sharpness is measured wherever the AI models on this computer work; a photo that only a provider described has none, see [page:describe]. Faces count only where there are some. Look and composition count only for photos that have a description, see [page:describe]. Under [setting:aiWeights] you say how much each part counts. The scores change at once, without a new analysis.
+Sharpness is measured wherever CullSnap’s models work; a photo that only a provider described has none, see [page:describe]. Faces count only where there are some. Look and composition count only for photos that have a description, see [page:describe]. Under [setting:aiWeights] you say how much each part counts. The scores change at once, without a new analysis.
 
 **Re-analyze from scratch** makes all results of the folder again. To delete the descriptions and rankings of all folders, or the model that makes them, use [setting:aiData]. Scores, faces and people stay.
 `,
@@ -85,7 +85,7 @@ Names stay when you analyze the folder again, unless you choose to forget the pe
         text: `
 A description says in words how a photo is composed and lit, and adds these two to its score. It is optional, and needs the AI analysis to be on.
 
-1. Under [setting:aiEngine], press **Set up AI model**.
+1. Under [setting:aiEngine], press **Download a description model**.
 2. Choose a model. CullSnap recommends one that fits this computer. The download is 4 to 6 GB.
 3. Press **Analyze with AI**. Descriptions are made after the scores and take much longer.
 
@@ -125,7 +125,7 @@ This is optional. Small copies of your photos go to the company you choose, and 
 5. Read what would be sent, and agree if that is fine with you.
 
 ## Ollama, LM Studio and your own server
-Ollama and LM Studio run a model on your computer. Start the program and load a model that can look at pictures, then add it with its own entry if the list offers one, or with Custom and its address: http://localhost:11434/v1 for Ollama, http://localhost:1234/v1 for LM Studio. It needs no key and costs nothing. To use one on another computer, type its address. An address in your network without encryption needs your permission in the same sheet, and then your photos cross the network unprotected. Ollama’s cloud models run on ollama.com, so CullSnap refuses them. With LM Link switched on, LM Studio can run a request on another of your devices.
+Ollama and LM Studio run a model on your computer. Start the program and load a model that can look at pictures, then add it with its own entry if the list offers one, or with Custom and its address: http://localhost:11434/v1 for Ollama, http://localhost:1234/v1 for LM Studio. It needs no key and costs nothing. To use one on another computer, type its address. An address in your network without encryption needs your go-ahead in the same sheet, and then your photos cross the network unprotected. Ollama’s cloud models run on ollama.com, so CullSnap refuses them. With LM Link switched on, LM Studio can run a request on another of your devices.
 
 ## What is sent
 A small copy of each photo you confirm, and your instructions. **Show the text that is sent** in the question about sending shows the words. Not sent are the original file, its name, the date, the place, camera data and names of people. Faces can be recognised in the copy, so think of the people in it, and of your clients.
@@ -133,7 +133,7 @@ A small copy of each photo you confirm, and your instructions. **Show the text t
 ## Money
 CullSnap stops at your budget. It counts for itself and can be a little off, so also set a limit at the provider. Anthropic bills a tenth more for an account set to process in the US, and CullSnap counts that higher price unless the answer says otherwise. See [page:usage] for what you have used.
 
-Your key is stored in the keychain of your system. **Withdraw permission** stops any sending. **Remove provider…** also deletes the key.
+Your key is stored in the keychain of your system. **Withdraw agreement** stops any sending. **Remove provider…** also deletes the key.
 
 How to start a run: [page:paid].
 `,
@@ -142,7 +142,7 @@ How to start a run: [page:paid].
             'GetAIProviders', 'SaveAIProvider', 'SaveAIProviderKey', 'ListAIModels', 'TestAIProvider', 'CancelAITest', 'GetAIConsent',
             'AgreeToAIProvider', 'WithdrawAIConsent', 'UseAIProvider', 'RemoveAIProvider',
         ],
-        sources: ['cloudai/ConsentSheet.tsx', 'cloudai/DescribeWith.tsx', 'cloudai/ProviderSheet.tsx', 'cloudai/format.ts'],
+        sources: ['aiWords.ts', 'cloudai/ConsentSheet.tsx', 'cloudai/DescribeWith.tsx', 'cloudai/ProviderSheet.tsx', 'cloudai/format.ts'],
     },
     {
         id: 'paid',
@@ -160,11 +160,11 @@ First set up a provider, see [page:providers].
 
 To save money, cull first and send only the picked photos. Rejected photos and videos are never sent.
 
-The sheet also says when the AI models on this computer aren't ready, and how many photos are left out because they were changed since those models measured them.
+The sheet also says when the face and sharpness models aren't ready, and how many photos are left out because they were changed since those models measured them.
 
 **Skip descriptions and score on this computer only** runs the analysis without the provider.
 
-## Without the AI models
+## Without the face and sharpness models
 A provider can describe photos even where the [setting:aiModels] aren't downloaded or can't work. The photos then get a description and a score from it, but no sharpness, faces or people. Once the models work, **Analyze with AI** adds those and keeps the descriptions. If you chose to forget the people when analyzing from scratch, they are forgotten all the same.
 
 ## Pause

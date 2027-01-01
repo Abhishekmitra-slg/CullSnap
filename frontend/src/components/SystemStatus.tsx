@@ -1,3 +1,4 @@
+import { modelStateText } from '../aiWords';
 import styles from './SystemStatus.module.css';
 
 interface VLMStatus {
@@ -33,7 +34,7 @@ export function SystemStatus({ vlmStatus, onVLMClick }: { vlmStatus: VLMStatus |
             className={styles.engine}
             style={{ color: vlmColor(vlmStatus.state) }}
         >
-            AI: {vlmStatus.state}
+            Description model: {modelStateText(vlmStatus.state, !!vlmStatus.modelName).toLowerCase()}
         </button>
     );
 }

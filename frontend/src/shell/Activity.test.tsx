@@ -103,7 +103,7 @@ describe('Activity', () => {
 
         expect(backend.StopJob).toHaveBeenCalledWith(7);
         expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('2');
-        expect(screen.getByText('Scoring photos · 2 of 4')).toBeTruthy();
+        expect(screen.getByText('Scoring photos · on this computer · 2 of 4')).toBeTruthy();
     });
 
     it('pauses an analysis, and continues the last paused run of a folder', async () => {

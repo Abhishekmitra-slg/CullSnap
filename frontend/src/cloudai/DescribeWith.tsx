@@ -1,6 +1,7 @@
 import {useEffect, useState, type ReactNode} from 'react';
 import {GetVLMDetailedStatus, UseAIProvider, WithdrawAIConsent} from '../../wailsjs/go/app/App';
 import type {AIProviderInfo, VLMDetailedStatus} from '../backend';
+import {ON_THIS_COMPUTER, OWN_MODEL} from '../aiWords';
 import {reportError} from '../errorLog';
 import type {Labels} from '../settings/fields';
 import {messageOf} from '../settings/useSettings';
@@ -39,7 +40,7 @@ interface DescribeWithProps {
     onSetUp: () => void;
 }
 
-/** Who describes photos: this computer, or a provider with the person's own key. */
+/** Who describes photos: CullSnap's model, or a provider with the person's own key. */
 export function DescribeWith({providers: {data, problem, reload}, labels, photoPath, scoring, setupOpen, onSetUp}: DescribeWithProps) {
     const [engine, setEngine] = useState<VLMDetailedStatus | null>(null);
     // The id of the provider whose sheet is open, '' to add one.
@@ -65,18 +66,18 @@ export function DescribeWith({providers: {data, problem, reload}, labels, photoP
 
     const failure = (failed ?? problem) && <div role="alert" className={styles.failed}>{failed ?? problem}</div>;
     const withdraw = (p: AIProviderInfo) => (
-        <Button size="small" kind="quiet" aria-label={`Withdraw permission for ${p.name}`} onClick={() => void run(() => WithdrawAIConsent(p.id))}>
-            Withdraw permission
+        <Button size="small" kind="quiet" aria-label={`Withdraw agreement for ${p.name}`} onClick={() => void run(() => WithdrawAIConsent(p.id))}>
+            Withdraw agreement
         </Button>
     );
 
     if (!scoring) {
         return (
             <div className={styles.block}>
-                <p className={settings.help}>Turn on AI scoring to use this.</p>
+                <p className={settings.help}>Turn on AI analysis to use this.</p>
                 {data?.providers.filter(p => p.consented).map(p => (
                     <div key={p.id} className={styles.row}>
-                        <span>{p.name} still has your permission to receive photos.</span>
+                        <span>{p.name} still has your agreement to receive photos.</span>
                         {withdraw(p)}
                     </div>
                 ))}
@@ -99,11 +100,12 @@ export function DescribeWith({providers: {data, problem, reload}, labels, photoP
             {data && (
                 <div role="radiogroup" {...labels} className={styles.choices}>
                     <div className={styles.provider}>
-                        {radio(LOCAL, data.active === LOCAL, false, 'This computer', engine?.modelName ?? '',
-                            !engine ? '' : !engine.modelName ? 'no model set up' : engine.state === 'ready' ? 'ready' : 'installed')}
+                        {radio(LOCAL, data.active === LOCAL, false, OWN_MODEL, engine?.modelName ?? '',
+                            [ON_THIS_COMPUTER, !engine ? '' : !engine.modelName ? 'not downloaded' : engine.state === 'ready' ? 'loaded' : 'downloaded']
+                                .filter(Boolean).join(' · '))}
                         {engine && !engine.modelName && (
                             <div className={styles.actions}>
-                                <Button size="small" kind="quiet" onClick={onSetUp}>Set up AI model</Button>
+                                <Button size="small" kind="quiet" onClick={onSetUp}>Download a description model</Button>
                             </div>
                         )}
                     </div>
