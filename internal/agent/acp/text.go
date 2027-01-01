@@ -49,7 +49,8 @@ var errTooMuch = errors.New("the agent sent more than CullSnap accepts")
 
 // meter ends the reading of an agent that sends without end.
 type meter struct {
-	r io.Reader
+	r     io.Reader
+	limit int // bytes of one turn; maxTurnBytes when the meter was made
 
 	mu       sync.Mutex
 	bytes    int
@@ -67,7 +68,7 @@ func (m *meter) Read(p []byte) (int, error) {
 			m.messages++
 		}
 	}
-	if m.bytes > maxTurnBytes || m.messages > maxTurnMessages {
+	if m.bytes > m.limit || m.messages > maxTurnMessages {
 		m.over = true
 		return 0, errTooMuch
 	}

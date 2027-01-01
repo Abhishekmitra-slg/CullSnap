@@ -58,7 +58,7 @@ type conversation struct {
 func newConversation(launch agent.Launch, process *proc.Process, stderr *ring, sink agent.Sink) *conversation {
 	c := &conversation{
 		launch: launch, process: process, stderr: stderr, sink: sink,
-		meter:  &meter{r: process.Stdout},
+		meter:  &meter{r: process.Stdout, limit: maxTurnBytes},
 		calls:  map[sdk.ToolCallId]*call{},
 		ending: make(chan struct{}),
 		done:   make(chan struct{}),
