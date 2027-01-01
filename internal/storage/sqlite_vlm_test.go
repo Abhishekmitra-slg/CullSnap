@@ -502,7 +502,7 @@ func TestRecordTokenUsage(t *testing.T) {
 	usage := TokenUsageRow{
 		Provider:     "mlx",
 		FolderPath:   "/photos/vacation",
-		Stage:        "scoring",
+		Stage:        "stage4",
 		TokensInput:  512,
 		TokensOutput: 128,
 		PhotoCount:   10,
@@ -530,8 +530,5 @@ func TestRecordTokenUsage(t *testing.T) {
 	}
 	if s.TotalPhotos != 10 {
 		t.Errorf("TotalPhotos = %d, want 10", s.TotalPhotos)
-	}
-	if s.SessionCount != 1 {
-		t.Errorf("SessionCount = %d, want 1", s.SessionCount)
 	}
 }

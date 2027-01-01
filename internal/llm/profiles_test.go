@@ -19,7 +19,7 @@ func TestProfilesFile(t *testing.T) {
 	require.NoError(t, err)
 
 	// Every field is required except these.
-	optional := []string{"body", "detail", "notes", "costInUsage", "modelPrefix"}
+	optional := []string{"body", "detail", "notes", "costInUsage", "modelPrefix", "toolEffort"}
 	var raw []map[string]any
 	require.NoError(t, json.Unmarshal(llm.ProfilesJSON, &raw))
 	required := []string{
@@ -44,6 +44,7 @@ func TestProfilesFile(t *testing.T) {
 		assert.Contains(t, []llm.AnswerMode{llm.AnswerSchema, llm.AnswerJSON, llm.AnswerText}, p.Dialect.Answer, p.ID)
 		assert.Contains(t, []string{llm.MaxTokens, llm.MaxCompletionTokens}, p.Dialect.MaxTokens, p.ID)
 		assert.Contains(t, []string{"", "none", "low"}, p.Dialect.Effort, p.ID)
+		assert.Contains(t, []string{"", "none", "low"}, p.ToolEffort, p.ID)
 		assert.GreaterOrEqual(t, p.MaxPictures, 2, p.ID)
 		assert.Positive(t, p.Workers, p.ID)
 		for _, s := range p.Suggested {

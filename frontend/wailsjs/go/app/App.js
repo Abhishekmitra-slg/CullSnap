@@ -58,6 +58,10 @@ export function CheckForUpdate() {
   return window['go']['app']['App']['CheckForUpdate']();
 }
 
+export function CheckInstructions(arg1) {
+  return window['go']['app']['App']['CheckInstructions'](arg1);
+}
+
 export function CheckRatingFiles(arg1) {
   return window['go']['app']['App']['CheckRatingFiles'](arg1);
 }
@@ -260,6 +264,10 @@ export function GetPhotoDetails(arg1) {
 
 export function GetPhotoInfo(arg1) {
   return window['go']['app']['App']['GetPhotoInfo'](arg1);
+}
+
+export function GetPromptPreview(arg1) {
+  return window['go']['app']['App']['GetPromptPreview'](arg1);
 }
 
 export function GetRatingFiles(arg1) {

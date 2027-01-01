@@ -126,7 +126,7 @@
   box-sizing: border-box;
   min-width: 0;
   padding: 6px var(--space-2);
-  background: var(--color-canvas);
+  background: var(--color-raised);
   border: 1px solid var(--color-control-line);
   border-radius: var(--radius-control);
   color: var(--color-text);
@@ -234,4 +234,31 @@
   align-items: center;
   gap: 0 var(--space-1);
   min-height: 24px;
+}
+
+/* As high as the text, up to most of the window; then the step's panel scrolls. */
+.promptSteps {
+  display: flex;
+  flex-direction: column;
+  max-height: 60vh;
+}
+
+/* The prompt can be selected, and wraps instead of scrolling sideways. */
+.prompt {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.prompt h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--font-12);
+  color: var(--color-text-2);
+}
+
+.prompt pre {
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--font-12);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

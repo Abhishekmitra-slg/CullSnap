@@ -135,7 +135,7 @@ func closed() []Action {
 		Closed("ai.usage", "Names the person's providers and what they spend, which is theirs to see",
 			"GetAIUsage"),
 		Closed("settings.own", "Changes all settings at once, or text that steers every later analysis",
-			"SaveAppConfig", "ResetAppConfig", "SetVLMCustomInstructions"),
+			"SaveAppConfig", "ResetAppConfig", "SetVLMCustomInstructions", "CheckInstructions", "GetPromptPreview"),
 		Closed("imports.folder", "The folder that holds the person's originals is theirs to choose",
 			"ChooseImportsFolder", "UseDefaultImportsFolder", "MoveImports", "CancelImportsMove",
 			"GetImportsMove", "GetImportsStatus"),

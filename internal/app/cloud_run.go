@@ -171,6 +171,17 @@ func (a *App) registerCloudRun(run *cloudRun, cancel context.CancelFunc) {
 	a.cloudAI.running[run] = struct{}{}
 }
 
+// pausing reports whether a run is ending because the person paused it.
+func (a *App) pausing(run *cloudRun) bool {
+	if a.appContext().Err() != nil {
+		return false // quitting
+	}
+	a.cloudAI.mu.Lock()
+	job, revoked := run.job, run.revoked
+	a.cloudAI.mu.Unlock()
+	return !revoked && job.Pausing()
+}
+
 // endCloudRun keeps the ticket of a run that can go on, and drops any other.
 func (a *App) endCloudRun(run *cloudRun, job *jobs.Handle) {
 	if run == nil {
@@ -1005,6 +1016,9 @@ func (a *App) runTicket(ctx context.Context, t *cloudTicket, first bool) (err er
 		Profile:  t.provider.Profile,
 		Name:     t.provider.Name,
 		Sending:  run.send,
+		// A pause lets what is out finish. Stopping, quitting and a withdrawn
+		// agreement do not.
+		Finishing: func() bool { return a.pausing(run) },
 	})
 	if err != nil {
 		return err

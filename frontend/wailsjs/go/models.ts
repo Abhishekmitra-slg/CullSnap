@@ -992,6 +992,28 @@ export namespace app {
 	        this.earlierDirs = source["earlierDirs"];
 	    }
 	}
+	export class InstructionCheck {
+	    kept: string;
+	    dropped: string[];
+	    localCharacters: number;
+	    tokensPerPhoto: number;
+	    usdPerThousandPhotos: number;
+	    priced: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new InstructionCheck(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kept = source["kept"];
+	        this.dropped = source["dropped"];
+	        this.localCharacters = source["localCharacters"];
+	        this.tokensPerPhoto = source["tokensPerPhoto"];
+	        this.usdPerThousandPhotos = source["usdPerThousandPhotos"];
+	        this.priced = source["priced"];
+	    }
+	}
 	export class MirrorStats {
 	    totalMB: number;
 	
@@ -1274,6 +1296,22 @@ export namespace app {
 	    }
 	}
 	
+	export class PromptPreview {
+	    system: string;
+	    yours: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PromptPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.system = source["system"];
+	        this.yours = source["yours"];
+	        this.message = source["message"];
+	    }
+	}
 	export class RatingFiles {
 	    saved: number;
 	    waiting: number;

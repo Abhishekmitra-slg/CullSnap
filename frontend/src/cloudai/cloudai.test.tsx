@@ -129,6 +129,8 @@ describe('the provider sheet', () => {
         const field = within(sheet).getByLabelText('API key') as HTMLInputElement;
         expect(field.type).toBe('password');
         expect(field.getAttribute('autocomplete')).toBe('off');
+        // Nothing to save yet.
+        expect(within(sheet).getByRole('button', {name: 'Save key'})).toHaveProperty('disabled', true);
         await user.type(field, KEY);
         await user.click(within(sheet).getByRole('button', {name: 'Save key'}));
 

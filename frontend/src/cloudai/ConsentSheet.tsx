@@ -1,6 +1,7 @@
-import {useRef, useState} from 'react';
+import {useRef, useState, type ReactNode} from 'react';
 import type {app} from '../../wailsjs/go/models';
 import {messageOf} from '../settings/useSettings';
+import {PromptDialog} from './PromptDialog';
 import {Button} from '../ui/Button/Button';
 import {Dialog} from '../ui/Dialog/Dialog';
 import {ExternalLink} from './ExternalLink';
@@ -21,6 +22,8 @@ export interface ConsentSheetProps {
     termsPage?: string;
     /** What holds after agreeing. */
     footnotes?: string[];
+    /** A control under the notes, such as the one that shows the prompt. */
+    more?: ReactNode;
     agreeLabel: string;
     onAgree: () => Promise<void>;
     onCancel: () => void;
@@ -29,7 +32,7 @@ export interface ConsentSheetProps {
 }
 
 /** What is asked before anything is sent. Cancel has the focus. */
-export function ConsentSheet({recipient, destination, purpose, sent, notSent, sample, notes, termsPage, footnotes = [], agreeLabel, onAgree, onCancel, readOnly = false}: ConsentSheetProps) {
+export function ConsentSheet({recipient, destination, purpose, sent, notSent, sample, notes, termsPage, footnotes = [], more, agreeLabel, onAgree, onCancel, readOnly = false}: ConsentSheetProps) {
     const cancel = useRef<HTMLButtonElement>(null);
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
@@ -64,6 +67,7 @@ export function ConsentSheet({recipient, destination, purpose, sent, notSent, sa
                 )}
                 {notSent.length > 0 && <p><strong>Not sent:</strong> {notSent.join(', ')}.</p>}
                 {notes.map(note => <p key={note}>{note}</p>)}
+                {more && <div>{more}</div>}
                 {termsPage && <p>{recipient}’s own terms decide how long it keeps the photos and what it uses them for. <ExternalLink href={termsPage}>Read them</ExternalLink></p>}
                 {!readOnly && footnotes.map(note => <p key={note} className={styles.hint}>{note}</p>)}
                 {problem && <div role="alert" className={styles.failed}>{problem}</div>}
@@ -96,10 +100,12 @@ const onThisComputer = (host: string) => /^(localhost|127(\.\d+){3}|\[::1\])(:\d
 /** The consent sheet of one provider, from what the backend says about it. */
 export function ProviderConsent({request, onAgree, onCancel, readOnly}: {request: app.AIConsentRequest; onAgree: () => Promise<void>; onCancel: () => void; readOnly?: boolean}) {
     const {name, host, local, sample} = request;
+    const [prompt, setPrompt] = useState(false);
     const words = (keys: string[], table: Record<string, string>) => keys.map(key => table[key] ?? key);
     const where = onThisComputer(host) ? 'on this computer' : 'in your network';
-    return (
+    return (<>
         <ConsentSheet
+            more={<Button size="small" onClick={() => setPrompt(true)}>Show the text that is sent</Button>}
             recipient={name}
             destination={host}
             purpose="To describe and rank photos"
@@ -123,5 +129,6 @@ export function ProviderConsent({request, onAgree, onCancel, readOnly}: {request
             onCancel={onCancel}
             readOnly={readOnly}
         />
-    );
+        {prompt && <PromptDialog onClose={() => setPrompt(false)} />}
+    </>);
 }

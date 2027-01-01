@@ -131,8 +131,8 @@ func TestSanitizeCustomInstructions(t *testing.T) {
 }
 
 func TestSanitizeCustomInstructionsMaxLength(t *testing.T) {
-	// Build a 600-char input of safe content (no rejected prefixes).
-	input := strings.Repeat("a", 600)
+	// More than the limit, of safe content (no rejected prefixes).
+	input := strings.Repeat("a", MaxCustomInstructionsLen+100)
 	got := SanitizeCustomInstructions(input)
 
 	if len([]rune(got)) != MaxCustomInstructionsLen {
