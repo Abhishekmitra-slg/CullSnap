@@ -68,6 +68,8 @@ type cloudFixture struct {
 	t      *testing.T
 	a      *App
 	folder string
+	// shown are the photos the window names, for the scope of that name.
+	shown  []string
 	server *llmtest.Server
 	id     string
 
@@ -155,7 +157,7 @@ func (f *cloudFixture) sent() int {
 
 func (f *cloudFixture) estimate(scope string) CloudRunEstimate {
 	f.t.Helper()
-	est, err := f.a.EstimateCloudRun(f.folder, scope)
+	est, err := f.a.EstimateCloudRun(f.folder, scope, f.shown)
 	require.NoError(f.t, err)
 	return est
 }
@@ -723,7 +725,7 @@ func TestCloudRunPathsMustBeOpen(t *testing.T) {
 	f.a.PathAllowed = func(string) bool { return false }
 	_, err = f.a.GetAIConsent(f.id, photo)
 	assert.Error(t, err)
-	_, err = f.a.EstimateCloudRun(f.folder, scopeMissing)
+	_, err = f.a.EstimateCloudRun(f.folder, scopeMissing, nil)
 	assert.Error(t, err)
 }
 

@@ -32,6 +32,7 @@ const (
 	scopeMissing = "missing" // photos without a description
 	scopePicked  = "picked"  // picked ones of those
 	scopeAll     = "all"
+	scopeShown   = "shown" // those the window shows or has selected
 )
 
 const (
@@ -97,9 +98,16 @@ type cloudTicket struct {
 	// copies are shots of which one file has a description and others lack it.
 	copies []sentShot
 
-	minUSD, capUSD       budget.Money // the worst case of one request, and the cap
-	minTokens, capTokens int64
-	forgetPeople         bool
+	minUSD    budget.Money // the worst case of one request
+	minTokens int64
+	// The caps the estimate proposes. Never written again: a second start of the
+	// same estimate reads them while the first one sets its caps below.
+	offeredUSD    budget.Money
+	offeredTokens int64
+	// What the person confirmed. Written only by the one start that took the ticket.
+	capUSD       budget.Money
+	capTokens    int64
+	forgetPeople bool
 
 	mu     sync.Mutex
 	todo   []sentShot // still without a new description
@@ -264,6 +272,7 @@ type CloudRunEstimate struct {
 	// their numbers from one estimate.
 	MissingPhotos int `json:"missingPhotos"`
 	PickedPhotos  int `json:"pickedPhotos"`
+	ShownPhotos   int `json:"shownPhotos"`
 	AllPhotos     int `json:"allPhotos"`
 	// Described have a description already, OtherModel of those by another model,
 	// OtherText made with other instructions of the person.
@@ -315,8 +324,8 @@ type counting struct {
 
 	rejected, videos, described, otherModel, otherText int
 	// The photos that each scope would describe.
-	missing, picked, all int
-	stale                int // shots left out, see CloudRunEstimate.Stale
+	missing, picked, shown, all int
+	stale                       int // shots left out, see CloudRunEstimate.Stale
 }
 
 // currentDescription returns a description of the file, unless the file was
@@ -371,7 +380,9 @@ func (a *App) folderPhotos(folder string) (paths []string, videos int, err error
 	return paths, videos, nil
 }
 
-func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instructions string) (counting, error) {
+// countCloudRun counts a folder for a run. only are the photos that the window
+// shows or has selected, for scopeShown; any file of a shot stands for the shot.
+func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instructions string, only []string) (counting, error) {
 	c := counting{files: map[string]sentFile{}, shotOf: map[string]string{}, unsent: map[string]bool{}}
 	paths, videos, err := a.folderPhotos(folder)
 	if err != nil {
@@ -387,6 +398,11 @@ func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instr
 		return c, err
 	}
 	hash := vlm.HashCustomInstructions(instructions)
+	// Only names photos that the folder already holds, so it opens nothing.
+	named := make(map[string]bool, len(only))
+	for _, path := range only {
+		named[filepath.Clean(path)] = true
+	}
 	for _, s := range grouped {
 		if err := ctx.Err(); err != nil {
 			return c, err
@@ -432,6 +448,7 @@ func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instr
 				c.otherText++
 			}
 		}
+		shown := slices.ContainsFunc(shot.files, func(f string) bool { return named[f] })
 		c.all++
 		wanted := description == nil
 		if wanted {
@@ -446,8 +463,11 @@ func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instr
 			if picked {
 				c.picked++
 			}
+			if shown {
+				c.shown++
+			}
 		}
-		if scope == scopePicked && !picked {
+		if scope == scopePicked && !picked || scope == scopeShown && !shown {
 			for _, file := range shot.files {
 				c.unsent[file] = true
 			}
@@ -650,13 +670,14 @@ func (a *App) monthLeft(p *storage.AIProvider, price llm.Price) (cost budget.Mon
 
 // EstimateCloudRun looks at a folder and says what describing it with the chosen
 // provider would send and cost. Its id confirms exactly that to StartCloudRun.
-func (a *App) EstimateCloudRun(folder, scope string) (_ CloudRunEstimate, err error) {
+// shown is read for the scope "shown" and for its count in every scope.
+func (a *App) EstimateCloudRun(folder, scope string, shown []string) (_ CloudRunEstimate, err error) {
 	ctx, end, err := a.begin("estimating a paid run")
 	if err != nil {
 		return CloudRunEstimate{}, err
 	}
 	defer end(&err)
-	if scope != scopeMissing && scope != scopePicked && scope != scopeAll {
+	if scope != scopeMissing && scope != scopePicked && scope != scopeAll && scope != scopeShown {
 		return CloudRunEstimate{}, fmt.Errorf("unknown scope %q", scope)
 	}
 	// An earlier sheet is gone, whatever this one can do.
@@ -697,7 +718,7 @@ func (a *App) EstimateCloudRun(folder, scope string) (_ CloudRunEstimate, err er
 
 	folder = filepath.Clean(folder)
 	instructions := vlm.SanitizeCustomInstructions(a.GetVLMCustomInstructions())
-	c, err := a.countCloudRun(ctx, folder, scope, p.Model, instructions)
+	c, err := a.countCloudRun(ctx, folder, scope, p.Model, instructions, shown)
 	if err != nil {
 		return est, err
 	}
@@ -710,6 +731,7 @@ func (a *App) EstimateCloudRun(folder, scope string) (_ CloudRunEstimate, err er
 	est.NoModels, est.Stale = !a.localScoring(), c.stale
 	est.OtherModel, est.OtherText = c.otherModel, c.otherText
 	est.MissingPhotos, est.PickedPhotos, est.AllPhotos = c.missing, c.picked, c.all
+	est.ShownPhotos = c.shown
 
 	output, err := a.expectedOutput(&p, probe)
 	if err != nil {
@@ -781,8 +803,8 @@ func (a *App) EstimateCloudRun(folder, scope string) (_ CloudRunEstimate, err er
 		id: id, folder: folder, scope: scope, provider: p, probe: probe, price: price,
 		instructions: instructions, created: time.Now(),
 		files: c.files, shotOf: c.shotOf, copies: c.copies, todo: c.todo, ranked: map[string]bool{},
-		minUSD: worst.Cost, capUSD: capCost,
-		minTokens: worst.InputTokens + worst.OutputTokens, capTokens: capTokens,
+		minUSD: worst.Cost, offeredUSD: capCost,
+		minTokens: worst.InputTokens + worst.OutputTokens, offeredTokens: capTokens,
 	}
 	a.cloudAI.mu.Lock()
 	a.cloudAI.ticket = ticket
@@ -819,7 +841,7 @@ type CloudRunOptions struct {
 // chooseCaps returns the caps of a run: the person's, else the estimate's. It
 // leaves the ticket as it is, so that a refused number can be corrected.
 func (a *App) chooseCaps(t *cloudTicket, opts CloudRunOptions) (capUSD budget.Money, capTokens int64, err error) {
-	capUSD, capTokens = t.capUSD, t.capTokens
+	capUSD, capTokens = t.offeredUSD, t.offeredTokens
 	if math.IsNaN(opts.CapUSD) || math.IsInf(opts.CapUSD, 0) || opts.CapUSD < 0 || opts.CapUSD > 1e6 || opts.CapTokens < 0 {
 		return 0, 0, userError("The limit of this run must be an amount above 0")
 	}

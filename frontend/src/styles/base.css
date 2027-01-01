@@ -48,3 +48,25 @@ body {
     transition-duration: 0ms !important;
   }
 }
+
+/*
+ * Windows high contrast replaces every colour, so a state that is only a fill or
+ * a border colour is lost there. The attributes that say which one is chosen get
+ * a ring in the system's colour for it.
+ */
+@media (forced-colors: active) {
+  [aria-current],
+  [aria-pressed='true'],
+  [role='tab'][aria-selected='true'] {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+
+  /* The keyboard's ring stays apart from the one for the chosen item. */
+  [aria-current]:focus-visible,
+  [aria-pressed='true']:focus-visible,
+  [role='tab'][aria-selected='true']:focus-visible {
+    outline-color: CanvasText;
+    outline-offset: 2px;
+  }
+}

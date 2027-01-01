@@ -21,7 +21,7 @@ The analysis gives each photo a score, finds faces and groups them by person. Th
 You can keep culling while it runs. At the end, **Activity** says what this run did: the photos it analyzed, not those done earlier. See [page:activity].
 
 ## Use the results
-- The inspector shows the score and its reasons under **AI opinion**.
+- The inspector shows the score and its reasons under **AI opinion**. Where descriptions in a folder come from more than one model, it also says which one described the photo.
 - Sort by **AI score**, or show only the best with the filter **More**.
 - **Eyes may be closed** is a hint, and it can be wrong: laughing or looking down can look like closed eyes. It never changes a score.
 
@@ -154,7 +154,7 @@ How to start a run: [page:paid].
 First set up a provider, see [page:providers].
 
 1. Press **Analyze with AI** in the sidebar. CullSnap shows how many photos it would send and about what that costs. Nothing has been sent yet.
-2. Choose which photos: all without a description, only the picked ones of these, or all again.
+2. Choose which photos: all without a description, only the picked ones of these, or all again. With photos selected or filtered, you can also send only those of them.
 3. Change the limit of this run if you want to.
 4. Press the button that sends them. With **Cancel** nothing is sent.
 

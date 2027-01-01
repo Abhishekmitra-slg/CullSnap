@@ -681,6 +681,7 @@ export namespace app {
 	    groups: number;
 	    missingPhotos: number;
 	    pickedPhotos: number;
+	    shownPhotos: number;
 	    allPhotos: number;
 	    described: number;
 	    otherModel: number;
@@ -720,6 +721,7 @@ export namespace app {
 	        this.groups = source["groups"];
 	        this.missingPhotos = source["missingPhotos"];
 	        this.pickedPhotos = source["pickedPhotos"];
+	        this.shownPhotos = source["shownPhotos"];
 	        this.allPhotos = source["allPhotos"];
 	        this.described = source["described"];
 	        this.otherModel = source["otherModel"];
@@ -1183,6 +1185,7 @@ export namespace app {
 	    scene: string;
 	    description: string;
 	    issues: string[];
+	    describedBy: string;
 	    eyesClosed: number;
 	
 	    static createFrom(source: any = {}) {
@@ -1200,6 +1203,7 @@ export namespace app {
 	        this.scene = source["scene"];
 	        this.description = source["description"];
 	        this.issues = source["issues"];
+	        this.describedBy = source["describedBy"];
 	        this.eyesClosed = source["eyesClosed"];
 	    }
 	}

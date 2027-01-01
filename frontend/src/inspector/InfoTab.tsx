@@ -154,6 +154,7 @@ function Opinion({ details, aiEnabled, outdated, onReanalyze, onOpenAISettings }
                         ai.scene,
                     ].filter(Boolean).join(' · ')}
                 </p>
+                {ai.describedBy && <p className={styles.quiet}>Description by {ai.describedBy}</p>}
                 {outdated && aiEnabled && (
                     <div className={styles.note}>
                         <p>Descriptions are out of date.</p>

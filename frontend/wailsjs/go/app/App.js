@@ -130,8 +130,8 @@ export function DroppedFolder(arg1) {
   return window['go']['app']['App']['DroppedFolder'](arg1);
 }
 
-export function EstimateCloudRun(arg1, arg2) {
-  return window['go']['app']['App']['EstimateCloudRun'](arg1, arg2);
+export function EstimateCloudRun(arg1, arg2, arg3) {
+  return window['go']['app']['App']['EstimateCloudRun'](arg1, arg2, arg3);
 }
 
 export function EstimateExport(arg1, arg2) {
