@@ -2,7 +2,6 @@ package app
 
 import (
 	"cullsnap/internal/scoring"
-	"cullsnap/internal/storage"
 	"cullsnap/internal/vlm"
 )
 
@@ -14,23 +13,6 @@ type AIScoringStatus struct {
 	HasModels bool                   `json:"hasModels"`
 	// MissingBytes is the size of the models that a download would still fetch.
 	MissingBytes int64 `json:"missingBytes"`
-}
-
-// AIResults contains the complete AI analysis results for a folder.
-type AIResults struct {
-	Scores   []storage.AIScore     `json:"scores"`
-	Clusters []storage.FaceCluster `json:"clusters"`
-	// HiddenClusters are the people that the user hid. They can be shown again.
-	HiddenClusters []storage.FaceCluster `json:"hiddenClusters"`
-	// Undescribed lists the scored photos that the next analysis would describe. It
-	// lets the window offer to continue a run that was paused before a restart.
-	Undescribed []string `json:"undescribed"`
-}
-
-// PhotoAIScore contains the AI score and face details for a single photo.
-type PhotoAIScore struct {
-	Score      *storage.AIScore        `json:"score"`
-	Detections []storage.FaceDetection `json:"detections"`
 }
 
 // AIStepEvent is emitted during AI analysis to report progress on a step.

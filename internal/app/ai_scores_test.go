@@ -59,7 +59,7 @@ func TestOverallScoreFollowsDescriptionsAndWeights(t *testing.T) {
 	}
 	check("new weights", map[string]float64{sharp: 0.3, soft: 0.5, old: 0.42})
 
-	if path, best := a.bestPhoto([]model.Photo{{Path: sharp}, {Path: soft}, {Path: "/photos/unknown.jpg"}}); path != soft || best != 0.5 {
+	if path, best := a.analysis.BestPhoto([]model.Photo{{Path: sharp}, {Path: soft}, {Path: "/photos/unknown.jpg"}}); path != soft || best != 0.5 {
 		t.Errorf("best photo = %s with %v, want %s with 0.5", path, best, soft)
 	}
 }
@@ -84,7 +84,7 @@ func TestComparableScores(t *testing.T) {
 	}
 	check := func(when string, wantSharper, wantBlurrier float64) {
 		t.Helper()
-		got := a.comparableScores([]string{sharper, blurrier, unknown})
+		got := a.analysis.ComparableScores([]string{sharper, blurrier, unknown})
 		if len(got) != 2 || math.Abs(got[sharper]-wantSharper) > 1e-9 || math.Abs(got[blurrier]-wantBlurrier) > 1e-9 {
 			t.Errorf("%s: got %v, want %v and %v", when, got, wantSharper, wantBlurrier)
 		}

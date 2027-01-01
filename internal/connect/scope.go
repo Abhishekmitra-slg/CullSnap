@@ -1,0 +1,380 @@
+package connect
+
+import (
+	"context"
+	"cullsnap/internal/actions"
+	"cullsnap/internal/connection"
+	"cullsnap/internal/logger"
+	"cullsnap/internal/permission"
+	"cullsnap/internal/review"
+	"cullsnap/internal/trace"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+)
+
+const (
+	// runLength is how long the calls of a connection on one folder count as one
+	// run of the record.
+	runLength = time.Hour
+	// touchEvery keeps "last used" from writing the database with every call.
+	touchEvery = time.Minute
+
+	viewAction = "photo.view"
+)
+
+// ScopeStore is what the scopes of connections need of the database.
+type ScopeStore interface {
+	PermissionRules(origin permission.Origin, callerID string) ([]permission.Rule, error)
+	StartRun(run trace.NewRun) (trace.By, error)
+	EndRun(by trace.By, outcome trace.Outcome, photos int) error
+	SaveAgentAction(run int64, action, decision string, photos int, result string) error
+}
+
+// ScopesConfig says what the scopes work with.
+type ScopesConfig struct {
+	Store  ScopeStore
+	Review *review.Service
+	// Connection returns the connection as it is now.
+	Connection func(id string) (connection.Connection, bool)
+	// Used notes that a connection was just used.
+	Used func(id string, at time.Time)
+	// Shown returns the folder the window shows, or "".
+	Shown func() string
+	// Recent returns the folders the person has opened.
+	Recent func() ([]string, error)
+	Now    func() time.Time // time.Now if nil
+}
+
+// Scopes keeps one Scope per connection. Limits and ids belong to the connection
+// and not to a socket, so that connecting again resets neither.
+type Scopes struct {
+	cfg ScopesConfig
+
+	mu     sync.Mutex
+	byID   map[string]*Scope
+	closed bool
+}
+
+// NewScopes returns the scopes of all connections.
+func NewScopes(cfg ScopesConfig) *Scopes {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Scopes{cfg: cfg, byID: map[string]*Scope{}}
+}
+
+// For returns the scope of a connection.
+func (s *Scopes) For(id string) (*Scope, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errors.New("CullSnap is closing")
+	}
+	if _, ok := s.cfg.Connection(id); !ok {
+		return nil, ErrNoConnection
+	}
+	scope := s.byID[id]
+	if scope == nil {
+		scope = &Scope{cfg: &s.cfg, id: id, ids: actions.NewIDs(), runs: map[string]*run{}}
+		scope.Desk = s.cfg.Review.Desk(id, scope)
+		s.byID[id] = scope
+	}
+	return scope, nil
+}
+
+// Forget ends what is kept of a connection that was removed.
+func (s *Scopes) Forget(id string) {
+	s.mu.Lock()
+	scope := s.byID[id]
+	delete(s.byID, id)
+	s.mu.Unlock()
+	if scope != nil {
+		scope.end()
+	}
+}
+
+// Close ends every scope and its runs. Call it after the Manager was closed and
+// before the database is.
+func (s *Scopes) Close() {
+	s.mu.Lock()
+	s.closed = true
+	scopes := s.byID
+	s.byID = map[string]*Scope{}
+	s.mu.Unlock()
+	for _, scope := range scopes {
+		scope.end()
+	}
+}
+
+// Scope is what belongs to one connection: what it may do, on which folder, how
+// much of it and the record of it.
+type Scope struct {
+	*review.Desk
+
+	cfg *ScopesConfig
+	id  string
+	// ids is one table for all folders, so that an id of one folder never names
+	// a photo of another.
+	ids *actions.IDs
+
+	mu                     sync.Mutex
+	over                   bool
+	calls, pictures, marks lastHour
+	running                int
+	runs                   map[string]*run
+	touched                time.Time
+}
+
+// run is the record of the calls on one folder within an hour.
+type run struct {
+	by      trace.By
+	started time.Time
+	active  int // calls that still write to it
+	photos  int
+	retired bool
+}
+
+type callKey struct{}
+
+var (
+	_ actions.Scope   = (*Scope)(nil)
+	_ actions.Desk    = (*Scope)(nil)
+	_ actions.Watcher = (*Scope)(nil)
+	_ review.Turn     = (*Scope)(nil)
+)
+
+// current returns the connection, if it may still be served.
+func (s *Scope) current() (connection.Connection, error) {
+	c, ok := s.cfg.Connection(s.id)
+	switch {
+	case !ok || !c.Enabled:
+		return c, actions.Errorf(actions.CodeRefused, "the person has paused or removed this connection. Do not try again")
+	case c.ConsentVersion != ConsentVersion:
+		return c, actions.Errorf(actions.CodeRefused, "the person has to agree again in CullSnap's Settings before this program goes on")
+	}
+	return c, nil
+}
+
+// Caller implements actions.Scope.
+func (s *Scope) Caller() actions.Caller {
+	c, _ := s.cfg.Connection(s.id)
+	return actions.Caller{ID: s.id, Kind: actions.Outside, Name: c.Name}
+}
+
+// Check implements actions.Scope. It counts the call.
+func (s *Scope) Check(context.Context) error {
+	if _, err := s.current(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.over {
+		return actions.Errorf(actions.CodeRefused, "this connection has ended")
+	}
+	if !s.calls.take(s.cfg.Now(), 1, callsPerHour) {
+		return actions.Errorf(actions.CodeLimit, "the limit of %d calls an hour is reached, try again later", callsPerHour)
+	}
+	return nil
+}
+
+// Rules implements actions.Scope.
+func (s *Scope) Rules(context.Context) ([]permission.Rule, error) {
+	rules, err := s.cfg.Store.PermissionRules(permission.Connection, s.id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the permissions of a connection: %w", err)
+	}
+	return rules, nil
+}
+
+// folder returns the folder the connection works on now, or "".
+func (s *Scope) folder() string {
+	c, err := s.current()
+	if err != nil {
+		return ""
+	}
+	dir := s.cfg.Shown()
+	if dir == "" || !mayWorkOn(&c, dir, s.cfg.Recent) {
+		return ""
+	}
+	return dir
+}
+
+// Place implements actions.Scope.
+func (s *Scope) Place(context.Context) actions.Place {
+	return actions.Place{Folder: s.folder(), IDs: s.ids}
+}
+
+// Usage implements actions.Scope. Nothing records the files of a move or an
+// export yet, so for those it says that the count is unknown, and the gate asks
+// the person whatever they had allowed.
+func (s *Scope) Usage(_ context.Context, group permission.Group) (permission.Usage, error) {
+	if group == permission.Move || group == permission.Export {
+		return permission.Usage{FilesToday: -1}, nil
+	}
+	return permission.Usage{}, nil
+}
+
+// Began implements actions.Watcher: it holds the call to the limits, and no call
+// runs that cannot be recorded.
+func (s *Scope) Began(ctx context.Context, spec actions.Spec, dir string) (context.Context, func(actions.Ended), error) {
+	c, err := s.current()
+	if err != nil {
+		return nil, nil, err
+	}
+	now := s.cfg.Now()
+
+	r, reserved, used, err := s.admit(&c, spec, dir, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Outside s.mu: it takes the Manager's lock, which is held while a scope may
+	// be ended.
+	if used && s.cfg.Used != nil {
+		s.cfg.Used(s.id, now)
+	}
+
+	return context.WithValue(ctx, callKey{}, r), func(ended actions.Ended) {
+		result := "ok"
+		if ended.Failed {
+			result = "failed"
+		}
+		if err := s.cfg.Store.SaveAgentAction(r.by.Run(), spec.ID, string(ended.Verdict), ended.Pictures, result); err != nil {
+			logger.Log.Warn("connect: a call was not recorded", slog.String("connection", s.id), slog.Any("error", err))
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.running--
+		if reserved > 0 {
+			s.pictures.giveBack(now, reserved-ended.Pictures)
+		}
+		r.active--
+		r.photos += ended.Pictures
+		s.close(r)
+	}, nil
+}
+
+// admit holds a call to the limits and finds its run. used says that the use of
+// the connection is to be noted.
+func (s *Scope) admit(c *connection.Connection, spec actions.Spec, dir string, now time.Time) (r *run, reserved int, used bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.over {
+		return nil, 0, false, actions.Errorf(actions.CodeRefused, "this connection has ended")
+	}
+	if s.running >= callsAtOnce {
+		return nil, 0, false, actions.Errorf(actions.CodeBusy, "%d calls run at once already, wait for one to end", callsAtOnce)
+	}
+	if spec.ID == viewAction {
+		reserved = picturesPerCall
+		if !s.pictures.take(now, reserved, picturesPerHour) {
+			return nil, 0, false, actions.Errorf(actions.CodeLimit, "the limit of %d pictures an hour is reached, try again later", picturesPerHour)
+		}
+	}
+	r, err = s.runFor(c, dir, now)
+	if err != nil {
+		s.pictures.giveBack(now, reserved)
+		return nil, 0, false, err
+	}
+	s.running++
+	r.active++
+	used = now.Sub(s.touched) >= touchEvery
+	if used {
+		s.touched = now
+	}
+	return r, reserved, used, nil
+}
+
+// runFor returns the run that calls on dir belong to now. s.mu is held.
+func (s *Scope) runFor(c *connection.Connection, dir string, now time.Time) (*run, error) {
+	for key, r := range s.runs {
+		if now.Sub(r.started) >= runLength {
+			delete(s.runs, key)
+			r.retired = true
+			s.close(r)
+		}
+	}
+	if r := s.runs[dir]; r != nil {
+		return r, nil
+	}
+	by, err := s.cfg.Store.StartRun(trace.NewRun{
+		Source: trace.Source{Kind: trace.KindConnection, Ref: c.ID, Name: c.Name},
+		Kind:   trace.RunConnection, Dir: dir,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to record the call: %w", err)
+	}
+	r := &run{by: by, started: now}
+	s.runs[dir] = r
+	return r, nil
+}
+
+// close ends a retired run once no call writes to it. s.mu is held.
+func (s *Scope) close(r *run) {
+	if !r.retired || r.active > 0 {
+		return
+	}
+	if err := s.cfg.Store.EndRun(r.by, trace.OutcomeDone, r.photos); err != nil {
+		logger.Log.Warn("connect: the end of a run was not recorded", slog.String("connection", s.id), slog.Any("error", err))
+	}
+	if err := s.cfg.Review.EndTurn(r.by.Run()); err != nil {
+		logger.Log.Warn("connect: the suggestions of a run were not recorded", slog.String("connection", s.id), slog.Any("error", err))
+	}
+}
+
+func (s *Scope) end() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.over = true
+	for key, r := range s.runs {
+		delete(s.runs, key)
+		r.retired = true
+		s.close(r)
+	}
+}
+
+// Now implements review.Turn.
+func (s *Scope) Now(ctx context.Context) (review.Acting, error) {
+	r, ok := ctx.Value(callKey{}).(*run)
+	if !ok {
+		return review.Acting{}, actions.Errorf(actions.CodeRefused, "this call is over")
+	}
+	if _, err := s.current(); err != nil {
+		return review.Acting{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return review.Acting{}, fmt.Errorf("the call was ended: %w", err)
+	}
+	return review.Acting{By: r.by, Kind: trace.KindConnection, Ref: s.id, Folder: s.folder(), PerRun: marksPerHour}, nil
+}
+
+// Mark implements actions.Desk, within the hour's limit of marks.
+func (s *Scope) Mark(ctx context.Context, folder string, direct bool, marks []actions.NewMark) (actions.Marked, error) {
+	s.mu.Lock()
+	files := 0
+	for i := range marks {
+		files += len(marks[i].Files)
+	}
+	taken := s.cfg.Now()
+	ok := s.marks.take(taken, files, marksPerHour)
+	s.mu.Unlock()
+	if !ok {
+		return actions.Marked{}, actions.Errorf(actions.CodeLimit, "the limit of marks on %d files an hour is reached, try again later", marksPerHour)
+	}
+	marked, err := s.Desk.Mark(ctx, folder, direct, marks)
+	if err != nil {
+		s.mu.Lock()
+		s.marks.giveBack(taken, files)
+		s.mu.Unlock()
+		return actions.Marked{}, fmt.Errorf("failed to mark for a connection: %w", err)
+	}
+	return marked, nil
+}
+
+// Offer implements actions.Desk. The window has no place yet for the offer of a
+// connected program, and one that nobody sees must not be reported as made.
+func (s *Scope) Offer(context.Context, string, []string) error {
+	return actions.Errorf(actions.CodeRefused, "CullSnap can't show photos for a connected program yet. Name them to the person instead")
+}

@@ -1,3 +1,96 @@
+export namespace analysis {
+	
+	export class AIResults {
+	    scores: storage.AIScore[];
+	    clusters: storage.FaceCluster[];
+	    hiddenClusters: storage.FaceCluster[];
+	    undescribed: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AIResults(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.scores = this.convertValues(source["scores"], storage.AIScore);
+	        this.clusters = this.convertValues(source["clusters"], storage.FaceCluster);
+	        this.hiddenClusters = this.convertValues(source["hiddenClusters"], storage.FaceCluster);
+	        this.undescribed = source["undescribed"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PhotoAIScore {
+	    score?: storage.AIScore;
+	    detections: storage.FaceDetection[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PhotoAIScore(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.score = this.convertValues(source["score"], storage.AIScore);
+	        this.detections = this.convertValues(source["detections"], storage.FaceDetection);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PhotoFace {
+	    picture: string;
+	    clusterId: number;
+	    x: number;
+	    y: number;
+	    eyes: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PhotoFace(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.picture = source["picture"];
+	        this.clusterId = source["clusterId"];
+	        this.x = source["x"];
+	        this.y = source["y"];
+	        this.eyes = source["eyes"];
+	    }
+	}
+
+}
+
 export namespace app {
 	
 	export class AIBudget {
@@ -237,42 +330,6 @@ export namespace app {
 	        this.profiles = this.convertValues(source["profiles"], AIProfileInfo);
 	        this.providers = this.convertValues(source["providers"], AIProviderInfo);
 	        this.active = source["active"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	export class AIResults {
-	    scores: storage.AIScore[];
-	    clusters: storage.FaceCluster[];
-	    hiddenClusters: storage.FaceCluster[];
-	    undescribed: string[];
-	
-	    static createFrom(source: any = {}) {
-	        return new AIResults(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.scores = this.convertValues(source["scores"], storage.AIScore);
-	        this.clusters = this.convertValues(source["clusters"], storage.FaceCluster);
-	        this.hiddenClusters = this.convertValues(source["hiddenClusters"], storage.FaceCluster);
-	        this.undescribed = source["undescribed"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -655,6 +712,102 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class AssistantChoice {
+	    id: string;
+	    name: string;
+	    description: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AssistantChoice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	    }
+	}
+	export class AssistantModels {
+	    models: AssistantChoice[];
+	    current: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AssistantModels(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.models = this.convertValues(source["models"], AssistantChoice);
+	        this.current = source["current"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class AssistantPrompt {
+	    text: string;
+	    current: string;
+	    selected: string[];
+	    mentioned: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AssistantPrompt(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.text = source["text"];
+	        this.current = source["current"];
+	        this.selected = source["selected"];
+	        this.mentioned = source["mentioned"];
+	    }
+	}
+	export class AssistantSignIn {
+	    methods: AssistantChoice[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AssistantSignIn(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.methods = this.convertValues(source["methods"], AssistantChoice);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class CacheSizes {
 	    thumbnailBytes: number;
 	    previewBytes: number;
@@ -892,6 +1045,26 @@ export namespace app {
 	        this.priced = source["priced"];
 	    }
 	}
+	export class MarkMaker {
+	    path: string;
+	    flag: string;
+	    flagBy: string;
+	    stars: number;
+	    starsBy: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MarkMaker(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.flag = source["flag"];
+	        this.flagBy = source["flagBy"];
+	        this.stars = source["stars"];
+	        this.starsBy = source["starsBy"];
+	    }
+	}
 	export class MirrorStats {
 	    totalMB: number;
 	
@@ -925,38 +1098,6 @@ export namespace app {
 	        this.photos = source["photos"];
 	        this.reason = source["reason"];
 	    }
-	}
-	export class PhotoAIScore {
-	    score?: storage.AIScore;
-	    detections: storage.FaceDetection[];
-	
-	    static createFrom(source: any = {}) {
-	        return new PhotoAIScore(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.score = this.convertValues(source["score"], storage.AIScore);
-	        this.detections = this.convertValues(source["detections"], storage.FaceDetection);
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 	export class ResultMaker {
 	    kind: string;
@@ -1089,26 +1230,6 @@ export namespace app {
 		    }
 		    return a;
 		}
-	}
-	export class PhotoFace {
-	    picture: string;
-	    clusterId: number;
-	    x: number;
-	    y: number;
-	    eyes: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new PhotoFace(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.picture = source["picture"];
-	        this.clusterId = source["clusterId"];
-	        this.x = source["x"];
-	        this.y = source["y"];
-	        this.eyes = source["eyes"];
-	    }
 	}
 	export class PhotoInfo {
 	    path: string;
@@ -1271,6 +1392,39 @@ export namespace app {
 	        this.available = source["available"];
 	        this.hardwareTier = source["hardwareTier"];
 	        this.setupIssue = source["setupIssue"];
+	    }
+	}
+
+}
+
+export namespace assistant {
+	
+	export class ProposalEvent {
+	    turn: number;
+	    run: number;
+	    picks: number;
+	    rejects: number;
+	    ratings: number;
+	    yours: number;
+	    changed: number;
+	    state: string;
+	    applied?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProposalEvent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.turn = source["turn"];
+	        this.run = source["run"];
+	        this.picks = source["picks"];
+	        this.rejects = source["rejects"];
+	        this.ratings = source["ratings"];
+	        this.yours = source["yours"];
+	        this.changed = source["changed"];
+	        this.state = source["state"];
+	        this.applied = source["applied"];
 	    }
 	}
 
@@ -2119,6 +2273,75 @@ export namespace ratings {
 
 }
 
+export namespace review {
+	
+	export class Row {
+	    path: string;
+	    setFlag: boolean;
+	    flagTo: string;
+	    setStars: boolean;
+	    starsTo: number;
+	    flag: string;
+	    stars: number;
+	    reason: string;
+	    choice: string;
+	    state: string;
+	    status: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Row(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.setFlag = source["setFlag"];
+	        this.flagTo = source["flagTo"];
+	        this.setStars = source["setStars"];
+	        this.starsTo = source["starsTo"];
+	        this.flag = source["flag"];
+	        this.stars = source["stars"];
+	        this.reason = source["reason"];
+	        this.choice = source["choice"];
+	        this.state = source["state"];
+	        this.status = source["status"];
+	    }
+	}
+	export class Proposal {
+	    run: number;
+	    rows: Row[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Proposal(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.run = source["run"];
+	        this.rows = this.convertValues(source["rows"], Row);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace scoring {
 	
 	export class ModelSpec {
@@ -2228,6 +2451,26 @@ export namespace storage {
 		    }
 		    return a;
 		}
+	}
+	export class AgentAction {
+	    at: number;
+	    action: string;
+	    decision: string;
+	    photos: number;
+	    result: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentAction(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.at = source["at"];
+	        this.action = source["action"];
+	        this.decision = source["decision"];
+	        this.photos = source["photos"];
+	        this.result = source["result"];
+	    }
 	}
 	export class FaceCluster {
 	    id: number;

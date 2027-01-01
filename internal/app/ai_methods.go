@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/analysis"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
@@ -23,7 +24,6 @@ import (
 	"slices"
 	"sort"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -111,48 +111,6 @@ func (a *App) SetAIScoringEnabled(enabled bool) error {
 	return nil
 }
 
-// GetAIResults returns all AI scores and face clusters for a folder.
-func (a *App) GetAIResults(folderPath string) (*AIResults, error) {
-	logger.Log.Debug("app: getting AI results", "folder", folderPath)
-
-	scores, err := a.aiScoresForFolder(folderPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get AI scores: %w", err)
-	}
-	// A photo that only waits for its description has no score to show.
-	scores = slices.DeleteFunc(scores, func(s storage.AIScore) bool { return unmeasured(&s) })
-
-	people, err := a.store.GetAllFaceClusters(folderPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get face clusters: %w", err)
-	}
-
-	photos, err := a.store.GetFaceClusterPhotos(folderPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get photos of face clusters: %w", err)
-	}
-	var clusters, hidden []storage.FaceCluster
-	for i := range people {
-		person := people[i]
-		person.PhotoPaths = photos[person.ID]
-		person.PhotoCount = len(person.PhotoPaths)
-		if person.Hidden {
-			hidden = append(hidden, person)
-		} else {
-			clusters = append(clusters, person)
-		}
-	}
-
-	logger.Log.Debug("app: AI results loaded",
-		"folder", folderPath,
-		"scoreCount", len(scores),
-		"clusterCount", len(clusters),
-		"hiddenCount", len(hidden),
-	)
-
-	return &AIResults{Scores: scores, Clusters: clusters, HiddenClusters: hidden, Undescribed: a.undescribedPhotos(folderPath)}, nil
-}
-
 // undescribedPhotos returns the scored photos of a folder that have no description
 // but would get one. It is empty where photos can't be described.
 func (a *App) undescribedPhotos(folderPath string) []string {
@@ -176,70 +134,6 @@ func (a *App) undescribedPhotos(folderPath string) []string {
 	}
 	sort.Strings(paths)
 	return paths
-}
-
-// GetPhotoAIScore returns the AI score and face detections for a single photo.
-func (a *App) GetPhotoAIScore(photoPath string) (*PhotoAIScore, error) {
-	logger.Log.Debug("app: getting photo AI score", "path", photoPath)
-
-	score, err := a.aiScore(photoPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get AI score: %w", err)
-	}
-
-	detections, err := a.store.GetFaceDetections(photoPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get face detections: %w", err)
-	}
-
-	// Face boxes found before the photo was turned upright would sit in the wrong
-	// places. Analysing the folder again finds them anew.
-	if existing, err := a.store.GetAIScore(photoPath); err == nil && existing != nil && analyzedSideways(photoPath, existing.Provider) {
-		logger.Log.Debug("app: hiding face boxes from a sideways analysis", "path", photoPath)
-		detections = nil
-	}
-
-	return &PhotoAIScore{Score: score, Detections: detections}, nil
-}
-
-// uprightMark ends the provider of a score made from a turned RAW photo that was
-// read upright.
-const uprightMark = "+upright"
-
-// analyzedSideways reports whether a score was made before the photo's
-// orientation was applied.
-func analyzedSideways(photoPath, provider string) bool {
-	return !strings.HasSuffix(provider, uprightMark) && raw.IsTurned(photoPath)
-}
-
-// RenameFaceCluster updates the label for a face cluster.
-func (a *App) RenameFaceCluster(clusterID int, label string) error {
-	logger.Log.Info("app: renaming face cluster", "clusterID", clusterID, "label", label)
-	by, err := a.store.Person()
-	if err != nil {
-		return err
-	}
-	return a.store.RenameFaceCluster(by, int64(clusterID), label)
-}
-
-// MergeFaceClusters merges sourceID into targetID.
-func (a *App) MergeFaceClusters(sourceID, targetID int) error {
-	logger.Log.Info("app: merging face clusters", "source", sourceID, "target", targetID)
-	by, err := a.store.Person()
-	if err != nil {
-		return err
-	}
-	return a.store.MergeFaceClusters(by, int64(sourceID), int64(targetID))
-}
-
-// HideFaceCluster sets the hidden flag on a cluster.
-func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
-	logger.Log.Info("app: hiding face cluster", "clusterID", clusterID, "hidden", hidden)
-	by, err := a.store.Person()
-	if err != nil {
-		return err
-	}
-	return a.store.HideFaceCluster(by, int64(clusterID), hidden)
 }
 
 // analysisPreflight returns why AI analysis cannot start, or nil if it can. The
@@ -679,7 +573,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	} else if by, err := a.store.CullSnap(); err != nil {
 		logger.Log.Warn("app: outdated comparisons stay", "error", err)
 	} else {
-		a.removeOutdatedRankings(by, folderPath)
+		a.analysis.RemoveOutdatedRankings(by, folderPath)
 	}
 
 	// A model that was set up but no longer works must not look like a run
@@ -728,7 +622,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	}
 
 	// Only now, because descriptions change the scores.
-	topPhoto, topScore := a.bestPhoto(worked)
+	topPhoto, topScore := a.analysis.BestPhoto(worked)
 
 	elapsed := time.Since(start).Milliseconds()
 	cancelled := ctx.Err() != nil
@@ -764,8 +658,8 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 // groupFaces groups the faces of a folder by person and says how it went.
 func (a *App) groupFaces(ctx context.Context, by trace.By, folderPath string) int {
 	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
-	clusterCount := a.runFaceClustering(by, folderPath)
-	a.removeOutdatedRankings(by, folderPath)
+	clusterCount := a.analysis.ClusterFaces(by, folderPath)
+	a.analysis.RemoveOutdatedRankings(by, folderPath)
 	if a.recognitionDamaged() {
 		logger.Log.Warn("app: people were not recognised, because the model could not be loaded")
 		a.failAIStep(ctx, "clustering", "New faces could not be grouped by person, because the face model could not be loaded. Download the models again in Settings under AI, which replaces damaged files")
@@ -870,22 +764,12 @@ func (a *App) needsAnalysis(photoPath string) bool {
 		logger.Log.Debug("app: analysing again with new models", "path", photoPath, "before", existing.Provider)
 		return true
 	}
-	if analyzedSideways(photoPath, existing.Provider) {
+	if analysis.AnalyzedSideways(photoPath, existing.Provider) {
 		logger.Log.Debug("app: analysing a turned photo again", "path", photoPath)
 		return true
 	}
 	info, err := os.Stat(photoPath)
-	return err != nil || fileChanged(existing, info)
-}
-
-// fileChanged reports whether a photo is not the file that was analysed. A date
-// after the analysis is not enough to tell, because a different photo that was
-// copied over this one can be older.
-func fileChanged(score *storage.AIScore, info os.FileInfo) bool {
-	if score.FileModified == 0 {
-		return info.ModTime().After(score.ScoredAt)
-	}
-	return score.FileSize != info.Size() || score.FileModified != info.ModTime().UnixNano()
+	return err != nil || analysis.FileChanged(existing, info)
 }
 
 // scoreAndSavePhoto analyses a single photo and tells the frontend about it. It
@@ -945,8 +829,8 @@ func (a *App) analysePhoto(ctx context.Context, by trace.By, photoPath string) (
 	if err != nil {
 		return 0, err
 	}
-	replaced := earlier != nil && fileChanged(earlier, info)
-	sideways := earlier != nil && analyzedSideways(photoPath, earlier.Provider)
+	replaced := earlier != nil && analysis.FileChanged(earlier, info)
+	sideways := earlier != nil && analysis.AnalyzedSideways(photoPath, earlier.Provider)
 
 	// The score comes last, because it marks the photo as analysed.
 	kept, err := a.saveFaces(by, photoPath, cs, replaced, sideways)
@@ -957,7 +841,7 @@ func (a *App) analysePhoto(ctx context.Context, by trace.By, photoPath string) (
 	// analyzed again once it can be done properly.
 	provider := cs.Provider
 	if raw.IsTurned(photoPath) && (!sideways || !kept) {
-		provider += uprightMark
+		provider += analysis.UprightMark
 	}
 	if sideways && !kept {
 		logger.Log.Debug("app: dropping the description of a sideways reading", "path", photoPath)
@@ -988,7 +872,7 @@ func (a *App) dropOutdatedDescription(by trace.By, photoPath string, info os.Fil
 	if err != nil {
 		return nil, fmt.Errorf("failed to load the earlier score: %w", err)
 	}
-	if earlier != nil && fileChanged(earlier, info) {
+	if earlier != nil && analysis.FileChanged(earlier, info) {
 		logger.Log.Debug("app: photo changed, dropping its description", "path", photoPath)
 		if err := a.store.DeleteVLMDataForPhoto(by, photoPath, trace.WhyFileChanged); err != nil {
 			return nil, fmt.Errorf("failed to drop the outdated description: %w", err)
@@ -1030,11 +914,11 @@ func (a *App) saveFaces(by trace.By, photoPath string, cs *scoring.CompositeScor
 		var person *int64
 		switch {
 		case sideways:
-			person = mostSimilarPerson(embedding, previous)
+			person = analysis.MostSimilarPerson(embedding, previous)
 		case replaced:
-			person = earlierPerson(face.BoundingBox, similarFaces(embedding, previous))
+			person = analysis.EarlierPerson(face.BoundingBox, analysis.SimilarFaces(embedding, previous))
 		default:
-			person = earlierPerson(face.BoundingBox, previous)
+			person = analysis.EarlierPerson(face.BoundingBox, previous)
 		}
 		det := storage.FaceDetection{
 			PhotoPath:    photoPath,
@@ -1056,7 +940,7 @@ func (a *App) saveFaces(by trace.By, photoPath string, cs *scoring.CompositeScor
 		}
 		faces = append(faces, det)
 	}
-	if err := a.store.ReplaceFaceDetections(by, photoPath, faces, closedEyes(faces)); err != nil {
+	if err := a.store.ReplaceFaceDetections(by, photoPath, faces, analysis.ClosedEyes(faces)); err != nil {
 		return false, fmt.Errorf("replace faces: %w", err)
 	}
 	logger.Log.Debug("app: saved faces", "path", photoPath, "count", len(faces))
@@ -1065,7 +949,7 @@ func (a *App) saveFaces(by trace.By, photoPath string, cs *scoring.CompositeScor
 
 // emitPhotoScored sends the current overall score of a photo to the frontend.
 func (a *App) emitPhotoScored(photoPath string) {
-	score, err := a.aiScore(photoPath)
+	score, err := a.analysis.Score(photoPath)
 	if err != nil || score == nil {
 		logger.Log.Warn("app: no score to show", "path", photoPath, "error", err)
 		return
@@ -1128,28 +1012,6 @@ func (a *App) StopVLMEngine() (err error) {
 	return a.vlmManager.Stop(ctx)
 }
 
-// GetVLMRankingsForFolder returns all VLM ranking groups for a folder.
-//
-// Rankings of people who were hidden or merged into someone else are left out.
-func (a *App) GetVLMRankingsForFolder(folderPath string) ([]storage.VLMRankingGroupRow, error) {
-	rankings, err := a.store.GetVLMRankingsForFolder(folderPath)
-	if err != nil {
-		return nil, fmt.Errorf("load rankings: %w", err)
-	}
-	people, err := a.store.GetFaceClusters(folderPath)
-	if err != nil {
-		return nil, fmt.Errorf("load people for rankings: %w", err)
-	}
-	return slices.DeleteFunc(rankings, func(ranking storage.VLMRankingGroupRow) bool {
-		if len(ranking.Rankings) == 0 {
-			return true // The model could not rank them.
-		}
-		return !slices.ContainsFunc(people, func(person storage.FaceCluster) bool {
-			return person.Label == ranking.GroupLabel
-		})
-	}), nil
-}
-
 // mustMarshalJSON marshals v to JSON, returning "[]" on error.
 func mustMarshalJSON(v interface{}) string {
 	b, err := json.Marshal(v)
@@ -1189,18 +1051,6 @@ func float32SliceToBytes(fs []float32) []byte {
 		binary.LittleEndian.PutUint32(buf[i*4:], math.Float32bits(f))
 	}
 	return buf
-}
-
-// bytesToFloat32Slice converts a []byte back to []float32 using little-endian encoding.
-func bytesToFloat32Slice(b []byte) []float32 {
-	if len(b)%4 != 0 {
-		return nil
-	}
-	fs := make([]float32, len(b)/4)
-	for i := range fs {
-		fs[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[i*4:]))
-	}
-	return fs
 }
 
 // GetVLMDetailedStatus returns VLM engine status with runtime stats.
