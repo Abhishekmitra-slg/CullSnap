@@ -78,7 +78,7 @@ internal/
   budget/            — Spending limits for AI providers: the worst case is reserved in the database before a request is sent
   secrets/           — Provider API keys, in the system keychain or in memory only, never in a file or log
   outbound/          — Makes the only copy of a photo that may leave the computer, without metadata
-  llm/               — Asks AI providers with the person's own key: one guarded transport, errors, profiles, prices, connection test, retry rules. openaicompat/ is the adapter, providers/ puts them together, llmtest/ is the fake server, conformance/ (build tag) tries real keys by hand
+  llm/               — Asks AI providers with the person's own key: one guarded transport, errors, profiles, prices, connection test, retry rules, and conversations with tools (`Chatter`, for the assistant; a cut off answer runs no call, and a call that `CheckCalls` refused must be answered, never run). openaicompat/ is the adapter, providers/ puts them together, llmtest/ is the fake server, conformance/ (build tag) tries real keys by hand
   model/             — Shared types
   scoring/           — AI scoring: plugin architecture, ONNX Runtime (purego), face detection (YuNet), face recognition (AuraFace), sharpness (Laplacian), pipeline orchestrator, agglomerative clustering
   vlm/               — VLM integration: Gemma 4 via llama.cpp/MLX subprocess, manager state machine, hardware probe, prompt engine, JSON parser, model registry, provisioner
@@ -132,7 +132,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 ## AI Scoring
 
 - **Plugin architecture**: `ScoringPlugin` interface, `Registry` for registration, `Pipeline` for orchestration
-- **Eye check** (`internal/scoring/eyes*.go`): MediaPipe face mesh and blendshapes (Apache-2.0) on the faces YuNet found. Advisory only ("eyes may be closed" / "unsure"): never let it change a score or ranking. Misses on real photos are not measured
+- **Eye check** (`internal/scoring/eyes*.go`): MediaPipe face mesh and blendshapes (Apache-2.0) on the faces YuNet found. Advisory only ("eyes may be closed" / "unsure"): never let it change a score or ranking. Its two models are embedded from `eyemodels/`, made from Google's file by `tools/eyemodels/convert.py` (never edit or download them; a new conversion needs new hashes). Misses on real photos are not measured
 - **ONNX Models**: YuNet (face detection, ~230KB, MIT), AuraFace v1 (face recognition, ~260MB, Apache-2.0). InsightFace models are non-commercial, do not use them
 - **VLM Models**: Gemma 4 E4B (~5.6GB) / E2B (~3.8GB), each a GGUF plus an image projector (`mmproj`) — downloaded at runtime, managed by `internal/vlm/`. URLs name an exact Hugging Face revision, never `main`
 - **Runtime**: ONNX Runtime via `github.com/shota3506/onnxruntime-purego` — no CGO, downloads `.dylib`/`.so` at runtime

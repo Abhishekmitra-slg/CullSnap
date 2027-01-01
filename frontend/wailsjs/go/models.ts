@@ -1997,7 +1997,6 @@ export namespace scoring {
 	    URL: string;
 	    SHA256: string;
 	    Size: number;
-	    Optional: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ModelSpec(source);
@@ -2010,7 +2009,6 @@ export namespace scoring {
 	        this.URL = source["URL"];
 	        this.SHA256 = source["SHA256"];
 	        this.Size = source["Size"];
-	        this.Optional = source["Optional"];
 	    }
 	}
 	export class PluginStatus {
