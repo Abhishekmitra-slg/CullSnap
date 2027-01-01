@@ -114,6 +114,7 @@ function App() {
     const modelCheck = useModelCheck();
     const [settingsSection, setSettingsSection] = useState<SectionId>('general');
     const [settingsQuery, setSettingsQuery] = useState('');
+    const [settingsAsked, setSettingsAsked] = useState(0);
     const [inspectorTab, setInspectorTab] = useState('info');
     const { order } = layout;
     // While this folder is analyzed, the order by score is the one from when it was
@@ -282,6 +283,8 @@ function App() {
         dialogs.close('people');
         setSettingsSection(section);
         setSettingsQuery(query);
+        // Asking for the same setting again shows it again, whatever the search says by now.
+        if (query) setSettingsAsked(n => n + 1);
         showDialog('settings');
     };
     const changeView = (view: View) => {
@@ -508,7 +511,8 @@ function App() {
         // Moving one photo on is for keys.
         ...Object.fromEntries(COMMANDS.filter(c => c.run && c.group !== 'Go' && c.id !== 'app.commands')
             .map(c => [c.id, () => c.run!(keyActions)])),
-        'go.open': () => { if (layout.view === 'grid') openPhoto(); },
+        // In the large view there is nothing to open.
+        ...(layout.view === 'grid' ? { 'go.open': openPhoto } : {}),
         'go.select.all': keyActions.selectAll,
         'go.select.one': keyActions.collapseSelection,
         'view.sidebar': toggleSidebar,
@@ -767,7 +771,7 @@ function App() {
                     />
                 ) : dialogs.isOpen('settings') && (
                     <SettingsView
-                        key={`${settingsSection} ${settingsQuery}`}
+                        key={`${settingsSection} ${settingsAsked}`}
                         initialSection={settingsSection}
                         initialQuery={settingsQuery}
                         theme={themeChoice}
@@ -894,6 +898,7 @@ function App() {
                     people={results.people.map(c => ({ id: c.id, label: c.label || 'Unnamed person' }))}
                     onPerson={showPerson}
                     files={currentDir ? displayPhotos.map(p => ({ path: p.Path, name: baseName(p.Path) })) : []}
+                    mac={probe?.OS === 'darwin'}
                     onFile={showFile}
                     onSetting={openSettings}
                     onFolder={dir => { closePage(); void openFolder(dir); }}

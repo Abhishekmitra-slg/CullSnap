@@ -27,6 +27,11 @@ describe('match', () => {
         expect(match(some, 'pick', 50).map(i => i.label)).toEqual(['Pick', 'Unpick']);
     });
 
+    it.each([['NFD'], ['NFC']])('finds a name stored as %s, however it is typed', form => {
+        const names = prepare([{ label: 'café.jpg'.normalize(form) }]);
+        for (const typed of ['NFD', 'NFC']) expect(match(names, 'café'.normalize(typed), 50)).toHaveLength(1);
+    });
+
     it('stops at the limit', () => {
         expect(found('', 2)).toHaveLength(2);
     });

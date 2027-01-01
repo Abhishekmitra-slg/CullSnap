@@ -35,6 +35,8 @@ export interface Command {
     needs?: Need;
     /** Works on the settings and the people view too, which take every photo key. */
     overPages?: boolean;
+    /** Works from a text box too. On a Mac only with Command there: Control edits the text. */
+    fromText?: boolean;
     run?: (actions: ShortcutActions) => void;
 }
 
@@ -101,7 +103,7 @@ export const COMMANDS: readonly Command[] = [
 
     { id: 'shoot.open', title: 'Open a folder', group: 'Shoot', menuKeys: ['mod+o'] },
 
-    { id: 'app.commands', title: 'Command box', group: 'App', keys: ['mod+k'], overPages: true, run: a => a.openCommandBox() },
+    { id: 'app.commands', title: 'Command box', group: 'App', keys: ['mod+k'], overPages: true, fromText: true, run: a => a.openCommandBox() },
     { id: 'app.shortcuts', title: 'Keyboard shortcuts', group: 'App', keys: ['?'], overPages: true, words: ['keys', 'help'], run: a => a.openShortcuts() },
     { id: 'app.settings', title: 'Settings', group: 'App', menuKeys: ['mod+,'] },
     { id: 'app.close', title: 'Close CullSnap', group: 'App', menuKeys: ['mod+w'] },

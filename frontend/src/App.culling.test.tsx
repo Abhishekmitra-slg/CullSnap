@@ -781,4 +781,23 @@ describe('command box', () => {
         await waitFor(() => expect(backend.SetPhotoFlags).toHaveBeenCalledWith(['/photos/b.jpg'], '/photos', 'reject'));
         expect(screen.queryByRole('dialog', { name: 'Commands' })).toBeNull();
     });
+
+    it('shows the same setting again, also after another search there', async () => {
+        vi.mocked(backend.GetRecentShoots).mockResolvedValue([]);
+        const user = await openFolder();
+        const takeTheme = async () => {
+            // From the search box of the settings the second time.
+            fireEvent.keyDown(document.activeElement ?? window, { key: 'k', ctrlKey: true });
+            await screen.findByRole('dialog', { name: 'Commands' });
+            await user.keyboard('theme{Enter}');
+        };
+        const search = () => screen.findByRole<HTMLInputElement>('searchbox', { name: 'Search settings' });
+        await takeTheme();
+        await waitFor(async () => expect((await search()).value).toBe('Theme'));
+        await user.clear(await search());
+        await user.type(await search(), 'cloud');
+        await takeTheme();
+
+        await waitFor(async () => expect((await search()).value).toBe('Theme'));
+    });
 });

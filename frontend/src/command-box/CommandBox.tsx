@@ -7,6 +7,7 @@ import { SETTINGS, SECTIONS, type Setting, type SectionId } from '../settings/se
 import { Combobox, type ComboboxItem } from '../ui/Combobox/Combobox';
 import { Dialog } from '../ui/Dialog/Dialog';
 import { Kbd } from '../ui/Kbd/Kbd';
+import styles from './CommandBox.module.css';
 import { match, prepare } from './match';
 
 /** More than anyone reads through: typing one more letter is faster. */
@@ -28,6 +29,8 @@ export interface CommandBoxProps {
     onPerson: (id: number) => void;
     /** The photos the list shows, one for a RAW and JPEG pair. */
     files: { path: string; name: string }[];
+    /** Whether the settings that only a Mac has are there. */
+    mac: boolean;
     onFile: (path: string) => void;
     onSetting: (section: SectionId, title: string) => void;
     onFolder: (path: string) => void;
@@ -38,7 +41,7 @@ export interface CommandBoxProps {
  * Cmd or Ctrl with K: any command, setting, person, recent folder or photo by
  * name. It only starts things: what moves or deletes files opens its dialog.
  */
-export function CommandBox({ has, run, more, people, onPerson, files, onFile, onSetting, onFolder, onClose }: CommandBoxProps) {
+export function CommandBox({ has, run, more, people, onPerson, files, mac, onFile, onSetting, onFolder, onClose }: CommandBoxProps) {
     const [query, setQuery] = useState('');
     const input = useRef<HTMLInputElement>(null);
     const [recent, setRecent] = useState<{ path: string; name: string }[]>([]);
@@ -57,15 +60,15 @@ export function CommandBox({ has, run, more, people, onPerson, files, onFile, on
         ...more.map(m => ({ id: m.id, label: m.title, words: m.words, run: m.run })),
     ]);
     const rest = useMemo(() => prepare<Entry>([
-        ...(SETTINGS as readonly Setting[]).map(s => ({
+        ...(SETTINGS as readonly Setting[]).filter(s => mac || !s.macOnly).map(s => ({
             id: `setting.${s.id}`, label: s.title, words: `setting ${s.words ?? ''} ${s.help ?? ''}`,
             hint: `Settings, ${SECTIONS.find(section => section.id === s.section)?.title}`,
             run: () => onSetting(s.section, s.title),
         })),
         ...people.map(p => ({ id: `person.${p.id}`, label: p.label, words: 'person show', hint: 'Person', run: () => onPerson(p.id) })),
-        ...recent.map(f => ({ id: `folder.${f.path}`, label: f.name, words: 'folder open recent', hint: 'Recent folder', run: () => onFolder(f.path) })),
+        ...recent.map(f => ({ id: `folder.${f.path}`, label: f.name, words: 'folder open recent', hint: <span className={styles.path} title={f.path}>{f.path}</span>, run: () => onFolder(f.path) })),
         ...files.map(f => ({ id: `file.${f.path}`, label: f.name, hint: 'Photo', run: () => onFile(f.path) })),
-    ]), [people, recent, files, onSetting, onPerson, onFolder, onFile]);
+    ]), [people, recent, files, mac, onSetting, onPerson, onFolder, onFile]);
 
     const found = match(commands, query, LIMIT);
     // With nothing typed the box lists what can be done.

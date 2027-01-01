@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { commandFor, runsOn } from '../commands';
+import { isMac } from '../platform';
 import { isShortcutBlocked } from '../shortcuts';
 import type { Direction } from './useActivePhoto';
 
@@ -47,7 +48,8 @@ export function useShortcuts(actions: ShortcutActions): void {
         const command = commandFor(e, c => !!c.run);
         const chord = !!command?.keys?.[0].startsWith('mod+');
         // In a text box or behind a dialog every key stays what it is there.
-        if (isShortcutBlocked(e, { withModifier: chord, overPages: command?.overPages })) {
+        const fromText = !!command?.fromText && (e.metaKey || !isMac());
+        if (isShortcutBlocked(e, { withModifier: chord, overPages: command?.overPages, fromText })) {
             console.debug('[shortcuts] ignored: a text box or dialog has the keyboard');
             return;
         }

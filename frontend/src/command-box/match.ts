@@ -11,8 +11,12 @@ export interface Prepared<T> {
     text: string;
 }
 
+// Some drives and Macs store a name with its accents apart from the letters, and
+// what is typed has them joined.
+const plain = (text: string) => text.normalize('NFC').toLowerCase();
+
 export function prepare<T extends Searchable>(items: readonly T[]): Prepared<T>[] {
-    return items.map(item => ({ item, text: ` ${item.label} ${item.words ?? ''}`.toLowerCase() }));
+    return items.map(item => ({ item, text: plain(` ${item.label} ${item.words ?? ''}`) }));
 }
 
 /**
@@ -20,7 +24,7 @@ export function prepare<T extends Searchable>(items: readonly T[]): Prepared<T>[
  * words start a word come first, and apart from that the order stays.
  */
 export function match<T>(items: readonly Prepared<T>[], query: string, limit: number): T[] {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = plain(query).split(/\s+/).filter(Boolean);
     const starts = words.map(word => ` ${word}`);
     const first: T[] = [];
     const rest: T[] = [];

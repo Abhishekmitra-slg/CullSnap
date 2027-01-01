@@ -25,7 +25,7 @@ async function open(props: Partial<CommandBoxProps> = {}) {
         more: [{ id: 'rejects', title: 'Move 2 rejects…', run: vi.fn() }],
         people: [{ id: 7, label: 'Priya' }], onPerson: vi.fn(),
         files: [{ path: '/p/IMG_0042.CR3', name: 'IMG_0042.CR3' }], onFile: vi.fn(),
-        onSetting: vi.fn(), onFolder: vi.fn(), onClose: vi.fn(),
+        mac: false, onSetting: vi.fn(), onFolder: vi.fn(), onClose: vi.fn(),
         ...props,
     };
     const user = userEvent.setup();
@@ -66,6 +66,13 @@ describe('CommandBox', () => {
 
         await waitFor(() => expect(given.more[0].run).toHaveBeenCalled());
         expect(given.run['photo.pick']).not.toHaveBeenCalled();
+    });
+
+    it.each([[false, 0], [true, 1]])('lists a setting that only a Mac has when mac is %s', async (mac, count) => {
+        const { user } = await open({ mac });
+        await user.keyboard('heic decoder');
+
+        expect(screen.queryAllByRole('option')).toHaveLength(count);
     });
 
     it('says when nothing matches', async () => {

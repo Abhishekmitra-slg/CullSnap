@@ -124,3 +124,20 @@ it('keeps a held Command+A from the web view', () => {
     expect(unhandled).toBe(false);
     expect(given.selectAll).not.toHaveBeenCalled();
 });
+
+it.each<[string, string, KeyboardEventInit, number]>([
+    ['Control+K elsewhere', 'Linux', { ctrlKey: true }, 1],
+    ['Command+K on a Mac', 'Macintosh', { metaKey: true }, 1],
+    // There it deletes to the end of the line.
+    ['Control+K on a Mac', 'Macintosh', { ctrlKey: true }, 0],
+])('opens the command box from a text box with %s', (_, agent, init, times) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent);
+    const given = actions();
+    renderHook(() => useShortcuts(given));
+    const box = document.body.appendChild(document.createElement('input'));
+    fireEvent.keyDown(box, { key: 'k', ...init });
+    box.remove();
+    vi.restoreAllMocks();
+
+    expect(given.openCommandBox).toHaveBeenCalledTimes(times);
+});
