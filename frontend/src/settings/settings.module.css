@@ -105,6 +105,10 @@
   border-bottom: 1px solid var(--color-line);
 }
 
+.wide {
+  max-width: 900px;
+}
+
 .heading {
   display: flex;
   align-items: baseline;

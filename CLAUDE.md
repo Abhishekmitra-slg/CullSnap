@@ -71,6 +71,7 @@ internal/
   safely/            — Turns a panic in background work into an error, so that it can't end the app
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
+  macmenu/           — Points Undo and Redo of the Mac's Edit menu at the page (menu:undo, menu:redo)
   licences/          — The licence texts of the Go modules in the app (tools/golicences writes them). A licence it does not know, the GPL family included, stops it: ask the person
   budget/            — Spending limits for AI providers: the worst case is reserved in the database before a request is sent
   secrets/           — Provider API keys, in the system keychain or in memory only, never in a file or log
@@ -95,6 +96,7 @@ frontend/src/
   people/            — The People view (rename, merge, hide, "best first" per person) in the place of the photos, and the faces of the current photo at 100% in the inspector (GetFaceCrops)
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts
   cloudai/           — Own AI keys: who describes photos (settings block, provider and consent sheets) and the run sheet. runRequest.ts is the one entry for every analysis start (ESLint keeps RunAIAnalysis out of other files)
+  usage/             — AI use, always visible: the status-line item and its panel, and "Token use" in Settings. usageStore.ts is outside React state like jobsStore.ts; what the item says is worked out in summary.ts (pure). The backend counts in internal/app/ai_usage.go, one usageSource per kind of AI
   settings/          — The settings view in the place of the photos, with search. settings.ts lists every setting; each saves at once through SetSetting
   components/        — AboutModal, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
                        licences*.json (the About window's licence texts) are generated, and a test fails until they are renewed: `cd frontend && node scripts/licences.mjs` after an npm change, `go run ./tools/golicences` after a go.mod change
