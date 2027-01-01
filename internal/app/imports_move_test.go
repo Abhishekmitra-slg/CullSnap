@@ -364,33 +364,65 @@ func TestRedirectedAppLeavesUnfinishedMovesAlone(t *testing.T) {
 	}
 }
 
-// A rating call that has not returned may still write into the imports folder.
+// A rating call that has not returned may still write into a folder that the move
+// reads or writes.
 func TestImportsStayWhileADriveDoesNotAnswer(t *testing.T) {
-	a := newMoveApp(t)
-	cfg := *a.config()
-	cfg.RatingsInXMP = true
-	a.settings.current.Store(&cfg)
-	release := make(chan struct{})
-	deps := a.ratingsDeps()
-	deps.Delay, deps.Timeout = time.Hour, 50*time.Millisecond
-	deps.BeforeSync = func(string) { <-release }
-	a.ratings = ratings.New(deps)
+	tests := []struct {
+		name string
+		// slow returns the folder of the photo whose rating call hangs.
+		slow func(t *testing.T, a *App) string
+	}{
+		{name: "in the imports folder", slow: func(_ *testing.T, a *App) string {
+			return filepath.Join(a.Paths.DefaultImports(), "card")
+		}},
+		// The rating files leave the current cache folder alone, so a call can only
+		// hang in an old folder that was the cache once.
+		{name: "in a folder to be moved", slow: func(t *testing.T, a *App) string {
+			layout, err := a.layout()
+			require.NoError(t, err)
+			cfg := *a.config()
+			cfg.CacheDir = t.TempDir()
+			a.settings.current.Store(&cfg)
+			return filepath.Join(layout.Thumbs(), "imports", "card")
+		}},
+		{name: "in the folder of an unfinished move", slow: func(t *testing.T, a *App) string {
+			dir := filepath.Join(t.TempDir(), "imports", "card")
+			_, err := a.store.Plan(dir, filepath.Join(a.Paths.DefaultImports(), "card"))
+			require.NoError(t, err)
+			return dir
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := newMoveApp(t)
+			cfg := *a.config()
+			cfg.RatingsInXMP = true
+			a.settings.current.Store(&cfg)
+			release := make(chan struct{})
+			deps := a.ratingsDeps()
+			deps.Delay, deps.Timeout = time.Hour, 50*time.Millisecond
+			deps.BeforeSync = func(string) { <-release }
+			a.ratings = ratings.New(deps)
 
-	slow := filepath.Join(a.Paths.DefaultImports(), "card", "b.jpg")
-	writePhoto(t, slow, "photo b")
-	require.NoError(t, a.SetPhotoRating(slow, 4))
-	a.syncForTest(nil)
-	require.True(t, a.ratings.DriveStalled(a.Paths.DefaultImports()))
+			dir := tt.slow(t, a)
+			slow := filepath.Join(dir, "b.jpg")
+			writePhoto(t, slow, "photo b")
+			require.NoError(t, a.SetPhotoRating(slow, 4))
+			a.syncForTest(nil)
+			require.True(t, a.ratings.DriveStalled(dir))
 
-	source := filepath.Join(a.config().CacheDir, "imports", "phone")
-	writePhoto(t, filepath.Join(source, "a.jpg"), "photo a")
-	a.moveImportsAtStartup(t.Context())
-	assert.FileExists(t, filepath.Join(source, "a.jpg"))
-	require.ErrorIs(t, a.MoveImports(), ratings.ErrDriveNotAnswering)
-	assert.FileExists(t, filepath.Join(source, "a.jpg"))
+			source := filepath.Join(a.config().CacheDir, "imports", "phone")
+			photo := filepath.Join(source, "a.jpg")
+			writePhoto(t, photo, "photo a")
+			a.moveImportsAtStartup(t.Context())
+			assert.FileExists(t, photo)
+			require.ErrorIs(t, a.MoveImports(), ratings.ErrDriveNotAnswering)
+			assert.FileExists(t, photo)
 
-	close(release)
-	require.Eventually(t, func() bool { return !a.ratings.DriveStalled(a.Paths.DefaultImports()) }, 5*time.Second, 10*time.Millisecond)
-	require.NoError(t, a.MoveImports())
-	assert.FileExists(t, filepath.Join(a.Paths.DefaultImports(), "phone", "a.jpg"))
+			close(release)
+			require.Eventually(t, func() bool { return !a.ratings.DriveStalled(dir) }, 5*time.Second, 10*time.Millisecond)
+			require.NoError(t, a.MoveImports())
+			assert.FileExists(t, filepath.Join(a.Paths.DefaultImports(), "phone", "a.jpg"))
+		})
+	}
 }

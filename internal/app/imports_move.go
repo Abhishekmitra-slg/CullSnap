@@ -227,9 +227,14 @@ func (a *App) moveImportsAtStartup(ctx context.Context) {
 		}
 		return
 	}
-	if stalled, err := a.importsDriveStalled(); stalled || err != nil {
-		// The next start goes on.
-		logger.Log.Warn("imports: not moving earlier imports, a drive is not answering", "error", err)
+	// The next start goes on.
+	stalled, err := a.importsDriveStalled()
+	if err != nil {
+		logger.Log.Error("imports: cannot move earlier imports", "error", err)
+		return
+	}
+	if stalled {
+		logger.Log.Warn("imports: not moving earlier imports, a drive is not answering")
 		return
 	}
 	res, err := mover.MoveByRename(ctx)
@@ -252,7 +257,17 @@ func (a *App) importsDriveStalled() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(append(dirs, target), a.ratings.DriveStalled), nil
+	dirs = append(dirs, target)
+	// An unfinished move is continued too, and its folders can be others, such as
+	// after the cache folder was changed.
+	begun, err := a.store.Pending()
+	if err != nil {
+		return false, fmt.Errorf("read the unfinished moves: %w", err)
+	}
+	for _, m := range begun {
+		dirs = append(dirs, m.SourceDir, m.TargetDir)
+	}
+	return slices.ContainsFunc(dirs, a.ratings.DriveStalled), nil
 }
 
 // asksBeforeMove reports whether earlier imports must wait for the user because a
