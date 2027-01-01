@@ -35,6 +35,10 @@ func begin(t *testing.T) *sql.Tx {
 		`CREATE TABLE photo_history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, photo_id INTEGER NOT NULL,
 			source_id INTEGER NOT NULL, run_id INTEGER NOT NULL DEFAULT 0, action TEXT NOT NULL, value TEXT NOT NULL DEFAULT '',
 			was TEXT NOT NULL DEFAULT '', was_source INTEGER NOT NULL DEFAULT 0, was_approved INTEGER NOT NULL DEFAULT 0, answers INTEGER NOT NULL DEFAULT 0)`,
+		// The columns that Clear reads of what is kept about assistants.
+		`CREATE TABLE agent_suggestions (run_id INTEGER NOT NULL, state TEXT NOT NULL, history_id INTEGER NOT NULL DEFAULT 0)`,
+		`CREATE TABLE agent_actions (id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0)`,
+		`CREATE TABLE agent_turns (run_id INTEGER PRIMARY KEY)`,
 	} {
 		_, err := db.Exec(query)
 		require.NoError(t, err)
@@ -173,7 +177,14 @@ func TestClear(t *testing.T) {
 	tx := begin(t)
 	_, err := StartRun(tx, NewRun{Source: Source{Kind: KindProvider}, Kind: RunDescribe, Dir: "/photos", LedgerRun: "r1"})
 	require.NoError(t, err)
-	_, err = StartRun(tx, NewRun{Source: Source{Kind: KindOwn}, Kind: RunScore, Dir: "/photos"})
+	over, err := StartRun(tx, NewRun{Source: Source{Kind: KindOwn}, Kind: RunScore, Dir: "/photos"})
+	require.NoError(t, err)
+	require.NoError(t, EndRun(tx, over, OutcomeDone, 1))
+	waiting, err := StartRun(tx, NewRun{Source: Source{Kind: KindAssistant}, Kind: RunTurn, Dir: "/shoot"})
+	require.NoError(t, err)
+	require.NoError(t, EndRun(tx, waiting, OutcomeDone, 1))
+	_, err = tx.Exec(`INSERT INTO agent_suggestions (run_id, state, history_id) VALUES (?, 'open', 7), (?, 'applied', 8)`,
+		waiting.Run(), waiting.Run())
 	require.NoError(t, err)
 	mark(t, tx, "/a.jpg", "pick")
 
@@ -187,6 +198,10 @@ func TestClear(t *testing.T) {
 	assert.Equal(t, 1, left)
 	assert.Equal(t, string(ActionRecordCleared), action)
 	require.NoError(t, tx.QueryRow(`SELECT COUNT(*), GROUP_CONCAT(dir, '') FROM ai_runs`).Scan(&runs, &dirs))
-	assert.Equal(t, 1, runs, "the run that money was spent in stays")
-	assert.Empty(t, dirs)
+	assert.Equal(t, 2, runs, "the run that money was spent in and the one with a waiting suggestion stay")
+	assert.Equal(t, "/shoot", dirs, "only the waiting suggestion keeps its folder")
+	var rows, lineKept int
+	require.NoError(t, tx.QueryRow(`SELECT COUNT(*), MAX(history_id) FROM agent_suggestions`).Scan(&rows, &lineKept))
+	assert.Equal(t, 1, rows)
+	assert.Zero(t, lineKept)
 }

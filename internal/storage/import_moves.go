@@ -46,6 +46,7 @@ var movedPathColumns = []struct{ table, column string }{
 	{"duplicate_moves", "original_path"},
 	{"duplicate_moves", "moved_path"},
 	{"duplicate_moves", "restore_path"},
+	{"agent_suggestions", "path"},
 }
 
 // durable runs change in a transaction that survives a power failure once it has

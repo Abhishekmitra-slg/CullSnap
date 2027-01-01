@@ -94,7 +94,7 @@ func open(library Library) []Action {
 
 		defined(ready, Spec{
 			ID: "marks.set", Title: "Set marks",
-			Description: "Suggests a flag, stars or both for up to 500 photos, each with a reason. The person applies them; marks the person made are never changed.",
+			Description: "Suggests a flag, stars or both for up to 500 photos, each with a reason. Give a photo's flag and stars together, as a later call replaces the earlier one. The person applies them; marks the person made are never changed.",
 			Effect:      Mark, Group: permission.Marks, Folder: AnyFolder, Undo: UndoHistory, Exposure: marks,
 			Methods: []string{"SetMarks", "SetPhotoFlags", "SetPhotoRating", "SetPhotoRatings", "ToggleSelection"},
 		}, r.mark),
