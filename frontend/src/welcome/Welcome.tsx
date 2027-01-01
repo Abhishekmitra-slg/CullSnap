@@ -3,6 +3,7 @@ import type {RecentShoot} from '../backend';
 import { mediaURL } from '../mediaURL';
 import { baseName } from '../paths';
 import { Button } from '../ui/Button/Button';
+import { Logo } from '../ui/Logo/Logo';
 import { useRecentShoots, type FolderState } from './useRecentShoots';
 import styles from './Welcome.module.css';
 
@@ -64,6 +65,7 @@ export function Welcome({ onOpenDir, onChooseFolder, onOpenDevice, onOpenCloud }
     return (
         <div className={styles.welcome}>
             <section className={styles.drop} aria-labelledby="welcome-title">
+                <Logo size={56} />
                 <h1 id="welcome-title" className={styles.title}>Drop a folder of photos here</h1>
                 <div className={styles.sources}>
                     <Button kind="primary" icon={<FolderOpen {...icon} />} onClick={onChooseFolder}>Open Folder</Button>

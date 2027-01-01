@@ -76,6 +76,7 @@ internal/
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
   macmenu/           — Points Undo and Redo of the Mac's Edit menu at the page (menu:undo, menu:redo)
+  logo/              — The drawing of the logo, from which `go run ./tools/logo` writes every icon file and the shapes of the page's `ui/Logo`. Not used by the app. Never edit an icon file by hand, a test compares them
   licences/          — The licence texts of the Go modules in the app (tools/golicences writes them). A licence it does not know, the GPL family included, stops it: ask the person
   budget/            — Spending limits for AI providers: the worst case is reserved in the database before a request is sent
   secrets/           — Provider API keys, in the system keychain or in memory only, never in a file or log
