@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { Button } from '../ui/Button/Button';
 import { Dialog } from '../ui/Dialog/Dialog';
-import { sum, type ExportSheetState, type ExportWhat, type Switch } from './useExportSheet';
+import { sum, type ExportSheetState, type ExportWhat, type FileSwitch, type Switch } from './useExportSheet';
 import styles from './ExportSheet.module.css';
 
 interface ExportSheetProps {
@@ -16,7 +16,7 @@ interface ExportSheetProps {
 
 const WHAT: Record<ExportWhat, string> = { picked: 'picked', selected: 'selected', shown: 'shown' };
 
-const SWITCHES: Array<{ which: Switch; label: string }> = [
+const SWITCHES: Array<{ which: FileSwitch; label: string }> = [
     { which: 'sidecars', label: '.xmp files' },
     { which: 'liveVideo', label: 'Live Photo videos' },
     { which: 'raw', label: 'RAW files of picked JPEG or HEIC photos' },
@@ -119,6 +119,14 @@ export function ExportSheet({ sheet, onChoose, onRename, onChooseDestination, on
                             {sheet.estimate && <span className={styles.note}>{sheet.estimate.kinds[which]}</span>}
                         </label>
                     ))}
+                </fieldset>
+                <fieldset className={styles.included}>
+                    <legend>Names</legend>
+                    <label className={styles.choice}>
+                        <input type="checkbox" checked={sheet.options.datePrefix} onChange={e => onSwitch('datePrefix', e.target.checked)} />
+                        Put the date taken first
+                        <span className={styles.note}>2026-05-01_IMG_1234.JPG</span>
+                    </label>
                 </fieldset>
                 <section aria-label="Sum">
                     <Sum sheet={sheet} />

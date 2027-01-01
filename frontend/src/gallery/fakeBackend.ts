@@ -32,7 +32,7 @@ const config = {
     cacheDir: '/Users/sam/.cullsnap',
     autoUpdate: 'notify',
     ratingsInXMP: true, useNativeSips: true,
-    exportSidecars: true, exportLiveVideo: true, exportRAW: false,
+    exportSidecars: true, exportLiveVideo: true, exportRAW: false, exportDatePrefix: false,
     maxCloudCacheMB: 10240,
     aiScoringEnabled: false,
     aiProvider: '',

@@ -12,6 +12,7 @@ func AskableSettings() map[string]bool {
 		"exportSidecars":      true,
 		"exportLiveVideo":     true,
 		"exportRAW":           true,
+		"exportDatePrefix":    true,
 		// Decides whether security fixes arrive.
 		"autoUpdate": false,
 		// Lowering it deletes files.
