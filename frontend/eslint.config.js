@@ -95,6 +95,22 @@ export default tseslint.config(
         },
     },
     {
+        // Styles are in CSS files. What stays in style={{…}} is a size or a place
+        // that is measured while the app runs. Viewer.tsx is rebuilt with Compare,
+        // and the screen for a crash must look right without any style sheet.
+        files: ['src/**/*.tsx'],
+        ignores: ['src/**/*.test.tsx', 'src/loupe/Viewer.tsx', 'src/components/ErrorBoundary.tsx', 'src/gallery/**'],
+        rules: {
+            'no-restricted-syntax': ['error',
+                {selector: `Literal[value=${colourValue}]`, message: useToken},
+                {selector: `TemplateElement[value.raw=${colourValue}]`, message: useToken},
+                {selector: `Property[key.name=/color|background|fill|stroke/i] Literal[value=${colourName}]`, message: useToken},
+                {selector: `JSXAttribute[name.name=/^(color|fill|stroke)$/] > Literal[value=${colourName}]`, message: useToken},
+                {selector: "JSXAttribute[name.name='style'] ObjectExpression > Property > Literal.value", message: 'Put fixed styles in a CSS file.'},
+            ],
+        },
+    },
+    {
         files: ['src/**/*.tsx'],
         ignores: notYetAccessible,
         extends: [jsxA11y.configs.recommended],

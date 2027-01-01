@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { X, CheckCircle, AlertCircle, Loader, Download } from 'lucide-react';
 import { EventsOn } from '../../wailsjs/runtime/runtime';
+import styles from './AIOnboardingModal.module.css';
 
 interface Props {
     visible: boolean;
@@ -165,86 +166,41 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
 
     if (!visible) return null;
 
+    const done = progress?.total ? Math.min(100, ((progress.downloaded ?? 0) / progress.total) * 100) : 0;
+
     return (
-        <div role="dialog" aria-modal="true" aria-label="Set up AI scoring" style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            zIndex: 'var(--layer-dialog)',
-            background: 'var(--color-scrim)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-            <div style={{
-                background: 'var(--color-raised)',
-                border: '1px solid var(--color-line)',
-                borderRadius: 12,
-                padding: 28,
-                width: 420,
-                maxWidth: '90vw',
-                boxShadow: 'var(--shadow-float)',
-            }}>
-                {/* Header */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-                    <h2 style={{ margin: 0, fontSize: 'var(--font-15)', fontWeight: 600, color: 'var(--color-text)' }}>
-                        Set up AI Description
-                    </h2>
-                    <button
-                        onClick={onClose}
-                        disabled={downloading}
-                        style={{
-                            background: 'none', border: 'none', cursor: downloading ? 'not-allowed' : 'pointer',
-                            color: 'var(--color-text-3)', padding: 4, opacity: downloading ? 0.4 : 1,
-                        }}
-                        title="Close"
-                    >
+        <div role="dialog" aria-modal="true" aria-label="Set up AI scoring" className={styles.cover}>
+            <div className={styles.box}>
+                <div className={styles.header}>
+                    <h2 className={styles.title}>Set up AI Description</h2>
+                    <button className={styles.close} onClick={onClose} disabled={downloading} title="Close">
                         <X size={16} />
                     </button>
                 </div>
 
-                {/* Body */}
                 {statusLoading && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--color-text-3)', fontSize: 'var(--font-13)', padding: '20px 0' }}>
-                        <Loader size={16} style={{ color: 'var(--color-primary)', animation: 'spin 1s linear infinite' }} />
+                    <div className={styles.checking}>
+                        <Loader size={16} className={styles.spinner} />
                         Checking hardware compatibility...
                     </div>
                 )}
 
                 {!statusLoading && statusError && (
-                    <div style={{
-                        background: 'var(--color-surface)',
-                        border: '1px solid var(--color-reject)',
-                        borderRadius: 8,
-                        padding: '12px 14px',
-                        display: 'flex', alignItems: 'flex-start', gap: 8,
-                        fontSize: 'var(--font-13)', color: 'var(--color-reject)',
-                        marginBottom: 16,
-                    }}>
-                        <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                    <div className={styles.failed}>
+                        <AlertCircle size={14} className={styles.sign} />
                         {statusError}
                     </div>
                 )}
 
                 {!statusLoading && status && !status.available && (
-                    <div style={{
-                        background: 'var(--color-surface)',
-                        border: '1px solid var(--color-reject)',
-                        borderRadius: 8,
-                        padding: '14px 16px',
-                        fontSize: 'var(--font-13)',
-                        color: 'var(--color-reject)',
-                        lineHeight: 1.5,
-                    }}>
-                        VLM not supported on this hardware.
-                    </div>
+                    <div className={styles.unsupported}>VLM not supported on this hardware.</div>
                 )}
 
                 {!statusLoading && status && status.available && !complete && (
                     <>
-                        {/* Model selection */}
-                        <div style={{ marginBottom: 20 }}>
-                            <div style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-3)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                                Select model
-                            </div>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div className={styles.section}>
+                            <div className={styles.label}>Select model</div>
+                            <div className={styles.models}>
                                 {MODEL_OPTIONS.map(model => {
                                     const isSelected = selectedModel === model.id;
                                     const isRecommended = recommendedModel(status.hardwareTier) === model.id;
@@ -255,152 +211,80 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                                             key={model.id}
                                             onClick={() => { if (isCompatible && !downloading) setSelectedModel(model.id); }}
                                             disabled={!isCompatible || downloading}
-                                            style={{
-                                                background: isSelected ? 'var(--color-hover)' : 'var(--color-surface)',
-                                                border: isSelected ? '1px solid var(--color-primary)' : '1px solid var(--color-line)',
-                                                borderRadius: 8,
-                                                padding: '10px 14px',
-                                                cursor: isCompatible && !downloading ? 'pointer' : 'not-allowed',
-                                                opacity: !isCompatible ? 0.45 : 1,
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'space-between',
-                                                textAlign: 'left',
-                                                width: '100%',
-                                                transition: 'border-color 120ms, background 120ms',
-                                            }}
+                                            className={[styles.model, isSelected && styles.selected, !isCompatible && styles.unfit].filter(Boolean).join(' ')}
                                         >
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                                {/* Radio indicator */}
-                                                <div style={{
-                                                    width: 16, height: 16, borderRadius: '50%',
-                                                    border: isSelected ? '2px solid var(--color-primary)' : '2px solid var(--color-control-line)',
-                                                    background: isSelected ? 'var(--color-primary)' : 'transparent',
-                                                    flexShrink: 0,
-                                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                                    transition: 'border-color 120ms, background 120ms',
-                                                }}>
-                                                    {isSelected && (
-                                                        <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--color-on-primary)' }} />
-                                                    )}
+                                            <div className={styles.choice}>
+                                                <div className={styles.radio}>
+                                                    {isSelected && <div className={styles.dot} />}
                                                 </div>
                                                 <div>
-                                                    <div style={{ fontSize: 'var(--font-13)', fontWeight: 600, color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                    <div className={styles.name}>
                                                         {model.label}
-                                                        {isRecommended && (
-                                                            <span style={{
-                                                                fontSize: 'var(--font-11)',
-                                                                fontWeight: 700,
-                                                                color: 'var(--color-primary)',
-                                                                background: 'var(--color-hover)',
-                                                                border: '1px solid var(--color-primary)',
-                                                                borderRadius: 4,
-                                                                padding: '1px 5px',
-                                                                letterSpacing: '0.04em',
-                                                                textTransform: 'uppercase',
-                                                            }}>
-                                                                RECOMMENDED
-                                                            </span>
-                                                        )}
+                                                        {isRecommended && <span className={styles.badge}>RECOMMENDED</span>}
                                                     </div>
-                                                    <div style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-3)', marginTop: 2 }}>
-                                                        {model.description}
-                                                    </div>
+                                                    <div className={styles.about}>{model.description}</div>
                                                 </div>
                                             </div>
-                                            <div style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-3)', flexShrink: 0, marginLeft: 8 }}>
-                                                {model.downloadSize}
-                                            </div>
+                                            <div className={styles.size}>{model.downloadSize}</div>
                                         </button>
                                     );
                                 })}
                             </div>
                         </div>
 
-                        {/* Download progress */}
                         {downloading && progress && (
-                            <div style={{ marginBottom: 16 }}>
-                                <div style={{ fontSize: 'var(--font-12)', color: 'var(--color-text-3)', marginBottom: 6 }}>
+                            <div className={styles.progress}>
+                                <div className={styles.stage}>
                                     {progress.stage === 'model'
                                         ? `Downloading model${progress.model ? ` (${progress.model})` : ''}`
                                         : `Downloading runtime${progress.runtime ? ` (${progress.runtime})` : ''}`}
                                 </div>
                                 {progress.total != null && progress.total > 0 ? (
                                     <>
-                                        <div style={{
-                                            background: 'var(--color-line)', borderRadius: 4, height: 6, overflow: 'hidden',
-                                        }}>
-                                            <div style={{
-                                                height: '100%',
-                                                width: `${Math.min(100, ((progress.downloaded ?? 0) / progress.total) * 100).toFixed(1)}%`,
-                                                background: 'var(--color-primary)',
-                                                transition: 'width 200ms ease-out',
-                                                borderRadius: 4,
-                                            }} />
+                                        <div className={styles.track}>
+                                            <div className={styles.fill} style={{ width: `${done.toFixed(1)}%` }} />
                                         </div>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 'var(--font-11)', color: 'var(--color-text-3)' }}>
+                                        <div className={styles.amounts}>
                                             <span>{formatBytes(progress.downloaded ?? 0)}</span>
-                                            <span>{Math.min(100, Math.round(((progress.downloaded ?? 0) / progress.total) * 100))}%</span>
+                                            <span>{Math.round(done)}%</span>
                                             <span>{formatBytes(progress.total)}</span>
                                         </div>
                                     </>
                                 ) : (
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-primary)', fontSize: 'var(--font-12)' }}>
-                                        <Loader size={13} style={{ animation: 'spin 1s linear infinite' }} />
+                                    <div className={styles.waiting}>
+                                        <Loader size={13} className={styles.spinner} />
                                         Downloading...
                                     </div>
                                 )}
                             </div>
                         )}
 
-                        {/* Downloading spinner (no progress yet) */}
                         {downloading && !progress && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-primary)', fontSize: 'var(--font-12)', marginBottom: 16 }}>
-                                <Loader size={13} style={{ animation: 'spin 1s linear infinite' }} />
+                            <div className={`${styles.waiting} ${styles.starting}`}>
+                                <Loader size={13} className={styles.spinner} />
                                 Starting download...
                             </div>
                         )}
 
-                        {/* Error */}
                         {downloadError && (
-                            <div style={{
-                                background: 'var(--color-surface)',
-                                border: '1px solid var(--color-reject)',
-                                borderRadius: 6,
-                                padding: '8px 12px',
-                                display: 'flex', alignItems: 'flex-start', gap: 8,
-                                fontSize: 'var(--font-12)', color: 'var(--color-reject)',
-                                marginBottom: 16,
-                            }}>
-                                <AlertCircle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
+                            <div className={`${styles.failed} ${styles.downloadFailed}`}>
+                                <AlertCircle size={13} className={styles.sign} />
                                 {downloadError}
                             </div>
                         )}
 
-                        {/* Actions */}
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                            <button
-                                className="btn"
-                                style={{ fontSize: 'var(--font-13)', padding: '6px 14px' }}
-                                onClick={onClose}
-                                disabled={downloading}
-                            >
+                        <div className={styles.actions}>
+                            <button className={`btn ${styles.button}`} onClick={onClose} disabled={downloading}>
                                 Cancel
                             </button>
                             <button
-                                className="btn btn-primary"
-                                style={{
-                                    fontSize: 'var(--font-13)', padding: '6px 14px',
-                                    display: 'flex', alignItems: 'center', gap: 6,
-                                    opacity: (!selectedModel || downloading) ? 0.6 : 1,
-                                    cursor: (!selectedModel || downloading) ? 'not-allowed' : 'pointer',
-                                }}
+                                className={`btn btn-primary ${styles.button} ${styles.confirm}`}
                                 onClick={handleDownload}
                                 disabled={!selectedModel || downloading}
                             >
                                 {downloading ? (
                                     <>
-                                        <Loader size={13} style={{ animation: 'spin 1s linear infinite' }} />
+                                        <Loader size={13} className={styles.spinner} />
                                         Downloading...
                                     </>
                                 ) : (
@@ -414,33 +298,19 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
                     </>
                 )}
 
-                {/* Completion state */}
                 {complete && (
                     <div>
-                        <div style={{
-                            background: 'var(--color-surface)',
-                            border: '1px solid var(--color-line)',
-                            borderRadius: 8,
-                            padding: '14px 16px',
-                            display: 'flex', alignItems: 'center', gap: 10,
-                            marginBottom: 20,
-                        }}>
-                            <CheckCircle size={18} style={{ color: 'var(--color-text-2)', flexShrink: 0 }} />
+                        <div className={styles.complete}>
+                            <CheckCircle size={18} className={styles.sign} />
                             <div>
-                                <div style={{ color: 'var(--color-text-2)', fontWeight: 600, fontSize: 'var(--font-13)' }}>
-                                    Setup complete!
-                                </div>
-                                <div style={{ color: 'var(--color-text-3)', fontSize: 'var(--font-12)', marginTop: 2 }}>
+                                <div className={styles.completeTitle}>Setup complete!</div>
+                                <div className={styles.about}>
                                     The model is ready. AI descriptions will be available on next analysis.
                                 </div>
                             </div>
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                            <button
-                                className="btn btn-primary"
-                                style={{ fontSize: 'var(--font-13)', padding: '6px 16px' }}
-                                onClick={onClose}
-                            >
+                        <div className={styles.actions}>
+                            <button className={`btn btn-primary ${styles.button} ${styles.done}`} onClick={onClose}>
                                 Done
                             </button>
                         </div>
