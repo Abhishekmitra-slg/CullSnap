@@ -33,3 +33,38 @@ func TestDefaultCatalog(t *testing.T) {
 	assert.Equal(t, "GEMINI_API_KEY", gemini.SignIn.KeyVariable)
 	assert.NotContains(t, gemini.Launch.PassEnv, "GEMINI_API_KEY")
 }
+
+// Every offered agent starts with its reports to its maker switched off: the
+// person asked CullSnap for help with their photos, not for that. Codex takes
+// these from its settings file; as settings of one conversation they did
+// nothing.
+func TestReportingIsSwitchedOff(t *testing.T) {
+	c, err := Default()
+	require.NoError(t, err)
+	want := map[string]struct {
+		env   map[string]string
+		files map[string][]string
+	}{
+		// https://code.claude.com/docs/en/data-usage#telemetry-services
+		"claude": {env: map[string]string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}},
+		// bundle/docs/reference/configuration.md of the pinned version.
+		"gemini": {files: map[string][]string{".gemini/settings.json": {`"usageStatisticsEnabled": false`}}},
+		"codex": {files: map[string][]string{"config.toml": {
+			"check_for_update_on_startup = false", "[analytics]\nenabled = false", "[feedback]\nenabled = false",
+			`metrics_exporter = "none"`, "plugins = false", "remote_plugin = false",
+		}}},
+	}
+	for i := range c.Agents {
+		a := &c.Agents[i]
+		expected, ok := want[a.ID]
+		require.True(t, ok, "a new agent needs its reporting switched off: %s", a.ID)
+		for name, value := range expected.env {
+			assert.Equal(t, value, a.Launch.Env[name], "%s: %s", a.ID, name)
+		}
+		for file, settings := range expected.files {
+			for _, setting := range settings {
+				assert.Contains(t, a.Lockdown.Files[file], setting, "%s: %s", a.ID, file)
+			}
+		}
+	}
+}
