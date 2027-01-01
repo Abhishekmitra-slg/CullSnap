@@ -84,7 +84,7 @@ func (a *App) GetPhotoDetails(path string) (_ *PhotoDetails, err error) {
 	if details.TakenAt == "" {
 		details.TakenAt, details.DateFromFile = file.ModTime().Format("2006-01-02T15:04:05.000"), true
 	}
-	details.RatingFile = a.ratingFileState(path)
+	details.RatingFile = a.ratings.FileState(path)
 	details.AI, err = a.photoOpinion(path)
 	if err != nil {
 		return nil, err
@@ -114,33 +114,6 @@ func readPhotoMetadata(details *PhotoDetails) {
 	if err != nil {
 		logger.Log.Warn("app: could not read photo details", "path", details.Path, "error", err)
 	}
-}
-
-// ratingFileState says how one photo's stars stand with its .xmp file, in the words of
-// GetRatingFiles.
-func (a *App) ratingFileState(path string) string {
-	if !a.config().RatingsInXMP {
-		return ""
-	}
-	r := &a.ratingFiles
-	r.mu.Lock()
-	_, waiting := r.waiting[path]
-	r.mu.Unlock()
-	if waiting {
-		return "waiting"
-	}
-	row, known, err := a.store.GetRatingSidecar(path)
-	if err != nil {
-		logger.Log.Warn("app: could not load the state of a rating file", "path", path, "error", err)
-		return ""
-	}
-	switch {
-	case !known:
-		return ""
-	case row.Problem != "":
-		return row.Problem
-	}
-	return "saved"
 }
 
 // photoOpinion returns what the analysis and the description model say about a photo,

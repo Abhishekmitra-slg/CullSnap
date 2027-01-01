@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/filemove"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/ratings"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/storage"
 	"errors"
@@ -96,9 +97,9 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *MoveDuplicatesR
 		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
 	}
 	defer a.locks.Files.Unlock()
-	a.writeWaitingRatings(ctx)
-	if a.ratingDriveStalled(dirPath) {
-		return nil, errDriveNotAnswering
+	a.ratings.WriteWaiting(ctx)
+	if a.ratings.DriveStalled(dirPath) {
+		return nil, ratings.ErrDriveNotAnswering
 	}
 	res, err := a.moveDuplicates(ctx, dirPath, paths, progress)
 	if res != nil && len(res.Errors) > 0 {
@@ -163,9 +164,9 @@ func (a *App) UndoDuplicateMove(dirPath string) (_ *UndoDuplicatesResult, err er
 		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
 	}
 	defer a.locks.Files.Unlock()
-	a.writeWaitingRatings(ctx)
-	if a.ratingDriveStalled(dirPath) {
-		return nil, errDriveNotAnswering
+	a.ratings.WriteWaiting(ctx)
+	if a.ratings.DriveStalled(dirPath) {
+		return nil, ratings.ErrDriveNotAnswering
 	}
 	res, err := a.undoDuplicateMove(ctx, dirPath, progress)
 	if res != nil && len(res.Errors) > 0 {

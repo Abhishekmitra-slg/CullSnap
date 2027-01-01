@@ -1320,30 +1320,6 @@ export namespace app {
 	        this.message = source["message"];
 	    }
 	}
-	export class RatingFiles {
-	    saved: number;
-	    waiting: number;
-	    failed: number;
-	    toDecide: number;
-	    unsaved: number;
-	    photos: Record<string, string>;
-	    announce: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new RatingFiles(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.saved = source["saved"];
-	        this.waiting = source["waiting"];
-	        this.failed = source["failed"];
-	        this.toDecide = source["toDecide"];
-	        this.unsaved = source["unsaved"];
-	        this.photos = source["photos"];
-	        this.announce = source["announce"];
-	    }
-	}
 	export class RecentShoot {
 	    path: string;
 	    photos: number;
@@ -1995,6 +1971,35 @@ export namespace model {
 		    }
 		    return a;
 		}
+	}
+
+}
+
+export namespace ratings {
+	
+	export class RatingFiles {
+	    saved: number;
+	    waiting: number;
+	    failed: number;
+	    toDecide: number;
+	    unsaved: number;
+	    photos: Record<string, string>;
+	    announce: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new RatingFiles(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.saved = source["saved"];
+	        this.waiting = source["waiting"];
+	        this.failed = source["failed"];
+	        this.toDecide = source["toDecide"];
+	        this.unsaved = source["unsaved"];
+	        this.photos = source["photos"];
+	        this.announce = source["announce"];
+	    }
 	}
 
 }

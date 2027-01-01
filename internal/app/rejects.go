@@ -5,6 +5,7 @@ import (
 	"cullsnap/internal/filemove"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/ratings"
 	"cullsnap/internal/raw"
 	"cullsnap/internal/scanner"
 	"cullsnap/internal/shots"
@@ -464,9 +465,9 @@ func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress 
 	}
 	defer a.locks.Files.Unlock()
 	// The edit files move with their photos, so they must hold the latest stars.
-	a.writeWaitingRatings(ctx)
-	if a.ratingDriveStalled(dirPath) {
-		return nil, errDriveNotAnswering
+	a.ratings.WriteWaiting(ctx)
+	if a.ratings.DriveStalled(dirPath) {
+		return nil, ratings.ErrDriveNotAnswering
 	}
 
 	// Files can have changed since the plan was shown. An edit file that is new
@@ -548,9 +549,9 @@ func (a *App) UndoRejectMove(dirPath string) (_ *UndoDuplicatesResult, err error
 		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
 	}
 	defer a.locks.Files.Unlock()
-	a.writeWaitingRatings(ctx)
-	if a.ratingDriveStalled(dirPath) {
-		return nil, errDriveNotAnswering
+	a.ratings.WriteWaiting(ctx)
+	if a.ratings.DriveStalled(dirPath) {
+		return nil, ratings.ErrDriveNotAnswering
 	}
 	res, err := a.undoMoves(ctx, storage.MoveReject, dirPath, progress)
 	if res != nil && len(res.Errors) > 0 {
