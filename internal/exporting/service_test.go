@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/photofiles"
+	"cullsnap/internal/ratings"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/work"
 	"io"
@@ -18,9 +19,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type fakeRatings struct{ written int }
+type fakeRatings struct {
+	written int
+	stalled string // the folder whose drive does not answer
+}
 
 func (f *fakeRatings) WriteWaiting(context.Context) { f.written++ }
+
+func (f *fakeRatings) DriveStalled(dir string) bool { return f.stalled == dir }
 
 func newService(t *testing.T) (*Service, *fakeRatings, *jobs.List) {
 	t.Helper()
@@ -74,4 +80,20 @@ func TestNoExportToADestinationThatIsGone(t *testing.T) {
 	place, err := s.Place(gone, "Session")
 	require.NoError(t, err)
 	assert.Equal(t, Place{Destination: gone, FreeBytes: -1, Missing: true}, place)
+}
+
+// An .xmp file that is still being written must not be copied half done.
+func TestNoExportWhileARatingFileIsStillBeingWritten(t *testing.T) {
+	s, rated, list := newService(t)
+	first, second := photoFile(t), photoFile(t)
+	rated.stalled = filepath.Dir(second.Path)
+	dest := t.TempDir()
+
+	result, err := s.Export(context.Background(), []model.Photo{first, second}, dest, "Session", model.ExportOptions{})
+
+	require.ErrorIs(t, err, ratings.ErrDriveNotAnswering)
+	assert.Empty(t, result.Exported)
+	assert.NoDirExists(t, filepath.Join(dest, "Session"))
+	require.Len(t, list.Jobs(), 1)
+	assert.Equal(t, jobs.Failed, list.Jobs()[0].State)
 }

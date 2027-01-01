@@ -10,11 +10,13 @@ import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
 	"cullsnap/internal/photofiles"
+	"cullsnap/internal/ratings"
 	"cullsnap/internal/trace"
 	"cullsnap/internal/work"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -38,6 +40,7 @@ type Store interface {
 // copied with their photos, so they have to hold the latest stars first.
 type RatingWriter interface {
 	WriteWaiting(ctx context.Context)
+	DriveStalled(dir string) bool
 }
 
 // Deps is what the service is built from.
@@ -109,6 +112,11 @@ func (s *Service) Export(appCtx context.Context, photos []model.Photo, destDir, 
 	defer s.locks.Files.Unlock()
 	// The export copies .xmp files, so they must hold the latest stars first.
 	s.ratings.WriteWaiting(ctx)
+	// A write that has not returned can still change an .xmp file halfway through
+	// its copy, so nothing is copied, as nothing is moved.
+	if s.stalled(photos) {
+		return result, ratings.ErrDriveNotAnswering
+	}
 	result, exportErr := export.Shots(ctx, photos, sessionDir, options, func(progress model.ExportProgress) {
 		job.Progress(int64(progress.Photos), int64(len(photos)), "")
 		s.host.Emit(ProgressEvent, progress)
@@ -143,6 +151,14 @@ func (s *Service) Estimate(ctx context.Context, paths []string, options model.Ex
 		photos = append(photos, model.Photo{Path: path})
 	}
 	return export.Estimate(ctx, photos, options)
+}
+
+// stalled says whether a rating file beside one of these photos is still being
+// written on a drive that does not answer.
+func (s *Service) stalled(photos []model.Photo) bool {
+	return slices.ContainsFunc(photos, func(p model.Photo) bool {
+		return s.ratings.DriveStalled(filepath.Dir(p.Path))
+	})
 }
 
 // markExported records that photos arrived in an export. Their picks stay: the two
