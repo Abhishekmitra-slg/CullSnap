@@ -43,22 +43,32 @@ function cards() {
     receiveProposal({turn: 1, run: 1, picks: 24, rejects: 61, ratings: 8, yours: 2, changed: 3, state: 'open'});
     receiveRequest({turn: 1, id: 'r1', title: 'Claude asks to move 43 rejected photos aside.', reason: 'They are all out of focus.', state: 'open'});
     receiveRequest({turn: 1, id: 'r2', title: 'Claude asks to export 24 picks.', state: 'closed', outcome: 'Declined'});
-    receiveLimit({turn: 1, what: 'pictures'});
+    receiveProposal({turn: 2, run: 2, picks: 60, rejects: 25, ratings: 0, yours: 0, changed: 0, state: 'applied', applied: 85});
+    receiveLimit({turn: 1, what: 'pictures', more: 300});
     receiveState({state: 'ended', reason: 'Claude stopped answering.'});
 }
 
 /** Shows the conversation in the given theme. */
 export function showAssistant(theme: string, scene: string): void {
     document.documentElement.dataset.theme = theme;
+    const narrow = scene === 'assistant-narrow';
     if (scene === 'assistant') {
         answer();
         receiveStep({turn: 1, id: 'b', action: 'look', photos: 4, done: false});
+    } else if (narrow) {
+        // The narrowest the conversation is laid out for, with a table that is wider.
+        answer();
+        receiveText({turn: 1, text: [
+            '', '', '| Photo | Sharpness | Composition | Exposure | Faces | Verdict |', '|---|---|---|---|---|---|',
+            '| IMG_0412 | excellent | balanced | correct | none | keeper |',
+        ].join('\n')});
+        receiveProposal({turn: 1, run: 1, picks: 24, rejects: 61, ratings: 8, yours: 1, changed: 0, state: 'open'});
     } else {
         cards();
     }
     createRoot(document.getElementById('root')!).render(
         <StrictMode>
-            <main style={{width: 340, height: '100%', borderRight: '1px solid var(--color-line)'}}>
+            <main style={{width: narrow ? 280 : 340, height: '100%', borderRight: '1px solid var(--color-line)'}}>
                 <h1 style={{position: 'absolute', left: 360, top: 16, fontSize: 'var(--font-15)'}}>Assistant</h1>
                 <Conversation name="Claude" folder="Harbour" actions={actions}
                     where="Small copies and close-ups of faces go to Anthropic, through Claude, a separate program" />

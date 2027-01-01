@@ -34,7 +34,10 @@ export function suggests(name: string, p: ProposalEvent): string {
 export function cautions(p: ProposalEvent): string[] {
     const out: string[] = [];
     if (p.changed) out.push(`${count(p.changed, 'photo')} you have marked since ${p.changed === 1 ? 'is left as it is' : 'are left as they are'}.`);
-    if (p.yours) out.push(`${p.yours.toLocaleString('en-US')} would change marks you made.`);
+    if (p.yours === 1) out.push('1 more is for a photo you had marked before. It is applied only if you tick it in the review.');
+    if (p.yours > 1) {
+        out.push(`${p.yours.toLocaleString('en-US')} more are for photos you had marked before. They are applied only if you tick them in the review.`);
+    }
     return out;
 }
 
@@ -44,6 +47,17 @@ export function limitReached(name: string, {what}: LimitEvent): string {
         case 'pictures': return `${name} has reached its limit of pictures.`;
         case 'suggestions': return `${name} has reached its limit of suggestions for one answer.`;
         case 'time': return `${name} worked as long as one answer may take.`;
+    }
+}
+
+/** What the button after a limit allows. */
+export function continueWith({what, more}: LimitEvent): string {
+    const n = more.toLocaleString('en-US');
+    switch (what) {
+        case 'calls': return `Continue with ${n} more steps`;
+        case 'pictures': return `Continue with ${n} more pictures`;
+        case 'suggestions': return `Continue with ${n} more suggestions`;
+        case 'time': return `Continue for ${n} more minutes`;
     }
 }
 

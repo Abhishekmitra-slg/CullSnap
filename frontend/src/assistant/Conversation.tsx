@@ -68,6 +68,8 @@ export function Conversation({name, where, folder, model, actions}: Conversation
     const conversation = useConversation();
     const {state, reason, items, usage, clipped} = conversation;
     const busy = state === 'starting' || state === 'working' || state === 'stopping';
+    const suggested = items.some(item => item.kind === 'proposal');
+    const stop = <Button size="small" onClick={actions.onStop} busy={state === 'stopping'}>Stop</Button>;
     const scroller = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
 
@@ -84,7 +86,7 @@ export function Conversation({name, where, folder, model, actions}: Conversation
                     <h2>{name}</h2>
                     <span className={styles.note}>{folder}</span>
                     {model}
-                    {busy && <Button size="small" onClick={actions.onStop} busy={state === 'stopping'}>Stop</Button>}
+                    {busy && stop}
                 </div>
                 <p className={styles.note}>{where}</p>
                 {usage && <p className={styles.note}>{limitsUsed(usage)}</p>}
@@ -117,12 +119,17 @@ export function Conversation({name, where, folder, model, actions}: Conversation
                     <Card label="Ended" actions={<Button size="small" onClick={actions.onStartNew}>Start a new one</Button>}>
                         <p>This conversation has ended.</p>
                         {reason && <p className={styles.note}>{reason}</p>}
+                        {suggested && <p className={styles.note}>Its suggestions so far are kept.</p>}
                     </Card>
                 )}
+                {/* Stop stands here too: it is where the eye is while one waits. */}
                 {busy && (
-                    <p className={styles.working} role="status">
-                        {state === 'starting' ? `Starting ${name}…` : state === 'stopping' ? 'Stopping…' : doing(name, running(items))}
-                    </p>
+                    <div className={styles.working}>
+                        <p role="status">
+                            {state === 'starting' ? `Starting ${name}…` : state === 'stopping' ? 'Stopping…' : doing(name, running(items))}
+                        </p>
+                        {stop}
+                    </div>
                 )}
             </div>
             <div className={styles.hidden} role="log" aria-label={`${name} says`}>

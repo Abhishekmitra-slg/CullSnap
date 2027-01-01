@@ -61,7 +61,7 @@ describe('Conversation', () => {
         fireEvent.keyDown(field, {key: 'Enter'});
         expect(a.onSend).not.toHaveBeenCalled();
         expect(field).toHaveProperty('value', 'more');
-        fireEvent.click(button('Stop'));
+        fireEvent.click(screen.getAllByRole('button', {name: 'Stop'})[1]);
         expect(a.onStop).toHaveBeenCalled();
     });
 
@@ -114,7 +114,7 @@ describe('Conversation', () => {
         act(() => receiveProposal(proposal));
         expect(screen.getByText('Claude suggests 24 picks, 1 reject.')).toBeTruthy();
         expect(screen.getByText('1 photo you have marked since is left as it is.')).toBeTruthy();
-        expect(screen.getByText('2 would change marks you made.')).toBeTruthy();
+        expect(screen.getByText('2 more are for photos you had marked before. They are applied only if you tick them in the review.')).toBeTruthy();
         expect(document.activeElement).toBe(document.body);
         fireEvent.click(button('Review'));
         fireEvent.click(button('Apply all'));
@@ -147,14 +147,17 @@ describe('Conversation', () => {
     it('offers to continue after a limit, to sign in, and to start again', () => {
         const {actions: a} = show();
         act(() => {
-            receiveLimit({turn: 1, what: 'calls'});
+            receiveLimit({turn: 1, what: 'calls', more: 200});
             receiveState({state: 'signin'});
         });
-        fireEvent.click(button('Continue'));
+        fireEvent.click(button('Continue with 200 more steps'));
         fireEvent.click(button('Sign in'));
         fireEvent.click(button('Try again'));
         act(() => receiveState({state: 'ended', reason: 'Claude stopped answering.'}));
         expect(screen.getByText('Claude stopped answering.')).toBeTruthy();
+        expect(screen.queryByText('Its suggestions so far are kept.')).toBeNull();
+        act(() => receiveProposal({turn: 1, run: 1, picks: 1, rejects: 0, ratings: 0, yours: 1, changed: 0, state: 'open'}));
+        expect(screen.getByText('Its suggestions so far are kept.')).toBeTruthy();
         fireEvent.click(button('Start a new one'));
         for (const called of [a.onContinue, a.onSignIn, a.onTryAgain, a.onStartNew]) expect(called).toHaveBeenCalled();
     });

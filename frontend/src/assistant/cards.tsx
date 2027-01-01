@@ -2,7 +2,7 @@
 // focus by itself, and none can open or answer a dialog on its own.
 import type {ReactNode} from 'react';
 import {Button} from '../ui/Button/Button';
-import {cautions, limitReached, suggests} from './sentences';
+import {cautions, continueWith, limitReached, suggests} from './sentences';
 import {visible} from './markdown';
 import type {LimitEvent, ProposalEvent, RequestEvent} from './types';
 import styles from './assistant.module.css';
@@ -80,7 +80,7 @@ export function RequestsCard({name, requests, actions}: {name: string; requests:
 
 export function LimitCard({name, limit, onContinue}: {name: string; limit: LimitEvent; onContinue?: () => void}) {
     return (
-        <Card label="Limit reached" actions={onContinue && <Button size="small" onClick={onContinue}>Continue</Button>}>
+        <Card label="Limit reached" actions={onContinue && <Button size="small" onClick={onContinue}>{continueWith(limit)}</Button>}>
             <p>{limitReached(name, limit)}</p>
         </Card>
     );

@@ -63,6 +63,8 @@ export interface RequestEvent {
 export interface LimitEvent {
     turn: number;
     what: 'calls' | 'pictures' | 'suggestions' | 'time';
+    /** What "Continue" allows more of: as much again, in minutes for time. */
+    more: number;
 }
 
 /** agent:usage: how far the limits are used. */

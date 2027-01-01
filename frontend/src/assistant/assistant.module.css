@@ -47,13 +47,13 @@
     user-select: none;
 }
 
+/* The person's words: filled and without an edge, so that it is no button. */
 .prompt {
     align-self: flex-end;
     max-width: 90%;
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-panel);
-    background: var(--color-raised);
-    border: 1px solid var(--color-line);
+    background: var(--color-press);
     white-space: pre-wrap;
 }
 
@@ -138,6 +138,14 @@
     font-size: var(--font-12);
 }
 
+.working {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
 .card {
     display: flex;
     flex-direction: column;
@@ -186,6 +194,12 @@
     gap: var(--space-2);
     padding: var(--space-3);
     border-top: 1px solid var(--color-line);
+}
+
+.composer button[aria-disabled='true'],
+.examples button[aria-disabled='true'] {
+    opacity: 0.45;
+    cursor: default;
 }
 
 .composer textarea {
