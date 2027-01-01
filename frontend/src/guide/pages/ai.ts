@@ -128,7 +128,7 @@ This is optional. Small copies of your photos go to the company you choose, and 
 A small copy of each photo you confirm, and your instructions. **Show the text that is sent** in the question about sending shows the words. Not sent are the original file, its name, the date, the place, camera data and names of people. Faces can be recognised in the copy, so think of the people in it, and of your clients.
 
 ## Money
-CullSnap stops at your budget. It counts for itself and can be a little off, so also set a limit at the provider. See [page:usage] for what you have used.
+CullSnap stops at your budget. It counts for itself and can be a little off, so also set a limit at the provider. Anthropic bills a tenth more for an account set to process in the US, and CullSnap counts that higher price unless the answer says otherwise. See [page:usage] for what you have used.
 
 Your key is stored in the keychain of your system. **Withdraw permission** stops any sending. **Remove provider…** also deletes the key.
 

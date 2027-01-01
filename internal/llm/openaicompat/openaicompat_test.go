@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/budget"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/llm/llmtest"
+	"cullsnap/internal/llm/openaicompat"
 	"cullsnap/internal/llm/providers"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/secrets"
@@ -60,6 +61,9 @@ func request(p llm.Profile) llm.Request {
 // The whole body of a request of each profile.
 func TestRequestGolden(t *testing.T) {
 	for _, p := range llm.Profiles() {
+		if p.Adapter != openaicompat.Adapter {
+			continue
+		}
 		t.Run(p.ID, func(t *testing.T) {
 			s := llmtest.New(t)
 			_, err := provider(t, s, p).Complete(context.Background(), request(p))
@@ -210,7 +214,12 @@ func TestErrorTable(t *testing.T) {
 		var failed *llm.Error
 		require.ErrorAs(t, err, &failed, tt.status)
 		assert.Equal(t, tt.kind, failed.Kind, "%d %s", tt.status, tt.code)
-		assert.Equal(t, llm.BilledNo, failed.Billed)
+		billed := llm.BilledNo
+		// A gateway that gave up leaves open whether the model ran.
+		if tt.status == 504 {
+			billed = llm.BilledMaybe
+		}
+		assert.Equal(t, billed, failed.Billed, tt.status)
 		assert.Equal(t, tt.status, failed.Status)
 		assert.Equal(t, "response_format", failed.Param)
 		assert.Contains(t, failed.Detail(), "Incorrect API key provided: [key]")

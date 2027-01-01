@@ -19,7 +19,7 @@ func TestProfilesFile(t *testing.T) {
 	require.NoError(t, err)
 
 	// Every field is required except these.
-	optional := []string{"body", "detail", "notes", "costInUsage", "modelPrefix", "toolEffort"}
+	optional := []string{"body", "detail", "notes", "costInUsage", "modelPrefix", "toolEffort", "surchargePercent"}
 	var raw []map[string]any
 	require.NoError(t, json.Unmarshal(llm.ProfilesJSON, &raw))
 	required := []string{
@@ -39,7 +39,7 @@ func TestProfilesFile(t *testing.T) {
 	for _, p := range list {
 		ids = append(ids, p.ID)
 		assert.NotEmpty(t, p.Name)
-		assert.Contains(t, []string{llm.AuthBearer, llm.AuthAPIKey}, p.Auth, p.ID)
+		assert.Contains(t, []string{llm.AuthBearer, llm.AuthAPIKey, llm.AuthXAPIKey}, p.Auth, p.ID)
 		assert.Contains(t, []string{llm.PictureObject, llm.PictureString}, p.PictureForm, p.ID)
 		assert.Contains(t, []llm.AnswerMode{llm.AnswerSchema, llm.AnswerJSON, llm.AnswerText}, p.Dialect.Answer, p.ID)
 		assert.Contains(t, []string{llm.MaxTokens, llm.MaxCompletionTokens}, p.Dialect.MaxTokens, p.ID)
@@ -73,7 +73,7 @@ func TestProfilesFile(t *testing.T) {
 		_, err = providers.New(llm.Endpoint{Profile: p, BaseURL: p.BaseURL})
 		assert.NoError(t, err, p.ID)
 	}
-	assert.Equal(t, []string{"openai", "gemini", "openrouter", "custom"}, ids)
+	assert.Equal(t, []string{"openai", "gemini", "openrouter", "anthropic", "custom"}, ids)
 
 	_, err = llm.ParseProfiles([]byte(`[{"unknown":1}]`))
 	assert.Error(t, err)
