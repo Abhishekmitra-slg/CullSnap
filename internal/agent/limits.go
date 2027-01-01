@@ -1,0 +1,24 @@
+package agent
+
+import "time"
+
+// The times a conversation is held to (design-agents.md 7.5). They are not settings.
+const (
+	// StartTimeout bounds the start of an agent; FirstStartTimeout the first one
+	// after an install, when the system checks the new files.
+	StartTimeout      = 30 * time.Second
+	FirstStartTimeout = time.Minute
+	// ToolsTimeout is how long an agent may take to ask for CullSnap's tools
+	// after its session began.
+	ToolsTimeout = 15 * time.Second
+	// SignInTimeout is how long a sign-in in the browser may take.
+	SignInTimeout = 5 * time.Minute
+	// TurnLimit bounds one turn's working time.
+	TurnLimit = 15 * time.Minute
+	// IdleLimit ends a conversation that is not used.
+	IdleLimit = 15 * time.Minute
+	// CancelGrace is how long a cancelled turn may take to return, and CloseGrace
+	// how long a program may take to end by itself.
+	CancelGrace = 5 * time.Second
+	CloseGrace  = 2 * time.Second
+)

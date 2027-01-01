@@ -47,6 +47,8 @@ describe('commandFor', () => {
         ['Command and A', press('a', { metaKey: true }), 'go.select.all'],
         ['Command and P', press('p', { metaKey: true }), undefined],
         ['Command, Option and A', press('a', { metaKey: true, altKey: true }), undefined],
+        ['Command and Z', press('z', { metaKey: true }), 'edit.undo'],
+        ['Shift, Command and Z', press('z', { metaKey: true, shiftKey: true }), 'edit.redo'],
         ['the plus key', press('+', { ctrlKey: true, shiftKey: true }), 'view.cells.larger'],
     ])('reads %s', (_, event, id) => {
         expect(idOf(event)).toBe(id);

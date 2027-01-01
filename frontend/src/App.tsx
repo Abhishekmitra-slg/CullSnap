@@ -41,6 +41,7 @@ import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
 import { useBackendEvent } from './hooks/useBackendEvent';
 import { useDialogs } from './hooks/useDialogs';
+import { useHistory } from './hooks/useHistory';
 import { OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
@@ -126,7 +127,7 @@ function App() {
         dir: folder.photosDir,
         remove: gone => folder.update(list => list.filter(p => !gone.has(p.Path))),
         reload: openFolder,
-    }, pairs.halfRejected);
+    }, pairs.halfRejected, marks.history);
     // Photos on their way out of the folder, or back into it, can't be marked or exported.
     const movingPaths = useMemo(
         () => new Set([...duplicates.movingPaths, ...rejects.movingPaths]), [duplicates.movingPaths, rejects.movingPaths]);
@@ -262,6 +263,8 @@ function App() {
     useToast(marks.problem ? { title: 'Not saved', detail: marks.problem, kind: 'error' } : null, marks.dismissProblem);
     useToast(duplicates.notice ? {
         title: 'Similar shots', detail: duplicates.notice, kind: duplicates.noticeIsProblem ? 'error' : 'info',
+        duration: duplicates.noticeCanUndo && !duplicates.noticeIsProblem ? 10_000 : undefined,
+        action: duplicates.noticeCanUndo ? { label: 'Undo', onClick: () => void duplicates.undo(openFolder) } : undefined,
     } : null, duplicates.dismissNotice);
     useToast(folder.unreadable > 0 ? {
         title: 'Some files are not shown',
@@ -351,7 +354,36 @@ function App() {
     useBackendEvent('menu:sidebar', behindNoDialog(toggleSidebar));
     useBackendEvent('menu:panels', behindNoDialog(togglePanels));
 
+    const inFolder = useMemo(() => new Set(everyFile.map(p => p.Path)), [everyFile]);
+    // The files of a step that was just taken back or done again. The view goes to
+    // them once the list with the changed marks is drawn, as a filter may have
+    // hidden their photo until then.
+    const sought = useRef<ReadonlySet<string> | null>(null);
+    useLayoutEffect(() => {
+        const wanted = sought.current;
+        if (!wanted) return;
+        sought.current = null;
+        if (wanted.has(activePhotoPath)) return;
+        const matches = (p: model.Photo) => wanted.has(p.Path);
+        // Under All, photos moved aside as similar are on screen below the list.
+        const photo = displayPhotos.find(matches) ?? (shoot.entry === 'all' ? moved.find(matches) : undefined);
+        if (photo) clickPhoto(photo, 'only'); // else the filters hide it, and they stay as they are
+    });
+    const similarBusy = duplicates.isRunning || duplicates.movingPaths.size > 0;
+    const history = useHistory(marks, {
+        count: paths => new Set(paths.map(path => shownAs(path, raws))).size,
+        present: path => inFolder.has(path) && !movingPaths.has(path),
+        // Brings the view to a photo of the step, unless one is current.
+        show: paths => { sought.current = new Set(paths.map(path => shownAs(path, raws))); },
+        moves: {
+            rejects: { busy: rejects.busy, undo: rejects.undo },
+            similar: { busy: similarBusy, undo: async () => duplicates.undo(openFolder) },
+        },
+    });
+
     useShortcuts({
+        undo: () => void history.undo(),
+        redo: () => void history.redo(),
         toggleAIPanel,
         togglePick: () => pickTargets(),
         reject: () => rejectTargets(),
@@ -460,7 +492,8 @@ function App() {
                 </Button>
             )}
             {rejects.undoCount > 0 && (
-                <Button kind="quiet" size="small" icon={<Undo2 {...actionIcon} />} busy={rejects.busy} onClick={rejects.undo}>
+                <Button kind="quiet" size="small" icon={<Undo2 {...actionIcon} />} busy={rejects.busy}
+                    disabled={similarBusy} onClick={() => void rejects.undo()}>
                     Put back {formatCount(rejects.undoCount)} {rejects.undoCount === 1 ? 'file' : 'files'}
                 </Button>
             )}
@@ -470,7 +503,8 @@ function App() {
                 </Button>
             )}
             {duplicates.undoCount > 0 && (
-                <Button kind="quiet" size="small" icon={<Undo2 {...actionIcon} />} busy={duplicates.isRunning} onClick={() => void duplicates.undo(openFolder)}>
+                <Button kind="quiet" size="small" icon={<Undo2 {...actionIcon} />} busy={duplicates.isRunning}
+                    disabled={rejects.busy} onClick={() => void duplicates.undo(openFolder)}>
                     Undo Last Move
                 </Button>
             )}

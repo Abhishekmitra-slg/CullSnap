@@ -5,6 +5,7 @@ go 1.26.0
 toolchain go1.26.12
 
 require (
+	github.com/coder/acp-go-sdk v0.20.0
 	github.com/corona10/goimagehash v1.1.0
 	github.com/creativeprojects/go-selfupdate v1.7.2
 	github.com/disintegration/imaging v1.6.2
