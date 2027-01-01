@@ -160,6 +160,17 @@ type Lockdown struct {
 	// OwnTools are the agent's tools that stay on and are known to be harmless.
 	OwnTools    []string `json:"ownTools,omitempty"`
 	CheckedUpTo string   `json:"checkedUpTo,omitempty"`
+	// StillSends is what the agent sends its maker although CullSnap switched
+	// its reports off. The setup screen shows it, because the person decides
+	// whether to use the agent.
+	StillSends *Notice `json:"stillSends,omitempty"`
+}
+
+// Notice is a text for the person about one release of an agent.
+type Notice struct {
+	Text string `json:"text"`
+	// ReadIn is the release it was read in. A new pin means looking again.
+	ReadIn string `json:"readIn"`
 }
 
 // SignIn is how a person signs in to the agent's service.

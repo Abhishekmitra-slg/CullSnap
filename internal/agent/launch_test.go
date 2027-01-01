@@ -89,6 +89,31 @@ func TestPrepareRewritesTheHome(t *testing.T) {
 	assert.Equal(t, "{}", string(written))
 }
 
+// Codex reads some of its settings only from its file, and a setting that is
+// gone does nothing without saying so. So the file is as the catalog has it
+// before every start, whatever Codex did to it in the session before.
+func TestCodexSettingsAreWrittenBeforeEveryStart(t *testing.T) {
+	list, err := catalog.Default()
+	require.NoError(t, err)
+	codex, ok := list.Agent("codex")
+	require.True(t, ok)
+	runtimeDir := t.TempDir()
+	env := Environment{Lookup: func(context.Context, string) (string, error) { return "key", nil }}
+	file := filepath.Join(runtimeDir, "agents", "home", codex.ID, "config.toml")
+
+	for _, left := range []string{"", "[analytics]\nenabled = true\n"} {
+		if left != "" {
+			require.NoError(t, os.WriteFile(file, []byte(left), 0o600))
+		}
+		_, err := Prepare(context.Background(), codex, Installed{Path: "/x/run"}, runtimeDir, env)
+		require.NoError(t, err)
+		written, err := os.ReadFile(file)
+		require.NoError(t, err)
+		assert.Equal(t, codex.Lockdown.Files["config.toml"], string(written))
+		assert.Contains(t, string(written), "[analytics]\nenabled = false")
+	}
+}
+
 // A link the agent left in its home leads no write outside it.
 func TestPrepareDoesNotFollowLinksOut(t *testing.T) {
 	if runtime.GOOS == "windows" {

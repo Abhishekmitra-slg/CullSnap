@@ -6,6 +6,17 @@
 //
 // It needs npm on the path, to resolve dependencies. No install script is run and
 // no agent is started.
+//
+// Moving a pin, after changing the version in sources.json:
+//
+//  1. Run this command and review the difference.
+//  2. Try the real program (see internal/agent/conformance), on a computer with
+//     nothing of worth, and then set lockdown.checkedUpTo.
+//  3. Measure what it still sends its maker: run that check with HTTPS_PROXY set
+//     to a local proxy that records every host and passes on only the download
+//     hosts. Compare the counts with the last change of the pin, look up the
+//     agent's reporting settings in the new release, and update
+//     lockdown.stillSends with its readIn.
 package main
 
 import (
