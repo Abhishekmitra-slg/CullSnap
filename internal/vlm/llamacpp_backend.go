@@ -3,6 +3,7 @@ package vlm
 import (
 	"context"
 	"crypto/rand"
+	"cullsnap/internal/describe"
 	"cullsnap/internal/hiddenexec"
 	"cullsnap/internal/logger"
 	"encoding/hex"
@@ -91,9 +92,9 @@ func (b *LlamaCppBackend) Name() string {
 // ModelInfo returns metadata about the loaded model. It must not take b.mu: Start
 // holds that for minutes, and the manager calls this while holding its own lock,
 // so the whole status display would freeze. modelEntry never changes.
-func (b *LlamaCppBackend) ModelInfo() ModelInfo {
+func (b *LlamaCppBackend) ModelInfo() describe.ModelInfo {
 	entry := b.modelEntry
-	return ModelInfo{
+	return describe.ModelInfo{
 		Name:         entry.Name,
 		Variant:      entry.Variant,
 		SizeBytes:    entry.SizeBytes,
@@ -514,7 +515,7 @@ func (b *LlamaCppBackend) Health(ctx context.Context) error {
 }
 
 // ScorePhoto sends a single photo to the VLM for scoring.
-func (b *LlamaCppBackend) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScore, error) {
+func (b *LlamaCppBackend) ScorePhoto(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error) {
 	server := b.server.Load()
 	if server == nil {
 		return nil, fmt.Errorf("vlm: llamacpp: ScorePhoto: server not started")
@@ -541,7 +542,7 @@ func (b *LlamaCppBackend) ScorePhoto(ctx context.Context, req ScoreRequest) (*VL
 		return nil, fmt.Errorf("vlm: llamacpp: ScorePhoto: chat completion: %w", err)
 	}
 
-	score, err := ParseVLMScore(raw)
+	score, err := describe.ParseVLMScore(raw)
 	if err != nil {
 		return nil, fmt.Errorf("vlm: llamacpp: ScorePhoto: parse score: %w", err)
 	}
@@ -562,7 +563,7 @@ func (b *LlamaCppBackend) ScorePhoto(ctx context.Context, req ScoreRequest) (*VL
 }
 
 // RankPhotos sends a batch of photos to the VLM for comparative ranking.
-func (b *LlamaCppBackend) RankPhotos(ctx context.Context, req RankRequest) (*RankingResult, error) {
+func (b *LlamaCppBackend) RankPhotos(ctx context.Context, req describe.RankRequest) (*describe.RankingResult, error) {
 	server := b.server.Load()
 	if server == nil {
 		return nil, fmt.Errorf("vlm: llamacpp: RankPhotos: server not started")
@@ -588,7 +589,7 @@ func (b *LlamaCppBackend) RankPhotos(ctx context.Context, req RankRequest) (*Ran
 		return nil, fmt.Errorf("vlm: llamacpp: RankPhotos: chat completion: %w", err)
 	}
 
-	result, err := ParseRankingResult(raw, req.PhotoPaths)
+	result, err := describe.ParseRankingResult(raw, req.PhotoPaths)
 	if err != nil {
 		return nil, fmt.Errorf("vlm: llamacpp: RankPhotos: parse ranking: %w", err)
 	}

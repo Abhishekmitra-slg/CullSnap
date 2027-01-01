@@ -4,6 +4,7 @@ package vlm
 
 import (
 	"context"
+	"cullsnap/internal/describe"
 	"cullsnap/internal/logger"
 	"fmt"
 	"io"
@@ -68,8 +69,8 @@ func (b *MLXBackend) Name() string { return "mlx" }
 func (b *MLXBackend) Available() bool { return true }
 
 // ModelInfo returns metadata about the currently configured model.
-func (b *MLXBackend) ModelInfo() ModelInfo {
-	return ModelInfo{
+func (b *MLXBackend) ModelInfo() describe.ModelInfo {
+	return describe.ModelInfo{
 		Name:         b.modelEntry.Name,
 		Variant:      b.modelEntry.Variant,
 		SizeBytes:    b.modelEntry.SizeBytes,
@@ -413,7 +414,7 @@ func (b *MLXBackend) Health(ctx context.Context) error {
 
 // ScorePhoto sends a single-photo scoring request to the MLX VLM server and
 // returns a parsed VLMScore.
-func (b *MLXBackend) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScore, error) {
+func (b *MLXBackend) ScorePhoto(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error) {
 	b.mu.Lock()
 	client := b.client
 	b.mu.Unlock()
@@ -442,7 +443,7 @@ func (b *MLXBackend) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScor
 		return nil, fmt.Errorf("vlm: mlx: ScorePhoto: chat completion: %w", err)
 	}
 
-	score, err := ParseVLMScore(raw)
+	score, err := describe.ParseVLMScore(raw)
 	if err != nil {
 		return nil, fmt.Errorf("vlm: mlx: ScorePhoto: parse: %w", err)
 	}
@@ -462,7 +463,7 @@ func (b *MLXBackend) ScorePhoto(ctx context.Context, req ScoreRequest) (*VLMScor
 
 // RankPhotos sends a batch ranking request to the MLX VLM server and returns a
 // parsed RankingResult.
-func (b *MLXBackend) RankPhotos(ctx context.Context, req RankRequest) (*RankingResult, error) {
+func (b *MLXBackend) RankPhotos(ctx context.Context, req describe.RankRequest) (*describe.RankingResult, error) {
 	b.mu.Lock()
 	client := b.client
 	b.mu.Unlock()
@@ -491,7 +492,7 @@ func (b *MLXBackend) RankPhotos(ctx context.Context, req RankRequest) (*RankingR
 		return nil, fmt.Errorf("vlm: mlx: RankPhotos: chat completion: %w", err)
 	}
 
-	result, err := ParseRankingResult(raw, req.PhotoPaths)
+	result, err := describe.ParseRankingResult(raw, req.PhotoPaths)
 	if err != nil {
 		return nil, fmt.Errorf("vlm: mlx: RankPhotos: parse: %w", err)
 	}
