@@ -111,3 +111,15 @@ test('Shift and Ctrl clicks select several photos, and a plain click one', async
 
     await expect(bar).toBeHidden();
 });
+
+test('a wide table scrolls in its own box in the narrowest conversation', async ({page}) => {
+    await page.goto('/gallery.html?scene=assistant-narrow&theme=dark');
+    const table = page.getByRole('group', {name: 'Table'}).last();
+    await expect(table).toBeVisible();
+    const sizes = await table.evaluate(box => {
+        const list = box.closest('[aria-label="Conversation"]')!;
+        return {box: box.scrollWidth - box.clientWidth, list: list.scrollWidth - list.clientWidth};
+    });
+    expect(sizes.box).toBeGreaterThan(0);
+    expect(sizes.list).toBe(0);
+});
