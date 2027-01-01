@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
-    CheckDedupStatus, FindDuplicates, MoveDuplicates, UndoDuplicateMove,
+    CheckDedupStatus, FindDuplicates, GetSimilarGroups, MoveDuplicates, UndoDuplicateMove,
 } from '../../wailsjs/go/app/App';
 import { app, model } from '../../wailsjs/go/models';
+import type { SimilarShots } from '../stacks';
 import type { ActivePhoto } from './useActivePhoto';
 import type { Folder, FolderLoad } from './useFolder';
 import type { History } from '../history';
@@ -11,6 +12,8 @@ import type { History } from '../history';
 export interface Duplicates {
     /** Photos that were moved aside, one list per move. */
     groups: model.Photo[][];
+    /** The groups of similar shots of the open folder that are still together. */
+    similar: SimilarShots[];
     completed: boolean;
     undoCount: number;
     /** The photos that a move or an undo is taking somewhere right now. */
@@ -45,10 +48,13 @@ function successor(photos: model.Photo[], path: string, gone: { has: (path: stri
 }
 
 const NOTHING: ReadonlySet<string> = new Set();
+const NO_GROUPS: SimilarShots[] = [];
 
 /** Holds the state of the duplicate operations. */
 export function useDuplicates(folder: Folder, active: ActivePhoto, history: History): Duplicates {
     const [groups, setGroups] = useState<model.Photo[][]>([]);
+    // Kept with their folder, as a search or a move can end after another one is open.
+    const [stored, setStored] = useState({ dir: '', groups: NO_GROUPS });
     const [completed, setCompleted] = useState(false);
     const [undoCount, setUndoCount] = useState(0);
     // What a search found, kept with its folder and offered only while that one is open.
@@ -71,11 +77,32 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
     const here = found && found.dir === folder.dir ? found : null;
     const plan = here?.groups ?? null;
 
+    // Only the newest read counts: one of a slow drive can end after a later one.
+    const reads = useRef(0);
+    const readSimilar = async (dir: string) => {
+        const mine = ++reads.current;
+        try {
+            const groups = (await GetSimilarGroups(dir)) ?? [];
+            if (mine !== reads.current) return;
+            setStored({
+                dir,
+                groups: groups.map(g => ({
+                    shots: g.shots.map(s => ({ paths: s.files.map(f => f.Path), keep: s.keep })),
+                })),
+            });
+        } catch (e) {
+            // The photos are then shown one by one, as before a search.
+            console.warn('[duplicates] could not read the similar shots:', e);
+        }
+    };
+
     const restore = async (load: FolderLoad) => {
         restores.current++;
         setGroups([]);
         setCompleted(false);
         setUndoCount(0);
+        // Not waited for: reading them looks at every file of the groups.
+        void readSimilar(load.dir);
         try {
             const status = await CheckDedupStatus(load.dir);
             if (load.isStale()) return;
@@ -121,6 +148,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
             const groups = result.duplicateGroups ?? [];
             if (groups.length > 0) setFound({ dir, groups, note });
             if (now.current.folder.dir !== dir) return;
+            void readSimilar(dir);
             // Show photos by date taken. Files that were not compared, such as videos, go last.
             const order = new Map((result.uniquePhotos || []).map((p, i) => [p.Path, i]));
             const rank = (p: model.Photo) => order.get(p.Path) ?? order.size;
@@ -173,6 +201,9 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
                 }
             }
 
+            // Asked again: the folder may have changed while it was read once more.
+            if (now.current.folder.dir === dir) void readSimilar(dir);
+
             // A rating file written since the search goes along unasked.
             const parts = [`Moved ${result.moved.length} of ${Math.max(paths.length, result.moved.length)} files.`];
             if (result.cancelled) parts.push('You cancelled the rest.');
@@ -196,6 +227,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
         return run('Undo failed', () => whileMoving(returning, async () => {
             const result = await UndoDuplicateMove(dir);
             // Waited for, so that the photos stay out of reach until the new list is there.
+            // Reading the folder again reads the groups, too.
             if (now.current.folder.dir === dir) await reload(dir);
 
             const parts = [`Restored ${result.restored} file${result.restored !== 1 ? 's' : ''}.`];
@@ -210,6 +242,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
 
     return {
         groups, completed, undoCount, plan, notice, noticeIsProblem, isRunning, movingPaths,
+        similar: stored.dir === folder.dir ? stored.groups : NO_GROUPS,
         noticeCanUndo: undoableDir === folder.dir,
         notComparedNote: here?.note ?? '',
         waiting: found && !here ? { dir: found.dir, groups: found.groups.length } : null,

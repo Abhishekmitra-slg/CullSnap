@@ -58,5 +58,9 @@
   "shortcuts-dark": {},
   "shortcuts-light": {},
   "commands-dark": {},
-  "commands-light": {}
+  "commands-light": {},
+  "stack-dark": {},
+  "stack-open-dark": {},
+  "stack-light": {},
+  "stack-open-light": {}
 }

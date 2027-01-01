@@ -46,6 +46,7 @@ func TestGuardedAndDestructiveMethodsStayClosed(t *testing.T) {
 		"ClearAIData", "ClearVLMData", "ClearAllVLMData", "ClearAllCache", "ResetAppConfig", "SaveAppConfig",
 		"SetVLMCustomInstructions", "RestartForUpdate", "DownloadUpdate", "AuthenticateCloudSource",
 		"ChooseImportsFolder", "MoveImports", "DeleteVLMModel",
+		"SaveAIProviderKey", "AgreeToAIProvider", "UseAIProvider", "StartCloudRun", "ContinueCloudRun",
 	}
 	closed := map[string]bool{}
 	for _, a := range list.All() {

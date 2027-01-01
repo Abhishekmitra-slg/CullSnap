@@ -43,4 +43,13 @@ if [ "${1:-}" = "build" ] && [ "$version" != "dev" ]; then
     echo "Building CullSnap ${product_version} with Wails ${wails_version}"
 fi
 
+# On Linux, Wails builds against WebKitGTK 4.0 unless told otherwise, and with that
+# the content security policy of the app's page does not reach the page. Release
+# builds name the tag themselves. Here it is added wherever 4.1 is installed, unless
+# tags were given.
+if { [ "${1:-}" = "build" ] || [ "${1:-}" = "dev" ]; } && [ "$(uname -s)" = "Linux" ] &&
+    [[ " $* " != *" -tags"* ]] && pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
+    set -- "$@" -tags webkit2_41
+fi
+
 go run "github.com/wailsapp/wails/v2/cmd/wails@${wails_version}" "$@"

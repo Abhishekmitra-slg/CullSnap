@@ -84,7 +84,7 @@ frontend/src/
   gallery/           — The app with a stand-in backend, for interface tests only (frontend/interface/). A new backend call on a pictured screen needs an answer in fakeBackend.ts
   compat.ts          — Functions the macOS 12 web view lacks; vite.config.ts builds for Safari 15
   welcome/           — The view without an open folder (recent shoots), folder drop, the line with the main keys
-  grid/              — The photo grid: virtualised cells with keyboard and screen reader access; gridLayout.ts is pure
+  grid/              — The photo grid: virtualised cells with keyboard and screen reader access; gridLayout.ts is pure. A group of similar shots is one cell (stacks.ts is pure, hooks/useStacks holds which are open)
   loupe/             — The large view. usePictures draws the sharpest picture that is already decoded (screen size, the original only for 100%) and keeps at most five ready; zoom goes by the size in photo_info, not by the loaded picture. With the layout's `strip` set, Filmstrip stands in for the grid; `canvas` is the background behind the photo (canvas.ts)
   add/               — The one sheet to add photos (folder, device, cloud). useImports outlives it: it starts imports and downloads and reports their end
   command-box/       — The command box (Cmd/Ctrl+K) and the sheet of shortcuts (?). match.ts is the search, pure
@@ -105,7 +105,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 ## Key Patterns
 
 - **Media server** bound to 127.0.0.1 with directory allowlist and a secret per start. Build its URLs with `mediaURL()` in the frontend, and never log them or add CORS headers
-- **Content-Security-Policy** (`internal/media/policy.go`, not in `make dev`): the page loads scripts from the app only and connects to the app and the media server only. A new outside address (a picture, a request) has to be added there, or the built app blocks it and logs "content security policy" in cullsnap.log. The interface tests do not see the policy, so try such a change in a built app
+- **Content-Security-Policy** (`internal/media/policy.go`, not in `make dev`; on Linux only with WebKitGTK 4.1, which `scripts/wails.sh` picks when installed): the page loads scripts from the app only and connects to the app and the media server only. A new outside address (a picture, a request) has to be added there, or the built app blocks it and logs "content security policy" in cullsnap.log. The interface tests do not see the policy, so try such a change in a built app
 - **Imports folder** holds the user's originals: nothing may delete or replace files in it. The one exception is an `.xmp` file whose star rating changes (`internal/sidecar`)
 - **Star ratings and `.xmp` files** (`internal/app/ratings.go`): the database is written first, then one worker makes file and database agree by what the file last said (`rating_sidecars`). Whatever moves or copies shots takes `App.photoFiles` and calls `writeWaitingRatings` first
 - **Moved photos**: duplicates and rejects go into `filemove.DuplicatesFolder` / `RejectsFolder` beside them. Walks that list photos skip both (`filemove.IsOwnFolder`), and each kind of move is undone on its own. Their flags and ratings stay at the original path; `store.MovePhotoData` follows a new name

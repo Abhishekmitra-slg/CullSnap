@@ -126,6 +126,12 @@ func closed() []Action {
 		Closed("data.clear", "Lost work can take hours to compute again",
 			"ClearAIData", "ClearAllCache", "ClearAllVLMData", "ClearCloudMirror", "ClearVLMData",
 			"DeleteCachedAlbum", "DeleteVLMModel", "RemoveRecentFolder"),
+		Closed("ai.providers", "Keys, permission to send photos and budgets are the person's own",
+			"GetAIProviders", "SaveAIProvider", "SaveAIProviderKey", "ListAIModels", "TestAIProvider", "CancelAITest",
+			"GetAIConsent", "AgreeToAIProvider", "WithdrawAIConsent", "UseAIProvider", "RemoveAIProvider"),
+		// An agent may one day ask for an estimate and for the run sheet, never for the run.
+		Closed("ai.paid_runs", "Spends the person's money and sends photos, which only they confirm",
+			"EstimateCloudRun", "StartCloudRun", "PausedCloudRun", "ContinueCloudRun"),
 		Closed("settings.own", "Changes all settings at once, or text that steers every later analysis",
 			"SaveAppConfig", "ResetAppConfig", "SetVLMCustomInstructions"),
 		Closed("imports.folder", "The folder that holds the person's originals is theirs to choose",
