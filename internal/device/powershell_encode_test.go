@@ -9,8 +9,6 @@ import (
 	"unicode/utf16"
 )
 
-// --- encodePowerShellScript tests ---
-
 // decodePS decodes a base64 UTF-16LE encoded PowerShell script back to a Go string.
 // Used to verify roundtrips.
 func decodePS(t *testing.T, encoded string) string {
@@ -61,8 +59,6 @@ func TestEncodePowerShellScript_EmptyString(t *testing.T) {
 		t.Errorf("expected empty base64 for empty script, got %q", encoded)
 	}
 }
-
-// --- parseProgressLine tests ---
 
 func mustMarshal(t *testing.T, v any) []byte {
 	t.Helper()
@@ -179,8 +175,6 @@ func TestParseProgressLine_EmptyLine(t *testing.T) {
 	}
 }
 
-// --- parseWPDDevices tests ---
-
 func TestParseWPDDevices_FindsIPhoneAndIPad(t *testing.T) {
 	input := []byte(`[
 		{"name":"Apple iPhone","serial":"AABBCC112233","vendorID":"0x05ac","productID":"0x12a8"},
@@ -193,7 +187,6 @@ func TestParseWPDDevices_FindsIPhoneAndIPad(t *testing.T) {
 	if len(devices) != 2 {
 		t.Fatalf("expected 2 devices, got %d", len(devices))
 	}
-	// Check iPhone
 	iphone := devices[0]
 	if iphone.Name != "Apple iPhone" {
 		t.Errorf("Name = %q, want %q", iphone.Name, "Apple iPhone")
@@ -210,7 +203,6 @@ func TestParseWPDDevices_FindsIPhoneAndIPad(t *testing.T) {
 	if iphone.DetectedAt.IsZero() {
 		t.Error("DetectedAt should not be zero")
 	}
-	// Check iPad
 	ipad := devices[1]
 	if ipad.Name != "Apple iPad" {
 		t.Errorf("Name = %q, want %q", ipad.Name, "Apple iPad")
@@ -281,8 +273,6 @@ func TestParseWPDDevices_MissingSerial(t *testing.T) {
 	}
 }
 
-// --- validateDestDir tests ---
-
 func TestValidateDestDir_ValidPath(t *testing.T) {
 	cacheDir := t.TempDir()
 	destDir := filepath.Join(cacheDir, "ABC123")
@@ -319,11 +309,8 @@ func TestValidateDestDir_PrefixAttack(t *testing.T) {
 	}
 }
 
-// --- reportLinksLeavingFolder tests ---
-
 func TestReportLinksLeavingFolder_Clean(t *testing.T) {
 	dir := t.TempDir()
-	// Create normal files.
 	for _, name := range []string{"photo1.jpg", "photo2.png"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("data"), 0o644); err != nil {
 			t.Fatal(err)
@@ -333,7 +320,6 @@ func TestReportLinksLeavingFolder_Clean(t *testing.T) {
 	if found != 0 {
 		t.Errorf("expected 0 findings for clean dir, got %d", found)
 	}
-	// Verify files still exist.
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 2 {
 		t.Errorf("expected 2 files to remain, got %d", len(entries))

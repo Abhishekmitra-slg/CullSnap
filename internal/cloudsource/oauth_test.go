@@ -18,7 +18,6 @@ func TestGenerateCodeVerifier(t *testing.T) {
 		t.Errorf("verifier too short: %d chars", len(v))
 	}
 
-	// Generate two — should be different
 	v2, _ := generateCodeVerifier()
 	if v == v2 {
 		t.Error("two verifiers should not be identical")
@@ -48,27 +47,22 @@ func TestGenerateState(t *testing.T) {
 }
 
 func TestStartOAuthFlow_StateMismatch(t *testing.T) {
-	// This test verifies the flow rejects mismatched state parameters.
-	// We simulate by calling the callback with a wrong state.
+	// The callback is never reached, so this only checks that the flow ends with an error.
 	ctx := context.Background()
 
 	config := &oauth2.Config{
 		ClientID: "test-client",
 		Endpoint: oauth2.Endpoint{
-			AuthURL:  "http://localhost:99999/auth", // won't be called
+			AuthURL:  "http://localhost:99999/auth",
 			TokenURL: "http://localhost:99999/token",
 		},
 	}
 
-	// openBrowser simulates calling the callback with wrong state
 	openBrowser := func(authURL string) error {
-		// Parse the redirect_uri from the auth URL to find the callback port
-		// Then make a request to it with wrong state
 		go func() {
-			// Small delay to let the server start
-			resp, err := http.Get(authURL) // this hits the fake auth URL, not the callback
+			resp, err := http.Get(authURL)
 			if err != nil {
-				// Expected — fake URL won't work
+				// Expected: the fake URL does not resolve to a server.
 				return
 			}
 			resp.Body.Close()
@@ -76,7 +70,6 @@ func TestStartOAuthFlow_StateMismatch(t *testing.T) {
 		return nil
 	}
 
-	// This should timeout (since our fake browser won't hit the right callback)
 	shortCtx, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
 

@@ -102,10 +102,8 @@ func (d *LinuxDetector) ConnectedDevices() []Device {
 func (d *LinuxDetector) poll(ctx context.Context) {
 	var found []Device
 
-	// Tier 1: GVFS mount scanning
 	found = append(found, parseGVFSMounts(d.gvfsDir)...)
 
-	// Tier 2: lsusb parsing
 	lsusbCtx, lsusbCancel := context.WithTimeout(ctx, 30*time.Second)
 	defer lsusbCancel()
 	if out, err := exec.CommandContext(lsusbCtx, "lsusb").Output(); err == nil {
@@ -114,7 +112,6 @@ func (d *LinuxDetector) poll(ctx context.Context) {
 		logger.Log.Debug("device: lsusb failed", "error", err)
 	}
 
-	// Tier 3: Mass storage scanning
 	if d.mediaDir != "" {
 		found = append(found, scanMassStorage(d.mediaDir)...)
 	}

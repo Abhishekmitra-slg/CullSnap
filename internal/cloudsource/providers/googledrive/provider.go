@@ -49,7 +49,6 @@ func (p *Provider) IsAuthenticated() bool {
 	if p.token != nil {
 		return true
 	}
-	// Try loading from token store
 	token, err := p.tokenStore.Load("google_drive")
 	if err == nil {
 		p.token = token

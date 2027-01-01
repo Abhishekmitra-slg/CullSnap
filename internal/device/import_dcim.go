@@ -33,9 +33,9 @@ var errNoDCIM = errors.New("device: no DCIM folder found — if it is a phone, u
 // uses it, which is only safe if nothing else imports at the same time.
 var importMu sync.Mutex
 
-// importDCIM copies everything that is not hidden below the DCIM folders of a
-// mounted card or phone into destDir and returns how many files are now imported, including those from
-// earlier imports.
+// importDCIM copies everything not hidden below the DCIM folders of a card or
+// phone into destDir and returns how many files are now imported, earlier imports
+// included.
 //
 // Photos are irreplaceable and may be deleted from the card afterwards, so it
 // never overwrites a file and returns an error if any file could not be copied.
