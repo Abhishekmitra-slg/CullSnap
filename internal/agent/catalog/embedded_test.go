@@ -34,6 +34,18 @@ func TestDefaultCatalog(t *testing.T) {
 	assert.NotContains(t, gemini.Launch.PassEnv, "GEMINI_API_KEY")
 }
 
+// Each offered agent sends to one company, which the screen names before the
+// person agrees.
+func TestWhereEachAgentSends(t *testing.T) {
+	c, err := Default()
+	require.NoError(t, err)
+	got := map[string]string{}
+	for i := range c.Agents {
+		got[c.Agents[i].ID] = c.Agents[i].SendsTo
+	}
+	assert.Equal(t, map[string]string{"codex": "OpenAI", "gemini": "Google", "claude": "Anthropic"}, got)
+}
+
 // What an agent still sends was read in one release, so a new pin needs a new
 // look: measure again, as tools/agentcatalog says.
 func TestWhatIsStillSentWasReadInThePinnedRelease(t *testing.T) {
