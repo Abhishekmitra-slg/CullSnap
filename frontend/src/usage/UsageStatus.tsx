@@ -7,7 +7,7 @@ import {reportError} from '../errorLog';
 import {useJobs} from '../jobsStore';
 import {Button} from '../ui/Button/Button';
 import {Popover} from '../ui/Popover/Popover';
-import {budgetShare, costText, summarize, WARN_AT} from './summary';
+import {budgetShare, costText, summarize, summaryText, WARN_AT} from './summary';
 import {reloadUsage, useUsage} from './usageStore';
 import styles from './usage.module.css';
 
@@ -55,7 +55,6 @@ export function UsageStatus({aiEnabled, onOpenSettings}: UsageStatusProps) {
     const [open, setOpen] = useState(false);
     const summary = summarize(usage, aiEnabled);
     if (!usage || !summary) return null;
-    const Icon = summary.warn ? TriangleAlert : Gauge;
 
     return (
         <Popover open={open} title="AI use this month"
@@ -63,20 +62,23 @@ export function UsageStatus({aiEnabled, onOpenSettings}: UsageStatusProps) {
                 setOpen(next);
                 if (next) void reloadUsage();
             }}
-            triggerClassName={summary.warn ? `${styles.item} ${styles.warn}` : styles.item}
+            triggerClassName={styles.item}
             // Holds the words on the button, so that saying them finds it.
-            label={`AI this month ${summary.text}`}
+            label={`AI this month ${summaryText(summary)}`}
             trigger={<>
-                <Icon size={12} strokeWidth={1.5} aria-hidden="true" />
+                <Gauge size={12} strokeWidth={1.5} aria-hidden="true" />
                 <span className={styles.lead}>AI this month </span>
-                <span>{summary.text}</span>
+                {summary.tokens && <span>{summary.tokens}</span>}
+                {summary.tokens && summary.amount && <span aria-hidden="true">·</span>}
+                {summary.warn && <TriangleAlert className={styles.warn} size={12} strokeWidth={1.5} aria-hidden="true" />}
+                {summary.amount && <span className={summary.warn ? styles.warn : undefined}>{summary.amount}</span>}
             </>}>
             {usage.lines.length === 0 && <p className={styles.muted}>Nothing used yet.</p>}
             {usage.lines.map(line => (
                 <div key={`${line.kind} ${line.sourceID} ${line.model}`} className={styles.row}>
-                    <span>
-                        {line.source}
-                        {line.model && <span className={styles.muted}> {line.model}</span>}
+                    <span className={styles.source}>
+                        <span>{line.source}</span>
+                        {line.model && <span className={styles.muted}>{line.model}</span>}
                     </span>
                     <span className={styles.figures}>{figures(line)}</span>
                 </div>
@@ -84,8 +86,8 @@ export function UsageStatus({aiEnabled, onOpenSettings}: UsageStatusProps) {
             {usage.budgets.map(budget => <Budget key={budget.sourceID} budget={budget} />)}
             {usage.running
                 ? <ActiveRun line={usage.running} />
-                : usage.lastRun && <div className={styles.row}><span>Last run: {figures(usage.lastRun)}</span></div>}
-            <Button kind="quiet" size="small" onClick={() => {
+                : usage.lastRun && <div className={styles.row}><span>Last paid run: {figures(usage.lastRun)}</span></div>}
+            <Button kind="quiet" size="small" className={styles.more} onClick={() => {
                 setOpen(false);
                 onOpenSettings();
             }}>All use and budgets</Button>

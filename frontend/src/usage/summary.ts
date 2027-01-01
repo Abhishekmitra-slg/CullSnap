@@ -6,11 +6,15 @@ import {money, tokens} from '../cloudai/format';
 /** From this share of a budget on, the item warns. */
 export const WARN_AT = 0.8;
 
+/** The figures, without "AI this month". Only the amount takes the warning colour. */
 export interface UsageSummary {
-    /** The figures, without "AI this month". */
-    text: string;
+    tokens: string;
+    /** What it cost, or that a budget is used up; '' where there is no amount. */
+    amount: string;
     warn: boolean;
 }
+
+export const summaryText = (s: UsageSummary) => [s.tokens, s.amount].filter(Boolean).join(' · ');
 
 /** How full a budget is, by money or by tokens, whichever is fuller. */
 export function budgetShare(b: app.AIBudget): number {
@@ -34,20 +38,20 @@ export function summarize(usage: app.AIUsage | null, aiEnabled: boolean): UsageS
 
     if (paid.length === 0) {
         const local = lines.filter(line => line.kind === 'local');
-        if (local.length > 0) return {text: `${tokens(total(local))} tokens · on this computer`, warn: false};
-        return aiEnabled ? {text: '0 tokens', warn: false} : null;
+        if (local.length > 0) return {tokens: `${tokens(total(local))} tokens · on this computer`, amount: '', warn: false};
+        return aiEnabled ? {tokens: '0 tokens', amount: '', warn: false} : null;
     }
 
     const warn = budgets.some(b => budgetShare(b) >= WARN_AT);
-    if (budgets.some(b => budgetShare(b) >= 1)) return {text: 'Budget used up', warn: true};
+    if (budgets.some(b => budgetShare(b) >= 1)) return {tokens: '', amount: 'Budget used up', warn: true};
 
     const used = `${tokens(total(paid))} tokens`;
-    if (!paid.every(line => line.costKnown)) return {text: used, warn};
+    if (!paid.every(line => line.costKnown)) return {tokens: used, amount: '', warn};
     const cost = paid.reduce((sum, line) => sum + line.costUSD, 0);
     // "of $5.00" only where all of the amount counts against that one budget.
     const only = budgets.length === 1 && paid.every(line => line.sourceID === budgets[0].sourceID) ? budgets[0] : null;
     const of = only && only.limitUSD > 0 ? ` of ${money(only.limitUSD)}` : '';
-    return {text: `${used} · ${money(cost)}${of}`, warn};
+    return {tokens: used, amount: `${money(cost)}${of}`, warn};
 }
 
 /** The figures of one row. A local or unpriced one has no amount. */

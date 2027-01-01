@@ -6,7 +6,7 @@ import {app} from '../../wailsjs/go/models';
 import {emit, reset} from '../hooks/fakeRuntime';
 import {resetJobs} from '../jobsStore';
 import {toast} from '../ui/Toast/toast';
-import {crossed, summarize} from './summary';
+import {crossed, summarize, summaryText} from './summary';
 import {TokenUse} from './TokenUse';
 import {UsageStatus} from './UsageStatus';
 import {HOLD_MS, resetUsage} from './usageStore';
@@ -56,7 +56,8 @@ describe('what the status line says', () => {
         ['only this computer', {lines: [local], budgets: []}, '310k tokens · on this computer', false],
         ['nothing yet', {lines: []}, '0 tokens', false],
     ])('%s', (_name, changes, text, warn) => {
-        expect(summarize(usage(changes), true)).toEqual({text, warn});
+        const summary = summarize(usage(changes), true);
+        expect(summary && [summaryText(summary), summary.warn]).toEqual([text, warn]);
     });
 
     it('says nothing while AI is off and unused, or nothing is known yet', () => {
@@ -84,10 +85,10 @@ describe('the item in the status line', () => {
 
         await user.click(await item());
         const panel = await screen.findByRole('dialog');
-        expect(panel.textContent).toContain('OpenAI gpt-6-luna2.1M tokens · $0.42');
-        expect(panel.textContent).toContain('This computer gemma-4-e4b-it310k tokens · no cost');
+        expect(panel.textContent).toContain('OpenAIgpt-6-luna2.1M tokens · $0.42');
+        expect(panel.textContent).toContain('This computergemma-4-e4b-it310k tokens · no cost');
         expect(panel.textContent).toContain('OpenAI budget: $0.42 of $5.00');
-        expect(panel.textContent).toContain('Last run: 5k tokens · $0.01');
+        expect(panel.textContent).toContain('Last paid run: 5k tokens · $0.01');
 
         await user.click(within(panel).getByRole('button', {name: 'All use and budgets'}));
         expect(onSettings).toHaveBeenCalled();
@@ -134,7 +135,9 @@ describe('the token use in Settings', () => {
         expect(rows[1]).toBe('OpenAI · gpt-6-luna12102,000,000100,0002,100,000$0.42');
         // The local engine tells only a total.
         expect(rows[2]).toBe('This computer · gemma-4-e4b-it1210——310,000no cost');
-        expect(screen.getByRole('table', {name: 'Runs of providers'})).toBeTruthy();
+        const runs = screen.getByRole('table', {name: 'Runs of providers'});
+        expect(within(runs).getByRole('columnheader', {name: 'Source'})).toBeTruthy();
+        expect(within(runs).getByRole('cell', {name: 'OpenAI · gpt-6-luna'})).toBeTruthy();
         expect(screen.getByRole('combobox', {name: 'Month'}).textContent).toContain('December 2026');
     });
 });

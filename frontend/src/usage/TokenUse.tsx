@@ -19,13 +19,17 @@ const when = (seconds: number) => new Date(seconds * 1000).toLocaleString('en-US
 const split = (n: number, line: app.AIUsageLine) =>
     line.inputTokens === 0 && line.totalTokens > 0 ? '—' : n.toLocaleString('en-US');
 
-function Table({caption, first, rows}: {caption: string; first: string; rows: (app.AIUsageLine & {key: string; label: string})[]}) {
+type Row = app.AIUsageLine & {key: string; label: string; source2?: string};
+
+// A run has its date first, and what it went to beside it.
+function Table({caption, first, second, rows}: {caption: string; first: string; second?: string; rows: Row[]}) {
     return (
         <table className={styles.table}>
             <caption>{caption}</caption>
             <thead>
                 <tr>
                     <th scope="col">{first}</th>
+                    {second && <th scope="col" className={styles.text}>{second}</th>}
                     {['Requests', 'Photos', 'Tokens in', 'Out', 'Total', 'Cost'].map(head => <th key={head} scope="col">{head}</th>)}
                 </tr>
             </thead>
@@ -33,6 +37,7 @@ function Table({caption, first, rows}: {caption: string; first: string; rows: (a
                 {rows.map(row => (
                     <tr key={row.key}>
                         <th scope="row">{row.label}</th>
+                        {second && <td className={styles.text}>{row.source2}</td>}
                         <td>{row.requests.toLocaleString('en-US')}</td>
                         <td>{row.photos.toLocaleString('en-US')}</td>
                         <td>{split(row.inputTokens, row)}</td>
@@ -73,8 +78,8 @@ export function TokenUse() {
                 ))} />
             )}
             {usage.runs.length > 0 && (
-                <Table caption="Runs of providers" first="Run" rows={usage.runs.map((run, i) => (
-                    {...run, key: `${i}`, label: `${when(run.ended)} · ${name(run)}`}
+                <Table caption="Runs of providers" first="Run" second="Source" rows={usage.runs.map((run, i) => (
+                    {...run, key: `${i}`, label: when(run.ended), source2: name(run)}
                 ))} />
             )}
         </div>

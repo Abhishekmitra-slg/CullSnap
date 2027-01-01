@@ -115,16 +115,18 @@ function aiAnswers(scene: string): Answers {
 // A month with a provider near its budget and the engine of this computer.
 function usageAnswer(scene: string) {
     const month = {month: '2026-12', months: ['2026-12', '2026-11']};
-    if (scene !== 'ai-usage') return {...month, lines: [], budgets: [], runs: []};
+    if (!scene.startsWith('ai-usage')) return {...month, lines: [], budgets: [], runs: []};
+    // Calm, near the budget, and used up.
+    const spent = scene === 'ai-usage-calm' ? 0.42 : scene === 'ai-usage-out' ? 5 : 4.1;
     const line = (kind: string, source: string, model: string, input: number, output: number, costUSD: number) => ({
         kind, sourceID: kind === 'key' ? 'openai-1a2b3c' : '', source, model, requests: 412, photos: 380,
         inputTokens: input, outputTokens: output, totalTokens: input + output || 310_000, costUSD, costKnown: true,
     });
-    const paid = line('key', 'OpenAI', 'gpt-6-luna', 1_920_000, 180_000, 4.1);
+    const paid = line('key', 'OpenAI', 'gpt-6-luna', 1_920_000, 180_000, spent);
     return {
         ...month,
         lines: [paid, line('local', 'This computer', 'gemma-4-e4b-it', 0, 0, 0)],
-        budgets: [{sourceID: 'openai-1a2b3c', source: 'OpenAI', spentUSD: 4.1, limitUSD: 5, spentTokens: 2_100_000, limitTokens: 0}],
+        budgets: [{sourceID: 'openai-1a2b3c', source: 'OpenAI', spentUSD: spent, limitUSD: 5, spentTokens: 2_100_000, limitTokens: 0}],
         runs: [{...paid, ended: 1_798_000_000}],
         lastRun: paid,
     };

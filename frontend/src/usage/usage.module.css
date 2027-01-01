@@ -22,8 +22,20 @@
   background: var(--color-hover);
 }
 
+/* Only the icon and the amount: the loudest thing under a photo is not a meter. */
 .warn {
+  flex-shrink: 0;
   color: var(--color-star);
+}
+
+.source {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.more {
+  align-self: flex-start;
 }
 
 /* The words go first when the window gets narrow; the button keeps its name. */
@@ -91,7 +103,6 @@
   width: 100%;
   border-collapse: collapse;
   font-size: var(--font-12);
-  font-variant-numeric: tabular-nums;
 }
 
 .table caption {
@@ -108,12 +119,21 @@
   font-weight: normal;
 }
 
+/* Figures only: tabular figures widen the hyphens of a model's name. */
 .table td {
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .table th:first-child {
   text-align: left;
+}
+
+/* After the alignment of the figures, which it replaces. */
+.table th.text,
+.table td.text {
+  text-align: left;
+  white-space: normal;
 }
 
 .table thead th {
