@@ -1,0 +1,9 @@
+face_mesh_v2.onnx and face_blendshapes_v2.onnx are MediaPipe's Face Mesh V2 and
+Blendshape V2 by Google LLC, licensed under the Apache License, Version 2.0 (see
+LICENSE). They are the face_landmarks_detector.tflite and face_blendshapes.tflite of
+face_landmarker.task (float16/1), converted to ONNX by tools/eyemodels/convert.py.
+No weight was retrained or changed.
+
+Model cards:
+https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Face%20Mesh%20V2.pdf
+https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Blendshape%20V2.pdf

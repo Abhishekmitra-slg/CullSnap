@@ -24,6 +24,8 @@ cd frontend && npm ci        # Install deps
 cd frontend && npx tsc --noEmit  # Type check
 cd frontend && npm test          # Vitest + React Testing Library
 cd frontend && npm run lint      # ESLint, including the React hooks and accessibility rules
+cd frontend && npm run guide:check     # Is every feature in the guide? Part of `npm run build`, so CI and releases stop on a gap
+cd frontend && npm run guide:reviewed  # After reading the pages that guide:check names: record that they still fit
 
 # Interface tests (Docker): pictures, accessibility, idle, and the WebKit of macOS 12
 scripts/interface-tests.sh            # CI job "Interface"
@@ -103,6 +105,7 @@ frontend/src/
   filters/           — Which photos the grid shows, and in which order: the chips in the toolbar; filtering.ts is pure
   hooks/             — React hooks. useShoot puts the folder together (useFolder, useMarks, useActivePhoto, useDuplicates); also useAIResults, useAIRun, usePhotoFilters, useDialogs, useStartup, useShortcuts, useHistory, useTheme, useBackendEvent, useZoom, useModelCheck
   history.ts         — The steps undo can take back, per file. useMarks records them; make several marks one step with marks.asOneStep
+  guide/             — The guide in the app (F1, Help menu). pages/*.ts holds the text, and each page lists the commands, settings, `App` methods and files it explains; check with `scripts/guide.ts`. `notExplained.ts` holds what needs no page, with the reason. A dialog or view names its page with `guide` / `data-guide`
   commands.ts        — Every command and its keys. The key handlers and the README table come from it: add a key here
   theme.ts           — The saved theme choice (dark, light, follow system), read before the first draw
   main.tsx           — React entry point
@@ -129,7 +132,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 ## AI Scoring
 
 - **Plugin architecture**: `ScoringPlugin` interface, `Registry` for registration, `Pipeline` for orchestration
-- **Eye check** (`internal/scoring/eyes*.go`): MediaPipe face mesh and blendshapes (Apache-2.0) on the faces YuNet found. Advisory only ("eyes may be closed" / "unsure"): never let it change a score or ranking. Misses on real photos are not measured
+- **Eye check** (`internal/scoring/eyes*.go`): MediaPipe face mesh and blendshapes (Apache-2.0) on the faces YuNet found. Advisory only ("eyes may be closed" / "unsure"): never let it change a score or ranking. Its two models are embedded from `eyemodels/`, made from Google's file by `tools/eyemodels/convert.py` (never edit or download them; a new conversion needs new hashes). Misses on real photos are not measured
 - **ONNX Models**: YuNet (face detection, ~230KB, MIT), AuraFace v1 (face recognition, ~260MB, Apache-2.0). InsightFace models are non-commercial, do not use them
 - **VLM Models**: Gemma 4 E4B (~5.6GB) / E2B (~3.8GB), each a GGUF plus an image projector (`mmproj`) — downloaded at runtime, managed by `internal/vlm/`. URLs name an exact Hugging Face revision, never `main`
 - **Runtime**: ONNX Runtime via `github.com/shota3506/onnxruntime-purego` — no CGO, downloads `.dylib`/`.so` at runtime
@@ -158,6 +161,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 - **Cmd/Ctrl keys of menu entries** belong to the application menu (`buildAppMenu` in `main.go`), which sends the page a `menu:*` event. Don't listen for those in the page too (Cmd+A and Cmd+D have no entry of their own and stay in `useShortcuts`)
 - **Dialogs must set `aria-modal="true"`** — the culling shortcuts stay active behind any dialog that does not (`frontend/src/shortcuts.ts`). A view that covers the photos sets `data-takes-keys`
 - **A new setting** needs an entry in `appSettings` (Go), in `settings.ts` and in `controls.tsx`; a test fails for a value of AppConfig that the list lacks
+- **Every feature needs a place in the guide** (`frontend/src/guide/pages/`): the build fails for a command, setting, `App` method or file with visible words that no page lists, for a page that names a label or key that is gone, and when words on screen changed. Then read the named pages, correct them and run `npm run guide:reviewed`. Don't run it without reading: it is the only check of whether the text is true. A change of behaviour that changes no word on screen is not noticed, so update the page yourself
 - **Wails' `EventsOff(name)`** removes the listeners of every component for that event. Subscribe with `useBackendEvent` (`frontend/src/hooks/`), or keep the function `EventsOn` returns. ESLint forbids `EventsOff`
 - **Interface errors** reach `cullsnap.log` through `reportError` (`frontend/src/errorLog.ts`); `console.error` alone is invisible to users
 - **SanitizeID** must reject "." and ".." to prevent path traversal via public Wails endpoints

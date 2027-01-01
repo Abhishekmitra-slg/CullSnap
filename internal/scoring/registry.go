@@ -94,14 +94,13 @@ func (r *Registry) availableModels() []string {
 	return names
 }
 
-// DownloadableModels returns the models that can be installed. It leaves out
-// models without a download URL: face recognition has none yet, and waiting for
-// its file would make every setup look failed.
+// DownloadableModels returns the models that can be downloaded. It leaves out
+// models without a download URL, such as those that are part of the app.
 func (r *Registry) DownloadableModels() []ModelSpec {
 	var models []ModelSpec
 	for _, spec := range r.AllModels() {
 		if spec.URL == "" {
-			logger.Log.Debug("scoring: registry: model has no download yet", "name", spec.Name)
+			logger.Log.Debug("scoring: registry: model is not downloaded", "name", spec.Name)
 			continue
 		}
 		models = append(models, spec)

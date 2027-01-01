@@ -8,6 +8,7 @@ import type { Direction } from './useActivePhoto';
 export interface ShortcutActions {
     openCommandBox: () => void;
     openShortcuts: () => void;
+    openGuide: () => void;
     undo: () => void;
     redo: () => void;
     toggleAIPanel: () => void;
@@ -50,8 +51,9 @@ export function useShortcuts(actions: ShortcutActions): void {
         const command = commandFor(e, c => !!c.run);
         const chord = !!command?.keys?.[0].startsWith('mod+');
         // In a text box or behind a dialog every key stays what it is there.
-        const fromText = !!command?.fromText && (e.metaKey || !isMac());
-        if (isShortcutBlocked(e, { withModifier: chord, overPages: command?.overPages, fromText })) {
+        // F1 types nothing, so it needs no Command key on a Mac.
+        const fromText = !!command?.fromText && (e.metaKey || !isMac() || e.key === 'F1');
+        if (isShortcutBlocked(e, { withModifier: chord, overPages: command?.overPages, fromText, overDialogs: command?.overDialogs })) {
             console.debug('[shortcuts] ignored: a text box or dialog has the keyboard');
             return;
         }
@@ -60,7 +62,8 @@ export function useShortcuts(actions: ShortcutActions): void {
         if (command.id === 'go.open' && e.target instanceof Element
             && e.target.closest('button, a, summary, [role="button"]')) return;
         // Without this the web view would scroll, select the page or zoom the whole window.
-        if (chord || e.key.startsWith('Arrow')) e.preventDefault();
+        // F1 opens the help of the web view.
+        if (chord || e.key.startsWith('Arrow') || e.key === 'F1') e.preventDefault();
         if (runsOn(command, e)) command.run?.(actions);
     });
 

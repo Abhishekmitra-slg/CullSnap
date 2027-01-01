@@ -235,7 +235,7 @@ export function RunSheet({request, photoPath, onOpenSettings, onClose}: RunSheet
 
     return (
         <>
-            <Dialog title={est?.provider ? `Describe photos with ${est.provider}` : 'Describe photos'}
+            <Dialog guide="paid" title={est?.provider ? `Describe photos with ${est.provider}` : 'Describe photos'}
                 size="large"
                 onClose={onClose} initialFocus={cancel}
                 footer={<>
