@@ -148,7 +148,11 @@ function Opinion({ details, aiEnabled, outdated, onReanalyze, onOpenAISettings }
                     </ul>
                 )}
                 <p className={styles.quiet}>
-                    {ai.faces} {ai.faces === 1 ? 'face' : 'faces'}{ai.scene && ` · ${ai.scene}`}
+                    {[
+                        // A photo that was only described was never checked for faces.
+                        (ai.faces > 0 || ai.sharpness > 0) && `${ai.faces} ${ai.faces === 1 ? 'face' : 'faces'}`,
+                        ai.scene,
+                    ].filter(Boolean).join(' · ')}
                 </p>
                 {outdated && aiEnabled && (
                     <div className={styles.note}>
