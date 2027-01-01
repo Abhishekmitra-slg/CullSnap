@@ -1,3 +1,4 @@
+import { CANVAS_CHOICES, type Canvas } from '../loupe/canvas';
 // The sizes of the window's panes. Pure functions, so that they can be tested
 // without a window.
 
@@ -25,6 +26,9 @@ export interface Layout {
     pairs: boolean;
     /** Whether a mark moves on to the next photo. */
     advance: boolean;
+    /** In view Cull: the photos in a strip below the large one, not in a grid beside it. */
+    strip: boolean;
+    canvas: Canvas;
 }
 
 export const DEFAULT_LAYOUT: Layout = {
@@ -37,6 +41,8 @@ export const DEFAULT_LAYOUT: Layout = {
     order: 'time',
     pairs: true,
     advance: false,
+    strip: false,
+    canvas: 'theme',
 };
 
 export const SIDEBAR = { min: 180, max: 320 };
@@ -67,7 +73,7 @@ export function fitPanes(windowWidth: number, layout: Layout): PaneWidths {
     const cull = layout.view === 'cull';
     const widths = {
         sidebar: layout.hidden.sidebar ? 0 : layout.sidebar,
-        grid: cull ? defaultOr(layout.grid, windowWidth) : 0,
+        grid: cull && !layout.strip ? defaultOr(layout.grid, windowWidth) : 0,
         inspector: layout.hidden.inspector ? 0 : layout.inspector,
     };
     const smallest = { sidebar: SIDEBAR.min, grid: GRID_MIN, inspector: INSPECTOR.min };
@@ -118,6 +124,8 @@ export function parseLayout(json: string): Layout {
         order: ORDERS.find(order => order === saved.order) ?? DEFAULT_LAYOUT.order,
         pairs: typeof saved.pairs === 'boolean' ? saved.pairs : DEFAULT_LAYOUT.pairs,
         advance: typeof saved.advance === 'boolean' ? saved.advance : DEFAULT_LAYOUT.advance,
+        strip: typeof saved.strip === 'boolean' ? saved.strip : DEFAULT_LAYOUT.strip,
+        canvas: CANVAS_CHOICES.find(c => c.value === saved.canvas)?.value ?? DEFAULT_LAYOUT.canvas,
     };
 }
 
@@ -136,6 +144,6 @@ function middleMin(view: View): number {
 }
 
 function dividers(layout: Layout): number {
-    const count = (layout.hidden.sidebar ? 0 : 1) + (layout.hidden.inspector ? 0 : 1) + (layout.view === 'cull' ? 1 : 0);
+    const count = (layout.hidden.sidebar ? 0 : 1) + (layout.hidden.inspector ? 0 : 1) + (layout.view === 'cull' && !layout.strip ? 1 : 0);
     return count * DIVIDER;
 }

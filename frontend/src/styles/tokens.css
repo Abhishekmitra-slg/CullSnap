@@ -135,3 +135,14 @@
     --slow: 0ms;
   }
 }
+
+/* Behind the large photo, when the person chose a brightness of their own. The
+   text there takes the dark or the light version to stay readable. */
+[data-canvas='black'] .viewer-panel { --color-canvas: #000000; }
+[data-canvas='dark'] .viewer-panel { --color-canvas: #0f0f0f; }
+[data-canvas='grey'] .viewer-panel { --color-canvas: #808080; }
+[data-canvas='white'] .viewer-panel { --color-canvas: #ffffff; }
+[data-canvas='black'] .viewer-image-container,
+[data-canvas='dark'] .viewer-image-container { --color-text-3: #a3a3a3; }
+[data-canvas='grey'] .viewer-image-container { --color-text-3: #000000; }
+[data-canvas='white'] .viewer-image-container { --color-text-3: #555555; }
