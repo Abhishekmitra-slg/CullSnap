@@ -445,6 +445,7 @@ export namespace app {
 	    totalTokens: number;
 	    costUSD: number;
 	    costKnown: boolean;
+	    free: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIUsageRun(source);
@@ -464,6 +465,7 @@ export namespace app {
 	        this.totalTokens = source["totalTokens"];
 	        this.costUSD = source["costUSD"];
 	        this.costKnown = source["costKnown"];
+	        this.free = source["free"];
 	    }
 	}
 	export class AIUsageLine {
@@ -478,6 +480,7 @@ export namespace app {
 	    totalTokens: number;
 	    costUSD: number;
 	    costKnown: boolean;
+	    free: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AIUsageLine(source);
@@ -496,6 +499,7 @@ export namespace app {
 	        this.totalTokens = source["totalTokens"];
 	        this.costUSD = source["costUSD"];
 	        this.costKnown = source["costKnown"];
+	        this.free = source["free"];
 	    }
 	}
 	export class AIUsage {
@@ -1390,6 +1394,7 @@ export namespace app {
 	    costUSD: number;
 	    costKnown: boolean;
 	    tokens: number;
+	    countedLater: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new RunLine(source);
@@ -1409,6 +1414,7 @@ export namespace app {
 	        this.costUSD = source["costUSD"];
 	        this.costKnown = source["costKnown"];
 	        this.tokens = source["tokens"];
+	        this.countedLater = source["countedLater"];
 	    }
 	}
 	
@@ -1772,6 +1778,7 @@ export namespace jobs {
 	    started: number;
 	    ended: number;
 	    destination?: string;
+	    destinationNearby?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Job(source);
@@ -1793,6 +1800,7 @@ export namespace jobs {
 	        this.started = source["started"];
 	        this.ended = source["ended"];
 	        this.destination = source["destination"];
+	        this.destinationNearby = source["destinationNearby"];
 	    }
 	}
 

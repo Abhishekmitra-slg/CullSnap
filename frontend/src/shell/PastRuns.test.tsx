@@ -9,7 +9,7 @@ vi.mock('../../wailsjs/go/app/App');
 
 const run = (id: number, over: Partial<RunLine> = {}): RunLine => ({
     id, kind: 'describe', folder: '/Shoots/Harbour', at: 0, outcome: 'done', photos: 24,
-    source: 'provider', name: 'OpenAI', model: 'gpt', costUSD: 0.12, costKnown: true, tokens: 900, ...over,
+    source: 'provider', name: 'OpenAI', model: 'gpt', costUSD: 0.12, costKnown: true, tokens: 900, countedLater: false, ...over,
 });
 
 afterEach(cleanup);

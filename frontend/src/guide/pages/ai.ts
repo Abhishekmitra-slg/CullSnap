@@ -24,7 +24,7 @@ You can keep culling while it runs. At the end, **Activity** says what this run 
 - The inspector shows the score and its reasons under **AI opinion**, with who made them and on which day: CullSnap’s models, or the provider and model that wrote the description. Where both had a part, what each did is listed under its own name. Where descriptions in a folder come from more than one model on this computer, it also says which one described the photo.
 - Sort by **AI score**, or show only the best with the filter **More**.
 - **AI on this photo**, below the opinion, lists what was done to the photo and who did it: CullSnap’s models or a provider, and when. Results that were deleted are listed too. Press **Show earlier** for older ones. Results made before CullSnap kept this record are not in it.
-- **Earlier AI work**, at the end of **Activity**, lists each time AI worked: what it did (**Scoring**, **Describing**, **Comparing**), who did it, on how many photos, what it cost where that is known, and when. Press **Show these photos** to see only those of the open folder. While they are shown, the filter bar has **One AI run**; press it to see everything again.
+- **Earlier AI work**, at the end of **Activity**, lists each time AI worked: what it did (**Scoring**, **Describing**, **Comparing**), who did it, on how many photos, what it cost where that is known, and when. A run that you paused and continued has one count for both parts, shown with the later one. Press **Show these photos** to see only those of the open folder. While they are shown, the filter bar has **One AI run**; press it to see everything again.
 - **Eyes may be closed** is a hint, and it can be wrong: laughing or looking down can look like closed eyes. It never changes a score.
 
 The AI only gives an opinion. It never picks, rejects or moves a photo.
@@ -122,12 +122,12 @@ This is optional. Small copies of your photos go to the company you choose, and 
 
 1. Under [setting:aiDescribeWith], press **Add a provider…**.
 2. Choose the provider and paste your key. **Get a key** opens its page. Then press **Save key**. Where no key is needed, press **Continue without a key**.
-3. Choose a model and a budget for a month.
+3. Choose a model and, for a company, a budget for a month.
 4. Press **Test connection**. It sends a drawing and none of your photos.
 5. Read what would be sent, and agree if that is fine with you.
 
 ## Ollama, LM Studio and your own server
-Ollama and LM Studio run a model on your computer. Start the program and load a model that can look at pictures, then add it with its own entry if the list offers one, or with Custom and its address: http://localhost:11434/v1 for Ollama, http://localhost:1234/v1 for LM Studio. It needs no key and costs nothing. To use one on another computer, type its address. An address in your network without encryption needs your go-ahead in the same sheet, and then your photos cross the network unprotected. Ollama’s cloud models run on ollama.com, so CullSnap refuses them. With LM Link switched on, LM Studio can run a request on another of your devices. A program like these can be several times slower than CullSnap’s own model.
+Ollama and LM Studio run a model on your computer. Start the program and load a model that can look at pictures, then add it with its own entry if the list offers one, or with Custom and its address: http://localhost:11434/v1 for Ollama, http://localhost:1234/v1 for LM Studio. It needs no key, costs nothing and has no budget. The same goes for a program that passes your requests on to a service that bills you: CullSnap counts it as free and sets no limit on it, so set one at that service. To use one on another computer, type its address. An address in your network without encryption needs your go-ahead in the same sheet, and then your photos cross the network unprotected. Ollama’s cloud models run on ollama.com, so CullSnap refuses them. With LM Link switched on, LM Studio can run a request on another of your devices. A program like these can be several times slower than CullSnap’s own model.
 
 ## What is sent
 A small copy of each photo you confirm, and your instructions. **Show the text that is sent** in the question about sending shows the words. Not sent are the original file, its name, the date, the place, camera data and names of people. Faces can be recognised in the copy, so think of the people in it, and of your clients.
@@ -187,7 +187,7 @@ The run stops. The photos it finished keep their descriptions. Press **Continue*
         text: `
 **AI this month** at the bottom of the window shows the tokens used since the first of the month. With an AI provider it also shows the cost, if CullSnap knows the price of the model. Click it for each source, its budget, and the run that is going on or was the last.
 
-A token is a small piece of text or picture. Models count their work in tokens, and providers bill by them. What your own computer does costs nothing.
+A token is a small piece of text or picture. Models count their work in tokens, and providers bill by them. What your own computer does costs nothing, and so does a program of your own in your network.
 
 A request that a stop or a pause cut off may still be billed. Once its run is over, CullSnap counts it at the most it could have cost, so a total can be more than the tokens sent and received. While a run that you continued is going on, what the pause cut off is left out until the run ends.
 
