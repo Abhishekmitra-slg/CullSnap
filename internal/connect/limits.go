@@ -42,7 +42,16 @@ func (h *lastHour) take(now time.Time, n, limit int) bool {
 	return true
 }
 
-// add counts n in the minute of now. A negative n gives room back.
+// giveBack returns room to the minute of at, where it was taken. Once that
+// minute is older than an hour it no longer counts, and there is nothing to give.
+func (h *lastHour) giveBack(at time.Time, n int) {
+	minute := at.Unix() / 60
+	if slot := &h.slots[minute%int64(len(h.slots))]; slot.minute == minute {
+		slot.n -= n
+	}
+}
+
+// add counts n in the minute of now.
 func (h *lastHour) add(now time.Time, n int) {
 	minute := now.Unix() / 60
 	slot := &h.slots[minute%int64(len(h.slots))]

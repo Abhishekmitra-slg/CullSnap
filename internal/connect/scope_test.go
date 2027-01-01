@@ -231,20 +231,30 @@ func TestWhichFolderAConnectionSees(t *testing.T) {
 	}
 }
 
-func TestIDsBelongToTheirFolderAndLast(t *testing.T) {
+func TestAnIDOfOneFolderNamesNoPhotoOfAnother(t *testing.T) {
 	f := newScopeFixture(t)
-	first := f.folder
 	ids := f.scope().Place(t.Context()).IDs
+	first := ids.Photo(f.photo)
 	f.shown = t.TempDir()
-	assert.NotSame(t, ids, f.scope().Place(t.Context()).IDs)
-	f.shown = first
-	assert.Same(t, ids, f.scope().Place(t.Context()).IDs)
-	for range keptFolders {
-		f.shown = t.TempDir()
-		f.scope().Place(t.Context())
-	}
-	f.shown = first
-	assert.NotSame(t, ids, f.scope().Place(t.Context()).IDs)
+	other := filepath.Join(f.shown, "two.jpg")
+	assert.NotEqual(t, first, f.scope().Place(t.Context()).IDs.Photo(other))
+	path, err := f.scope().Place(t.Context()).IDs.PhotoPath(first)
+	require.NoError(t, err)
+	assert.Equal(t, f.photo, path)
+}
+
+func TestRoomIsGivenBackWhereItWasTaken(t *testing.T) {
+	var hour lastHour
+	start := time.Unix(1_000_000*60, 0)
+	require.True(t, hour.take(start, 4, 10))
+	later := start.Add(30 * time.Minute)
+	require.True(t, hour.take(later, 2, 10))
+	hour.giveBack(start, 4)
+	assert.Equal(t, 2, hour.sum(later))
+	// Long after, the minute counts for nothing and must not lower the sum.
+	require.True(t, hour.take(start.Add(90*time.Minute), 3, 10))
+	hour.giveBack(start, 4)
+	assert.Equal(t, 3, hour.sum(start.Add(90*time.Minute)))
 }
 
 func TestLimitsOfAnHour(t *testing.T) {

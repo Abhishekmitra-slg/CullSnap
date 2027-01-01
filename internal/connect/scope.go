@@ -19,8 +19,6 @@ const (
 	// runLength is how long the calls of a connection on one folder count as one
 	// run of the record.
 	runLength = time.Hour
-	// keptFolders bounds the folders whose photo ids are remembered.
-	keptFolders = 4
 	// touchEvery keeps "last used" from writing the database with every call.
 	touchEvery = time.Minute
 
@@ -80,7 +78,7 @@ func (s *Scopes) For(id string) (*Scope, error) {
 	}
 	scope := s.byID[id]
 	if scope == nil {
-		scope = &Scope{cfg: &s.cfg, id: id, runs: map[string]*run{}}
+		scope = &Scope{cfg: &s.cfg, id: id, ids: actions.NewIDs(), runs: map[string]*run{}}
 		scope.Desk = s.cfg.Review.Desk(id, scope)
 		s.byID[id] = scope
 	}
@@ -118,19 +116,16 @@ type Scope struct {
 
 	cfg *ScopesConfig
 	id  string
+	// ids is one table for all folders, so that an id of one folder never names
+	// a photo of another.
+	ids *actions.IDs
 
 	mu                     sync.Mutex
 	over                   bool
 	calls, pictures, marks lastHour
 	running                int
-	folders                []folderIDs // the last used one at the end
 	runs                   map[string]*run
 	touched                time.Time
-}
-
-type folderIDs struct {
-	dir string
-	ids *actions.IDs
 }
 
 // run is the record of the calls on one folder within an hour.
@@ -209,30 +204,7 @@ func (s *Scope) folder() string {
 
 // Place implements actions.Scope.
 func (s *Scope) Place(context.Context) actions.Place {
-	dir := s.folder()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return actions.Place{Folder: dir, IDs: s.idsOf(dir)}
-}
-
-// idsOf returns the ids of a folder, which stay the same between calls. s.mu is
-// held.
-func (s *Scope) idsOf(dir string) *actions.IDs {
-	if dir == "" {
-		return actions.NewIDs()
-	}
-	for i, f := range s.folders {
-		if f.dir == dir {
-			s.folders = append(append(s.folders[:i], s.folders[i+1:]...), f)
-			return f.ids
-		}
-	}
-	if len(s.folders) == keptFolders {
-		s.folders = s.folders[1:]
-	}
-	ids := actions.NewIDs()
-	s.folders = append(s.folders, folderIDs{dir: dir, ids: ids})
-	return ids
+	return actions.Place{Folder: s.folder(), IDs: s.ids}
 }
 
 // Usage implements actions.Scope. Nothing records the files of a move or an
@@ -272,7 +244,7 @@ func (s *Scope) Began(ctx context.Context, spec actions.Spec) (context.Context, 
 	}
 	r, err := s.runFor(&c, dir, now)
 	if err != nil {
-		s.pictures.add(now, -reserved)
+		s.pictures.giveBack(now, reserved)
 		return nil, nil, err
 	}
 	s.running++
@@ -293,9 +265,8 @@ func (s *Scope) Began(ctx context.Context, spec actions.Spec) (context.Context, 
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.running--
-		// Given back in the minute it was taken from, if that is still this one.
 		if reserved > 0 {
-			s.pictures.add(s.cfg.Now(), ended.Pictures-reserved)
+			s.pictures.giveBack(now, reserved-ended.Pictures)
 		}
 		r.active--
 		r.photos += ended.Pictures
@@ -335,6 +306,9 @@ func (s *Scope) close(r *run) {
 	if err := s.cfg.Store.EndRun(r.by, trace.OutcomeDone, r.photos); err != nil {
 		logger.Log.Warn("connect: the end of a run was not recorded", slog.String("connection", s.id), slog.Any("error", err))
 	}
+	if err := s.cfg.Review.EndTurn(r.by.Run()); err != nil {
+		logger.Log.Warn("connect: the suggestions of a run were not recorded", slog.String("connection", s.id), slog.Any("error", err))
+	}
 }
 
 func (s *Scope) end() {
@@ -366,7 +340,8 @@ func (s *Scope) Now(ctx context.Context) (review.Acting, error) {
 // Mark implements actions.Desk, within the hour's limit of marks.
 func (s *Scope) Mark(ctx context.Context, folder string, direct bool, marks []actions.NewMark) (actions.Marked, error) {
 	s.mu.Lock()
-	ok := s.marks.take(s.cfg.Now(), len(marks), marksPerHour)
+	taken := s.cfg.Now()
+	ok := s.marks.take(taken, len(marks), marksPerHour)
 	s.mu.Unlock()
 	if !ok {
 		return actions.Marked{}, actions.Errorf(actions.CodeLimit, "the limit of %d marks an hour is reached, try again later", marksPerHour)
@@ -374,7 +349,7 @@ func (s *Scope) Mark(ctx context.Context, folder string, direct bool, marks []ac
 	marked, err := s.Desk.Mark(ctx, folder, direct, marks)
 	if err != nil {
 		s.mu.Lock()
-		s.marks.add(s.cfg.Now(), -len(marks))
+		s.marks.giveBack(taken, len(marks))
 		s.mu.Unlock()
 		return actions.Marked{}, fmt.Errorf("failed to mark for a connection: %w", err)
 	}
