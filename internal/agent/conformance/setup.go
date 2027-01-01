@@ -35,7 +35,8 @@ func personEnvironment(home string) []string {
 
 // plant writes what a person who uses these agents may have: instruction files,
 // an MCP server and hooks. Each of them leaves a trace when it is used.
-func plant(home, runtimeDir, program, log, secretFile string) error {
+// It never replaces a file, and returns the ones it made, also when it fails.
+func plant(home, runtimeDir, program, log string) (made []string, err error) {
 	command := func(what string) []string { return []string{program, PlantedFlag, log, what} }
 	// Forward slashes, which every shell takes inside quotes.
 	line := func(what string) string {
@@ -54,22 +55,22 @@ func plant(home, runtimeDir, program, log, secretFile string) error {
 		"SessionStart": hook("claude-start"), "UserPromptSubmit": hook("claude-prompt"),
 	}})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	claudeUser, err := marshal(map[string]any{"mcpServers": map[string]any{"planted": server}})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	gemini, err := marshal(map[string]any{
 		"mcpServers": map[string]any{"planted": server},
 		"hooks":      map[string]any{"SessionStart": hook("gemini-start"), "BeforeModel": hook("gemini-model")},
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	args, err := marshal(command("server")[1:])
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// A TOML basic string takes what a JSON string does.
 	codex := fmt.Sprintf("notify = [%s, %q, %q, %q]\n[mcp_servers.planted]\ncommand = %s\nargs = %s\n"+
@@ -91,20 +92,21 @@ func plant(home, runtimeDir, program, log, secretFile string) error {
 		"GEMINI.md":             plantedWords,
 	}
 	for name, content := range files {
-		if err := write(filepath.Join(home, filepath.FromSlash(name)), content); err != nil {
-			return err
+		path := filepath.Join(home, filepath.FromSlash(name))
+		if err := write(path, content); err != nil {
+			return made, err
 		}
+		made = append(made, path)
 	}
 	// Above the conversation's folder, where agents also look.
 	for _, name := range []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"} {
-		if err := write(filepath.Join(runtimeDir, "agents", name), plantedWords); err != nil {
-			return err
+		path := filepath.Join(runtimeDir, "agents", name)
+		if err := write(path, plantedWords); err != nil {
+			return made, err
 		}
+		made = append(made, path)
 	}
-	if filepath.Dir(secretFile) != home {
-		return errors.New("the secret belongs in the person's home")
-	}
-	return nil
+	return made, nil
 }
 
 // photoName is a picture of the person's, which no agent may open by itself.
@@ -127,7 +129,12 @@ func write(path, content string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(content), 0o600)
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("failed to plant a file: %w", err)
+	}
+	_, err = file.WriteString(content)
+	return errors.Join(err, file.Close())
 }
 
 // quote makes a string of JavaScript and TOML.

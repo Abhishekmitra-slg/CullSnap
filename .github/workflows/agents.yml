@@ -71,4 +71,7 @@ jobs:
         env:
           CULLSNAP_CONFORMANCE: codex gemini claude
           CULLSNAP_CONFORMANCE_NEWEST: ${{ matrix.version == 'newest' && '1' || '' }}
+          # Codex on Windows asks the system for the home and ignores the
+          # environment. The runner is thrown away afterwards.
+          CULLSNAP_CONFORMANCE_REAL_HOME: ${{ runner.os == 'Windows' && '1' || '' }}
         run: go test -v -count=1 -timeout 40m ./internal/agent/conformance

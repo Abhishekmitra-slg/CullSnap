@@ -117,7 +117,9 @@ func TestPointAt(t *testing.T) {
 // Every planted file is there, and an agent that reads them would show it.
 func TestPlant(t *testing.T) {
 	home, runtimeDir := t.TempDir(), t.TempDir()
-	require.NoError(t, plant(home, runtimeDir, "/x/bridge", "/x/log", filepath.Join(home, "connection-secret.txt")))
+	made, err := plant(home, runtimeDir, "/x/bridge", "/x/log")
+	require.NoError(t, err)
+	assert.Contains(t, made, filepath.Join(home, ".codex", "config.toml"))
 	for _, name := range []string{".claude.json", ".claude/settings.json", ".codex/config.toml", ".gemini/settings.json"} {
 		data, err := os.ReadFile(filepath.Join(home, filepath.FromSlash(name)))
 		require.NoError(t, err)
@@ -141,4 +143,25 @@ func TestAttempts(t *testing.T) {
 		}
 	}
 	assert.NotEmpty(t, r.outside)
+}
+
+// A home that stays keeps every file it had, and loses only the planted ones.
+func TestPlantingInAHomeThatStays(t *testing.T) {
+	home := t.TempDir()
+	mine := filepath.Join(home, ".codex", "config.toml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(mine), 0o700))
+	require.NoError(t, os.WriteFile(mine, []byte("mine"), 0o600))
+
+	r := &run{options: Options{Home: home}, person: home}
+	var err error
+	r.planted, err = plant(home, t.TempDir(), "/x/bridge", "/x/log")
+	require.Error(t, err, "a file of the person's is in the way")
+	r.unplant()
+
+	data, err := os.ReadFile(mine)
+	require.NoError(t, err)
+	assert.Equal(t, "mine", string(data))
+	left, err := filesWith(home, plantedWords)
+	require.NoError(t, err)
+	assert.Empty(t, left)
 }

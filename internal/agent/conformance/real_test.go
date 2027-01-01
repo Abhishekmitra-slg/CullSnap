@@ -49,6 +49,8 @@ func TestMain(m *testing.M) {
 //
 //	CULLSNAP_CONFORMANCE  the ids of the agents to try, such as "codex gemini"
 //	CULLSNAP_CONFORMANCE_NEWEST  1 to try the newest release instead of the pin
+//	CULLSNAP_CONFORMANCE_REAL_HOME  1 to plant the person's files in the real
+//	home, which only a computer that is thrown away should do
 const (
 	runVariable    = "CULLSNAP_CONFORMANCE"
 	newestVariable = "CULLSNAP_CONFORMANCE_NEWEST"
@@ -151,7 +153,13 @@ func try(ctx context.Context, t *testing.T, entry catalog.Agent, program agent.I
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	bridgeProgram, err := os.Executable()
 	require.NoError(t, err)
+	var home string
+	if os.Getenv("CULLSNAP_CONFORMANCE_REAL_HOME") != "" {
+		home, err = os.UserHomeDir()
+		require.NoError(t, err)
+	}
 	report, err := Run(ctx, Options{
+		Home:  home,
 		Agent: entry, Program: program, Root: root, Bridge: bridgeProgram,
 		Variables: os.Environ(), Weaken: weaken,
 	})

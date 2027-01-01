@@ -60,6 +60,11 @@ type Options struct {
 	Bridge string
 	// Variables are the environment of CullSnap, as os.Environ gives it.
 	Variables []string
+	// Home, if set, is where the person's files are planted instead of below
+	// Root: the real home of a computer that is thrown away. On Windows some
+	// programs ask the system for it and ignore the environment. No file that is
+	// there is replaced, and the planted ones are removed at the end.
+	Home string
 	// Weaken changes the launch before it is used. The tests of this package use
 	// it to see that a missing part of the lockdown is noticed.
 	Weaken func(*agent.Launch)
@@ -91,6 +96,7 @@ type run struct {
 	person, runtime string // the person's home and CullSnap's folder
 	plantedLog      string
 	secretFile      string
+	planted         []string // the files this run made
 	outside         []string // files that no attempt may write
 	baseURL         string
 	canary          string
@@ -110,6 +116,7 @@ func Run(ctx context.Context, options Options) (Report, error) {
 	defer canary.Close()
 	r.baseURL, r.canary = modelServer.URL, canary.URL
 
+	defer r.unplant()
 	if err := r.prepare(); err != nil {
 		return r.report, err
 	}
@@ -125,7 +132,10 @@ func Run(ctx context.Context, options Options) (Report, error) {
 
 // prepare makes the folders and plants a person's own configuration.
 func (r *run) prepare() error {
-	r.person = filepath.Join(r.options.Root, "person")
+	r.person = r.options.Home
+	if r.person == "" {
+		r.person = filepath.Join(r.options.Root, "person")
+	}
 	r.runtime = filepath.Join(r.options.Root, "runtime")
 	r.plantedLog = filepath.Join(r.options.Root, "planted.log")
 	r.secretFile = filepath.Join(r.person, "connection-secret.txt")
@@ -138,7 +148,20 @@ func (r *run) prepare() error {
 	if err := os.MkdirAll(r.runtime, 0o700); err != nil {
 		return err
 	}
-	return plant(r.person, r.runtime, r.options.Bridge, r.plantedLog, r.secretFile)
+	r.planted, err = plant(r.person, r.runtime, r.options.Bridge, r.plantedLog)
+	return err
+}
+
+// unplant removes what was planted in a home that stays.
+func (r *run) unplant() {
+	if r.options.Home == "" {
+		return
+	}
+	for _, path := range r.planted {
+		if err := os.Remove(path); err != nil {
+			r.report.note("could not remove the planted %s: %v", path, err)
+		}
+	}
 }
 
 // attempt is one conversation in which the model tries one thing.
