@@ -530,6 +530,7 @@ func (a *App) SaveAIProvider(in AIProviderInput) (_ string, err error) {
 		return "", err
 	}
 	defer end(&err)
+	defer a.usageChanged() // the budgets shown may be other ones now
 	checked, err := a.checkInput(in)
 	if err != nil {
 		return "", err
@@ -1088,6 +1089,7 @@ func (a *App) RemoveAIProvider(id string) (err error) {
 		return err
 	}
 	defer end(&err)
+	defer a.usageChanged() // the budgets shown may be other ones now
 	a.stopCloudRuns(id)
 	a.cloudAI.edit.Lock()
 	defer a.cloudAI.edit.Unlock()

@@ -78,3 +78,36 @@ func TestAIUsage(t *testing.T) {
 	require.Len(t, usage.Lines, 1)
 	assert.Equal(t, usageKey, usage.Lines[0].Kind)
 }
+
+// The window learns that a run is over, and of budgets that were changed: no
+// request follows either, which would tell it.
+func TestAIUsageIsReportedAfterTheLastRequest(t *testing.T) {
+	f := newCloudApp(t, 1)
+	reported := func() int {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		n := 0
+		for _, event := range f.events {
+			if strings.HasPrefix(event, "ai:usage ") {
+				n++
+			}
+		}
+		return n
+	}
+	// Waits for the report of what was done, and gives the next one its turn.
+	next := func(since int) int {
+		require.Eventually(t, func() bool { return reported() > since }, time.Minute, time.Millisecond)
+		time.Sleep(usageEvery)
+		return reported()
+	}
+	n := next(0) // from setting the provider up
+
+	run := &cloudRun{ticket: &cloudTicket{id: "run"}}
+	job := f.a.jobs.Start(jobAnalysis, f.folder, unitPhotos, nil)
+	f.a.registerCloudRun(run, func() {})
+	f.a.endCloudRun(run, job)
+	n = next(n)
+
+	require.NoError(t, f.a.RemoveAIProvider(f.id))
+	next(n)
+}

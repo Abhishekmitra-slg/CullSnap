@@ -177,6 +177,9 @@ func (a *App) endCloudRun(run *cloudRun, job *jobs.Handle) {
 		return
 	}
 	paused := job.Pausing()
+	// Deferred first, so that it runs once the run is off the list: the window
+	// would otherwise keep showing it as running.
+	defer a.usageChanged()
 	a.cloudAI.mu.Lock()
 	defer a.cloudAI.mu.Unlock()
 	delete(a.cloudAI.running, run)
