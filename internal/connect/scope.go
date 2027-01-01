@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 )
@@ -93,6 +95,20 @@ func (s *Scopes) Forget(id string) {
 	s.mu.Unlock()
 	if scope != nil {
 		scope.end()
+	}
+}
+
+// EndOld ends the runs that have had their hour. Without it the record of a
+// program that stopped calling would stay open.
+func (s *Scopes) EndOld() {
+	s.mu.Lock()
+	scopes := slices.Collect(maps.Values(s.byID))
+	s.mu.Unlock()
+	now := s.cfg.Now()
+	for _, scope := range scopes {
+		scope.mu.Lock()
+		scope.retire(now)
+		scope.mu.Unlock()
 	}
 }
 
@@ -289,13 +305,7 @@ func (s *Scope) admit(c *connection.Connection, spec actions.Spec, dir string, n
 
 // runFor returns the run that calls on dir belong to now. s.mu is held.
 func (s *Scope) runFor(c *connection.Connection, dir string, now time.Time) (*run, error) {
-	for key, r := range s.runs {
-		if now.Sub(r.started) >= runLength {
-			delete(s.runs, key)
-			r.retired = true
-			s.close(r)
-		}
-	}
+	s.retire(now)
 	if r := s.runs[dir]; r != nil {
 		return r, nil
 	}
@@ -309,6 +319,17 @@ func (s *Scope) runFor(c *connection.Connection, dir string, now time.Time) (*ru
 	r := &run{by: by, started: now}
 	s.runs[dir] = r
 	return r, nil
+}
+
+// retire ends the runs that have had their hour. s.mu is held.
+func (s *Scope) retire(now time.Time) {
+	for key, r := range s.runs {
+		if now.Sub(r.started) >= runLength {
+			delete(s.runs, key)
+			r.retired = true
+			s.close(r)
+		}
+	}
 }
 
 // close ends a retired run once no call writes to it. s.mu is held.

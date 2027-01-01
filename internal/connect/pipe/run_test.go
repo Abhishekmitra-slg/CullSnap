@@ -1,0 +1,125 @@
+package pipe
+
+import (
+	"bufio"
+	"bytes"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const testID = "cabcdef"
+
+func TestOnlyTheMCPStartIsTaken(t *testing.T) {
+	for _, args := range [][]string{{"cullsnap"}, {"cullsnap", "--agent-bridge"}, {"cullsnap", "mcp"}, {"cullsnap", "/some/folder"}} {
+		_, asked := mcpArguments(args)
+		assert.False(t, asked, "%v", args)
+	}
+	id, asked := mcpArguments([]string{"cullsnap", "mcp", "--connection", testID})
+	assert.True(t, asked)
+	assert.Equal(t, testID, id)
+}
+
+// app stands in for the running CullSnap: it answers one greeting and reports
+// what it was sent.
+func app(t *testing.T, answer string, socketMode os.FileMode) (config string, greeted <-chan string) {
+	t.Helper()
+	config, err := os.MkdirTemp("", "cs")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(config) })
+	dir := filepath.Join(config, Folder)
+	sockets := filepath.Join(config, "run")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, os.Mkdir(sockets, 0o700))
+	require.NoError(t, os.Chmod(sockets, socketMode))
+	socket := filepath.Join(sockets, "s")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, AddressFile), []byte(socket), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, SecretFile(testID)), []byte("hidden"), 0o600))
+
+	ln, err := net.Listen("unix", socket)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	lines := make(chan string, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			close(lines)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		line, _ := bufio.NewReader(conn).ReadString('\n')
+		lines <- line
+		_, _ = io.WriteString(conn, answer)
+	}()
+	return config, lines
+}
+
+func TestExitCodes(t *testing.T) {
+	t.Setenv(Switch, "1")
+	for _, test := range []struct {
+		name, answer string
+		code         int
+		said         string
+	}{
+		{"unknown", "no " + CodeUnknown + " who are you\n", ExitNotConnected, "who are you"},
+		{"paused", "no " + CodePaused + " paused by you\n", ExitNotConnected, "paused by you"},
+		{"consent", "no " + CodeConsent + " agree again\n", ExitNotConnected, "agree again"},
+		{"busy", "no " + CodeBusy + " later\n", ExitFailed, "later"},
+		{"closed without an answer", "", ExitFailed, "busy or closing"},
+		{"accepted, then gone", Accepted, ExitFailed, "ended the connection"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			config, greeted := app(t, test.answer, 0o700)
+			in, keepOpen := io.Pipe()
+			defer func() { _ = keepOpen.Close() }()
+			var said bytes.Buffer
+			assert.Equal(t, test.code, Run(config, testID, in, io.Discard, &said))
+			assert.Contains(t, said.String(), test.said)
+			assert.Contains(t, <-greeted, `"secret":"hidden"`)
+		})
+	}
+}
+
+func TestNothingIsReadOrSentWithoutAReason(t *testing.T) {
+	var said bytes.Buffer
+	run := func(config, id string) int { return Run(config, id, strings.NewReader(""), io.Discard, &said) }
+
+	t.Setenv(Switch, "")
+	assert.Equal(t, ExitNotConnected, run(t.TempDir(), testID))
+
+	t.Setenv(Switch, "1")
+	for _, id := range []string{"", "c../../x", "CABCDEF", "cabcdef/.."} {
+		assert.Equal(t, ExitUsage, run(t.TempDir(), id), id)
+	}
+	assert.Equal(t, ExitNotConnected, run(t.TempDir(), testID), "no secret")
+
+	config := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(config, Folder), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(config, Folder, SecretFile(testID)), []byte("hidden"), 0o600))
+	assert.Equal(t, ExitNotRunning, run(config, testID), "no address")
+	assert.NotContains(t, said.String(), "hidden")
+}
+
+// A crashed CullSnap leaves its address. If that is in the temporary folder,
+// somebody else may listen there by now.
+func TestTheSecretIsNotSentIntoAFolderOthersCanEnter(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the folders of Windows inherit the rights of the user's profile")
+	}
+	t.Setenv(Switch, "1")
+	config, greeted := app(t, Accepted, 0o755)
+	var said bytes.Buffer
+	assert.Equal(t, ExitNotRunning, Run(config, testID, strings.NewReader(""), io.Discard, &said))
+	select {
+	case line := <-greeted:
+		t.Fatalf("sent %q", line)
+	default:
+	}
+}

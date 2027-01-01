@@ -472,3 +472,14 @@ func TestNoActionThatNeedsWhatIsMissingIsReadyForConnections(t *testing.T) {
 	}
 	assert.Positive(t, ready)
 }
+
+// A program that stops calling must not leave its record open.
+func TestOldRunsEndWithoutAnotherCall(t *testing.T) {
+	f := newScopeFixture(t)
+	require.Empty(t, f.call("photos_list"))
+	f.scopes.EndOld()
+	assert.Empty(t, string(f.runs()[0].Outcome))
+	f.now = f.now.Add(runLength)
+	f.scopes.EndOld()
+	assert.Equal(t, trace.OutcomeDone, f.runs()[0].Outcome)
+}
