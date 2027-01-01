@@ -299,6 +299,13 @@ jobs:
           CI: 'true'
         run: scripts/interface-tests.sh
 
+      - name: TEMPORARY print the pictures that differ
+        if: failure()
+        run: |
+          find frontend/test-results -name '*-diff.png' -o -name '*-actual.png' | head -8 | while read -r file; do
+            echo "PICTURE $(basename "$(dirname "$file")")_$(basename "$file") $(base64 -w0 "$file")"
+          done
+
       - name: Upload the pictures that differ
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
