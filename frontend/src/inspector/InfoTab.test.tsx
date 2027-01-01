@@ -114,6 +114,36 @@ describe('InfoTab', () => {
         expect(screen.getByText('Description by gpt-6-luna')).toBeTruthy();
     });
 
+    it('puts what a provider wrote and what this computer measured under their own names', async () => {
+        const at = Date.UTC(2026, 9, 5, 12);
+        const ai = {
+            ...opinion, aesthetic: 0.8, description: 'Boats. Calm water.',
+            described: { kind: 'provider', name: 'OpenAI', model: 'gpt-6-luna', at },
+            measured: { kind: 'own', name: 'CullSnap', model: '', at: 0 },
+        };
+        vi.mocked(App.GetPhotoDetails).mockResolvedValue(details('/a.jpg', { ai }) as never);
+        const { container } = render(<InfoTab {...props()} />);
+        await rest();
+        const text = container.textContent;
+        const order = ['OpenAI gpt-6-luna · ', 'Aesthetic', 'Calm water.', 'CullSnap’s models', 'Sharpness'].map(part => text.indexOf(part));
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+        expect(order).not.toContain(-1);
+        // The day of the measurement is not known, so none is shown.
+        expect(screen.getByText('CullSnap’s models')).toBeTruthy();
+    });
+
+    it('has one heading where both were done on this computer', async () => {
+        const ai = {
+            ...opinion,
+            described: { kind: 'own', name: 'CullSnap', model: 'gemma', at: Date.UTC(2026, 9, 5, 12) },
+            measured: { kind: 'own', name: 'CullSnap', model: '', at: Date.UTC(2026, 9, 4, 12) },
+        };
+        vi.mocked(App.GetPhotoDetails).mockResolvedValue(details('/a.jpg', { ai }) as never);
+        render(<InfoTab {...props()} />);
+        await rest();
+        expect(screen.getAllByText(/CullSnap’s models/)).toHaveLength(1);
+    });
+
     it('shows only the parts that were measured', async () => {
         vi.mocked(App.GetPhotoDetails).mockResolvedValue(details('/a.jpg', { ai: opinion }) as never);
         render(<InfoTab {...props()} />);

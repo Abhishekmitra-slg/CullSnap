@@ -976,6 +976,24 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class ResultMaker {
+	    kind: string;
+	    name: string;
+	    model: string;
+	    at: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ResultMaker(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.model = source["model"];
+	        this.at = source["at"];
+	    }
+	}
 	export class PhotoOpinion {
 	    overall: number;
 	    aesthetic: number;
@@ -988,6 +1006,8 @@ export namespace app {
 	    issues: string[];
 	    describedBy: string;
 	    eyesClosed: number;
+	    measured?: ResultMaker;
+	    described?: ResultMaker;
 	
 	    static createFrom(source: any = {}) {
 	        return new PhotoOpinion(source);
@@ -1006,7 +1026,27 @@ export namespace app {
 	        this.issues = source["issues"];
 	        this.describedBy = source["describedBy"];
 	        this.eyesClosed = source["eyesClosed"];
+	        this.measured = this.convertValues(source["measured"], ResultMaker);
+	        this.described = this.convertValues(source["described"], ResultMaker);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class PhotoDetails {
 	    path: string;
@@ -1143,6 +1183,7 @@ export namespace app {
 	        this.cover = source["cover"];
 	    }
 	}
+	
 	
 	export class VLMDetailedStatus {
 	    state: string;

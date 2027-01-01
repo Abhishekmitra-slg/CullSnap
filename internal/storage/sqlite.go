@@ -1236,6 +1236,10 @@ func (s *SQLiteStore) saveVLMScore(by trace.By, score *VLMScoreRow, value, from 
 				return err
 			}
 		}
+		// The window says when a description was made.
+		if score.ScoredAt == "" {
+			score.ScoredAt = time.Now().UTC().Format(time.RFC3339)
+		}
 		if _, err := tx.Exec(
 			`INSERT OR REPLACE INTO vlm_scores
 			 (photo_path, folder_path, aesthetic, composition, expression, technical_quality,

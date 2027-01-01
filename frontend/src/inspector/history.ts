@@ -2,7 +2,7 @@
 // and who did it as fixed words and numbers, and this is the one place that reads
 // them.
 import {OWN_MODEL, OWN_MODELS} from '../aiWords';
-import type {HistoryLine} from '../backend';
+import type {HistoryLine, ResultMaker} from '../backend';
 
 /** The key=value pairs of a value. */
 function pairs(value: string): Record<string, string> {
@@ -68,3 +68,11 @@ export function sourceText({kind, name, model, action}: HistoryLine): string {
 const dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
 
 export const timeText = (at: number) => dateFormat.format(new Date(at));
+
+const dayFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'});
+
+/** The heading over a maker's results: who, and the day where it is known. */
+export function makerText({kind, name, model, at}: ResultMaker): string {
+    const who = kind === 'own' ? OWN_MODELS : sourceText({kind, name, model, action: ''} as HistoryLine);
+    return [who, at > 0 ? dayFormat.format(new Date(at)) : ''].filter(Boolean).join(' · ');
+}
