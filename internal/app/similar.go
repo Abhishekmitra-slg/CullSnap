@@ -26,6 +26,7 @@ type SimilarShot struct {
 type SimilarGroup struct {
 	Shots  []SimilarShot `json:"shots"`
 	chosen bool          // the person has said which of them stay
+	number int           // as stored, so that it stays when another group falls away
 }
 
 // GetSimilarGroups returns the groups that the last search of dirPath found,
@@ -168,6 +169,7 @@ func (a *App) similarGroups(ctx context.Context, dir string) ([]SimilarGroup, er
 			end++
 		}
 		if group := groupOf(rows[start:end], photoOf, unchanged); len(group.Shots) > 1 {
+			group.number = rows[start].Group
 			preferMarked(&group, flags, ratings)
 			groups = append(groups, group)
 		}

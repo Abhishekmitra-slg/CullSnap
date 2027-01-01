@@ -13,6 +13,7 @@ import (
 	"cullsnap/internal/permission"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -129,6 +130,7 @@ type Action struct {
 	spec    Spec
 	why     string // why a closed action is closed
 	in, out *jsonschema.Schema
+	result  reflect.Type // of what the handler answers
 	input   *jsonschema.Resolved
 	run     runner
 	err     error // why Define could not make it; NewList reports it
@@ -170,6 +172,7 @@ func Define[P, R any](spec Spec, handler func(ctx context.Context, c *Call, para
 		return a
 	}
 	a.in, a.out, a.input = in, out, resolved
+	a.result = reflect.TypeFor[R]()
 	a.run = typedRunner(a.spec.ID, resolved, handler)
 	return a
 }
@@ -199,6 +202,9 @@ func (a *Action) Ready() bool { return a.IsOpen() && a.run != nil }
 // Schemas returns the schemas of parameters and result. Both are nil for an
 // action without a handler. The caller must not change them.
 func (a *Action) Schemas() (in, out *jsonschema.Schema) { return a.in, a.out }
+
+// ResultType is the type of what the handler answers, and nil without one.
+func (a *Action) ResultType() reflect.Type { return a.result }
 
 // Operation returns what the gate decides by for a kind of caller.
 func (a *Action) Operation(origin permission.Origin) permission.Operation {

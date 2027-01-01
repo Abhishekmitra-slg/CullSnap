@@ -1,0 +1,94 @@
+package actions
+
+import (
+	"context"
+	"cullsnap/internal/jobs"
+)
+
+// Library is what the tools read of CullSnap. The app fills it. Its methods are
+// called from several goroutines, each with the folder or a file of the caller's
+// own folder.
+//
+// Nothing here gives a person's name: people are numbers.
+type Library interface {
+	// Photos lists the folder as the window shows it.
+	Photos(ctx context.Context, dir string) (Listing, error)
+	// Scores returns what the analysis measured, by file.
+	Scores(ctx context.Context, dir string) (map[string]Score, error)
+	// People returns who is on each file, as the numbers of the people who are
+	// not hidden.
+	People(ctx context.Context, dir string) (map[string][]int, error)
+	// Groups returns the groups of similar shots, by file.
+	Groups(ctx context.Context, dir string) (map[string]Group, error)
+	// Opinion returns everything the AI says about one file, or nil.
+	Opinion(ctx context.Context, path string) (*Opinion, error)
+	// Exposure returns how a file was taken; what is not known is left empty.
+	Exposure(ctx context.Context, path string) (Taken, error)
+	// Picture returns a smaller copy of a photo that may leave the computer:
+	// made from its pixels alone, without the file's details.
+	Picture(ctx context.Context, path string) (Picture, error)
+	// Jobs returns what the window's list of background work holds.
+	Jobs() []jobs.Job
+	// Instructions is the person's own text about how they judge photos.
+	Instructions(ctx context.Context) (string, error)
+	// CanAnalyze says what the analysis can do on this computer.
+	CanAnalyze(ctx context.Context) Analyses
+}
+
+// Listing is the shots of a folder.
+type Listing struct {
+	Photos     []Photo
+	Unreadable int // files and folders that could not be read
+}
+
+// Photo is a shot as the window shows it: shoot.Photo, which this package can't
+// name, because what it is read with is not for a caller's side.
+type Photo struct {
+	Shown                      string   // the file that stands for the shot
+	Files                      []string // Shown first
+	TakenAt                    string
+	DateFromFile               bool // TakenAt is the file's date
+	Size                       int64
+	Width, Height              int
+	Video                      bool
+	Picked, Rejected, Exported bool
+	Stars                      int
+}
+
+// Picture is a JPEG copy of a photo.
+type Picture struct {
+	JPEG          []byte
+	Width, Height int
+}
+
+// Score is what the analysis measured of one file.
+type Score struct {
+	Overall float64 // 0 to 1
+	Faces   int
+}
+
+// Group is the place of one file in the groups of similar shots.
+type Group struct {
+	Number int
+	Keep   bool // the shot is meant to stay when the others are moved
+}
+
+// Opinion is what the AI says about one file. Scores run from 0 to 1, and a
+// part that is 0 was not measured.
+type Opinion struct {
+	Overall, Aesthetic, Composition, Sharpness, Face float64
+	Faces, EyesClosed                                int
+	Scene, Description                               string
+	Issues                                           []string
+}
+
+// Taken is how a photo was taken, in the words of the inspector.
+type Taken struct {
+	Aperture, Shutter, ISO string
+}
+
+// Analyses says what can be analyzed on this computer.
+type Analyses struct {
+	Scores       bool `json:"scores_and_faces" sees:"-"`
+	Descriptions bool `json:"descriptions" sees:"-"`
+}
