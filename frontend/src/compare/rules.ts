@@ -1,7 +1,8 @@
 // The rules of Compare that need no window: which photos it shows and what
 // "this one wins" does to the others.
 
-import type { model } from '../../wailsjs/go/models';
+import type { app, model } from '../../wailsjs/go/models';
+import type { MovePlan } from '../hooks/useDuplicates';
 
 /** More than this many at once are too small to judge. */
 export const PLACES = 6;
@@ -68,4 +69,59 @@ export function originalsFor(places: string[], focused: string, pixels: (path: s
         total += size;
     }
     return chosen;
+}
+
+/** One group of similar shots as Compare shows it. */
+export interface ReviewGroup {
+    /** The shown photo of each shot. */
+    paths: string[];
+    /** Which of them are meant to stay. */
+    kept: ReadonlySet<string>;
+    /** The shots, in the order of paths. */
+    shots: app.SimilarShot[];
+}
+
+/** The stored groups with at least two shots among the photos that are present. */
+export function reviewGroups(stored: app.SimilarGroup[], present: model.Photo[]): ReviewGroup[] {
+    const here = new Set(present.map(p => p.Path));
+    return stored.flatMap(group => {
+        const found = group.shots.flatMap(shot => {
+            const file = shot.files.find(f => here.has(f.Path));
+            return file ? [{ path: file.Path, shot }] : [];
+        });
+        if (found.length < 2) return [];
+        return [{
+            paths: found.map(f => f.path),
+            kept: new Set(found.filter(f => f.shot.keep).map(f => f.path)),
+            shots: found.map(f => f.shot),
+        }];
+    });
+}
+
+/**
+ * What "Move similar shots" takes: every shot that is not meant to stay and has
+ * neither a pick nor a reject. Rejects go their own way, with the other rejects.
+ * A group where nothing would stay gives nothing, or moving its rejects later
+ * would empty it.
+ */
+export function planMoves(
+    groups: ReviewGroup[], marks: Pick<Marked, 'picked' | 'rejected'>, photos: model.Photo[],
+): { plan: MovePlan[]; rejected: number } {
+    // The confirmation needs the thumbnails, which the stored groups don't carry.
+    const byPath = new Map(photos.map(p => [p.Path, p]));
+    const pictured = (shot: app.SimilarShot) =>
+        ({ files: shot.files.map(f => byPath.get(f.Path) ?? f), sidecars: shot.sidecars });
+    const plan: MovePlan[] = [];
+    let rejected = 0;
+    for (const { shots } of groups) {
+        const move: app.DuplicateShot[] = [];
+        const stays: app.DuplicateShot[] = [];
+        for (const shot of shots) {
+            const marked = (set: ReadonlySet<string>) => shot.files.some(f => set.has(f.Path));
+            if (marked(marks.rejected)) rejected++;
+            else (shot.keep || marked(marks.picked) ? stays : move).push(pictured(shot) as app.DuplicateShot);
+        }
+        if (stays.length > 0 && move.length > 0) plan.push({ stays, move });
+    }
+    return { plan, rejected };
 }

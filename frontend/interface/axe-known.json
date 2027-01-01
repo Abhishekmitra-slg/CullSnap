@@ -98,5 +98,9 @@
   "compare-six-dark": {},
   "compare-light": {},
   "compare-three-light": {},
-  "compare-six-light": {}
+  "compare-six-light": {},
+  "compare-similar-dark": {},
+  "compare-similar-move-dark": {},
+  "compare-similar-light": {},
+  "compare-similar-move-light": {}
 }
