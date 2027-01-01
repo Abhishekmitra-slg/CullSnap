@@ -250,5 +250,6 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *b
 			TokensOutput: out.tokens,
 			PhotoCount:   out.groups,
 		})
+		a.usageChanged()
 	}
 }

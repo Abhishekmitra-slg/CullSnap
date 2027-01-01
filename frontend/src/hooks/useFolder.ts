@@ -54,7 +54,7 @@ export interface Folder {
  * onSwitch is called when the list changes over to the photos of a new load, in
  * the same update, so that no key can act on a photo of the previous list.
  */
-export function useFolder(onSwitch?: (first: model.Photo | null) => void): Folder {
+export function useFolder(onSwitch?: (photos: model.Photo[], again: boolean) => void): Folder {
     const [dir, setDir] = useState('');
     const [photos, setPhotos] = useState<model.Photo[]>([]);
     const [photosDir, setPhotosDir] = useState('');
@@ -68,6 +68,9 @@ export function useFolder(onSwitch?: (first: model.Photo | null) => void): Folde
     const scanRafRef = useRef<number>(0);
     // Counts folder loads. A load that is no longer the newest must not touch the state.
     const loadSeqRef = useRef(0);
+    // The folder whose photos are on screen, and whether the load reads it again.
+    const shownDirRef = useRef('');
+    const againRef = useRef(false);
     const switchedSeqRef = useRef(0);
     const thumbSeqRef = useRef(0);
     // The listeners that start with a folder load or its thumbnails. Each is removed
@@ -106,21 +109,21 @@ export function useFolder(onSwitch?: (first: model.Photo | null) => void): Folde
 
     // Shows the photos collected for a folder.
     const show = useCallback((from: string) => {
+        shownDirRef.current = from;
         setPhotosDir(from);
         setPhotos([...scanPhotosRef.current]);
-        const first = scanPhotosRef.current[0] ?? null;
         if (switchedSeqRef.current === loadSeqRef.current) return;
         // An empty list so far: a later batch still has to choose the first photo.
-        if (first) switchedSeqRef.current = loadSeqRef.current;
-        onSwitch?.(first);
+        if (scanPhotosRef.current.length > 0) switchedSeqRef.current = loadSeqRef.current;
+        onSwitch?.(scanPhotosRef.current, againRef.current);
     }, [onSwitch]);
 
-    const appendBatch = (batch: model.Photo[], from: string) => {
+    const appendBatch = (batch: model.Photo[], from: string, showNow: boolean) => {
         if (!batch || batch.length === 0) return;
         // Wails events deliver raw objects — wrap them as Photo instances
         const wrapped = batch.map(p => model.Photo.createFrom(p));
         scanPhotosRef.current = [...scanPhotosRef.current, ...wrapped];
-        if (!scanRafRef.current) {
+        if (showNow && !scanRafRef.current) {
             scanRafRef.current = requestAnimationFrame(() => {
                 show(from);
                 scanRafRef.current = 0;
@@ -195,13 +198,19 @@ export function useFolder(onSwitch?: (first: model.Photo | null) => void): Folde
         const isStale = () => seq !== loadSeqRef.current;
         // Also unlike the ids of the page before a reload, whose scan may still run.
         const scanId = `${Date.now()}-${seq}`;
+        // A folder that is read again stays as it is until its whole list is
+        // there: a part of it could lack the current photo, and another would
+        // take its place.
+        const again = shownDirRef.current === next;
+        againRef.current = again;
+        let whole = again;
 
         try {
             // Subscribe to streaming events BEFORE calling ScanDirectory
             // (events fire during the RPC call as batches are found)
             const offBatch = EventsOn('scan-batch', (data: any) => {
                 if (data?.scanId !== scanId) return;
-                appendBatch(data.photos, next);
+                appendBatch(data.photos, next, !whole);
             });
             const offComplete = EventsOn('scan-complete', (data: any) => {
                 if (data?.scanId !== scanId) return;
@@ -213,6 +222,7 @@ export function useFolder(onSwitch?: (first: model.Photo | null) => void): Folde
             // Phase 1: Quick scan — first batch returns immediately
             const firstBatch = await ScanDirectory(next, scanId);
             if (isStale()) return null;
+            whole = false;
             const wrapped = (firstBatch || []).map(p => model.Photo.createFrom(p));
 
             // Merge first batch into accumulator and flush at once (don't wait for rAF)

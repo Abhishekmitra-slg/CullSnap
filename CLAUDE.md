@@ -44,6 +44,7 @@ internal/
   app/               — Core Wails-bound methods (app.go, ai_methods.go, cloud.go, device.go)
   actions/           — The one list of what callers (agents, the person's own programs) can do. **Every exported method of `App` needs an entry in `list.go`** (open or `Closed`), or a test fails. `List.Invoke` is the only way a handler runs; setting keys also go into `AskableSettings`
   permission/        — What the person allows each caller, and the pure gate `Decide`. No session or connection in it
+  boundaries/        — Only a test: which packages each kind of AI (own models, provider, assistant, connected program) must never import. A new AI package gets a rule there
   agent/             — AI agents (not yet used by the app): the package itself is what the app sees of them (Runner, Conversation, Session with its states and limits, Prepare, which writes an agent's own home anew and builds its environment); acp/ (runs an agent over the Agent Client Protocol, the only code that knows that SDK; it refuses every permission that is not for a CullSnap tool, going by the agent's metadata and never by a title, and ends the conversation when another tool ran anyway; `Lockdown.Recognise` names the rule, and a new agent needs one verified with the real program); bridge/ (the `--agent-bridge` process an agent starts; standard library only, and main() calls it first), toolserver/ (private Unix socket with a secret per listener, and the MCP server over it, the only code that knows the MCP SDK), proc/ (starts an agent's program with a built-up environment and ends everything it started), catalog/ (the known agents with their pins, embedded `catalog.json`, written only by `go run ./tools/agentcatalog`), install/ (downloads an agent against the pins and checks the whole folder before every start; `heldInstalls` lists those CullSnap may not install), conformance/ (tries the real agent programs with a stand-in model and a planted configuration; the "Agents" workflow runs it for the pins on agent changes and nightly also for the newest releases. A catalog entry is offered on a system only where this passes; run by hand with `CULLSNAP_CONFORMANCE="codex gemini"`, on a computer with nothing of worth, because it runs other companies' programs)
   cloudsource/       — Cloud framework: OAuth2 PKCE, token store (keychain + AES-256-GCM), mirror manager
     providers/       — googledrive/ (REST API), icloud/ (osascript + Photos.app)
@@ -70,6 +71,7 @@ internal/
   safely/            — Turns a panic in background work into an error, so that it can't end the app
   updater/           — Auto-update: state machine, GitHub releases, ECDSA+SHA256 verification
   logger/            — Logging
+  macmenu/           — Points Undo and Redo of the Mac's Edit menu at the page (menu:undo, menu:redo)
   licences/          — The licence texts of the Go modules in the app (tools/golicences writes them). A licence it does not know, the GPL family included, stops it: ask the person
   budget/            — Spending limits for AI providers: the worst case is reserved in the database before a request is sent
   secrets/           — Provider API keys, in the system keychain or in memory only, never in a file or log
@@ -90,10 +92,11 @@ frontend/src/
   add/               — The one sheet to add photos (folder, device, cloud). useImports outlives it: it starts imports and downloads and reports their end
   command-box/       — The command box (Cmd/Ctrl+K) and the sheet of shortcuts (?). match.ts is the search, pure
   inspector/         — The Info tab of the inspector: histogram, camera, file and the AI's opinion with a reason (reason.ts holds every phrase and its limit). One GetPhotoDetails call for the photo rested on, none while the tab is closed
-  compare/           — Two to six photos side by side with one zoom for all (C), in the place of the photos; rules.ts holds the pure rules (which photos, what Enter rejects, which panes load originals)
+  compare/           — Two to six photos side by side with one zoom for all (C), in the place of the photos; also the review of similar shots, group by group (K keep, N next, the confirmation of the move). rules.ts holds the pure rules (which photos, what Enter rejects, what a move takes, which panes load originals)
   people/            — The People view (rename, merge, hide, "best first" per person) in the place of the photos, and the faces of the current photo at 100% in the inspector (GetFaceCrops)
   export/            — The export sheet: what, where, which files come along (SetSetting saves a switch), and the export it starts
   cloudai/           — Own AI keys: who describes photos (settings block, provider and consent sheets) and the run sheet. runRequest.ts is the one entry for every analysis start (ESLint keeps RunAIAnalysis out of other files)
+  usage/             — AI use, always visible: the status-line item and its panel, and "Token use" in Settings. usageStore.ts is outside React state like jobsStore.ts; what the item says is worked out in summary.ts (pure). The backend counts in internal/app/ai_usage.go, one usageSource per kind of AI
   settings/          — The settings view in the place of the photos, with search. settings.ts lists every setting; each saves at once through SetSetting
   components/        — AboutModal, AIOnboardingModal, SystemStatus, DeviceToast, etc. Messages are toasts (ui/Toast, useToast)
                        licences*.json (the About window's licence texts) are generated, and a test fails until they are renewed: `cd frontend && node scripts/licences.mjs` after an npm change, `go run ./tools/golicences` after a go.mod change

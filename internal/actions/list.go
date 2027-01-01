@@ -110,7 +110,7 @@ func closed() []Action {
 			"OpenFolderInFinder", "OpenImageCapture", "OpenLog"),
 		Closed("status.read", "Says what the computer and the engines can do; shoot_summary tells callers what they need",
 			"CheckDeviceDependencies", "GetAIScoringStatus", "GetAIStorageInfo", "GetCacheSizes",
-			"GetStaleVLMStatus", "GetTokenUsageSummary", "GetVLMDetailedStatus", "GetVLMStatus"),
+			"GetStaleVLMStatus", "GetVLMDetailedStatus", "GetVLMStatus"),
 		Closed("engine.control", "The engine takes the computer's memory; analysis starts it when needed",
 			"StartVLMEngine", "StopVLMEngine"),
 		Closed("rating_files.check", "Compares the files and can change stars, so it is no read",
@@ -132,6 +132,8 @@ func closed() []Action {
 		// An agent may one day ask for an estimate and for the run sheet, never for the run.
 		Closed("ai.paid_runs", "Spends the person's money and sends photos, which only they confirm",
 			"EstimateCloudRun", "StartCloudRun", "PausedCloudRun", "ContinueCloudRun"),
+		Closed("ai.usage", "Names the person's providers and what they spend, which is theirs to see",
+			"GetAIUsage"),
 		Closed("settings.own", "Changes all settings at once, or text that steers every later analysis",
 			"SaveAppConfig", "ResetAppConfig", "SetVLMCustomInstructions"),
 		Closed("imports.folder", "The folder that holds the person's originals is theirs to choose",

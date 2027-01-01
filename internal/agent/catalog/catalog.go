@@ -61,9 +61,13 @@ type File struct {
 
 // Agent is one entry.
 type Agent struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Publisher string    `json:"publisher"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Publisher string `json:"publisher"`
+	// SendsTo is the company that receives what the agent sees. It is empty
+	// where the person chooses the service inside the agent. The sentence about
+	// where photos go is made from it.
+	SendsTo   string    `json:"sendsTo,omitempty"`
 	License   string    `json:"license"`
 	Agreement Agreement `json:"agreement"`
 	Manual    Manual    `json:"manual"`
