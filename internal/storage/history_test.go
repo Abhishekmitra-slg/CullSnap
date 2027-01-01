@@ -1,7 +1,9 @@
 package storage
 
 import (
+	"cullsnap/internal/logger"
 	"cullsnap/internal/trace"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +13,7 @@ import (
 // The record of a photo holds what AI did and what became of it, newest first,
 // and not the person's own marks.
 func TestAIHistory(t *testing.T) {
+	require.NoError(t, logger.Init(os.DevNull))
 	store := newTestStore(t)
 	person, err := store.Person()
 	require.NoError(t, err)

@@ -1,4 +1,4 @@
-import {cleanup, render, screen} from '@testing-library/react';
+import {act, cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as App from '../../wailsjs/go/app/App';
@@ -43,6 +43,30 @@ describe('AI on this photo', () => {
 
         expect(App.GetPhotoHistory).toHaveBeenLastCalledWith('/p/a.jpg', 51);
         expect(await screen.findAllByRole('listitem')).toHaveLength(51);
+    });
+
+    it('drops older lines that arrive after a newer list, and forgets a failure', async () => {
+        const first = Array.from({length: 50}, (_, i) => line(100 - i));
+        let answer: (lines: HistoryLine[]) => void = () => undefined;
+        vi.mocked(App.GetPhotoHistory)
+            .mockResolvedValueOnce(first as never)
+            .mockRejectedValueOnce(new Error('busy'))
+            .mockReturnValueOnce(new Promise<HistoryLine[]>(resolve => { answer = resolve; }) as never)
+            .mockResolvedValueOnce([line(200)] as never);
+        const user = userEvent.setup();
+        const view = render(<AIHistory path="/p/a.jpg" revision="1" />);
+        await user.click(screen.getByRole('button', {name: 'AI on this photo'}));
+        await user.click(await screen.findByRole('button', {name: 'Show earlier'}));
+
+        await user.click(screen.getByRole('button', {name: 'Show earlier'}));
+        expect(await screen.findByText('The record of this photo could not be read.')).toBeTruthy();
+        await user.click(screen.getByRole('button', {name: 'Show earlier'}));
+
+        view.rerender(<AIHistory path="/p/a.jpg" revision="2" />);
+        await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+        await act(async () => answer([line(1)]));
+        expect(screen.getAllByRole('listitem')).toHaveLength(1);
+        expect(screen.queryByText('The record of this photo could not be read.')).toBeNull();
     });
 
     it('says so where nothing is recorded, and where it cannot be read', async () => {

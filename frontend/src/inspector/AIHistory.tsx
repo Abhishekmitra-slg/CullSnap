@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { GetPhotoHistory } from '../../wailsjs/go/app/App';
 import type {HistoryLine} from '../backend';
@@ -24,10 +24,13 @@ export function AIHistory({ path, revision }: { path: string; revision: string }
     const [all, setAll] = useState(false);
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [failed, setFailed] = useState(false);
+    // Counts the reads of the newest lines, so that an older answer can tell it is late.
+    const reads = useRef(0);
 
     useEffect(() => {
         if (!open) return;
         let cancelled = false;
+        reads.current++;
         void (async () => {
             try {
                 const lines = await GetPhotoHistory(path, 0) ?? [];
@@ -49,13 +52,18 @@ export function AIHistory({ path, revision }: { path: string; revision: string }
             setAll(true);
             return;
         }
+        const asked = reads.current;
         try {
             const lines = await GetPhotoHistory(path, loaded.lines[loaded.lines.length - 1].id) ?? [];
             setAll(true);
-            setLoaded({ lines: [...loaded.lines, ...lines], more: lines.length === PAGE });
+            setFailed(false);
+            // Older lines belong to the list they were asked for, not to a newer one.
+            setLoaded(current => current === loaded
+                ? { lines: [...loaded.lines, ...lines], more: lines.length === PAGE }
+                : current);
         } catch (e) {
             reportError('photo history', e);
-            setFailed(true);
+            if (asked === reads.current) setFailed(true);
         }
     };
 
