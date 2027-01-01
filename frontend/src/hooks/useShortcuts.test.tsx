@@ -6,7 +6,7 @@ afterEach(cleanup);
 
 const actions = (): ShortcutActions =>
     ({
-        toggleAIPanel: vi.fn(), togglePick: vi.fn(), reject: vi.fn(), unflag: vi.fn(), rate: vi.fn(), clearRating: vi.fn(), move: vi.fn(),
+        undo: vi.fn(), redo: vi.fn(), toggleAIPanel: vi.fn(), togglePick: vi.fn(), reject: vi.fn(), unflag: vi.fn(), rate: vi.fn(), clearRating: vi.fn(), move: vi.fn(),
         extend: vi.fn(), selectAll: vi.fn(), resizeCells: vi.fn(), collapseSelection: vi.fn(),
         togglePanels: vi.fn(), showGrid: vi.fn(), showCull: vi.fn(), open: vi.fn(), back: vi.fn(),
         pickAndNext: vi.fn(), rejectAndNext: vi.fn(), rateAndNext: vi.fn(),
@@ -40,6 +40,9 @@ it('selects all photos when the menu selects the page, not when the pointer does
 });
 
 it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
+    ['z', { metaKey: true }, 'undo', []],
+    ['Z', { metaKey: true, shiftKey: true }, 'redo', []],
+    ['y', { ctrlKey: true }, 'redo', []],
     ['a', {}, 'toggleAIPanel', []],
     ['S', {}, 'togglePick', []],
     ['5', {}, 'rate', [5]],

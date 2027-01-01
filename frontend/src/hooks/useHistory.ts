@@ -40,20 +40,16 @@ export function useHistory(marks: Marks, options: HistoryOptions) {
         return () => { gone.current = true; };
     }, []);
 
-    // Every way of putting a batch back comes through here, the sidebar's and
-    // the toast's too, so that the history never keeps a step for it.
-    const putBack = useCallback(async (of: MoveKind) => {
-        const { marks: { history }, options: { moves } } = latest.current;
-        history.dropMove(of);
-        await moves[of].undo();
-    }, []);
-
     const run = useCallback((way: Way) => {
         queue.current = queue.current.then(async () => {
             const step = await settledStep(way, latest, gone);
             if (!step) return;
             if (step.kind === 'move') {
-                await putBack(step.of);
+                // The move takes its own step away, as it does when its button or
+                // toast puts it back. If it had nothing to do, the step goes too.
+                await latest.current.options.moves[step.of].undo();
+                const { history } = latest.current.marks;
+                if (history.next(way) === step) history.take(way);
                 return;
             }
             const { marks: { history }, options: { count } } = latest.current;
@@ -62,12 +58,11 @@ export function useHistory(marks: Marks, options: HistoryOptions) {
             await apply(latest.current, step, way, title);
         }).catch(e => console.error(`[history] failed to ${way}:`, e));
         return queue.current;
-    }, [putBack]);
+    }, []);
 
     return {
         undo: useCallback(() => run('undo'), [run]),
         redo: useCallback(() => run('redo'), [run]),
-        undoMove: putBack,
     };
 }
 

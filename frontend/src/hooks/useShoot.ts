@@ -12,7 +12,7 @@ export function useShoot() {
     const active = useActivePhoto();
     const folder = useFolder(active.show);
     const marks = useMarks(folder.photosDir);
-    const duplicates = useDuplicates(folder, active);
+    const duplicates = useDuplicates(folder, active, marks.history);
     const dates = usePhotoDates();
 
     // The order of a folder load. Each step checks itself that no newer load has started.
