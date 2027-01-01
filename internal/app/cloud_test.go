@@ -1242,3 +1242,65 @@ func TestAStoppedRunFromScratchForgetsEarlierFailures(t *testing.T) {
 	require.Less(t, len(f.described()), 6, "the run was done before it could be stopped")
 	assert.Equal(t, 6-len(f.described()), f.estimate(scopeMissing).Photos)
 }
+
+// A program on the person's computer costs nothing: its use has no budget, and
+// what a paused run used is listed once, not on both of its parts.
+func TestAProgramOfOnesOwnIsFreeAndAContinuedRunIsCountedOnce(t *testing.T) {
+	f := newCloudApp(t, 12)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	id, err := f.a.SaveAIProvider(AIProviderInput{Profile: "custom", Name: "Mine", BaseURL: "http://localhost:1234/v1", Model: "m"})
+	require.NoError(t, err)
+	f.server.Script(llmtest.Answer(probeAnswer))
+	_, err = f.a.TestAIProvider(id)
+	require.NoError(t, err)
+	require.NoError(t, f.agree(id))
+	require.NoError(t, f.a.UseAIProvider(id))
+	f.server.ScriptModels(llmtest.Models(`{"id":"text-embedding-nomic-embed-text-v1.5"}`, `{"id":"gemma-4-e2b-it"}`))
+	models, err := f.a.ListAIModels(id)
+	require.NoError(t, err)
+	sees := map[string]string{}
+	for _, m := range models {
+		sees[m.ID] = m.Pictures
+	}
+	assert.Equal(t, llm.TriNo.String(), sees["text-embedding-nomic-embed-text-v1.5"])
+	assert.NotEqual(t, llm.TriNo.String(), sees["gemma-4-e2b-it"])
+
+	f.server.Default(llmtest.Delay(30*time.Millisecond, llmtest.Answer(goodAnswer)))
+	before := f.sent()
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeMissing).ID, CloudRunOptions{}))
+	require.Eventually(t, func() bool { return f.sent() > before+1 }, time.Minute, time.Millisecond)
+	list := f.a.GetJobs()
+	f.a.PauseJob(list[len(list)-1].ID)
+	f.wait()
+	require.NoError(t, f.a.ContinueCloudRun(f.folder))
+	f.wait()
+
+	usage, err := f.a.GetAIUsage("")
+	require.NoError(t, err)
+	var line *AIUsageLine
+	for i := range usage.Lines {
+		if usage.Lines[i].SourceID == id {
+			line = &usage.Lines[i]
+		}
+	}
+	require.NotNil(t, line)
+	assert.True(t, line.Free)
+	for _, b := range usage.Budgets {
+		assert.NotEqual(t, id, b.SourceID)
+	}
+
+	runs, err := f.a.GetAIRuns(0)
+	require.NoError(t, err)
+	var parts []RunLine
+	for _, run := range runs {
+		if run.Kind == "describe" {
+			parts = append(parts, run)
+		}
+	}
+	require.Len(t, parts, 2)
+	assert.False(t, parts[0].CountedLater)
+	assert.True(t, parts[1].CountedLater)
+	assert.Zero(t, parts[1].Tokens)
+	assert.Positive(t, parts[0].Tokens)
+}

@@ -169,7 +169,7 @@ func (r *cloudRun) send(delta int) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.job.SetDestination(r.ticket.provider.Name)
+	r.job.SetDestination(r.ticket.provider.Name, r.ticket.price.Source == llm.PriceLocal)
 }
 
 func (a *App) registerCloudRun(run *cloudRun, cancel context.CancelFunc) {
@@ -1331,7 +1331,7 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 	run.mu.Lock()
 	run.job = analysisJob(ctx)
 	run.mu.Unlock()
-	defer run.job.SetDestination("")
+	defer run.job.SetDestination("", false)
 
 	copier, err := a.store.CullSnap()
 	if err != nil {

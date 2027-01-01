@@ -1,4 +1,4 @@
-import { AlertTriangle, CloudUpload } from 'lucide-react';
+import { AlertTriangle, CloudUpload, Send } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PauseJob, PausedCloudRun, StopJob } from '../../wailsjs/go/app/App';
 import type {PausedCloudRun as BackendPausedCloudRun} from '../backend';
@@ -121,7 +121,9 @@ function Entry({ job, note, resume }: EntryProps) {
             {running ? (
                 <>
                     <div className={styles.progress}>
-                        {job.destination && <CloudUpload size={14} strokeWidth={1.5} aria-hidden="true" />}
+                        {job.destination && (job.destinationNearby
+                            ? <Send size={14} strokeWidth={1.5} aria-hidden="true" />
+                            : <CloudUpload size={14} strokeWidth={1.5} aria-hidden="true" />)}
                         <Progress
                             ai={job.kind === 'analysis'}
                             // While sending, the count has its own line, so that it doesn't break apart.
