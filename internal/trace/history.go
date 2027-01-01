@@ -180,7 +180,8 @@ func Clear(tx *sql.Tx, by By) error {
 		`UPDATE ai_runs SET dir = '' WHERE id NOT IN (SELECT run_id FROM agent_suggestions)`,
 		`DELETE FROM ai_runs WHERE ledger_run = '' AND ended_at <> 0
 			AND id NOT IN (SELECT run_id FROM agent_suggestions)
-			AND id NOT IN (SELECT run_id FROM agent_turns)`,
+			AND id NOT IN (SELECT run_id FROM agent_turns)
+			AND id NOT IN (SELECT run_id FROM agent_actions)`,
 	} {
 		if _, err := tx.Exec(query); err != nil {
 			return fmt.Errorf("failed to clear the record: %w", err)

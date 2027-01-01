@@ -309,6 +309,25 @@ func TestClearingKeepsTodaysCalls(t *testing.T) {
 	assert.Equal(t, 1, left)
 }
 
+// A day's limits are counted by maker, so today's calls must keep theirs.
+func TestClearingKeepsWhoMadeTodaysCalls(t *testing.T) {
+	s := newTestStore(t)
+	program, err := s.StartRun(trace.NewRun{
+		Source: trace.Source{Kind: trace.KindConnection, Ref: "script"}, Kind: trace.RunConnection, Dir: recordFolder,
+	})
+	require.NoError(t, err)
+	require.NoError(t, s.EndRun(program, trace.OutcomeDone, 0))
+	_, err = s.db.Exec(`INSERT INTO agent_actions (run_id, at, action, decision) VALUES (?, ?, 'marks.set', 'run')`,
+		program.Run(), time.Now().Unix())
+	require.NoError(t, err)
+
+	clearRecord(t, s)
+	var calls int
+	require.NoError(t, s.db.QueryRow(`SELECT COUNT(*) FROM agent_actions a JOIN ai_runs r ON r.id = a.run_id
+		JOIN ai_sources m ON m.id = r.source_id WHERE m.kind = 'connection' AND m.ref = 'script'`).Scan(&calls))
+	assert.Equal(t, 1, calls)
+}
+
 func TestSuggestingAfterTheRecordWasCleared(t *testing.T) {
 	s := newTestStore(t)
 	claude := turn(t, s, "claude")
