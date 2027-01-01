@@ -177,6 +177,9 @@ func (a *App) endCloudRun(run *cloudRun, job *jobs.Handle) {
 		return
 	}
 	paused := job.Pausing()
+	// Deferred first, so that it runs once the run is off the list: the window
+	// would otherwise keep showing it as running.
+	defer a.usageChanged()
 	a.cloudAI.mu.Lock()
 	defer a.cloudAI.mu.Unlock()
 	delete(a.cloudAI.running, run)
@@ -188,6 +191,17 @@ func (a *App) endCloudRun(run *cloudRun, job *jobs.Handle) {
 	}
 	a.cloudAI.paused[run.ticket.folder] = run.ticket
 	logger.Log.Debug("app: a paid run can be continued", "folder", run.ticket.folder)
+}
+
+// runningPaidRuns returns the ids of the runs that are under way.
+func (a *App) runningPaidRuns() []string {
+	a.cloudAI.mu.Lock()
+	defer a.cloudAI.mu.Unlock()
+	ids := make([]string, 0, len(a.cloudAI.running))
+	for run := range a.cloudAI.running {
+		ids = append(ids, run.ticket.id)
+	}
+	return ids
 }
 
 // paidRunGoing reports whether a run to a provider is under way.
@@ -970,7 +984,7 @@ func (a *App) runTicket(ctx context.Context, t *cloudTicket, first bool) (err er
 	if err != nil {
 		return fmt.Errorf("failed to reach the provider: %w", err)
 	}
-	spending, err := budget.NewRun(a.store,
+	spending, err := budget.NewRun(a.ledger(),
 		budget.Entry{RunID: t.id, ProviderID: t.provider.ID, ProviderName: t.provider.Name, Model: t.provider.Model},
 		t.price.Price, a.runLimits(t))
 	if err != nil {

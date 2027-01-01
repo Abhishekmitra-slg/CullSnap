@@ -166,6 +166,10 @@ export function GetAIStorageInfo() {
   return window['go']['app']['App']['GetAIStorageInfo']();
 }
 
+export function GetAIUsage(arg1) {
+  return window['go']['app']['App']['GetAIUsage'](arg1);
+}
+
 export function GetAIWeights() {
   return window['go']['app']['App']['GetAIWeights']();
 }
@@ -296,10 +300,6 @@ export function GetStaleVLMStatus() {
 
 export function GetTheme() {
   return window['go']['app']['App']['GetTheme']();
-}
-
-export function GetTokenUsageSummary() {
-  return window['go']['app']['App']['GetTokenUsageSummary']();
 }
 
 export function GetVLMCustomInstructions() {

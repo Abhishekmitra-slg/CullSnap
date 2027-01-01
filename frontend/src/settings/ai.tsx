@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    ClearAllVLMData, DeleteVLMModel, DownloadAIModels, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights, GetTokenUsageSummary,
+    ClearAllVLMData, DeleteVLMModel, DownloadAIModels, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights,
     GetVLMCustomInstructions, GetVLMDetailedStatus, SetAIWeights, SetVLMCustomInstructions, StartVLMEngine, StopVLMEngine,
 } from '../../wailsjs/go/app/App';
-import { app, storage } from '../../wailsjs/go/models';
+import { app } from '../../wailsjs/go/models';
 import { useModelCheck } from '../hooks/useModelCheck';
 import { AlertDialog } from '../ui/AlertDialog/AlertDialog';
 import { Button } from '../ui/Button/Button';
@@ -218,27 +218,6 @@ export function Instructions({ report, labels }: { report: Report; labels: { 'ar
     );
 }
 
-export function TokenUse() {
-    const [rows, setRows] = useState<storage.TokenUsageSummary[] | null>(null);
-    useEffect(() => {
-        GetTokenUsageSummary().then(found => setRows(found ?? []))
-            .catch(e => console.error('[settings] failed to load the token use:', e));
-    }, []);
-    if (!rows) return null;
-    if (rows.length === 0) return <div className={styles.muted}>No descriptions yet</div>;
-    return (
-        <div className={styles.block}>
-            {rows.map(row => (
-                <div key={row.provider}>
-                    {row.provider}: {row.totalPhotos} photos
-                    {/* An engine that reports no counts must not read as one that used none. */}
-                    {(row.totalInput > 0 || row.totalOutput > 0) && `, ${row.totalInput.toLocaleString()} tokens in, ${row.totalOutput.toLocaleString()} out`}
-                </div>
-            ))}
-        </div>
-    );
-}
-
 const MB = 1024 * 1024;
 
 /** Disk space of the AI files; asks again when `version` changes. */
@@ -310,7 +289,7 @@ export function AIData({ onDeleted }: { onDeleted: () => void }) {
                     title={asked === 'model' ? 'Delete the model and the engine?' : 'Clear the AI data?'}
                     description={asked === 'model'
                         ? 'The downloaded model and engine files are deleted. They can be downloaded again. Your photos are not touched.'
-                        : `All descriptions, rankings and token counts are deleted and can’t be brought back. ${paidNote(paid)}Your photos are not touched.`}
+                        : `All descriptions, rankings and the token counts of this computer are deleted and can’t be brought back. ${paidNote(paid)}Your photos are not touched.`}
                     confirmLabel={asked === 'model' ? 'Delete' : 'Clear'}
                     onConfirm={() => void remove(asked)}
                     onClose={() => setAsked(null)}

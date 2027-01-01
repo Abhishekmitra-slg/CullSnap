@@ -2,6 +2,7 @@ package storage
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -510,9 +511,9 @@ func TestRecordTokenUsage(t *testing.T) {
 		t.Fatalf("RecordTokenUsage failed: %v", err)
 	}
 
-	summaries, err := store.GetTokenUsageSummary()
+	summaries, err := store.TokenUsageOfMonth(time.Now().Format("2006-01"))
 	if err != nil {
-		t.Fatalf("GetTokenUsageSummary failed: %v", err)
+		t.Fatalf("TokenUsageOfMonth failed: %v", err)
 	}
 	if len(summaries) != 1 {
 		t.Fatalf("expected 1 summary, got %d", len(summaries))
