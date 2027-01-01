@@ -4,7 +4,7 @@ import {useConversation} from './assistantStore';
 import {Card, LimitCard, ProposalCard, RequestsCard, type ProposalActions, type RequestActions} from './cards';
 import {Composer} from './Composer';
 import {Markdown} from './Markdown';
-import {visible} from './markdown';
+import {visible} from './parseMarkdown';
 import {doing, limitsUsed, stepsDone} from './sentences';
 import type {Item, Snapshot} from './types';
 import styles from './assistant.module.css';

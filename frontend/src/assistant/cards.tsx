@@ -3,7 +3,7 @@
 import type {ReactNode} from 'react';
 import {Button} from '../ui/Button/Button';
 import {cautions, continueWith, limitReached, suggests} from './sentences';
-import {visible} from './markdown';
+import {visible} from './parseMarkdown';
 import type {LimitEvent, ProposalEvent, RequestEvent} from './types';
 import styles from './assistant.module.css';
 

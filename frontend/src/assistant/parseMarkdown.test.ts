@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {inline, parse, safeAddress, visible} from './markdown';
+import {inline, parse, safeAddress, visible} from './parseMarkdown';
 
 describe('visible', () => {
     it('drops what a person cannot see but that changes what is read', () => {

@@ -1,6 +1,6 @@
 import {memo, type ReactNode} from 'react';
 import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
-import {type Block, type Inline, parse} from './markdown';
+import {type Block, type Inline, parse} from './parseMarkdown';
 import styles from './assistant.module.css';
 
 function draw(nodes: Inline[]): ReactNode {
