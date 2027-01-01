@@ -39,6 +39,7 @@ export const DuplicateShot = app.DuplicateShot;
 export type DuplicateShot = app.DuplicateShot;
 export const ExportPlace = app.ExportPlace;
 export type ExportPlace = app.ExportPlace;
+export type HistoryLine = app.HistoryLine;
 export type ImportsFolderMove = app.ImportsFolderMove;
 export const ImportsMoveStatus = app.ImportsMoveStatus;
 export type ImportsMoveStatus = app.ImportsMoveStatus;

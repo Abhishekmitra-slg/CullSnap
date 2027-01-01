@@ -918,6 +918,30 @@ export namespace app {
 	        this.freeBytes = source["freeBytes"];
 	    }
 	}
+	export class HistoryLine {
+	    id: number;
+	    at: number;
+	    action: string;
+	    value: string;
+	    kind: string;
+	    name: string;
+	    model: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new HistoryLine(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.at = source["at"];
+	        this.action = source["action"];
+	        this.value = source["value"];
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.model = source["model"];
+	    }
+	}
 	export class ImportsFolderMove {
 	    from: string;
 	    to: string;

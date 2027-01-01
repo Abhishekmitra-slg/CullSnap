@@ -262,6 +262,10 @@ export function GetPhotoDetails(arg1) {
   return window['go']['app']['App']['GetPhotoDetails'](arg1);
 }
 
+export function GetPhotoHistory(arg1, arg2) {
+  return window['go']['app']['App']['GetPhotoHistory'](arg1, arg2);
+}
+
 export function GetPhotoInfo(arg1) {
   return window['go']['app']['App']['GetPhotoInfo'](arg1);
 }
