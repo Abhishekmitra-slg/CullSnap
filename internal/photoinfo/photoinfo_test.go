@@ -192,3 +192,36 @@ func TestRead_FailedReadIsNotAResult(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, Info{}, got)
 }
+
+func TestTakenAt(t *testing.T) {
+	tiff := tiffWith(1, "2026:05:01 14:03:09", "25")
+	for name, data := range map[string][]byte{
+		"a.jpg": jpegWith(t, 60, 40, tiff),
+		"a.cr3": cr3With(jpegWith(t, 60, 40, nil), tiff),
+		"a.nef": tiff,
+	} {
+		got, err := TakenAt(write(t, name, data))
+		require.NoError(t, err, name)
+		assert.Equal(t, "2026-05-01T14:03:09.25", got, name)
+	}
+
+	got, err := TakenAt(write(t, "plain.jpg", jpegWith(t, 60, 40, nil)))
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	_, err = TakenAt(filepath.Join(t.TempDir(), "missing.jpg"))
+	assert.Error(t, err)
+}
+
+// rw2With returns a Panasonic RW2 file, whose date is only in its preview.
+func rw2With(preview []byte) []byte {
+	out := []byte{'I', 'I', 0x55, 0, 8, 0, 0, 0}
+	return append(out, directory(len(out), []entry{{0x002E, 7, preview, uint32(len(preview))}})...)
+}
+
+func TestTakenAt_DateOnlyInThePreview(t *testing.T) {
+	preview := jpegWith(t, 60, 40, tiffWith(1, "2026:05:01 14:03:09", "25"))
+	got, err := TakenAt(write(t, "a.rw2", rw2With(preview)))
+	require.NoError(t, err)
+	assert.Equal(t, "2026-05-01T14:03:09.25", got)
+}
