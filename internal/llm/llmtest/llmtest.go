@@ -173,6 +173,17 @@ type Completion struct {
 	TotalTokens                    int64 // the sum of both if 0
 	Cost                           string
 	NoUsage                        bool
+
+	Calls []ToolCall
+	// Reasoning is OpenRouter's reasoning_details, a JSON value.
+	Reasoning string
+}
+
+// ToolCall is a call of a tool that the answer asks for.
+type ToolCall struct {
+	ID, Name, Arguments string
+	Object              bool   // send the arguments as JSON instead of a string
+	Extra               string // extra_content, a JSON value
 }
 
 // Answer answers with this text.
@@ -182,6 +193,9 @@ func Answer(text string) Step { return Complete(Completion{Text: text}) }
 func Complete(c Completion) Step {
 	if c.Finish == "" {
 		c.Finish = "stop"
+		if len(c.Calls) > 0 {
+			c.Finish = "tool_calls"
+		}
 	}
 	if c.PromptTokens == 0 && c.CompletionTokens == 0 {
 		c.PromptTokens, c.CompletionTokens = 100, 10
@@ -192,6 +206,27 @@ func Complete(c Completion) Step {
 	msg := map[string]any{"role": "assistant", "content": c.Text}
 	if c.Refusal != "" {
 		msg["content"], msg["refusal"] = nil, c.Refusal
+	}
+	if len(c.Calls) > 0 {
+		calls := make([]any, 0, len(c.Calls))
+		for _, call := range c.Calls {
+			var arguments any = call.Arguments
+			if call.Object {
+				arguments = json.RawMessage(call.Arguments)
+			}
+			entry := map[string]any{
+				"id": call.ID, "type": "function",
+				"function": map[string]any{"name": call.Name, "arguments": arguments},
+			}
+			if call.Extra != "" {
+				entry["extra_content"] = json.RawMessage(call.Extra)
+			}
+			calls = append(calls, entry)
+		}
+		msg["tool_calls"] = calls
+	}
+	if c.Reasoning != "" {
+		msg["reasoning_details"] = json.RawMessage(c.Reasoning)
 	}
 	body := map[string]any{"choices": []any{map[string]any{"index": 0, "message": msg, "finish_reason": c.Finish}}}
 	if !c.NoUsage {
