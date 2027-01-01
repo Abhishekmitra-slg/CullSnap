@@ -77,9 +77,10 @@ type Place struct {
 // show it.
 type Watcher interface {
 	// Began is told the action before it runs. It refuses it with an *Error, for
-	// instance at a limit. The handler runs with the context it returns, which
+	// instance at a limit. folder is the one the call works on, "" for an action
+	// that needs none: the window may show another one by now. The handler runs with the context it returns, which
 	// ties the call to the caller's turn, and done is told once how it ended.
-	Began(ctx context.Context, action Spec) (context.Context, func(Ended), error)
+	Began(ctx context.Context, action Spec, folder string) (context.Context, func(Ended), error)
 }
 
 // Ended is how a call ended.
@@ -145,7 +146,7 @@ func (l *List) Invoke(ctx context.Context, scope Scope, tool string, raw []byte)
 			c.Folder = place.Folder
 		}
 		if watcher, ok := scope.(Watcher); ok {
-			bound, done, err := watcher.Began(ctx, a.Spec())
+			bound, done, err := watcher.Began(ctx, a.Spec(), c.Folder)
 			if err != nil {
 				return err
 			}
