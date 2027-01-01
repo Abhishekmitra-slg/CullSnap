@@ -71,6 +71,9 @@ export const timeText = (at: number) => dateFormat.format(new Date(at));
 
 const dayFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'});
 
+/** Whether two known times are on the same day, here. */
+export const sameDay = (a: number, b: number) => a > 0 && b > 0 && new Date(a).toDateString() === new Date(b).toDateString();
+
 /** The heading over a maker's results: who, and the day where it is known. */
 export function makerText({kind, name, model, at}: ResultMaker): string {
     const who = kind === 'own' ? OWN_MODELS : sourceText({kind, name, model, action: ''} as HistoryLine);

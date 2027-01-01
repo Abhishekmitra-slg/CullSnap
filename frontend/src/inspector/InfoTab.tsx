@@ -7,7 +7,7 @@ import { REST_MS, useRested } from '../loupe/usePictures';
 import { Button } from '../ui/Button/Button';
 import { AIHistory } from './AIHistory';
 import { Histogram } from './Histogram';
-import { makerText } from './history';
+import { makerText, sameDay } from './history';
 import { firstSentence, reasonFor } from './reason';
 import { usePhotoDetails } from './usePhotoDetails';
 import styles from './InfoTab.module.css';
@@ -205,8 +205,10 @@ function Results({ ai }: { ai: Opinions }) {
             </>
         );
     }
-    // Both on this computer: one heading, dated by the newer of the two.
-    const maker = described && described.at > (measured?.at ?? 0) ? described : measured;
+    // Both on this computer: one heading. It has a date only if that date is true of both.
+    const maker = measured && described && !sameDay(measured.at, described.at)
+        ? { ...measured, at: 0 }
+        : measured ?? described;
     return (
         <>
             {maker && <p className={styles.maker}>{makerText(maker)}</p>}

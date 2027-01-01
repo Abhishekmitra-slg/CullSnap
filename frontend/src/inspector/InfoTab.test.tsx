@@ -141,7 +141,21 @@ describe('InfoTab', () => {
         vi.mocked(App.GetPhotoDetails).mockResolvedValue(details('/a.jpg', { ai }) as never);
         render(<InfoTab {...props()} />);
         await rest();
-        expect(screen.getAllByText(/CullSnap’s models/)).toHaveLength(1);
+        // The two were made on different days, so neither day is named for both.
+        expect(screen.getByText('CullSnap’s models')).toBeTruthy();
+    });
+
+    it('dates the one heading where both were made on the same day', async () => {
+        const at = Date.UTC(2026, 9, 5, 12);
+        const ai = {
+            ...opinion,
+            described: { kind: 'own', name: 'CullSnap', model: 'gemma', at },
+            measured: { kind: 'own', name: 'CullSnap', model: '', at: at + 60_000 },
+        };
+        vi.mocked(App.GetPhotoDetails).mockResolvedValue(details('/a.jpg', { ai }) as never);
+        render(<InfoTab {...props()} />);
+        await rest();
+        expect(screen.getByText(/^CullSnap’s models · /)).toBeTruthy();
     });
 
     it('shows only the parts that were measured', async () => {
