@@ -57,6 +57,7 @@ describe('commandFor', () => {
     it.each<[string, ReturnType<typeof press>, boolean]>([
         ['a held mark key', press('p', { repeat: true }), false],
         ['held Command and A', press('a', { metaKey: true, repeat: true }), false],
+        ['held Command and Z', press('z', { metaKey: true, repeat: true }), false],
         ['a held arrow', press('ArrowRight', { repeat: true }), true],
     ])('runs %s only where wanted', (_, event, runs) => {
         expect(runsOn(commandFor(event, onPage)!, event as { repeat: boolean })).toBe(runs);
