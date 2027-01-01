@@ -102,6 +102,8 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
     // The key is only ever in the field itself, never in the state of the page.
     const keyField = useRef<HTMLInputElement>(null);
     const [replacing, setReplacing] = useState(false);
+    // Only whether something is in the field, for the button beside it.
+    const [keyTyped, setKeyTyped] = useState(false);
     const [noKeychain, setNoKeychain] = useState(false);
 
     const [models, setModels] = useState<app.AIModel[] | null>(null);
@@ -204,6 +206,7 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
             else setProblem({part: 'key', text: messageOf(e)});
         }
         if (field) field.value = '';
+        setKeyTyped(false);
         await reload();
         // Another key can list other models.
         if (saved) setModels(null);
@@ -413,13 +416,14 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
                         <>
                             <label className={styles.field}>API key
                                 <input ref={keyField} type="password" autoComplete="off" spellCheck={false}
+                                    onChange={e => setKeyTyped(e.target.value !== '')}
                                     onKeyDown={e => { if (e.key === 'Enter') void saveKey(noKeychain); }} />
                             </label>
                             <div className={styles.row}>
                                 {noKeychain
-                                    ? <Button size="small" busy={busy === 'key'} disabled={addressChanged} onClick={() => void saveKey(true)}>Use until CullSnap closes</Button>
-                                    : <Button size="small" busy={busy === 'key'} disabled={addressChanged} onClick={() => void saveKey(false)}>Save key</Button>}
-                                {replacing && <Button size="small" kind="quiet" onClick={() => { setReplacing(false); setNoKeychain(false); }}>Keep the old key</Button>}
+                                    ? <Button size="small" busy={busy === 'key'} disabled={addressChanged || !keyTyped} onClick={() => void saveKey(true)}>Use until CullSnap closes</Button>
+                                    : <Button size="small" busy={busy === 'key'} disabled={addressChanged || !keyTyped} onClick={() => void saveKey(false)}>Save key</Button>}
+                                {replacing && <Button size="small" kind="quiet" onClick={() => { setReplacing(false); setNoKeychain(false); setKeyTyped(false); }}>Keep the old key</Button>}
                                 {!provider && profile && !profile.needsKey && (
                                     <Button size="small" kind="quiet" onClick={() => void run('provider', async () => { await ensure(); added.current = false; })}>Continue without a key</Button>
                                 )}

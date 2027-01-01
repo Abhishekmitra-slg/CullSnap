@@ -498,11 +498,10 @@ type TokenUsageRow struct {
 
 // TokenUsageSummary aggregates token usage per provider.
 type TokenUsageSummary struct {
-	Provider     string `json:"provider"`
-	TotalInput   int    `json:"totalInput"`
-	TotalOutput  int    `json:"totalOutput"`
-	TotalPhotos  int    `json:"totalPhotos"`
-	SessionCount int    `json:"sessionCount"`
+	Provider    string `json:"provider"`
+	TotalInput  int    `json:"totalInput"`
+	TotalOutput int    `json:"totalOutput"`
+	TotalPhotos int    `json:"totalPhotos"`
 }
 
 // SaveAIScore inserts or replaces an AI quality score for a photo.
@@ -1482,13 +1481,15 @@ func (s *SQLiteStore) RecordTokenUsage(usage TokenUsageRow) error {
 const localMonth = `strftime('%Y-%m', recorded_at, 'localtime')`
 
 // TokenUsageOfMonth returns what the local engine used in a month written as
-// "2026-12", by provider. SessionCount is the number of records.
+// "2026-12", by provider. TotalPhotos is the photos
+// described: the count of a ranking record is of people, not photos.
 func (s *SQLiteStore) TokenUsageOfMonth(month string) (summaries []TokenUsageSummary, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	rows, err := s.db.Query(
-		`SELECT provider, SUM(tokens_input), SUM(tokens_output), SUM(photo_count), COUNT(*)
+		`SELECT provider, SUM(tokens_input), SUM(tokens_output),
+		 SUM(CASE WHEN stage = 'stage4' THEN photo_count ELSE 0 END)
 		 FROM vlm_token_usage WHERE `+localMonth+` = ? GROUP BY provider ORDER BY provider`, month)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get the token usage of a month: %w", err)
@@ -1497,7 +1498,7 @@ func (s *SQLiteStore) TokenUsageOfMonth(month string) (summaries []TokenUsageSum
 
 	for rows.Next() {
 		var s TokenUsageSummary
-		if err := rows.Scan(&s.Provider, &s.TotalInput, &s.TotalOutput, &s.TotalPhotos, &s.SessionCount); err != nil {
+		if err := rows.Scan(&s.Provider, &s.TotalInput, &s.TotalOutput, &s.TotalPhotos); err != nil {
 			return nil, fmt.Errorf("failed to scan token usage summary: %w", err)
 		}
 		summaries = append(summaries, s)

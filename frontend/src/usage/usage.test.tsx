@@ -134,7 +134,7 @@ describe('the token use in Settings', () => {
         const rows = within(table).getAllByRole('row').map(row => row.textContent);
         expect(rows[1]).toBe('OpenAI · gpt-6-luna12102,000,000100,0002,100,000$0.42');
         // The local engine tells only a total.
-        expect(rows[2]).toBe('This computer · gemma-4-e4b-it1210——310,000no cost');
+        expect(rows[2]).toBe('This computer · gemma-4-e4b-it—10——310,000no cost');
         const runs = screen.getByRole('table', {name: 'Runs of providers'});
         expect(within(runs).getByRole('columnheader', {name: 'Source'})).toBeTruthy();
         expect(within(runs).getByRole('cell', {name: 'OpenAI · gpt-6-luna'})).toBeTruthy();

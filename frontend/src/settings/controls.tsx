@@ -10,8 +10,9 @@ import { AlertDialog } from '../ui/AlertDialog/AlertDialog';
 import { Button } from '../ui/Button/Button';
 import { Select } from '../ui/Select/Select';
 import { Slider as SizeControl } from '../ui/Slider/Slider';
-import { AIData, AIStorage, Engine, Instructions, ModelDownload, Weights } from './ai';
+import { AIData, AIStorage, Engine, ModelDownload, Weights } from './ai';
 import { TokenUse } from '../usage/TokenUse';
+import { Instructions } from './Instructions';
 import { CloudAlbums } from './CloudAlbums';
 import { Diagnostics } from './Diagnostics';
 import { formatBytes, Slider, Switch, type Labels } from './fields';
@@ -136,7 +137,7 @@ function Reset({ refresh }: Context) {
                 <AlertDialog
                     danger
                     title="Reset the settings to their defaults?"
-                    description="This includes the AI model choice, score weights and custom instructions. The imports folder, the theme and whether ratings are saved beside photos stay as they are. Your photos are not touched."
+                    description="This includes the AI model choice, score weights and your instructions. The imports folder, the theme and whether ratings are saved beside photos stay as they are. Your photos are not touched."
                     confirmLabel="Reset"
                     onConfirm={() => void reset()}
                     onClose={() => setAsked(false)}
