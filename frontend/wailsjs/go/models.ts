@@ -2254,6 +2254,7 @@ export namespace storage {
 	    setStars: boolean;
 	    starsFrom: number;
 	    starsTo: number;
+	    proposal?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new MarkChange(source);
@@ -2268,6 +2269,7 @@ export namespace storage {
 	        this.setStars = source["setStars"];
 	        this.starsFrom = source["starsFrom"];
 	        this.starsTo = source["starsTo"];
+	        this.proposal = source["proposal"];
 	    }
 	}
 	export class VLMRankingRow {
