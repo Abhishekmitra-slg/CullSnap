@@ -1,0 +1,90 @@
+package assistant
+
+// The events the window is sent, as frontend/src/assistant/types.ts declares
+// them. They carry facts; every sentence is made in the window.
+const (
+	EventState    = "agent:state"
+	EventText     = "agent:text"
+	EventStep     = "agent:step"
+	EventProposal = "agent:proposal"
+	EventLimit    = "agent:limit"
+	EventUsage    = "agent:usage"
+	EventShow     = "agent:show"
+	EventRefused  = "agent:refused"
+)
+
+// StateEvent says where the session is.
+type StateEvent struct {
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// TextEvent is the next piece of what the assistant writes. It is untrusted.
+type TextEvent struct {
+	Turn int    `json:"turn"`
+	Text string `json:"text"`
+}
+
+// StepEvent is one tool call, sent when it starts and again when it is done.
+type StepEvent struct {
+	Turn   int    `json:"turn"`
+	ID     string `json:"id"`
+	Action string `json:"action"`
+	Photos int    `json:"photos"`
+	Done   bool   `json:"done"`
+}
+
+// The actions of a step.
+const (
+	StepLook    = "look"
+	StepRead    = "read"
+	StepSuggest = "suggest"
+	StepOther   = "other"
+)
+
+// ProposalEvent sums up the suggestions of one turn.
+type ProposalEvent struct {
+	Turn    int    `json:"turn"`
+	Run     int64  `json:"run"`
+	Picks   int    `json:"picks"`
+	Rejects int    `json:"rejects"`
+	Ratings int    `json:"ratings"`
+	Yours   int    `json:"yours"`
+	Changed int    `json:"changed"`
+	State   string `json:"state"`
+	Applied int    `json:"applied,omitempty"`
+}
+
+// LimitEvent says that a limit was reached.
+type LimitEvent struct {
+	Turn int    `json:"turn"`
+	What string `json:"what"`
+	More int    `json:"more"`
+}
+
+// The limits.
+const (
+	LimitCalls       = "calls"
+	LimitPictures    = "pictures"
+	LimitSuggestions = "suggestions"
+	LimitTime        = "time"
+)
+
+// UsageEvent says how far the limits are used.
+type UsageEvent struct {
+	Calls       int `json:"calls"`
+	MaxCalls    int `json:"maxCalls"`
+	Pictures    int `json:"pictures"`
+	MaxPictures int `json:"maxPictures"`
+}
+
+// ShowEvent offers to show photos. Nothing changes until the person clicks.
+type ShowEvent struct {
+	Turn  int      `json:"turn"`
+	Files []string `json:"files"`
+}
+
+// TurnEvent names only a turn.
+type TurnEvent struct {
+	Turn int `json:"turn"`
+}

@@ -38,6 +38,8 @@ var rules = []rule{
 	// nor CullSnap's own models.
 	{of: "agent", except: []string{"agent/ownkey"}, never: []string{"llm", "budget", "secrets", "vlm", "scoring"}},
 	{of: "connect", never: []string{"llm", "budget", "secrets", "vlm", "scoring", "agent/acp"}},
+	// The sessions of assistants run separate programs and nothing else.
+	{of: "assistant", never: []string{"llm", "budget", "secrets", "vlm", "scoring"}},
 	{of: "actions", never: kinds},
 	{of: "permission", never: kinds},
 	{of: "review", never: kinds},

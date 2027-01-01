@@ -1,0 +1,67 @@
+package assistant
+
+import (
+	"cullsnap/internal/review"
+	"cullsnap/internal/suggest"
+)
+
+// The states of a proposal.
+const (
+	proposalOpen      = "open"
+	proposalApplied   = "applied"
+	proposalDismissed = "dismissed"
+	proposalOutdated  = "outdated"
+)
+
+// summary counts a proposal for its card. What is still open is counted by what
+// it would do; rows that are marked so already are not counted.
+func summary(turn int, proposal *review.Proposal) ProposalEvent {
+	event := ProposalEvent{Turn: turn, Run: proposal.Run}
+	// A row marked otherwise since is not part of "apply all", and can still be
+	// accepted: it keeps the proposal open.
+	var open, dismissed int
+	for i := range proposal.Rows {
+		row := &proposal.Rows[i]
+		switch {
+		case row.State == suggest.Applied:
+			event.Applied++
+			continue
+		case row.State == suggest.Dismissed:
+			dismissed++
+			continue
+		case row.State != suggest.Open:
+			continue
+		}
+		switch row.Status {
+		case review.StatusDone, review.StatusGone:
+			continue
+		case review.StatusChanged:
+			event.Changed++
+			open++
+			continue
+		case review.StatusYours:
+			event.Yours++
+		}
+		open++
+		if row.SetFlag && row.FlagTo == "pick" {
+			event.Picks++
+		}
+		if row.SetFlag && row.FlagTo == "reject" {
+			event.Rejects++
+		}
+		if row.SetStars {
+			event.Ratings++
+		}
+	}
+	switch {
+	case open > 0:
+		event.State = proposalOpen
+	case event.Applied > 0:
+		event.State = proposalApplied
+	case dismissed > 0:
+		event.State = proposalDismissed
+	default:
+		event.State = proposalOutdated
+	}
+	return event
+}
