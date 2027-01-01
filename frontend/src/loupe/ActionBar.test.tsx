@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionBar, type ActionBarProps } from './ActionBar';
 
 function setup(of: Partial<ActionBarProps> = {}) {
-    const calls = { onAdvance: vi.fn(), onPick: vi.fn(), onReject: vi.fn(), onRate: vi.fn() };
-    render(<ActionBar count={1} picked={false} rejected={false} stars={0} advance={false} {...calls} {...of} />);
+    const calls = { onStrip: vi.fn(), onAdvance: vi.fn(), onPick: vi.fn(), onReject: vi.fn(), onRate: vi.fn() };
+    render(<ActionBar count={1} picked={false} rejected={false} stars={0} advance={false} strip={false} {...calls} {...of} />);
     return calls;
 }
 

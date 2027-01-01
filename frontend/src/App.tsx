@@ -5,6 +5,10 @@ import { PhotoGrid } from './grid/PhotoGrid';
 import { SizeSlider } from './grid/SizeSlider';
 import { Viewer } from './loupe/Viewer';
 import { ActionBar } from './loupe/ActionBar';
+import { CANVAS_CHOICES } from './loupe/canvas';
+import { Filmstrip } from './loupe/Filmstrip';
+import { Menu } from './ui/Menu/Menu';
+import type { ClickKind } from './grid/PhotoGrid';
 import actionBarStyles from './loupe/ActionBar.module.css';
 import { SettingsView } from './settings/SettingsView';
 import type { SectionId } from './settings/settings';
@@ -78,7 +82,7 @@ import { Ban, Layers, Sparkles, Undo2 } from 'lucide-react';
 function App() {
     const { choice: themeChoice, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
-    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, togglePanels, setPairs, setAdvance } = useLayout();
+    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, togglePanels, setPairs, setAdvance, setStrip, setCanvas } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
@@ -185,13 +189,32 @@ function App() {
     const selection = useSelection(activePhotoPath, shown);
     // What the next mark applies to.
     const targets = selection.targets.filter(path => !movingPaths.has(path));
+    // Similar shots are shown in groups, which only the grid can.
+    const strip = layout.view === 'cull' && layout.strip && shoot.entry !== 'similar';
+    // In a strip up and down move by one photo, as there is one row.
+    const columns = strip ? 1 : gridColumns;
+    const [canvasMenu, setCanvasMenu] = useState<{ x: number; y: number; from: Element | null } | null>(null);
+    // A menu without a button leaves giving the focus back to its caller.
+    const closeCanvasMenu = () => {
+        if (canvasMenu?.from instanceof HTMLElement) canvasMenu.from.focus({ preventScroll: true });
+        setCanvasMenu(null);
+    };
+    const clickPhoto = (photo: model.Photo, how: ClickKind) => {
+        // Not in the list, so it was clicked under Hidden Duplicates.
+        clickedHidden.current = shown.includes(photo.Path) ? '' : photo.Path;
+        if (how === 'range') selection.extend(photo.Path, shown);
+        else if (how === 'add') selection.toggle(photo.Path);
+        else selection.select(photo.Path);
+        active.show(photo);
+    };
+    const emptyAction = () => hiding.length > 0 ? { label: 'Clear filters', onClick: photoFilters.clear } : undefined;
     // Also a single photo that is not the current one, so that what a key marks is seen.
     const several = targets.length > 1 || (targets.length === 1 && targets[0] !== activePhotoPath);
     // After a mark the next photo, if that is asked for. Never with several, which
     // would leave all but one of them behind, and not after a mark was taken away.
     const advance = (marked: boolean, asked = layout.advance) => {
         if (!asked || !marked || several) return;
-        const next = active.step(displayPhotos, 'ArrowRight', gridColumns);
+        const next = active.step(displayPhotos, 'ArrowRight', columns);
         if (next) selection.select(next.Path);
     };
     const allPicked = targets.length > 0 && targets.every(path => pickedPhotos.has(path));
@@ -321,12 +344,12 @@ function App() {
         rateAndNext: stars => rateTargets(stars, true),
         clearRating: unrateTargets,
         move: direction => {
-            const next = active.step(displayPhotos, direction, gridColumns);
+            const next = active.step(displayPhotos, direction, columns);
             if (next) selection.select(next.Path);
             else selection.collapse();
         },
         extend: direction => {
-            const next = active.step(displayPhotos, direction, gridColumns);
+            const next = active.step(displayPhotos, direction, columns);
             if (next) selection.extend(next.Path, shown);
         },
         selectAll: () => selection.selectAll(shown),
@@ -475,7 +498,7 @@ function App() {
             <Shell
                 // With no folder there is one empty pane, not a grid and a viewer
                 // that each say there is nothing.
-                layout={currentDir ? layout : { ...layout, view: 'grid' }}
+                layout={currentDir ? { ...layout, strip } : { ...layout, view: 'grid' }}
                 onResize={resize}
                 toolbar={(
                     <Toolbar
@@ -537,7 +560,7 @@ function App() {
                         onOpenDevice={openDevice}
                         onOpenCloud={() => addPhotos('cloud')}
                     />
-                ) : (<>
+                ) : !strip && (<>
                     <PhotoGrid
                         cellSize={layout.cell}
                         photos={displayPhotos}
@@ -548,18 +571,11 @@ function App() {
                         raws={raws}
                         currentPath={activePhotoPath}
                         multiSelected={several ? selection.selected : undefined}
-                        onPhotoClick={(photo, how) => {
-                            // Not in the list, so it was clicked under Hidden Duplicates.
-                            clickedHidden.current = shown.includes(photo.Path) ? '' : photo.Path;
-                            if (how === 'range') selection.extend(photo.Path, shown);
-                            else if (how === 'add') selection.toggle(photo.Path);
-                            else selection.select(photo.Path);
-                            active.show(photo);
-                        }}
+                        onPhotoClick={clickPhoto}
                         // The click before it has made the photo current.
                         onPhotoOpen={openPhoto}
                         emptyText={emptyText}
-                        emptyAction={hiding.length > 0 ? { label: 'Clear filters', onClick: photoFilters.clear } : undefined}
+                        emptyAction={emptyAction()}
                         ratings={photoRatings}
                         starNotes={pairs.starNotes}
                         onRate={(path, stars) => pairs.setRating([path], stars)}
@@ -582,12 +598,21 @@ function App() {
                     )}
                 </>)}
                 photo={currentDir && (
-                    <div className={actionBarStyles.stage}>
+                    <div
+                        className={actionBarStyles.stage}
+                        data-canvas={layout.canvas}
+                        onContextMenu={e => {
+                            // A video has a menu of its own.
+                            if (!(e.target instanceof Element) || !e.target.closest('.viewer-image-container') || e.target.closest('video')) return;
+                            e.preventDefault();
+                            setCanvasMenu({ x: e.clientX, y: e.clientY, from: document.activeElement });
+                        }}
+                    >
                         <Viewer
                             photo={active.photo}
                             photos={displayPhotos}
                             sizes={dates.dir === folder.photosDir ? dates.sizes : undefined}
-                            // One message about an empty result is enough, and the grid has it.
+                            // One message about an empty result is enough, and the grid or strip has it.
                             blank={photos.length > 0 && displayPhotos.length === 0}
                             onTrimChange={trim}
                             isSelected={pickedPhotos.has(activePhotoPath || '')}
@@ -601,6 +626,36 @@ function App() {
                                 showInspector();
                             }}
                         />
+                        {strip && (
+                            <Filmstrip
+                                photos={displayPhotos}
+                                picked={pickedPhotos}
+                                rejected={rejectedPhotos}
+                                exported={exportedPhotos}
+                                ratings={photoRatings}
+                                starNotes={pairs.starNotes}
+                                raws={raws}
+                                scores={results.scores}
+                                currentPath={activePhotoPath}
+                                multiSelected={several ? selection.selected : undefined}
+                                onPhotoClick={clickPhoto}
+                                onRate={(path, stars) => pairs.setRating([path], stars)}
+                                emptyText={emptyText}
+                                emptyAction={emptyAction()}
+                            />
+                        )}
+                        {canvasMenu && (
+                            <Menu
+                                label="Background behind the photo"
+                                at={canvasMenu}
+                                onClose={closeCanvasMenu}
+                                items={CANVAS_CHOICES.map(choice => ({
+                                    label: choice.label,
+                                    checked: layout.canvas === choice.value,
+                                    onSelect: () => { setCanvas(choice.value); closeCanvasMenu(); },
+                                }))}
+                            />
+                        )}
                         {active.photo && (
                             <ActionBar
                                 count={targets.length}
@@ -610,6 +665,8 @@ function App() {
                                 note={pairs.starNotes.get(activePhotoPath)}
                                 advance={layout.advance}
                                 onAdvance={setAdvance}
+                                strip={layout.strip}
+                                onStrip={setStrip}
                                 onPick={() => pickTargets()}
                                 // A button shown as pressed lets go again.
                                 onReject={() => allRejected ? unflagTargets() : rejectTargets()}
@@ -642,6 +699,10 @@ function App() {
                         onPairs={setPairs}
                         advance={layout.advance}
                         onAdvance={setAdvance}
+                        strip={layout.strip}
+                        onStrip={setStrip}
+                        canvas={layout.canvas}
+                        onCanvas={setCanvas}
                         cellSize={layout.cell}
                         onCellSize={setCell}
                         onOpenAbout={() => showDialog('about')}

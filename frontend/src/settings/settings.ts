@@ -47,6 +47,9 @@ export const SETTINGS = [
     { id: 'theme', section: 'appearance', title: 'Theme', words: 'dark light system colours' },
     { id: 'pairs', section: 'appearance', title: 'Show RAW and JPEG as one photo',
         help: 'A RAW file and the JPEG or HEIC of the same name are one photo in the grid. Marks go to both.', words: 'pair heic grid' },
+    { id: 'strip', section: 'appearance', title: 'Filmstrip instead of the grid',
+        help: 'In view Cull the photos are in one row below the large one.', words: 'strip row cull' },
+    { id: 'canvas', section: 'appearance', title: 'Background behind the photo', words: 'canvas black white grey brightness' },
     { id: 'photoSize', section: 'appearance', title: 'Photo size in the grid', words: 'cell thumbnail bigger smaller zoom' },
 
     { id: 'importsDir', section: 'import', key: 'importsDir', title: 'Imports folder',
