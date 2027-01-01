@@ -5,22 +5,27 @@ import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/vlm"
+	"errors"
+	"sync"
 )
 
-// runVLMStage5 ranks photos within face clusters using the VLM.
-func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *bool) {
-	clusters, err := a.store.GetFaceClusters(folderPath)
-	if err != nil || len(clusters) == 0 {
-		logger.Log.Debug("app: VLM Stage 5 skipped — no clusters")
-		return
-	}
+// rankOutcome is what the ranking step did.
+type rankOutcome struct {
+	groups, tokens, cacheHits int
+	failed                    int   // people who could not be ranked
+	stop                      error // why the run stopped early, or nil
+}
 
-	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "rank", Total: len(clusters)})
-	logger.Log.Info("app: VLM Stage 5 starting", "groups", len(clusters))
-
-	// Snapshot custom instructions + hash once per run; same reasoning as Stage 4.
-	customInstructions := a.vlmManager.CustomInstructions()
-	customHash := vlm.HashCustomInstructions(customInstructions)
+// rankPeople compares the photos of each person of a folder.
+func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []storage.FaceCluster, d *describing) rankOutcome {
+	var (
+		mu       sync.Mutex
+		out      rankOutcome
+		next     int
+		finished int
+	)
+	customHash := vlm.HashCustomInstructions(d.instructions)
+	modelName := d.by.ProviderModelInfo().Name
 
 	photosOf, err := a.store.GetFaceClusterPhotos(folderPath)
 	if err != nil {
@@ -36,112 +41,105 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *b
 		}
 	}
 
-	var stage5Tokens, stage5Groups, stage5CacheHits int
-	engineOK := true
-	var engineErr error
-
-	for i, cluster := range clusters {
-		if ctx.Err() != nil {
-			return
+	progress := func(i int) {
+		mu.Lock()
+		defer mu.Unlock()
+		// One worker counts in the order of the people, several by what is done.
+		current := i + 1
+		if d.workers > 1 {
+			finished++
+			current = finished
 		}
-		if cluster.PhotoCount < 2 || cluster.PhotoCount > 5 {
-			continue // Only rank groups of 2-5 photos.
+		a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{Step: "rank", Current: current, Total: len(clusters)})
+	}
+	take := func() (int, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		if ctx.Err() != nil || out.stop != nil || next >= len(clusters) {
+			return 0, false
+		}
+		next++
+		return next - 1, true
+	}
+
+	one := func(i int) {
+		cluster := clusters[i]
+		group, ok := d.group(cluster, photosOf[cluster.ID])
+		if !ok || d.skipRank != nil && d.skipRank(cluster.Label) {
+			return
 		}
 
 		// Cache hit: the same photos were already ranked under the current prompt
 		// version and custom-instructions hash — skip the LLM call.
 		// A ranking without photos is a failed try, which another model may do better.
-		cached, ok := cachedRankings[cluster.Label]
-		matches := ok && rankingMatches(&cached, &cluster, photosOf[cluster.ID])
+		cached, found := cachedRankings[cluster.Label]
+		matches := found && rankingMatches(&cached, &cluster, photosOf[cluster.ID])
 		usable := matches && len(cached.Rankings) > 0
-		if matches &&
+		if d.cached && matches &&
 			cached.PromptVersion == vlm.PromptVersion &&
 			cached.CustomInstructionsHash == customHash &&
-			(usable || cached.ModelName == a.vlmManager.ProviderModelInfo().Name) {
-			stage5CacheHits++
-			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-				Step: "rank", Current: i + 1, Total: len(clusters),
-			})
-			continue
+			(usable || cached.ModelName == modelName) {
+			mu.Lock()
+			out.cacheHits++
+			mu.Unlock()
+			progress(i)
+			return
 		}
 
-		detections, _ := a.store.GetFaceDetectionsForCluster(cluster.ID)
-		if len(detections) < 2 {
-			continue
-		}
-
-		// Collect unique photo paths from detections (a photo can have multiple faces).
-		seen := make(map[string]bool)
-		imagePaths := make([]string, 0, 5)
-		photoByImage := make(map[string]string, 5)
-		photoScores := make([]vlm.PhotoContext, 0, 5)
-		for _, d := range detections {
-			if seen[d.PhotoPath] || len(imagePaths) >= 5 {
-				continue
-			}
-			seen[d.PhotoPath] = true
-			imagePath, err := a.vlmImagePath(d.PhotoPath)
-			if err != nil {
-				logger.Log.Warn("app: no image to rank", "path", d.PhotoPath, "error", err)
-				continue
-			}
-			vlmScore, _ := a.store.GetVLMScore(d.PhotoPath)
-			pc := vlm.PhotoContext{}
-			if vlmScore != nil {
-				pc.Aesthetic = vlmScore.Aesthetic
-				pc.Sharpness = vlmScore.TechnicalQual
-			}
-			imagePaths = append(imagePaths, imagePath)
-			photoByImage[imagePath] = d.PhotoPath
-			photoScores = append(photoScores, pc)
-		}
-
+		imagePaths, photoByImage, photoScores := a.rankInput(cluster, group, d)
 		if len(imagePaths) < 2 {
-			continue
+			return
 		}
 
-		req := vlm.RankRequest{
+		result, err := d.inferRank(ctx, vlm.RankRequest{
 			PhotoPaths:         imagePaths,
 			TokenBudget:        vlmRankTokens,
 			PhotoScores:        photoScores,
-			CustomInstructions: customInstructions,
-		}
-
-		result, err := inferForAnalysis(a.vlmManager, engineUsed, func() (*vlm.RankingResult, error) {
-			return a.vlmManager.RankPhotos(ctx, req)
+			CustomInstructions: d.instructions,
 		})
 		if err != nil {
 			if ctx.Err() != nil {
 				return // The cancel stopped it, not the photos.
 			}
-			if engineGone(err) {
-				a.noteVLMSetupIssue(err)
-				logger.Log.Warn("app: VLM engine unavailable or stopped, skipping remaining groups",
-					"remaining", len(clusters)-i, "error", err)
-				engineOK = false
-				engineErr = err
-				break
+			kind := d.classify(err)
+			if kind == failStop {
+				mu.Lock()
+				first := out.stop == nil
+				if first {
+					out.stop = err
+				}
+				mu.Unlock()
+				if first {
+					logger.Log.Warn("app: ranking stopped, skipping the remaining people", "error", err)
+				}
+				return
 			}
 			logger.Log.Warn("app: VLM ranking failed", "cluster", cluster.Label, "error", err)
+			mu.Lock()
+			out.failed++
+			mu.Unlock()
+			if kind != failPhoto {
+				progress(i) // says nothing about the photos, so nothing is saved
+				return
+			}
 			result = &vlm.RankingResult{}
 		}
 		if len(result.Ranked) == 0 && usable {
 			// Made with other instructions, but better than none. The next analysis
 			// tries again.
 			logger.Log.Info("app: keeping the earlier ranking", "cluster", cluster.Label)
-			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-				Step: "rank", Current: i + 1, Total: len(clusters),
-			})
-			continue
+			progress(i)
+			return
 		}
 		// Without an earlier ranking, a failure is saved as one without photos, or
 		// every analysis would try this person again.
 
-		stage5Tokens += result.TokensUsed
-		stage5Groups++
+		mu.Lock()
+		out.tokens += result.TokensUsed
+		out.groups++
+		mu.Unlock()
 
 		// Save ranking.
-		modelInfo := a.vlmManager.ProviderModelInfo()
 		rankings := make([]storage.VLMRankingRow, len(result.Ranked))
 		for j, r := range result.Ranked {
 			rankings[j] = storage.VLMRankingRow{
@@ -151,42 +149,106 @@ func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *b
 				Notes:         r.Notes,
 			}
 		}
-		_ = a.store.SaveVLMRanking(storage.VLMRankingGroupRow{ //nolint:errcheck // best-effort persistence
+		saveErr := a.store.SaveVLMRanking(storage.VLMRankingGroupRow{
 			FolderPath:             folderPath,
 			GroupLabel:             cluster.Label,
 			PhotoCount:             cluster.PhotoCount, // tells later whether photos were added
 			Explanation:            result.Explanation,
-			ModelName:              modelInfo.Name,
+			ModelName:              modelName,
 			PromptVersion:          vlm.PromptVersion,
 			CustomInstructionsHash: customHash,
 			Rankings:               rankings,
 		})
-
-		a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-			Step: "rank", Current: i + 1, Total: len(clusters),
-		})
+		if saveErr != nil {
+			logger.Log.Warn("app: failed to save ranking", "cluster", cluster.Label, "error", saveErr)
+		} else if d.ranked != nil {
+			d.ranked(cluster.Label)
+		}
+		progress(i)
 	}
 
-	if engineOK {
+	runWorkers(d.workers, "ranking", func() {
+		for i, ok := take(); ok; i, ok = take() {
+			one(i)
+		}
+	})
+	return out
+}
+
+// rankInput collects the pictures of one person and their earlier scores.
+func (a *App) rankInput(cluster storage.FaceCluster, group []string, d *describing) (imagePaths []string, photoByImage map[string]string, photoScores []vlm.PhotoContext) {
+	detections, _ := a.store.GetFaceDetectionsForCluster(cluster.ID)
+	if len(detections) < 2 {
+		return nil, nil, nil
+	}
+	wanted := make(map[string]bool, len(group))
+	for _, path := range group {
+		wanted[path] = true
+	}
+
+	// Collect unique photo paths from detections (a photo can have multiple faces).
+	seen := make(map[string]bool)
+	photoByImage = make(map[string]string, d.maxGroup)
+	for _, det := range detections {
+		if seen[det.PhotoPath] || group != nil && !wanted[det.PhotoPath] || len(imagePaths) >= d.maxGroup {
+			continue
+		}
+		seen[det.PhotoPath] = true
+		imagePath, err := d.picture(det.PhotoPath)
+		if err != nil {
+			logger.Log.Warn("app: no image to rank", "path", det.PhotoPath, "error", err)
+			continue
+		}
+		vlmScore, _ := a.store.GetVLMScore(det.PhotoPath)
+		pc := vlm.PhotoContext{}
+		if vlmScore != nil {
+			pc.Aesthetic = vlmScore.Aesthetic
+			pc.Sharpness = vlmScore.TechnicalQual
+		}
+		imagePaths = append(imagePaths, imagePath)
+		photoByImage[imagePath] = det.PhotoPath
+		photoScores = append(photoScores, pc)
+	}
+	return imagePaths, photoByImage, photoScores
+}
+
+// runVLMStage5 ranks photos within face clusters using the VLM.
+func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *bool) {
+	clusters, err := a.store.GetFaceClusters(folderPath)
+	if err != nil || len(clusters) == 0 {
+		logger.Log.Debug("app: VLM Stage 5 skipped — no clusters")
+		return
+	}
+
+	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "rank", Total: len(clusters)})
+	logger.Log.Info("app: VLM Stage 5 starting", "groups", len(clusters))
+
+	d := a.localDescribing(nil, engineUsed)
+	out := a.rankPeople(ctx, folderPath, clusters, d)
+	if ctx.Err() != nil {
+		return
+	}
+
+	if !errors.Is(out.stop, vlm.ErrEngineUnavailable) && !errors.Is(out.stop, vlm.ErrEngineStopped) {
 		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "rank", Total: len(clusters)})
 	} else {
-		a.emitVLMStepFailed(ctx, "rank", engineErr)
+		a.emitVLMStepFailed(ctx, "rank", out.stop)
 	}
 	logger.Log.Info("app: VLM Stage 5 complete",
-		"groups", stage5Groups,
-		"cacheHits", stage5CacheHits,
-		"tokens", stage5Tokens,
+		"groups", out.groups,
+		"cacheHits", out.cacheHits,
+		"tokens", out.tokens,
 	)
 
 	// Record token usage.
-	if stage5Groups > 0 {
-		modelInfo := a.vlmManager.ProviderModelInfo()
+	if out.groups > 0 {
+		modelInfo := d.by.ProviderModelInfo()
 		_ = a.store.RecordTokenUsage(storage.TokenUsageRow{
 			Provider:     modelInfo.Backend + "/" + modelInfo.Name,
 			FolderPath:   folderPath,
 			Stage:        "stage5",
-			TokensOutput: stage5Tokens,
-			PhotoCount:   stage5Groups,
+			TokensOutput: out.tokens,
+			PhotoCount:   out.groups,
 		})
 	}
 }

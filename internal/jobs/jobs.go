@@ -62,6 +62,9 @@ type Job struct {
 	CanPause bool  `json:"canPause"`
 	Started  int64 `json:"started"` // Unix milliseconds
 	Ended    int64 `json:"ended"`   // Unix milliseconds, 0 while running
+	// Destination names who the work is sending to right now, such as an AI
+	// provider. It is "" while nothing leaves the computer.
+	Destination string `json:"destination,omitempty"`
 }
 
 // List holds the running jobs and the last finished ones. The zero value is ready
@@ -192,6 +195,31 @@ func (h *Handle) Problem(message string) {
 	h.problem = message
 }
 
+// SetDestination records who the work is sending to right now, or "" for nobody.
+func (h *Handle) SetDestination(name string) {
+	if h == nil {
+		return
+	}
+	h.list.mu.Lock()
+	defer h.list.mu.Unlock()
+	if h.ended || h.job.Destination == name {
+		return
+	}
+	h.job.Destination = name
+	h.list.scheduleLocked()
+}
+
+// Pausing reports whether the job was asked to pause and was not stopped since, so
+// that the work knows whether to keep what it needs to go on.
+func (h *Handle) Pausing() bool {
+	if h == nil {
+		return false
+	}
+	h.list.mu.Lock()
+	defer h.list.mu.Unlock()
+	return h.job.State == Pausing
+}
+
 // Finish ends the job with the result of the function that does the work, which
 // may also end by a panic. Defer it directly. A cancelled context counts as a
 // cancel, whatever the result: work that is cut short may return no error, or one
@@ -252,6 +280,7 @@ func (h *Handle) End(err error) {
 		h.job.State = Done
 	}
 	h.job.CanStop, h.job.CanPause = false, false
+	h.job.Destination = ""
 	h.job.Ended = time.Now().UnixMilli()
 	logger.Log.Debug("jobs: ended", "id", h.job.ID, "kind", h.job.Kind, "state", h.job.State)
 
