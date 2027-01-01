@@ -147,6 +147,10 @@ func (u localUsage) months() ([]string, error) { return u.store.TokenUsageMonths
 // them as spent, so the use shown must not be less. A run at work keeps them
 // apart, because they are the worst case of requests that are still out.
 //
+// A run that was paused and continued keeps its ledger id, so what the pause
+// cut off is left out again until the run ends. The ledger does not tell those
+// holds from the ones of requests in flight. The budget counts both all along.
+//
 // The held tokens are not split into input and output, so they are added to the
 // total alone.
 func countHeld(rows []budget.UsageRow, running []string) {

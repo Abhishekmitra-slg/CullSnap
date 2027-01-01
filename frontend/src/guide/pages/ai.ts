@@ -189,6 +189,8 @@ The run stops. The photos it finished keep their descriptions. Press **Continue*
 
 A token is a small piece of text or picture. Models count their work in tokens, and providers bill by them. What your own computer does costs nothing.
 
+A request that a stop or a pause cut off may still be billed. Once its run is over, CullSnap counts it at the most it could have cost, so a total can be more than the tokens sent and received. While a run that you continued is going on, what the pause cut off is left out until the run ends.
+
 ## Near the limit
 CullSnap tells you when 80% of a budget is used, and when it is used up. Then no more photos go to that provider this month, unless you raise the budget, see [page:providers].
 
