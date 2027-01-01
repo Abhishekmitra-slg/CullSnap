@@ -1,0 +1,79 @@
+package app
+
+import (
+	"cullsnap/internal/analysis"
+	cullImage "cullsnap/internal/image"
+	"cullsnap/internal/scoring"
+	"cullsnap/internal/storage"
+)
+
+func (a *App) analysisDeps() analysis.Deps {
+	return analysis.Deps{
+		Store: a.store,
+		Weights: func() scoring.ScoreWeights {
+			if a.pipeline == nil {
+				return scoring.DefaultWeights()
+			}
+			return a.pipeline.Weights()
+		},
+		Thumbs:      func() *cullImage.ThumbCache { return a.thumbCache },
+		PathAllowed: func(path string) bool { return a.PathAllowed != nil && a.PathAllowed(path) },
+		FullPicture: func() analysis.PictureSource { return a.FullPicture },
+		Undescribed: a.undescribedPhotos,
+	}
+}
+
+// GetAIResults returns all AI scores and face clusters for a folder.
+func (a *App) GetAIResults(folderPath string) (*analysis.AIResults, error) {
+	return a.analysis.Results(folderPath)
+}
+
+// GetPhotoAIScore returns the AI score and face detections for a single photo.
+func (a *App) GetPhotoAIScore(photoPath string) (*analysis.PhotoAIScore, error) {
+	return a.analysis.PhotoScore(photoPath)
+}
+
+// RenameFaceCluster updates the label for a face cluster.
+func (a *App) RenameFaceCluster(clusterID int, label string) error {
+	return a.analysis.RenamePerson(clusterID, label)
+}
+
+// MergeFaceClusters merges sourceID into targetID.
+func (a *App) MergeFaceClusters(sourceID, targetID int) error {
+	return a.analysis.MergePeople(sourceID, targetID)
+}
+
+// HideFaceCluster sets the hidden flag on a cluster.
+func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
+	return a.analysis.HidePerson(clusterID, hidden)
+}
+
+// GetVLMRankingsForFolder returns all VLM ranking groups for a folder.
+//
+// Rankings of people who were hidden or merged into someone else are left out.
+func (a *App) GetVLMRankingsForFolder(folderPath string) ([]storage.VLMRankingGroupRow, error) {
+	return a.analysis.Rankings(folderPath)
+}
+
+// GetFaceCrops returns the faces of one photo at its real pixels, the largest first,
+// to judge whether the eyes are sharp. A newer call ends the one before, so that only
+// the photo that is looked at is decoded.
+func (a *App) GetFaceCrops(path string) (faces []analysis.PhotoFace, err error) {
+	ctx, end, err := a.begin("faces of a photo")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	return a.analysis.FaceCrops(ctx, path)
+}
+
+// GetPersonPicture returns the path of a picture that shows only the face of a
+// person, or "" if there is none.
+func (a *App) GetPersonPicture(clusterID int) (picture string, err error) {
+	ctx, end, err := a.begin("picture of a person")
+	if err != nil {
+		return "", err
+	}
+	defer end(&err)
+	return a.analysis.PersonPicture(ctx, clusterID)
+}

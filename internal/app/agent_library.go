@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"cullsnap/internal/actions"
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/dedupe"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/logger"
@@ -62,14 +63,14 @@ func (l agentLibrary) pairs() bool {
 
 // Scores implements actions.Library.
 func (l agentLibrary) Scores(_ context.Context, dir string) (map[string]actions.Score, error) {
-	stored, err := l.a.aiScoresForFolder(dir)
+	stored, err := l.a.analysis.FolderScores(dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get the AI scores: %w", err)
 	}
 	scores := make(map[string]actions.Score, len(stored))
 	for i := range stored {
 		// A photo that only waits for its description has no score yet.
-		if !unmeasured(&stored[i]) {
+		if !analysis.Unmeasured(&stored[i]) {
 			scores[stored[i].PhotoPath] = actions.Score{Overall: stored[i].OverallScore, Faces: stored[i].FaceCount}
 		}
 	}

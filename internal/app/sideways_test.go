@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
 	"encoding/binary"
@@ -52,7 +53,7 @@ func TestSidewaysAnalysisIsRedone(t *testing.T) {
 		stale    bool
 	}{
 		{a.pipeline.Provider(), true},
-		{a.pipeline.Provider() + uprightMark, false},
+		{a.pipeline.Provider() + analysis.UprightMark, false},
 	} {
 		save(tt.provider)
 		if got := a.needsAnalysis(photo); got != tt.stale {
@@ -94,7 +95,7 @@ func TestSidewaysReanalysisKeepsPeople(t *testing.T) {
 	if err := a.store.SaveAIScore(actor(a.store), &storage.AIScore{PhotoPath: photo, FaceCount: 1}); err != nil {
 		t.Fatal(err)
 	}
-	a.runFaceClustering(actor(a.store), folder)
+	a.analysis.ClusterFaces(actor(a.store), folder)
 	people, err := a.store.GetFaceClusters(folder)
 	if err != nil || len(people) != 1 {
 		t.Fatalf("people = %v, error %v", people, err)
@@ -110,7 +111,7 @@ func TestSidewaysReanalysisKeepsPeople(t *testing.T) {
 	if kept, err = a.saveFaces(actor(a.store), photo, found(uprightBox, true), false, true); err != nil || kept {
 		t.Fatalf("with recognition: kept = %v, error %v", kept, err)
 	}
-	a.runFaceClustering(actor(a.store), folder)
+	a.analysis.ClusterFaces(actor(a.store), folder)
 
 	people, err = a.store.GetFaceClusters(folder)
 	if err != nil || len(people) != 1 || people[0].Label != "Mia" {

@@ -457,7 +457,7 @@ func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []mode
 		sp := make([]scoredPhoto, 0, len(photos))
 		for i := range photos {
 			p := &photos[i]
-			aiScore, _ := a.aiScore(p.Path)
+			aiScore, _ := a.analysis.Score(p.Path)
 			var s float64
 			if aiScore != nil {
 				s = aiScore.OverallScore

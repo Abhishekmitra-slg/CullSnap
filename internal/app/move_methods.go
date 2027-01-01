@@ -23,7 +23,7 @@ func (a *App) movesDeps() moves.Deps {
 			if !a.config().AIScoringEnabled || a.registry == nil || !a.registry.Available() {
 				return nil
 			}
-			return a.comparableScores
+			return a.analysis.ComparableScores
 		},
 	}
 }

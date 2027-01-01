@@ -1,4 +1,4 @@
-package app
+package analysis
 
 import (
 	"cullsnap/internal/storage"
@@ -18,6 +18,6 @@ func TestEyesVerdict(t *testing.T) {
 		0.51:                       "closed",
 		1:                          "closed",
 	} {
-		assert.Equal(t, want, eyesVerdict(blink), "blink %v", blink)
+		assert.Equal(t, want, EyesVerdict(blink), "blink %v", blink)
 	}
 }

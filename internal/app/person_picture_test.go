@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cullsnap/internal/analysis"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/storage"
 	"encoding/binary"
@@ -156,7 +157,7 @@ func TestGetPersonPictureSkipsSidewaysAnalysis(t *testing.T) {
 	for _, tt := range []struct {
 		provider string
 		want     bool
-	}{{"models", false}, {"models" + uprightMark, true}} {
+	}{{"models", false}, {"models" + analysis.UprightMark, true}} {
 		if err := a.store.SaveAIScore(actor(a.store), &storage.AIScore{
 			PhotoPath: photo, Provider: tt.provider, FileSize: info.Size(), FileModified: info.ModTime().UnixNano(),
 		}); err != nil {
