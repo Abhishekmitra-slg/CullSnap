@@ -219,38 +219,20 @@ func (s *Scope) Usage(_ context.Context, group permission.Group) (permission.Usa
 
 // Began implements actions.Watcher: it holds the call to the limits, and no call
 // runs that cannot be recorded.
-func (s *Scope) Began(ctx context.Context, spec actions.Spec) (context.Context, func(actions.Ended), error) {
+func (s *Scope) Began(ctx context.Context, spec actions.Spec, dir string) (context.Context, func(actions.Ended), error) {
 	c, err := s.current()
 	if err != nil {
 		return nil, nil, err
 	}
-	dir := s.folder()
 	now := s.cfg.Now()
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.over {
-		return nil, nil, actions.Errorf(actions.CodeRefused, "this connection has ended")
-	}
-	if s.running >= callsAtOnce {
-		return nil, nil, actions.Errorf(actions.CodeBusy, "%d calls run at once already, wait for one to end", callsAtOnce)
-	}
-	reserved := 0
-	if spec.ID == viewAction {
-		reserved = picturesPerCall
-		if !s.pictures.take(now, reserved, picturesPerHour) {
-			return nil, nil, actions.Errorf(actions.CodeLimit, "the limit of %d pictures an hour is reached, try again later", picturesPerHour)
-		}
-	}
-	r, err := s.runFor(&c, dir, now)
+	r, reserved, used, err := s.admit(&c, spec, dir, now)
 	if err != nil {
-		s.pictures.giveBack(now, reserved)
 		return nil, nil, err
 	}
-	s.running++
-	r.active++
-	if s.cfg.Used != nil && now.Sub(s.touched) >= touchEvery {
-		s.touched = now
+	// Outside s.mu: it takes the Manager's lock, which is held while a scope may
+	// be ended.
+	if used && s.cfg.Used != nil {
 		s.cfg.Used(s.id, now)
 	}
 
@@ -272,6 +254,37 @@ func (s *Scope) Began(ctx context.Context, spec actions.Spec) (context.Context, 
 		r.photos += ended.Pictures
 		s.close(r)
 	}, nil
+}
+
+// admit holds a call to the limits and finds its run. used says that the use of
+// the connection is to be noted.
+func (s *Scope) admit(c *connection.Connection, spec actions.Spec, dir string, now time.Time) (r *run, reserved int, used bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.over {
+		return nil, 0, false, actions.Errorf(actions.CodeRefused, "this connection has ended")
+	}
+	if s.running >= callsAtOnce {
+		return nil, 0, false, actions.Errorf(actions.CodeBusy, "%d calls run at once already, wait for one to end", callsAtOnce)
+	}
+	if spec.ID == viewAction {
+		reserved = picturesPerCall
+		if !s.pictures.take(now, reserved, picturesPerHour) {
+			return nil, 0, false, actions.Errorf(actions.CodeLimit, "the limit of %d pictures an hour is reached, try again later", picturesPerHour)
+		}
+	}
+	r, err = s.runFor(c, dir, now)
+	if err != nil {
+		s.pictures.giveBack(now, reserved)
+		return nil, 0, false, err
+	}
+	s.running++
+	r.active++
+	used = now.Sub(s.touched) >= touchEvery
+	if used {
+		s.touched = now
+	}
+	return r, reserved, used, nil
 }
 
 // runFor returns the run that calls on dir belong to now. s.mu is held.
@@ -334,22 +347,26 @@ func (s *Scope) Now(ctx context.Context) (review.Acting, error) {
 	if err := ctx.Err(); err != nil {
 		return review.Acting{}, fmt.Errorf("the call was ended: %w", err)
 	}
-	return review.Acting{By: r.by, Kind: trace.KindConnection, Ref: s.id, Folder: s.folder()}, nil
+	return review.Acting{By: r.by, Kind: trace.KindConnection, Ref: s.id, Folder: s.folder(), PerRun: marksPerHour}, nil
 }
 
 // Mark implements actions.Desk, within the hour's limit of marks.
 func (s *Scope) Mark(ctx context.Context, folder string, direct bool, marks []actions.NewMark) (actions.Marked, error) {
 	s.mu.Lock()
+	files := 0
+	for i := range marks {
+		files += len(marks[i].Files)
+	}
 	taken := s.cfg.Now()
-	ok := s.marks.take(taken, len(marks), marksPerHour)
+	ok := s.marks.take(taken, files, marksPerHour)
 	s.mu.Unlock()
 	if !ok {
-		return actions.Marked{}, actions.Errorf(actions.CodeLimit, "the limit of %d marks an hour is reached, try again later", marksPerHour)
+		return actions.Marked{}, actions.Errorf(actions.CodeLimit, "the limit of marks on %d files an hour is reached, try again later", marksPerHour)
 	}
 	marked, err := s.Desk.Mark(ctx, folder, direct, marks)
 	if err != nil {
 		s.mu.Lock()
-		s.marks.giveBack(taken, len(marks))
+		s.marks.giveBack(taken, files)
 		s.mu.Unlock()
 		return actions.Marked{}, fmt.Errorf("failed to mark for a connection: %w", err)
 	}

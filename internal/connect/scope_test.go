@@ -11,6 +11,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -53,6 +54,7 @@ type scopeFixture struct {
 	folder  string
 	photo   string
 	handled func(ctx context.Context, call *actions.Call)
+	used    int
 }
 
 func newScopeFixture(t *testing.T) *scopeFixture {
@@ -110,6 +112,7 @@ func newScopeFixture(t *testing.T) *scopeFixture {
 		Connection: func(id string) (connection.Connection, bool) {
 			return f.c, id == f.c.ID
 		},
+		Used:   func(string, time.Time) { f.used++ },
 		Shown:  func() string { return f.shown },
 		Recent: func() ([]string, error) { return f.recent, nil },
 		Now:    func() time.Time { return f.now },
@@ -361,4 +364,111 @@ func TestTheDaysFilesAreUnknown(t *testing.T) {
 			permission.Subject{Folder: f.folder, Dest: f.folder, Files: 1}, used, f.now)
 		assert.Equal(t, permission.Request, decision.Verdict, group)
 	}
+}
+
+func (f *scopeFixture) began(ctx context.Context, dir string) (context.Context, func(actions.Ended)) {
+	f.t.Helper()
+	bound, ended, err := f.scope().Began(ctx, actions.Spec{ID: "photos.list"}, dir)
+	require.NoError(f.t, err)
+	f.t.Cleanup(func() { ended(actions.Ended{}) })
+	return bound, ended
+}
+
+// The window may show another folder between the read and the record of it.
+func TestACallIsRecordedUnderTheFolderItWorkedOn(t *testing.T) {
+	for name, dir := range map[string]string{"a folder": t.TempDir(), "none needed": ""} {
+		t.Run(name, func(t *testing.T) {
+			f := newScopeFixture(t)
+			f.began(t.Context(), dir)
+			require.Len(t, f.runs(), 1)
+			assert.Equal(t, dir, f.runs()[0].Dir)
+		})
+	}
+}
+
+func TestACallThatWasEndedCannotSuggest(t *testing.T) {
+	f := newScopeFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	bound, _ := f.began(ctx, f.folder)
+	acting, err := f.scope().Now(bound)
+	require.NoError(t, err)
+	assert.Equal(t, f.folder, acting.Folder)
+	cancel()
+	_, err = f.scope().Now(bound)
+	assert.Error(t, err)
+}
+
+func TestAFolderTakenAwayWhileACallRuns(t *testing.T) {
+	f := newScopeFixture(t)
+	f.handled = func(context.Context, *actions.Call) { f.c.Folders = "[]" }
+	assert.Equal(t, actions.CodeRefused, f.call("marks_set"))
+	suggested, err := f.store.SuggestionsOfMaker(trace.KindConnection, f.c.ID, f.folder)
+	require.NoError(t, err)
+	assert.Empty(t, suggested)
+}
+
+// A run of a connection is an hour, so it takes more than one turn of an
+// assistant may suggest.
+func TestARunHoldsAnHoursMarks(t *testing.T) {
+	f := newScopeFixture(t)
+	files := make([]string, review.MarksPerTurn+1)
+	for i := range files {
+		files[i] = filepath.Join(f.folder, strconv.Itoa(i)+".jpg")
+		require.NoError(t, os.WriteFile(files[i], nil, 0o600))
+	}
+	bound, _ := f.began(t.Context(), f.folder)
+	marked, err := f.scope().Mark(bound, f.folder, false, []actions.NewMark{{Files: files, Flag: actions.FlagPicked}})
+	require.NoError(t, err)
+	assert.Positive(t, marked.Suggested)
+	// The hour counts files, not shots.
+	assert.Equal(t, len(files), f.scope().marks.sum(f.now))
+}
+
+func TestAClockSetBackDoesNotLockAConnectionOut(t *testing.T) {
+	var hour lastHour
+	now := time.Unix(1_000_000*60, 0)
+	require.True(t, hour.take(now.Add(48*time.Hour+time.Minute), 10, 10))
+	assert.Zero(t, hour.sum(now))
+}
+
+func TestOfferIsRefused(t *testing.T) {
+	f := newScopeFixture(t)
+	var refused *actions.Error
+	require.ErrorAs(t, f.scope().Offer(t.Context(), f.folder, []string{f.photo}), &refused)
+	assert.Equal(t, actions.CodeRefused, refused.Code)
+}
+
+func TestUseIsNotedOnceAMinute(t *testing.T) {
+	f := newScopeFixture(t)
+	require.Empty(t, f.call("photos_list"))
+	require.Empty(t, f.call("photos_list"))
+	assert.Equal(t, 1, f.used)
+	f.now = f.now.Add(touchEvery)
+	require.Empty(t, f.call("photos_list"))
+	assert.Equal(t, 2, f.used)
+}
+
+func TestARelativeRootHoldsNothing(t *testing.T) {
+	assert.False(t, below("photos", filepath.Join("photos", "2026")))
+}
+
+type someLibrary struct{ actions.Library }
+
+// Moving, exporting and everything that asks with a dialog makes a request or
+// needs the count of a day. Before one of them opens to connections there have
+// to be limits on requests, move plans per caller and that count.
+func TestNoActionThatNeedsWhatIsMissingIsReadyForConnections(t *testing.T) {
+	list, err := actions.Default(someLibrary{})
+	require.NoError(t, err)
+	ready := 0
+	for _, action := range list.All() {
+		if !action.Ready() || action.Operation(permission.Connection).Range.Most == permission.Deny {
+			continue
+		}
+		ready++
+		assert.Contains(t, []permission.Group{
+			permission.Lists, permission.Photos, permission.Faces, permission.Analysis, permission.Marks, permission.People,
+		}, action.Spec().Group, action.ID())
+	}
+	assert.Positive(t, ready)
 }

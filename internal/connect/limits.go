@@ -7,8 +7,9 @@ import "time"
 const (
 	callsPerHour    = 3_000
 	picturesPerHour = 1_000
-	marksPerHour    = 10_000
-	callsAtOnce     = 4
+	// marksPerHour counts files, as the database does: both of a RAW and its JPEG.
+	marksPerHour = 10_000
+	callsAtOnce  = 4
 
 	// picturesPerCall is what photo.view answers with at most.
 	picturesPerCall = 4
@@ -26,7 +27,8 @@ func (h *lastHour) sum(now time.Time) int {
 	minute, total := now.Unix()/60, 0
 	for i := range h.slots {
 		s := &h.slots[i]
-		if minute-s.minute < int64(len(h.slots)) {
+		// A minute in the future is left by a clock that was set back since.
+		if age := minute - s.minute; age >= 0 && age < int64(len(h.slots)) {
 			total += s.n
 		}
 	}
