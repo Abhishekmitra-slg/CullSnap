@@ -8,6 +8,7 @@ import (
 	"cullsnap/internal/storage"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -106,7 +107,12 @@ func (f *fixture) greet(id, secret string) (net.Conn, string) {
 // said nothing until the deadline.
 func closed(conn net.Conn) bool {
 	_, err := conn.Read(make([]byte, 1))
-	return err != nil && !errors.Is(err, os.ErrDeadlineExceeded)
+	gone := err != nil && !errors.Is(err, os.ErrDeadlineExceeded)
+	if !gone {
+		_, again := conn.Write([]byte("x"))
+		logger.Log.Error("trial: not seen as closed", "at", time.Now(), "read", fmt.Sprint(err), "write then", fmt.Sprint(again))
+	}
+	return gone
 }
 
 func TestNothingListensUntilAConnectionIsOn(t *testing.T) {

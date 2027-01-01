@@ -193,9 +193,10 @@ func (l *listener) accept() {
 		}
 		wait = 0
 		if !l.track(conn) {
-			_ = conn.Close()
+			logger.Log.Info("trial: refused", slog.Any("close", conn.Close()))
 			continue
 		}
+		logger.Log.Info("trial: tracked")
 		l.manager.wg.Add(1)
 		go l.serve(conn)
 	}
