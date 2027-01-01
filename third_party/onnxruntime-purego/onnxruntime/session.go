@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"unsafe"
 
 	"github.com/shota3506/onnxruntime-purego/internal/cstrings"
@@ -357,6 +358,8 @@ func (s *Session) run(inputNames []string, inputs []*Value, outputNames []string
 		uintptr(len(outputNames)),
 		&outputValuePtrs[0],
 	)
+	// The inputs, and the memory they hold, must outlive the call.
+	runtime.KeepAlive(inputs)
 	if err := s.runtime.statusError(status); err != nil {
 		return nil, fmt.Errorf("failed to run inference: %w", err)
 	}
