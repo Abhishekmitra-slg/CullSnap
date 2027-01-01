@@ -140,6 +140,8 @@ export function GetPhotoAIScore(arg1:string):Promise<app.PhotoAIScore>;
 
 export function GetPhotoDetails(arg1:string):Promise<app.PhotoDetails>;
 
+export function GetPhotoHistory(arg1:string,arg2:number):Promise<Array<app.HistoryLine>>;
+
 export function GetPhotoInfo(arg1:string):Promise<Array<app.PhotoInfo>>;
 
 export function GetPromptPreview(arg1:string):Promise<app.PromptPreview>;

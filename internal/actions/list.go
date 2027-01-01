@@ -174,6 +174,8 @@ func closed() []Action {
 			"EstimateCloudRun", "StartCloudRun", "PausedCloudRun", "ContinueCloudRun"),
 		Closed("ai.usage", "Names the person's providers and what they spend, which is theirs to see",
 			"GetAIUsage"),
+		Closed("record.read", "Names what every kind of AI did, the person's providers among them",
+			"GetPhotoHistory"),
 		Closed("settings.own", "Changes all settings at once, or text that steers every later analysis",
 			"SaveAppConfig", "ResetAppConfig", "SetVLMCustomInstructions", "CheckInstructions", "GetPromptPreview"),
 		Closed("imports.folder", "The folder that holds the person's originals is theirs to choose",

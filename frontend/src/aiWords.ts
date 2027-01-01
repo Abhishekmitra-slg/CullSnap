@@ -4,6 +4,9 @@
 /** The models that CullSnap downloads. "On this computer" says where, not who: a provider can be here too. */
 export const OWN_MODEL = 'CullSnap’s model';
 
+/** All of them together, for what several of them do. */
+export const OWN_MODELS = 'CullSnap’s models';
+
 /** Where photos go while they are described or compared. */
 export const ON_THIS_COMPUTER = 'on this computer';
 export const sendingTo = (name: string) => `sending to ${name}`;

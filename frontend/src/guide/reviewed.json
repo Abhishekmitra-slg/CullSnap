@@ -200,6 +200,7 @@
  ],
  "aiWords.ts": [
   "CullSnap’s model",
+  "CullSnap’s models",
   "Describing photos",
   "Downloaded",
   "Failed",
@@ -1054,6 +1055,12 @@
   "to CullSnap Rejects.",
   "were no longer in the rejects folder."
  ],
+ "inspector/AIHistory.tsx": [
+  "AI on this photo",
+  "Nothing recorded",
+  "Show earlier",
+  "The record of this photo could not be read."
+ ],
  "inspector/Histogram.tsx": [
   "Histogram of brightness, red, green and blue",
   "Histogram of the preview in the file"
@@ -1093,6 +1100,39 @@
   "The stars are not saved beside the file yet.",
   "The stars could not be saved beside the file.",
   "of"
+ ],
+ "inspector/history.ts": [
+  "Changed",
+  "CullSnap",
+  "Described",
+  "Description copied from the other file",
+  "Description deleted",
+  "Exported",
+  "Faces deleted",
+  "Found missing after a move",
+  "Mark removed",
+  "Mark suggested",
+  "Marked",
+  "Moved back",
+  "Moved to rejects",
+  "Moved with similar shots",
+  "No faces found",
+  "Not moved",
+  "Picked",
+  "Ranked",
+  "Ranking deleted",
+  "Rejected",
+  "Results deleted",
+  "Scored",
+  "Scores deleted",
+  "Set to be moved with similar shots",
+  "Set to stay among similar shots",
+  "Stars removed",
+  "Suggestion dismissed",
+  "another program",
+  "because it was out of date",
+  "because the file changed",
+  "because the photo is gone"
  ],
  "inspector/reason.ts": [
   "No face is sharp.",
