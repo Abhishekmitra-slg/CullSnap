@@ -1,0 +1,29 @@
+{
+  "about": "Which files are one photo, and which marks it then carries. Read by internal/shoot's Go test and by frontend/src/shots.test.ts, so that the backend and the window cannot drift.",
+  "pairs": [
+    {"name": "a RAW and a JPEG", "paths": ["/a/1.CR3", "/a/1.jpg"], "shown": ["/a/1.jpg"], "raws": [["/a/1.jpg", "/a/1.CR3"]]},
+    {"name": "whatever the case", "paths": ["/a/IMG_1.arw", "/a/img_1.JPEG"], "shown": ["/a/img_1.JPEG"], "raws": [["/a/img_1.JPEG", "/a/IMG_1.arw"]]},
+    {"name": "a HEIC when there is no JPEG", "paths": ["/a/1.dng", "/a/1.HEIC"], "shown": ["/a/1.HEIC"], "raws": [["/a/1.HEIC", "/a/1.dng"]]},
+    {"name": "the JPEG before the HEIC", "paths": ["/a/1.dng", "/a/1.heic", "/a/1.jpg"], "shown": ["/a/1.heic", "/a/1.jpg"], "raws": [["/a/1.jpg", "/a/1.dng"]]},
+    {"name": "not across folders that differ in case", "paths": ["/Trip/1.nef", "/trip/1.jpg"], "shown": ["/Trip/1.nef", "/trip/1.jpg"], "raws": []},
+    {"name": "not across folders", "paths": ["/a/1.nef", "/b/1.jpg"], "shown": ["/a/1.nef", "/b/1.jpg"], "raws": []},
+    {"name": "not with two RAW files", "paths": ["/a/1.nef", "/a/1.dng", "/a/1.jpg"], "shown": ["/a/1.nef", "/a/1.dng", "/a/1.jpg"], "raws": []},
+    {"name": "not with two JPEGs", "paths": ["/a/1.nef", "/a/1.jpg", "/a/1.jpeg"], "shown": ["/a/1.nef", "/a/1.jpg", "/a/1.jpeg"], "raws": []},
+    {"name": "nothing without an ending", "paths": ["/a/1", "/a/1.jpg"], "shown": ["/a/1", "/a/1.jpg"], "raws": []},
+    {"name": "not with a video", "paths": ["/a/1.cr3", "/a/1.mp4"], "shown": ["/a/1.cr3", "/a/1.mp4"], "raws": []},
+    {"name": "not with a PNG", "paths": ["/a/1.cr3", "/a/1.png"], "shown": ["/a/1.cr3", "/a/1.png"], "raws": []},
+    {"name": "a dot in a folder's name is not an ending", "paths": ["/a.b/1.raf", "/a.b/1.jpg"], "shown": ["/a.b/1.jpg"], "raws": [["/a.b/1.jpg", "/a.b/1.raf"]]}
+  ],
+  "marks": [
+    {"name": "no marks", "shown": {}, "raw": {}, "want": {}},
+    {"name": "picked if the RAW is", "shown": {}, "raw": {"picked": true}, "want": {"picked": true}},
+    {"name": "picked if the shown file is", "shown": {"picked": true}, "raw": {}, "want": {"picked": true}},
+    {"name": "exported if either is", "shown": {}, "raw": {"exported": true}, "want": {"exported": true}},
+    {"name": "not rejected by the shown file alone", "shown": {"rejected": true}, "raw": {}, "want": {}},
+    {"name": "not rejected by the RAW alone", "shown": {}, "raw": {"rejected": true}, "want": {}},
+    {"name": "rejected if both are", "shown": {"rejected": true}, "raw": {"rejected": true}, "want": {"rejected": true}},
+    {"name": "the higher stars, of the RAW", "shown": {"stars": 2}, "raw": {"stars": 4}, "want": {"stars": 4}},
+    {"name": "the higher stars, of the shown file", "shown": {"stars": 5}, "raw": {"stars": 1}, "want": {"stars": 5}},
+    {"name": "a pick and a reject from different files", "shown": {"picked": true}, "raw": {"rejected": true}, "want": {"picked": true}}
+  ]
+}
