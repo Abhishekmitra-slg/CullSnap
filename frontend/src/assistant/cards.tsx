@@ -26,7 +26,8 @@ export interface ProposalActions {
 
 export function ProposalCard({name, proposal: p, actions}: {name: string; proposal: ProposalEvent; actions: ProposalActions}) {
     const small = (label: string, run: () => void, kind: 'primary' | 'quiet' = 'quiet') =>
-        <Button size="small" kind={kind} onClick={run}>{label}</Button>;
+        // Keyed, so that the focus on "Review" does not become focus on "Undo".
+        <Button key={label} size="small" kind={kind} onClick={run}>{label}</Button>;
     let buttons: ReactNode = null;
     if (p.state === 'open') {
         buttons = <>

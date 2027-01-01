@@ -45,6 +45,7 @@ describe('Conversation', () => {
         fireEvent.change(field, {target: {value: '  hello  '}});
         fireEvent.keyDown(field, {key: 'Enter', shiftKey: true});
         fireEvent.keyDown(field, {key: 'Enter', isComposing: true});
+        fireEvent.keyDown(field, {key: 'Enter', keyCode: 229});
         expect(a.onSend).not.toHaveBeenCalled();
         fireEvent.keyDown(field, {key: 'Enter', metaKey: true});
         expect(a.onSend).toHaveBeenCalledWith('hello');
@@ -120,7 +121,10 @@ describe('Conversation', () => {
         fireEvent.click(button('Apply all'));
         fireEvent.click(button('Dismiss'));
         expect([a.onReview, a.onApplyAll, a.onDismiss].map(f => vi.mocked(f).mock.calls[0][0])).toEqual([7, 7, 7]);
+        const review = button('Review');
         act(() => receiveProposal({...proposal, state: 'applied', applied: 22}));
+        // A new button, so that a key still held does not press Undo.
+        expect(review.isConnected).toBe(false);
         expect(screen.getAllByRole('region', {name: 'Suggestions'})).toHaveLength(1);
         expect(screen.getByText('Applied 22')).toBeTruthy();
         fireEvent.click(button('Undo'));

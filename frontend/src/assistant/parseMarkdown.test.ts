@@ -56,6 +56,24 @@ describe('parse', () => {
         expect(table.kind === 'table' && table.head.length).toBe(12);
     });
 
+    it('keeps rows within bounds, and the rest as text', () => {
+        const blocks = parse(`a|b\n-|-\n${'1|2\n'.repeat(300)}`);
+        expect(blocks.map(b => b.kind)).toEqual(['table', 'paragraph']);
+        expect(blocks[0].kind === 'table' && blocks[0].rows.length).toBe(200);
+    });
+
+    it.each([
+        ['spaces after a bar', `a|b\n|${' '.repeat(200_000)}x-`],
+        ['spaces alone', `a|b\n${' '.repeat(200_000)}x-`],
+        ['bars and spaces', `a|b\n${'| '.repeat(100_000)}x-`],
+        ['many brackets before one end', `${'['.repeat(200_000)}](https://example.com/)`],
+        ['a very long address', `${'[a'.repeat(50_000)}](${'x'.repeat(100_000)})`],
+    ])('reads %s quickly', (_, text) => {
+        const began = performance.now();
+        parse(text);
+        expect(performance.now() - began).toBeLessThan(1000);
+    });
+
     // Text made to be slow to read: every mark opens and none closes.
     it.each(['**a ', '[', '`', '_a ', '](', 'https://', '|', '- ', '> '])('reads 200,000 characters of %j quickly', piece => {
         const text = piece.repeat(Math.ceil(200_000 / piece.length));

@@ -30,7 +30,8 @@ export function Composer({name, busy, onSend, onLeave}: ComposerProps) {
     };
     const keyDown = (e: KeyboardEvent) => {
         // An input method finishes a word with Enter or leaves with Escape.
-        if (e.nativeEvent.isComposing) return;
+        // Safari says so by the key code 229 alone, after composing has ended.
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             send();

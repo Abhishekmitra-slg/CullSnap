@@ -18,6 +18,9 @@ export type Block =
 
 const MAX_DEPTH = 4;
 const MAX_COLUMNS = 12;
+const MAX_ROWS = 200;
+/** The longest address that is taken for a link. */
+const MAX_ADDRESS = 2000;
 
 // Control characters other than tab and newline, and characters that are not
 // seen but change how text is read: soft hyphen, zero width, direction marks and
@@ -33,7 +36,7 @@ export function visible(text: string): string {
 
 /** The address as the browser reads it, or null if it may not be opened. */
 export function safeAddress(raw: string): string | null {
-    if (!/^https:\/\//i.test(raw) || raw.length > 2000 || /\s/.test(raw)) return null;
+    if (!/^https:\/\//i.test(raw) || raw.length > MAX_ADDRESS || /\s/.test(raw)) return null;
     try {
         const url = new URL(raw);
         // A name before the host ("https://bank.com@evil.example") misleads.
@@ -55,13 +58,16 @@ export function inline(text: string, depth = 0): Inline[] {
         plain = '';
         out.push(node);
     };
-    // Where a closing mark was looked for and not found, so that a line of many
-    // opening marks is not searched again and again.
-    const none = new Set<string>();
+    // Where each mark was last found, -1 for nowhere further on. "from" only
+    // grows for a mark, so a line of many opening marks is read once, not once
+    // for each of them.
+    const found = new Map<string, number>();
     const closing = (mark: string, from: number) => {
-        if (none.has(mark)) return -1;
-        const at = text.indexOf(mark, from);
-        if (at < 0) none.add(mark);
+        let at = found.get(mark);
+        if (at === undefined || (at >= 0 && at < from)) {
+            at = text.indexOf(mark, from);
+            found.set(mark, at);
+        }
         return at;
     };
     let i = 0;
@@ -87,17 +93,19 @@ export function inline(text: string, depth = 0): Inline[] {
             }
         } else if (c === '[' && text[i - 1] !== '!' && depth < MAX_DEPTH) {
             const middle = closing('](', i + 1);
-            const end = middle < 0 ? -1 : text.indexOf(')', middle + 2);
-            const label = middle < 0 ? '' : text.slice(i + 1, middle);
-            const address = end < 0 || label.includes('[') ? null : safeAddress(text.slice(middle + 2, end));
+            const end = middle < 0 ? -1 : closing(')', middle + 2);
+            // Only the innermost "[" before the "](" starts the label.
+            const other = end < 0 ? -1 : closing('[', i + 1);
+            const fits = end >= 0 && end - middle - 2 <= MAX_ADDRESS && (other < 0 || other > middle);
+            const address = fits ? safeAddress(text.slice(middle + 2, end)) : null;
             if (address) {
-                push({kind: 'link', children: inline(label, depth + 1), address});
+                push({kind: 'link', children: inline(text.slice(i + 1, middle), depth + 1), address});
                 i = end + 1;
                 continue;
             }
         } else if (c === 'h' && depth === 0 && text.startsWith('https://', i) && !LETTER.test(text[i - 1] ?? '') && text[i - 1] !== '(') {
             let end = i;
-            while (end < text.length && end - i <= 2000 && !/[\s<>"'`|]/.test(text[end])) end++;
+            while (end < text.length && end - i <= MAX_ADDRESS && !/[\s<>"'`|]/.test(text[end])) end++;
             while ('.,;:!?)]*_'.includes(text[end - 1])) end--;
             const address = safeAddress(text.slice(i, end));
             if (address) {
@@ -116,7 +124,13 @@ export function inline(text: string, depth = 0): Inline[] {
 const FENCE = /^\s{0,3}```/;
 const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
 const ITEM = /^(\s*)(?:([-*+])|(\d{1,6})[.)])\s+(.*)$/;
-const RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+const RULE_CELL = /^:?-+:?$/;
+
+/** The line below a table's head. Cut into cells first: one expression for the
+ * whole line would take seconds on a long run of spaces. */
+function isRule(line: string): boolean {
+    return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').every(cell => RULE_CELL.test(cell.trim()));
+}
 
 function cells(line: string): string[] {
     return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|', MAX_COLUMNS).map(cell => cell.trim());
@@ -154,11 +168,12 @@ export function parse(source: string): Block[] {
             const last = blocks[blocks.length - 1];
             if (last?.kind === 'list' && (last.ordered === ordered || entry.indent > 0)) last.items.push(entry);
             else blocks.push({kind: 'list', ordered, start: ordered ? Number(item[3]) : 1, items: [entry]});
-        } else if (line.includes('|') && lines[i + 1]?.includes('-') && RULE.test(lines[i + 1])) {
+        } else if (line.includes('|') && lines[i + 1]?.includes('-') && isRule(lines[i + 1])) {
             end();
             const head = cells(line).map(cell => inline(cell));
             const rows: Inline[][][] = [];
-            for (i += 2; i < lines.length && lines[i].includes('|'); i++) {
+            // Rows past the limit are read on as plain text.
+            for (i += 2; i < lines.length && rows.length < MAX_ROWS && lines[i].includes('|'); i++) {
                 const row = cells(lines[i]);
                 rows.push(head.map((_, column) => inline(row[column] ?? '')));
             }
