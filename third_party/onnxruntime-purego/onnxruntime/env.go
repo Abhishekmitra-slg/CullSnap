@@ -24,6 +24,14 @@ func (r *Runtime) NewEnv(logID string, logLevel LoggingLevel) (*Env, error) {
 		return nil, fmt.Errorf("failed to create environment: %w", err)
 	}
 
+	// Official Windows builds record telemetry events unless told not to, and
+	// CullSnap promises that none is collected. No environment is handed out
+	// with telemetry on.
+	if err := r.statusError(r.apiFuncs.DisableTelemetryEvents(envPtr)); err != nil {
+		r.apiFuncs.ReleaseEnv(envPtr)
+		return nil, fmt.Errorf("failed to turn off telemetry: %w", err)
+	}
+
 	return &Env{
 		ptr:     envPtr,
 		runtime: r,

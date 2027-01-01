@@ -11,6 +11,8 @@ Changed:
 - `onnxruntime/library_unix.go`, `library_windows.go` (new): load the library
   per system, and pass model paths as `wchar_t` on Windows.
 - `onnxruntime/runtime.go`, `session.go`: call them.
+- `onnxruntime/env.go`, `internal/api`: every new environment turns ONNX Runtime's
+  telemetry off. Keep this when replacing the copy.
 - `go.mod`: needs `golang.org/x/sys`.
 
 To compare with upstream: `diff -r "$(go mod download -json github.com/shota3506/onnxruntime-purego@v0.0.0-20260315223538-8db8bd7424b2 | sed -n 's/.*"Dir": "\(.*\)",/\1/p')" third_party/onnxruntime-purego`
