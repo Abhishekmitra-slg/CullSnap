@@ -3,6 +3,7 @@ package pipe
 import (
 	"bufio"
 	"cullsnap/internal/paths"
+	"cullsnap/internal/reread"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -180,7 +181,7 @@ func (s signal) Write(p []byte) (int, error) {
 
 // greet reaches the app and proves which connection this is. What follows the
 // answer is read from the reader it returns.
-func greet(dir string, hello Hello) (net.Conn, *bufio.Reader, error) {
+func greet(dir string, hello Hello) (net.Conn, io.Reader, error) {
 	address, err := os.ReadFile(filepath.Join(dir, AddressFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, notRunning()
@@ -205,7 +206,9 @@ func greet(dir string, hello Hello) (net.Conn, *bufio.Reader, error) {
 		_ = conn.Close()
 		return nil, nil, err
 	}
-	return conn, reader, nil
+	// What came with the answer first, then the connection itself.
+	early := io.LimitReader(reader, int64(reader.Buffered()))
+	return conn, io.MultiReader(early, reread.Conn(conn)), nil
 }
 
 func handshake(conn net.Conn, hello Hello) (*bufio.Reader, error) {
