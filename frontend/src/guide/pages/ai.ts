@@ -30,7 +30,7 @@ The AI only gives an opinion. It never picks, rejects or moves a photo.
 ## What counts in the score
 Sharpness is always measured. Faces count only where there are some. Look and composition count only for photos that have a description, see [page:describe]. Under [setting:aiWeights] you say how much each part counts. The scores change at once, without a new analysis.
 
-**Re-analyze from scratch** makes all results of the folder again. To delete the results of all folders, use [setting:aiData].
+**Re-analyze from scratch** makes all results of the folder again. To delete the descriptions and rankings of all folders, or the model that makes them, use [setting:aiData]. Scores, faces and people stay.
 `,
         settings: ['aiScoringEnabled', 'aiModels', 'aiWeights', 'aiData'],
         methods: [

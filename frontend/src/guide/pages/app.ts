@@ -28,7 +28,7 @@ Press [key:app.settings]. Type in the search box to find a setting in any sectio
 
 The pages of this guide list the settings that belong to them.
 
-[setting:reset] brings all settings back. Your photos, marks and stars are not touched.
+[setting:reset] brings the settings back. The theme, the imports folder and [setting:ratingsInXMP] stay as you set them. Your photos, marks and stars are not touched.
 `,
         commands: ['app.settings'],
         settings: ['reset'],
@@ -43,7 +43,7 @@ The pages of this guide list the settings that belong to them.
         words: 'storage cache size gigabytes clean thumbnails data free',
         text: `
 - [setting:cacheSizes]: small pictures for the grid. They are made again when needed.
-- [setting:aiStorage]: the models for the AI analysis and its results. [setting:aiData] deletes them.
+- [setting:aiStorage]: the models and programs for the AI analysis. [setting:aiData] deletes the largest one, the model that describes photos.
 - [setting:cloudAlbums]: copies of albums from the cloud. See [page:cloud].
 
 Your photos and imports are never part of this.

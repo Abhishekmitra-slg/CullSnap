@@ -75,7 +75,7 @@ export const SETTINGS = [
     { id: 'aiInstructions', section: 'ai', title: 'Custom instructions',
         help: 'Added to every description request. Changes apply to new analyses only.', words: 'prompt', needsAI: true },
     { id: 'aiTokens', section: 'ai', title: 'Token use', words: 'tokens usage', needsAI: true, wide: true },
-    { id: 'aiData', section: 'ai', title: 'AI scores and model', help: 'Delete what the analysis made, or the model itself.', words: 'clear delete remove' },
+    { id: 'aiData', section: 'ai', title: 'AI descriptions and model', help: 'Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay.', words: 'clear delete remove' },
 
     { id: 'maxCloudCacheMB', section: 'storage', key: 'maxCloudCacheMB', title: 'Cloud cache limit', words: 'google drive icloud size gb' },
     { id: 'cloudAlbums', section: 'storage', title: 'Cached cloud albums', words: 'google drive icloud clear' },
