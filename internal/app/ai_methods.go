@@ -141,7 +141,8 @@ func (a *App) GetAIResults(folderPath string) (*AIResults, error) {
 // undescribedPhotos returns the scored photos of a folder that have no description
 // but would get one. It is empty where photos can't be described.
 func (a *App) undescribedPhotos(folderPath string) []string {
-	if a.waitReady() != nil || !a.canDescribe() {
+	// With a provider chosen, what is left is told by EstimateCloudRun.
+	if a.waitReady() != nil || !a.canDescribe() || a.cloudActive() {
 		return nil
 	}
 	scores, described, err := a.loadDescriptionState(folderPath)
@@ -240,6 +241,13 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 		return err
 	}
 
+	// Never sends anything: only StartCloudRun and ContinueCloudRun do.
+	return a.startAnalysis(folderPath, nil)
+}
+
+// startAnalysis runs the analysis of a folder as a job. cloud is the confirmed
+// paid run that describes its photos, or nil.
+func (a *App) startAnalysis(folderPath string, cloud *cloudRun) error {
 	if err := a.countAnalysis(); err != nil {
 		return err
 	}
@@ -252,15 +260,21 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 	a.analysisCancel = cancel
 	a.analysisMu.Unlock()
 
-	logger.Log.Info("app: starting AI analysis", "folder", folderPath)
+	logger.Log.Info("app: starting AI analysis", "folder", folderPath, "cloud", cloud != nil)
 	job := a.jobs.Start(jobAnalysis, folderPath, unitPhotos, cancel)
 	job.AllowPause() // scores and descriptions are kept, and a new run skips them
 	ctx = context.WithValue(ctx, analysisJobKey{}, job)
+	if cloud != nil {
+		ctx = context.WithValue(ctx, cloudRunKey{}, cloud)
+		a.registerCloudRun(cloud, cancel)
+	}
 
 	started := a.runInBackground("AI analysis", func(context.Context) {
 		defer a.analysesRunning.Add(-1)
 		defer cancel()
 		defer job.Finish(ctx, nil)
+		// Before the job ends, so that a paused run can be continued once it shows.
+		defer a.endCloudRun(cloud, job)
 		a.runAIAnalysisPipeline(ctx, folderPath)
 	}, func(error) {
 		// The progress window only closes on an event.
@@ -270,6 +284,7 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 		})
 	})
 	if !started {
+		a.endCloudRun(cloud, job)
 		job.End(context.Canceled)
 		a.analysesRunning.Add(-1)
 		cancel()
@@ -535,6 +550,17 @@ func (a *App) loadAIWeights() {
 // runAIAnalysisPipeline scans photos, scores via worker pool, then clusters faces.
 func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	start := time.Now()
+	cloud := cloudRunOf(ctx)
+	if cloud != nil {
+		if err := a.prepareCloudRun(cloud); err != nil {
+			logger.Log.Error("app: the paid run could not start", "folder", folderPath, "error", err)
+			a.failAnalysis(ctx, "scanning", "The analysis could not start. Details are in the log")
+			return
+		}
+	}
+	// With a provider chosen, only a confirmed run describes photos, and it uses
+	// that provider. The engine on this computer stays out.
+	withCloud := cloud != nil || a.cloudActive()
 
 	// Step 1: Scan directory for photos.
 	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scanning", Total: 0})
@@ -597,14 +623,20 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 
 	// A model that was set up but no longer works must not look like a run
 	// without descriptions; never having chosen one is fine.
-	if issue := a.vlmSetupIssue(); issue != "" {
+	if issue := a.vlmSetupIssue(); issue != "" && !withCloud {
 		a.failAIStep(ctx, "describe", issue)
 	}
 
 	worked := toScore
 	described := 0
 	var missing missingDescriptions
-	if a.canDescribe() {
+	if cloud != nil {
+		var sent []model.Photo
+		described, missing, sent = a.runCloudSteps(ctx, folderPath, cloud)
+		if len(toScore) == 0 {
+			worked = sent
+		}
+	} else if !withCloud && a.canDescribe() {
 		// Not only the photos scored now: an earlier run may have been cancelled, or
 		// its engine may have failed, before every photo was described.
 		toDescribe := a.photosToDescribe(folderPath, photos, toScore)

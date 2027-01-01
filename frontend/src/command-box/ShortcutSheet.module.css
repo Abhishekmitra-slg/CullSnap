@@ -1,0 +1,37 @@
+.filter {
+  box-sizing: border-box;
+  /* Room for the focus ring, which the dialog's scrolling body would cut off. */
+  width: calc(100% - 2 * var(--space-1));
+  margin: var(--space-1) var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-raised);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-13);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-13);
+}
+
+.table th {
+  padding: var(--space-4) 0 var(--space-1);
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+  font-weight: 600;
+  text-align: left;
+}
+
+.table td {
+  padding: var(--space-1) 0;
+  vertical-align: top;
+}
+
+.table .keys {
+  width: 45%;
+  padding-right: var(--space-3);
+}

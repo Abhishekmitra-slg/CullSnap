@@ -130,6 +130,7 @@ type App struct {
 	vlmIssue                atomic.Value        // string: why the chosen model cannot be used
 	analysesRunning         atomic.Int32        // includes cancelled runs that are still winding down
 	jobs                    jobs.List           // background work, as the window shows it
+	cloudAI                 cloudAI             // providers with the person's own key, and their paid runs
 }
 
 // NewApp creates a new App application struct
@@ -474,6 +475,8 @@ func (a *App) SaveAppConfig(cfg AppConfig) error {
 	// Only ChooseImportsFolder and UseDefaultImportsFolder change it. The window
 	// saves its own copy of the config, which may be out of date.
 	cfg.ImportsDir = a.config().ImportsDir
+	// Only UseAIProvider changes who photos are sent to.
+	cfg.AIProvider = a.config().AIProvider
 	cfg.keepUsable(layout)
 	ratingsWere := a.config().RatingsInXMP
 	if err := a.persistConfig(&cfg); err != nil {
@@ -616,6 +619,7 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 	a.settings.current.Store(&cfg)
 	a.keepEngineRunning(cfg.KeepAIEngineRunning)
 	a.forgetAIPreferences()
+	a.stopCloudRuns("") // the reset chose this computer again
 	result := cfg
 	return &result, nil
 }

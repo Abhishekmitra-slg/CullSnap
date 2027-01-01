@@ -6,6 +6,10 @@ export function AcknowledgeWhatsNew() {
   return window['go']['app']['App']['AcknowledgeWhatsNew']();
 }
 
+export function AgreeToAIProvider(arg1, arg2, arg3) {
+  return window['go']['app']['App']['AgreeToAIProvider'](arg1, arg2, arg3);
+}
+
 export function AnnouncedRatingFiles() {
   return window['go']['app']['App']['AnnouncedRatingFiles']();
 }
@@ -16,6 +20,10 @@ export function AuthenticateCloudSource(arg1) {
 
 export function CancelAIAnalysis() {
   return window['go']['app']['App']['CancelAIAnalysis']();
+}
+
+export function CancelAITest() {
+  return window['go']['app']['App']['CancelAITest']();
 }
 
 export function CancelDeduplicate() {
@@ -82,6 +90,10 @@ export function CloseKeysHint() {
   return window['go']['app']['App']['CloseKeysHint']();
 }
 
+export function ContinueCloudRun(arg1) {
+  return window['go']['app']['App']['ContinueCloudRun'](arg1);
+}
+
 export function DeleteCachedAlbum(arg1, arg2) {
   return window['go']['app']['App']['DeleteCachedAlbum'](arg1, arg2);
 }
@@ -114,6 +126,10 @@ export function DroppedFolder(arg1) {
   return window['go']['app']['App']['DroppedFolder'](arg1);
 }
 
+export function EstimateCloudRun(arg1, arg2) {
+  return window['go']['app']['App']['EstimateCloudRun'](arg1, arg2);
+}
+
 export function EstimateExport(arg1, arg2) {
   return window['go']['app']['App']['EstimateExport'](arg1, arg2);
 }
@@ -128,6 +144,14 @@ export function FindDuplicates(arg1, arg2) {
 
 export function FolderExists(arg1) {
   return window['go']['app']['App']['FolderExists'](arg1);
+}
+
+export function GetAIConsent(arg1, arg2) {
+  return window['go']['app']['App']['GetAIConsent'](arg1, arg2);
+}
+
+export function GetAIProviders() {
+  return window['go']['app']['App']['GetAIProviders']();
 }
 
 export function GetAIResults(arg1) {
@@ -302,6 +326,10 @@ export function ImportFromDevice(arg1) {
   return window['go']['app']['App']['ImportFromDevice'](arg1);
 }
 
+export function ListAIModels(arg1) {
+  return window['go']['app']['App']['ListAIModels'](arg1);
+}
+
 export function ListCachedAlbums() {
   return window['go']['app']['App']['ListCachedAlbums']();
 }
@@ -350,6 +378,10 @@ export function PauseJob(arg1) {
   return window['go']['app']['App']['PauseJob'](arg1);
 }
 
+export function PausedCloudRun(arg1) {
+  return window['go']['app']['App']['PausedCloudRun'](arg1);
+}
+
 export function PlanRejects(arg1, arg2, arg3) {
   return window['go']['app']['App']['PlanRejects'](arg1, arg2, arg3);
 }
@@ -364,6 +396,10 @@ export function PreloadThumbnailsForPhotos(arg1) {
 
 export function ReadPhotoInfo(arg1) {
   return window['go']['app']['App']['ReadPhotoInfo'](arg1);
+}
+
+export function RemoveAIProvider(arg1) {
+  return window['go']['app']['App']['RemoveAIProvider'](arg1);
 }
 
 export function RemoveRecentFolder(arg1) {
@@ -388,6 +424,14 @@ export function RestartForUpdate() {
 
 export function RunAIAnalysis(arg1) {
   return window['go']['app']['App']['RunAIAnalysis'](arg1);
+}
+
+export function SaveAIProvider(arg1) {
+  return window['go']['app']['App']['SaveAIProvider'](arg1);
+}
+
+export function SaveAIProviderKey(arg1, arg2, arg3) {
+  return window['go']['app']['App']['SaveAIProviderKey'](arg1, arg2, arg3);
 }
 
 export function SaveAppConfig(arg1) {
@@ -470,6 +514,10 @@ export function Shutdown() {
   return window['go']['app']['App']['Shutdown']();
 }
 
+export function StartCloudRun(arg1, arg2) {
+  return window['go']['app']['App']['StartCloudRun'](arg1, arg2);
+}
+
 export function StartVLMEngine() {
   return window['go']['app']['App']['StartVLMEngine']();
 }
@@ -486,6 +534,10 @@ export function StopVLMEngine() {
   return window['go']['app']['App']['StopVLMEngine']();
 }
 
+export function TestAIProvider(arg1) {
+  return window['go']['app']['App']['TestAIProvider'](arg1);
+}
+
 export function ToggleSelection(arg1, arg2, arg3) {
   return window['go']['app']['App']['ToggleSelection'](arg1, arg2, arg3);
 }
@@ -498,10 +550,18 @@ export function UndoRejectMove(arg1) {
   return window['go']['app']['App']['UndoRejectMove'](arg1);
 }
 
+export function UseAIProvider(arg1) {
+  return window['go']['app']['App']['UseAIProvider'](arg1);
+}
+
 export function UseDefaultImportsFolder() {
   return window['go']['app']['App']['UseDefaultImportsFolder']();
 }
 
 export function WatchMetrics(arg1) {
   return window['go']['app']['App']['WatchMetrics'](arg1);
+}
+
+export function WithdrawAIConsent(arg1) {
+  return window['go']['app']['App']['WithdrawAIConsent'](arg1);
 }
