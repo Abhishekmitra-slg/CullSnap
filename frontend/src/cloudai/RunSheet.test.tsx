@@ -61,7 +61,7 @@ describe('the one way an analysis starts', () => {
         const {dialog} = await open('all');
 
         expect(within(dialog).getByRole('radio', {name: 'All photos again (1,310)'})).toHaveProperty('checked', true);
-        expect(backend.EstimateCloudRun).toHaveBeenCalledWith('/p', 'all');
+        expect(backend.EstimateCloudRun).toHaveBeenCalledWith('/p', 'all', []);
         expect(backend.ClearAIData).not.toHaveBeenCalled();
         expect(backend.RunAIAnalysis).not.toHaveBeenCalled();
         expect(backend.StartCloudRun).not.toHaveBeenCalled();
@@ -203,7 +203,20 @@ describe('the run sheet', () => {
         const {user} = await open();
         await user.click(screen.getByRole('radio', {name: 'Only picked ones of these (212)'}));
 
-        expect(backend.EstimateCloudRun).toHaveBeenLastCalledWith('/p', 'picked');
+        expect(backend.EstimateCloudRun).toHaveBeenLastCalledWith('/p', 'picked', []);
+    });
+
+    it.each([
+        [true, 'Only selected ones of these (2)'],
+        [false, 'Only shown ones of these (2)'],
+    ])('offers the photos at hand (selected: %s)', async (selected, label) => {
+        vi.mocked(backend.EstimateCloudRun).mockResolvedValue(estimate({shownPhotos: 2}));
+        const narrowed = {paths: ['/p/1.jpg', '/p/2.jpg'], selected};
+        render(<RunSheetHost photoPath="" narrowed={narrowed} onOpenSettings={onSettings} />);
+        await act(() => requestAnalysis('/p', {scope: 'missing', forgetPeople: false}));
+        await userEvent.setup().click(await screen.findByRole('radio', {name: label}));
+
+        expect(backend.EstimateCloudRun).toHaveBeenLastCalledWith('/p', 'shown', narrowed.paths);
     });
 
     it('scores on this computer only when asked to', async () => {

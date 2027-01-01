@@ -107,6 +107,13 @@ describe('InfoTab', () => {
         expect(App.GetPhotoDetails).toHaveBeenCalledTimes(2);
     });
 
+    it('names the model of a description where the backend does', async () => {
+        vi.mocked(App.GetPhotoDetails).mockResolvedValue(details('/a.jpg', { ai: { ...opinion, describedBy: 'gpt-6-luna' } }) as never);
+        render(<InfoTab {...props()} />);
+        await rest();
+        expect(screen.getByText('Description by gpt-6-luna')).toBeTruthy();
+    });
+
     it('shows only the parts that were measured', async () => {
         vi.mocked(App.GetPhotoDetails).mockResolvedValue(details('/a.jpg', { ai: opinion }) as never);
         render(<InfoTab {...props()} />);

@@ -50,6 +50,9 @@ type PhotoOpinion struct {
 	Scene       string   `json:"scene"`
 	Description string   `json:"description"`
 	Issues      []string `json:"issues"`
+	// DescribedBy names the model of the description, where the folder holds
+	// descriptions of more than one.
+	DescribedBy string `json:"describedBy"`
 	// EyesClosed is how many faces may have their eyes closed.
 	EyesClosed int `json:"eyesClosed"`
 }
@@ -154,6 +157,13 @@ func (a *App) photoOpinion(path string) (*PhotoOpinion, error) {
 		opinion.Scene = described.SceneType
 		opinion.Description = strings.TrimSpace(described.Explanation)
 		opinion.Issues = descriptionIssues(described.Issues)
+		models, err := a.store.CountVLMModels(described.FolderPath)
+		if err != nil {
+			return nil, err
+		}
+		if models > 1 {
+			opinion.DescribedBy = described.ModelName
+		}
 	}
 	return opinion, nil
 }

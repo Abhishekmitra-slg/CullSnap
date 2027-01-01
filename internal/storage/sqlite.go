@@ -1284,6 +1284,20 @@ func (s *SQLiteStore) GetVLMScore(photoPath string) (*VLMScoreRow, error) {
 	return &row, nil
 }
 
+// CountVLMModels returns how many models the descriptions of a folder come from,
+// so that the window names the model only where it says something.
+func (s *SQLiteStore) CountVLMModels(folderPath string) (int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(DISTINCT model_name) FROM vlm_scores WHERE folder_path = ?`, folderPath).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count the description models: %w", err)
+	}
+	return n, nil
+}
+
 // GetVLMScoresForFolder retrieves all VLM scores for photos within a folder.
 func (s *SQLiteStore) GetVLMScoresForFolder(folderPath string) ([]VLMScoreRow, error) {
 	s.mu.RLock()

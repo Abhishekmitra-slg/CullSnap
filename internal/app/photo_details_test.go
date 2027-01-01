@@ -148,3 +148,26 @@ func TestGetPhotoDetailsAIOpinion(t *testing.T) {
 		})
 	}
 }
+
+// The model is named only where the folder holds descriptions of several.
+func TestGetPhotoDetailsNamesTheModel(t *testing.T) {
+	a := detailsApp(t)
+	path := detailsJPEG(t, "a.jpg")
+	other := filepath.Join(filepath.Dir(path), "b.jpg")
+	require.NoError(t, a.store.SaveAIScore(actor(a.store), &storage.AIScore{PhotoPath: path, SharpnessScore: 0.5}))
+	describe := func(photo, model string) {
+		require.NoError(t, a.store.SaveVLMScore(actor(a.store), storage.VLMScoreRow{PhotoPath: photo, FolderPath: filepath.Dir(photo), ModelName: model}))
+	}
+	named := func() string {
+		details, err := a.GetPhotoDetails(path)
+		require.NoError(t, err)
+		return details.AI.DescribedBy
+	}
+
+	describe(path, "gpt-6-luna")
+	describe(other, "gpt-6-luna")
+	assert.Empty(t, named())
+
+	describe(other, "gemma")
+	assert.Equal(t, "gpt-6-luna", named())
+}
