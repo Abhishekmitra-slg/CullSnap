@@ -2,11 +2,15 @@ package storage
 
 import (
 	"cullsnap/internal/imports"
+	"cullsnap/internal/trace"
 	"database/sql"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // A new column that holds a path has to be moved with the folders, or listed
@@ -15,6 +19,9 @@ func TestEveryPathColumnIsMoved(t *testing.T) {
 	excluded := []string{
 		"cloud_mirrors.local_path",    // below the cloud folder
 		"cloud_media_meta.local_path", // below the cloud folder
+		// Followed by trace.MoveFolder: replacing rows, as the list below does,
+		// would drop the photo known at the target and orphan its history.
+		"history_photos.path",
 	}
 	store := newMoveStore(t)
 	tables := queryStrings(t, store.db, `SELECT name FROM sqlite_master WHERE type = 'table'`)
@@ -162,4 +169,28 @@ func queryStrings(t *testing.T, db *sql.DB, query string) []string {
 		t.Fatal(err)
 	}
 	return values
+}
+
+// The record of who did what follows a photo into the folder it moves to, and
+// is not a reason to keep the old folder.
+func TestCommitMovesTheRecord(t *testing.T) {
+	store := newMoveStore(t)
+	root := t.TempDir()
+	source, target := filepath.Join(root, "old"), filepath.Join(root, "new")
+	tx, err := store.db.Begin()
+	require.NoError(t, err)
+	person, err := trace.Person(tx)
+	require.NoError(t, err)
+	_, err = trace.Record(tx, person, trace.Entry{Path: filepath.Join(source, "p.jpg"), Action: trace.ActionFlag})
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit())
+
+	used, err := store.Mentions(source)
+	require.NoError(t, err)
+	assert.False(t, used)
+
+	id, err := store.Plan(source, target)
+	require.NoError(t, err)
+	require.NoError(t, store.Commit(id))
+	assert.Equal(t, []string{filepath.Join(target, "p.jpg")}, queryStrings(t, store.db, `SELECT path FROM history_photos`))
 }
