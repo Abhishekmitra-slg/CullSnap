@@ -8,6 +8,7 @@ import (
 	"cullsnap/internal/review"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/trace"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -133,6 +134,21 @@ func (f *scopeFixture) scope() *Scope {
 func (f *scopeFixture) call(tool string) actions.Code {
 	f.t.Helper()
 	_, err := f.list.Invoke(f.t.Context(), f.scope(), tool, nil)
+	if err == nil {
+		return ""
+	}
+	var refused *actions.Error
+	require.ErrorAs(f.t, err, &refused)
+	f.t.Log(refused.Message)
+	return refused.Code
+}
+
+// invoke is call with arguments.
+func (f *scopeFixture) invoke(tool string, arguments map[string]any) actions.Code {
+	f.t.Helper()
+	raw, err := json.Marshal(arguments)
+	require.NoError(f.t, err)
+	_, err = f.list.Invoke(f.t.Context(), f.scope(), tool, raw)
 	if err == nil {
 		return ""
 	}
@@ -480,6 +496,11 @@ func TestNoActionThatNeedsWhatIsMissingIsReadyForConnections(t *testing.T) {
 			continue
 		}
 		ready++
+		// Nothing yet shows the person a connection's request, so what is asked
+		// about at most has to be the marks, which wait as suggestions.
+		if action.Operation(permission.Connection).Range.Most == permission.Ask {
+			assert.Equal(t, permission.Marks, action.Spec().Group, action.ID())
+		}
 		assert.Contains(t, []permission.Group{
 			permission.Lists, permission.Photos, permission.Faces, permission.Analysis, permission.Marks, permission.People,
 		}, action.Spec().Group, action.ID())
@@ -532,4 +553,61 @@ func TestACallThatTakesTooLongIsRecordedAsUnfinished(t *testing.T) {
 	assert.Equal(t, []string{"unfinished"}, f.results())
 	ended(actions.Ended{})
 	assert.Equal(t, []string{"unfinished"}, f.results(), "a late end writes nothing")
+}
+
+func TestACallNamesItsFolder(t *testing.T) {
+	f := newScopeFixture(t)
+	scope := f.scope()
+	other := t.TempDir()
+
+	_, err := scope.PlaceAt(t.Context(), other)
+	assertCode(t, actions.CodeRefused, err)
+	_, err = scope.PlaceAt(t.Context(), "photos")
+	assertCode(t, actions.CodeInvalid, err)
+	_, err = scope.PlaceAt(t.Context(), filepath.Join(f.folder, "one.jpg"))
+	assertCode(t, actions.CodeRefused, err)
+	place, err := scope.PlaceAt(t.Context(), f.folder+string(filepath.Separator))
+	require.NoError(t, err)
+	assert.Equal(t, f.folder, place.Folder)
+
+	f.recent = []string{other}
+	f.c.Folders = connection.FoldersOpened
+	place, err = scope.PlaceAt(t.Context(), other)
+	require.NoError(t, err)
+	assert.Equal(t, other, place.Folder)
+}
+
+func TestACallThroughTheListWorksOnTheNamedFolder(t *testing.T) {
+	f := newScopeFixture(t)
+	other := t.TempDir()
+	f.recent, f.c.Folders = []string{other}, connection.FoldersOpened
+	require.Empty(t, f.invoke("photos_list", map[string]any{actions.FolderParam: other}))
+	require.Len(t, f.runs(), 1)
+	assert.Equal(t, other, f.runs()[0].Dir)
+	assert.Equal(t, actions.CodeInvalid, f.invoke("photos_list", map[string]any{actions.FolderParam: 7}))
+}
+
+func TestAHungDriveHoldsOneCallOnly(t *testing.T) {
+	released := make(chan struct{})
+	defer close(released)
+	l := &looks{within: 50 * time.Millisecond}
+	hang := func() (string, bool) { <-released; return "", false }
+	_, _, err := l.at(t.Context(), "/drive", hang)
+	assertCode(t, actions.CodeFolderSlow, err)
+	l.byDir["/drive"].started = time.Now().Add(-time.Minute)
+	start := time.Now()
+	_, _, err = l.at(t.Context(), "/drive", func() (string, bool) { t.Error("a second look"); return "", false })
+	assertCode(t, actions.CodeFolderSlow, err)
+	assert.Less(t, time.Since(start), 40*time.Millisecond)
+	known, ok, err := l.at(t.Context(), "/other", func() (string, bool) { return "/other", true })
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "/other", known)
+}
+
+func assertCode(t *testing.T, want actions.Code, err error) {
+	t.Helper()
+	var public *actions.Error
+	require.ErrorAs(t, err, &public)
+	assert.Equal(t, want, public.Code)
 }

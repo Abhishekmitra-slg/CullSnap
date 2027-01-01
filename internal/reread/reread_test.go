@@ -99,3 +99,16 @@ func TestAMissedEndIsFoundByTheNextRead(t *testing.T) {
 	assert.Equal(t, io.EOF, err)
 	assert.Equal(t, 2, conn.reads)
 }
+
+// Each end of each socket server has to use this, and on Linux or macOS nothing
+// would fail if one stopped.
+func TestBothEndsOfBothSocketServersUseIt(t *testing.T) {
+	for _, file := range []string{
+		"../connect/listener.go", "../connect/pipe/run.go",
+		"../agent/toolserver/listener.go", "../agent/bridge/bridge.go",
+	} {
+		source, err := os.ReadFile(filepath.FromSlash(file))
+		require.NoError(t, err)
+		assert.Contains(t, string(source), "reread.Conn(conn)", file)
+	}
+}
