@@ -149,9 +149,8 @@ type cloudRun struct {
 	// Set by the analysis itself, which is the only one to read it.
 	limitReached string // "run" or "month"
 
-	mu      sync.Mutex
-	sending int
-	job     *jobs.Handle
+	mu  sync.Mutex
+	job *jobs.Handle
 }
 
 type cloudRunKey struct{}
@@ -161,17 +160,16 @@ func cloudRunOf(ctx context.Context) *cloudRun {
 	return run
 }
 
-// send counts the requests that are out, so that the job says where photos go
-// while they do.
+// send makes the job say where photos go, from the first request on. It goes on
+// saying so between requests, until the paid steps end: while the run waits for
+// a provider that does not answer, it must not read as work on this computer.
 func (r *cloudRun) send(delta int) {
+	if delta <= 0 {
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.sending += delta
-	name := ""
-	if r.sending > 0 {
-		name = r.ticket.provider.Name
-	}
-	r.job.SetDestination(name)
+	r.job.SetDestination(r.ticket.provider.Name)
 }
 
 func (a *App) registerCloudRun(run *cloudRun, cancel context.CancelFunc) {
@@ -333,7 +331,7 @@ type counting struct {
 // changed since it was analysed.
 func (a *App) currentDescription(path string) (*storage.VLMScoreRow, error) {
 	description, err := a.store.GetVLMScore(path)
-	if err != nil || description == nil {
+	if err != nil || description == nil || description.PromptVersion == storage.PromptToReplace {
 		return nil, err
 	}
 	score, err := a.store.GetAIScore(path)
@@ -1128,6 +1126,17 @@ func (a *App) prepareCloudRun(run *cloudRun) error {
 	if !run.first || !t.forgetPeople && t.scope != scopeAll {
 		return nil
 	}
+	if t.scope == scopeAll {
+		// So that a stopped run still counts what it has not replaced as to be
+		// described, and nobody pays again for what it has.
+		var files []string
+		for _, shot := range t.remaining() {
+			files = append(files, shot.files...)
+		}
+		if err := a.store.MarkDescriptionsToReplace(t.folder, files); err != nil {
+			return err
+		}
+	}
 	by, err := a.store.Person()
 	if err != nil {
 		return err
@@ -1322,6 +1331,7 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 	run.mu.Lock()
 	run.job = analysisJob(ctx)
 	run.mu.Unlock()
+	defer run.job.SetDestination("")
 
 	copier, err := a.store.CullSnap()
 	if err != nil {
