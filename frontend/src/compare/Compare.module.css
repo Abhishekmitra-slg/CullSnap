@@ -120,6 +120,11 @@
   color: var(--color-overlay-ink);
 }
 
+.suggested {
+  color: var(--color-ai);
+  white-space: nowrap;
+}
+
 .kept {
   padding: 0 4px;
   border: 1px solid var(--color-line);

@@ -99,7 +99,7 @@ func (a *App) saveSimilarGroups(dir string, groups []DuplicateGroup) error {
 					continue
 				}
 				rows = append(rows, storage.SimilarFile{
-					Group: g, Path: shot.Files[i].Path, Keep: keep,
+					Group: g, Path: shot.Files[i].Path, Keep: keep, Reason: shot.Reason,
 					Size: info.Size(), Modified: info.ModTime().UnixNano(),
 				})
 			}
@@ -193,7 +193,7 @@ func groupOf(rows []storage.SimilarFile, photoOf map[string]*dedupe.PhotoInfo, u
 		if slices.ContainsFunc(files, func(path string) bool { return !stored[path] }) {
 			continue
 		}
-		shot := SimilarShot{Keep: row.Keep, DuplicateShot: DuplicateShot{Sidecars: append([]string{}, photo.Sidecars...)}}
+		shot := SimilarShot{Keep: row.Keep, DuplicateShot: DuplicateShot{Sidecars: append([]string{}, photo.Sidecars...), Reason: row.Reason}}
 		for _, path := range files {
 			shot.Files = append(shot.Files, describeSimilar(unchanged[path], files))
 		}

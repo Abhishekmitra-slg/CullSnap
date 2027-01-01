@@ -661,6 +661,7 @@ export namespace app {
 	export class DuplicateShot {
 	    files: model.Photo[];
 	    sidecars: string[];
+	    reason: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new DuplicateShot(source);
@@ -670,6 +671,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.files = this.convertValues(source["files"], model.Photo);
 	        this.sidecars = source["sidecars"];
+	        this.reason = source["reason"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1244,6 +1246,7 @@ export namespace app {
 	export class SimilarShot {
 	    files: model.Photo[];
 	    sidecars: string[];
+	    reason: string;
 	    keep: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -1254,6 +1257,7 @@ export namespace app {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.files = this.convertValues(source["files"], model.Photo);
 	        this.sidecars = source["sidecars"];
+	        this.reason = source["reason"];
 	        this.keep = source["keep"];
 	    }
 	

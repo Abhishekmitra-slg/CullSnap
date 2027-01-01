@@ -10,7 +10,8 @@ import (
 type SimilarFile struct {
 	Group    int
 	Path     string
-	Keep     bool // the person's or the search's choice of a photo that stays
+	Keep     bool   // the person's or the search's choice of a photo that stays
+	Reason   string // why the search would keep it, empty for the others
 	Size     int64
 	Modified int64 // nanoseconds since 1970
 }
@@ -24,8 +25,8 @@ func (s *SQLiteStore) ReplaceSimilarGroups(folder string, files []SimilarFile) e
 		}
 		for _, f := range files {
 			if _, err := tx.Exec(`INSERT OR REPLACE INTO similar_groups
-				(folder_path, group_no, photo_path, keep, file_size, file_modified)
-				VALUES (?, ?, ?, ?, ?, ?)`, folder, f.Group, f.Path, f.Keep, f.Size, f.Modified); err != nil {
+				(folder_path, group_no, photo_path, keep, file_size, file_modified, reason)
+				VALUES (?, ?, ?, ?, ?, ?, ?)`, folder, f.Group, f.Path, f.Keep, f.Size, f.Modified, f.Reason); err != nil {
 				return err
 			}
 		}
@@ -43,7 +44,7 @@ func (s *SQLiteStore) SimilarFiles(folder string) (files []SimilarFile, err erro
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	rows, err := s.db.Query(`SELECT group_no, photo_path, keep, file_size, file_modified
+	rows, err := s.db.Query(`SELECT group_no, photo_path, keep, file_size, file_modified, reason
 		FROM similar_groups WHERE folder_path = ? ORDER BY group_no, rowid`, folder)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the groups of similar shots: %w", err)
@@ -55,7 +56,7 @@ func (s *SQLiteStore) SimilarFiles(folder string) (files []SimilarFile, err erro
 	}()
 	for rows.Next() {
 		var f SimilarFile
-		if err := rows.Scan(&f.Group, &f.Path, &f.Keep, &f.Size, &f.Modified); err != nil {
+		if err := rows.Scan(&f.Group, &f.Path, &f.Keep, &f.Size, &f.Modified, &f.Reason); err != nil {
 			return nil, fmt.Errorf("failed to read the groups of similar shots: %w", err)
 		}
 		files = append(files, f)

@@ -127,9 +127,7 @@ function App() {
     // chosen. The order by stars holds, too: a star must not move the photo it is on.
     const orderScores = useScoreOrder(
         currentDir, results.loadedDir, results.scores, ai.analyzingDir === currentDir && order === 'score');
-    // Every file of the shoot, also those moved aside as similar.
-    const everyFile = useMemo(() => [...photos, ...duplicates.groups.flat()], [photos, duplicates.groups]);
-    const pairs = usePairs(layout.pairs, everyFile, marks);
+    const pairs = usePairs(layout.pairs, photos, marks);
     const { raws, one } = pairs;
     const { picked: pickedPhotos, rejected: rejectedPhotos, exported: exportedPhotos, ratings: photoRatings } = pairs.marks;
     const orderRatings = useScoreOrder(folder.photosDir, marks.loadedDir, photoRatings, order === 'stars');
@@ -145,13 +143,9 @@ function App() {
     const movingPaths = useMemo(
         () => new Set([...duplicates.movingPaths, ...rejects.movingPaths]), [duplicates.movingPaths, rejects.movingPaths]);
     const staying = useMemo(() => one(photos.filter(p => !movingPaths.has(p.Path))), [photos, movingPaths, one]);
-    const movedGroups = useMemo(
-        () => duplicates.groups.map(group => one(group.filter(p => !movingPaths.has(p.Path)))),
-        [duplicates.groups, movingPaths, one]);
-    const moved = useMemo(() => movedGroups.flat(), [movedGroups]);
     const shootMarks = { picked: pickedPhotos, rejected: rejectedPhotos, ratings: photoRatings, exported: exportedPhotos };
     const setFlagFilter = (flag: FlagFilter) => photoFilters.set({ flag });
-    const shoot = useShootEntry(folder.photosDir, staying, moved, shootMarks, filters.flag, setFlagFilter);
+    const shoot = useShootEntry(staying, shootMarks, filters.flag, setFlagFilter);
     const facts = useMemo(() => ({
         picked: pickedPhotos, rejected: rejectedPhotos, exported: exportedPhotos, ratings: photoRatings,
         scores: results.scores, people: results.people, withRAW: raws,
@@ -161,11 +155,11 @@ function App() {
     // the filters change. Set during the render, so that it is never missing for one frame.
     const [held, setHeld] = useState({ filters, path: '', belonged: false });
     if (held.filters !== filters || held.path !== activePhotoPath) {
-        const current = shoot.photos.find(p => p.Path === activePhotoPath);
+        const current = staying.find(p => p.Path === activePhotoPath);
         setHeld({ filters, path: activePhotoPath, belonged: current !== undefined && passes(current, filters, facts) });
     }
     const keep = held.belonged && held.filters === filters ? held.path : '';
-    const filtered = useMemo(() => applyFilters(shoot.photos, filters, facts, keep), [shoot.photos, filters, facts, keep]);
+    const filtered = useMemo(() => applyFilters(staying, filters, facts, keep), [staying, filters, facts, keep]);
     // A face asked for is forgotten when its photo is left before it was shown.
     if (faceRequest && (layout.view !== 'cull' || faceRequest.path !== activePhotoPath)) setFaceRequest(null);
     const faceShown = useCallback(() => setFaceRequest(null), []);
@@ -178,18 +172,14 @@ function App() {
 
     // No key may mark a photo that can't be seen. Whatever takes the current photo
     // off the screen (a filter, another entry, a move, the folder being read again),
-    // the next one that was after it takes its place. The one exception is a photo
-    // clicked under Hidden Duplicates, which is on screen there. A moved photo that
-    // became current in any other way is not.
+    // the next one that was after it takes its place.
     const showActive = active.show;
     const before = useRef<string[]>([]);
-    const clickedHidden = useRef('');
     const untouched = useUntouched(folder.photosDir);
     useLayoutEffect(() => {
         const paths = displayPhotos.map(p => p.Path);
         const last = before.current;
         before.current = paths;
-        if (paths.includes(activePhotoPath) || clickedHidden.current !== activePhotoPath) clickedHidden.current = '';
         if (paths.includes(activePhotoPath)) return;
         // A closed stack that hides it opens instead, as after an undo, a click on a
         // face, or when the groups arrive late. Not while the folder is untouched:
@@ -199,7 +189,6 @@ function App() {
             stacks.setOpen(stack, true);
             return;
         }
-        if (clickedHidden.current && shoot.entry === 'all' && moved.some(p => p.Path === activePhotoPath)) return;
         const at = last.indexOf(activePhotoPath);
         const left = new Set(paths);
         // A file that is now part of a pair goes to the photo that stands for it.
@@ -215,8 +204,7 @@ function App() {
     const selection = useSelection(activePhotoPath, shown);
     // What the next mark applies to.
     const targets = selection.targets.filter(path => !movingPaths.has(path));
-    // Similar shots are shown in groups, which only the grid can.
-    const strip = layout.view === 'cull' && layout.strip && shoot.entry !== 'similar';
+    const strip = layout.view === 'cull' && layout.strip;
     const toggleStack = (path: string) => {
         const cell = stacks.cells.get(path);
         if (!cell) return;
@@ -241,8 +229,6 @@ function App() {
         setCanvasMenu(null);
     };
     const clickPhoto = (photo: model.Photo, how: ClickKind) => {
-        // Not in the list, so it was clicked under Hidden Duplicates.
-        clickedHidden.current = shown.includes(photo.Path) ? '' : photo.Path;
         if (how === 'range') selection.extend(photo.Path, shown);
         else if (how === 'add') selection.toggle(photo.Path);
         else selection.select(photo.Path);
@@ -439,7 +425,7 @@ function App() {
     useBackendEvent('menu:sidebar', behindNoDialog(toggleSidebar));
     useBackendEvent('menu:panels', behindNoDialog(togglePanels));
 
-    const inFolder = useMemo(() => new Set(everyFile.map(p => p.Path)), [everyFile]);
+    const inFolder = useMemo(() => new Set(photos.map(p => p.Path)), [photos]);
     // The files of a step that was just taken back or done again. The view goes to
     // them once the list with the changed marks is drawn, as a filter may have
     // hidden their photo until then.
@@ -450,10 +436,8 @@ function App() {
         sought.current = null;
         if (wanted.has(activePhotoPath)) return;
         const matches = (p: model.Photo) => wanted.has(p.Path);
-        // Under All, photos moved aside as similar are on screen below the list.
         // One in a closed stack opens it by becoming current.
-        const photo = displayPhotos.find(matches) ?? ordered.find(matches)
-            ?? (shoot.entry === 'all' ? moved.find(matches) : undefined);
+        const photo = displayPhotos.find(matches) ?? ordered.find(matches);
         if (photo) clickPhoto(photo, 'only'); // else the filters hide it, and they stay as they are
     });
     const similarBusy = duplicates.isRunning || duplicates.movingPaths.size > 0;
@@ -533,28 +517,28 @@ function App() {
         shown: ordered.filter(p => !movingPaths.has(p.Path)),
     });
 
-    const entry = (id: ShootEntry, label: string, onSelect = () => { closePage(); shoot.select(id); }) =>
-        ({
-            id, label, current: shoot.entry === id, onSelect,
-            // No search has been made yet, so "0" would claim there are none.
-            count: id === 'similar' && !duplicates.completed ? undefined : shoot.count(id),
-        });
+    const entry = (id: ShootEntry, label: string) =>
+        ({ id, label, current: inReview < 0 && shoot.entry === id, count: shoot.count(id), onSelect: () => { closePage(); shoot.select(id); } });
     const entries = [
         entry('all', 'All'),
         entry('picked', 'Picked'),
         entry('unreviewed', 'Unreviewed'),
         entry('rejected', 'Rejected'),
-        // Without a result there is nothing to show yet, so this starts the search.
-        entry('similar', 'Similar shots', () => {
-            closePage();
-            if (similarGroups.length > 0) openReview();
-            else if (duplicates.completed) shoot.select('similar');
-            else if (!duplicates.isRunning && photos.length > 0) void duplicates.find();
-        }),
+        // Not a filter: it opens the groups, or searches when there is none.
+        {
+            id: 'similar', label: 'Similar shots', current: inReview >= 0,
+            // No search has been made yet, so "0" would claim there are none.
+            count: similarGroups.length > 0 || duplicates.completed ? similarGroups.length : undefined,
+            onSelect: () => {
+                closePage();
+                if (similarGroups.length > 0) openReview();
+                else if (!duplicates.isRunning && photos.length > 0) void duplicates.find();
+            },
+        },
     ];
     // Which filters hide the photos, if they are why nothing is shown. Picked and
     // Unreviewed on their own say it in their own words.
-    const names = displayPhotos.length === 0 && shoot.photos.length > 0
+    const names = displayPhotos.length === 0 && staying.length > 0
         ? filterNames(filters, id => results.people.find(c => c.id === id)?.label || 'a person')
         : [];
     const hiding = names.length === 1 && names[0] === filters.flag ? [] : names;
@@ -563,7 +547,6 @@ function App() {
         picked: 'No picks yet. Press P on a photo to pick it.',
         unreviewed: 'Every photo has been reviewed.',
         rejected: 'No rejects. Press X on a photo to reject it.',
-        similar: 'No similar shots were moved aside.',
     }[shoot.entry];
     const actionIcon = { size: 16, strokeWidth: 1.5 };
     // A run that was paused or stopped is not listed after a restart, so the folder
@@ -590,7 +573,7 @@ function App() {
                     Put back {formatCount(rejects.undoCount)} {rejects.undoCount === 1 ? 'file' : 'files'}
                 </Button>
             )}
-            {duplicates.completed && (
+            {(duplicates.completed || similarGroups.length > 0) && (
                 <Button kind="quiet" size="small" icon={<Layers {...actionIcon} />} busy={duplicates.isRunning} onClick={() => void duplicates.find()}>
                     Search again
                 </Button>
@@ -756,7 +739,6 @@ function App() {
                     <PhotoGrid
                         cellSize={layout.cell}
                         photos={displayPhotos}
-                        duplicateGroups={shoot.entry === 'all' ? movedGroups : []}
                         picked={pickedPhotos}
                         rejected={rejectedPhotos}
                         exported={exportedPhotos}
@@ -879,6 +861,7 @@ function App() {
                         review={reviewed && {
                             position: `Group ${formatCount(inReview + 1)} of ${formatCount(similarGroups.length)}`,
                             kept: reviewed.kept,
+                            suggested: reviewed.suggested,
                             moving: movePlan.plan.reduce((total, g) => total + g.move.length, 0),
                             onStep: by => setComparing({
                                 dir: folder.photosDir, group: Math.max(0, Math.min(similarGroups.length - 1, inReview + by)),

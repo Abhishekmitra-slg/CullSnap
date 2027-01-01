@@ -25,6 +25,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "remember what recent folders hold", apply: createRecentShoots},
 	{name: "add the AI providers and what they were used for", apply: createAIProviders},
 	{name: "remember what the eye check saw", apply: addEyeBlink},
+	{name: "remember why a similar shot is suggested", apply: addSimilarReason},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -393,4 +394,10 @@ func createAIProviders(tx *sql.Tx) error {
 // already were not checked.
 func addEyeBlink(tx *sql.Tx) error {
 	return addColumnIfMissing(tx, "face_detections", "eye_blink", "REAL NOT NULL DEFAULT -2")
+}
+
+// addSimilarReason keeps why the search would keep a photo of a group. Groups
+// that are stored already suggest nothing until the next search.
+func addSimilarReason(tx *sql.Tx) error {
+	return addColumnIfMissing(tx, "similar_groups", "reason", "TEXT NOT NULL DEFAULT ''")
 }

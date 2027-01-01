@@ -77,6 +77,8 @@ export interface ReviewGroup {
     paths: string[];
     /** Which of them are meant to stay. */
     kept: ReadonlySet<string>;
+    /** Why the search would keep a photo, for the one it suggests. */
+    suggested: ReadonlyMap<string, string>;
     /** The shots, in the order of paths. */
     shots: app.SimilarShot[];
 }
@@ -93,6 +95,7 @@ export function reviewGroups(stored: app.SimilarGroup[], present: model.Photo[])
         return [{
             paths: found.map(f => f.path),
             kept: new Set(found.filter(f => f.shot.keep).map(f => f.path)),
+            suggested: new Map(found.filter(f => f.shot.reason).map(f => [f.path, f.shot.reason])),
             shots: found.map(f => f.shot),
         }];
     });

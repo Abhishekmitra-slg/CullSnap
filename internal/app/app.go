@@ -1150,6 +1150,7 @@ type DuplicateGroup struct {
 type DuplicateShot struct {
 	Files    []model.Photo `json:"files"`
 	Sidecars []string      `json:"sidecars"` // edit files and a Live Photo video that move with the photo
+	Reason   string        `json:"reason"`   // why the search would keep this photo, empty for the others
 }
 
 // CancelDeduplicate allows the frontend to abort an ongoing deduplication process.
@@ -1427,7 +1428,7 @@ func (a *App) findDuplicates(appCtx context.Context, path string, similarityThre
 	for _, g := range groups {
 		var group DuplicateGroup
 		for _, p := range g.Photos {
-			shot := DuplicateShot{Sidecars: append([]string{}, p.Sidecars...)}
+			shot := DuplicateShot{Sidecars: append([]string{}, p.Sidecars...), Reason: p.KeepReason}
 			complete := true
 			for _, filePath := range p.PhotoFiles() {
 				photo, ok := describe(filePath)

@@ -159,7 +159,7 @@ function answers(scene: string): Answers {
         ShouldShowKeysHint: () => scene === 'keys-hint',
         ScanDirectory: () => photos,
         GetSimilarGroups: () => scene === 'stacks' ? [{shots: [1, 2, 3, 4, 5].map(i => ({
-            keep: i === 2, files: [{Path: `${folder}/IMG_240${i}.JPG`}], sidecars: [],
+            keep: i === 2, reason: i === 2 ? 'Sharpest' : '', files: [{Path: `${folder}/IMG_240${i}.JPG`}], sidecars: [],
         }))}] : [],
         CheckDedupStatus: () => ({hasDuplicates: false, duplicateCount: 0, duplicates: [], undoCount: 0}),
         PreloadThumbnailsForPhotos: list => list,

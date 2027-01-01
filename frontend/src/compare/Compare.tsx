@@ -30,6 +30,8 @@ export interface Review {
     position: string;
     /** The photos that stay when the others are moved. */
     kept: ReadonlySet<string>;
+    /** Why the search would keep a photo, for the one it suggests. */
+    suggested: ReadonlyMap<string, string>;
     /** How many shots of all groups a move would take. */
     moving: number;
     onStep: (by: 1 | -1) => void;
@@ -278,6 +280,7 @@ export function Compare(props: CompareProps) {
                         rejected={marks.rejected.has(path)}
                         rating={marks.ratings[path] || 0}
                         kept={!!props.review?.kept.has(path)}
+                        suggested={props.review?.suggested.get(path)}
                         actualSize={actualSize}
                         center={centerOf(path)}
                         // A photo of unknown size could be huge, so only the focused one is loaded.
