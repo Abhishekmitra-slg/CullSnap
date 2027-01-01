@@ -114,15 +114,18 @@ The model needs several gigabytes of memory while it works. With [setting:keepAI
         group: 'AI',
         title: 'Use an AI provider',
         summary: 'Let a company such as OpenAI describe your photos, with your own key.',
-        words: 'openai chatgpt gemini google openrouter api key cloud cost budget privacy consent agreement ollama custom endpoint',
+        words: 'openai chatgpt gemini google openrouter mistral groq api key cloud cost budget privacy consent agreement ollama lm studio custom endpoint local server network',
         text: `
 This is optional. Small copies of your photos go to the company you choose, and it bills you. Scores and faces are still worked out on this computer.
 
 1. Under [setting:aiDescribeWith], press **Add a provider…**.
-2. Choose the provider and paste your key. **Get a key** opens its page. Then press **Save key**.
+2. Choose the provider and paste your key. **Get a key** opens its page. Then press **Save key**. Where no key is needed, press **Continue without a key**.
 3. Choose a model and a budget for a month.
 4. Press **Test connection**. It sends a drawing and none of your photos.
 5. Read what would be sent, and agree if that is fine with you.
+
+## Ollama, LM Studio and your own server
+Ollama and LM Studio run a model on your computer. Start the program and load a model that can look at pictures, then add it with its own entry if the list offers one, or with Custom and its address: http://localhost:11434/v1 for Ollama, http://localhost:1234/v1 for LM Studio. It needs no key and costs nothing. To use one on another computer, type its address. An address in your network without encryption needs your permission in the same sheet, and then your photos cross the network unprotected. Ollama’s cloud models run on ollama.com, so CullSnap refuses them. With LM Link switched on, LM Studio can run a request on another of your devices.
 
 ## What is sent
 A small copy of each photo you confirm, and your instructions. **Show the text that is sent** in the question about sending shows the words. Not sent are the original file, its name, the date, the place, camera data and names of people. Faces can be recognised in the copy, so think of the people in it, and of your clients.

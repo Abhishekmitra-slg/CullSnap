@@ -63,17 +63,26 @@ func TestProfilesFile(t *testing.T) {
 			assert.Empty(t, p.BaseURL)
 			continue
 		}
-		assert.True(t, p.BaseURLFixed && p.NeedsKey, p.ID)
-		for _, address := range []string{p.BaseURL, p.KeyPage, p.PrivacyPage} {
-			assert.Regexp(t, "^https://", address, p.ID)
+		// A program on the person's own computer needs no key, and its address
+		// can be changed to that of another computer.
+		program := p.ID == "ollama" || p.ID == "lmstudio"
+		assert.Equal(t, !program, p.BaseURLFixed, p.ID)
+		assert.Equal(t, !program, p.NeedsKey, p.ID)
+		if program {
+			assert.Regexp(t, "^http://localhost:", p.BaseURL, p.ID)
+			assert.Empty(t, p.KeyPage, p.ID)
+		} else {
+			assert.Regexp(t, "^https://", p.BaseURL, p.ID)
+			assert.Regexp(t, "^https://", p.KeyPage, p.ID)
 		}
+		assert.Regexp(t, "^https://", p.PrivacyPage, p.ID)
 		checked, err := llm.CheckBaseURL(p.BaseURL, false)
 		require.NoError(t, err)
 		assert.Equal(t, p.BaseURL, checked, p.ID)
 		_, err = providers.New(llm.Endpoint{Profile: p, BaseURL: p.BaseURL})
 		assert.NoError(t, err, p.ID)
 	}
-	assert.Equal(t, []string{"openai", "gemini", "openrouter", "anthropic", "custom"}, ids)
+	assert.Equal(t, []string{"openai", "gemini", "openrouter", "anthropic", "mistral", "groq", "ollama", "lmstudio", "custom"}, ids)
 
 	_, err = llm.ParseProfiles([]byte(`[{"unknown":1}]`))
 	assert.Error(t, err)
@@ -106,7 +115,7 @@ func TestProfilesAreCopies(t *testing.T) {
 func TestPrices(t *testing.T) {
 	n, err := llm.ParsePrices()
 	require.NoError(t, err)
-	assert.Equal(t, 9, n)
+	assert.Equal(t, 11, n)
 
 	openai, _ := llm.ProfileByID("openai")
 	e := llm.Endpoint{Profile: openai, BaseURL: openai.BaseURL}
