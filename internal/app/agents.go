@@ -32,6 +32,9 @@ const (
 	// at shutdown, which waits less for everything.
 	assistantStop     = 10 * time.Second
 	assistantShutdown = 5 * time.Second
+	// maxOpenProposals bounds what listing reads from the folder: every file of
+	// each is looked at. Older ones show once newer ones are decided.
+	maxOpenProposals = 20
 	// The bounds of one message of the person.
 	maxPromptText   = 20_000
 	maxPromptPhotos = 500
@@ -52,7 +55,9 @@ const (
 
 // agentState is what App keeps of assistants.
 type agentState struct {
-	shown atomic.Value // string: the folder the window shows
+	shown  atomic.Value // string: the folder the window shows
+	scans  atomic.Int64 // numbers the scans, so that an old one says nothing
+	asking atomic.Bool  // a message waits for its turn to end
 
 	mu      sync.Mutex
 	manager *assistant.Manager // made with the first conversation
@@ -247,10 +252,28 @@ func (a *App) prepareAssistant(ctx context.Context, id, authMethod string) (assi
 	}}, nil
 }
 
-// folderIsOpen reports whether dir is a folder the app has open. The probe is the
-// name of a photo that need not exist: the media server allows by folder.
+// folderIsOpen reports whether dir is a folder the app has open.
 func (a *App) folderIsOpen(dir string) bool {
-	return a.PathAllowed != nil && filepath.IsAbs(dir) && a.PathAllowed(filepath.Join(dir, "probe.jpg"))
+	return a.FolderAllowed != nil && filepath.IsAbs(dir) && a.FolderAllowed(dir)
+}
+
+// folderShows records that the window shows dir, once it could be read. The
+// function it returns is called when the scan is over.
+func (a *App) folderShows(dir string) func(err error) {
+	scan := a.agents.scans.Add(1)
+	a.agents.shown.Store("")
+	return func(err error) {
+		if err == nil && scan == a.agents.scans.Load() {
+			a.agents.shown.Store(filepath.Clean(dir))
+		}
+	}
+}
+
+// endingContext is for ending a conversation. Shutdown cancels the app's context
+// first, and the program has to be ended also then: else the app could exit while
+// it still runs.
+func endingContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), assistantStop)
 }
 
 // StartAssistant opens a conversation with an assistant about a folder. It ends
@@ -272,7 +295,7 @@ func (a *App) StartAssistant(agentID, dir string) (err error) {
 	if err != nil {
 		return err
 	}
-	stop, cancel := context.WithTimeout(ctx, assistantStop)
+	stop, cancel := endingContext(ctx)
 	defer cancel()
 	who := assistant.Assistant{ID: entry.ID, Name: entry.Name, Model: added.Model, SendsTo: entry.SendsTo}
 	if err := manager.Start(stop, who, filepath.Clean(dir)); err != nil {
@@ -292,9 +315,9 @@ func (a *App) StopAssistant() (err error) {
 	if manager == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, assistantStop)
+	stop, cancel := endingContext(ctx)
 	defer cancel()
-	return manager.Stop(ctx)
+	return manager.Stop(stop)
 }
 
 // AskAssistant sends a message and returns when the turn is over. What the
@@ -334,6 +357,12 @@ func (a *App) ContinueAssistant() (signIn *AssistantSignIn, err error) {
 // assistantTurn runs a turn as a job, so that it shows in Activity and can be
 // stopped there, and puts its failure into words.
 func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, turn func() (agent.Turn, error)) (signIn *AssistantSignIn, err error) {
+	// Before the job starts: a second message must not show as a failed one,
+	// with a Stop that would end the turn of the first.
+	if !a.agents.asking.CompareAndSwap(false, true) {
+		return nil, errAssistantBusy
+	}
+	defer a.agents.asking.Store(false)
 	job := a.jobs.Start(jobAssistant, manager.Folder(), "", manager.Cancel)
 	defer job.Finish(ctx, &err)
 	_, err = turn()
@@ -456,21 +485,21 @@ func (a *App) SetAssistantModel(agentID, model string) (err error) {
 		return err
 	}
 	defer end(&err)
-	added, _, err := a.setUpAssistant(agentID)
-	if err != nil {
+	if _, _, err := a.setUpAssistant(agentID); err != nil {
 		return err
 	}
 	manager := a.conversationManager()
-	// The models are those of the assistant in the conversation.
-	if manager == nil || manager.Who() != agentID {
+	if manager == nil {
 		return errNoConversation
 	}
-	// Refuses a model that the assistant does not offer.
-	if err := manager.SetModel(ctx, model); err != nil {
+	// Refuses a model that the assistant in the conversation does not offer.
+	if err := manager.SetModel(ctx, agentID, model); err != nil {
+		if errors.Is(err, assistant.ErrNoSession) {
+			return errNoConversation
+		}
 		return err
 	}
-	added.Model = model
-	return a.store.SaveAgent(added)
+	return a.store.SetAgentModel(agentID, model)
 }
 
 // GetProposal returns what one turn suggested, compared with the photos as they
@@ -484,19 +513,32 @@ func (a *App) GetProposal(run int64) (proposal *review.Proposal, err error) {
 	return a.openProposal(run)
 }
 
-// openProposal returns a proposal whose files are all in open folders.
+// openProposal returns the proposal of a run of an open folder.
 func (a *App) openProposal(run int64) (*review.Proposal, error) {
+	if err := a.runInOpenFolder(run); err != nil {
+		return nil, err
+	}
 	proposal, err := a.review.Proposal(run)
 	if err != nil {
 		return nil, err
 	}
-	closed := slices.ContainsFunc(proposal.Rows, func(r review.Row) bool {
-		return a.PathAllowed == nil || !a.PathAllowed(r.Path)
-	})
-	if len(proposal.Rows) == 0 || closed {
+	if len(proposal.Rows) == 0 {
 		return nil, errUnknownProposal
 	}
 	return proposal, nil
+}
+
+// runInOpenFolder refuses a run of a folder that is not open. The folder is
+// checked, not each file: a photo deleted since must not hide the rest.
+func (a *App) runInOpenFolder(run int64) error {
+	dir, err := a.store.RunFolder(run)
+	if err != nil {
+		return err
+	}
+	if !a.folderIsOpen(dir) {
+		return errUnknownProposal
+	}
+	return nil
 }
 
 // GetOpenProposals sums up the suggestions of a folder that still wait, the
@@ -514,6 +556,7 @@ func (a *App) GetOpenProposals(dir string) (waiting []assistant.ProposalEvent, e
 	if err != nil {
 		return nil, fmt.Errorf("failed to list the suggestions: %w", err)
 	}
+	runs = runs[:min(len(runs), maxOpenProposals)]
 	waiting = make([]assistant.ProposalEvent, 0, len(runs))
 	for _, run := range runs {
 		proposal, err := a.review.Proposal(run)
@@ -533,7 +576,7 @@ func (a *App) SetProposalChoices(run int64, paths []string, choice string) (err 
 		return err
 	}
 	defer end(&err)
-	if _, err := a.openProposal(run); err != nil {
+	if err := a.runInOpenFolder(run); err != nil {
 		return err
 	}
 	return a.review.Choose(run, paths, choice)
@@ -547,7 +590,7 @@ func (a *App) DismissProposal(run int64) (err error) {
 		return err
 	}
 	defer end(&err)
-	if _, err := a.openProposal(run); err != nil {
+	if err := a.runInOpenFolder(run); err != nil {
 		return err
 	}
 	return a.review.Dismiss(run)

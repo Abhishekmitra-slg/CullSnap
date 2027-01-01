@@ -13,12 +13,12 @@ const (
 	proposalOutdated  = "outdated"
 )
 
-// summary counts a proposal for its card. What is still open is counted by what
-// it would do; rows that are marked so already are not counted.
 // Summarize sums up a proposal as the window shows it. turn is 0 for one that no
 // conversation has.
 func Summarize(turn int, proposal *review.Proposal) ProposalEvent { return summary(turn, proposal) }
 
+// summary counts a proposal for its card. What is still open is counted by what
+// it would do; rows that are marked so already are not counted.
 func summary(turn int, proposal *review.Proposal) ProposalEvent {
 	event := ProposalEvent{Turn: turn, Run: proposal.Run}
 	// A row marked otherwise since is not part of "apply all", and can still be

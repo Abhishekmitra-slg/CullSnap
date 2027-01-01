@@ -150,14 +150,6 @@ func (m *Manager) Close(ctx context.Context) error {
 	}
 }
 
-// Who returns the id of the assistant of the conversation, or "".
-func (m *Manager) Who() string {
-	if c := m.conversation(); c != nil {
-		return c.who.ID
-	}
-	return ""
-}
-
 // Folder returns the folder of the conversation, or "".
 func (m *Manager) Folder() string {
 	if c := m.conversation(); c != nil {
@@ -235,13 +227,18 @@ func (m *Manager) Models() (models []agent.Model, current string) {
 	return nil, ""
 }
 
-// SetModel chooses a model for the next turns. Only one of the list is taken.
-func (m *Manager) SetModel(ctx context.Context, id string) error {
+// SetModel chooses a model of the assistant who for the next turns. Only one of
+// its list is taken. It returns ErrNoSession where that assistant does not run.
+func (m *Manager) SetModel(ctx context.Context, who, id string) error {
 	c := m.conversation()
-	if c == nil || c.session.Conversation() == nil {
+	if c == nil || c.who.ID != who {
 		return ErrNoSession
 	}
-	if err := c.session.Conversation().SetModel(ctx, id); err != nil {
+	running := c.session.Conversation()
+	if running == nil {
+		return ErrNoSession
+	}
+	if err := running.SetModel(ctx, id); err != nil {
 		return fmt.Errorf("failed to choose the model: %w", err)
 	}
 	return nil

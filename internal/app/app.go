@@ -95,6 +95,8 @@ type App struct {
 	OnAllowDir   func(dir string)   // called to register a directory with the media server allowlist
 	// PathAllowed reports whether a file is in a folder that is open, set from main.
 	PathAllowed func(path string) bool
+	// FolderAllowed reports whether a folder is open, set from main.
+	FolderAllowed func(dir string) bool
 	// FullPicture opens a photo at its real size to cut faces from, set from main.
 	FullPicture func(path string) (io.ReadSeekCloser, error)
 	// LargePicture opens a small enough picture to measure a photo by, set from main.

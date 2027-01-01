@@ -50,21 +50,25 @@ func (a *App) SetMarks(sessionID string, changes []storage.MarkChange) (left []s
 // withoutGone takes out the changes that apply a suggestion to a file that is
 // gone or is another one now, and returns their paths.
 func (a *App) withoutGone(changes []storage.MarkChange) (kept []storage.MarkChange, gone []string, err error) {
-	runs := map[int64]map[string]bool{}
+	applied := map[int64][]string{}
+	for i := range changes {
+		if run := changes[i].Proposal; run != 0 {
+			applied[run] = append(applied[run], changes[i].Path)
+		}
+	}
+	runs := make(map[int64]map[string]bool, len(applied))
+	for run, paths := range applied {
+		if runs[run], err = a.review.Gone(run, paths); err != nil {
+			return nil, nil, fmt.Errorf("failed to check the suggested photos: %w", err)
+		}
+	}
 	kept = make([]storage.MarkChange, 0, len(changes))
 	for _, change := range changes {
 		if change.Proposal == 0 {
 			kept = append(kept, change)
 			continue
 		}
-		stale, read := runs[change.Proposal]
-		if !read {
-			if stale, err = a.review.Gone(change.Proposal); err != nil {
-				return nil, nil, fmt.Errorf("failed to check the suggested photos: %w", err)
-			}
-			runs[change.Proposal] = stale
-		}
-		if stale[change.Path] {
+		if runs[change.Proposal][change.Path] {
 			gone = append(gone, change.Path)
 			continue
 		}

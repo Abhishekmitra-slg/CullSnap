@@ -78,6 +78,35 @@ func (s *SQLiteStore) SaveAgent(agent Agent) error {
 	return nil
 }
 
+// SetAgentModel keeps the person's choice of model. Only the model is written:
+// the choice is made while the program answers, and what else is stored of the
+// assistant may have changed meanwhile.
+func (s *SQLiteStore) SetAgentModel(id, model string) error {
+	err := s.inTransaction(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE agents SET model = ? WHERE id = ?`, model, id)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("failed to keep the choice of model: %w", err)
+	}
+	return nil
+}
+
+// RunFolder returns the folder of a run, "" for a run there is none of.
+func (s *SQLiteStore) RunFolder(run int64) (dir string, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	err = s.db.QueryRow(`SELECT dir FROM ai_runs WHERE id = ?`, run).Scan(&dir)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to read the folder of a run: %w", err)
+	}
+	return dir, nil
+}
+
 // AgentActions returns the tool calls of a run, the oldest first.
 func (s *SQLiteStore) AgentActions(run int64) (actions []AgentAction, err error) {
 	s.mu.RLock()

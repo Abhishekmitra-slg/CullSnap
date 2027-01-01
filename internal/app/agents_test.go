@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/agent"
 	"cullsnap/internal/agent/install"
 	"cullsnap/internal/assistant"
+	"cullsnap/internal/media"
 	"cullsnap/internal/storage"
 	"encoding/json"
 	"os"
@@ -13,7 +14,9 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -97,7 +100,10 @@ func newAssistantApp(t *testing.T) *assistantApp {
 			f.events[name] = append(f.events[name], data[0])
 		}
 	})
-	f.PathAllowed = func(path string) bool { return strings.HasPrefix(path, f.dir+string(filepath.Separator)) }
+	// The checks of main.go, not stand-ins: they look at the disk.
+	server := media.NewServer(context.Background(), t.TempDir(), 2, false)
+	server.AllowDirectory(f.dir)
+	f.PathAllowed, f.FolderAllowed = server.Allowed, server.AllowedFolder
 	f.agents.shown.Store(f.dir)
 	f.agents.runner = f.program
 	f.agents.verify = func(context.Context, string) (install.Program, error) {
@@ -204,7 +210,7 @@ func TestAssistantSuggestionsCanBeChosenAndDismissed(t *testing.T) {
 	assert.Empty(t, waiting)
 
 	// Suggestions of a folder that is not open are not handed out.
-	f.PathAllowed = func(string) bool { return false }
+	f.FolderAllowed = func(string) bool { return false }
 	_, err = f.GetProposal(run)
 	require.ErrorIs(t, err, errUnknownProposal)
 	require.ErrorIs(t, f.DismissProposal(run), errUnknownProposal)
@@ -319,4 +325,145 @@ func TestAssistantMethodsAreSwitchedOff(t *testing.T) {
 		err, _ := results[len(results)-1].Interface().(error)
 		require.ErrorIs(t, err, errAssistantsOff, name)
 	}
+}
+
+// One deleted photo must not hide the suggestions for the others.
+func TestAssistantSuggestionsOutliveADeletedPhoto(t *testing.T) {
+	f := newAssistantApp(t)
+	f.suggestPicks(t)
+	changes := applying(t, f)
+	require.NoError(t, os.Remove(changes[0].Path))
+
+	proposal, err := f.GetProposal(changes[0].Proposal)
+	require.NoError(t, err)
+	assert.Len(t, proposal.Rows, 2)
+	require.NoError(t, f.SetProposalChoices(proposal.Run, []string{changes[1].Path}, "accepted"))
+	require.NoError(t, f.DismissProposal(proposal.Run))
+}
+
+// withdrawing is a program during whose choice of a model the person takes their
+// yes back.
+type withdrawing struct {
+	*standIn
+	store *storage.SQLiteStore
+}
+
+func (p *withdrawing) Start(ctx context.Context, l agent.Launch, tools agent.Tools, sink agent.Sink) (agent.Conversation, error) {
+	if _, err := p.standIn.Start(ctx, l, tools, sink); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func (p *withdrawing) SetModel(context.Context, string) error {
+	return p.store.SaveAgent(storage.Agent{ID: "codex", Source: storage.AgentInstalled})
+}
+
+func TestChoosingAModelDoesNotBringTheYesBack(t *testing.T) {
+	f := newAssistantApp(t)
+	f.agents.runner = &withdrawing{f.program, f.store}
+	f.program.script = func(agent.Sink, []agent.Block) error { return nil }
+	require.NoError(t, f.StartAssistant("codex", f.dir))
+	_, err := f.AskAssistant(AssistantPrompt{Text: "hello"})
+	require.NoError(t, err)
+
+	require.NoError(t, f.SetAssistantModel("codex", "large"))
+
+	added, _, err := f.store.Agent("codex")
+	require.NoError(t, err)
+	assert.Zero(t, added.ConsentVersion)
+	assert.Equal(t, "large", added.Model)
+}
+
+func TestASecondMessageShowsNoJobOfItsOwn(t *testing.T) {
+	f := newAssistantApp(t)
+	f.program.script = func(agent.Sink, []agent.Block) error {
+		_, err := f.AskAssistant(AssistantPrompt{Text: "second"})
+		assert.ErrorIs(t, err, errAssistantBusy)
+		_, err = f.ContinueAssistant()
+		assert.ErrorIs(t, err, errAssistantBusy)
+		assert.Len(t, f.jobs.Jobs(), 1)
+		return nil
+	}
+	require.NoError(t, f.StartAssistant("codex", f.dir))
+	_, err := f.AskAssistant(AssistantPrompt{Text: "hello"})
+	require.NoError(t, err)
+}
+
+// slowEnd is a program that needs a moment to end.
+type slowEnd struct {
+	*standIn
+	ended atomic.Bool
+}
+
+func (p *slowEnd) Start(ctx context.Context, l agent.Launch, tools agent.Tools, sink agent.Sink) (agent.Conversation, error) {
+	if _, err := p.standIn.Start(ctx, l, tools, sink); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func (p *slowEnd) Close(ctx context.Context) error {
+	select {
+	case <-time.After(200 * time.Millisecond):
+		p.ended.Store(true)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return p.standIn.Close(ctx)
+}
+
+// The app's context is cancelled first when it closes. Ending a conversation must
+// not be cut short by that.
+func TestStoppingOutlivesTheAppsContext(t *testing.T) {
+	f := newAssistantApp(t)
+	program := &slowEnd{standIn: f.program}
+	f.agents.runner = program
+	f.program.script = func(agent.Sink, []agent.Block) error { return nil }
+	require.NoError(t, f.StartAssistant("codex", f.dir))
+	_, err := f.AskAssistant(AssistantPrompt{Text: "hello"})
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	stop, done := endingContext(ctx)
+	defer done()
+	require.NoError(t, f.conversationManager().Stop(stop))
+	assert.True(t, program.ended.Load())
+}
+
+func TestShutdownEndsTheAssistant(t *testing.T) {
+	f := newAssistantApp(t)
+	f.program.script = func(agent.Sink, []agent.Block) error { return nil }
+	require.NoError(t, f.StartAssistant("codex", f.dir))
+	_, err := f.AskAssistant(AssistantPrompt{Text: "hello"})
+	require.NoError(t, err)
+
+	f.Shutdown()
+
+	select {
+	case <-f.program.done:
+	default:
+		t.Fatal("the program still runs")
+	}
+}
+
+// An offer is made only for the folder the window shows: one that could be read.
+func TestTheShownFolderIsTheOneThatWasScanned(t *testing.T) {
+	a := photoInfoApp(t)
+	window := reviewWindow{a}
+	dir := t.TempDir()
+
+	_, err := a.ScanDirectory(dir, "1")
+	require.NoError(t, err)
+	assert.Equal(t, dir, window.ShownFolder())
+
+	_, err = a.ScanDirectory(filepath.Join(dir, "gone"), "2")
+	require.Error(t, err)
+	assert.Empty(t, window.ShownFolder())
+
+	older, newer := a.folderShows(dir), a.folderShows(filepath.Join(dir, "newer"))
+	newer(nil)
+	older(nil)
+	assert.Equal(t, filepath.Join(dir, "newer"), window.ShownFolder(), "a scan that was overtaken says nothing")
 }
