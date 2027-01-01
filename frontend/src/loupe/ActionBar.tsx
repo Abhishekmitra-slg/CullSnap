@@ -16,8 +16,13 @@ export interface ActionBarProps {
     rejected: boolean;
     /** The stars they all have, or 0. */
     stars: number;
+    /** What else is to know about the marks of the photo. */
+    note?: string;
     advance: boolean;
     onAdvance: (advance: boolean) => void;
+    /** Whether the photos are in a strip and not in a grid. */
+    strip: boolean;
+    onStrip: (strip: boolean) => void;
     onPick: () => void;
     onReject: () => void;
     onRate: (stars: number) => void;
@@ -27,7 +32,7 @@ export interface ActionBarProps {
  * The marks of the photo on screen, below it. It is part of the layout, so that
  * it never covers any of the picture.
  */
-export function ActionBar({ count, picked, rejected, stars, advance, onAdvance, onPick, onReject, onRate }: ActionBarProps) {
+export function ActionBar({ count, picked, rejected, stars, note, advance, onAdvance, strip, onStrip, onPick, onReject, onRate }: ActionBarProps) {
     const ref = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(WORDS_NEED);
     useEffect(() => {
@@ -68,6 +73,7 @@ export function ActionBar({ count, picked, rejected, stars, advance, onAdvance, 
                 aria-label={words ? 'Reject X' : 'Reject'} title="Reject" icon={<Ban {...icon} />} onClick={onReject}>
                 {words && 'Reject '}
             </Button>
+            {note && <span className={styles.note} role="status">{note}</span>}
             {count > 1 && (
                 <span className={styles.count} role="status">
                     {count}<span className={words ? undefined : styles.unseen}> selected</span>
@@ -76,7 +82,10 @@ export function ActionBar({ count, picked, rejected, stars, advance, onAdvance, 
             <Menu
                 label="Marking options"
                 trigger={<IconButton label="Marking options" icon={<EllipsisVertical size={16} strokeWidth={1.5} />} />}
-                items={[{ label: 'Advance after marking', checked: advance, onSelect: () => onAdvance(!advance) }]}
+                items={[
+                    { label: 'Advance after marking', checked: advance, onSelect: () => onAdvance(!advance) },
+                    { label: 'Filmstrip instead of the grid', checked: strip, onSelect: () => onStrip(!strip) },
+                ]}
             />
         </div>
     );

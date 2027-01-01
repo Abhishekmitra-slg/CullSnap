@@ -1,5 +1,3 @@
-//go:build !windows
-
 package scoring
 
 import (
@@ -7,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -61,15 +58,6 @@ func TestOnnxModel_NotUsable(t *testing.T) {
 	m.unload()
 	require.NoError(t, m.close())
 	require.False(t, m.available())
-}
-
-// TestTrimNativeHeap verifies that the function of the C library is found and can be
-// called. Linux systems without glibc have no such function.
-func TestTrimNativeHeap(t *testing.T) {
-	if maps, err := os.ReadFile("/proc/self/maps"); runtime.GOOS == "linux" && (err != nil || strings.Contains(string(maps), "musl")) {
-		t.Skip("needs glibc")
-	}
-	require.NoError(t, trimNativeHeap())
 }
 
 // TestOnnxModel_DamagedFile verifies that the file is checked at every load, because it

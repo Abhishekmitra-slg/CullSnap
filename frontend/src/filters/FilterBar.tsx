@@ -33,16 +33,35 @@ const icon = { size: 14, strokeWidth: 1.5 };
 /** The chips that say which photos are shown, and in which order. */
 export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, reading, people, pairs, onPairs }: FilterBarProps) {
     const ref = useRef<HTMLDivElement>(null);
-    const [narrow, setNarrow] = useState(false);
+    const [width, setWidth] = useState(0);
+    // What the chips took when they did not fit, and which chips those were.
+    const [tooNarrow, setTooNarrow] = useState({ chips: '', width: 0 });
     const rejects = counts.flag.rejected > 0 || filters.flag === 'rejected';
     const need = CHIPS_NEED + (rejects ? REJECTED_NEEDS : 0);
     useLayoutEffect(() => {
         const bar = ref.current;
         if (!bar) return;
-        const observer = new ResizeObserver(() => setNarrow(bar.clientWidth > 0 && bar.clientWidth < need));
+        const observer = new ResizeObserver(() => setWidth(bar.clientWidth));
         observer.observe(bar);
         return () => observer.disconnect();
-    }, [need]);
+    }, []);
+    // Their words and counts differ, so what they need is also measured. Anything
+    // shown can change it: a pressed chip adds "Clear filters", for one.
+    const chips = JSON.stringify([filters, counts, order, reading, pairs, people]);
+    const narrow = width > 0 && (width < need || width < tooNarrow.width);
+    useLayoutEffect(() => {
+        const bar = ref.current;
+        if (!bar) return;
+        if (tooNarrow.chips !== chips && tooNarrow.width > 0) {
+            // Tried again side by side, but not under an open menu, which would close.
+            if (!bar.querySelector('[aria-expanded="true"]')) setTooNarrow({ chips, width: 0 });
+        } else if (!narrow && bar.scrollWidth > bar.clientWidth
+            && (tooNarrow.chips !== chips || tooNarrow.width !== bar.scrollWidth)) {
+            setTooNarrow({ chips, width: bar.scrollWidth });
+            // The observer may not have told of the newest width yet.
+            setWidth(bar.clientWidth);
+        }
+    }, [narrow, chips, width, tooNarrow]);
 
     const { stars } = filters;
     // Whether a number of stars means only that many. Remembered while none is chosen.

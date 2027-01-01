@@ -33,7 +33,7 @@ const opinion = {
 };
 
 const props = (more: Partial<InfoTabProps> = {}): InfoTabProps => ({
-    path: '/a.jpg', open: true, revision: '', aiAvailable: true, aiEnabled: true,
+    path: '/a.jpg', open: true, revision: '', aiEnabled: true,
     onReanalyze: vi.fn(), onOpenAISettings: vi.fn(), ...more,
 });
 
@@ -141,7 +141,6 @@ describe('InfoTab', () => {
     });
 
     it.each([
-        [{ aiAvailable: false }, 'AI is not available on Windows yet.'],
         [{ aiEnabled: false }, 'AI analysis is off.'],
         [{}, 'Not analyzed'],
     ])('says why there is no opinion (%j)', async (more, said) => {

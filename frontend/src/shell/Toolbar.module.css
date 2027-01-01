@@ -71,7 +71,8 @@
 }
 
 /* Icons only. The words stay for screen readers. */
-@media (max-width: 1199px) {
+/* The default window, 1200 wide, has no room for these words beside the filters. */
+@media (max-width: 1279px) {
   .views button {
     font-size: 0;
   }

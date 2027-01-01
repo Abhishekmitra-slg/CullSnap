@@ -181,3 +181,13 @@ func TestSyncProvider(t *testing.T) {
 		})
 	}
 }
+
+// The message is shown in Settings, so it must not name the test file.
+func TestWriteErrorNamesOnlyTheFolder(t *testing.T) {
+	cause := &fs.PathError{Op: "open", Path: "/photos/.cullsnap-write-test-123", Err: fs.ErrPermission}
+
+	err := writeError("/photos", "darwin", cause)
+
+	assert.ErrorIs(t, err, fs.ErrPermission)
+	assert.EqualError(t, err, `cannot save files in "/photos": permission denied`)
+}

@@ -135,7 +135,31 @@ func (a *App) GetAIResults(folderPath string) (*AIResults, error) {
 		"hiddenCount", len(hidden),
 	)
 
-	return &AIResults{Scores: scores, Clusters: clusters, HiddenClusters: hidden}, nil
+	return &AIResults{Scores: scores, Clusters: clusters, HiddenClusters: hidden, Undescribed: a.undescribedPhotos(folderPath)}, nil
+}
+
+// undescribedPhotos returns the scored photos of a folder that have no description
+// but would get one. It is empty where photos can't be described.
+func (a *App) undescribedPhotos(folderPath string) []string {
+	if a.waitReady() != nil || !a.canDescribe() {
+		return nil
+	}
+	scores, described, err := a.loadDescriptionState(folderPath)
+	if err != nil {
+		logger.Log.Warn("app: failed to look up missing descriptions", "folder", folderPath, "error", err)
+		return nil
+	}
+	var paths []string
+	for path := range scores {
+		if !described[path] && scores[path].DescribeFailures < maxDescribeAttempts {
+			paths = append(paths, path)
+		}
+	}
+	if !vlm.BuildExecutionPlan(len(paths), a.vlmHWProfile.Tier).VLMEnabled {
+		return nil
+	}
+	sort.Strings(paths)
+	return paths
 }
 
 // GetPhotoAIScore returns the AI score and face detections for a single photo.
@@ -191,14 +215,11 @@ func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 }
 
 // analysisPreflight returns why AI analysis cannot start, or nil if it can. The
-// message is shown to the user as is, so platform support is checked before
-// plugin readiness: suggesting a model download on Windows would be a dead end.
-func analysisPreflight(enabled, platformSupported, pluginsReady, hasModelFiles bool) error {
+// message is shown to the user as is.
+func analysisPreflight(enabled, pluginsReady, hasModelFiles bool) error {
 	switch {
 	case !enabled:
 		return errors.New("AI scoring is disabled. Enable it in Settings")
-	case !platformSupported:
-		return errors.New("AI analysis is not supported on Windows yet. The rest of CullSnap works without it")
 	case !pluginsReady && hasModelFiles:
 		return errors.New("AI models could not be loaded. Download them again in Settings under AI Scoring, which replaces damaged files")
 	case !pluginsReady:
@@ -214,7 +235,7 @@ func (a *App) RunAIAnalysis(folderPath string) error {
 		return err
 	}
 	pluginsReady := a.registry != nil && a.registry.Available()
-	if err := analysisPreflight(a.config().AIScoringEnabled, scoring.LocalInferenceSupported, pluginsReady, a.registry != nil && a.hasModelFiles()); err != nil {
+	if err := analysisPreflight(a.config().AIScoringEnabled, pluginsReady, a.registry != nil && a.hasModelFiles()); err != nil {
 		logger.Log.Warn("app: AI analysis not started", "folder", folderPath, "error", err)
 		return err
 	}
@@ -721,83 +742,6 @@ func (a *App) scorePhotos(ctx context.Context, toScore []model.Photo, skipped in
 	return int(scored), int(totalFaces), true
 }
 
-// maxDescribeAttempts is how often a photo that the model cannot describe is tried.
-// Analysing the photo again starts over.
-const maxDescribeAttempts = 3
-
-// missingDescriptions counts the analysed photos of a folder without a description.
-type missingDescriptions struct {
-	retry   int // the next analysis tries them
-	givenUp int // failed maxDescribeAttempts times
-}
-
-// photosToDescribe returns the photos in toScore, whose descriptions can be out of
-// date, and every other photo that has no description yet.
-func (a *App) photosToDescribe(folderPath string, photos, toScore []model.Photo) []model.Photo {
-	scores, described, err := a.loadDescriptionState(folderPath)
-	if err != nil {
-		logger.Log.Warn("app: failed to look up missing descriptions", "folder", folderPath, "error", err)
-		return toScore
-	}
-	scoredNow := make(map[string]bool, len(toScore))
-	for i := range toScore {
-		scoredNow[toScore[i].Path] = true
-	}
-	var result []model.Photo
-	for i := range photos {
-		path := photos[i].Path
-		score, ok := scores[path]
-		if ok && (scoredNow[path] || !described[path] && score.DescribeFailures < maxDescribeAttempts) {
-			result = append(result, photos[i])
-		}
-	}
-	logger.Log.Debug("app: photos to describe", "folder", folderPath, "count", len(result), "scoredNow", len(toScore))
-	return result
-}
-
-// countMissingDescriptions counts what photosToDescribe would find next time.
-func (a *App) countMissingDescriptions(folderPath string, photos []model.Photo) missingDescriptions {
-	var missing missingDescriptions
-	scores, described, err := a.loadDescriptionState(folderPath)
-	if err != nil {
-		logger.Log.Warn("app: failed to count missing descriptions", "folder", folderPath, "error", err)
-		return missing
-	}
-	for i := range photos {
-		score, ok := scores[photos[i].Path]
-		switch {
-		case !ok || described[photos[i].Path]:
-		case score.DescribeFailures < maxDescribeAttempts:
-			missing.retry++
-		default:
-			missing.givenUp++
-		}
-	}
-	return missing
-}
-
-// loadDescriptionState returns the scores of a folder and which photos have a
-// description, both by path.
-func (a *App) loadDescriptionState(folderPath string) (scores map[string]storage.AIScore, described map[string]bool, err error) {
-	scoreRows, err := a.store.GetAIScoresForFolder(folderPath)
-	if err != nil {
-		return nil, nil, fmt.Errorf("load scores: %w", err)
-	}
-	descriptions, err := a.store.GetVLMScoresForFolder(folderPath)
-	if err != nil {
-		return nil, nil, fmt.Errorf("load descriptions: %w", err)
-	}
-	scores = make(map[string]storage.AIScore, len(scoreRows))
-	for i := range scoreRows {
-		scores[scoreRows[i].PhotoPath] = scoreRows[i]
-	}
-	described = make(map[string]bool, len(descriptions))
-	for i := range descriptions {
-		described[descriptions[i].PhotoPath] = true
-	}
-	return scores, described, nil
-}
-
 // needsAnalysis reports whether a photo has no score yet, was changed since, or was
 // analysed before a model was added or replaced.
 func (a *App) needsAnalysis(photoPath string) bool {
@@ -1008,421 +952,6 @@ func (a *App) emitPhotoScored(photoPath string) {
 func (a *App) forwardVLMEvents(events <-chan vlm.ManagerEvent) {
 	for evt := range events {
 		a.emit("vlm:state-change", evt)
-	}
-}
-
-// emitVLMStepFailed tells the progress window that a step stopped early because
-// there is no engine. err says why.
-func (a *App) emitVLMStepFailed(ctx context.Context, step string, err error) {
-	message := a.vlmSetupIssue()
-	switch {
-	case errors.Is(err, vlm.ErrEngineStopped):
-		message = "The photo description engine was stopped, so descriptions and rankings may be missing."
-	case message == "":
-		message = "The photo description engine could not start, so descriptions and rankings may be missing."
-	}
-	a.failAIStep(ctx, step, message)
-}
-
-// inferForAnalysis runs one request of an analysis. used says whether the analysis
-// used the engine before. If it is off by then, the user stopped it in between, and
-// the request must not start it again. The idle time-out is much longer than the
-// work between two requests.
-func inferForAnalysis[T any](m *vlm.Manager, used *bool, request func() (*T, error)) (*T, error) {
-	if *used && m.State() == vlm.StateOff {
-		return nil, vlm.ErrEngineStopped
-	}
-	result, err := request()
-	*used = *used || err == nil
-	return result, err
-}
-
-// engineGone reports whether trying the next photo is pointless.
-func engineGone(err error) bool {
-	return errors.Is(err, vlm.ErrEngineUnavailable) || errors.Is(err, vlm.ErrEngineStopped)
-}
-
-// runVLMStage4 scores individual photos via the VLM, selecting top-N by ONNX score.
-// It returns false when the engine could not start, so later stages can be skipped.
-func (a *App) runVLMStage4(ctx context.Context, folderPath string, photos []model.Photo, plan vlm.ExecutionPlan, engineUsed *bool) (described int, engineOK bool) {
-	// Adaptive threshold: only send top N photos to VLM based on ONNX scores.
-	vlmPhotos := photos
-	if plan.Stage4Count > 0 && plan.Stage4Count < len(photos) {
-		type scoredPhoto struct {
-			photo model.Photo
-			score float64
-		}
-		sp := make([]scoredPhoto, 0, len(photos))
-		for i := range photos {
-			p := &photos[i]
-			aiScore, _ := a.aiScore(p.Path)
-			var s float64
-			if aiScore != nil {
-				s = aiScore.OverallScore
-			}
-			sp = append(sp, scoredPhoto{photo: *p, score: s})
-		}
-		sort.Slice(sp, func(i, j int) bool { return sp[i].score > sp[j].score })
-		vlmPhotos = make([]model.Photo, plan.Stage4Count)
-		for i := 0; i < plan.Stage4Count; i++ {
-			vlmPhotos[i] = sp[i].photo
-		}
-		logger.Log.Info("app: VLM adaptive threshold applied", "original", len(photos), "selected", len(vlmPhotos))
-	}
-
-	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "describe", Total: len(vlmPhotos)})
-	logger.Log.Info("app: VLM Stage 4 starting", "photos", len(vlmPhotos))
-
-	modelInfo := a.vlmManager.ProviderModelInfo()
-	// Snapshot custom instructions + hash once per run so the cache key, the
-	// LLM input, and the saved row all agree even if the user edits the
-	// suffix mid-analysis.
-	customInstructions := a.vlmManager.CustomInstructions()
-	customHash := vlm.HashCustomInstructions(customInstructions)
-	stage4Start := time.Now()
-	var totalTokens int
-	var scoredCount int
-	var cacheHits int
-	engineOK = true
-	var engineErr error
-
-	// Counted only if the engine worked, because an engine that keeps failing says
-	// nothing about the photos.
-	var failedPhotos []string
-	defer func() {
-		if !engineOK || len(failedPhotos) == 0 {
-			return
-		}
-		if err := a.store.AddDescribeFailures(failedPhotos); err != nil {
-			logger.Log.Warn("app: failed to record photos without a description", "error", err)
-		}
-	}()
-
-	for i := range vlmPhotos {
-		photo := &vlmPhotos[i]
-		if ctx.Err() != nil {
-			return scoredCount, engineOK
-		}
-
-		// Cache hit: previous score with matching prompt version AND custom
-		// instructions hash means the LLM would produce the same result —
-		// skip the call to save tokens.
-		if cached, _ := a.store.GetVLMScore(photo.Path); cached != nil &&
-			cached.PromptVersion == vlm.PromptVersion &&
-			cached.CustomInstructionsHash == customHash {
-			cacheHits++
-			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
-			})
-			continue
-		}
-
-		// Get ONNX scores for context injection.
-		aiScore, _ := a.store.GetAIScore(photo.Path)
-		var faceCount int
-		var sharpness float64
-		if aiScore != nil {
-			faceCount = aiScore.FaceCount
-			sharpness = aiScore.SharpnessScore
-		}
-
-		imagePath, err := a.vlmImagePath(photo.Path)
-		if err != nil {
-			logger.Log.Warn("app: no image to describe", "path", photo.Path, "error", err)
-			failedPhotos = append(failedPhotos, photo.Path)
-			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
-			})
-			continue
-		}
-
-		req := vlm.ScoreRequest{
-			PhotoPath:          imagePath,
-			FaceCount:          faceCount,
-			Sharpness:          sharpness,
-			TokenBudget:        vlmDescribeTokens,
-			CustomInstructions: customInstructions,
-		}
-
-		score, err := inferForAnalysis(a.vlmManager, engineUsed, func() (*vlm.VLMScore, error) {
-			return a.vlmManager.ScorePhoto(ctx, req)
-		})
-		if err != nil {
-			if ctx.Err() != nil {
-				return scoredCount, engineOK // The cancel stopped it, not the photo.
-			}
-			if engineGone(err) {
-				a.noteVLMSetupIssue(err)
-				logger.Log.Warn("app: VLM engine unavailable or stopped, skipping remaining photos",
-					"remaining", len(vlmPhotos)-i, "error", err)
-				engineOK = false
-				engineErr = err
-				break
-			}
-			failedPhotos = append(failedPhotos, photo.Path)
-			logger.Log.Warn("app: VLM score failed for photo", "path", photo.Path, "error", err)
-			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
-			})
-			continue
-		}
-
-		totalTokens += score.TokensUsed
-
-		// Save to DB.
-		if err := a.store.SaveVLMScore(storage.VLMScoreRow{
-			PhotoPath:              photo.Path,
-			FolderPath:             folderPath,
-			Aesthetic:              score.Aesthetic,
-			Composition:            score.Composition,
-			Expression:             score.Expression,
-			TechnicalQual:          score.TechnicalQual,
-			SceneType:              score.SceneType,
-			Issues:                 mustMarshalJSON(score.Issues),
-			Explanation:            score.Explanation,
-			TokensUsed:             score.TokensUsed,
-			ModelName:              modelInfo.Name,
-			ModelVariant:           modelInfo.Variant,
-			Backend:                modelInfo.Backend,
-			PromptVersion:          vlm.PromptVersion,
-			CustomInstructionsHash: customHash,
-		}); err != nil {
-			logger.Log.Warn("app: failed to save photo description", "path", photo.Path, "error", err)
-			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-				Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
-			})
-			continue
-		}
-		scoredCount++
-
-		// Emit per-photo result.
-		a.emitPhotoScored(photo.Path)
-		a.emit("ai:photo-described", VLMPhotoResult{
-			PhotoPath:   photo.Path,
-			Aesthetic:   score.Aesthetic,
-			Composition: score.Composition,
-			SceneType:   score.SceneType,
-			Explanation: score.Explanation,
-		})
-		a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-			Step: "describe", Current: i + 1, Total: len(vlmPhotos), PhotoPath: photo.Path,
-		})
-	}
-
-	if engineOK {
-		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "describe", Total: len(vlmPhotos)})
-	} else {
-		a.emitVLMStepFailed(ctx, "describe", engineErr)
-	}
-	stage4Elapsed := time.Since(stage4Start)
-	logger.Log.Info("app: VLM Stage 4 complete",
-		"photos", len(vlmPhotos),
-		"scored", scoredCount,
-		"cacheHits", cacheHits,
-		"elapsed", stage4Elapsed,
-	)
-
-	// Persist calibration data for future time estimates.
-	if scoredCount > 0 {
-		msPerPhoto := int(stage4Elapsed.Milliseconds()) / len(vlmPhotos)
-		key := vlm.CalibrationKey(plan.HardwareTier, modelInfo.Backend, modelInfo.Name)
-		_ = a.store.SetConfig(key, strconv.Itoa(msPerPhoto))
-	}
-
-	// Record token usage.
-	if scoredCount > 0 {
-		_ = a.store.RecordTokenUsage(storage.TokenUsageRow{
-			Provider:     modelInfo.Backend + "/" + modelInfo.Name,
-			FolderPath:   folderPath,
-			Stage:        "stage4",
-			TokensOutput: totalTokens,
-			PhotoCount:   scoredCount,
-		})
-	}
-	return scoredCount, engineOK
-}
-
-// runVLMStage5 ranks photos within face clusters using the VLM.
-func (a *App) runVLMStage5(ctx context.Context, folderPath string, engineUsed *bool) {
-	clusters, err := a.store.GetFaceClusters(folderPath)
-	if err != nil || len(clusters) == 0 {
-		logger.Log.Debug("app: VLM Stage 5 skipped — no clusters")
-		return
-	}
-
-	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "rank", Total: len(clusters)})
-	logger.Log.Info("app: VLM Stage 5 starting", "groups", len(clusters))
-
-	// Snapshot custom instructions + hash once per run; same reasoning as Stage 4.
-	customInstructions := a.vlmManager.CustomInstructions()
-	customHash := vlm.HashCustomInstructions(customInstructions)
-
-	photosOf, err := a.store.GetFaceClusterPhotos(folderPath)
-	if err != nil {
-		logger.Log.Warn("app: VLM Stage 5 — failed to load the photos of people", "error", err)
-	}
-
-	// Pre-load existing rankings into a label->row map so the per-cluster cache
-	// check is a hash lookup, not an extra query each iteration.
-	cachedRankings := make(map[string]storage.VLMRankingGroupRow)
-	if existing, errLoad := a.store.GetVLMRankingsForFolder(folderPath); errLoad == nil {
-		for _, g := range existing {
-			cachedRankings[g.GroupLabel] = g
-		}
-	}
-
-	var stage5Tokens, stage5Groups, stage5CacheHits int
-	engineOK := true
-	var engineErr error
-
-	for i, cluster := range clusters {
-		if ctx.Err() != nil {
-			return
-		}
-		if cluster.PhotoCount < 2 || cluster.PhotoCount > 5 {
-			continue // Only rank groups of 2-5 photos.
-		}
-
-		// Cache hit: the same photos were already ranked under the current prompt
-		// version and custom-instructions hash — skip the LLM call.
-		// A ranking without photos is a failed try, which another model may do better.
-		cached, ok := cachedRankings[cluster.Label]
-		matches := ok && rankingMatches(&cached, &cluster, photosOf[cluster.ID])
-		usable := matches && len(cached.Rankings) > 0
-		if matches &&
-			cached.PromptVersion == vlm.PromptVersion &&
-			cached.CustomInstructionsHash == customHash &&
-			(usable || cached.ModelName == a.vlmManager.ProviderModelInfo().Name) {
-			stage5CacheHits++
-			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-				Step: "rank", Current: i + 1, Total: len(clusters),
-			})
-			continue
-		}
-
-		detections, _ := a.store.GetFaceDetectionsForCluster(cluster.ID)
-		if len(detections) < 2 {
-			continue
-		}
-
-		// Collect unique photo paths from detections (a photo can have multiple faces).
-		seen := make(map[string]bool)
-		imagePaths := make([]string, 0, 5)
-		photoByImage := make(map[string]string, 5)
-		photoScores := make([]vlm.PhotoContext, 0, 5)
-		for _, d := range detections {
-			if seen[d.PhotoPath] || len(imagePaths) >= 5 {
-				continue
-			}
-			seen[d.PhotoPath] = true
-			imagePath, err := a.vlmImagePath(d.PhotoPath)
-			if err != nil {
-				logger.Log.Warn("app: no image to rank", "path", d.PhotoPath, "error", err)
-				continue
-			}
-			vlmScore, _ := a.store.GetVLMScore(d.PhotoPath)
-			pc := vlm.PhotoContext{}
-			if vlmScore != nil {
-				pc.Aesthetic = vlmScore.Aesthetic
-				pc.Sharpness = vlmScore.TechnicalQual
-			}
-			imagePaths = append(imagePaths, imagePath)
-			photoByImage[imagePath] = d.PhotoPath
-			photoScores = append(photoScores, pc)
-		}
-
-		if len(imagePaths) < 2 {
-			continue
-		}
-
-		req := vlm.RankRequest{
-			PhotoPaths:         imagePaths,
-			TokenBudget:        vlmRankTokens,
-			PhotoScores:        photoScores,
-			CustomInstructions: customInstructions,
-		}
-
-		result, err := inferForAnalysis(a.vlmManager, engineUsed, func() (*vlm.RankingResult, error) {
-			return a.vlmManager.RankPhotos(ctx, req)
-		})
-		if err != nil {
-			if ctx.Err() != nil {
-				return // The cancel stopped it, not the photos.
-			}
-			if engineGone(err) {
-				a.noteVLMSetupIssue(err)
-				logger.Log.Warn("app: VLM engine unavailable or stopped, skipping remaining groups",
-					"remaining", len(clusters)-i, "error", err)
-				engineOK = false
-				engineErr = err
-				break
-			}
-			logger.Log.Warn("app: VLM ranking failed", "cluster", cluster.Label, "error", err)
-			result = &vlm.RankingResult{}
-		}
-		if len(result.Ranked) == 0 && usable {
-			// Made with other instructions, but better than none. The next analysis
-			// tries again.
-			logger.Log.Info("app: keeping the earlier ranking", "cluster", cluster.Label)
-			a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-				Step: "rank", Current: i + 1, Total: len(clusters),
-			})
-			continue
-		}
-		// Without an earlier ranking, a failure is saved as one without photos, or
-		// every analysis would try this person again.
-
-		stage5Tokens += result.TokensUsed
-		stage5Groups++
-
-		// Save ranking.
-		modelInfo := a.vlmManager.ProviderModelInfo()
-		rankings := make([]storage.VLMRankingRow, len(result.Ranked))
-		for j, r := range result.Ranked {
-			rankings[j] = storage.VLMRankingRow{
-				PhotoPath:     photoByImage[r.PhotoPath],
-				Rank:          r.Rank,
-				RelativeScore: r.Score,
-				Notes:         r.Notes,
-			}
-		}
-		_ = a.store.SaveVLMRanking(storage.VLMRankingGroupRow{ //nolint:errcheck // best-effort persistence
-			FolderPath:             folderPath,
-			GroupLabel:             cluster.Label,
-			PhotoCount:             cluster.PhotoCount, // tells later whether photos were added
-			Explanation:            result.Explanation,
-			ModelName:              modelInfo.Name,
-			PromptVersion:          vlm.PromptVersion,
-			CustomInstructionsHash: customHash,
-			Rankings:               rankings,
-		})
-
-		a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
-			Step: "rank", Current: i + 1, Total: len(clusters),
-		})
-	}
-
-	if engineOK {
-		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "rank", Total: len(clusters)})
-	} else {
-		a.emitVLMStepFailed(ctx, "rank", engineErr)
-	}
-	logger.Log.Info("app: VLM Stage 5 complete",
-		"groups", stage5Groups,
-		"cacheHits", stage5CacheHits,
-		"tokens", stage5Tokens,
-	)
-
-	// Record token usage.
-	if stage5Groups > 0 {
-		modelInfo := a.vlmManager.ProviderModelInfo()
-		_ = a.store.RecordTokenUsage(storage.TokenUsageRow{
-			Provider:     modelInfo.Backend + "/" + modelInfo.Name,
-			FolderPath:   folderPath,
-			Stage:        "stage5",
-			TokensOutput: stage5Tokens,
-			PhotoCount:   stage5Groups,
-		})
 	}
 }
 

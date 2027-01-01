@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Camera, HardDrive, RefreshCw, Smartphone } from 'lucide-react';
-import { GetConnectedDevices, GetImportsStatus } from '../../wailsjs/go/app/App';
+import { GetConnectedDevices, GetImportsStatus, OpenImageCapture } from '../../wailsjs/go/app/App';
 import type { app, device } from '../../wailsjs/go/models';
 import { useBackendEvent } from '../hooks/useBackendEvent';
 import { Button } from '../ui/Button/Button';
@@ -43,6 +43,25 @@ function useDevices() {
     return { devices, imports, problem, load };
 }
 
+// On a Mac, Image Capture copies the photos of these; CullSnap cannot.
+const byImageCapture = (os: string, type: string) => os === 'darwin' && (type === 'iphone' || type === 'camera');
+
+// What to do in Image Capture. The names are those of Apple's user guide.
+function ImageCaptureSteps({ folder }: { folder: string }) {
+    return (
+        <div className={styles.note}>
+            <p>CullSnap cannot copy these photos itself. Copy them with Image Capture:</p>
+            <ol className={styles.steps}>
+                <li>Unlock the device. If asked, tap “Trust This Computer”.</li>
+                <li>Press “Open Image Capture” and select the device in its sidebar.</li>
+                <li>Under “Import To” at the bottom, choose “Other” and pick {folder || 'a folder on this Mac'}.</li>
+                <li>Click “Download All”, or select photos and click “Download”.</li>
+                <li>When it has finished, choose the Folder tab here and open that folder.</li>
+            </ol>
+        </div>
+    );
+}
+
 function HowToConnect({ os }: { os: string }) {
     return (
         <p className={styles.note}>
@@ -56,6 +75,15 @@ function HowToConnect({ os }: { os: string }) {
 /** Importing from a camera or phone. */
 export function DeviceTab({ os, importing, onImport }: DeviceTabProps) {
     const { devices, imports, problem, load } = useDevices();
+    const [captureProblem, setCaptureProblem] = useState('');
+    const openCapture = (serial: string) => {
+        setCaptureProblem('');
+        OpenImageCapture(serial).catch(e => {
+            console.error('[add] failed to open Image Capture:', e);
+            setCaptureProblem(String(e));
+        });
+    };
+    const capture = devices?.some(dev => byImageCapture(os, dev.type)) ?? false;
     return (
         <div className={styles.tab}>
             {imports && (
@@ -84,21 +112,31 @@ export function DeviceTab({ os, importing, onImport }: DeviceTabProps) {
                                     <strong>{dev.name}</strong>
                                     <span className={styles.note}>{dev.serial.substring(0, 12)}{dev.serial.length > 12 ? '…' : ''}</span>
                                 </span>
-                                <Button size="small" kind="primary" disabled={importing} onClick={() => onImport(dev.serial)}>
-                                    Import Photos
-                                </Button>
+                                {byImageCapture(os, dev.type) ? (
+                                    <Button size="small" kind="primary" onClick={() => openCapture(dev.serial)}>
+                                        Open Image Capture
+                                    </Button>
+                                ) : (
+                                    <Button size="small" kind="primary" disabled={importing} onClick={() => onImport(dev.serial)}>
+                                        Import Photos
+                                    </Button>
+                                )}
                             </li>
                         );
                     })}
                 </ul>
             )}
+            {captureProblem && <p role="alert" className={styles.error}>{captureProblem}</p>}
+            {capture && <ImageCaptureSteps folder={imports?.dir ?? ''} />}
             {importing && <p role="status" className={styles.note}>An import is running. Activity shows it.</p>}
-            <p className={styles.note}>
-                <strong>By hand:</strong>{' '}
-                {os === 'darwin'
-                    ? 'open Image Capture, select your device, drag the photos to a folder, then open that folder in CullSnap.'
-                    : 'find the DCIM folder of your device in your file manager, copy the photos to a folder, then open that folder in CullSnap.'}
-            </p>
+            {!capture && (
+                <p className={styles.note}>
+                    <strong>By hand:</strong>{' '}
+                    {os === 'darwin'
+                        ? 'open Image Capture, select your device, drag the photos to a folder, then open that folder in CullSnap.'
+                        : 'find the DCIM folder of your device in your file manager, copy the photos to a folder, then open that folder in CullSnap.'}
+                </p>
+            )}
         </div>
     );
 }

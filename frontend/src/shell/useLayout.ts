@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { GetLayout, SaveLayout } from '../../wailsjs/go/app/App';
 import type { Order } from '../filters/filtering';
 import { CELL, clampCell } from '../grid/gridLayout';
+import type { Canvas } from '../loupe/canvas';
 import { DEFAULT_LAYOUT, Layout, Pane, parseLayout, View } from './layout';
 
 const SAVE_DELAY_MS = 500;
@@ -23,6 +24,8 @@ export interface LayoutState {
     togglePanels: () => void;
     setPairs: (pairs: boolean) => void;
     setAdvance: (advance: boolean) => void;
+    setStrip: (strip: boolean) => void;
+    setCanvas: (canvas: Canvas) => void;
 }
 
 /** Holds the layout and keeps it between starts. */
@@ -62,6 +65,8 @@ export function useLayout(): LayoutState {
         setOrder: order => change(l => ({ ...l, order })),
         setPairs: pairs => change(l => ({ ...l, pairs })),
         setAdvance: advance => change(l => ({ ...l, advance })),
+        setStrip: strip => change(l => ({ ...l, strip })),
+        setCanvas: canvas => change(l => ({ ...l, canvas })),
         setCell: size => change(l => ({ ...l, cell: clampCell(size) })),
         stepCell: steps => change(l => ({ ...l, cell: clampCell(l.cell + steps * CELL.step) })),
         resize: (pane, width) => change(l => ({ ...l, [pane]: width ?? DEFAULT_LAYOUT[pane] })),

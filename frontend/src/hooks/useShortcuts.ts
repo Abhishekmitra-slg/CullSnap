@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent } from 'react';
-import { commandFor } from '../commands';
+import { useEffect, useEffectEvent, useRef } from 'react';
+import { commandFor, runsOn } from '../commands';
 import { isShortcutBlocked } from '../shortcuts';
 import type { Direction } from './useActivePhoto';
 
@@ -55,12 +55,37 @@ export function useShortcuts(actions: ShortcutActions): void {
             && e.target.closest('button, a, summary, [role="button"]')) return;
         // Without this the web view would scroll, select the page or zoom the whole window.
         if (chord || e.key.startsWith('Arrow')) e.preventDefault();
-        command.run?.(actions);
+        if (runsOn(command, e)) command.run?.(actions);
+    });
+
+    // Edit, Select All of the Mac's menu tells the web view to select the text of
+    // the page and sends no key. The page hears of it only as a selection that
+    // starts without a pointer being down.
+    const pointer = useRef(false);
+    const onSelectStart = useEffectEvent((e: Event) => {
+        const target = e.target instanceof Node && !(e.target instanceof Element) ? e.target.parentElement : e.target;
+        if (pointer.current || (target instanceof Element && target.closest('input, textarea, [contenteditable]'))) return;
+        if (document.querySelector('[aria-modal="true"], [role="menu"], [data-takes-keys]')) return;
+        e.preventDefault();
+        actions.selectAll();
     });
 
     useEffect(() => {
         const handler = (e: KeyboardEvent) => onKeyDown(e);
+        const select = (e: Event) => onSelectStart(e);
+        const down = () => { pointer.current = true; };
+        const up = () => { pointer.current = false; };
         window.addEventListener('keydown', handler);
-        return () => window.removeEventListener('keydown', handler);
+        document.addEventListener('selectstart', select);
+        window.addEventListener('pointerdown', down, true);
+        window.addEventListener('pointerup', up, true);
+        window.addEventListener('pointercancel', up, true);
+        return () => {
+            window.removeEventListener('keydown', handler);
+            document.removeEventListener('selectstart', select);
+            window.removeEventListener('pointerdown', down, true);
+            window.removeEventListener('pointerup', up, true);
+            window.removeEventListener('pointercancel', up, true);
+        };
     }, []);
 }

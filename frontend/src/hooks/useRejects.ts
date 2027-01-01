@@ -36,8 +36,6 @@ export function useRejects(folder: RejectsFolder, leave: string[], history: Hist
     useLayoutEffect(() => { now.current = { folder, leave }; });
     const planned = useRef(0);
     const waiting = useRef(false);
-    // Plans run one after another: the backend keeps the one that ended last.
-    const queue = useRef<Promise<unknown>>(Promise.resolve());
     const counted = useRef(0);
 
     // Asked from the backend, never worked out here: after one of two moves is
@@ -76,12 +74,10 @@ export function useRejects(folder: RejectsFolder, leave: string[], history: Hist
         const mine = ++planned.current;
         waiting.current = true;
         setPlanning(true);
-        const turn = queue.current.then(() => mine === planned.current
-            ? PlanRejects(dir, partners, now.current.leave) : null);
-        queue.current = turn.catch(() => undefined);
         try {
-            const next = await turn;
-            if (!next || mine !== planned.current || now.current.folder.dir !== dir) return;
+            // Never waits for an earlier plan: one for a drive that stopped answering does not end.
+            const next = await PlanRejects(dir, partners, now.current.leave);
+            if (mine !== planned.current || now.current.folder.dir !== dir) return;
             if (next.shots.length === 0) {
                 setAsked(null);
                 toast.show({ title: 'Nothing to move', detail: 'No rejected photo of this folder is on the disk.' });

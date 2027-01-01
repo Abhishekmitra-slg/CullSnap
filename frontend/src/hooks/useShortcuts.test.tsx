@@ -27,6 +27,18 @@ it.each(['p', 'x', 'u', '0', '4'])('marks once for %s held down', key => {
     for (const call of Object.values(calls)) expect(call).not.toHaveBeenCalled();
 });
 
+it('selects all photos when the menu selects the page, not when the pointer does', () => {
+    const calls = actions();
+    renderHook(() => useShortcuts(calls));
+    fireEvent.pointerDown(document.body);
+    fireEvent(document.body, new Event('selectstart', { bubbles: true, cancelable: true }));
+    fireEvent.pointerUp(document.body);
+    expect(calls.selectAll).not.toHaveBeenCalled();
+    const taken = !fireEvent(document.body, new Event('selectstart', { bubbles: true, cancelable: true }));
+    expect(taken).toBe(true);
+    expect(calls.selectAll).toHaveBeenCalledOnce();
+});
+
 it.each<[string, KeyboardEventInit, keyof ShortcutActions, unknown[]]>([
     ['z', { metaKey: true }, 'undo', []],
     ['Z', { metaKey: true, shiftKey: true }, 'redo', []],
@@ -85,4 +97,13 @@ it('leaves Enter to the button that has the focus', () => {
     button.remove();
 
     expect(given.open).not.toHaveBeenCalled();
+});
+
+it('keeps a held Command+A from the web view', () => {
+    const given = actions();
+    renderHook(() => useShortcuts(given));
+    const unhandled = fireEvent.keyDown(window, { key: 'a', metaKey: true, repeat: true });
+
+    expect(unhandled).toBe(false);
+    expect(given.selectAll).not.toHaveBeenCalled();
 });

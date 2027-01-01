@@ -9,6 +9,8 @@ export interface AIResults {
     scores: Scores;
     /** The folder whose saved results have been loaded, or ''. */
     loadedDir: string;
+    /** Scored photos that the next analysis would describe. */
+    undescribed: ReadonlySet<string>;
     people: storage.FaceCluster[];
     hiddenPeople: storage.FaceCluster[];
     /** The faces of the highlighted photo. */
@@ -24,6 +26,7 @@ export interface AIResults {
  */
 export function useAIResults(dir: string, activePath: string, keepPeople: (ids: number[]) => void): AIResults {
     const [scores, setScores] = useState<Scores>({});
+    const [undescribed, setUndescribed] = useState<ReadonlySet<string>>(new Set<string>());
     const [people, setPeople] = useState<storage.FaceCluster[]>([]);
     const [hiddenPeople, setHiddenPeople] = useState<storage.FaceCluster[]>([]);
     const [detections, setDetections] = useState<storage.FaceDetection[]>([]);
@@ -35,6 +38,7 @@ export function useAIResults(dir: string, activePath: string, keepPeople: (ids: 
     const reload = useCallback(() => setVersion(n => n + 1), []);
     const clear = useCallback(() => {
         setScores({});
+        setUndescribed(new Set<string>());
         setPeople([]);
         setHiddenPeople([]);
     }, []);
@@ -75,6 +79,7 @@ export function useAIResults(dir: string, activePath: string, keepPeople: (ids: 
                 ...saved,
                 ...Object.fromEntries(Object.entries(prev).filter(([path]) => live.has(path) || !(path in saved))),
             }));
+            setUndescribed(new Set(results?.undescribed ?? []));
             const found = results?.clusters ?? [];
             setPeople(found);
             setHiddenPeople(results?.hiddenClusters ?? []);
@@ -108,5 +113,5 @@ export function useAIResults(dir: string, activePath: string, keepPeople: (ids: 
         clusterId: people.some(c => c.id === face.clusterId) ? face.clusterId : undefined,
     })), [detections, people]);
 
-    return { scores, loadedDir, people, hiddenPeople, faces, reload, clear };
+    return { scores, loadedDir, undescribed, people, hiddenPeople, faces, reload, clear };
 }

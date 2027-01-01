@@ -15,7 +15,7 @@ export function DeviceToast({ onImport }: { onImport: () => void }) {
 
     useToast(device && {
         title: `${device.name} connected`,
-        detail: 'Import photos directly to CullSnap',
+        detail: 'Add its photos to CullSnap',
         // An offer waits for an answer.
         duration: 0,
         action: { label: 'Import', onClick: () => { forget(); onImport(); } },

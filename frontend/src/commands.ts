@@ -21,8 +21,11 @@ export interface Command {
     words?: readonly string[];
     /** Whether holding the key runs it again. Never for a mark: each can move on to a photo nobody has seen. */
     repeats?: boolean;
-    /** The application menu (main.go) owns these keys, so the page must not listen for them. */
-    menu?: boolean;
+    /**
+     * The keys of its entry in the application menu (main.go), which owns them:
+     * the page must not listen for these.
+     */
+    menuKeys?: readonly string[];
     /** Only while the photo is zoomed, or only where zoom can be used. useZoom runs these. */
     zoom?: 'zoomed' | 'zoomable';
     run?: (actions: ShortcutActions) => void;
@@ -80,20 +83,20 @@ export const COMMANDS: readonly Command[] = [
 
     { id: 'view.grid', title: 'Grid', group: 'View', keys: ['g'], run: a => a.showGrid() },
     { id: 'view.cull', title: 'One large photo', group: 'View', keys: ['e'], words: ['cull', 'loupe'], run: a => a.showCull() },
-    { id: 'view.inspector', title: 'Show or hide the inspector', group: 'View', keys: ['i', 'a'], run: a => a.toggleAIPanel() },
+    { id: 'view.inspector', title: 'Show or hide the inspector', group: 'View', keys: ['i', 'a'], menuKeys: ['mod+i'], run: a => a.toggleAIPanel() },
     { id: 'view.panels', title: 'Show or hide both side panels', group: 'View', keys: ['h'], run: a => a.togglePanels() },
     { id: 'view.cells.larger', title: 'Larger photos in the grid', group: 'View', keys: ['mod+=', 'mod++'], repeats: true, run: a => a.resizeCells(1) },
     { id: 'view.cells.smaller', title: 'Smaller photos in the grid', group: 'View', keys: ['mod+-'], repeats: true, run: a => a.resizeCells(-1) },
     { id: 'view.zoom', title: 'Zoom to 100% or fit', group: 'View', keys: ['z'], zoom: 'zoomable' },
     { id: 'view.face', title: 'Zoom to the next face', group: 'View', keys: ['f'], zoom: 'zoomable' },
     { id: 'view.zoom.end', title: 'End zoom', group: 'View', keys: ['escape'], zoom: 'zoomed' },
-    { id: 'view.sidebar', title: 'Show or hide the sidebar', group: 'View', keys: ['mod+b'], menu: true },
+    { id: 'view.sidebar', title: 'Show or hide the sidebar', group: 'View', menuKeys: ['mod+b'] },
 
-    { id: 'shoot.open', title: 'Open a folder', group: 'Shoot', keys: ['mod+o'], menu: true },
+    { id: 'shoot.open', title: 'Open a folder', group: 'Shoot', menuKeys: ['mod+o'] },
 
-    { id: 'app.settings', title: 'Settings', group: 'App', keys: ['mod+,'], menu: true },
-    { id: 'app.close', title: 'Close CullSnap', group: 'App', keys: ['mod+w'], menu: true },
-    { id: 'app.minimise', title: 'Minimise the window', group: 'App', keys: ['mod+m'], menu: true },
+    { id: 'app.settings', title: 'Settings', group: 'App', menuKeys: ['mod+,'] },
+    { id: 'app.close', title: 'Close CullSnap', group: 'App', menuKeys: ['mod+w'] },
+    { id: 'app.minimise', title: 'Minimise the window', group: 'App', menuKeys: ['mod+m'] },
 ];
 
 /** The parts of a key event that decide which command it means. */
@@ -117,17 +120,21 @@ export function chordsOf(e: KeyPress): string[] {
     return star ? [`shift+${star}`] : [`shift+${key}`, key];
 }
 
-/**
- * The command of a press among those that the given filter lets through, or
- * undefined. A held key finds only commands that repeat.
- */
-export function commandFor(e: KeyPress & { repeat?: boolean }, among: (command: Command) => boolean): Command | undefined {
+/** The command of a press among those that the given filter lets through, or undefined. */
+export function commandFor(e: KeyPress, among: (command: Command) => boolean): Command | undefined {
     for (const chord of chordsOf(e)) {
         const command = COMMANDS.find(c => among(c) && c.keys?.includes(chord));
-        if (command) return e.repeat && !command.repeats ? undefined : command;
+        if (command) return command;
     }
     return undefined;
 }
+
+/**
+ * Whether a press is to run its command: a held key does so only where that is
+ * wanted. The key stays the command's all the same, so that the web view does
+ * not act on it.
+ */
+export const runsOn = (command: Command, e: { repeat: boolean }) => !e.repeat || !!command.repeats;
 
 /** The keys of the README: each line is one row of its table. */
 const README_ROWS: readonly [string, readonly string[]][] = [
@@ -169,7 +176,10 @@ const written = (chord: string) => {
 export function readmeTable(): string {
     const rows = README_ROWS.map(([what, ids]) => {
         // The second way to write the plus key is the same key to the person.
-        const keys = ids.flatMap(id => COMMANDS.find(c => c.id === id)?.keys?.filter(k => k !== 'mod++') ?? []);
+        const keys = ids.flatMap(id => {
+            const command = COMMANDS.find(c => c.id === id);
+            return [...command?.keys ?? [], ...command?.menuKeys ?? []].filter(k => k !== 'mod++');
+        });
         return `| ${keys.map(written).join(' ')} | ${what} |`;
     });
     return ['| Keys | What they do |', '|---|---|', ...rows].join('\n');

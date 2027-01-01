@@ -40,8 +40,6 @@ export function ImportsFolder() {
         <div className={styles.block}>
             {imports && <div className={styles.path}>{imports.dir}</div>}
             {imports?.syncProvider && <div className={styles.warning}>This folder syncs to {imports.syncProvider}</div>}
-            {imports?.problem && <div role="alert" className={styles.failed}>{imports.problem}</div>}
-            {problem && <div role="alert" className={styles.failed}>{problem}</div>}
             <div className={styles.buttons}>
                 {imports?.exists && (
                     <Button size="small" icon={folderIcon} onClick={() => void OpenFolderInFinder(imports.dir)}>Show in folder</Button>
@@ -51,6 +49,9 @@ export function ImportsFolder() {
                     <Button size="small" busy={changing} onClick={() => void change(UseDefaultImportsFolder)}>Use default</Button>
                 )}
             </div>
+            {/* Below the buttons, so that they stay put when a message appears. */}
+            {imports?.problem && <div role="alert" className={styles.failed}>{imports.problem}</div>}
+            {problem && <div role="alert" className={styles.failed}>{problem}</div>}
             {imports && <div className={styles.muted}>Total disk usage: {formatBytes(imports.totalBytes)}</div>}
             {devices.map(([serial, bytes]) => (
                 <div key={serial} className={styles.item}>

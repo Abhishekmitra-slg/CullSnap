@@ -79,7 +79,7 @@ func ThumbName(path string, modTime time.Time) string {
 // Returns empty string if no cache hit.
 func (tc *ThumbCache) GetCachedPath(path string, modTime time.Time) string {
 	thumbPath := filepath.Join(tc.cacheDir, tc.cacheKey(path, modTime))
-	if _, err := os.Stat(thumbPath); err == nil {
+	if Touch(thumbPath) {
 		return thumbPath
 	}
 	return ""
@@ -92,7 +92,7 @@ func (tc *ThumbCache) GenerateThumbnail(path string, modTime time.Time) (string,
 	thumbPath := filepath.Join(tc.cacheDir, tc.cacheKey(path, modTime))
 
 	// Check if already cached (race-safe)
-	if _, err := os.Stat(thumbPath); err == nil {
+	if Touch(thumbPath) {
 		return thumbPath, nil
 	}
 

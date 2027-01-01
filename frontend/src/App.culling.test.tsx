@@ -143,6 +143,65 @@ describe('advance after marking', () => {
     });
 });
 
+describe('a newly opened folder', () => {
+    const later = (name: string, minute: number) => ({ path: `/photos/${name}`, takenAt: `2026-05-03T12:0${minute}:00Z`, width: 0, height: 0 });
+    // Taken in the reverse of the order of their names.
+    const infos = names.map((name, i) => later(name, names.length - i));
+
+    it('is on the first photo shown once the capture times are there', async () => {
+        vi.mocked(backend.GetPhotoInfo).mockResolvedValue(infos as never);
+        await openFolder();
+        await waitFor(() => expect(shown()[0]).toBe('f.jpg'));
+        expect(highlighted()).toBe('f.jpg');
+    });
+
+    it('stays where the person went before they were', async () => {
+        let arrive: (v: unknown) => void = () => {};
+        vi.mocked(backend.GetPhotoInfo).mockReturnValue(new Promise(resolve => { arrive = resolve; }) as never);
+        await openFolder();
+        press('ArrowRight');
+        await act(async () => arrive(infos));
+        expect(shown()[0]).toBe('f.jpg');
+        expect(highlighted()).toBe('b.jpg');
+    });
+});
+
+describe('filmstrip', () => {
+    it('takes the place of the grid, and keys and marks work in it', async () => {
+        vi.mocked(backend.GetLayout).mockResolvedValue('{"cell":160,"strip":true}');
+        await openFolder();
+        expect(document.querySelector('.grid-panel')).toBeNull();
+        expect(screen.getByRole('grid', { name: 'Photos' })).toBeTruthy();
+        press('ArrowDown'); // one row, so one photo
+        expect(inViewer()).toBe('b.jpg');
+        press('x');
+        expect(vi.mocked(backend.SetPhotoFlags).mock.calls.at(-1)?.[0]).toEqual(['/photos/b.jpg']);
+    });
+
+    it('keeps the focus on the current photo, so that Space does not go back', async () => {
+        vi.mocked(backend.GetLayout).mockResolvedValue('{"cell":160,"strip":true}');
+        const user = await openFolder();
+        await user.click(document.querySelector<HTMLElement>('[data-index="0"]')!);
+        press('ArrowRight');
+        press('ArrowRight');
+        await waitFor(() => expect(document.activeElement?.getAttribute('data-index')).toBe('2'));
+        fireEvent.keyDown(document.activeElement!, { key: ' ' });
+        expect(inViewer()).toBe('c.jpg');
+        press('x');
+        expect(vi.mocked(backend.SetPhotoFlags).mock.calls.at(-1)?.[0]).toEqual(['/photos/c.jpg']);
+    });
+
+    it('is chosen below the photo, and the background by a right click on it', async () => {
+        const user = await openFolder();
+        fireEvent.contextMenu(document.querySelector('.viewer-image-container')!);
+        await user.click(await screen.findByRole('menuitemcheckbox', { name: 'White' }));
+        expect(document.querySelector('[data-canvas]')?.getAttribute('data-canvas')).toBe('white');
+        await user.click(screen.getByRole('button', { name: 'Marking options' }));
+        await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Filmstrip instead of the grid' }));
+        await waitFor(() => expect(document.querySelector('.grid-panel')).toBeNull());
+    });
+});
+
 describe('filters and order', () => {
     const scores: Record<string, [number, number]> = {
         'a.jpg': [0.3, 0], 'b.jpg': [0.9, 1], 'c.jpg': [0.6, 0], 'd.jpg': [0.8, 2], 'e.jpg': [0.5, 1],
@@ -304,7 +363,8 @@ describe('filters and order', () => {
         await act(async () => read());
 
         await waitFor(() => expect(shown()).toEqual([...names].reverse()));
-        expect(highlighted()).toBe('a.jpg');
+        // Nothing has been done yet, so the folder stays on its first photo.
+        expect(highlighted()).toBe('f.jpg');
     });
 
     it('lets the arrow keys follow what is shown', async () => {
@@ -512,6 +572,20 @@ describe('analysis', () => {
             expect(screen.queryByText(/not analyzed/)).toBeNull();
         });
     }
+
+    it('offers to continue a run that was paused while it described photos', async () => {
+        vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ enabled: true, plugins: [] } as never);
+        vi.mocked(backend.GetAIResults).mockResolvedValue({
+            scores: names.map(n => ({ photoPath: `/photos/${n}`, overallScore: 1, faceCount: 0 })),
+            clusters: [], hiddenClusters: [], undescribed: [`/photos/${names[0]}`, '/photos/gone.jpg'],
+        } as never);
+        const user = await openFolder();
+
+        // A photo that is no longer there is not counted.
+        expect(screen.getByText('1 photo not described')).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Continue analysis' }));
+        expect(backend.RunAIAnalysis).toHaveBeenCalledWith('/photos');
+    });
 });
 
 describe('menu', () => {

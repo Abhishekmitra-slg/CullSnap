@@ -1,0 +1,127 @@
+package llm
+
+import (
+	"bytes"
+	"cullsnap/internal/logger"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"sync"
+)
+
+// The ways a key is sent.
+const (
+	AuthBearer = "bearer"
+	AuthAPIKey = "api-key"
+)
+
+// The forms of a picture in an OpenAI-compatible request.
+const (
+	PictureObject = "object"
+	PictureString = "string"
+)
+
+// Why a model is suggested. It says what is known, price and size: nobody has
+// compared how well the models judge photos.
+const (
+	WhyCheapest = "cheapest"
+	WhyStronger = "stronger"
+)
+
+// ProfileCustom is the profile of a server whose address the person types.
+const ProfileCustom = "custom"
+
+// Suggestion is a model that a profile recommends.
+type Suggestion struct {
+	ID  string `json:"id"`
+	Why string `json:"why"`
+}
+
+// Profile is what CullSnap knows about one provider. It is data: a new provider
+// with a known adapter needs no code.
+type Profile struct {
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	Adapter      string         `json:"adapter"`
+	BaseURL      string         `json:"baseURL"` // "" if typed in
+	BaseURLFixed bool           `json:"baseURLFixed"`
+	NeedsKey     bool           `json:"needsKey"`
+	KeyPage      string         `json:"keyPage"`
+	PrivacyPage  string         `json:"privacyPage"`
+	Auth         string         `json:"auth"` // for custom the person may choose AuthAPIKey
+	Dialect      Dialect        `json:"dialect"`
+	Detail       string         `json:"detail,omitempty"`
+	PictureForm  string         `json:"pictureForm"`
+	Body         map[string]any `json:"body,omitempty"` // merged into each request
+	MaxPictures  int            `json:"maxPictures"`
+	Workers      int            `json:"workers"`
+	Suggested    []Suggestion   `json:"suggested"`
+	Notes        []string       `json:"notes,omitempty"` // keys of texts in the frontend
+	// CostInUsage: each answer tells its cost in dollars as usage.cost.
+	CostInUsage bool `json:"costInUsage,omitempty"`
+	// ModelPrefix is cut from the ids of the model list.
+	ModelPrefix string `json:"modelPrefix,omitempty"`
+	// Tested is the date on which the conformance suite passed with a real key,
+	// or "".
+	Tested string `json:"tested"`
+}
+
+//go:embed profiles.json
+var profilesJSON []byte
+
+func parseProfiles(data []byte) ([]Profile, error) {
+	var list []Profile
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&list); err != nil {
+		return nil, fmt.Errorf("llm: bad profiles: %w", err)
+	}
+	return list, nil
+}
+
+var loadProfiles = sync.OnceValue(func() []Profile {
+	list, err := parseProfiles(profilesJSON)
+	if err != nil && logger.Log != nil {
+		logger.Log.Error("llm: no profiles", "error", err)
+	}
+	return list
+})
+
+// clone keeps callers from changing the loaded profiles.
+func (p Profile) clone() Profile {
+	p.Body = maps.Clone(p.Body)
+	p.Suggested = slices.Clone(p.Suggested)
+	p.Notes = slices.Clone(p.Notes)
+	return p
+}
+
+// Profiles returns all profiles, in the order of the file.
+func Profiles() []Profile {
+	list := loadProfiles()
+	out := make([]Profile, len(list))
+	for i := range list {
+		out[i] = list[i].clone()
+	}
+	return out
+}
+
+// Offered returns the profiles that may be shown: all in a development build,
+// else those that were tested with a real key, and custom.
+func Offered(development bool) []Profile {
+	return slices.DeleteFunc(Profiles(), func(p Profile) bool {
+		return !development && p.Tested == "" && p.ID != ProfileCustom
+	})
+}
+
+// ProfileByID returns the profile with that id.
+func ProfileByID(id string) (Profile, bool) {
+	list := loadProfiles()
+	for i := range list {
+		if list[i].ID == id {
+			return list[i].clone(), true
+		}
+	}
+	return Profile{}, false
+}
