@@ -3,3 +3,5 @@ title: CullSnap
 description: A blazing-fast, native desktop photo & video culling tool for photographers.
 show_downloads: true
 google_analytics:
+# Describes what no release has yet. Take it out of this list with that release.
+exclude: [automation.md]
