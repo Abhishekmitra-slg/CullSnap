@@ -47,11 +47,24 @@ type UntrustedText string
 
 // MarshalJSON cuts and cleans the text.
 func (t UntrustedText) MarshalJSON() ([]byte, error) {
+	data, err := json.Marshal(clean(string(t), maxUntrusted, true))
+	if err != nil {
+		return nil, fmt.Errorf("failed to write a text: %w", err)
+	}
+	return data, nil
+}
+
+// clean cuts a text of a file, a model or a caller to so many runes and drops
+// control and format characters. Without lines, a line break becomes a space.
+func clean(text string, most int, lines bool) string {
 	var b strings.Builder
 	n := 0
-	for _, r := range string(t) {
-		if n == maxUntrusted {
+	for _, r := range text {
+		if n == most {
 			break
+		}
+		if r == '\n' && !lines {
+			r = ' '
 		}
 		if r != '\n' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
 			continue
@@ -59,11 +72,7 @@ func (t UntrustedText) MarshalJSON() ([]byte, error) {
 		b.WriteRune(r)
 		n++
 	}
-	data, err := json.Marshal(b.String())
-	if err != nil {
-		return nil, fmt.Errorf("failed to write a text: %w", err)
-	}
-	return data, nil
+	return b.String()
 }
 
 // encode writes a result, cutting a list that is too long.

@@ -12,6 +12,7 @@ const (
 	CodeFolderNeeded Code = "folder_needed"
 	CodeRefused      Code = "refused"
 	CodeBusy         Code = "busy"
+	CodeLimit        Code = "limit" // of what may be done in a turn or a day
 	CodeTooLarge     Code = "too_large"
 	CodeFailed       Code = "failed"
 )

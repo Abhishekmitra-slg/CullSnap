@@ -1,0 +1,86 @@
+package actions
+
+import (
+	"context"
+	"time"
+)
+
+// Desk is where a caller's suggestions, offers and requests wait for the person.
+// The Scope of a caller that has one implements it; without it the tools that
+// need it are refused.
+//
+// Files are full paths, of the caller's own folder. Nothing it answers with is
+// text of the caller's or names a file, a folder or a person, except
+// Suggestion.File, which never leaves as it is.
+type Desk interface {
+	// Mark puts marks before the person as suggestions of this caller. With
+	// direct, the person lets the caller mark by itself, and a photo that has no
+	// mark may be marked at once. A desk that can't do that suggests, and says so
+	// in what it answers. It refuses a call as a whole, with an *Error, for
+	// instance at a limit: nothing is done and left unrecorded.
+	Mark(ctx context.Context, folder string, direct bool, marks []NewMark) (Marked, error)
+	// Suggestions returns what this caller has suggested for the folder, the
+	// newest first, and what became of it.
+	Suggestions(ctx context.Context, folder string) ([]Suggestion, error)
+	// Offer shows the person a line that shows these files when clicked. It never
+	// changes what the window shows by itself: the next key press would mark a
+	// photo the person did not mean.
+	Offer(ctx context.Context, folder string, files []string) error
+	// Request returns a request of this caller. While it is open, it waits for
+	// the answer up to wait, and returns early when ctx ends. An id it does not
+	// know is an *Error.
+	Request(ctx context.Context, id string, wait time.Duration) (Request, error)
+}
+
+// The flags of a suggested mark.
+const (
+	FlagPicked   = "picked"
+	FlagRejected = "rejected"
+	FlagNone     = "none" // takes the flag away
+)
+
+// NewMark is a mark a caller suggests for one shot.
+type NewMark struct {
+	Files  []string // every file of the shot, as the database keeps marks per file
+	Flag   string   // FlagPicked, FlagRejected, FlagNone or empty to leave it
+	Stars  *int     // 0 to 5, or nil to leave them
+	Reason string   // the caller's words, cut and cleaned
+}
+
+// Marked counts the shots of one Mark call.
+type Marked struct {
+	Suggested int // they wait for the person
+	Applied   int // marked at once
+	Unchanged int // they are marked so already
+}
+
+// The states of a suggestion.
+const (
+	SuggestionOpen      = "open"
+	SuggestionApplied   = "applied"
+	SuggestionDismissed = "dismissed"
+	SuggestionReplaced  = "replaced" // the caller suggested something newer
+	SuggestionOutdated  = "outdated" // the photo or its marks changed since
+)
+
+// Suggestion is one file of what was suggested.
+type Suggestion struct {
+	File  string
+	Flag  string
+	Stars *int
+	State string
+}
+
+// The states of a request.
+const (
+	RequestWaiting  = "waiting"
+	RequestDone     = "done"
+	RequestDeclined = "declined"
+	RequestExpired  = "expired"
+)
+
+// Request is a step the caller has asked the person to take.
+type Request struct {
+	State   string
+	Outcome string // CullSnap's own words, such as "moved 41 of 43"; empty while waiting
+}
