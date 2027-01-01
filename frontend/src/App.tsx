@@ -5,6 +5,10 @@ import { PhotoGrid } from './grid/PhotoGrid';
 import { SizeSlider } from './grid/SizeSlider';
 import { Viewer } from './loupe/Viewer';
 import { ActionBar } from './loupe/ActionBar';
+import { CANVAS_CHOICES } from './loupe/canvas';
+import { Filmstrip } from './loupe/Filmstrip';
+import { Menu } from './ui/Menu/Menu';
+import type { ClickKind } from './grid/PhotoGrid';
 import actionBarStyles from './loupe/ActionBar.module.css';
 import { SettingsView } from './settings/SettingsView';
 import type { SectionId } from './settings/settings';
@@ -37,6 +41,7 @@ import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
 import { useBackendEvent } from './hooks/useBackendEvent';
 import { useDialogs } from './hooks/useDialogs';
+import { useHistory } from './hooks/useHistory';
 import { OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
@@ -78,7 +83,7 @@ import { Ban, Layers, Sparkles, Undo2 } from 'lucide-react';
 function App() {
     const { choice: themeChoice, setChoice: setTheme } = useTheme();
     const [gridColumns, setGridColumns] = useState(1);
-    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, togglePanels, setPairs, setAdvance } = useLayout();
+    const { layout, setView, setOrder, setCell, stepCell, resize, toggleSidebar, toggleInspector, showInspector, togglePanels, setPairs, setAdvance, setStrip, setCanvas } = useLayout();
     const aiPanelVisible = !layout.hidden.inspector;
     const dialogs = useDialogs();
     const { show: showDialog } = dialogs;
@@ -121,7 +126,7 @@ function App() {
         dir: folder.photosDir,
         remove: gone => folder.update(list => list.filter(p => !gone.has(p.Path))),
         reload: openFolder,
-    }, pairs.halfRejected);
+    }, pairs.halfRejected, marks.history);
     // Photos on their way out of the folder, or back into it, can't be marked or exported.
     const movingPaths = useMemo(
         () => new Set([...duplicates.movingPaths, ...rejects.movingPaths]), [duplicates.movingPaths, rejects.movingPaths]);
@@ -185,13 +190,32 @@ function App() {
     const selection = useSelection(activePhotoPath, shown);
     // What the next mark applies to.
     const targets = selection.targets.filter(path => !movingPaths.has(path));
+    // Similar shots are shown in groups, which only the grid can.
+    const strip = layout.view === 'cull' && layout.strip && shoot.entry !== 'similar';
+    // In a strip up and down move by one photo, as there is one row.
+    const columns = strip ? 1 : gridColumns;
+    const [canvasMenu, setCanvasMenu] = useState<{ x: number; y: number; from: Element | null } | null>(null);
+    // A menu without a button leaves giving the focus back to its caller.
+    const closeCanvasMenu = () => {
+        if (canvasMenu?.from instanceof HTMLElement) canvasMenu.from.focus({ preventScroll: true });
+        setCanvasMenu(null);
+    };
+    const clickPhoto = (photo: model.Photo, how: ClickKind) => {
+        // Not in the list, so it was clicked under Hidden Duplicates.
+        clickedHidden.current = shown.includes(photo.Path) ? '' : photo.Path;
+        if (how === 'range') selection.extend(photo.Path, shown);
+        else if (how === 'add') selection.toggle(photo.Path);
+        else selection.select(photo.Path);
+        active.show(photo);
+    };
+    const emptyAction = () => hiding.length > 0 ? { label: 'Clear filters', onClick: photoFilters.clear } : undefined;
     // Also a single photo that is not the current one, so that what a key marks is seen.
     const several = targets.length > 1 || (targets.length === 1 && targets[0] !== activePhotoPath);
     // After a mark the next photo, if that is asked for. Never with several, which
     // would leave all but one of them behind, and not after a mark was taken away.
     const advance = (marked: boolean, asked = layout.advance) => {
         if (!asked || !marked || several) return;
-        const next = active.step(displayPhotos, 'ArrowRight', gridColumns);
+        const next = active.step(displayPhotos, 'ArrowRight', columns);
         if (next) selection.select(next.Path);
     };
     const allPicked = targets.length > 0 && targets.every(path => pickedPhotos.has(path));
@@ -221,6 +245,8 @@ function App() {
     useToast(marks.problem ? { title: 'Not saved', detail: marks.problem, kind: 'error' } : null, marks.dismissProblem);
     useToast(duplicates.notice ? {
         title: 'Similar shots', detail: duplicates.notice, kind: duplicates.noticeIsProblem ? 'error' : 'info',
+        duration: duplicates.noticeCanUndo && !duplicates.noticeIsProblem ? 10_000 : undefined,
+        action: duplicates.noticeCanUndo ? { label: 'Undo', onClick: () => void duplicates.undo(openFolder) } : undefined,
     } : null, duplicates.dismissNotice);
     useToast(folder.unreadable > 0 ? {
         title: 'Some files are not shown',
@@ -310,7 +336,36 @@ function App() {
     useBackendEvent('menu:sidebar', behindNoDialog(toggleSidebar));
     useBackendEvent('menu:panels', behindNoDialog(togglePanels));
 
+    const inFolder = useMemo(() => new Set(everyFile.map(p => p.Path)), [everyFile]);
+    // The files of a step that was just taken back or done again. The view goes to
+    // them once the list with the changed marks is drawn, as a filter may have
+    // hidden their photo until then.
+    const sought = useRef<ReadonlySet<string> | null>(null);
+    useLayoutEffect(() => {
+        const wanted = sought.current;
+        if (!wanted) return;
+        sought.current = null;
+        if (wanted.has(activePhotoPath)) return;
+        const matches = (p: model.Photo) => wanted.has(p.Path);
+        // Under All, photos moved aside as similar are on screen below the list.
+        const photo = displayPhotos.find(matches) ?? (shoot.entry === 'all' ? moved.find(matches) : undefined);
+        if (photo) clickPhoto(photo, 'only'); // else the filters hide it, and they stay as they are
+    });
+    const similarBusy = duplicates.isRunning || duplicates.movingPaths.size > 0;
+    const history = useHistory(marks, {
+        count: paths => new Set(paths.map(path => shownAs(path, raws))).size,
+        present: path => inFolder.has(path) && !movingPaths.has(path),
+        // Brings the view to a photo of the step, unless one is current.
+        show: paths => { sought.current = new Set(paths.map(path => shownAs(path, raws))); },
+        moves: {
+            rejects: { busy: rejects.busy, undo: rejects.undo },
+            similar: { busy: similarBusy, undo: async () => duplicates.undo(openFolder) },
+        },
+    });
+
     useShortcuts({
+        undo: () => void history.undo(),
+        redo: () => void history.redo(),
         toggleAIPanel,
         togglePick: () => pickTargets(),
         reject: () => rejectTargets(),
@@ -321,12 +376,12 @@ function App() {
         rateAndNext: stars => rateTargets(stars, true),
         clearRating: unrateTargets,
         move: direction => {
-            const next = active.step(displayPhotos, direction, gridColumns);
+            const next = active.step(displayPhotos, direction, columns);
             if (next) selection.select(next.Path);
             else selection.collapse();
         },
         extend: direction => {
-            const next = active.step(displayPhotos, direction, gridColumns);
+            const next = active.step(displayPhotos, direction, columns);
             if (next) selection.extend(next.Path, shown);
         },
         selectAll: () => selection.selectAll(shown),
@@ -410,7 +465,8 @@ function App() {
                 </Button>
             )}
             {rejects.undoCount > 0 && (
-                <Button kind="quiet" size="small" icon={<Undo2 {...actionIcon} />} busy={rejects.busy} onClick={rejects.undo}>
+                <Button kind="quiet" size="small" icon={<Undo2 {...actionIcon} />} busy={rejects.busy}
+                    disabled={similarBusy} onClick={() => void rejects.undo()}>
                     Put back {formatCount(rejects.undoCount)} {rejects.undoCount === 1 ? 'file' : 'files'}
                 </Button>
             )}
@@ -420,7 +476,8 @@ function App() {
                 </Button>
             )}
             {duplicates.undoCount > 0 && (
-                <Button kind="quiet" size="small" icon={<Undo2 {...actionIcon} />} busy={duplicates.isRunning} onClick={() => void duplicates.undo(openFolder)}>
+                <Button kind="quiet" size="small" icon={<Undo2 {...actionIcon} />} busy={duplicates.isRunning}
+                    disabled={rejects.busy} onClick={() => void duplicates.undo(openFolder)}>
                     Undo Last Move
                 </Button>
             )}
@@ -475,7 +532,7 @@ function App() {
             <Shell
                 // With no folder there is one empty pane, not a grid and a viewer
                 // that each say there is nothing.
-                layout={currentDir ? layout : { ...layout, view: 'grid' }}
+                layout={currentDir ? { ...layout, strip } : { ...layout, view: 'grid' }}
                 onResize={resize}
                 toolbar={(
                     <Toolbar
@@ -537,7 +594,7 @@ function App() {
                         onOpenDevice={openDevice}
                         onOpenCloud={() => addPhotos('cloud')}
                     />
-                ) : (<>
+                ) : !strip && (<>
                     <PhotoGrid
                         cellSize={layout.cell}
                         photos={displayPhotos}
@@ -548,18 +605,11 @@ function App() {
                         raws={raws}
                         currentPath={activePhotoPath}
                         multiSelected={several ? selection.selected : undefined}
-                        onPhotoClick={(photo, how) => {
-                            // Not in the list, so it was clicked under Hidden Duplicates.
-                            clickedHidden.current = shown.includes(photo.Path) ? '' : photo.Path;
-                            if (how === 'range') selection.extend(photo.Path, shown);
-                            else if (how === 'add') selection.toggle(photo.Path);
-                            else selection.select(photo.Path);
-                            active.show(photo);
-                        }}
+                        onPhotoClick={clickPhoto}
                         // The click before it has made the photo current.
                         onPhotoOpen={openPhoto}
                         emptyText={emptyText}
-                        emptyAction={hiding.length > 0 ? { label: 'Clear filters', onClick: photoFilters.clear } : undefined}
+                        emptyAction={emptyAction()}
                         ratings={photoRatings}
                         starNotes={pairs.starNotes}
                         onRate={(path, stars) => pairs.setRating([path], stars)}
@@ -582,12 +632,21 @@ function App() {
                     )}
                 </>)}
                 photo={currentDir && (
-                    <div className={actionBarStyles.stage}>
+                    <div
+                        className={actionBarStyles.stage}
+                        data-canvas={layout.canvas}
+                        onContextMenu={e => {
+                            // A video has a menu of its own.
+                            if (!(e.target instanceof Element) || !e.target.closest('.viewer-image-container') || e.target.closest('video')) return;
+                            e.preventDefault();
+                            setCanvasMenu({ x: e.clientX, y: e.clientY, from: document.activeElement });
+                        }}
+                    >
                         <Viewer
                             photo={active.photo}
                             photos={displayPhotos}
                             sizes={dates.dir === folder.photosDir ? dates.sizes : undefined}
-                            // One message about an empty result is enough, and the grid has it.
+                            // One message about an empty result is enough, and the grid or strip has it.
                             blank={photos.length > 0 && displayPhotos.length === 0}
                             onTrimChange={trim}
                             isSelected={pickedPhotos.has(activePhotoPath || '')}
@@ -601,6 +660,36 @@ function App() {
                                 showInspector();
                             }}
                         />
+                        {strip && (
+                            <Filmstrip
+                                photos={displayPhotos}
+                                picked={pickedPhotos}
+                                rejected={rejectedPhotos}
+                                exported={exportedPhotos}
+                                ratings={photoRatings}
+                                starNotes={pairs.starNotes}
+                                raws={raws}
+                                scores={results.scores}
+                                currentPath={activePhotoPath}
+                                multiSelected={several ? selection.selected : undefined}
+                                onPhotoClick={clickPhoto}
+                                onRate={(path, stars) => pairs.setRating([path], stars)}
+                                emptyText={emptyText}
+                                emptyAction={emptyAction()}
+                            />
+                        )}
+                        {canvasMenu && (
+                            <Menu
+                                label="Background behind the photo"
+                                at={canvasMenu}
+                                onClose={closeCanvasMenu}
+                                items={CANVAS_CHOICES.map(choice => ({
+                                    label: choice.label,
+                                    checked: layout.canvas === choice.value,
+                                    onSelect: () => { setCanvas(choice.value); closeCanvasMenu(); },
+                                }))}
+                            />
+                        )}
                         {active.photo && (
                             <ActionBar
                                 count={targets.length}
@@ -610,6 +699,8 @@ function App() {
                                 note={pairs.starNotes.get(activePhotoPath)}
                                 advance={layout.advance}
                                 onAdvance={setAdvance}
+                                strip={layout.strip}
+                                onStrip={setStrip}
                                 onPick={() => pickTargets()}
                                 // A button shown as pressed lets go again.
                                 onReject={() => allRejected ? unflagTargets() : rejectTargets()}
@@ -642,6 +733,10 @@ function App() {
                         onPairs={setPairs}
                         advance={layout.advance}
                         onAdvance={setAdvance}
+                        strip={layout.strip}
+                        onStrip={setStrip}
+                        canvas={layout.canvas}
+                        onCanvas={setCanvas}
                         cellSize={layout.cell}
                         onCellSize={setCell}
                         onOpenAbout={() => showDialog('about')}

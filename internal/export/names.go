@@ -47,12 +47,12 @@ func (t *occupied) add(name string) {
 }
 
 // free returns the destination paths for the files of one shot, all with the same
-// number or none.
+// number or none. prefix goes before each name.
 //
 // A free name is not enough. Editors apply "IMG_1.xmp" to any photo called IMG_1,
 // so a shot also gets a number if it would share its name with a shot that is
 // there and either of the two has an .xmp file.
-func (t *occupied) free(files []string) ([]string, error) {
+func (t *occupied) free(files []string, prefix string) ([]string, error) {
 	withEdits := false
 	for _, path := range files {
 		withEdits = withEdits || raw.IsSidecar(path)
@@ -62,6 +62,10 @@ next:
 		paths := make([]string, 0, len(files))
 		for _, path := range files {
 			name := filepath.Base(path)
+			// A file exported this way before has its date already.
+			if !strings.HasPrefix(name, prefix) {
+				name = prefix + name
+			}
 			if number > 0 {
 				stem, ext := raw.SplitShotPath(name)
 				name = fmt.Sprintf("%s_%d%s", stem, number, ext)

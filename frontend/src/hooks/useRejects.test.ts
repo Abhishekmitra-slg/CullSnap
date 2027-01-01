@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GetRejectUndoCount, MoveRejects, PlanRejects, UndoRejectMove } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
+import { History } from '../history';
 import { useRejects } from './useRejects';
 
 vi.mock('../../wailsjs/go/app/App');
@@ -13,9 +14,11 @@ const plan = (of: Partial<app.RejectPlan> = {}) => app.RejectPlan.createFrom({
 
 const NONE: string[] = [];
 
+const history = new History();
+
 function setup(leave = NONE) {
     const folder = { dir: '/a', remove: vi.fn(), reload: vi.fn().mockResolvedValue(undefined) };
-    const view = renderHook((dir: string) => useRejects({ ...folder, dir }, leave), { initialProps: '/a' });
+    const view = renderHook((dir: string) => useRejects({ ...folder, dir }, leave, history), { initialProps: '/a' });
     return { folder, ...view };
 }
 

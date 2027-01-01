@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { GetCacheSizes, OpenLog, ResetAppConfig } from '../../wailsjs/go/app/App';
 import { app } from '../../wailsjs/go/models';
 import { CELL } from '../grid/gridLayout';
+import { CANVAS_CHOICES, type Canvas } from '../loupe/canvas';
 import { themeChoices, type ThemeChoice } from '../theme';
 import { AlertDialog } from '../ui/AlertDialog/AlertDialog';
 import { Button } from '../ui/Button/Button';
@@ -31,6 +32,10 @@ export interface Context {
     onPairs: (pairs: boolean) => void;
     advance: boolean;
     onAdvance: (advance: boolean) => void;
+    strip: boolean;
+    onStrip: (strip: boolean) => void;
+    canvas: Canvas;
+    onCanvas: (canvas: Canvas) => void;
     cellSize: number;
     onCellSize: (size: number) => void;
     onOpenAbout: () => void;
@@ -39,7 +44,7 @@ export interface Context {
     onSetUpAI: () => void;
 }
 
-type ConfigSwitch = 'ratingsInXMP' | 'exportSidecars' | 'exportLiveVideo' | 'exportRAW' | 'aiScoringEnabled' | 'keepAIEngineRunning';
+type ConfigSwitch = 'ratingsInXMP' | 'exportSidecars' | 'exportLiveVideo' | 'exportRAW' | 'exportDatePrefix' | 'aiScoringEnabled' | 'keepAIEngineRunning';
 
 const toggle = (key: ConfigSwitch) => ({ config, labels, save }: Context) =>
     <Switch labels={labels} checked={config[key]} onChange={checked => void save(key, checked)} />;
@@ -149,12 +154,15 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
     theme: ({ theme, onThemeChange }) => <Select label="Theme" options={themeChoices} value={theme} onChange={onThemeChange} />,
     // Part of the layout of the window, which saves it, as is the size.
     pairs: ({ labels, pairs, onPairs }) => <Switch labels={labels} checked={pairs} onChange={onPairs} />,
+    strip: ({ labels, strip, onStrip }) => <Switch labels={labels} checked={strip} onChange={onStrip} />,
+    canvas: ({ canvas, onCanvas }) => <Select label="Background" options={CANVAS_CHOICES} value={canvas} onChange={onCanvas} />,
     photoSize: ({ cellSize, onCellSize }) =>
         <SizeControl label="Photo size" min={CELL.min} max={CELL.max} step={CELL.step} value={cellSize} onChange={onCellSize} />,
     importsDir: () => <ImportsFolder />,
     exportSidecars: toggle('exportSidecars'),
     exportLiveVideo: toggle('exportLiveVideo'),
     exportRAW: toggle('exportRAW'),
+    exportDatePrefix: toggle('exportDatePrefix'),
     aiScoringEnabled: toggle('aiScoringEnabled'),
     aiModels: () => <ModelDownload />,
     aiEngine: ({ setupAIOpen, onSetUpAI }) => <Engine setupOpen={setupAIOpen} onSetUp={onSetUpAI} />,

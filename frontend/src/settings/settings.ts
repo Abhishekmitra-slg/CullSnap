@@ -47,6 +47,9 @@ export const SETTINGS = [
     { id: 'theme', section: 'appearance', title: 'Theme', words: 'dark light system colours' },
     { id: 'pairs', section: 'appearance', title: 'Show RAW and JPEG as one photo',
         help: 'A RAW file and the JPEG or HEIC of the same name are one photo in the grid. Marks go to both.', words: 'pair heic grid' },
+    { id: 'strip', section: 'appearance', title: 'Filmstrip instead of the grid',
+        help: 'In view Cull the photos are in one row below the large one.', words: 'strip row cull' },
+    { id: 'canvas', section: 'appearance', title: 'Background behind the photo', words: 'canvas black white grey brightness' },
     { id: 'photoSize', section: 'appearance', title: 'Photo size in the grid', words: 'cell thumbnail bigger smaller zoom' },
 
     { id: 'importsDir', section: 'import', key: 'importsDir', title: 'Imports folder',
@@ -55,6 +58,7 @@ export const SETTINGS = [
     { id: 'exportSidecars', section: 'export', key: 'exportSidecars', title: 'Export .xmp files', words: 'ratings sidecar' },
     { id: 'exportLiveVideo', section: 'export', key: 'exportLiveVideo', title: 'Export the video of a Live Photo', words: 'movie mov iphone' },
     { id: 'exportRAW', section: 'export', key: 'exportRAW', title: 'Export the RAW file of a picked JPEG or HEIC', words: 'raw pair' },
+    { id: 'exportDatePrefix', section: 'export', key: 'exportDatePrefix', title: 'Put the date taken before exported names', words: 'rename file name' },
 
     { id: 'aiScoringEnabled', section: 'ai', key: 'aiScoringEnabled', title: 'AI scoring',
         help: 'Scores and describes photos on this computer. Your photos are not sent anywhere.', words: 'artificial intelligence analyze' },
