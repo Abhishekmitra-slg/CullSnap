@@ -214,7 +214,12 @@ func TestErrorTable(t *testing.T) {
 		var failed *llm.Error
 		require.ErrorAs(t, err, &failed, tt.status)
 		assert.Equal(t, tt.kind, failed.Kind, "%d %s", tt.status, tt.code)
-		assert.Equal(t, llm.BilledNo, failed.Billed)
+		billed := llm.BilledNo
+		// A gateway that gave up leaves open whether the model ran.
+		if tt.status == 504 {
+			billed = llm.BilledMaybe
+		}
+		assert.Equal(t, billed, failed.Billed, tt.status)
 		assert.Equal(t, tt.status, failed.Status)
 		assert.Equal(t, "response_format", failed.Param)
 		assert.Contains(t, failed.Detail(), "Incorrect API key provided: [key]")

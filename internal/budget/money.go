@@ -13,7 +13,10 @@ type Price struct {
 	// MaxInput is the most input tokens per request for which the price holds,
 	// 0 for any: some models cost more for long requests.
 	MaxInput int64
-	Known    bool
+	// SurchargePercent is added to the cost: what a provider may bill above its
+	// listed price, so that a hold never stays below the bill.
+	SurchargePercent int
+	Known            bool
 }
 
 // Amount is what one request uses.
@@ -32,7 +35,10 @@ const maxAmount = 1 << 50
 func (p Price) Of(input, output int64) Amount {
 	a := Amount{InputTokens: bounded(input), OutputTokens: bounded(output)}
 	if p.Known {
-		a.Cost = Money(bounded(times(a.InputTokens, int64(p.Input)) + times(a.OutputTokens, int64(p.Output))))
+		listed := bounded(times(a.InputTokens, int64(p.Input)) + times(a.OutputTokens, int64(p.Output)))
+		extra := int64(max(p.SurchargePercent, 0))
+		// Rounded up: a hold may be a little high, never low.
+		a.Cost = Money(bounded(listed + (times(listed, extra)+99)/100))
 	}
 	return a
 }

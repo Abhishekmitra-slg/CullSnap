@@ -164,6 +164,7 @@ type answer struct {
 		CacheCreationTokens int64  `json:"cache_creation_input_tokens"`
 		CacheReadTokens     int64  `json:"cache_read_input_tokens"`
 		OutputTokens        *int64 `json:"output_tokens"`
+		InferenceGeo        string `json:"inference_geo"`
 	} `json:"usage"`
 }
 
@@ -178,7 +179,9 @@ func (a *answer) usage() llm.Usage {
 	if input <= 0 || *u.OutputTokens < 0 {
 		return llm.Usage{}
 	}
-	return llm.Usage{Input: input, Output: *u.OutputTokens, Known: true}
+	// A workspace set to process in the US is billed a tenth more (the profile's
+	// surcharge). Only an answer that says "global" rules that out.
+	return llm.Usage{Input: input, Output: *u.OutputTokens, Known: true, AtListPrice: u.InferenceGeo == "global"}
 }
 
 // finish says how an answer ended. A reason that is not known is not taken for a
@@ -230,18 +233,28 @@ func (p *Provider) Complete(ctx context.Context, req llm.Request) (llm.Response,
 	return out, nil
 }
 
+// spendCap is the code of a 429 that no waiting mends.
+const spendCap = "enforced_spend_limit_reached"
+
 // readError reads {"type":"error","error":{"type":…,"message":…}}.
 func readError(data []byte) llm.ProviderError {
 	var body struct {
 		Error struct {
 			Type    string `json:"type"`
 			Message string `json:"message"`
+			Details struct {
+				ErrorCode string `json:"error_code"`
+			} `json:"details"`
 		} `json:"error"`
 	}
 	if json.Unmarshal(data, &body) != nil {
 		return llm.ProviderError{}
 	}
-	return llm.ProviderError{Code: body.Error.Type, Message: body.Error.Message}
+	code := body.Error.Type
+	if body.Error.Details.ErrorCode == spendCap {
+		code = spendCap
+	}
+	return llm.ProviderError{Code: code, Message: body.Error.Message}
 }
 
 type modelPage struct {

@@ -67,6 +67,8 @@ type Profile struct {
 	Notes       []string       `json:"notes,omitempty"` // keys of texts in the frontend
 	// CostInUsage: each answer tells its cost in dollars as usage.cost.
 	CostInUsage bool `json:"costInUsage,omitempty"`
+	// SurchargePercent is what an account's settings can add to the listed price.
+	SurchargePercent int `json:"surchargePercent,omitempty"`
 	// ModelPrefix is cut from the ids of the model list.
 	ModelPrefix string `json:"modelPrefix,omitempty"`
 	// Tested is the date on which the conformance suite passed with a real key,

@@ -63,6 +63,7 @@
     "id": "anthropic",
     "name": "Anthropic",
     "adapter": "anthropic",
+    "surchargePercent": 10,
     "baseURL": "https://api.anthropic.com/v1",
     "baseURLFixed": true,
     "needsKey": true,
