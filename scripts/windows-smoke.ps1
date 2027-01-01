@@ -33,12 +33,22 @@ for ($i = 0; $i -lt $colours.Count; $i++) {
 Add-Type -Namespace Smoke -Name User32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int length);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
 '@
 
 function Get-FrontTitle {
     $title = [Text.StringBuilder]::new(256)
     [void][Smoke.User32]::GetWindowText([Smoke.User32]::GetForegroundWindow(), $title, $title.Capacity)
     $title.ToString()
+}
+
+# Whether the app's folder dialog is in front. Another program's window can come to
+# the front on a runner, and keys typed into it would go nowhere near CullSnap.
+function Test-DialogInFront {
+    $front = [Smoke.User32]::GetForegroundWindow()
+    $owner = [uint32]0
+    [void][Smoke.User32]::GetWindowThreadProcessId($front, [ref] $owner)
+    $front -ne $main -and $owner -eq $process.Id
 }
 
 function Save-Screen([string] $name) {
@@ -105,9 +115,12 @@ try {
     $main = $process.MainWindowHandle
     $opened = $false
     for ($try = 0; $try -lt 12 -and -not $opened; $try++) {
+        # Takes the front back if something else has taken it.
+        if (-not (Test-DialogInFront)) { [void]$shell.AppActivate($process.Id) }
+        Start-Sleep -Seconds 1
         $shell.SendKeys('^o')
         Start-Sleep -Seconds 5
-        $opened = [Smoke.User32]::GetForegroundWindow() -ne $main
+        $opened = Test-DialogInFront
     }
     if (-not $opened) { throw 'The folder dialog did not open' }
     "The dialog in front: $(Get-FrontTitle)"
@@ -116,7 +129,7 @@ try {
     $shell.SendKeys('{ENTER}')
     Start-Sleep -Seconds 3
     # Enter on a typed path may only go into the folder; a second one chooses it.
-    if ([Smoke.User32]::GetForegroundWindow() -ne $main) { $shell.SendKeys('{ENTER}') }
+    if (Test-DialogInFront) { $shell.SendKeys('{ENTER}') }
     Wait-Until 'the folder to be read' 60 { (Get-Log) -match 'Scanning directory.*cullsnap-smoke-shoot' }
     Start-Sleep -Seconds 10
     Save-Screen '3-folder'
