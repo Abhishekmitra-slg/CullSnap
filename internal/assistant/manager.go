@@ -1,0 +1,273 @@
+// Package assistant runs the conversation the person has with an assistant
+// about a folder: its turns, the tools it is given, their limits and the record
+// of what it did. Nothing here marks, moves or spends anything.
+package assistant
+
+import (
+	"context"
+	"cullsnap/internal/actions"
+	"cullsnap/internal/agent"
+	"cullsnap/internal/logger"
+	"cullsnap/internal/permission"
+	"cullsnap/internal/review"
+	"cullsnap/internal/trace"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"sync/atomic"
+)
+
+var (
+	// ErrNoSession refuses what needs a conversation while there is none.
+	ErrNoSession = errors.New("no conversation is open")
+	// ErrBusy refuses a second turn while one runs.
+	ErrBusy = errors.New("the assistant is still working")
+	// ErrClosed refuses everything once the app is closing.
+	ErrClosed = errors.New("the assistant was closed")
+)
+
+// Assistant is the one the person talks to.
+type Assistant struct {
+	ID, Name string
+	// Model and SendsTo are for the record, as far as they are known.
+	Model, SendsTo string
+}
+
+// Prepared is an assistant that is checked and ready to start.
+type Prepared struct {
+	Runner agent.Runner
+	Launch agent.Launch
+	// Release frees what was made for the conversation. It may be nil.
+	Release func()
+}
+
+// Record is where turns and tool calls are written down.
+type Record interface {
+	StartRun(run trace.NewRun) (trace.By, error)
+	EndRun(by trace.By, outcome trace.Outcome, photos int) error
+	SaveAgentTurn(turn trace.TurnUse) error
+	SaveAgentAction(run int64, action, decision string, photos int, result string) error
+}
+
+// Deps is what a Manager needs.
+type Deps struct {
+	Tools  *actions.List
+	Review *review.Service
+	Record Record
+	// Prepare checks the assistant and makes what starts it. It refuses one the
+	// person has not agreed to.
+	Prepare func(ctx context.Context, assistantID, authMethod string) (Prepared, error)
+	// Rules returns what the person allows, as it is now. It may be nil.
+	Rules func(ctx context.Context) ([]permission.Rule, error)
+	// Emit sends the window an event. It must return at once and must not call
+	// the Manager.
+	Emit func(event string, payload any)
+	// RuntimeDir is CullSnap's, Program its own executable, which an assistant
+	// starts as the bridge to its tools, and Version its version.
+	RuntimeDir, Program, Version string
+}
+
+// Manager holds the one conversation.
+type Manager struct {
+	deps Deps
+
+	mu      sync.Mutex
+	current *conversation
+	closed  bool
+	// work counts what Close waits for: turns that still write to the record,
+	// and stops and sign-ins, which start or end the program.
+	work sync.WaitGroup
+	// turns numbers the turns of all conversations, so that a late event of an
+	// old one is not taken for one of the new.
+	turns atomic.Int64
+}
+
+// New returns a manager without a conversation.
+func New(deps Deps) *Manager { return &Manager{deps: deps} }
+
+// Start opens a conversation about a folder. It ends the one before; the window
+// asks first if a turn runs. The program starts with the first prompt.
+func (m *Manager) Start(ctx context.Context, who Assistant, dir string) error {
+	if err := m.Stop(ctx); err != nil {
+		return err
+	}
+	c := newConversation(m, who, dir)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return ErrClosed
+	}
+	if m.current != nil {
+		return ErrBusy
+	}
+	m.current = c
+	logger.Log.Debug("assistant: conversation opened", slog.String("assistant", who.ID))
+	return nil
+}
+
+// Stop ends the conversation and everything it started. Its suggestions stay.
+func (m *Manager) Stop(ctx context.Context) error {
+	m.mu.Lock()
+	c := m.current
+	m.current = nil
+	if c != nil {
+		m.work.Add(1)
+	}
+	m.mu.Unlock()
+	if c == nil {
+		return nil
+	}
+	defer m.work.Done()
+	// From now on its tools are refused, also while the program is ending.
+	c.finish()
+	err := c.session.Close(ctx)
+	m.deps.Review.Requests().Close(c.who.ID)
+	if err != nil {
+		return fmt.Errorf("failed to end the conversation: %w", err)
+	}
+	return nil
+}
+
+// Close ends the conversation for good and waits until its turn is written down
+// and the program has ended, also one that another call is ending already, so
+// that the database can be closed and the app can exit after it.
+func (m *Manager) Close(ctx context.Context) error {
+	m.mu.Lock()
+	m.closed = true
+	m.mu.Unlock()
+	err := m.Stop(ctx)
+	done := make(chan struct{})
+	go func() {
+		m.work.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return err
+	case <-ctx.Done():
+		return errors.Join(err, fmt.Errorf("the conversation has not ended: %w", ctx.Err()))
+	}
+}
+
+// Folder returns the folder of the conversation, or "".
+func (m *Manager) Folder() string {
+	if c := m.conversation(); c != nil {
+		return c.dir
+	}
+	return ""
+}
+
+func (m *Manager) conversation() *conversation {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.current
+}
+
+// Ask runs one turn and returns when it is over.
+func (m *Manager) Ask(ctx context.Context, blocks []agent.Block) (agent.Turn, error) {
+	c, err := m.take()
+	if err != nil {
+		return agent.Turn{}, err
+	}
+	defer m.work.Done()
+	return c.ask(ctx, blocks)
+}
+
+// take returns the conversation and counts work on it, which Close waits for.
+func (m *Manager) take() (*conversation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.current == nil {
+		return nil, ErrNoSession
+	}
+	m.work.Add(1)
+	return m.current, nil
+}
+
+// Continue grants the same amount again after a limit and lets the assistant go
+// on.
+func (m *Manager) Continue(ctx context.Context) (agent.Turn, error) {
+	c := m.conversation()
+	if c == nil {
+		return agent.Turn{}, ErrNoSession
+	}
+	c.grant()
+	return m.Ask(ctx, []agent.Block{{Text: "Continue."}})
+}
+
+// Cancel asks the running turn to stop.
+func (m *Manager) Cancel() {
+	if c := m.conversation(); c != nil {
+		c.halt()
+		c.session.Stop()
+	}
+}
+
+// SignIn signs in with a method that the assistant offered.
+func (m *Manager) SignIn(ctx context.Context, method string) error {
+	c, err := m.take()
+	if err != nil {
+		return err
+	}
+	defer m.work.Done()
+	if err := c.session.SignIn(ctx, method); err != nil {
+		return fmt.Errorf("failed to sign in: %w", err)
+	}
+	return nil
+}
+
+// Models lists the models of the running assistant and the one in use.
+func (m *Manager) Models() (models []agent.Model, current string) {
+	if c := m.conversation(); c != nil {
+		if running := c.session.Conversation(); running != nil {
+			return running.Models()
+		}
+	}
+	return nil, ""
+}
+
+// SetModel chooses a model for the next turns. Only one of the list is taken.
+func (m *Manager) SetModel(ctx context.Context, id string) error {
+	c := m.conversation()
+	if c == nil || c.session.Conversation() == nil {
+		return ErrNoSession
+	}
+	if err := c.session.Conversation().SetModel(ctx, id); err != nil {
+		return fmt.Errorf("failed to choose the model: %w", err)
+	}
+	return nil
+}
+
+// Suggested tells the window how the suggestions of a run stand now. A run of
+// another caller than this conversation is left to its own.
+func (m *Manager) Suggested(run int64) {
+	c := m.conversation()
+	if c == nil {
+		return
+	}
+	turn, ours := c.turnOf(run)
+	if !ours {
+		return
+	}
+	proposal, err := m.deps.Review.Proposal(run)
+	if err != nil {
+		logger.Log.Error("assistant: failed to sum up the suggestions", slog.Any("error", err))
+		return
+	}
+	m.deps.Emit(EventProposal, summary(turn, proposal))
+}
+
+// Offered shows the person the offer to see these photos. It reports whether the
+// run was of this conversation.
+func (m *Manager) Offered(run int64, files []string) bool {
+	c := m.conversation()
+	if c == nil {
+		return false
+	}
+	turn, ours := c.turnOf(run)
+	if ours {
+		m.deps.Emit(EventShow, ShowEvent{Turn: turn, Files: files})
+	}
+	return ours
+}

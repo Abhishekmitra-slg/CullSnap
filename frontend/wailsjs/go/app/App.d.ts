@@ -91,6 +91,8 @@ export function GetAIProviders():Promise<app.AIProviders>;
 
 export function GetAIResults(arg1:string):Promise<app.AIResults>;
 
+export function GetAIRuns(arg1:number):Promise<Array<app.RunLine>>;
+
 export function GetAIScoringStatus():Promise<app.AIScoringStatus>;
 
 export function GetAIStorageInfo():Promise<app.AIStorageInfo>;
@@ -158,6 +160,8 @@ export function GetRecentShoots():Promise<Array<app.RecentShoot>>;
 export function GetRejectUndoCount(arg1:string):Promise<number>;
 
 export function GetRejected(arg1:string):Promise<Array<string>>;
+
+export function GetRunPhotos(arg1:number):Promise<Array<string>>;
 
 export function GetSelections(arg1:string):Promise<Record<string, boolean>>;
 

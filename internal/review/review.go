@@ -23,11 +23,11 @@ const (
 	flagNone   = "none"
 )
 
-// The limits of suggestions, counted in files, so that both files of a RAW and
+// MarksPerTurn and maxPerDay are the limits of suggestions, counted in files, so that both files of a RAW and
 // JPEG pair count. They are not settings.
 const (
-	maxPerTurn = 5_000
-	maxPerDay  = 50_000
+	MarksPerTurn = 5_000
+	maxPerDay    = 50_000
 )
 
 // Store is what the service needs of the database.
@@ -46,9 +46,10 @@ type Store interface {
 // something is written, because the turn can have ended and the person can have
 // opened another folder while a call was on its way.
 type Turn interface {
-	// Now returns who acts, and on which folder. It fails where the caller may
-	// not write anything any more.
-	Now() (Acting, error)
+	// Now returns who acts, and on which folder, for the call of ctx. It fails
+	// where that call may not write anything any more, such as one of a turn
+	// that is over while another runs.
+	Now(ctx context.Context) (Acting, error)
 }
 
 // Acting says who acts now.
@@ -100,8 +101,8 @@ type Desk struct {
 var _ actions.Desk = (*Desk)(nil)
 
 // acting returns the turn, if it still works on folder.
-func (d *Desk) acting(folder string) (Acting, error) {
-	now, err := d.turn.Now()
+func (d *Desk) acting(ctx context.Context, folder string) (Acting, error) {
+	now, err := d.turn.Now(ctx)
 	if err != nil {
 		return Acting{}, err
 	}
@@ -156,11 +157,11 @@ func (d *Desk) Mark(ctx context.Context, folder string, _ bool, marks []actions.
 		}
 	}
 	// Asked after the files were read, which can take long on a slow drive.
-	now, err := d.acting(folder)
+	now, err := d.acting(ctx, folder)
 	if err != nil {
 		return actions.Marked{}, err
 	}
-	waiting, unchanged, err := d.service.store.AddSuggestions(now.By, folder, files, suggest.Limits{PerRun: maxPerTurn, PerDay: maxPerDay})
+	waiting, unchanged, err := d.service.store.AddSuggestions(now.By, folder, files, suggest.Limits{PerRun: MarksPerTurn, PerDay: maxPerDay})
 	if errors.Is(err, suggest.ErrRunOver) {
 		return actions.Marked{}, actions.Errorf(actions.CodeRefused, "this turn is over")
 	}
@@ -176,7 +177,7 @@ func (d *Desk) Mark(ctx context.Context, folder string, _ bool, marks []actions.
 
 // Suggestions implements actions.Desk.
 func (d *Desk) Suggestions(ctx context.Context, folder string) ([]actions.Suggestion, error) {
-	now, err := d.acting(folder)
+	now, err := d.acting(ctx, folder)
 	if err != nil {
 		return nil, err
 	}
@@ -209,8 +210,8 @@ func (d *Desk) Suggestions(ctx context.Context, folder string) ([]actions.Sugges
 }
 
 // Offer implements actions.Desk.
-func (d *Desk) Offer(_ context.Context, folder string, files []string) error {
-	now, err := d.acting(folder)
+func (d *Desk) Offer(ctx context.Context, folder string, files []string) error {
+	now, err := d.acting(ctx, folder)
 	if err != nil {
 		return err
 	}

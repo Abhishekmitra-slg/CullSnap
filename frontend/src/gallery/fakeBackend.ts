@@ -217,6 +217,7 @@ function answers(scene: string): Answers {
             {bboxX: 260, bboxY: 180, bboxW: 6, bboxH: 6, eyeSharpness: 0.6},
         ] : []}),
         GetPhotoHistory: () => [],
+        GetAIRuns: () => [],
         GetPhotoDetails: path => ({
             path, name: path.slice(path.lastIndexOf('/') + 1), folder, size: 4_200_000, width: 6000, height: 4000,
             takenAt: '2026-10-04T18:00:00.00', dateFromFile: false,
