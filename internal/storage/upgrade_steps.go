@@ -24,6 +24,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "remember groups of similar shots", apply: createSimilarGroups},
 	{name: "remember what recent folders hold", apply: createRecentShoots},
 	{name: "add the AI providers and what they were used for", apply: createAIProviders},
+	{name: "remember what the eye check saw", apply: addEyeBlink},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -386,4 +387,10 @@ func createAIProviders(tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// addEyeBlink keeps what the eye check saw of each face. Faces that are there
+// already were not checked.
+func addEyeBlink(tx *sql.Tx) error {
+	return addColumnIfMissing(tx, "face_detections", "eye_blink", "REAL NOT NULL DEFAULT -2")
 }

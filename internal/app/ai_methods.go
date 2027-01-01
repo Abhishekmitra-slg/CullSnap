@@ -422,6 +422,9 @@ func (a *App) DownloadAIModels() (err error) {
 	// Verify every model file exists before proceeding to init.
 	modelsDir := filepath.Join(cullsnapDir, "models")
 	for _, m := range allModels {
+		if m.Optional {
+			continue
+		}
 		p := filepath.Join(modelsDir, m.Filename)
 		if _, err := os.Stat(p); err != nil {
 			return fmt.Errorf("model file missing after download: %s: %w", m.Filename, err)
@@ -920,6 +923,10 @@ func (a *App) saveFaces(photoPath string, cs *scoring.CompositeScore, replaced, 
 			BboxH:        face.BoundingBox.Dy(),
 			Confidence:   face.Confidence,
 			EyeSharpness: eyeSharp,
+			EyeBlink:     storage.EyeBlinkNotChecked,
+		}
+		if i < len(cs.EyeBlink) {
+			det.EyeBlink = cs.EyeBlink[i] // EyesNotJudged is EyeBlinkNotJudged
 		}
 		// Attach embedding if available.
 		if len(embedding) > 0 {

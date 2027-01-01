@@ -122,6 +122,7 @@ frontend/wailsjs/    — Generated Wails TS bindings (MUST be committed — CI r
 ## AI Scoring
 
 - **Plugin architecture**: `ScoringPlugin` interface, `Registry` for registration, `Pipeline` for orchestration
+- **Eye check** (`internal/scoring/eyes*.go`): MediaPipe face mesh and blendshapes (Apache-2.0) on the faces YuNet found. Advisory only ("eyes may be closed" / "unsure"): never let it change a score or ranking. Misses on real photos are not measured
 - **ONNX Models**: YuNet (face detection, ~230KB, MIT), AuraFace v1 (face recognition, ~260MB, Apache-2.0). InsightFace models are non-commercial, do not use them
 - **VLM Models**: Gemma 4 E4B (~5.6GB) / E2B (~3.8GB), each a GGUF plus an image projector (`mmproj`) — downloaded at runtime, managed by `internal/vlm/`. URLs name an exact Hugging Face revision, never `main`
 - **Runtime**: ONNX Runtime via `github.com/shota3506/onnxruntime-purego` — no CGO, downloads `.dylib`/`.so` at runtime

@@ -22,6 +22,9 @@ export interface FacesTabProps {
     onShowPeople: () => void;
 }
 
+/** The AI's opinion on a face's eyes, in words. */
+const EYES: Record<string, string> = { closed: 'Eyes may be closed', unsure: 'Eyes: unsure' };
+
 /** The faces of the current photo at 100%, each with a name, to judge sharp eyes. */
 export function FacesTab(props: FacesTabProps) {
     const { path, open, revision, isRAW, isVideo, analyzed, names, onShowFace, onShowPeople } = props;
@@ -45,7 +48,7 @@ export function FacesTab(props: FacesTabProps) {
                             const name = names.get(face.clusterId) ?? 'Unnamed face';
                             return (
                                 <li key={face.picture}>
-                                    <button type="button" aria-label={`Show ${name} at 100%`} onClick={() => onShowFace(face)}>
+                                    <button type="button" aria-label={`Show ${name} at 100%${EYES[face.eyes] ? `. ${EYES[face.eyes]}` : ''}`} onClick={() => onShowFace(face)}>
                                         <img
                                             src={mediaURL(face.picture)}
                                             alt=""
@@ -54,6 +57,7 @@ export function FacesTab(props: FacesTabProps) {
                                         />
                                     </button>
                                     <span>{name}</span>
+                                    {EYES[face.eyes] && <span className={styles.quiet}>{EYES[face.eyes]}</span>}
                                 </li>
                             );
                         })}

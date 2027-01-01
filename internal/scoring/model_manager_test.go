@@ -333,3 +333,31 @@ func TestModelManager_DownloadAll_Progress(t *testing.T) {
 		t.Errorf("progress = %v, want several steps from 0 to %d", seen, 2*len(content))
 	}
 }
+
+// An optional model whose source is gone must not keep a required one from arriving,
+// even though its name sorts first.
+func TestModelManager_DownloadAll_OptionalModelGone(t *testing.T) {
+	const content = "model"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/gone" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, content)
+	}))
+	defer srv.Close()
+	mm, err := NewModelManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := fmt.Sprintf("%x", sha256.Sum256([]byte(content)))
+	mm.Register(ModelSpec{Name: "a-extra", URL: srv.URL + "/gone", Filename: "a.onnx", SHA256: sum, Optional: true})
+	mm.Register(ModelSpec{Name: "z-needed", URL: srv.URL + "/ok", Filename: "z.onnx", SHA256: sum})
+
+	if err := mm.DownloadAll(t.Context(), nil); err != nil {
+		t.Fatalf("DownloadAll() = %v, want nil", err)
+	}
+	if !mm.IsDownloaded("z-needed") || mm.IsDownloaded("a-extra") {
+		t.Errorf("needed = %v, extra = %v, want only the needed one", mm.IsDownloaded("z-needed"), mm.IsDownloaded("a-extra"))
+	}
+}
