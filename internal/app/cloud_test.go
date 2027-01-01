@@ -1181,3 +1181,63 @@ func TestAWaitingRunStillNamesTheProvider(t *testing.T) {
 	}
 	assert.Empty(t, lastJob(t, f.a, jobAnalysis).Destination)
 }
+
+// A comparison that the provider does not answer usably keeps the ranking there
+// was, and is not paid for again by later runs.
+func TestAKeptRankingIsNotPaidForAgain(t *testing.T) {
+	f := newCloudApp(t, 3)
+	f.samePerson()
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeMissing).ID, CloudRunOptions{}))
+	f.wait()
+	rankings, err := f.a.GetVLMRankingsForFolder(f.folder)
+	require.NoError(t, err)
+	require.Len(t, rankings, 1)
+
+	// Without the models of this computer the people of the folder stay.
+	f.a.registry = scoring.NewRegistry()
+	_, err = f.a.SetVLMCustomInstructions("Look at the light")
+	require.NoError(t, err)
+	f.server.Script(llmtest.Answer(goodAnswer), llmtest.Answer(goodAnswer), llmtest.Answer(goodAnswer))
+	f.server.Default(llmtest.Answer("no idea"))
+	before := f.sent()
+	job := f.run(scopeAll)
+	require.Equal(t, jobs.Partial, job.State, job.Message)
+	require.Greater(t, f.sent(), before+3, "the comparison was never asked for")
+
+	kept, err := f.a.GetVLMRankingsForFolder(f.folder)
+	require.NoError(t, err)
+	require.Len(t, kept, 1)
+	assert.Len(t, kept[0].Rankings, 2)
+	assert.Empty(t, column(t, f.a, `SELECT group_label FROM vlm_ranking_groups WHERE prompt_version = -1`))
+	assert.Empty(t, column(t, f.a, `SELECT photo_path FROM vlm_rankings WHERE prompt_version = -1`))
+	est := f.estimate(scopeMissing)
+	assert.Zero(t, est.Groups)
+	assert.Equal(t, "nothing", est.Reason)
+}
+
+// A photo that failed before is still to be described when a run that described
+// everything again was stopped before reaching it.
+func TestAStoppedRunFromScratchForgetsEarlierFailures(t *testing.T) {
+	f := newCloudApp(t, 6)
+	require.NoError(t, f.a.RunAIAnalysis(f.folder))
+	f.wait()
+	f.a.registry = scoring.NewRegistry()
+	var files []string
+	for i := 1; i <= 6; i++ {
+		files = append(files, filepath.Join(f.folder, fmt.Sprintf("%d.png", i)))
+	}
+	for range 3 {
+		require.NoError(t, f.a.store.AddDescribeFailures(files))
+	}
+	require.Equal(t, 18, f.failureCounts())
+
+	f.server.Default(llmtest.Delay(30*time.Millisecond, llmtest.Answer(goodAnswer)))
+	require.NoError(t, f.a.StartCloudRun(f.estimate(scopeAll).ID, CloudRunOptions{}))
+	require.Eventually(t, func() bool { return f.sent() > 1 }, time.Minute, time.Millisecond)
+	list := f.a.GetJobs()
+	f.a.StopJob(list[len(list)-1].ID)
+	f.wait()
+
+	require.Less(t, len(f.described()), 6, "the run was done before it could be stopped")
+	assert.Equal(t, 6-len(f.described()), f.estimate(scopeMissing).Photos)
+}

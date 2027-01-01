@@ -142,6 +142,18 @@ func (a *App) rankPeople(ctx context.Context, folderPath string, clusters []stor
 			// Made with other instructions, but better than none. The next analysis
 			// tries again.
 			logger.Log.Info("app: keeping the earlier ranking", "cluster", cluster.Label)
+			// One that was asked to be made again now counts as made, or every
+			// later run would pay for this person again.
+			if cached.PromptVersion == storage.PromptToReplace {
+				if err := a.store.KeepVLMRanking(folderPath, cluster.Label, vlm.PromptVersion, customHash); err != nil {
+					logger.Log.Warn("app: failed to keep ranking", "cluster", cluster.Label, "error", err)
+					mu.Lock()
+					out.unsaved++
+					mu.Unlock()
+				} else if d.ranked != nil {
+					d.ranked(cluster.Label)
+				}
+			}
 			progress(i)
 			return
 		}

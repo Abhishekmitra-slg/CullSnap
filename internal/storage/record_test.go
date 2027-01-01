@@ -177,6 +177,7 @@ var unrecorded = map[string]string{
 	"deleteVLMRankingTx":        "its callers write the line, or replace the ranking",
 	"MarkAIScoresOutdated":      "not a result: only asks for a new analysis",
 	"MarkDescriptionsToReplace": "not a result: only asks for a new description",
+	"KeepVLMRanking":            "changes only what a ranking was asked with",
 	"ReplaceSimilarGroups":      "not a result: what a search found",
 	"forgetSimilarGroups":       "not a result: what a search found",
 	"MovePhotoData":             "follows a new name, changes no value",
