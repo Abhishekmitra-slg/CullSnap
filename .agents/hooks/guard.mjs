@@ -13,10 +13,51 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // Codex can't ask the person from a hook: there, what needs a yes is refused.
 const canAsk = process.argv.includes('--can-ask');
 
-const AI_COAUTHOR = /co-authored-by:[^\n]*(claude|anthropic|openai|codex|chatgpt|gemini|copilot|cursor)/i;
-const COMMIT = /\bgit\b[^;&|\n]*\scommit\b/;
-const STANDALONE_GOFUMPT = /(^|[;&|(\n]\s*)(\S*\/)?gofumpt(\s|$)/;
-const PUBLISHES = /\bgit\b[^;&|\n]*\spush\b[^;&|\n]*\s(--tags|--follow-tags|--mirror|(\S*:)?(refs\/tags\/)?v\d+\.\d+\.\d+\S*)|\bgh\s+release\s+(create|upload|edit|delete)\b/;
+const AI_NAME = /claude|anthropic|openai|codex|chatgpt|gemini|copilot|cursor/i;
+const COAUTHOR = 'co-authored-by:';
+
+/**
+ * The words of every single command, without quotes. Going word by word instead
+ * of with one pattern keeps a long line from taking so long that the call goes
+ * through unchecked.
+ */
+function commandsOf(text) {
+    return text.replace(/\\\r?\n/g, ' ').split(/[;&|()\n]/).map(part => part.replace(/["'`]/g, '').split(/\s+/).filter(Boolean));
+}
+
+/** What follows a program's name in a command, or undefined. */
+function after(words, program) {
+    const at = words.findIndex(word => word === program || word.endsWith(`/${program}`));
+    return at < 0 ? undefined : words.slice(at + 1);
+}
+
+function commits(words) {
+    return after(words, 'git')?.includes('commit') ?? false;
+}
+
+function coauthoredByAI(text) {
+    return text.split('\n').some(line => {
+        const at = line.toLowerCase().indexOf(COAUTHOR);
+        return at >= 0 && AI_NAME.test(line.slice(at));
+    });
+}
+
+/** release.yml starts on every tag v*, so a name that begins like a version counts. */
+function publishes(words) {
+    const git = after(words, 'git') ?? [];
+    const pushed = git.includes('push') ? git.slice(git.indexOf('push') + 1) : [];
+    const tags = pushed.some(word => ['--tags', '--follow-tags', '--mirror'].includes(word)
+        || word.includes('refs/tags/') || /^\+?v\d/.test(word.slice(word.lastIndexOf(':') + 1)));
+
+    const gh = after(words, 'gh') ?? [];
+    const release = gh[0] === 'release' && ['create', 'upload', 'edit', 'delete'].includes(gh[1]);
+    // gh sends a POST as soon as there is a field, unless a method is named.
+    const line = gh.join(' ');
+    const method = /(?:^| )(?:-X ?|--method[ =])(\w+)/.exec(line)?.[1].toUpperCase();
+    const writes = method ? method !== 'GET' : gh.some(word => /^(-[fF]|--(raw-)?field|--input)/.test(word));
+    const api = gh[0] === 'api' && writes && /\/releases([/? ]|$)|\/git\/tags|refs\/tags\//.test(line);
+    return tags || release || api;
+}
 
 function changedFiles(tool, input, cwd) {
     if (tool === 'apply_patch') {
@@ -35,13 +76,14 @@ function aboutFile(file) {
 }
 
 function aboutCommand(command) {
-    if (COMMIT.test(command) && AI_COAUTHOR.test(command)) {
+    const commands = commandsOf(command);
+    if (coauthoredByAI(command) && commands.some(commits)) {
         return { decision: 'deny', reason: 'Commits of this repository carry no Co-Authored-By line for an AI. Leave it out.' };
     }
-    if (STANDALONE_GOFUMPT.test(command)) {
+    if (commands.some(([first = '']) => first === 'gofumpt' || first.endsWith('/gofumpt'))) {
         return { decision: 'deny', reason: 'Format with "golangci-lint fmt ./internal/...": another gofumpt version fails CI.' };
     }
-    if (PUBLISHES.test(command)) {
+    if (commands.some(publishes)) {
         return { decision: canAsk ? 'ask' : 'deny', reason: 'This publishes a release to everyone who uses CullSnap. Only the maintainer decides that.' };
     }
     return undefined;

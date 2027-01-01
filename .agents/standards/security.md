@@ -10,8 +10,9 @@ Photos, file names, downloads, answers of AI models and everything an agent says
 
 ## Downloads and programs
 
-- Every downloaded program, library and model is pinned to a hash and checked before each use, also when it is already on disk: `provision.Ensure` for programs, `VerifiedPath` of `ModelManager` for ONNX models, `internal/vlm/verify.go` for the engine of photo descriptions, `internal/agent/install` for agents.
-- An address names an exact version or revision, never "latest" or `main`.
+- Every program, library and model of others is pinned to a hash and checked before each use, also when it is already on disk: `provision.Ensure` for programs, `VerifiedPath` of `ModelManager` for ONNX models, `internal/vlm/verify.go` for the engine of photo descriptions, `internal/agent/install` for agents.
+- Updates of CullSnap itself are the other way: they come from the latest release and are checked by signature and checksum (`internal/updater`). This is for CullSnap's own releases only.
+- An address of anything else names an exact version or revision, never "latest" or `main`.
 - Check the licence of a model or program before you add it. InsightFace models are for non-commercial use only and can't be used.
 - Programs are started with an argument list, never through a shell with text put together.
 - Actions in `.github/workflows` are pinned to a commit. A workflow gets only the rights it needs.
@@ -32,7 +33,7 @@ Photos, file names, downloads, answers of AI models and everything an agent says
 ## Agents and connected programs
 
 - Closed is the default in `internal/actions`. Opening an action is a decision that names its guard.
-- Tools answer with ids, never with names or paths of files.
+- Tools answer an assistant with ids, never with names or paths of files.
 - An agent's own tools are switched off at the start. What can't be switched off is refused, and a tool that runs anyway ends the conversation.
 
 ## This repository

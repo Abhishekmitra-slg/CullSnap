@@ -4,19 +4,19 @@
 
 | Kind | Packages | Leaves the computer |
 | --- | --- | --- |
-| CullSnap's own models | `internal/scoring`, `internal/vlm` | Nothing |
+| CullSnap's own models | `internal/scoring`, `internal/vlm` | Nothing, except through the provider's part below |
 | A provider, with the person's own key | `internal/llm`, `internal/budget`, `internal/secrets`, `internal/outbound` | Copies of photos without metadata, after consent |
 | An assistant, a program CullSnap starts | `internal/agent`, `internal/assistant` | What the person allowed that agent |
 | A connected program, which the person starts | `internal/connect` | What the person allowed that program |
 
-`internal/boundaries` tests that none imports another. The record (`internal/trace`) says for every result which kind made it, and the window names it.
+`internal/boundaries` tests that they stay apart. One exception is left and being split: `remote.go` in `internal/vlm` is the provider's side of descriptions, so that package still imports those of the provider. The record (`internal/trace`) says for every result which kind made it, and the window names it.
 
 ## A feature is an action
 
 - Whatever a person can do in the window has an entry in `internal/actions/list.go`: its effect, who may use it, and why it is closed if it is. An exported method of `App` without one fails a test.
 - Open an action with `actions.Open`, which takes both kinds of caller. Close it with `actions.Closed` and a reason. Closed is the default. Never open an action to save time.
 - `List.Invoke` is the only way a handler runs. Tools read the app only through `actions.Library` (`internal/app/agent_library.go`) and put things before the person only through `actions.Desk`.
-- Tools answer with ids, never with a file's name or path. Every field of an answer has a `sees` tag that names its line of the setup sheet.
+- Tools answer an assistant with ids, never with a file's name or path. Every field of an answer has a `sees` tag that names its line of the setup sheet.
 - The keys of settings that a caller may ask for are in `AskableSettings`.
 - After a change, run `make generate`. People's scripts depend on the names of tools, parameters and fields: renaming or removing one, or making a parameter required, needs a higher `actions.ToolsVersion`.
 

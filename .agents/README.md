@@ -41,3 +41,5 @@ It can't see that a sentence has become untrue while all its names still exist. 
 ## Hooks
 
 A hook runs on the computer of everyone who opens this repository with an agent. So there is one script, it uses only what Node brings along, and it writes nothing, starts nothing and uses no network. A test holds the commands in both settings files to exactly this script. Change them only with a review for security.
+
+Trust is given once, to the folder or to the command, and a changed `guard.mjs` may not be asked about again. So before you start an agent in somebody else's branch, look at what it changes in `.agents/hooks`, `.claude` and `.codex`.

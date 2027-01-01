@@ -68,7 +68,7 @@ Set `CULLSNAP_DATA_DIR` to an absolute folder of your own whenever you run or bu
 - Don't delete, replace or overwrite a person's photo. Files move, whole shots at a time, and every move can be undone.
 - Don't edit generated files. `.agents/generated-files.json` lists them with the command that makes each.
 - Don't use cgo, `panic` as control flow, or `os/exec` directly (use `hiddenexec.CommandContext`).
-- Don't run or load a downloaded file that has not matched a pinned hash.
+- Don't run or load a downloaded file that has not matched a pinned hash. Only CullSnap's own updates are checked by signature instead.
 - Don't send anything off the computer that the person has not agreed to. Don't add telemetry.
 - Don't use `window.confirm`, `alert` or `prompt`: they return at once without asking in Wails.
 - Don't edit, reorder or remove a step in `upgradeSteps`.

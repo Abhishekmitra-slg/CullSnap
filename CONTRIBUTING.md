@@ -65,7 +65,7 @@ golangci-lint run . ./internal/...        # what CI runs
 
 ## Working with an AI agent
 
-Codex, Claude Code, Gemini CLI and others find the house rules and the step by step guides by themselves. [.agents/README.md](.agents/README.md) says which tool reads what. For Claude Code and Codex the repository also brings a small hook, `.agents/hooks/guard.mjs`, which stops an agent from editing generated files and the like. Look at it before you allow it. You are responsible for what you hand in, however it was written.
+Codex, Claude Code, Gemini CLI and others find the house rules and the step by step guides by themselves. [.agents/README.md](.agents/README.md) says which tool reads what. For Claude Code and Codex the repository also brings a small hook, `.agents/hooks/guard.mjs`, which stops an agent from editing generated files and the like. Look at it before you allow it. Do so again, in `.agents/hooks`, `.claude` and `.codex`, before you start an agent in somebody else's branch: a changed script may run without another question. You are responsible for what you hand in, however it was written.
 
 ## Reporting Bugs
 
