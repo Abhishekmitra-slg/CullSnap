@@ -299,6 +299,16 @@ jobs:
           CI: 'true'
         run: scripts/interface-tests.sh
 
+      # A picture that differs on one run in many can't be made here, and not every
+      # reader of a run can download the upload below, so the log carries the
+      # marked differences too. The pictures show made-up photos only.
+      - name: Print where the pictures differ
+        if: failure()
+        run: |
+          find frontend/test-results -name '*-diff.png' 2>/dev/null | head -5 | while read -r file; do
+            echo "DIFF $(basename "$file") $(base64 -w0 "$file")"
+          done
+
       - name: Upload the pictures that differ
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
