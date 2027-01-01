@@ -411,3 +411,207 @@ func TestSummary(t *testing.T) {
 }
 
 var _ Record = (*storage.SQLiteStore)(nil)
+
+// slowMarking is a list whose marks.set returns only when released.
+func (f *fixture) slowMarking(t *testing.T) (list *actions.List, began, release chan struct{}, returned chan error) {
+	t.Helper()
+	began, release, returned = make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	list, err := actions.NewList(actions.Define(actions.Spec{
+		ID: "marks.set", Title: "Mark", Description: "Marks.", Effect: actions.Mark,
+		Group: permission.Marks, Folder: actions.AnyFolder, Undo: actions.UndoHistory,
+		Exposure: actions.Open(
+			actions.ForAssistants(permission.Ask, permission.Ask),
+			actions.ForConnections(permission.Ask, permission.Ask)),
+	}, func(ctx context.Context, c *actions.Call, _ none) (answer, error) {
+		close(began)
+		<-release
+		desk, ok := c.Scope.(actions.Desk)
+		if !ok {
+			return answer{}, errors.New("no desk")
+		}
+		// A handler that does not look at its context must still be refused.
+		_, err := desk.Mark(context.WithoutCancel(ctx), c.Folder, false,
+			[]actions.NewMark{{Files: []string{f.photo}, Flag: actions.FlagPicked}})
+		return answer{}, err
+	}))
+	require.NoError(t, err)
+	return list, began, release, returned
+}
+
+// leaveBehind starts a slow call in a turn and ends the turn before it returns.
+func (f *fixture) leaveBehind(t *testing.T) (release chan struct{}, returned chan error) {
+	t.Helper()
+	list, began, release, returned := f.slowMarking(t)
+	f.script(func(p *program) {
+		scope, ok := p.sink.(actions.Scope)
+		assert.True(t, ok)
+		go func() {
+			_, err := list.Invoke(context.Background(), scope, "marks_set", nil)
+			returned <- err
+		}()
+		<-began
+	})
+	f.ask(t)
+	return release, returned
+}
+
+func (f *fixture) calls(t *testing.T) []UsageEvent {
+	t.Helper()
+	return of[UsageEvent](f, EventUsage)
+}
+
+func TestACallOfAnEarlierTurnSuggestsNothing(t *testing.T) {
+	f := setup(t)
+	release, returned := f.leaveBehind(t)
+	steps := of[StepEvent](f, EventStep)
+	require.Len(t, steps, 2, "the step is closed with its turn")
+	assert.True(t, steps[1].Done)
+
+	f.script(func(*program) {
+		close(release)
+		assert.Equal(t, actions.CodeRefused, refusal(<-returned))
+	})
+	f.ask(t)
+	assert.Empty(t, of[ProposalEvent](f, EventProposal))
+	assert.Len(t, of[StepEvent](f, EventStep), 2)
+	assert.Empty(t, f.calls(t))
+}
+
+func TestACallThatReturnsLaterSaysNothingToANewConversation(t *testing.T) {
+	f := setup(t)
+	release, returned := f.leaveBehind(t)
+	require.NoError(t, f.m.Start(context.Background(), Assistant{ID: "claude"}, f.folder))
+	f.mu.Lock()
+	f.events = nil
+	f.mu.Unlock()
+	close(release)
+	require.Error(t, <-returned)
+	assert.Empty(t, of[StepEvent](f, EventStep))
+	assert.Empty(t, f.calls(t))
+
+	// Turns are numbered over all conversations.
+	f.script(func(p *program) { p.sink.Text("new") })
+	f.ask(t)
+	assert.Equal(t, 2, of[TextEvent](f, EventText)[0].Turn)
+}
+
+func TestStoppingRefusesTheToolsAtOnce(t *testing.T) {
+	stops := map[string]func(f *fixture){
+		"cancel": func(f *fixture) { f.m.Cancel() },
+		"stop": func(f *fixture) {
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			_ = f.m.Stop(ctx)
+		},
+		"close": func(f *fixture) {
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+			_ = f.m.Close(ctx)
+		},
+	}
+	for name, stop := range stops {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			f.script(func(p *program) {
+				stop(f)
+				assert.Equal(t, actions.CodeRefused, refusal(f.call(p, "marks_set")))
+			})
+			_, _ = f.m.Ask(context.Background(), nil)
+		})
+	}
+}
+
+// slowClose is a program that takes its time to end.
+type slowClose struct {
+	*program
+	closing, release chan struct{}
+}
+
+func (s *slowClose) Close(ctx context.Context) error {
+	close(s.closing)
+	<-s.release
+	return s.program.Close(ctx)
+}
+
+type slowRunner struct{ inner *slowClose }
+
+func (s *slowRunner) Start(ctx context.Context, launch agent.Launch, tools agent.Tools, sink agent.Sink) (agent.Conversation, error) {
+	s.inner.sink = sink
+	return s.inner, nil
+}
+
+func TestCloseWaitsForAStopThatEndsTheProgram(t *testing.T) {
+	f := setup(t)
+	slow := &slowClose{
+		program: &program{runner: f.runner, done: make(chan struct{}), cancel: make(chan struct{})},
+		closing: make(chan struct{}), release: make(chan struct{}),
+	}
+	f.m.deps.Prepare = func(context.Context, string, string) (Prepared, error) {
+		return Prepared{Runner: &slowRunner{slow}}, nil
+	}
+	f.script(func(*program) {})
+	f.ask(t)
+	stopped := make(chan error, 1)
+	go func() { stopped <- f.m.Stop(context.Background()) }()
+	<-slow.closing
+
+	closed := make(chan struct{})
+	go func() {
+		assert.NoError(t, f.m.Close(context.Background()))
+		close(closed)
+	}()
+	select {
+	case <-closed:
+		t.Error("Close returned while the program still runs")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(slow.release)
+	require.NoError(t, <-stopped)
+	<-closed
+}
+
+func TestTheCostOfANewProgramCountsFromNothing(t *testing.T) {
+	f := setup(t)
+	spent := func(cost float64) {
+		f.script(func(p *program) { p.sink.Context(agent.ContextUsage{Cost: &cost, CostCurrency: "USD"}) })
+		f.ask(t)
+	}
+	spent(0.10)
+	c := f.m.conversation()
+	_, closeAll, err := c.open(context.Background(), "") // as after a rest
+	require.NoError(t, err)
+	defer closeAll()
+	f.script(func(p *program) {
+		more := 0.25
+		p.sink.Context(agent.ContextUsage{Cost: &more, CostCurrency: "USD"})
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		assert.InDelta(t, 0.25, *c.turn.cost, 1e-9)
+	})
+	f.ask(t)
+}
+
+func TestTheFirstTurnIsRecordedWithItsModel(t *testing.T) {
+	f := setup(t)
+	f.script(func(p *program) { assert.NoError(t, f.call(p, "marks_set")) })
+	f.ask(t)
+	lines, err := f.store.AIHistory(f.photo, 0, 10)
+	require.NoError(t, err)
+	require.NotEmpty(t, lines)
+	assert.Equal(t, "fast", lines[0].Source.Model)
+}
+
+func TestAModelsNameIsCutAndCleaned(t *testing.T) {
+	assert.Equal(t, "ab", modelName("a\x00\u202eb"))
+	assert.Len(t, []rune(modelName(strings.Repeat("ü", 300))), 100)
+}
+
+func TestAPanicLeavesNoTurnOpen(t *testing.T) {
+	f := setup(t)
+	f.script(func(*program) { panic("the program's adapter failed") })
+	assert.Panics(t, func() { _, _ = f.m.Ask(context.Background(), nil) })
+	_, err := f.m.conversation().Now(context.Background())
+	require.Error(t, err)
+	f.script(func(*program) {})
+	f.ask(t)
+}

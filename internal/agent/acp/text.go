@@ -35,6 +35,9 @@ func line(s string) string {
 	return clip(strings.Join(strings.Fields(clean(s)), " "), 300)
 }
 
+// maxModelID bounds the id of a model an agent offers.
+const maxModelID = 200
+
 // The limits of what one turn may send (design-agents.md 7.3).
 const (
 	maxTurnMessages = 50_000

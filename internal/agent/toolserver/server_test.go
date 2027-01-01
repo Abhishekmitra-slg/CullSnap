@@ -252,12 +252,14 @@ func TestACallThatTakesTooLongIsLeftBehind(t *testing.T) {
 	require.NoError(t, err)
 	server.limit = 20 * time.Millisecond
 
-	server.slots <- struct{}{}
-	_, err = server.invoke(context.Background(), "test_hang", []byte(`{"text":"a"}`))
-	var refused *actions.Error
-	require.ErrorAs(t, err, &refused)
-	assert.Equal(t, actions.CodeFailed, refused.Code)
-	assert.Len(t, server.slots, 1, "the call still runs")
+	request := &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: "test_hang", Arguments: []byte(`{"text":"a"}`)}}
+	// One more than may run at once: the last waits for a place, and no longer.
+	for range maxCalls + 1 {
+		result, err := server.call("test_hang")(context.Background(), request)
+		require.NoError(t, err)
+		assert.True(t, result.IsError)
+	}
+	assert.Len(t, server.slots, maxCalls, "the calls still run")
 	close(release)
 	require.Eventually(t, func() bool { return len(server.slots) == 0 }, 5*time.Second, time.Millisecond)
 }

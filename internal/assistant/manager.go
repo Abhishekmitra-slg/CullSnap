@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 )
 
 var (
@@ -74,7 +75,12 @@ type Manager struct {
 	mu      sync.Mutex
 	current *conversation
 	closed  bool
-	turns   sync.WaitGroup // the turns that still write to the record
+	// work counts what Close waits for: turns that still write to the record,
+	// and stops and sign-ins, which start or end the program.
+	work sync.WaitGroup
+	// turns numbers the turns of all conversations, so that a late event of an
+	// old one is not taken for one of the new.
+	turns atomic.Int64
 }
 
 // New returns a manager without a conversation.
@@ -105,10 +111,16 @@ func (m *Manager) Stop(ctx context.Context) error {
 	m.mu.Lock()
 	c := m.current
 	m.current = nil
+	if c != nil {
+		m.work.Add(1)
+	}
 	m.mu.Unlock()
 	if c == nil {
 		return nil
 	}
+	defer m.work.Done()
+	// From now on its tools are refused, also while the program is ending.
+	c.finish()
 	err := c.session.Close(ctx)
 	m.deps.Review.Requests().Close(c.who.ID)
 	if err != nil {
@@ -117,8 +129,9 @@ func (m *Manager) Stop(ctx context.Context) error {
 	return nil
 }
 
-// Close ends the conversation for good and waits until its turn is written down,
-// so that the database can be closed after it.
+// Close ends the conversation for good and waits until its turn is written down
+// and the program has ended, also one that another call is ending already, so
+// that the database can be closed and the app can exit after it.
 func (m *Manager) Close(ctx context.Context) error {
 	m.mu.Lock()
 	m.closed = true
@@ -126,14 +139,14 @@ func (m *Manager) Close(ctx context.Context) error {
 	err := m.Stop(ctx)
 	done := make(chan struct{})
 	go func() {
-		m.turns.Wait()
+		m.work.Wait()
 		close(done)
 	}()
 	select {
 	case <-done:
 		return err
 	case <-ctx.Done():
-		return errors.Join(err, fmt.Errorf("a turn is still being written down: %w", ctx.Err()))
+		return errors.Join(err, fmt.Errorf("the conversation has not ended: %w", ctx.Err()))
 	}
 }
 
@@ -153,16 +166,23 @@ func (m *Manager) conversation() *conversation {
 
 // Ask runs one turn and returns when it is over.
 func (m *Manager) Ask(ctx context.Context, blocks []agent.Block) (agent.Turn, error) {
-	m.mu.Lock()
-	c := m.current
-	if c == nil {
-		m.mu.Unlock()
-		return agent.Turn{}, ErrNoSession
+	c, err := m.take()
+	if err != nil {
+		return agent.Turn{}, err
 	}
-	m.turns.Add(1)
-	m.mu.Unlock()
-	defer m.turns.Done()
+	defer m.work.Done()
 	return c.ask(ctx, blocks)
+}
+
+// take returns the conversation and counts work on it, which Close waits for.
+func (m *Manager) take() (*conversation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.current == nil {
+		return nil, ErrNoSession
+	}
+	m.work.Add(1)
+	return m.current, nil
 }
 
 // Continue grants the same amount again after a limit and lets the assistant go
@@ -179,16 +199,18 @@ func (m *Manager) Continue(ctx context.Context) (agent.Turn, error) {
 // Cancel asks the running turn to stop.
 func (m *Manager) Cancel() {
 	if c := m.conversation(); c != nil {
+		c.halt()
 		c.session.Stop()
 	}
 }
 
 // SignIn signs in with a method that the assistant offered.
 func (m *Manager) SignIn(ctx context.Context, method string) error {
-	c := m.conversation()
-	if c == nil {
-		return ErrNoSession
+	c, err := m.take()
+	if err != nil {
+		return err
 	}
+	defer m.work.Done()
 	if err := c.session.SignIn(ctx, method); err != nil {
 		return fmt.Errorf("failed to sign in: %w", err)
 	}

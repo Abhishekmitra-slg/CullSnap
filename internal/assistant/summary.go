@@ -17,6 +17,8 @@ const (
 // it would do; rows that are marked so already are not counted.
 func summary(turn int, proposal *review.Proposal) ProposalEvent {
 	event := ProposalEvent{Turn: turn, Run: proposal.Run}
+	// A row marked otherwise since is not part of "apply all", and can still be
+	// accepted: it keeps the proposal open.
 	var open, dismissed int
 	for i := range proposal.Rows {
 		row := &proposal.Rows[i]
@@ -35,6 +37,7 @@ func summary(turn int, proposal *review.Proposal) ProposalEvent {
 			continue
 		case review.StatusChanged:
 			event.Changed++
+			open++
 			continue
 		case review.StatusYours:
 			event.Yours++

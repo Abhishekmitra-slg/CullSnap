@@ -12,8 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"unicode"
 )
 
 // conversation is what belongs to one conversation about one folder: it is the
@@ -31,25 +35,44 @@ type conversation struct {
 
 	mu      sync.Mutex
 	turn    *turnState // nil outside a turn
-	turns   int
+	over    bool       // the conversation is being ended
+	running agent.Conversation
 	runs    map[int64]int // the runs of this conversation and their turns
 	calls   int           // of the conversation
 	maxCall int
 	seen    int // pictures
 	maxSeen int
-	cost    float64 // as the program last reported it, over the conversation
+	cost    float64 // as the running program last reported it
 }
 
 type turnState struct {
-	number   int
+	number int
+	// ctx ends when the turn is stopped or over, and the calls of the turn with it.
+	ctx      context.Context
+	cancel   context.CancelFunc
+	stopping bool
+	// by is the turn's run in the record, made when it is first needed: by then
+	// the program runs and says which model it uses.
 	by       trace.By
+	recorded bool
+
 	calls    int
 	pictures int
 	steps    int
+	open     map[int]openCall // by step
 	cost     *float64
 	currency string
 	told     map[string]bool // the limits that were said once
 }
+
+// openCall is a call that has not returned.
+type openCall struct {
+	action string
+	step   StepEvent
+}
+
+// turnKey marks the context of a call with its turn.
+type turnKey struct{}
 
 var (
 	_ actions.Scope   = (*conversation)(nil)
@@ -108,33 +131,61 @@ func (c *conversation) open(ctx context.Context, authMethod string) (agent.Conve
 		closeAll()
 		return nil, nil, fmt.Errorf("failed to start the assistant: %w", err)
 	}
+	c.mu.Lock()
+	c.running, c.cost = running, 0
+	c.mu.Unlock()
 	return running, closeAll, nil
 }
 
 // ask runs one turn and writes it down.
-func (c *conversation) ask(ctx context.Context, blocks []agent.Block) (agent.Turn, error) {
+func (c *conversation) ask(ctx context.Context, blocks []agent.Block) (result agent.Turn, err error) {
 	turn, err := c.begin()
 	if err != nil {
 		return agent.Turn{}, err
 	}
-	result, err := c.session.Prompt(ctx, blocks)
-	c.end(turn, result, err)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// A stop that comes before the session has taken the turn must reach it too.
+	defer context.AfterFunc(turn.ctx, cancel)()
+
+	// Deferred, so that a panic does not leave the turn open for the tools.
+	failure := errPanicked
+	defer func() { c.end(turn, result, failure) }()
+	result, err = c.session.Prompt(ctx, blocks)
+	failure = err
 	if err != nil {
 		return result, fmt.Errorf("the turn failed: %w", err)
 	}
 	return result, nil
 }
 
+var errPanicked = errors.New("the turn ended in a panic")
+
 func (c *conversation) begin() (*turnState, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.turn != nil {
+	switch {
+	case c.over:
+		return nil, agent.ErrClosed
+	case c.turn != nil:
 		return nil, ErrBusy
 	}
+	turn := &turnState{number: int(c.m.turns.Add(1)), open: map[int]openCall{}, told: map[string]bool{}}
+	turn.ctx, turn.cancel = context.WithCancel(context.Background())
+	c.turn = turn
+	c.text.start(turn.number)
+	return turn, nil
+}
+
+// record makes the turn's run, if it has none yet. c.mu must be held.
+func (c *conversation) record(turn *turnState) error {
+	if turn.recorded {
+		return nil
+	}
 	model := c.who.Model
-	if running := c.session.Conversation(); running != nil {
-		if _, current := running.Models(); current != "" {
-			model = current
+	if c.running != nil {
+		if models, current := c.running.Models(); slices.ContainsFunc(models, func(m agent.Model) bool { return m.ID == current }) {
+			model = modelName(current)
 		}
 	}
 	by, err := c.m.deps.Record.StartRun(trace.NewRun{
@@ -142,21 +193,72 @@ func (c *conversation) begin() (*turnState, error) {
 		Kind:   trace.RunTurn, Dir: c.dir,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to record the turn: %w", err)
+		return fmt.Errorf("failed to record the turn: %w", err)
 	}
-	c.turns++
-	c.turn = &turnState{number: c.turns, by: by, told: map[string]bool{}}
-	c.runs[by.Run()] = c.turns
-	c.text.start(c.turns)
+	turn.by, turn.recorded = by, true
+	c.runs[by.Run()] = turn.number
+	return nil
+}
+
+// modelName is a model's id as the record keeps it: it is the program's text.
+func modelName(id string) string {
+	name := []rune(strings.Map(func(r rune) rune {
+		if unicode.IsGraphic(r) {
+			return r
+		}
+		return -1
+	}, id))
+	return string(name[:min(len(name), 100)])
+}
+
+// halt refuses the tools of the running turn from now on.
+func (c *conversation) halt() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.turn != nil {
+		c.turn.stopping = true
+		c.turn.cancel()
+	}
+}
+
+// finish halts the conversation for good.
+func (c *conversation) finish() {
+	c.mu.Lock()
+	c.over = true
+	c.mu.Unlock()
+	c.halt()
+}
+
+// live returns the turn that tools may work for now. c.mu must be held.
+func (c *conversation) live() (*turnState, error) {
+	if c.turn == nil || c.turn.stopping || c.over {
+		return nil, actions.Errorf(actions.CodeRefused, "tools work only while you answer the person")
+	}
 	return c.turn, nil
 }
 
 // end closes the turn. The run is ended first, so that a call that is still on
-// its way can add nothing after its lines were written.
+// its way can add nothing after its lines were written. Such a call is written
+// down here, as the database may be closed by the time it returns.
 func (c *conversation) end(turn *turnState, result agent.Turn, promptErr error) {
 	c.text.flush()
 	c.mu.Lock()
+	stopped := turn.stopping
+	turn.stopping = true
+	turn.cancel()
 	c.turn = nil
+	if err := c.record(turn); err != nil {
+		c.mu.Unlock()
+		logger.Log.Error("assistant: failed to record a turn", slog.Any("error", err))
+		return
+	}
+	for _, number := range slices.Sorted(maps.Keys(turn.open)) {
+		call := turn.open[number]
+		c.save(turn, call.action, "", 0, "unfinished")
+		call.step.Done = true
+		c.m.deps.Emit(EventStep, call.step)
+	}
+	clear(turn.open)
 	record := trace.TurnUse{
 		Run: turn.by.Run(), Calls: turn.calls, Pictures: turn.pictures,
 		Cost: turn.cost, CostCurrency: turn.currency,
@@ -174,11 +276,11 @@ func (c *conversation) end(turn *turnState, result agent.Turn, promptErr error) 
 		outcome = trace.OutcomeStopped
 	case promptErr != nil:
 		outcome = trace.OutcomeFailed
-	case result.Stop == agent.StopCancelled:
-		outcome = trace.OutcomeStopped
 	case result.Stop == agent.StopTurnLimit:
 		outcome = trace.OutcomeLimit
 		c.m.deps.Emit(EventLimit, LimitEvent{Turn: turn.number, What: LimitTime, More: int(agent.TurnLimit.Minutes())})
+	case stopped, result.Stop == agent.StopCancelled:
+		outcome = trace.OutcomeStopped
 	case result.Stop == agent.StopMaxTokens, result.Stop == agent.StopMaxTurns:
 		outcome = trace.OutcomePartial
 	}
@@ -192,6 +294,13 @@ func (c *conversation) end(turn *turnState, result agent.Turn, promptErr error) 
 	}
 	if err := deps.Review.EndTurn(turn.by.Run()); err != nil {
 		logger.Log.Error("assistant: failed to record the suggestions of a turn", slog.Any("error", err))
+	}
+}
+
+// save writes down one call.
+func (c *conversation) save(turn *turnState, action, decision string, pictures int, result string) {
+	if err := c.m.deps.Record.SaveAgentAction(turn.by.Run(), action, decision, pictures, result); err != nil {
+		logger.Log.Error("assistant: failed to record a tool call", slog.Any("error", err))
 	}
 }
 
@@ -232,15 +341,16 @@ func (c *conversation) Caller() actions.Caller {
 func (c *conversation) Check(context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	turn, err := c.live()
 	switch {
-	case c.turn == nil:
-		return actions.Errorf(actions.CodeRefused, "tools work only while you answer the person")
-	case c.turn.calls >= agent.CallsPerTurn:
+	case err != nil:
+		return err
+	case turn.calls >= agent.CallsPerTurn:
 		return c.limit(LimitCalls, agent.CallsPerTurn)
 	case c.calls >= c.maxCall:
 		return c.limit(LimitCalls, agent.CallsPerSession)
 	}
-	c.turn.calls++
+	turn.calls++
 	c.calls++
 	return nil
 }
@@ -265,13 +375,14 @@ func (c *conversation) Usage(context.Context, permission.Group) (permission.Usag
 }
 
 // Now implements review.Turn.
-func (c *conversation) Now() (review.Acting, error) {
+func (c *conversation) Now(ctx context.Context) (review.Acting, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.turn == nil {
+	turn, err := c.live()
+	if err != nil || ctx.Value(turnKey{}) != turn {
 		return review.Acting{}, actions.Errorf(actions.CodeRefused, "this turn is over")
 	}
-	return review.Acting{By: c.turn.by, Kind: trace.KindAssistant, Ref: c.who.ID, Folder: c.dir}, nil
+	return review.Acting{By: turn.by, Kind: trace.KindAssistant, Ref: c.who.ID, Folder: c.dir}, nil
 }
 
 // Mark is the desk's, and tells the window of a limit it reaches.
@@ -294,20 +405,24 @@ const (
 	markTool = "marks.set"
 )
 
-// Began implements actions.Watcher: it shows the call as a step, and writes it
-// down when it is over.
-func (c *conversation) Began(_ context.Context, spec actions.Spec) (func(actions.Ended), error) {
+// Began implements actions.Watcher: it ties the call to the turn, shows it as a
+// step, and writes it down when it is over.
+func (c *conversation) Began(ctx context.Context, spec actions.Spec) (context.Context, func(actions.Ended), error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.turn == nil {
-		return nil, actions.Errorf(actions.CodeRefused, "this turn is over")
+	turn, err := c.live()
+	if err != nil {
+		return nil, nil, err
 	}
 	if spec.ID == viewTool && c.seen >= c.maxSeen {
-		return nil, c.limit(LimitPictures, agent.PicturesPerSession)
+		return nil, nil, c.limit(LimitPictures, agent.PicturesPerSession)
 	}
-	turn := c.turn
+	if err := c.record(turn); err != nil {
+		return nil, nil, err
+	}
 	turn.steps++
-	step := StepEvent{Turn: turn.number, ID: strconv.Itoa(turn.number) + "." + strconv.Itoa(turn.steps), Action: StepOther}
+	number := turn.steps
+	step := StepEvent{Turn: turn.number, ID: strconv.Itoa(turn.number) + "." + strconv.Itoa(number), Action: StepOther}
 	switch {
 	case spec.ID == viewTool:
 		step.Action = StepLook
@@ -316,23 +431,31 @@ func (c *conversation) Began(_ context.Context, spec actions.Spec) (func(actions
 	case spec.Effect == actions.Read:
 		step.Action = StepRead
 	}
+	turn.open[number] = openCall{action: spec.ID, step: step}
 	c.m.deps.Emit(EventStep, step)
-	return func(ended actions.Ended) {
+
+	bound, cancel := context.WithCancel(context.WithValue(ctx, turnKey{}, turn))
+	stop := context.AfterFunc(turn.ctx, cancel)
+	return bound, func(ended actions.Ended) {
+		stop()
+		cancel()
 		c.mu.Lock()
+		defer c.mu.Unlock()
 		c.seen += ended.Pictures
+		// A call that outlived its turn was written down when the turn ended.
+		if _, open := turn.open[number]; !open {
+			return
+		}
+		delete(turn.open, number)
 		turn.pictures += ended.Pictures
-		usage := UsageEvent{Calls: c.calls, MaxCalls: c.maxCall, Pictures: c.seen, MaxPictures: c.maxSeen}
-		c.mu.Unlock()
 		step.Done, step.Photos = true, ended.Pictures
 		c.m.deps.Emit(EventStep, step)
-		c.m.deps.Emit(EventUsage, usage)
+		c.m.deps.Emit(EventUsage, UsageEvent{Calls: c.calls, MaxCalls: c.maxCall, Pictures: c.seen, MaxPictures: c.maxSeen})
 		result := "ok"
 		if ended.Failed {
 			result = "failed"
 		}
-		if err := c.m.deps.Record.SaveAgentAction(turn.by.Run(), spec.ID, string(ended.Verdict), ended.Pictures, result); err != nil {
-			logger.Log.Error("assistant: failed to record a tool call", slog.Any("error", err))
-		}
+		c.save(turn, spec.ID, string(ended.Verdict), ended.Pictures, result)
 	}, nil
 }
 
