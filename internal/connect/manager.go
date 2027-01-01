@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"cullsnap/internal/connect/pipe"
 	"cullsnap/internal/connection"
+	"cullsnap/internal/imports"
 	"cullsnap/internal/logger"
 	"encoding/base32"
 	"encoding/hex"
@@ -54,6 +55,8 @@ var idPattern = regexp.MustCompile(`^c[a-z2-7]{6}$`)
 // ErrNoConnection is returned for a connection that does not exist.
 var ErrNoConnection = errors.New("there is no such connection")
 
+var errClosing = errors.New("CullSnap is closing")
+
 // Config is what a Manager works with.
 type Config struct {
 	Store      Store
@@ -62,8 +65,18 @@ type Config struct {
 	Handler    Handler
 }
 
+// ErrElsewhere is returned by a second CullSnap on the same data: only one of
+// them may listen and change connections.
+var ErrElsewhere = errors.New("another CullSnap window has this open")
+
+// lockName is the file whose lock makes one CullSnap the owner of the
+// connections.
+const lockName = "lock"
+
 // Manager keeps the connections and listens while at least one is on. Every
-// change of a connection goes through it, so that what it holds is what is true.
+// change of a connection goes through the one Manager that holds the lock, so
+// that what it holds is what is true: a pause made beside it would change the
+// database and leave the program connected.
 type Manager struct {
 	store      Store
 	dir        string // <config>/connections
@@ -74,8 +87,7 @@ type Manager struct {
 	entries map[string]connection.Connection
 	ln      *listener // nil while nothing is on
 	closed  bool
-	// elsewhere is true while another CullSnap holds the socket.
-	elsewhere bool
+	unlock  func() // nil while another CullSnap is the owner
 
 	// wg counts the goroutines of every listener there has been: a listener that
 	// was stopped can still have a handler that is ending.
@@ -88,26 +100,77 @@ func New(cfg Config) (*Manager, error) {
 		store: cfg.Store, dir: filepath.Join(cfg.ConfigDir, "connections"), runtimeDir: cfg.RuntimeDir,
 		handler: cfg.Handler, entries: map[string]connection.Connection{},
 	}
-	all, err := cfg.Store.Connections()
-	if err != nil {
-		return nil, fmt.Errorf("failed to read the connections: %w", err)
-	}
-	for i := range all {
-		m.entries[all[i].ID] = all[i]
+	// Before the lock, which would make the folder readable to others.
+	if err := os.MkdirAll(m.dir, 0o700); err != nil {
+		return nil, fmt.Errorf("failed to make the folder of the connections: %w", err)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err := m.listen(); err != nil {
-		// The app works without it, and Settings says why nothing can connect.
-		logger.Log.Warn("connect: not listening", slog.Any("error", err))
+	switch err := m.own(); {
+	case errors.Is(err, ErrElsewhere):
+		logger.Log.Info("connect: another CullSnap has the connections")
+	case err != nil:
+		return nil, err
+	default:
+		if err := m.listen(); err != nil {
+			// The app works without it, and Settings says why nothing can connect.
+			logger.Log.Warn("connect: not listening", slog.Any("error", err))
+		}
 	}
 	return m, nil
+}
+
+// own makes this Manager the owner, if it is not yet and no other is, and then
+// reads what the one before left. m.mu is held.
+func (m *Manager) own() error {
+	if m.closed {
+		return errClosing
+	}
+	if m.unlock != nil {
+		return nil
+	}
+	unlock, err := imports.LockFile(filepath.Join(m.dir, lockName))
+	if errors.Is(err, imports.ErrBusy) {
+		return ErrElsewhere
+	}
+	if err != nil {
+		return fmt.Errorf("failed to lock the connections: %w", err)
+	}
+	if err := m.read(); err != nil {
+		unlock()
+		return err
+	}
+	// Left by a CullSnap that crashed; nobody else can be listening now.
+	if err := os.Remove(filepath.Join(m.dir, addressName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		logger.Log.Debug("connect: an old address stays", slog.Any("error", err))
+	}
+	m.unlock = unlock
+	return nil
+}
+
+// read takes the connections from the database. m.mu is held.
+func (m *Manager) read() error {
+	all, err := m.store.Connections()
+	if err != nil {
+		return fmt.Errorf("failed to read the connections: %w", err)
+	}
+	m.entries = make(map[string]connection.Connection, len(all))
+	for i := range all {
+		m.entries[all[i].ID] = all[i]
+	}
+	return nil
 }
 
 // List returns the connections, the oldest first.
 func (m *Manager) List() []connection.Connection {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// Beside the owner, what was read before may be old.
+	if m.unlock == nil && !m.closed {
+		if err := m.read(); err != nil {
+			logger.Log.Warn("connect: showing what was read before", slog.Any("error", err))
+		}
+	}
 	all := make([]connection.Connection, 0, len(m.entries))
 	for id := range m.entries {
 		all = append(all, m.entries[id])
@@ -121,12 +184,21 @@ func (m *Manager) List() []connection.Connection {
 	return all
 }
 
-// ElsewhereOpen reports whether another CullSnap has the socket, so that nothing
-// can connect to this one.
+// ElsewhereOpen reports whether another CullSnap has the connections, so that
+// nothing can connect to this one and nothing can be changed here.
 func (m *Manager) ElsewhereOpen() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.elsewhere
+	// The other one may have closed since.
+	if m.unlock == nil && !m.closed {
+		if err := m.own(); err != nil {
+			return errors.Is(err, ErrElsewhere)
+		}
+		if err := m.listen(); err != nil {
+			logger.Log.Warn("connect: not listening", slog.Any("error", err))
+		}
+	}
+	return false
 }
 
 // Create lets a new program in. The secret it returns nowhere: it is written to
@@ -156,8 +228,8 @@ func (m *Manager) Create(name, program string, consent int) (connection.Connecti
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed {
-		return none, errors.New("CullSnap is closing")
+	if err := m.own(); err != nil {
+		return none, err
 	}
 	if _, taken := m.entries[id]; taken {
 		return none, errors.New("failed to make a new id, try again")
@@ -186,6 +258,9 @@ func (m *Manager) Resume(id string) error { return m.setEnabled(id, true) }
 func (m *Manager) setEnabled(id string, enabled bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.own(); err != nil {
+		return err
+	}
 	c, ok := m.entries[id]
 	if !ok {
 		return ErrNoConnection
@@ -212,6 +287,9 @@ func (m *Manager) Remove(id string) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if err := m.own(); err != nil {
+		return err
+	}
 	if _, ok := m.entries[id]; !ok {
 		return ErrNoConnection
 	}
@@ -255,6 +333,13 @@ func (m *Manager) Close() error {
 		err = ln.stop()
 	}
 	m.wg.Wait()
+	// Only now: nothing of this one is served any more.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.unlock != nil {
+		m.unlock()
+		m.unlock = nil
+	}
 	return err
 }
 
@@ -269,7 +354,6 @@ func (m *Manager) listen() error {
 	case m.closed:
 		return nil
 	case !wanted:
-		m.elsewhere = false
 		if m.ln == nil {
 			return nil
 		}
@@ -281,7 +365,6 @@ func (m *Manager) listen() error {
 		return nil
 	}
 	ln, err := openListener(m)
-	m.elsewhere = errors.Is(err, errOpenElsewhere)
 	if err != nil {
 		return err
 	}

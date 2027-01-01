@@ -38,8 +38,6 @@ const (
 	refusalWindow = time.Minute
 )
 
-var errOpenElsewhere = errors.New("another CullSnap window has this open")
-
 // sameHash compares two hashes in a time that says nothing about them.
 func sameHash(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
@@ -76,17 +74,7 @@ func openListener(m *Manager) (*listener, error) {
 	dir := filepath.Join(m.runtimeDir, "run")
 	path := filepath.Join(dir, socketName)
 	address := filepath.Join(m.dir, addressName)
-	// A CullSnap on the same data folder may have had to use another place.
-	known := []string{path}
-	if written, err := os.ReadFile(address); err == nil {
-		known = append(known, string(written))
-	}
-	for _, other := range known {
-		if conn, err := net.DialTimeout("unix", other, time.Second); err == nil {
-			_ = conn.Close()
-			return nil, errOpenElsewhere
-		}
-	}
+	// Whoever calls holds the lock, so a socket that is there is a leftover.
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		logger.Log.Debug("connect: an old socket stays", slog.Any("error", err))
 	}

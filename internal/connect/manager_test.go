@@ -264,30 +264,44 @@ func TestPauseCutsAndLimitsHold(t *testing.T) {
 	}
 }
 
+// A second CullSnap on the same data changes nothing: a pause made there would
+// be stored and shown while the first went on serving the program.
 func TestASecondCullSnapStaysOut(t *testing.T) {
 	f := newFixture(t)
 	c, err := f.manager.Create("a", "script", 1)
 	require.NoError(t, err)
-	address := f.address()
+	address, secret := f.address(), f.secret(c.ID)
 
 	second := f.open()
 	assert.True(t, second.ElsewhereOpen())
 	assert.Equal(t, address, f.address(), "the address still leads to the first")
-	require.NoError(t, second.Close())
-	_, answer := f.greet(c.ID, f.secret(c.ID))
+	assert.ErrorIs(t, second.Pause(c.ID), ErrElsewhere)
+	assert.ErrorIs(t, second.Resume(c.ID), ErrElsewhere)
+	assert.ErrorIs(t, second.Remove(c.ID), ErrElsewhere)
+	_, err = second.Create("b", "script", 1)
+	assert.ErrorIs(t, err, ErrElsewhere)
+	assert.Equal(t, secret, f.secret(c.ID))
+	_, answer := f.greet(c.ID, secret)
 	assert.Equal(t, pipe.Accepted, answer)
 
+	later, err := f.manager.Create("b", "script", 1)
+	require.NoError(t, err)
+	assert.Len(t, second.List(), 2, "the second shows what the first did since")
+
+	// Once the first is gone, the second takes over, with what is stored.
 	require.NoError(t, f.manager.Close())
-	third := f.open()
-	assert.False(t, third.ElsewhereOpen())
-	_, answer = f.greet(c.ID, f.secret(c.ID))
-	assert.Equal(t, pipe.Accepted, answer, "the connection is still known after a restart")
+	require.NoError(t, second.Pause(later.ID))
+	assert.False(t, second.ElsewhereOpen())
+	_, answer = f.greet(c.ID, secret)
+	assert.Equal(t, pipe.Accepted, answer, "and listens for the ones that are on")
 }
 
 func TestCloseWaitsForAHandlerOfAListenerThatStopped(t *testing.T) {
 	f := newFixture(t)
 	release := make(chan struct{})
 	ended := make(chan struct{})
+	// This one takes the place of the fixture's.
+	require.NoError(t, f.manager.Close())
 	m, err := New(Config{
 		Store: f.store, ConfigDir: f.config, RuntimeDir: f.runtime,
 		Handler: func(ctx context.Context, _ io.ReadWriteCloser, _ pipe.Hello) {
