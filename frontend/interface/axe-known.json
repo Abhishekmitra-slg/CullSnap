@@ -98,5 +98,13 @@
   "compare-six-dark": {},
   "compare-light": {},
   "compare-three-light": {},
-  "compare-six-light": {}
+  "compare-six-light": {},
+  "guide-dark": {},
+  "guide-search-dark": {},
+  "guide-low-dark": {},
+  "guide-over-sheet-dark": {},
+  "guide-light": {},
+  "guide-search-light": {},
+  "guide-low-light": {},
+  "guide-over-sheet-light": {}
 }
