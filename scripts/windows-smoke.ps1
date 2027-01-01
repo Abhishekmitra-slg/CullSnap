@@ -57,6 +57,7 @@ function Measure-Colours([string] $name) {
             }
         }
     }
+    Write-Host "::notice::$name, $($picture.Width)x$($picture.Height): sampled pixels of each colour: $($seen -join ', ')"
     $picture.Dispose()
     @($seen | Where-Object { $_ -ge 50 }).Count
 }
@@ -114,6 +115,8 @@ try {
     if (-not $process.WaitForExit(30000)) { throw 'CullSnap did not end within 30 seconds of closing its window' }
 }
 catch {
+    # Shown on the run's page, where the reason is found without the whole log.
+    "::error::Windows start-up check: $($_.Exception.Message)"
     Save-Screen 'failed'
     throw
 }
