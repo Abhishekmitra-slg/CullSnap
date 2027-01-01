@@ -282,7 +282,8 @@ describe('background work', () => {
         await user.click(screen.getByRole('tab', { name: 'Activity' }));
 
         expect(screen.getByText('Stopped')).toBeTruthy();
-        expect(screen.getByText('2 photos analyzed, 1 faces, 1 people.')).toBeTruthy();
+        expect(screen.getByText('2 photos analyzed, 1 face found.')).toBeTruthy();
+        expect(screen.getByText('1 person in this folder.')).toBeTruthy();
         expect(screen.getByText(/^7 without a description yet/)).toBeTruthy();
         expect(screen.getByText(/^1 without a description because the AI failed/)).toBeTruthy();
     });

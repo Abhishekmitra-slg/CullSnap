@@ -40,3 +40,31 @@ func TestRecognitionDamaged(t *testing.T) {
 		t.Error("a loaded model is reported as damaged")
 	}
 }
+
+// twoModels is a plugin with one small and one large model to download.
+type twoModels struct{ fakeModel }
+
+func (m *twoModels) Models() []scoring.ModelSpec {
+	return []scoring.ModelSpec{
+		{Name: "small", Filename: "small.onnx", URL: "https://example.invalid/small", Size: 7},
+		{Name: "large", Filename: "large.onnx", URL: "https://example.invalid/large", Size: 270},
+	}
+}
+
+func TestMissingModelBytes(t *testing.T) {
+	runtime := t.TempDir()
+	a := &App{Paths: paths.Layout{Runtime: runtime}, registry: scoring.NewRegistry()}
+	a.registry.Register(&twoModels{fakeModel{name: "detector"}})
+	if got := a.missingModelBytes(); got != 277 {
+		t.Errorf("with no file, missing = %d, want 277", got)
+	}
+	if err := os.MkdirAll(filepath.Join(runtime, "models"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(runtime, "models", "large.onnx"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.missingModelBytes(); got != 7 {
+		t.Errorf("with the large model there, missing = %d, want 7", got)
+	}
+}

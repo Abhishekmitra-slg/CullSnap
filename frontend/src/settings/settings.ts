@@ -66,7 +66,7 @@ export const SETTINGS = [
     { id: 'aiScoringEnabled', section: 'ai', key: 'aiScoringEnabled', title: 'AI scoring',
         help: 'Scores photos on this computer. Small copies are sent to an AI provider only if you add one below and confirm a run.', words: 'artificial intelligence analyze' },
     { id: 'aiDescribeWith', section: 'ai', title: 'Who describes photos', words: 'provider api key openai gemini openrouter cloud model budget' },
-    { id: 'aiModels', section: 'ai', title: 'Face and sharpness models', help: 'About 270 MB, downloaded once.', words: 'onnx download', needsAI: true },
+    { id: 'aiModels', section: 'ai', title: 'Face and sharpness models', help: 'Downloaded once.', words: 'onnx download', needsAI: true },
     { id: 'aiEngine', section: 'ai', title: 'Photo description engine', words: 'vlm model gemma start stop', needsAI: true },
     { id: 'keepAIEngineRunning', section: 'ai', key: 'keepAIEngineRunning', title: 'Keep AI Engine Running',
         help: 'Starts the next analysis faster, but holds gigabytes of memory while idle.', words: 'memory idle', needsAI: true },
