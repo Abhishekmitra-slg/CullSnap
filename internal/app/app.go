@@ -128,6 +128,7 @@ type App struct {
 	usageNews               usageNotifier   // tells the window what AI has used
 	review                  *review.Service // what assistants have suggested and asked
 	agents                  agentState      // the conversation with an assistant
+	programs                programState    // the person's own programs
 }
 
 // NewApp creates a new App application struct
@@ -287,6 +288,8 @@ func (a *App) startup() {
 
 	logger.Log.Info("app: AI scoring state loaded", "enabled", cfg.AIScoringEnabled, "registryAvailable", a.registry.Available())
 
+	a.startConnections()
+
 	// Comparing the copied files takes too long to wait for.
 	a.runInBackground("import clean-up", a.clearImportSources, nil)
 }
@@ -307,6 +310,7 @@ func (a *App) Shutdown() {
 
 	// Before the engine: a turn may be waiting for an answer of it.
 	a.closeAssistant(ctx)
+	a.closeConnections(ctx)
 
 	// Before waiting, because work may be waiting for an answer of the engine.
 	a.engine.Close(ctx)

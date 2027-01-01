@@ -18,7 +18,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -52,10 +51,6 @@ const ConsentVersion = 1
 
 // maxName bounds the name of a connection, in runes.
 const maxName = 60
-
-// idPattern is what the ids look like. An id is part of a file's name, so one
-// that comes from outside is held to it first.
-var idPattern = regexp.MustCompile(`^c[a-z2-7]{6}$`)
 
 // ErrNoConnection is returned for a connection that does not exist.
 var ErrNoConnection = errors.New("there is no such connection")
@@ -102,7 +97,7 @@ type Manager struct {
 // New reads the connections and starts listening if one of them is on.
 func New(cfg Config) (*Manager, error) {
 	m := &Manager{
-		store: cfg.Store, dir: filepath.Join(cfg.ConfigDir, "connections"), runtimeDir: cfg.RuntimeDir,
+		store: cfg.Store, dir: filepath.Join(cfg.ConfigDir, pipe.Folder), runtimeDir: cfg.RuntimeDir,
 		handler: cfg.Handler, entries: map[string]connection.Connection{},
 	}
 	// Before the lock, which would make the folder readable to others.
@@ -146,7 +141,7 @@ func (m *Manager) own() error {
 		return err
 	}
 	// Left by a CullSnap that crashed; nobody else can be listening now.
-	if err := os.Remove(filepath.Join(m.dir, addressName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := os.Remove(filepath.Join(m.dir, pipe.AddressFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		logger.Log.Debug("connect: an old address stays", slog.Any("error", err))
 	}
 	m.unlock = unlock
@@ -310,7 +305,7 @@ func (m *Manager) setEnabled(id string, enabled bool) error {
 // Remove takes a connection away: its calls end, and its secret and permissions
 // are deleted.
 func (m *Manager) Remove(id string) error {
-	if !idPattern.MatchString(id) {
+	if !pipe.ValidID(id) {
 		return ErrNoConnection
 	}
 	m.mu.Lock()
@@ -441,7 +436,7 @@ func (m *Manager) admit(l *listener, conn net.Conn, hello *pipe.Hello, cancel co
 	return ""
 }
 
-func (m *Manager) secretPath(id string) string { return filepath.Join(m.dir, id+".secret") }
+func (m *Manager) secretPath(id string) string { return filepath.Join(m.dir, pipe.SecretFile(id)) }
 
 func (m *Manager) writeSecret(id, secret string) error {
 	if err := os.MkdirAll(m.dir, 0o700); err != nil {

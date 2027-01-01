@@ -1,4 +1,4 @@
-package connect
+package pipe
 
 import (
 	"fmt"
@@ -9,8 +9,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// samePeer asks the system who is at the other end and accepts only this user.
-func samePeer(conn net.Conn) error {
+// SamePeer asks the system who is at the other end and accepts only this user.
+func SamePeer(conn net.Conn) error {
 	raw, err := conn.(syscall.Conn).SyscallConn()
 	if err != nil {
 		return fmt.Errorf("failed to look at the connection: %w", err)
