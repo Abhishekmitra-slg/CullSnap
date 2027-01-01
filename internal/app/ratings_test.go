@@ -84,8 +84,8 @@ func sidecarStars(t *testing.T, path string) int {
 }
 
 func (a *App) syncForTest(photos []string) {
-	a.photoFiles.Lock()
-	defer a.photoFiles.Unlock()
+	a.locks.Files.Lock()
+	defer a.locks.Files.Unlock()
 	a.writeWaitingRatings(context.Background())
 	a.compareRatings(context.Background(), &ratingFolders{}, photos)
 }
@@ -556,9 +556,9 @@ func TestHungDriveHoldsNothingUp(t *testing.T) {
 
 	ctx, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer stop()
-	app.photoFiles.Lock()
-	require.ErrorIs(t, app.photoFiles.LockContext(ctx), context.DeadlineExceeded)
-	app.photoFiles.Unlock()
+	app.locks.Files.Lock()
+	require.ErrorIs(t, app.locks.Files.LockContext(ctx), context.DeadlineExceeded)
+	app.locks.Files.Unlock()
 
 	// Once the drive answers, the rating arrives.
 	close(release)

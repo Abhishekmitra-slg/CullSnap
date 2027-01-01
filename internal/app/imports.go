@@ -138,7 +138,7 @@ func (a *App) ChooseImportsFolder() (ImportsStatus, error) {
 			options.DefaultDirectory = current
 		}
 	}
-	dir, err := wailsRuntime.OpenDirectoryDialog(a.ctx, options)
+	dir, err := wailsRuntime.OpenDirectoryDialog(a.appContext(), options)
 	if err != nil {
 		logger.Log.Error("imports: folder dialog failed", "error", err)
 		return ImportsStatus{}, fmt.Errorf("open folder dialog: %w", err)

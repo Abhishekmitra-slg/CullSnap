@@ -20,10 +20,10 @@ func newImportRun(t *testing.T) *importRun {
 	t.Helper()
 	a, _ := newImportsApp(t)
 	run := &importRun{app: a}
-	a.emitEvent = func(name string, data ...any) {
+	a.work.SetEmitter(func(name string, data ...any) {
 		run.events = append(run.events, name)
 		run.data, _ = data[0].(map[string]interface{})
-	}
+	})
 	a.OnAllowDir = func(dir string) { run.allowed = append(run.allowed, dir) }
 	return run
 }
@@ -127,7 +127,7 @@ func TestImportFromDevice_Reports(t *testing.T) {
 			run := newImportRun(t)
 			appCtx, quit := context.WithCancel(context.Background())
 			defer quit()
-			run.app.ctx = appCtx
+			run.app.work.Start(appCtx, nil)
 			fakeImport(t, func(ctx context.Context) (int, error) {
 				return tt.count, tt.during(t, run.app, quit, ctx)
 			})

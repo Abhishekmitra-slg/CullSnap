@@ -83,14 +83,14 @@ func newDescribingApp(t *testing.T, describer *fakeDescriber, photos int) (a *Ap
 	t.Helper()
 	a, _ = newRunningApp(t)
 	end, failure = new(AICompleteEvent), new(string)
-	a.emitEvent = func(name string, data ...any) {
+	a.work.SetEmitter(func(name string, data ...any) {
 		switch name {
 		case "ai:step-failed":
 			*failure, _ = data[0].(map[string]interface{})["error"].(string)
 		case "ai:complete":
 			*end = data[0].(AICompleteEvent)
 		}
-	}
+	})
 	registry := scoring.NewRegistry()
 	registry.Register(&fakeModel{name: "recognizer", available: true})
 	a.registry = registry

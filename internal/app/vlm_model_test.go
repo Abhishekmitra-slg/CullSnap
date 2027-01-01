@@ -26,7 +26,7 @@ func newVLMTestApp(t *testing.T) *App {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	a := NewApp(store)
-	a.ctx = t.Context()
+	a.work.Start(t.Context(), nil)
 	a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), nil)
 	return a
 }

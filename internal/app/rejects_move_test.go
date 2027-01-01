@@ -556,7 +556,7 @@ func TestUndoLeavesMarksUnderNumberedName(t *testing.T) {
 	assert.Equal(t, 5, ratings[f.path("a_1.jpg")])
 }
 
-// An export reads the files of a shot while it holds photoFiles.
+// An export reads the files of a shot while it holds the files.
 func TestRejectMoveAndUndoWaitForOtherWorkOnShots(t *testing.T) {
 	f := newRejectsFolder(t, map[string][]byte{"a.jpg": nil})
 	f.flag("reject", "a.jpg")
@@ -564,7 +564,7 @@ func TestRejectMoveAndUndoWaitForOtherWorkOnShots(t *testing.T) {
 
 	waits := func(run func() error, unchanged string) {
 		t.Helper()
-		f.a.photoFiles.Lock()
+		f.a.locks.Files.Lock()
 		done := make(chan error, 1)
 		go func() { done <- run() }()
 		select {
@@ -573,7 +573,7 @@ func TestRejectMoveAndUndoWaitForOtherWorkOnShots(t *testing.T) {
 		case <-time.After(200 * time.Millisecond):
 		}
 		assert.FileExists(t, f.path(unchanged))
-		f.a.photoFiles.Unlock()
+		f.a.locks.Files.Unlock()
 		require.NoError(t, <-done)
 	}
 	waits(func() error { _, err := f.a.MoveRejects(f.dir, plan.ID); return err }, "a.jpg")

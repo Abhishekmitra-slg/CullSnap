@@ -19,7 +19,6 @@ import (
 func newMoveApp(t *testing.T) *App {
 	t.Helper()
 	a, _ := newImportsApp(t)
-	a.ctx = context.Background()
 	return a
 }
 
@@ -114,7 +113,7 @@ func TestStartupMovesEverythingSaved(t *testing.T) {
 
 	// The notice stays after a restart until it is dismissed.
 	restarted := NewApp(store)
-	restarted.Paths, restarted.ctx = a.Paths, a.ctx
+	restarted.Paths = a.Paths
 	restarted.settings.current.Store(a.config())
 	restarted.moveImportsAtStartup(t.Context())
 	status, err = restarted.GetImportsMove()
@@ -244,7 +243,7 @@ func TestMoveImportsAcrossDisks(t *testing.T) {
 	assert.FileExists(t, filepath.Join(source, "a.jpg"))
 
 	var events []string
-	a.emitEvent = func(name string, _ ...any) { events = append(events, name) }
+	a.work.SetEmitter(func(name string, _ ...any) { events = append(events, name) })
 	require.NoError(t, a.MoveImports())
 	assert.Contains(t, events, "imports-move-progress")
 	assert.Equal(t, "imports-moved", events[len(events)-1])

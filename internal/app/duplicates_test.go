@@ -188,12 +188,12 @@ func TestUndoDuplicateMove_MissingAndUnfinishedMoves(t *testing.T) {
 
 func TestStartDedupeRun_IsExclusive(t *testing.T) {
 	a, _ := newDuplicatesApp(t)
-	_, finish, err := a.startDedupeRun(context.Background())
+	_, finish, err := a.locks.StartRun(context.Background())
 	require.NoError(t, err)
-	_, _, err = a.startDedupeRun(context.Background())
+	_, _, err = a.locks.StartRun(context.Background())
 	require.Error(t, err)
 	finish()
-	_, finish, err = a.startDedupeRun(context.Background())
+	_, finish, err = a.locks.StartRun(context.Background())
 	require.NoError(t, err)
 	finish()
 }
@@ -268,7 +268,7 @@ func TestFindDuplicates_ComparesReadableHEIC(t *testing.T) {
 	require.Equal(t, 1, res.NotCompared)
 }
 
-// An export holds photoFiles while it copies; a move in between would split a shot.
+// An export holds the files while it copies; a move in between would split a shot.
 func TestDuplicateMovesWaitForAnExport(t *testing.T) {
 	a, _ := newDuplicatesApp(t)
 	dir := newDuplicatesFolder(t)
@@ -278,7 +278,7 @@ func TestDuplicateMovesWaitForAnExport(t *testing.T) {
 
 	waits := func(operation func() error) {
 		t.Helper()
-		a.photoFiles.Lock()
+		a.locks.Files.Lock()
 		before := snapshot(t, dir)
 		done := make(chan error, 1)
 		go func() { done <- operation() }()
@@ -288,7 +288,7 @@ func TestDuplicateMovesWaitForAnExport(t *testing.T) {
 		case <-time.After(200 * time.Millisecond):
 		}
 		require.Equal(t, before, snapshot(t, dir))
-		a.photoFiles.Unlock()
+		a.locks.Files.Unlock()
 		require.NoError(t, <-done)
 	}
 	waits(func() error { _, err := a.MoveDuplicates(dir, paths); return err })

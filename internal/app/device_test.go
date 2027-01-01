@@ -22,7 +22,6 @@ func newImportsApp(t *testing.T) (*App, string) {
 	t.Cleanup(func() { _ = store.Close() })
 	root := t.TempDir()
 	a := NewApp(store)
-	a.ctx = context.Background()
 	a.Paths = paths.Layout{
 		Config:   filepath.Join(root, "config"),
 		Cache:    filepath.Join(root, "cache"),

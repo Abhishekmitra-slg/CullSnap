@@ -170,8 +170,8 @@ func (a *App) planRejects(ctx context.Context, dirPath string, withPartners bool
 		}
 	}
 
-	a.dedupeMutex.Lock()
-	defer a.dedupeMutex.Unlock()
+	a.rejectsMu.Lock()
+	defer a.rejectsMu.Unlock()
 	a.rejectsPlans = append(a.rejectsPlans, rejectsPlan{id: plan.ID, dir: dir, withPartners: withPartners, leave: leave, shots: found.shots})
 	if extra := len(a.rejectsPlans) - keptPlans; extra > 0 {
 		a.rejectsPlans = slices.Delete(a.rejectsPlans, 0, extra)
@@ -428,7 +428,7 @@ func (a *App) MoveRejects(dirPath, planID string) (_ *MoveRejectsResult, err err
 		return nil, err
 	}
 	defer end(&err)
-	ctx, finish, err := a.startDedupeRun(appCtx)
+	ctx, finish, err := a.locks.StartRun(appCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -445,7 +445,7 @@ func (a *App) MoveRejects(dirPath, planID string) (_ *MoveRejectsResult, err err
 func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress func(current, total int, message string)) (*MoveRejectsResult, error) {
 	dir := filepath.Clean(dirPath)
 
-	a.dedupeMutex.Lock()
+	a.rejectsMu.Lock()
 	found := slices.IndexFunc(a.rejectsPlans, func(p rejectsPlan) bool { return p.id == planID && p.dir == dir })
 	var plan rejectsPlan
 	accepted := found >= 0
@@ -453,16 +453,16 @@ func (a *App) moveRejects(ctx context.Context, dirPath, planID string, progress 
 		plan = a.rejectsPlans[found]
 		a.rejectsPlans = nil // one confirmation uses up every plan
 	}
-	a.dedupeMutex.Unlock()
+	a.rejectsMu.Unlock()
 	if !accepted {
 		return nil, errors.New("the list of rejects is out of date, check it again")
 	}
 
 	// So that no export or edit file changes a shot halfway through the move.
-	if err := a.photoFiles.LockContext(ctx); err != nil {
+	if err := a.locks.Files.LockContext(ctx); err != nil {
 		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
 	}
-	defer a.photoFiles.Unlock()
+	defer a.locks.Files.Unlock()
 	// The edit files move with their photos, so they must hold the latest stars.
 	a.writeWaitingRatings(ctx)
 	if a.ratingDriveStalled(dirPath) {
@@ -537,17 +537,17 @@ func (a *App) UndoRejectMove(dirPath string) (_ *UndoDuplicatesResult, err error
 		return nil, err
 	}
 	defer end(&err)
-	ctx, finish, err := a.startDedupeRun(appCtx)
+	ctx, finish, err := a.locks.StartRun(appCtx)
 	if err != nil {
 		return nil, err
 	}
 	defer finish()
 	ctx, progress, job := a.startRejectsJob(ctx, jobRejectsUndo, dirPath)
 	defer job.Finish(ctx, &err)
-	if err := a.photoFiles.LockContext(ctx); err != nil {
+	if err := a.locks.Files.LockContext(ctx); err != nil {
 		return nil, fmt.Errorf("stopped while waiting for the files: %w", err)
 	}
-	defer a.photoFiles.Unlock()
+	defer a.locks.Files.Unlock()
 	a.writeWaitingRatings(ctx)
 	if a.ratingDriveStalled(dirPath) {
 		return nil, errDriveNotAnswering

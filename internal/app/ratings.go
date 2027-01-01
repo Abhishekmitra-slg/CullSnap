@@ -355,13 +355,13 @@ func (a *App) runRatingWorker(ctx context.Context, wake <-chan struct{}) {
 		}
 		// Never behind a long copy or move: those write the waiting ratings
 		// themselves before they start.
-		busy = !a.photoFiles.TryLock()
+		busy = !a.locks.Files.TryLock()
 		if busy {
 			continue
 		}
 		a.emitRatingsChanged(func() []string {
 			// Deferred, so that a panic cannot leave exports and moves waiting.
-			defer a.photoFiles.Unlock()
+			defer a.locks.Files.Unlock()
 			changed := a.writeRatings(ctx, a.takeWaiting(time.Now()))
 			batch, current := a.takeCompare()
 			if current != round {
@@ -442,14 +442,14 @@ func (a *App) writeWaitingRatings(ctx context.Context) {
 
 func (a *App) writeRatingsBeforeQuit() {
 	deadline := time.Now().Add(ratingQuitLimit)
-	for !a.photoFiles.TryLock() {
+	for !a.locks.Files.TryLock() {
 		if time.Now().After(deadline) {
 			logger.Log.Warn("ratings: files are busy, ratings are saved at the next opening")
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	defer a.photoFiles.Unlock()
+	defer a.locks.Files.Unlock()
 	// The app's context has ended by now.
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
@@ -1104,10 +1104,10 @@ func (a *App) settleRatings(dirPath, problem string, how ratingSync) error {
 		answered[row.PhotoPath] = a.shownRating(row.PhotoPath)
 	}
 	ctx := a.appContext()
-	if err := a.photoFiles.LockContext(ctx); err != nil {
+	if err := a.locks.Files.LockContext(ctx); err != nil {
 		return fmt.Errorf("failed to wait for the files: %w", err)
 	}
-	defer a.photoFiles.Unlock()
+	defer a.locks.Files.Unlock()
 	a.writeWaitingRatings(ctx)
 	folders := &ratingFolders{}
 	var changed []string
