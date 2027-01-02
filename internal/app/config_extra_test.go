@@ -445,14 +445,14 @@ func TestKeepAIEngineRunning(t *testing.T) {
 
 	a := NewApp(store)
 	a.settings.current.Store(&AppConfig{})
-	a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), nil)
+	a.engine.Use(vlm.NewManager(vlm.DefaultManagerConfig(), nil), vlm.HardwareProfile{})
 
 	require.NoError(t, a.SaveAppConfig(AppConfig{KeepAIEngineRunning: true}))
-	require.True(t, a.vlmManager.Config().KeepAlive)
+	require.True(t, a.engine.Manager().Config().KeepAlive)
 	require.True(t, a.loadOrInitConfig("").KeepAIEngineRunning, "the setting must survive a restart")
 
 	_, err = a.ResetAppConfig()
 	require.NoError(t, err)
-	require.False(t, a.vlmManager.Config().KeepAlive)
+	require.False(t, a.engine.Manager().Config().KeepAlive)
 	require.False(t, a.loadOrInitConfig("").KeepAIEngineRunning)
 }

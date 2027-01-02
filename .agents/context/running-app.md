@@ -23,7 +23,7 @@ Both ends of these sockets read through `internal/reread` after the greeting, be
 
 - In `internal/app`: `a.runInBackground` instead of `go`, `a.emit` instead of `EventsEmit`, and `a.config()` to read settings. That is a snapshot, which must not be changed. They are wrappers of `internal/work`.
 - Long work is a job: `job := a.jobs.Start(…)`, then `defer job.Finish(ctx, &err)`, so that it shows in the window's list and always ends.
-- `Shutdown` closes `vlmManager` before `vlmEvents`, and waits for all work before the database closes. Wails never cancels its own context.
+- `Shutdown` closes the description engine (`engine.Close`) before it waits for other work, which may be waiting for the engine, and waits for all work before the database closes. Wails never cancels its own context.
 
 ## Database
 

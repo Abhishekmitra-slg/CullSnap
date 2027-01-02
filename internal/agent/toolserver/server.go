@@ -113,7 +113,7 @@ func (s *Server) Refresh(ctx context.Context) error {
 		name := a.ToolName()
 		offered[name] = true
 		if !s.listed[name] {
-			s.mcp.AddTool(tool(a), s.call(name))
+			s.mcp.AddTool(tool(a, policy.Origin), s.call(name))
 		}
 	}
 	var gone []string
@@ -184,9 +184,9 @@ func (s *Server) Handle(ctx context.Context, conn io.ReadWriteCloser) {
 }
 
 // tool describes an action. The hints only help a caller's own dialogs.
-func tool(a *actions.Action) *mcp.Tool {
+func tool(a *actions.Action, origin permission.Origin) *mcp.Tool {
 	spec := a.Spec()
-	in, _ := a.Schemas()
+	in := a.InputFor(origin)
 	hints := a.Hints()
 	return &mcp.Tool{
 		Name:        a.ToolName(),

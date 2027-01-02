@@ -121,18 +121,14 @@ type App struct {
 	pipeline                *scoring.Pipeline
 	analysisMu              sync.Mutex
 	analysisCancel          context.CancelFunc
-	vlmManager              *vlm.Manager
-	vlmEvents               chan vlm.ManagerEvent
-	vlmHWProfile            vlm.HardwareProfile // cached at startup, hardware doesn't change
-	vlmSetupMu              sync.Mutex          // held while a model is installed or removed
-	vlmIssue                atomic.Value        // string: why the chosen model cannot be used
-	analysesRunning         atomic.Int32        // includes cancelled runs that are still winding down
-	jobs                    jobs.List           // background work, as the window shows it
-	cloudAI                 cloudAI             // providers with the person's own key, and their paid runs
-	usageNews               usageNotifier       // tells the window what AI has used
-	review                  *review.Service     // what assistants have suggested and asked
-	agents                  agentState          // the conversation with an assistant
-	programs                programState        // the person's own programs
+	engine                  *analysis.Engine
+	analysesRunning         atomic.Int32    // includes cancelled runs that are still winding down
+	jobs                    jobs.List       // background work, as the window shows it
+	cloudAI                 cloudAI         // providers with the person's own key, and their paid runs
+	usageNews               usageNotifier   // tells the window what AI has used
+	review                  *review.Service // what assistants have suggested and asked
+	agents                  agentState      // the conversation with an assistant
+	programs                programState    // the person's own programs
 }
 
 // NewApp creates a new App application struct
@@ -143,6 +139,7 @@ func NewApp(store *storage.SQLiteStore) *App {
 	a.review = review.New(store, reviewWindow{a})
 	a.exports = exporting.New(a.exportingDeps())
 	a.analysis = analysis.New(a.analysisDeps())
+	a.engine = analysis.NewEngine(a.engineDeps())
 	return a
 }
 
@@ -287,28 +284,7 @@ func (a *App) startup() {
 		a.loadAIWeights()
 	}
 
-	// Initialize VLM manager (guard against double Startup from Wails WebView reload).
-	if a.vlmManager == nil {
-		// An engine that outlived a crash of CullSnap holds gigabytes of memory.
-		if err := vlm.StopLeftoverEngines(layout.Runtime); err != nil {
-			logger.Log.Warn("app: failed to stop engines left over from an earlier session", "error", err)
-		}
-		a.vlmHWProfile = vlm.ProbeHardware()
-		a.vlmEvents = make(chan vlm.ManagerEvent, 32)
-		managerConfig := vlm.DefaultManagerConfig()
-		managerConfig.KeepAlive = a.config().KeepAIEngineRunning
-		a.vlmManager = vlm.NewManager(managerConfig, a.vlmEvents)
-		go a.forwardVLMEvents(a.vlmEvents) // ends when Shutdown closes the channel
-		// Hydrate the manager's custom-instructions cache so the very first
-		// inference call after launch already carries the user's prompt suffix.
-		// Re-sanitize on load — the value on disk was sanitized when written, but
-		// running it through sanitize() again is a cheap defence against a tampered DB.
-		if raw, _ := a.store.GetConfig(vlm.ConfigKeyCustomInstructions); raw != "" {
-			a.vlmManager.SetCustomInstructions(vlm.SanitizeCustomInstructions(raw))
-		}
-		a.restoreVLMModel(layout.Runtime)
-		logger.Log.Debug("app: VLM manager initialized", "tier", a.vlmHWProfile.Tier)
-	}
+	a.engine.Start(layout.Runtime, a.config().KeepAIEngineRunning)
 
 	logger.Log.Info("app: AI scoring state loaded", "enabled", cfg.AIScoringEnabled, "registryAvailable", a.registry.Available())
 
@@ -337,14 +313,7 @@ func (a *App) Shutdown() {
 	a.closeConnections(ctx)
 
 	// Before waiting, because work may be waiting for an answer of the engine.
-	if a.vlmManager != nil {
-		if err := a.vlmManager.Close(ctx); err != nil {
-			logger.Log.Warn("app: failed to stop the VLM engine", "error", err)
-		}
-	}
-	if a.vlmEvents != nil {
-		close(a.vlmEvents) // Close has sent the last event
-	}
+	a.engine.Close(ctx)
 	if a.updater != nil && !a.updater.Wait(ctx) {
 		logger.Log.Warn("app: update check did not stop in time")
 	}
@@ -486,7 +455,7 @@ func (a *App) SaveAppConfig(cfg AppConfig) error {
 		return fmt.Errorf("failed to save settings: %w", err)
 	}
 	a.settings.current.Store(&cfg)
-	a.keepEngineRunning(cfg.KeepAIEngineRunning)
+	a.engine.KeepRunning(cfg.KeepAIEngineRunning)
 	if cfg.RatingsInXMP != ratingsWere {
 		a.ratings.FilesSwitched()
 	}
@@ -497,16 +466,6 @@ func (a *App) SaveAppConfig(cfg AppConfig) error {
 	}
 	logger.Log.Info("app: config saved", "aiEnabled", cfg.AIScoringEnabled, "aiProvider", cfg.AIProvider)
 	return nil
-}
-
-// keepEngineRunning sets whether the engine that describes photos stays loaded when it
-// is idle, which starts the next analysis faster but holds gigabytes of memory.
-func (a *App) keepEngineRunning(keep bool) {
-	if a.vlmManager == nil {
-		return
-	}
-	a.vlmManager.UpdateConfig(func(cfg *vlm.ManagerConfig) { cfg.KeepAlive = keep })
-	logger.Log.Debug("app: engine idle setting applied", "keepRunning", keep)
 }
 
 // GetAboutInfo returns app metadata, tech stack versions, and contributors.
@@ -619,7 +578,7 @@ func (a *App) ResetAppConfig() (*AppConfig, error) {
 		return nil, fmt.Errorf("failed to save the default settings: %w", err)
 	}
 	a.settings.current.Store(&cfg)
-	a.keepEngineRunning(cfg.KeepAIEngineRunning)
+	a.engine.KeepRunning(cfg.KeepAIEngineRunning)
 	a.forgetAIPreferences()
 	a.stopCloudRuns("") // the reset chose this computer again
 	result := cfg
