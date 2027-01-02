@@ -30,7 +30,6 @@ const ORDER_NAMES: Record<Order, string> = { time: 'Capture time', name: 'Name',
 const SCORES = [0, 50, 70, 85];
 const icon = { size: 14, strokeWidth: 1.5 };
 
-/** The chips that say which photos are shown, and in which order. */
 export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, reading, people, pairs, onPairs }: FilterBarProps) {
     const ref = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);

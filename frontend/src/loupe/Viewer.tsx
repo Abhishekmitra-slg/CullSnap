@@ -108,7 +108,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
     const filename = baseName(photo.Path);
     const mbSize = (photo.Size / 1024 / 1024).toFixed(1);
 
-    // Get the effective duration: prefer photo.Duration, fall back to what the <video> element reported.
     const getEffectiveDuration = () => {
         if (photo.Duration > 0) return photo.Duration;
         if (loadedVideo.path === photo.Path && isFinite(loadedVideo.duration)) return loadedVideo.duration;
@@ -155,15 +154,14 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
         }
     };
 
-    // Face box color by sharpness, which is only known for the sharpest face
+    // Sharpness is only known for the sharpest face.
     const faceBoxColor = (eyeSharpness: number): string => {
-        if (eyeSharpness <= 0) return 'var(--color-on-overlay-2)'; // grey, not measured
+        if (eyeSharpness <= 0) return 'var(--color-on-overlay-2)'; // not measured
         if (eyeSharpness >= 0.8) return 'var(--color-on-overlay)'; // sharp: neutral, green means picked
-        if (eyeSharpness >= 0.5) return 'var(--color-star-on-overlay)'; // yellow
-        return 'var(--color-reject-on-overlay)'; // red
+        if (eyeSharpness >= 0.5) return 'var(--color-star-on-overlay)';
+        return 'var(--color-reject-on-overlay)';
     };
 
-    // Scale face bounding box coords from 300px thumbnail space to the displayed photo.
     // The thumbnail keeps the photo's proportions, so one factor serves both axes.
     const scaleFaceBox = (face: FaceDetection, displayedWidth: number) => {
         const scale = displayedWidth / THUMB_WIDTH;
@@ -183,7 +181,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 <Check size={14} />
                 Picked
             </div>
-            {/* Main media */}
             <div
                 ref={zoom.viewRef}
                 className={`viewer-image-container ${styles.relative}`}
@@ -233,7 +230,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                             onLoad={picture.standIn ? undefined : zoom.onLoad}
                             onError={picture.standIn ? undefined : zoom.onError}
                         />
-                        {/* Face bounding box overlay */}
                         {hasFaces && showFaceOverlay && zoom.ready && zoom.box && (
                             <div className={styles.faces} style={{ width: zoom.box.width, height: zoom.box.height }}>
                                 {faceDetections!.map((face, idx) => {
@@ -276,7 +272,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 )}
             </div>
 
-            {/* Face overlay toggle — top-left of viewer, only shown when the inspector is open and faces are present */}
             {hasFaces && aiPanelVisible && (
                 <button
                     type="button"
@@ -304,7 +299,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 />
             )}
 
-            {/* Video Trimmer UI - Docked at bottom when viewing video */}
             {photo.IsVideo && (
                 <div className={`video-trim-panel glass-panel ${styles.trim}`}>
                     <div className={styles.trimHead}>
@@ -319,17 +313,14 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                         </div>
                     </div>
 
-                    {/* Dual slider trick using two range inputs overlayed */}
                     {(() => {
                         const dur = getEffectiveDuration();
                         const effectiveEnd = photo.TrimEnd > 0 ? photo.TrimEnd : dur;
                         return (
                             <>
                                 <div className={styles.range}>
-                                    {/* Background track */}
                                     <div className={styles.track} />
 
-                                    {/* Selected range highlight */}
                                     {dur > 0 && (
                                         <div className={styles.chosen} style={{
                                             left: `${(photo.TrimStart / dur) * 100}%`,
@@ -337,7 +328,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                         }} />
                                     )}
 
-                                    {/* Start Thumb */}
                                     <input
                                         type="range"
                                         min={0}
@@ -350,7 +340,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                                         className="trim-slider"
                                     />
 
-                                    {/* End Thumb */}
                                     <input
                                         type="range"
                                         min={0}
@@ -374,7 +363,6 @@ export function Viewer({ photo, onTrimChange, isSelected, faceDetections, aiPane
                 </div>
             )}
 
-            {/* Filename overlay — top right */}
             <div className="viewer-info-overlay glass-panel">
                 <div className={styles.name}>
                     {filename}

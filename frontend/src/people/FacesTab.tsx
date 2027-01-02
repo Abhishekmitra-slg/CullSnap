@@ -13,7 +13,6 @@ export interface FacesTabProps {
     /** Whether the tab is on screen. Nothing is loaded for one that is not. */
     open: boolean;
     revision: string;
-    /** Whether the photo has been analyzed. */
     analyzed: boolean;
     /** The name of each person by id, hidden ones included. */
     names: ReadonlyMap<number, string>;

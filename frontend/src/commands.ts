@@ -1,9 +1,7 @@
 import type { ShortcutActions } from './hooks/useShortcuts';
 
-/** What the command box and the shortcut sheet put together. */
 export type CommandGroup = 'Photo' | 'View' | 'Go' | 'Shoot' | 'App';
 
-/** What a command acts on. */
 export type Need = 'folder' | 'photo' | 'undo' | 'redo';
 
 /**
@@ -118,7 +116,6 @@ export const COMMANDS: readonly Command[] = [
     { id: 'app.minimise', title: 'Minimise the window', group: 'App', menuKeys: ['mod+m'] },
 ];
 
-/** The parts of a key event that decide which command it means. */
 export type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'metaKey' | 'ctrlKey' | 'altKey'>;
 
 /**
@@ -139,7 +136,6 @@ export function chordsOf(e: KeyPress): string[] {
     return star ? [`shift+${star}`] : [`shift+${key}`, key];
 }
 
-/** The command of a press among those that the given filter lets through, or undefined. */
 export function commandFor(e: KeyPress, among: (command: Command) => boolean): Command | undefined {
     for (const chord of chordsOf(e)) {
         const command = COMMANDS.find(c => among(c) && c.keys?.includes(chord));
@@ -189,7 +185,6 @@ export interface KeyRow {
     what: string;
     group: CommandGroup;
     keys: string[];
-    /** The commands that the keys run. */
     commands: readonly string[];
 }
 

@@ -15,7 +15,6 @@ export interface MovePlan {
     move: DuplicateShot[];
 }
 
-/** Finding, moving and restoring the duplicates of the open folder. */
 export interface Duplicates {
     /** The groups of similar shots of the open folder that are still together. */
     similar: SimilarShots[];
@@ -66,7 +65,6 @@ function successor(photos: Photo[], path: string, gone: { has: (path: string) =>
 const NOTHING: ReadonlySet<string> = new Set();
 const NO_STORED: SimilarGroup[] = [];
 
-/** Holds the state of the duplicate operations. */
 export function useDuplicates(folder: Folder, active: ActivePhoto, history: History): Duplicates {
     // Kept with their folder, as a search or a move can end after another one is open.
     const [stored, setStored] = useState({ dir: '', groups: NO_STORED });

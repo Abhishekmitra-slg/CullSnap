@@ -20,7 +20,6 @@ export interface ActionBarProps {
     note?: string;
     advance: boolean;
     onAdvance: (advance: boolean) => void;
-    /** Whether the photos are in a strip and not in a grid. */
     strip: boolean;
     onStrip: (strip: boolean) => void;
     onPick: () => void;

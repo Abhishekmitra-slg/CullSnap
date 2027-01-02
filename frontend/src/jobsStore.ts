@@ -89,13 +89,11 @@ export function useRunningAnalysisDir(): string {
     return useSyncExternalStore(subscribe, () => state.jobs.find(job => job.kind === 'analysis' && job.ended === 0)?.dir ?? '');
 }
 
-/** Records that Activity has shown everything that is in the list now. */
 export function markJobsSeen(): void {
     const unseen = state.jobs.filter(job => job.ended > 0 && !state.seen.has(job.id));
     if (unseen.length > 0) publish({ ...state, seen: new Set([...state.seen, ...unseen.map(job => job.id)]) });
 }
 
-/** Empties the store, between two tests. */
 export function resetJobs(): void {
     stopListening?.();
     stopListening = null;
