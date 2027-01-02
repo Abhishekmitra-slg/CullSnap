@@ -8,6 +8,7 @@ import (
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/trace"
+	"cullsnap/internal/vlm"
 	"cullsnap/internal/work"
 	"errors"
 	"fmt"
@@ -263,4 +264,83 @@ func TestWeights(t *testing.T) {
 	assert.Equal(t, defaults, r.Weights())
 	require.NoError(t, r.SetWeights(AIWeightsConfig{Face: 2, Aesthetic: 2}))
 	assert.InDelta(t, 0.5, r.ScoreWeights().Face, 1e-9)
+}
+
+// waitingPaidRun describes until its analysis is stopped.
+type waitingPaidRun struct {
+	fakePaidRun
+	describing chan struct{}
+}
+
+func (p *waitingPaidRun) Describe(ctx context.Context, _ string, _ trace.By) (int, MissingDescriptions, []model.Photo) {
+	close(p.describing)
+	<-ctx.Done()
+	return 0, MissingDescriptions{}, nil
+}
+
+// Two analyses of one folder would write results at once.
+func TestANewAnalysisStopsTheEarlierOne(t *testing.T) {
+	r, folder, sent := scoringFixture(t, 1)
+	earlier := &waitingPaidRun{describing: make(chan struct{})}
+	require.NoError(t, r.Begin(folder, earlier))
+	<-earlier.describing
+
+	require.NoError(t, r.Begin(folder, nil))
+	waitForRun(t, r)
+
+	require.Len(t, sent.complete, 2, "failures: %v", sent.failed)
+	assert.True(t, earlier.ended.Load())
+}
+
+// With a provider chosen, the model of this computer stays out.
+func TestRunLeavesDescribingToTheChosenProvider(t *testing.T) {
+	for name, cloud := range map[string]bool{"no provider": false, "a provider": true} {
+		t.Run(name, func(t *testing.T) {
+			r, folder, sent := scoringFixture(t, 1)
+			stub := &stubModel{}
+			r.engine.Use(r.engine.Manager(), vlm.HardwareProfile{Tier: vlm.TierPower})
+			r.engine.Manager().SetProvider(stub)
+			cache, err := cullImage.NewThumbCache(t.TempDir(), false)
+			require.NoError(t, err)
+			r.engine.thumbs = func() *cullImage.ThumbCache { return cache }
+			r.cloudActive = func() bool { return cloud }
+
+			require.NoError(t, r.Begin(folder, nil))
+			waitForRun(t, r)
+
+			require.Len(t, sent.complete, 1, "failures: %v", sent.failed)
+			assert.Equal(t, !cloud, stub.described > 0)
+		})
+	}
+}
+
+// unloadingModel counts how often its memory is freed.
+type unloadingModel struct {
+	failingModel
+	unloaded atomic.Int32
+}
+
+func (m *unloadingModel) Unload() { m.unloaded.Add(1) }
+
+// The model that describes photos needs the memory of those that score them.
+func TestScoringFreesItsModels(t *testing.T) {
+	r, folder, _ := scoringFixture(t, 1)
+	detector := &unloadingModel{failingModel: failingModel{fakeModel: fakeModel{name: "detector", available: true}, category: scoring.CategoryDetection}}
+	registry := scoring.NewRegistry()
+	registry.Register(detector)
+	r.Use(registry, scoring.NewPipeline(registry))
+
+	require.NoError(t, r.Begin(folder, nil))
+	waitForRun(t, r)
+
+	assert.Equal(t, int32(1), detector.unloaded.Load())
+}
+
+func TestStartReadsTheSavedWeights(t *testing.T) {
+	r := newRunnerFixture(t)
+	require.NoError(t, r.SetWeights(AIWeightsConfig{Sharpness: 1}))
+
+	r.Start(t.TempDir())
+
+	assert.InDelta(t, 1, r.Weights().Sharpness, 1e-9)
 }
