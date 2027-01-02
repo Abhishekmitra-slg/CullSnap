@@ -323,8 +323,8 @@ func TestAssistantMethodsAreSwitchedOff(t *testing.T) {
 	t.Setenv(agentsSwitch, "")
 	methods := []string{
 		"StartAssistant", "StopAssistant", "AskAssistant", "CancelAssistantTurn", "ContinueAssistant", "SignInAgent",
-		"GetAssistantModels", "SetAssistantModel", "GetProposal", "GetOpenProposals", "SetProposalChoices",
-		"DismissProposal", "GetAssistantRecord", "GetAgents", "GetAgentAgreement", "InstallAgent", "RemoveAgent",
+		"GetAssistantModels", "SetAssistantModel",
+		"GetAssistantRecord", "GetAgents", "GetAgentAgreement", "InstallAgent", "RemoveAgent",
 		"EnableAgent", "FindAgents", "AddFoundAgent", "ChooseCustomAgent", "AddCustomAgent", "GetAgentConsent",
 	}
 	for _, name := range methods {

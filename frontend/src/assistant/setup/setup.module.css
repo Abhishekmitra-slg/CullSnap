@@ -42,7 +42,25 @@
   padding: 0 var(--space-2);
   border: 1px solid var(--color-control-line);
   border-radius: var(--radius-control);
-  background: var(--color-canvas);
+  background: var(--color-raised);
   color: inherit;
   font: inherit;
+}
+
+.model {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.model .field {
+  flex: 1;
+}
+
+/* What follows CullSnap's own assistant is about the others. */
+.others {
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+  font-size: inherit;
 }

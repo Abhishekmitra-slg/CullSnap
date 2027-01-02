@@ -9,12 +9,14 @@ export interface ComposerProps {
     onSend: (text: string) => void;
     /** What the send button reads, where that is more than "Send". */
     sendLabel?: string;
+    /** Why nothing can be sent now, in place of the field's hint. */
+    blocked?: string;
     /** Escape: gives the focus back to the grid or the photo. */
     onLeave: () => void;
 }
 
 /** The text field. It grows to six lines, then scrolls. */
-export function Composer({name, busy, sendLabel = 'Send', onSend, onLeave}: ComposerProps) {
+export function Composer({name, busy, sendLabel = 'Send', blocked, onSend, onLeave}: ComposerProps) {
     const [text, setText] = useState('');
     const field = useRef<HTMLTextAreaElement>(null);
 
@@ -27,7 +29,7 @@ export function Composer({name, busy, sendLabel = 'Send', onSend, onLeave}: Comp
     }, [text]);
 
     const send = () => {
-        if (busy || !text.trim()) return;
+        if (busy || blocked || !text.trim()) return;
         onSend(text.trim());
         setText('');
     };
@@ -48,9 +50,9 @@ export function Composer({name, busy, sendLabel = 'Send', onSend, onLeave}: Comp
     };
     return (
         <div className={styles.composer}>
-            <textarea ref={field} rows={1} value={text} aria-label={`Ask ${name}`} placeholder={`Ask ${name}`}
+            <textarea ref={field} rows={1} value={text} aria-label={`Ask ${name}`} placeholder={blocked ?? `Ask ${name}`}
                 onChange={e => setText(e.target.value)} onKeyDown={keyDown} />
-            <Button size="small" onClick={send} aria-disabled={busy || !text.trim()}>{sendLabel}</Button>
+            <Button size="small" onClick={send} aria-disabled={busy || !!blocked || !text.trim()}>{sendLabel}</Button>
         </div>
     );
 }

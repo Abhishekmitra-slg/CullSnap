@@ -1,4 +1,4 @@
-import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as backend from '../../../wailsjs/go/app/App';
@@ -78,6 +78,21 @@ describe('the menu of models', () => {
         await userEvent.click(screen.getByRole('option', {name: 'gpt-6.1-terra (stronger)'}));
         fireEvent.click(screen.getByRole('button', {name: 'Check this model'}));
         await waitFor(() => expect(backend.TestOwnAssistant).toHaveBeenCalledWith('p1', 'gpt-6.1-terra'));
+    });
+
+    it('drops the list of a provider that is not chosen any more', async () => {
+        answer(setup({providers: [
+            {id: 'p1', name: 'OpenAI', model: 'gpt-6-luna', tested: true},
+            {id: 'p2', name: 'Other', model: 'other-model', tested: true},
+        ]}));
+        let arrive: (models: unknown) => void = () => {};
+        vi.mocked(backend.ListAIModels).mockReturnValue(new Promise(done => { arrive = done; }) as never);
+        render(<OwnAssistant photoPath="" />);
+        fireEvent.click(await screen.findByRole('button', {name: 'Choose from a list'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Provider'}));
+        await userEvent.click(await screen.findByRole('option', {name: 'Other'}));
+        await act(async () => arrive([model('gpt-old')]));
+        expect(screen.getByRole('textbox', {name: 'Model'})).toBeTruthy();
     });
 
     it('keeps the text field where a provider has no list', async () => {

@@ -276,6 +276,8 @@ func TestFailures(t *testing.T) {
 			require.ErrorAs(t, err, &failure)
 			assert.Contains(t, failure.Reason, tt.want)
 			assert.Equal(t, tt.cost, f.talk.config.Run.Spent().Cost > 0)
+			// What a failed request may have cost is told too.
+			assert.InDelta(t, float64(f.talk.config.Run.Spent().Cost)/float64(budget.USD), f.sink.cost, 1e-12)
 			assert.Empty(t, f.talk.messages, "a message without an answer is not kept")
 		})
 	}

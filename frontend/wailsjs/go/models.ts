@@ -2767,6 +2767,7 @@ export namespace review {
 	}
 	export class Proposal {
 	    run: number;
+	    folder: string;
 	    by: string;
 	    rows: Row[];
 	
@@ -2777,6 +2778,7 @@ export namespace review {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.run = source["run"];
+	        this.folder = source["folder"];
 	        this.by = source["by"];
 	        this.rows = this.convertValues(source["rows"], Row);
 	    }

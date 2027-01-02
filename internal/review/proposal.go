@@ -63,6 +63,8 @@ type Row struct {
 // Proposal is what one run suggested.
 type Proposal struct {
 	Run int64 `json:"run"`
+	// Folder is the one the photos are in, which may not be the one shown.
+	Folder string `json:"folder"`
 	// By is the name of the assistant or program that suggested.
 	By   string `json:"by"`
 	Rows []Row  `json:"rows"`
@@ -78,7 +80,11 @@ func (s *Service) Proposal(run int64) (*Proposal, error) {
 	if err != nil {
 		return nil, err
 	}
-	proposal := &Proposal{Run: run, By: by, Rows: make([]Row, 0, len(rows))}
+	folder, err := s.store.RunFolder(run)
+	if err != nil {
+		return nil, err
+	}
+	proposal := &Proposal{Run: run, Folder: folder, By: by, Rows: make([]Row, 0, len(rows))}
 	for i := range rows {
 		g := &rows[i]
 		proposal.Rows = append(proposal.Rows, Row{

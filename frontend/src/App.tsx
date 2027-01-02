@@ -53,7 +53,7 @@ import { listenToAssistant } from './assistant/assistantStore';
 import { useAssistants } from './settings/useAssistants';
 import { useReview } from './review/useReview';
 import { cellOf } from './review/rows';
-import { ReviewFoot, ReviewHead } from './review/ReviewBar';
+import { ReviewFoot, ReviewHead, WaitingBar } from './review/ReviewBar';
 import { Reason } from './review/Reason';
 import { useDialogs } from './hooks/useDialogs';
 import { useHistory } from './hooks/useHistory';
@@ -230,7 +230,7 @@ function App() {
     const undoRef = useRef(() => {});
     const visibleFiles = useMemo(() => new Set(filesOf(displayPhotos.map(p => p.Path), raws)), [displayPhotos, raws]);
     const suggestions = useReview({
-        dir: folder.photosDir, enabled: assistants.length > 0, marks, raws, showPhotos: showRunPhotos, visible: visibleFiles,
+        dir: folder.photosDir, marks, raws, showPhotos: showRunPhotos, visible: visibleFiles,
         filterRun: filters.run, clearRunFilter, undo: useCallback(() => undoRef.current(), []),
     });
     const { review, rowsAt, byFile } = suggestions;
@@ -843,6 +843,13 @@ function App() {
         <ReviewHead by={review.by} count={suggestions.waitingInReview} onDone={suggestions.done}
             onLeaveOut={() => chooseTargets('left')} />
     );
+    // The newest that waits, unless the assistant's tab shows its card already.
+    const waiting = suggestions.open[0];
+    const tabShown = aiPanelVisible && inspectorTab === 'assistant' && assistants.length > 0;
+    const waitingHead = !review && !tabShown && !suggestions.putOff && waiting && (
+        <WaitingBar proposal={waiting} more={suggestions.open.length - 1} onLater={suggestions.later}
+            onReview={() => void suggestions.start(waiting.run)} />
+    );
     const reviewFoot = review && (
         <ReviewFoot accepted={suggestions.acceptedInReview}
             onApply={() => void suggestions.apply(review.run, 'accepted')}
@@ -918,7 +925,7 @@ function App() {
                         onOpenCloud={() => addPhotos('cloud')}
                     />
                 ) : !strip && (<>
-                    {reviewHead}
+                    {reviewHead || waitingHead}
                     <PhotoGrid
                         cellSize={layout.cell}
                         photos={displayPhotos}
@@ -968,7 +975,7 @@ function App() {
                             setCanvasMenu({ x: e.clientX, y: e.clientY, from: document.activeElement });
                         }}
                     >
-                        {strip && reviewHead}
+                        {strip && (reviewHead || waitingHead)}
                         <Viewer
                             photo={active.photo}
                             photos={displayPhotos}

@@ -38,7 +38,7 @@ const visible = new Set(['/s/a.jpg', '/s/b.jpg', '/s/c.jpg']);
 
 function review() {
     return renderHook(({filterRun}) => useReview({
-        dir: '/s', enabled: true, marks, raws, visible, showPhotos, filterRun, clearRunFilter, undo,
+        dir: '/s', marks, raws, visible, showPhotos, filterRun, clearRunFilter, undo,
     }), {initialProps: {filterRun: NO_FILTERS.run}});
 }
 
@@ -57,7 +57,7 @@ beforeEach(() => {
     history.enter('/s');
     history.opened();
     vi.mocked(backend.GetOpenProposals).mockResolvedValue([{run: 7}] as never);
-    vi.mocked(backend.GetProposal).mockResolvedValue({run: 7, by: 'Codex', rows} as unknown as Proposal);
+    vi.mocked(backend.GetProposal).mockResolvedValue({run: 7, folder: '/s', by: 'Codex', rows} as unknown as Proposal);
     vi.mocked(backend.SetProposalChoices).mockResolvedValue(undefined as never);
     vi.mocked(backend.DismissProposal).mockResolvedValue(undefined as never);
 });
@@ -65,14 +65,49 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('useReview', () => {
+    it('drops what is suggested about another folder, by its event or by itself', async () => {
+        const hook = review();
+        await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
+        const reads = vi.mocked(backend.GetProposal).mock.calls.length;
+        await act(async () => events.get('review:changed')?.({run: 8, folder: '/b'}));
+        vi.mocked(backend.GetProposal).mockResolvedValue({run: 9, folder: '/b', by: 'Codex', rows} as unknown as Proposal);
+        await act(async () => events.get('agent:proposal')?.({run: 9}));
+        await waitFor(() => expect(vi.mocked(backend.GetProposal).mock.calls.length).toBe(reads + 1));
+        expect(hook.result.current.open.map(p => p.run)).toEqual([7]);
+    });
+
+    it('reads a run no more than twice for a burst of events', async () => {
+        const hook = review();
+        await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
+        // Past the read that opening a folder makes for the marks.
+        await new Promise(done => setTimeout(done, 400));
+        vi.mocked(backend.GetProposal).mockClear();
+        for (let i = 0; i < 10; i++) act(() => events.get('review:changed')?.({run: 7, folder: '/s'}));
+        await waitFor(() => expect(backend.GetProposal).toHaveBeenCalledTimes(1));
+        for (let i = 0; i < 10; i++) act(() => events.get('review:changed')?.({run: 7, folder: '/s'}));
+        await new Promise(done => setTimeout(done, 400));
+        expect(backend.GetProposal).toHaveBeenCalledTimes(2);
+    });
+
+    it('puts the bar off until more suggestions arrive', async () => {
+        const hook = review();
+        await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
+        act(() => hook.result.current.later());
+        expect(hook.result.current.putOff).toBe(true);
+        await act(async () => events.get('review:changed')?.({run: 7}));
+        expect(hook.result.current.putOff).toBe(false);
+    });
+
     it('shows what an assistant marked itself and says how much a take back left', async () => {
         const hook = review();
         await waitFor(() => expect(events.has('agent:marked')).toBe(true));
-        const changes = [{path: '/s/a.jpg'}, {path: '/s/b.jpg'}, {path: '/s/c.jpg'}];
+        const changes = ['/s/a.jpg', '/s/b.jpg', '/s/c.jpg', '/s/d.jpg'].map(path => ({path, setFlag: true, flagTo: 'pick'}));
         act(() => events.get('agent:marked')?.({run: 8, by: 'Codex', folder: '/other', changes}));
         expect(takeIn).not.toHaveBeenCalled();
         act(() => events.get('agent:marked')?.({run: 9, by: 'Codex', folder: '/s', changes}));
         expect(takeIn).toHaveBeenCalledTimes(1);
+        // The assistant takes one of its marks back.
+        act(() => events.get('agent:marked')?.({run: 9, by: 'Codex', folder: '/s', changes: [{path: '/s/d.jpg', setFlag: true, flagTo: 'none'}]}));
         act(() => hook.result.current.showApplied(9));
         expect(showPhotos).toHaveBeenLastCalledWith(['/s/a.jpg', '/s/b.jpg', '/s/c.jpg']);
         vi.mocked(backend.UndoAssistantMarks).mockResolvedValue(changes.slice(0, 1) as never);
