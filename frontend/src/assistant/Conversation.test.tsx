@@ -80,7 +80,7 @@ describe('Conversation', () => {
         fireEvent.keyDown(field, {key: 'Enter', keyCode: 229});
         expect(a.onSend).not.toHaveBeenCalled();
         fireEvent.keyDown(field, {key: 'Enter', metaKey: true});
-        expect(a.onSend).toHaveBeenCalledWith('hello');
+        expect(a.onSend).toHaveBeenCalledWith('hello', []);
         expect(field).toHaveProperty('value', '');
         fireEvent.keyDown(field, {key: 'Escape'});
         expect(a.onLeave).toHaveBeenCalled();

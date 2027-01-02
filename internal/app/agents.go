@@ -577,6 +577,25 @@ func (a *App) SignInAgent(methodID string) (err error) {
 	return err
 }
 
+// GetAssistantPhotos returns the paths behind photo ids that the assistant
+// wrote, with "" for each it was never given. The window shows the others as
+// photos; only this table can, so that a made-up id stays plain text.
+func (a *App) GetAssistantPhotos(ids []string) (paths []string, err error) {
+	_, end, err := a.beginAgents("naming the assistant's photos")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	if len(ids) > maxPromptPhotos {
+		return nil, errTooManyPhotos
+	}
+	manager := a.conversationManager()
+	if manager == nil {
+		return make([]string, len(ids)), nil
+	}
+	return manager.PhotoPaths(ids), nil
+}
+
 // GetAssistantModels lists the models of the running assistant. It is empty
 // before the program runs and for one that offers no choice.
 func (a *App) GetAssistantModels() (models AssistantModels, err error) {

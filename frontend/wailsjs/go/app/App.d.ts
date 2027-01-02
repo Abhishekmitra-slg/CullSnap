@@ -151,6 +151,8 @@ export function GetAppConfig():Promise<app.AppConfig>;
 
 export function GetAssistantModels():Promise<app.AssistantModels>;
 
+export function GetAssistantPhotos(arg1:Array<string>):Promise<Array<string>>;
+
 export function GetAssistantRecord(arg1:number):Promise<Array<storage.AgentAction>>;
 
 export function GetCacheSizes():Promise<app.CacheSizes>;

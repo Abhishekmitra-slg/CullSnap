@@ -230,7 +230,7 @@ func closed() []Action {
 			"DeleteCachedAlbum", "DeleteVLMModel", "RemoveRecentFolder"),
 		Closed("assistant.window", "Is the person's side of a conversation with an assistant, which must not start, ask or answer itself",
 			"StartAssistant", "StopAssistant", "AskAssistant", "CancelAssistantTurn", "ContinueAssistant", "SignInAgent",
-			"GetAssistantModels", "SetAssistantModel", "SetAssistantMarksDirectly", "GetProposal", "GetOpenProposals", "SetProposalChoices",
+			"GetAssistantModels", "GetAssistantPhotos", "SetAssistantModel", "SetAssistantMarksDirectly", "GetProposal", "GetOpenProposals", "SetProposalChoices",
 			"DismissProposal", "GetAssistantRecord"),
 		Closed("assistant.setup", "Adding, removing and agreeing to an assistant is the person's decision alone",
 			"GetAgents", "GetAgentAgreement", "InstallAgent", "RemoveAgent", "EnableAgent",

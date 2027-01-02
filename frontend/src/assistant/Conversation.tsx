@@ -4,6 +4,7 @@ import {Button} from '../ui/Button/Button';
 import {useConversation} from './assistantStore';
 import {Card, LimitCard, ProposalCard, RequestsCard, ShowCard, type ProposalActions, type RequestActions} from './cards';
 import {Composer} from './Composer';
+import type {NamedPhoto} from './mentions';
 import {Markdown} from './Markdown';
 import {visible} from './parseMarkdown';
 import {costSoFar, doing, limitsUsed, stepsDone} from './sentences';
@@ -11,7 +12,8 @@ import type {Item, ProposalEvent, Snapshot} from './types';
 import styles from './assistant.module.css';
 
 export interface ConversationActions extends ProposalActions, RequestActions {
-    onSend: (text: string) => void;
+    /** mentioned holds the photos that the text names. */
+    onSend: (text: string, mentioned?: string[]) => void;
     onStop: () => void;
     onContinue: () => void;
     /** Missing where the assistant can only be signed in from its own program. */
@@ -42,6 +44,8 @@ export interface ConversationProps {
     waiting?: readonly (ProposalEvent & {by: string})[];
     /** What sending may still cost, where it costs money. */
     hint?: string;
+    /** The photos of the folder, which "@" lists. */
+    photos?: readonly NamedPhoto[];
     /** The run that is being reviewed in the grid. */
     reviewing?: number;
     actions: ConversationActions;
@@ -82,7 +86,7 @@ function running(items: readonly Item[]) {
     return last?.kind === 'steps' ? [...last.steps].reverse().find(step => !step.done) : undefined;
 }
 
-export function Conversation({name, where, folder, model, notice, instead, waiting = [], reviewing, hint, actions}: ConversationProps) {
+export function Conversation({name, where, folder, model, notice, instead, waiting = [], reviewing, hint, photos, actions}: ConversationProps) {
     const conversation = useConversation();
     const {state, reason, items, usage, cost, clipped, direct, subject} = conversation;
     const busy = state === 'starting' || state === 'working' || state === 'stopping';
@@ -178,7 +182,7 @@ export function Conversation({name, where, folder, model, notice, instead, waiti
             <div className={styles.hidden} role="log" aria-label={`${name} says`}>
                 {finished(conversation).map(p => <p key={p.at}>{p.text}</p>)}
             </div>
-            {instead ?? <Composer name={name} busy={busy} hint={hint} blocked={atLimit ? 'Raise the limit to send' : undefined} onSend={actions.onSend} onLeave={actions.onLeave} />}
+            {instead ?? <Composer name={name} busy={busy} hint={hint} photos={photos} blocked={atLimit ? 'Raise the limit to send' : undefined} onSend={actions.onSend} onLeave={actions.onLeave} />}
         </div>
     );
 }

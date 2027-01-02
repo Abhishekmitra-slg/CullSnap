@@ -365,6 +365,23 @@ func (m *Manager) PhotoIDs(files []string) []string {
 	return ids
 }
 
+// PhotoPaths returns the photos behind the ids that the assistant writes, in the
+// same order, with "" for an id that it was never given.
+func (m *Manager) PhotoPaths(ids []string) []string {
+	c := m.conversation()
+	paths := make([]string, len(ids))
+	if c == nil {
+		return paths
+	}
+	for i, id := range ids {
+		path, err := c.ids.PhotoPath(id)
+		if err == nil {
+			paths[i] = path
+		}
+	}
+	return paths
+}
+
 // Suggested tells the window how the suggestions of a run stand now. A run of
 // another caller than this conversation is left to its own.
 func (m *Manager) Suggested(run int64) {

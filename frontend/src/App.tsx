@@ -1201,6 +1201,8 @@ function App() {
                                 folder={folder.photosDir}
                                 current={inspectedPath}
                                 selected={() => [...selection.selected]}
+                                photos={photos}
+                                onPickPhoto={selection.select}
                                 onReviewRequest={reviewRequest}
                                 onLeave={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }}
                                 waiting={suggestions.open}
