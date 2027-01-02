@@ -26,7 +26,7 @@ Stops an analysis or a search that this program started.
 
 ### Look at faces
 
-The faces of one photo, cut at its real pixels, the largest first, at most 8. For judging whether eyes are sharp and open.
+The faces of one photo, cut at its real pixels, the largest first, at most 8; total says how many the photo has. For judging whether eyes are sharp and open.
 
 - Tool `faces_view`, command `cullsnap faces view <id>`
 - Permission: Faces and who is on them. Allowed at first. You can switch it off.

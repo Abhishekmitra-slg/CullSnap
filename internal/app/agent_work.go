@@ -28,24 +28,29 @@ const similarFoundEvent = "similar:found"
 
 // Faces implements actions.Library. A face leaves as every picture does, made by
 // outbound.Make from pixels alone.
-func (l agentLibrary) Faces(ctx context.Context, dir, path string) ([]actions.Face, error) {
+func (l agentLibrary) Faces(ctx context.Context, dir, path string) ([]actions.Face, int, error) {
 	crops, err := l.a.analysis.FaceCropsAlongside(ctx, path)
 	if err != nil {
-		return nil, fmt.Errorf("failed to cut out the faces: %w", err)
+		return nil, 0, fmt.Errorf("failed to cut out the faces: %w", err)
 	}
 	if len(crops) == 0 {
-		return nil, nil
+		return nil, 0, nil
+	}
+	// Not every face is cut out, so the number comes from what is stored.
+	stored, err := l.a.store.GetFaceDetections(path)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to count the faces: %w", err)
 	}
 	people, err := l.shownPeople(dir)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	load := func(_ context.Context, file string) (image.Image, error) { return imaging.Open(file) }
 	faces := make([]actions.Face, 0, len(crops))
 	for i := range crops {
 		picture, err := outbound.Make(ctx, load, crops[i].Picture, outbound.LongEdge)
 		if err != nil {
-			return nil, fmt.Errorf("failed to make a picture of a face: %w", err)
+			return nil, 0, fmt.Errorf("failed to make a picture of a face: %w", err)
 		}
 		face := actions.Face{
 			Picture: actions.Picture{JPEG: picture.JPEG, Width: picture.Width, Height: picture.Height},
@@ -56,7 +61,7 @@ func (l agentLibrary) Faces(ctx context.Context, dir, path string) ([]actions.Fa
 		}
 		faces = append(faces, face)
 	}
-	return faces, nil
+	return faces, len(stored), nil
 }
 
 // shownPeople returns the names of the people of a folder who are not hidden, by

@@ -37,7 +37,7 @@ type Library interface {
 	CanAnalyze(ctx context.Context) Analyses
 	// Faces returns the faces of one file, cut at its real pixels, the largest
 	// first, as copies that may leave the computer.
-	Faces(ctx context.Context, dir, path string) ([]Face, error)
+	Faces(ctx context.Context, dir, path string) (faces []Face, total int, err error)
 	// Rankings returns the order of each person's photos, of the people who are
 	// not hidden.
 	Rankings(ctx context.Context, dir string) ([]Ranking, error)

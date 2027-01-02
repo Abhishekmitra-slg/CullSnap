@@ -144,7 +144,7 @@
     {
       "name": "faces_view",
       "title": "Look at faces",
-      "description": "The faces of one photo, cut at its real pixels, the largest first, at most 8. For judging whether eyes are sharp and open.",
+      "description": "The faces of one photo, cut at its real pixels, the largest first, at most 8; total says how many the photo has. For judging whether eyes are sharp and open.",
       "effect": "read",
       "group": "faces",
       "folder": "any",

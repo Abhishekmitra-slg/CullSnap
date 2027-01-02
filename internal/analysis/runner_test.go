@@ -353,6 +353,7 @@ func TestBeginIdleLeavesARunningAnalysisAlone(t *testing.T) {
 	waitForRun(t, r)
 	assert.False(t, stop(), "an analysis that ended can't be stopped")
 	require.Len(t, sent.complete, 1, "failures: %v", sent.failed)
+	assert.Equal(t, 2, sent.complete[0].Scored, "the folder that was named")
 
 	// Another one counts, as while it runs.
 	require.NoError(t, r.count())

@@ -26,9 +26,10 @@ func TestAgentLibraryCutsOutFacesWithoutNames(t *testing.T) {
 	path := detailsJPEG(t, "one.jpg")
 	dir := filepath.Dir(path)
 
-	faces, err := l.Faces(ctx, dir, path)
+	faces, total, err := l.Faces(ctx, dir, path)
 	require.NoError(t, err)
 	assert.Empty(t, faces, "not analyzed")
+	assert.Zero(t, total)
 
 	info, err := os.Stat(path)
 	require.NoError(t, err)
@@ -43,8 +44,9 @@ func TestAgentLibraryCutsOutFacesWithoutNames(t *testing.T) {
 		{PhotoPath: path, ClusterID: &hidden, BboxW: 30, BboxH: 30},
 	}, 0))
 
-	faces, err = l.Faces(ctx, dir, path)
+	faces, total, err = l.Faces(ctx, dir, path)
 	require.NoError(t, err)
+	assert.Equal(t, 2, total)
 	require.Len(t, faces, 2)
 	assert.Equal(t, int(shown), faces[0].Person)
 	assert.NotEmpty(t, faces[0].Eyes)

@@ -83,7 +83,7 @@ func open(library Library) []Action {
 			"Smaller copies of up to 4 photos, in the order of the ids.", permission.Photos, AnyFolder))), r.view),
 		defined(ready, byPictures(maxFaces, Spec{
 			ID: "faces.view", Title: "Look at faces",
-			Description: "The faces of one photo, cut at its real pixels, the largest first, at most 8. For judging whether eyes are sharp and open.",
+			Description: "The faces of one photo, cut at its real pixels, the largest first, at most 8; total says how many the photo has. For judging whether eyes are sharp and open.",
 			Effect:      Read, Group: permission.Faces, Folder: AnyFolder, Undo: UndoNone, Exposure: reads,
 			Methods: []string{"GetFaceCrops"}, Main: "id",
 		}), r.faces),

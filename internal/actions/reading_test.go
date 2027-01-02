@@ -37,6 +37,7 @@ type library struct {
 	started []string // the work that was started, by kind
 	stopped []string // the work that was stopped, by kind
 	busy    error    // why no work can start
+	crowd   int      // faces beyond the two of the first shot
 }
 
 func newLibrary() *library {
@@ -118,15 +119,19 @@ func (l *library) CanAnalyze(context.Context) actions.Analyses {
 }
 
 // Two faces of the first shot, which are stored with its RAW.
-func (l *library) Faces(_ context.Context, _, path string) ([]actions.Face, error) {
+func (l *library) Faces(_ context.Context, _, path string) ([]actions.Face, int, error) {
 	if path == l.broken {
-		return nil, fmt.Errorf("open %s: damaged", path)
+		return nil, 0, fmt.Errorf("open %s: damaged", path)
 	}
 	if path != file("-beach.raf") {
-		return nil, nil
+		return nil, 0, nil
 	}
 	picture := actions.Picture{JPEG: []byte("face"), Width: 300, Height: 320}
-	return []actions.Face{{Picture: picture, Person: 7, Eyes: "closed"}, {Picture: picture}}, nil
+	faces := []actions.Face{{Picture: picture, Person: 7, Eyes: "closed"}, {Picture: picture}}
+	for range l.crowd {
+		faces = append(faces, actions.Face{Picture: picture})
+	}
+	return faces, len(faces), nil
 }
 
 func (l *library) Rankings(context.Context, string) ([]actions.Ranking, error) {

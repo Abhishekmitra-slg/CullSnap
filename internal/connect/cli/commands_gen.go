@@ -21,7 +21,7 @@ var commands = []command.Command{
 		Words:    []string{"faces", "view"},
 		Tool:     "faces_view",
 		Title:    "Look at faces",
-		Help:     "The faces of one photo, cut at its real pixels, the largest first, at most 8. For judging whether eyes are sharp and open.",
+		Help:     "The faces of one photo, cut at its real pixels, the largest first, at most 8; total says how many the photo has. For judging whether eyes are sharp and open.",
 		Pictures: true,
 		Args:     &command.Args{Field: "id", Kind: command.Text, Required: true, Paths: true, Help: "id of the photo; a connected program may give its path instead"},
 	},

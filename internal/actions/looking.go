@@ -130,9 +130,10 @@ func (r reader) faces(ctx context.Context, c *Call, p faceParams) (facesResult, 
 	}
 	photo := photos[0]
 	var faces []Face
+	var total int
 	// A RAW and its JPEG share their faces, which are stored with one of them.
 	for _, file := range photo.Files {
-		if faces, err = r.library.Faces(ctx, c.Folder, file); err != nil {
+		if faces, total, err = r.library.Faces(ctx, c.Folder, file); err != nil {
 			if ctx.Err() != nil {
 				return facesResult{}, ctx.Err()
 			}
@@ -144,7 +145,7 @@ func (r reader) faces(ctx context.Context, c *Call, p faceParams) (facesResult, 
 			break
 		}
 	}
-	result := facesResult{ID: c.idOf(p.ID, photo), Path: c.path(photo.Shown), Faces: []faceRow{}, Total: len(faces)}
+	result := facesResult{ID: c.idOf(p.ID, photo), Path: c.path(photo.Shown), Faces: []faceRow{}, Total: max(total, len(faces))}
 	for i := range faces[:min(len(faces), maxFaces)] {
 		face := &faces[i]
 		row := faceRow{Eyes: face.Eyes, Width: face.Picture.Width, Height: face.Picture.Height}

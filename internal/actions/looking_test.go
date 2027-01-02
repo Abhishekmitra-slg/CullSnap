@@ -1,6 +1,7 @@
 package actions_test
 
 import (
+	"context"
 	"cullsnap/internal/actions"
 	"cullsnap/internal/permission"
 	"testing"
@@ -27,6 +28,13 @@ func TestFacesView(t *testing.T) {
 	assert.Len(t, reply.Images, 2)
 
 	assert.Empty(t, c.ok("faces_view", `{"id":"p2"}`)["faces"])
+
+	c.lib.crowd = 10
+	answer, reply, err = c.call("faces_view", `{"id":"p1"}`)
+	require.NoError(t, err)
+	assert.Equal(t, 12.0, answer["total"], "what is left out shows")
+	assert.Len(t, answer["faces"], 8)
+	assert.Len(t, reply.Images, 8)
 
 	c.lib.broken = file("-dunes.jpg")
 	_, _, err = c.call("faces_view", `{"id":"p2"}`)
@@ -91,4 +99,21 @@ func TestStartingAndStoppingWork(t *testing.T) {
 		_, _, err := c.call(tool, "")
 		assert.Equal(t, actions.CodeBusy, code(t, err), tool)
 	}
+}
+
+func TestACallerStopsOnlyItsOwnWork(t *testing.T) {
+	c := newCaller(t)
+	c.ok("analysis_start", "")
+	other := &otherScope{c.scope}
+	reply, err := c.list.Invoke(context.Background(), other, "analysis_stop", nil)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"stopped":false}`, string(reply.JSON))
+	assert.Empty(t, c.lib.stopped)
+}
+
+// otherScope is another caller on the same folder.
+type otherScope struct{ *scope }
+
+func (s *otherScope) Caller() actions.Caller {
+	return actions.Caller{ID: "c2", Kind: s.kind, Name: "Other"}
 }
