@@ -22,7 +22,7 @@ const all = (programs: ConnectedProgram[], elsewhere = false) => ({elsewhere, pr
 beforeEach(() => {
     for (const fn of Object.values(backend)) vi.mocked(fn as () => Promise<unknown>).mockReset().mockResolvedValue(undefined);
     vi.mocked(backend.GetConnections).mockResolvedValue(all([program]));
-    vi.mocked(backend.GetConnectionConsent).mockResolvedValue({version: 1, text: 'It sees the folder.'} as ProgramConsent);
+    vi.mocked(backend.GetConnectionConsent).mockResolvedValue({version: 1, sees: ['File names'], notes: ['It sees the folder.']} as ProgramConsent);
     vi.mocked(backend.GetConnectionEntry).mockResolvedValue({kind: 'command', text: 'claude mcp add cullsnap'} as ProgramEntry);
     vi.mocked(backend.GetCommandInstall).mockResolvedValue({state: 'missing', path: '/home/sam/.local/bin/cullsnap', removable: false, onPath: true} as CommandInstall);
 });
@@ -36,7 +36,7 @@ function show() {
 
 async function setUp() {
     const user = show();
-    await user.click(await screen.findByRole('button', {name: 'Set up Nightly'}));
+    await user.click(await screen.findByRole('button', {name: 'Details of Nightly'}));
     return user;
 }
 
@@ -48,7 +48,7 @@ describe('ConnectedPrograms', () => {
         const dialog = within(await screen.findByRole('dialog', {name: 'Add a program'}));
         await dialog.findByText('It sees the folder.');
         expect(document.activeElement).toBe(dialog.getByRole('button', {name: 'Cancel'}));
-        await user.click(dialog.getByRole('button', {name: 'Add'}));
+        await user.click(dialog.getByRole('button', {name: 'Add Claude Code'}));
         expect(backend.AddConnection).toHaveBeenCalledWith('Claude Code', 'claude-code', 1);
         // It opens, with what to give the program.
         await screen.findByText('claude mcp add cullsnap');
@@ -68,6 +68,34 @@ describe('ConnectedPrograms', () => {
         await user.click(screen.getByRole('checkbox', {name: 'Move aside'}));
         expect(backend.SetConnectionPermission).toHaveBeenCalledWith('c123456', 'move', 'off');
         expect(screen.getByText('Asks me each time')).toBeTruthy();
+    });
+
+    it('marks the folder choice in force and asks for a folder when folders are chosen', async () => {
+        const user = await setUp();
+        expect((screen.getByRole('radio', {name: 'The folder that CullSnap shows'}) as HTMLInputElement).checked).toBe(true);
+        await user.click(screen.getByRole('radio', {name: 'Only folders I choose'}));
+        expect(backend.ChooseConnectionFolder).toHaveBeenCalledWith('c123456');
+    });
+
+    it('turns faces off with the photos, and says why', async () => {
+        const rows = [{group: 'photos', value: 'off', choices: ['off', 'allow']}, {group: 'faces', value: 'off', choices: ['off', 'allow']}];
+        vi.mocked(backend.GetConnections).mockResolvedValue(all([{...program, rows} as unknown as ConnectedProgram]));
+        await setUp();
+        expect(screen.getByRole('checkbox', {name: 'Faces'}).matches(':disabled')).toBe(true);
+        expect(screen.getByText('Off because Photos is off.')).toBeTruthy();
+    });
+
+    it('sums up what the program may do and says when it was never used', async () => {
+        await setUp();
+        expect(screen.getByText(/^Nightly can see your photos, suggests marks and asks before anything else\.$/)).toBeTruthy();
+        expect(screen.getByText(/Not used yet/)).toBeTruthy();
+    });
+
+    it('gives the line that puts the command on the PATH', async () => {
+        vi.mocked(backend.GetCommandInstall).mockResolvedValue({state: 'installed', path: '/home/sam/.local/bin/cullsnap', removable: true, onPath: false} as CommandInstall);
+        const user = show();
+        await user.click(await screen.findByRole('button', {name: 'Copy the line'}));
+        expect(ClipboardSetText).toHaveBeenCalledWith(`export PATH='/home/sam/.local/bin':"$PATH"`);
     });
 
     it('says when a change is refused', async () => {

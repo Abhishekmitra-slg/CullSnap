@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/actions"
 	"cullsnap/internal/connect"
 	"cullsnap/internal/connect/pipe"
 	"cullsnap/internal/connection"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,7 +43,13 @@ func TestAProgramIsAddedAndChanged(t *testing.T) {
 	a, _ := newConnectedApp(t)
 	consent, err := a.GetConnectionConsent()
 	require.NoError(t, err)
-	assert.Contains(t, consent.Text, "file names and file paths")
+	list, err := actions.Default(agentLibrary{a})
+	require.NoError(t, err)
+	require.Contains(t, list.Seen(), actions.SeesFaces)
+	for _, line := range append(list.Seen(), actions.SeesNames) {
+		require.NotEmpty(t, programSees[line], line)
+		assert.Contains(t, consent.Sees, programSees[line])
+	}
 
 	_, err = a.AddConnection("Nightly", "script", consent.Version+1)
 	require.Error(t, err)
@@ -127,6 +135,9 @@ func TestTheEntryOfAProgramHoldsNoSecret(t *testing.T) {
 	assert.Contains(t, entry.Text, "claude mcp add --scope user cullsnap -- ")
 	assert.Contains(t, entry.Text, "mcp --connection "+added.ID)
 	assert.NotContains(t, entry.Text, readSecret(t, config, added.ID))
+	executable, err := os.Executable()
+	require.NoError(t, err)
+	assert.Contains(t, entry.Text, quoted(executable, runtime.GOOS), "the command is not installed, so the app is named")
 
 	script, err := a.AddConnection("Nightly", "script", connect.ConsentVersion)
 	require.NoError(t, err)
@@ -169,4 +180,72 @@ func TestEveryKindOfProgramGetsWhatItReads(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestALinkToAWholeDiskIsNotAFolder(t *testing.T) {
+	a, _ := newConnectedApp(t)
+	added, err := a.AddConnection("Nightly", "script", connect.ConsentVersion)
+	require.NoError(t, err)
+	root := string(filepath.Separator)
+	if volume := filepath.VolumeName(t.TempDir()); volume != "" {
+		root = volume + root
+	}
+	link := filepath.Join(t.TempDir(), "disk")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skipf("links can't be made here: %v", err)
+	}
+	a.programs.chooseFolder = func() (string, error) { return link, nil }
+	require.ErrorIs(t, a.ChooseConnectionFolder(added.ID), errWholeDisk)
+}
+
+// A list that was narrowed has to stay narrowed after a restart.
+func TestPickedFoldersAddUpAndAreStored(t *testing.T) {
+	a, _ := newConnectedApp(t)
+	added, err := a.AddConnection("Nightly", "script", connect.ConsentVersion)
+	require.NoError(t, err)
+	first, second := t.TempDir(), t.TempDir()
+	for _, dir := range []string{first, second} {
+		a.programs.chooseFolder = func() (string, error) { return dir, nil }
+		require.NoError(t, a.ChooseConnectionFolder(added.ID))
+	}
+	stored, err := a.store.Connections()
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	assert.Equal(t, []string{first, second}, pickedFolders(stored[0].Folders))
+}
+
+func TestAnotherWindowChangesNoPermission(t *testing.T) {
+	first, _ := newConnectedApp(t)
+	added, err := first.AddConnection("Nightly", "script", connect.ConsentVersion)
+	require.NoError(t, err)
+	second := photoInfoApp(t)
+	second.startConnections()
+	t.Cleanup(func() { second.closeConnections(context.Background()) })
+	require.ErrorIs(t, second.SetConnectionPermission(added.ID, "marks", "off"), errProgramsElsewhere)
+}
+
+func TestRemovingAProgramEndsWhatIsKeptOfIt(t *testing.T) {
+	a, s := newShell(t)
+	_, said, code := s.run("", "photos", "list")
+	require.Equal(t, pipe.ExitDone, code, said)
+	require.NoError(t, a.RemoveConnection(s.id))
+	runs, err := a.store.AIRuns(0, 10)
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	assert.NotEmpty(t, runs[0].Outcome, "its run is closed in the record")
+}
+
+func TestAnotherCommandCalledCullsnapIsLeftAlone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has a program of its own, tested in install")
+	}
+	a, _ := newConnectedApp(t)
+	status, err := a.GetCommandInstall()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(status.Path), 0o700))
+	require.NoError(t, os.WriteFile(status.Path, []byte("another program"), 0o600))
+	require.ErrorIs(t, a.InstallCommand(), errOtherCommand)
+	data, err := os.ReadFile(status.Path)
+	require.NoError(t, err)
+	assert.Equal(t, "another program", string(data))
 }

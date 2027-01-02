@@ -92,7 +92,7 @@ export const SETTINGS = [
         words: 'codex gemini claude chat' },
 
     // Shown only where the backend lets programs connect.
-    { id: 'connectedPrograms', section: 'aiPrograms', title: 'Your programs',
+    { id: 'connectedPrograms', section: 'aiPrograms', title: 'Connected programs',
         words: 'script terminal command line cullsnap automate claude codex cursor connect' },
 
     { id: 'aiTokens', section: 'aiUse', title: 'This month', words: 'tokens usage cost money budget', wide: true },

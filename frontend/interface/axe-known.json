@@ -148,5 +148,7 @@
   "program-add-dark": {},
   "programs-light": {},
   "program-connect-light": {},
-  "program-add-light": {}
+  "program-add-light": {},
+  "program-list-dark": {},
+  "program-list-light": {}
 }

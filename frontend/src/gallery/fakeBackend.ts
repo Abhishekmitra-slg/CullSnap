@@ -118,7 +118,7 @@ function programAnswers(scene: string): Answers {
     const row = (group: string, value: string, choices: string[] = ['off', 'ask']) => ({group, value, choices});
     const rows = [
         row('lists', 'allow', ['off', 'allow']), row('photos', 'allow', ['off', 'allow']), row('faces', 'allow', ['off', 'allow']),
-        row('analysis', 'off', ['off', 'allow']), row('marks', 'ask'), row('people', 'ask'), row('settings', 'ask'),
+        row('analysis', 'allow', ['off', 'allow']), row('marks', 'ask'), row('people', 'ask'), row('settings', 'ask'),
         row('move', 'ask'), row('export', 'ask'), row('open', 'ask'), row('bring', 'ask'), row('paid', 'ask'),
     ];
     const program = {id: 'c4k2p9q', name: 'Claude Code', program: 'claude-code', paused: false, lastUsed: '2026-10-03T09:00:00Z', folders: 'shown', picked: [], rows};
@@ -126,8 +126,22 @@ function programAnswers(scene: string): Answers {
         GetConnections: () => ({elsewhere: false, programs: [
             program,
             {...program, id: 'c7m3x2a', name: 'Nightly backup', program: 'script', paused: true, folders: 'picked', picked: ['/Users/sam/Pictures/2026']},
+            {...program, id: 'c9t1b5e', name: 'Cursor', program: 'cursor', lastUsed: ''},
         ]}),
-        GetConnectionConsent: () => ({version: 1, text: 'The program can see the photos, close-ups of faces at full detail, file names and file paths, marks and AI results of the folder that CullSnap shows. People in the photos can be recognised. If these are a client\'s photos, check that you may share them. This lets a program you run yourself use CullSnap. CullSnap can\'t see what else that program does or where it sends your photos.'}),
+        GetConnectionConsent: () => ({
+            version: 1,
+            sees: [
+                'Small copies of the photos', 'Close-ups of faces at full detail', 'Which photos show the same person, without names',
+                'For each photo the kind of file, its size, when it was taken and its exposure',
+                'Your picks, rejects and stars, and which photos you exported',
+                'Scores and descriptions from AI analysis, groups of similar shots and the number of faces',
+                'Your instructions for judging photos', 'File names and file paths',
+            ],
+            notes: [
+                'People in the photos can be recognised. If these are a client\'s photos, check that you may share them.',
+                'This lets a program you run yourself use CullSnap. CullSnap can\'t see what else that program does or where it sends your photos.',
+            ],
+        }),
         GetConnectionEntry: () => ({kind: 'command', text: "claude mcp add --scope user cullsnap -- '/Users/sam/.local/bin/cullsnap' mcp --connection c4k2p9q"}),
         GetCommandInstall: () => ({state: 'installed', path: '/Users/sam/.local/bin/cullsnap', removable: true, onPath: false}),
     };

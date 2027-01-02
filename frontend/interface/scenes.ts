@@ -52,7 +52,7 @@ const testedSheet = async (page: Page, outcome: RegExp) => {
 
 const programs = async (page: Page) => {
     await aiPage(page, 'Connected programs');
-    await page.getByRole('button', {name: 'Set up Claude Code'}).click();
+    await page.getByRole('button', {name: 'Details of Claude Code'}).click();
     await expect(page.getByRole('button', {name: 'Copy', exact: true})).toBeVisible();
     await page.mouse.move(0, 0);
 };
@@ -164,6 +164,12 @@ export const scenes: Scene[] = [
     }},
     // The person's own programs: what one may do, what it is given, and adding one.
     {name: 'programs', backend: 'programs', folder: true, open: programs},
+    // Closed rows: used, paused and not used yet.
+    {name: 'program-list', backend: 'programs', folder: true, open: async page => {
+        await aiPage(page, 'Connected programs');
+        await expect(page.getByText(/Not used yet/)).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
     {name: 'program-connect', backend: 'programs', folder: true, open: async page => {
         await programs(page);
         await page.getByRole('button', {name: 'Remove the command'}).scrollIntoViewIfNeeded();

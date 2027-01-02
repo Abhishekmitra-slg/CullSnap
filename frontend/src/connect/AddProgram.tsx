@@ -7,7 +7,7 @@ import {Button} from '../ui/Button/Button';
 import {Dialog} from '../ui/Dialog/Dialog';
 import {Select} from '../ui/Select/Select';
 import styles from './connect.module.css';
-import {PROGRAMS, programLabel, type ProgramKind} from './words';
+import {defaultName, PROGRAMS, type ProgramKind} from './words';
 
 /** Chooses and names a program, and asks for the agreement. Cancel has the focus. */
 export function AddProgram({onAdded, onClose}: {onAdded: (program: ConnectedProgram) => void; onClose: () => void}) {
@@ -23,12 +23,14 @@ export function AddProgram({onAdded, onClose}: {onAdded: (program: ConnectedProg
         GetConnectionConsent().then(setConsent).catch(e => setProblem(messageOf(e)));
     }, []);
 
+    const name = typed.trim() || defaultName(kind);
+
     const add = async () => {
         if (!consent) return;
         setBusy(true);
         setProblem(null);
         try {
-            onAdded(await AddConnection(typed.trim() || programLabel(kind), kind, consent.version));
+            onAdded(await AddConnection(name, kind, consent.version));
         } catch (e) {
             setProblem(messageOf(e));
             setBusy(false);
@@ -39,16 +41,21 @@ export function AddProgram({onAdded, onClose}: {onAdded: (program: ConnectedProg
         <Dialog title="Add a program" guide="providers" onClose={onClose} initialFocus={cancel}
             footer={<>
                 <Button ref={cancel} onClick={onClose}>Cancel</Button>
-                <Button kind="primary" busy={busy} disabled={!consent} onClick={() => void add()}>Add</Button>
+                <Button kind="primary" busy={busy} disabled={!consent} onClick={() => void add()}>Add {name}</Button>
             </>}>
             <div className={settings.block}>
                 <Select label="Program" options={[...PROGRAMS]} value={kind} onChange={setKind} />
                 <label className={styles.field}>
                     <span>Name</span>
-                    <input type="text" value={typed} placeholder={programLabel(kind)} maxLength={60} onChange={e => setTyped(e.target.value)} />
+                    <input type="text" value={typed} placeholder={defaultName(kind)} maxLength={60} onChange={e => setTyped(e.target.value)} />
                 </label>
-                {consent && <p>{consent.text}</p>}
-                <p className={settings.muted}>It can look at your photos and suggest marks. Everything else asks you first. You can change what it may do, and remove it, at any time.</p>
+                {consent && <>
+                    <p className={styles.notes}><strong>What it can see, in the folder that CullSnap shows:</strong></p>
+                    <ul className={styles.list}>{consent.sees.map(line => <li key={line}>{line}</li>)}</ul>
+                    {consent.notes.map(line => <p key={line} className={styles.notes}>{line}</p>)}
+                </>}
+                <p className={styles.notes}><strong>What it can do:</strong> look at your photos, suggest marks and start the analysis on this computer. Everything else asks you first.</p>
+                <p className={settings.muted}>You can change what it may do, and remove it, at any time.</p>
                 {problem && <div role="alert" className={settings.failed}>{problem}</div>}
             </div>
         </Dialog>

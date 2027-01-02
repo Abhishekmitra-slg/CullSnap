@@ -6,6 +6,7 @@ import {messageOf} from '../settings/useSettings';
 import settings from '../settings/settings.module.css';
 import {Button} from '../ui/Button/Button';
 import styles from './connect.module.css';
+import {PathHint} from './PathHint';
 
 function state(command: CommandInstall): string {
     switch (command.state) {
@@ -45,9 +46,7 @@ export function CommandSection() {
             {problem && <div role="alert" className={settings.failed}>{problem}</div>}
             {command && <>
                 <p>{state(command)} <span className={settings.path}>{command.path}</span></p>
-                {command.state === 'installed' && !command.onPath && <p className={settings.warning}>
-                    Your terminal does not look there yet. Add that folder to your PATH.
-                </p>}
+                {command.state === 'installed' && !command.onPath && <PathHint path={command.path} />}
                 <div className={settings.buttons}>
                     {command.state === 'missing' && <Button onClick={() => void run(InstallCommand)}>Install the command</Button>}
                     {command.state === 'needsRepair' && <Button onClick={() => void run(InstallCommand)}>Repair</Button>}

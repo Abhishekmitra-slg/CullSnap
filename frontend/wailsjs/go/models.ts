@@ -1617,7 +1617,8 @@ export namespace app {
 	
 	export class ProgramConsent {
 	    version: number;
-	    text: string;
+	    sees: string[];
+	    notes: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new ProgramConsent(source);
@@ -1626,7 +1627,8 @@ export namespace app {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.version = source["version"];
-	        this.text = source["text"];
+	        this.sees = source["sees"];
+	        this.notes = source["notes"];
 	    }
 	}
 	export class ProgramEntry {

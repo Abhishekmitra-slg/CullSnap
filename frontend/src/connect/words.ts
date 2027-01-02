@@ -13,6 +13,11 @@ export const PROGRAMS = [
 
 export type ProgramKind = (typeof PROGRAMS)[number]['value'];
 
+/** The name a program gets unless the person types one. */
+export function defaultName(value: ProgramKind): string {
+    return value === 'script' ? 'Script' : programLabel(value);
+}
+
 export function programLabel(value: string): string {
     return PROGRAMS.find(p => p.value === value)?.label ?? value;
 }
@@ -50,9 +55,10 @@ export const OFF = 'Off';
 export const ASK = 'Asks me each time';
 export const ALLOW = 'Allowed';
 
-/** The first words about a folder choice. */
+/** The folder choices. */
 export const SHOWN = 'The folder that CullSnap shows';
 export const OPENED = 'Every folder I have opened, and any I open later';
+export const PICKED = 'Only folders I choose';
 
 export const INTRO = 'Your own programs and scripts working on CullSnap from outside. You choose what each may see and do. '
     + 'What one looks at goes wherever it sends it; CullSnap can’t see that.';
@@ -62,4 +68,23 @@ export function used(lastUsed: string, paused: boolean): string {
     if (paused) return 'Paused';
     if (!lastUsed) return 'Not used yet';
     return `Last used ${new Date(lastUsed).toLocaleDateString(undefined, {day: 'numeric', month: 'short'})}`;
+}
+
+const SEEN: Record<string, string> = {lists: 'lists', photos: 'photos', faces: 'faces'};
+
+function joined(words: string[]): string {
+    return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+}
+
+/** One sentence that says what the rows add up to. */
+export function summary(name: string, rows: readonly {group: string; value: string}[]): string {
+    const seen = rows.filter(r => SEEN[r.group] && r.value !== 'off').map(r => SEEN[r.group]);
+    const parts = [seen.length ? `can see your ${joined(seen)}` : 'can’t see your photos or lists'];
+    if (rows.some(r => r.group === 'marks' && r.value !== 'off')) parts.push('suggests marks');
+    if (rows.some(r => r.group === 'analysis' && r.value !== 'off')) parts.push('may start the analysis');
+    const rest = rows.filter(r => !SEEN[r.group] && r.group !== 'marks' && r.group !== 'analysis');
+    const asking = rest.filter(r => r.value !== 'off').length;
+    if (asking === 0) parts.push('can do nothing else');
+    else parts.push(asking === rest.length ? 'asks before anything else' : 'asks before the other steps that are on');
+    return `${name} ${joined(parts)}.`;
 }

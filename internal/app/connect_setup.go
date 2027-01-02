@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/actions"
 	"cullsnap/internal/connect"
 	"cullsnap/internal/connect/install"
 	"cullsnap/internal/connect/pipe"
@@ -84,8 +85,10 @@ type ConnectedPrograms struct {
 
 // ProgramConsent is what the person reads before a program is let in.
 type ProgramConsent struct {
-	Version int    `json:"version"`
-	Text    string `json:"text"`
+	Version int `json:"version"`
+	// Sees lists what it sees of the folder that CullSnap shows.
+	Sees  []string `json:"sees"`
+	Notes []string `json:"notes"`
 }
 
 // ProgramEntry is what a program needs to find CullSnap. It holds no secret.
@@ -232,15 +235,39 @@ func (a *App) SetConnectionPermission(id, group, value string) error {
 	return nil
 }
 
+// programSees words what a program gets, for each line that a tool's answer is
+// tagged with. A test fails for a line that a tool has and this lacks.
+var programSees = map[string]string{
+	actions.SeesPictures:     "Small copies of the photos",
+	actions.SeesFaces:        "Close-ups of faces at full detail",
+	actions.SeesPeople:       "Which photos show the same person, without names",
+	actions.SeesNames:        "File names and file paths",
+	actions.SeesExposure:     "For each photo the kind of file, its size, when it was taken and its exposure",
+	actions.SeesMarks:        "Your picks, rejects and stars, and which photos you exported",
+	actions.SeesAI:           "Scores and descriptions from AI analysis, groups of similar shots and the number of faces",
+	actions.SeesInstructions: "Your instructions for judging photos",
+}
+
 // GetConnectionConsent returns the text the person agrees to. It covers the
 // folder CullSnap shows, which is what a new connection starts with.
 func (a *App) GetConnectionConsent() (ProgramConsent, error) {
 	if _, err := a.programManager(); err != nil {
 		return ProgramConsent{}, err
 	}
-	return ProgramConsent{Version: connect.ConsentVersion, Text: "The program can see the photos, close-ups of faces at full detail, file names and file paths, marks and AI results of the folder that CullSnap shows. " +
-		"People in the photos can be recognised. If these are a client's photos, check that you may share them. " +
-		"This lets a program you run yourself use CullSnap. CullSnap can't see what else that program does or where it sends your photos."}, nil
+	var sees []string
+	for _, line := range actions.SetupLines() {
+		if words, ok := programSees[line]; ok {
+			sees = append(sees, words)
+		}
+	}
+	return ProgramConsent{
+		Version: connect.ConsentVersion,
+		Sees:    sees,
+		Notes: []string{
+			"People in the photos can be recognised. If these are a client's photos, check that you may share them.",
+			"This lets a program you run yourself use CullSnap. CullSnap can't see what else that program does or where it sends your photos.",
+		},
+	}, nil
 }
 
 // AddConnection lets a program in, once the person has agreed to the text.
@@ -321,7 +348,13 @@ func (a *App) ChooseConnectionFolder(id string) error {
 		return nil // cancelled
 	}
 	dir = filepath.Clean(dir)
-	if !filepath.IsAbs(dir) || filepath.Dir(dir) == dir {
+	// A folder can be a link to a whole disk, as /Volumes/Macintosh HD is on a
+	// Mac, and a program's paths are resolved the same way.
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return fmt.Errorf("failed to look at the chosen folder: %w", err)
+	}
+	if wholeDisk(dir) || wholeDisk(resolved) {
 		return errWholeDisk
 	}
 	// The list as it is now: the dialog may have stood open for long.
@@ -341,6 +374,10 @@ func (a *App) ChooseConnectionFolder(id string) error {
 		return programError("change the folders", err)
 	}
 	return nil
+}
+
+func wholeDisk(dir string) bool {
+	return !filepath.IsAbs(dir) || filepath.Dir(dir) == dir
 }
 
 func (a *App) pickFolder(title string) (string, error) {

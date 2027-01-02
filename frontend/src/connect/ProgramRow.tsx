@@ -9,7 +9,7 @@ import settings from '../settings/settings.module.css';
 import {Button} from '../ui/Button/Button';
 import styles from './connect.module.css';
 import {ProgramSetup} from './ProgramSetup';
-import {ALLOW, ASK, OFF, OPENED, PARTS, programLabel, SHOWN, used} from './words';
+import {ALLOW, ASK, OFF, OPENED, PARTS, PICKED, programLabel, SHOWN, summary, used} from './words';
 
 interface ProgramRowProps {
     program: ConnectedProgram;
@@ -34,23 +34,30 @@ export function ProgramRow({program, locked, open, onToggle, change}: ProgramRow
         const set = (value: string) => void change(() => SetConnectionPermission(id, step.group, value));
         // Every row is on or off; what "on" means differs: it reads, or it asks.
         const on = stored.choices.find(value => value !== 'off') ?? 'off';
+        // Faces come from the photos, and the backend refuses them without.
+        const blocked = step.group === 'faces' && program.rows.find(r => r.group === 'photos')?.value === 'off';
         const word = stored.value === 'off' ? OFF : stored.value === 'ask' ? step.ask ?? ASK : ALLOW;
         return (
             <div key={step.group} className={styles.step}>
                 <div>
                     <div id={titleId}>{step.title}</div>
-                    <div id={`${titleId}-help`} className={settings.muted}>{step.help}</div>
+                    <div id={`${titleId}-help`} className={settings.muted}>{blocked ? 'Off because Photos is off.' : step.help}</div>
                 </div>
                 <label className={styles.choice}>
                     <span className={settings.muted}>{word}</span>{' '}
                     <Switch labels={{'aria-labelledby': titleId, 'aria-describedby': `${titleId}-help`}}
-                        checked={stored.value !== 'off'} onChange={checked => set(checked ? on : 'off')} />
+                        checked={stored.value !== 'off'} disabled={blocked} onChange={checked => set(checked ? on : 'off')} />
                 </label>
             </div>
         );
     };
 
     const picked = program.folders === 'picked';
+    const folders = [
+        {value: 'shown', label: SHOWN, choose: () => SetConnectionFolders(id, 'shown')},
+        {value: 'opened', label: OPENED, choose: () => SetConnectionFolders(id, 'opened')},
+        {value: 'picked', label: PICKED, choose: () => ChooseConnectionFolder(id)},
+    ];
     return (
         <div className={`${settings.block} ${styles.row}`}>
             <div className={settings.item}>
@@ -58,25 +65,35 @@ export function ProgramRow({program, locked, open, onToggle, change}: ProgramRow
                     <h4 className={styles.name}>{name}</h4>
                     <span className={settings.muted}>{programLabel(program.program)} · {used(program.lastUsed, program.paused)}</span>
                 </div>
-                <Button aria-expanded={open} aria-label={`${open ? 'Close' : 'Set up'} ${name}`} onClick={onToggle}>{open ? 'Close' : 'Set up'}</Button>
+                <Button aria-expanded={open} aria-label={`${open ? 'Hide details' : 'Details'} of ${name}`} onClick={onToggle}>
+                    {open ? 'Hide details' : 'Details'}
+                </Button>
             </div>
             {open && <>
                 <fieldset disabled={locked} className={`${settings.block} ${styles.plain}`}>
-                    <legend className={settings.muted}>What {name} may see and do</legend>
+                    <legend>{summary(name, program.rows)}</legend>
                     {PARTS.map(part => (
                         <div key={part.title} className={settings.block}>
                             <div className={settings.group}>{part.title}</div>
                             {part.steps.map(row)}
                         </div>
                     ))}
-                    <div className={settings.group}>Folders</div>
-                    <p>{picked ? 'Only these folders, and what is in them:' : program.folders === 'opened' ? OPENED : SHOWN}</p>
-                    {picked && <ul>{program.picked.map(folder => <li key={folder} className={settings.path}>{folder}</li>)}</ul>}
-                    <div className={settings.buttons}>
-                        {program.folders !== 'shown' && <Button onClick={() => void change(() => SetConnectionFolders(id, 'shown'))}>Only the folder shown</Button>}
-                        {program.folders !== 'opened' && <Button onClick={() => void change(() => SetConnectionFolders(id, 'opened'))}>Every folder I open</Button>}
-                        <Button onClick={() => void change(() => ChooseConnectionFolder(id))}>{picked ? 'Add a folder…' : 'Choose folders…'}</Button>
-                    </div>
+                    <fieldset className={`${settings.block} ${styles.plain}`}>
+                        <legend className={settings.group}>Folders</legend>
+                        {folders.map(folder => (
+                            <label key={folder.value} className={styles.folder}>
+                                <input type="radio" name={`folders-${id}`} checked={program.folders === folder.value}
+                                    onChange={() => void change(folder.choose)} />
+                                {folder.label}
+                            </label>
+                        ))}
+                        {picked && <>
+                            <ul>{program.picked.map(folder => <li key={folder} className={settings.path}>{folder}</li>)}</ul>
+                            <div className={settings.buttons}>
+                                <Button onClick={() => void change(() => ChooseConnectionFolder(id))}>Add a folder…</Button>
+                            </div>
+                        </>}
+                    </fieldset>
                 </fieldset>
                 <ProgramSetup program={program} />
                 <div className={settings.buttons}>
