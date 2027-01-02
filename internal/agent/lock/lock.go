@@ -27,6 +27,16 @@ type Rules struct {
 // systemFolders are read by any program that starts at all.
 var systemFolders = []string{"/System", "/usr", "/bin", "/sbin", "/Library", "/private/etc", "/private/var/db", "/dev"}
 
+// services are the ones an agent needs: logging, names of users and hosts, the
+// network's settings and certificates.
+var services = []string{
+	"com.apple.logd", "com.apple.system.logger", "com.apple.system.notification_center",
+	"com.apple.system.opendirectoryd.libinfo", "com.apple.system.opendirectoryd.membership",
+	"com.apple.bsd.dirhelper", "com.apple.trustd", "com.apple.trustd.agent",
+	"com.apple.SystemConfiguration.configd", "com.apple.SystemConfiguration.DNSConfiguration",
+	"com.apple.networkd", "com.apple.dnssd.service", "com.apple.PowerManagement.control",
+}
+
 // profile writes the rules in the sandbox's language. Paths go in as
 // parameters and never into the text, so that no name of a folder can add to
 // the rules or take from them. The last rule that fits wins.
@@ -36,7 +46,23 @@ func profile(rules Rules, resolve func(string) (string, error)) (text string, pa
 	// A program that is not locked must not be asked to do what this one can't:
 	// by Apple events, by opening a file with its program, or as a job of launchd.
 	b.WriteString("(deny appleevent-send)\n(deny lsopen)\n(deny job-creation)\n")
-	b.WriteString("(deny file-write*)\n(deny file-read*)\n")
+	// Files, by every operation on them. A program's libraries still load, and
+	// its terminals still answer.
+	b.WriteString("(deny file*)\n")
+	b.WriteString("(allow file-map-executable) (allow file-test-existence) (allow file-ioctl (subpath \"/dev\"))\n")
+	// Other programs' settings, and the services of the system, which hold the
+	// clipboard and the screen, except the ones an agent needs to reach its own.
+	b.WriteString("(deny user-preference-write) (deny user-preference-read)\n(deny mach-lookup)\n(allow mach-lookup")
+	for _, service := range services {
+		b.WriteString(" (global-name " + strconv.Quote(service) + ")")
+	}
+	b.WriteString(")\n")
+	// Other programs: no signals, no looking into them, and not the variables
+	// they were started with, where keys often are.
+	for _, operation := range []string{"signal", "process-info*"} {
+		b.WriteString("(deny " + operation + ") (allow " + operation + " (target self)) (allow " + operation + " (target same-sandbox))\n")
+	}
+	b.WriteString("(deny sysctl-read (sysctl-name-prefix \"kern.procargs2\"))\n")
 	// Names and sizes of the folders above are needed to resolve a path.
 	b.WriteString("(allow file-read-metadata)\n(allow file-read* (literal \"/\")")
 	for _, folder := range systemFolders {
