@@ -149,3 +149,16 @@ func TestRequestsWaitAsksUntilThePersonHasAnswered(t *testing.T) {
 	assert.Equal(t, pipe.ExitDone, code)
 	assert.Contains(t, out, "--timeout")
 }
+
+// Waiting for an answer may take longer than any other command.
+func TestWaitingIsNotCutOffAfterTheTimeOfACall(t *testing.T) {
+	var left time.Duration
+	invoke := func(ctx context.Context, _ string, _ []byte) (actions.Reply, error) {
+		deadline, ok := ctx.Deadline()
+		require.True(t, ok)
+		left = time.Until(deadline)
+		return actions.Reply{JSON: []byte(`{"status":"done"}`)}, nil
+	}
+	served(t, pipe.Hello{Args: []string{"requests", "wait", "r1", "--timeout", "10m"}}, invoke)
+	assert.Greater(t, left, 10*time.Minute)
+}

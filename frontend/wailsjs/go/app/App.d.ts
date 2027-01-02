@@ -19,6 +19,8 @@ export function AcknowledgeAgentRequest(arg1:string):Promise<void>;
 
 export function AcknowledgeWhatsNew():Promise<void>;
 
+export function AddConnection(arg1:string,arg2:string,arg3:number):Promise<app.ConnectedProgram>;
+
 export function AddCustomAgent(arg1:string,arg2:Array<string>,arg3:number):Promise<void>;
 
 export function AddFoundAgent(arg1:string,arg2:number):Promise<void>;
@@ -58,6 +60,8 @@ export function CheckForUpdate():Promise<void>;
 export function CheckInstructions(arg1:string):Promise<app.InstructionCheck>;
 
 export function CheckRatingFiles(arg1:string):Promise<void>;
+
+export function ChooseConnectionFolder(arg1:string):Promise<void>;
 
 export function ChooseCustomAgent():Promise<app.FoundAgent>;
 
@@ -159,7 +163,15 @@ export function GetChangelogForCurrentVersion():Promise<string>;
 
 export function GetCloudSources():Promise<Array<cloudsource.CloudSourceStatus>>;
 
+export function GetCommandInstall():Promise<app.CommandInstall>;
+
 export function GetConnectedDevices():Promise<Array<device.Device>>;
+
+export function GetConnectionConsent():Promise<app.ProgramConsent>;
+
+export function GetConnectionEntry(arg1:string):Promise<app.ProgramEntry>;
+
+export function GetConnections():Promise<app.ConnectedPrograms>;
 
 export function GetExportPlace(arg1:string,arg2:string):Promise<exporting.Place>;
 
@@ -239,6 +251,8 @@ export function ImportFromDevice(arg1:string):Promise<string>;
 
 export function InstallAgent(arg1:string,arg2:string):Promise<void>;
 
+export function InstallCommand():Promise<void>;
+
 export function ListAIModels(arg1:string):Promise<Array<app.AIModel>>;
 
 export function ListCachedAlbums():Promise<Array<cloudsource.CachedAlbum>>;
@@ -263,6 +277,8 @@ export function OpenImageCapture(arg1:string):Promise<void>;
 
 export function OpenLog():Promise<void>;
 
+export function PauseConnection(arg1:string):Promise<void>;
+
 export function PauseJob(arg1:number):Promise<void>;
 
 export function PausedCloudRun(arg1:string):Promise<app.PausedCloudRun>;
@@ -279,6 +295,10 @@ export function RemoveAIProvider(arg1:string):Promise<void>;
 
 export function RemoveAgent(arg1:string):Promise<void>;
 
+export function RemoveCommand():Promise<void>;
+
+export function RemoveConnection(arg1:string):Promise<void>;
+
 export function RemoveRecentFolder(arg1:string):Promise<void>;
 
 export function RenameFaceCluster(arg1:number,arg2:string):Promise<void>;
@@ -288,6 +308,8 @@ export function ResetAppConfig():Promise<app.AppConfig>;
 export function ResolveRatings(arg1:string,arg2:boolean):Promise<void>;
 
 export function RestartForUpdate():Promise<void>;
+
+export function ResumeConnection(arg1:string):Promise<void>;
 
 export function RunAIAnalysis(arg1:string):Promise<void>;
 
@@ -316,6 +338,10 @@ export function SetAIWeights(arg1:analysis.AIWeightsConfig):Promise<void>;
 export function SetAssistantMarksDirectly(arg1:boolean):Promise<void>;
 
 export function SetAssistantModel(arg1:string,arg2:string):Promise<void>;
+
+export function SetConnectionFolders(arg1:string,arg2:string):Promise<void>;
+
+export function SetConnectionPermission(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SetMarks(arg1:string,arg2:Array<storage.MarkChange>):Promise<Array<string>>;
 

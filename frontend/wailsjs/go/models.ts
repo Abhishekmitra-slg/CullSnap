@@ -1138,6 +1138,116 @@ export namespace app {
 	        this.capTokens = source["capTokens"];
 	    }
 	}
+	export class CommandInstall {
+	    state: string;
+	    path: string;
+	    removable: boolean;
+	    onPath: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new CommandInstall(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.path = source["path"];
+	        this.removable = source["removable"];
+	        this.onPath = source["onPath"];
+	    }
+	}
+	export class ProgramAllowed {
+	    group: string;
+	    value: string;
+	    choices: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ProgramAllowed(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.group = source["group"];
+	        this.value = source["value"];
+	        this.choices = source["choices"];
+	    }
+	}
+	export class ConnectedProgram {
+	    id: string;
+	    name: string;
+	    program: string;
+	    paused: boolean;
+	    lastUsed: string;
+	    folders: string;
+	    picked: string[];
+	    rows: ProgramAllowed[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ConnectedProgram(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.program = source["program"];
+	        this.paused = source["paused"];
+	        this.lastUsed = source["lastUsed"];
+	        this.folders = source["folders"];
+	        this.picked = source["picked"];
+	        this.rows = this.convertValues(source["rows"], ProgramAllowed);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ConnectedPrograms {
+	    elsewhere: boolean;
+	    programs: ConnectedProgram[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ConnectedPrograms(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.elsewhere = source["elsewhere"];
+	        this.programs = this.convertValues(source["programs"], ConnectedProgram);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	
 	export class FoundAgent {
 	    id: string;
@@ -1567,6 +1677,37 @@ export namespace app {
 	    }
 	}
 	
+	
+	export class ProgramConsent {
+	    version: number;
+	    sees: string[];
+	    notes: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ProgramConsent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.sees = source["sees"];
+	        this.notes = source["notes"];
+	    }
+	}
+	export class ProgramEntry {
+	    kind: string;
+	    text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProgramEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.text = source["text"];
+	    }
+	}
 	export class PromptPreview {
 	    system: string;
 	    yours: string;

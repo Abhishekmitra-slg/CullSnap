@@ -1,0 +1,71 @@
+.row {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.name {
+  margin: 0;
+  font-size: var(--font-13);
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.choice {
+  flex: 0 0 auto;
+}
+
+.copy {
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-size: var(--font-12);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field input {
+  padding: 6px var(--space-3);
+  background: var(--color-raised);
+  border: 1px solid var(--color-control-line);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-13);
+}
+
+/* A fieldset for what it disables, without the box a web view draws around one. */
+.plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.notes {
+  margin: 0;
+}
+
+.list {
+  margin: 0;
+  padding-left: var(--space-4);
+  list-style: disc;
+}

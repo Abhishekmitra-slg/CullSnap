@@ -30,6 +30,9 @@ type programState struct {
 	manager *connect.Manager // nil while connections are off
 	scopes  *connect.Scopes
 
+	// Set by tests, in place of the system's folder dialog.
+	chooseFolder func() (string, error)
+
 	// Set by tests.
 	now   func() time.Time
 	every time.Duration // how often old runs are ended

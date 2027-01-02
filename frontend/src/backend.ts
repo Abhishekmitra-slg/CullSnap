@@ -6,6 +6,11 @@ import {analysis, app, cloudsource, device, exporting, jobs, model, moves, ratin
 export type AgentAgreement = app.AgentAgreement;
 export type AgentConsent = app.AgentConsent;
 export type AgentInfo = app.AgentInfo;
+export type CommandInstall = app.CommandInstall;
+export type ConnectedProgram = app.ConnectedProgram;
+export type ConnectedPrograms = app.ConnectedPrograms;
+export type ProgramConsent = app.ProgramConsent;
+export type ProgramEntry = app.ProgramEntry;
 export type OwnAssistant = app.OwnAssistant;
 export type FoundAgent = app.FoundAgent;
 export type AssistantModels = app.AssistantModels;

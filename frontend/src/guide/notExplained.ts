@@ -11,6 +11,12 @@ export const METHODS_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
         'GetAssistantModels', 'SetAssistantModel', 'SetAssistantMarksDirectly', 'UndoAssistantMarks', 'GetProposal', 'GetOpenProposals', 'SetProposalChoices',
         'DismissProposal', 'GetAgentRequests', 'DeclineAgentRequest', 'AcknowledgeAgentRequest', 'GetAssistantRecord', 'GetAgents', 'GetAgentAgreement', 'InstallAgent', 'RemoveAgent', 'EnableAgent', 'FindAgents', 'AddFoundAgent', 'ChooseCustomAgent', 'AddCustomAgent', 'GetAgentConsent',
     ],
+    // The change that switches connecting on takes these away with the page it adds.
+    'connected programs, not yet switched on': [
+        'GetConnections', 'GetConnectionConsent', 'AddConnection', 'PauseConnection', 'ResumeConnection', 'RemoveConnection',
+        'SetConnectionFolders', 'ChooseConnectionFolder', 'SetConnectionPermission', 'GetConnectionEntry',
+        'GetCommandInstall', 'InstallCommand', 'RemoveCommand',
+    ],
     // Hidden until it has been tried with a real key.
     'CullSnap’s own assistant, not yet offered': [
         'GetOwnAssistant', 'TestOwnAssistant', 'GetOwnAssistantConsent', 'AgreeToOwnAssistant',
@@ -22,6 +28,7 @@ export const METHODS_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
 export const SETTINGS_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
     // Hidden until assistants are switched on, which comes with their page.
     'the assistant, not yet in the app': ['assistants'],
+    'connected programs, not yet switched on': ['connectedPrograms'],
 };
 
 /** Files of src that show words but belong to no feature, by reason. "/" at the end is a folder. */
@@ -33,5 +40,6 @@ export const FILES_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
     'parts that every screen uses': ['ui/', 'platform.ts', 'settings/fields.tsx'],
     // Hidden until assistants are switched on, which comes with their page.
     'the assistant, not yet in the app': ['assistant/', 'review/'],
+    'connected programs, not yet switched on': ['connect/'],
     'names of keys': ['shortcuts.ts', 'hooks/useActivePhoto.ts', 'hooks/useShortcuts.ts'],
 };

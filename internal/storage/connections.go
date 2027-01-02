@@ -102,6 +102,11 @@ func (s *SQLiteStore) SetConnectionEnabled(id string, enabled bool) error {
 	return s.changeConnection(`UPDATE connections SET enabled = ? WHERE id = ?`, enabled, id)
 }
 
+// SetConnectionFolders stores which folders a connection may work on.
+func (s *SQLiteStore) SetConnectionFolders(id, folders string) error {
+	return s.changeConnection(`UPDATE connections SET folders = ? WHERE id = ?`, folders, id)
+}
+
 // TouchConnection notes when a connection was last used.
 func (s *SQLiteStore) TouchConnection(id string, at time.Time) error {
 	return s.changeConnection(`UPDATE connections SET last_used = ? WHERE id = ?`, at.Unix(), id)
