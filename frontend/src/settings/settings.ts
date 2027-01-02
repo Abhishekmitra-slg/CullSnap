@@ -1,14 +1,17 @@
 import type {AppConfig} from '../backend';
 
-export type SectionId = 'general' | 'appearance' | 'import' | 'export' | 'ai' | 'storage' | 'diagnostics';
+export type SectionId = 'general' | 'appearance' | 'import' | 'export' | 'ai' | 'aiAnalysis' | 'aiProviders' | 'aiUse' | 'storage' | 'diagnostics';
 
 /** The sections, each with the page of the guide that F1 opens there. */
-export const SECTIONS: { id: SectionId; title: string; guide: string }[] = [
+export const SECTIONS: { id: SectionId; title: string; guide: string; parent?: SectionId }[] = [
     { id: 'general', title: 'General', guide: 'settings' },
     { id: 'appearance', title: 'Appearance', guide: 'window' },
     { id: 'import', title: 'Import', guide: 'devices' },
     { id: 'export', title: 'Export', guide: 'export' },
     { id: 'ai', title: 'AI', guide: 'ai' },
+    { id: 'aiAnalysis', title: 'AI analysis', guide: 'ai', parent: 'ai' },
+    { id: 'aiProviders', title: 'AI providers', guide: 'providers', parent: 'ai' },
+    { id: 'aiUse', title: 'Use and cost', guide: 'usage', parent: 'ai' },
     { id: 'storage', title: 'Storage', guide: 'storage' },
     { id: 'diagnostics', title: 'Diagnostics', guide: 'problems' },
 ];
@@ -63,19 +66,28 @@ export const SETTINGS = [
     { id: 'exportRAW', section: 'export', key: 'exportRAW', title: 'Export the RAW file of a picked JPEG or HEIC', words: 'raw pair' },
     { id: 'exportDatePrefix', section: 'export', key: 'exportDatePrefix', title: 'Put the date taken before exported names', words: 'rename file name' },
 
-    { id: 'aiScoringEnabled', section: 'ai', key: 'aiScoringEnabled', title: 'AI analysis',
-        help: 'Scores photos, finds faces and describes photos. With CullSnap’s models everything stays on this computer. Small copies are sent to an AI provider only if you add one below and confirm a run.', words: 'artificial intelligence analyze scoring' },
-    { id: 'aiDescribeWith', section: 'ai', title: 'Describe photos with', words: 'provider api key openai gemini openrouter cloud model budget' },
-    { id: 'aiModels', section: 'ai', title: 'Face and sharpness models', help: 'About 270 MB, downloaded once.', words: 'onnx download', needsAI: true },
-    { id: 'aiEngine', section: 'ai', title: 'Description model', words: 'vlm model gemma engine start stop', needsAI: true },
-    { id: 'keepAIEngineRunning', section: 'ai', key: 'keepAIEngineRunning', title: 'Keep the description model loaded',
+    { id: 'aiOverview', section: 'ai', title: 'Overview' },
+    { id: 'aiScoringEnabled', section: 'aiAnalysis', key: 'aiScoringEnabled', title: 'AI analysis',
+        help: 'Scores photos, finds faces and describes photos. With CullSnap’s models everything stays on this computer. Small copies are sent to an AI provider only if you add one and confirm a run.', words: 'artificial intelligence analyze scoring' },
+    { id: 'aiDescribeWith', section: 'aiAnalysis', title: 'Describe photos with', words: 'provider api key openai gemini openrouter cloud model budget' },
+    { id: 'aiModels', section: 'aiAnalysis', title: 'Face and sharpness models', help: 'About 270 MB, downloaded once.', words: 'onnx download', needsAI: true },
+    { id: 'aiEngine', section: 'aiAnalysis', title: 'Description model', words: 'vlm model gemma engine start stop', needsAI: true },
+    { id: 'keepAIEngineRunning', section: 'aiAnalysis', key: 'keepAIEngineRunning', title: 'Keep the description model loaded',
         help: 'Starts the next analysis faster, but holds gigabytes of memory while idle.', words: 'memory idle engine running', needsAI: true },
-    { id: 'aiWeights', section: 'ai', title: 'Score weights',
+    { id: 'aiWeights', section: 'aiAnalysis', title: 'Score weights',
         help: 'Weights are brought to 100% in total. The score only counts what was measured.', words: 'aesthetic sharpness face composition', needsAI: true },
-    { id: 'aiInstructions', section: 'ai', title: 'Your instructions',
+    { id: 'aiInstructions', section: 'aiAnalysis', title: 'Your instructions',
         help: 'Added to CullSnap’s own instructions for every photo, on this computer and with a provider.', words: 'prompt custom', needsAI: true },
-    { id: 'aiTokens', section: 'ai', title: 'Token use', words: 'tokens usage', needsAI: true, wide: true },
-    { id: 'aiData', section: 'ai', title: 'AI descriptions and model', help: 'Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay.', words: 'clear delete remove' },
+    { id: 'aiData', section: 'aiAnalysis', title: 'AI descriptions and model', help: 'Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay.', words: 'clear delete remove' },
+
+    { id: 'aiProviders', section: 'aiProviders', title: 'Your providers',
+        help: 'Companies that AI analysis can send small copies of photos to, with your own key. They bill you, and CullSnap counts it against the budget you set.',
+        words: 'api key openai gemini openrouter anthropic mistral groq ollama budget agreement withdraw' },
+
+    { id: 'aiTokens', section: 'aiUse', title: 'This month', words: 'tokens usage cost money budget', wide: true },
+    { id: 'aiRecord', section: 'aiUse', title: 'Record of AI use',
+        help: 'A CSV file that lists what was done to which photo, and by what. It holds names of folders, files and people.',
+        words: 'export csv history audit who did what' },
 
     { id: 'maxCloudCacheMB', section: 'storage', key: 'maxCloudCacheMB', title: 'Cloud cache limit', words: 'google drive icloud size gb' },
     { id: 'cloudAlbums', section: 'storage', title: 'Cached cloud albums', words: 'google drive icloud clear' },

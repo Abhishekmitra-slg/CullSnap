@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { GetCacheSizes, OpenLog, ResetAppConfig } from '../../wailsjs/go/app/App';
 import type {AppConfig, CacheSizes} from '../backend';
-import { DescribeWith } from '../cloudai/DescribeWith';
+import { DescribeWith, ProviderList } from '../cloudai/DescribeWith';
 import type { Providers } from '../cloudai/providers';
 import { CELL } from '../grid/gridLayout';
 import { CANVAS_CHOICES, type Canvas } from '../loupe/canvas';
@@ -10,14 +10,15 @@ import { AlertDialog } from '../ui/AlertDialog/AlertDialog';
 import { Button } from '../ui/Button/Button';
 import { Select } from '../ui/Select/Select';
 import { Slider as SizeControl } from '../ui/Slider/Slider';
-import { AIData, AIStorage, Engine, ModelDownload, Weights } from './ai';
+import { AIData, AIRecordExport, AIStorage, Engine, ModelDownload, Weights } from './ai';
+import { AIOverview } from './AIOverview';
 import { TokenUse } from '../usage/TokenUse';
 import { Instructions } from './Instructions';
 import { CloudAlbums } from './CloudAlbums';
 import { Diagnostics } from './Diagnostics';
 import { formatBytes, Slider, Switch, type Labels } from './fields';
 import { ImportsFolder } from './ImportsFolder';
-import type { ConfigKey, SettingId } from './settings';
+import type { ConfigKey, SectionId, SettingId } from './settings';
 import { messageOf } from './useSettings';
 import styles from './settings.module.css';
 
@@ -47,6 +48,7 @@ export interface Context {
     onSetUpAI: () => void;
     providers: Providers;
     photoPath: string;
+    goTo: (section: SectionId) => void;
 }
 
 type ConfigSwitch = 'ratingsInXMP' | 'exportSidecars' | 'exportLiveVideo' | 'exportRAW' | 'exportDatePrefix' | 'aiScoringEnabled' | 'keepAIEngineRunning';
@@ -176,10 +178,15 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
             Turn on AI analysis
         </label>
     ),
-    aiDescribeWith: ({ config, providers, labels, photoPath, setupAIOpen, onSetUpAI }) => (
-        <DescribeWith providers={providers} labels={labels} photoPath={photoPath} scoring={config.aiScoringEnabled}
-            setupOpen={setupAIOpen} onSetUp={onSetUpAI} />
+    aiDescribeWith: ({ config, providers, labels, setupAIOpen, onSetUpAI, goTo }) => (
+        <DescribeWith providers={providers} labels={labels} scoring={config.aiScoringEnabled}
+            setupOpen={setupAIOpen} onSetUp={onSetUpAI} onManage={() => goTo('aiProviders')} />
     ),
+    aiOverview: ({ config, providers, version, goTo }) =>
+        <AIOverview key={version} enabled={config.aiScoringEnabled} providers={providers.data} goTo={goTo} />,
+    aiProviders: ({ config, providers, photoPath }) =>
+        <ProviderList providers={providers} photoPath={photoPath} scoring={config.aiScoringEnabled} />,
+    aiRecord: () => <AIRecordExport />,
     aiModels: () => <ModelDownload />,
     aiEngine: ({ setupAIOpen, onSetUpAI }) => <Engine setupOpen={setupAIOpen} onSetUp={onSetUpAI} />,
     keepAIEngineRunning: toggle('keepAIEngineRunning'),

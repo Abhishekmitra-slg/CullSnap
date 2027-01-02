@@ -122,5 +122,9 @@
   "compare-similar-dark": {},
   "compare-similar-move-dark": {},
   "compare-similar-light": {},
-  "compare-similar-move-light": {}
+  "compare-similar-move-light": {},
+  "ai-overview-dark": {},
+  "ai-analysis-dark": {},
+  "ai-overview-light": {},
+  "ai-analysis-light": {}
 }
