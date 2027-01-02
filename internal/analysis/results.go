@@ -110,6 +110,21 @@ func (s *Service) MergePeople(sourceID, targetID int) error {
 	return s.store.MergeFaceClusters(by, int64(sourceID), int64(targetID))
 }
 
+// UndoMerge takes back the latest merge into a person.
+func (s *Service) UndoMerge(targetID int) error {
+	by, err := s.store.Person()
+	if err != nil {
+		return err
+	}
+	folder, err := s.store.UndoFaceMerge(by, int64(targetID))
+	if err != nil {
+		return err
+	}
+	// Rankings made for the two as one no longer match either.
+	s.RemoveOutdatedRankings(by, folder)
+	return nil
+}
+
 // HidePerson sets the hidden flag on a cluster.
 func (s *Service) HidePerson(clusterID int, hidden bool) error {
 	logger.Log.Info("app: hiding face cluster", "clusterID", clusterID, "hidden", hidden)

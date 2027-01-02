@@ -93,6 +93,19 @@ describe('the People view', () => {
         expect(App.MergeFaceClusters).toHaveBeenCalledExactlyOnceWith(gone, survivor);
     });
 
+    it('takes the latest merge back', async () => {
+        vi.mocked(App.UndoFaceMerge).mockResolvedValue();
+        const { user, onPeopleChanged } = await openPeople([person(1, 'Mia'), person(2, 'Noah')]);
+        await user.click(menuButton('Mia'));
+        await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
+        await user.click(screen.getByText('Noah'));
+        await user.click(screen.getByRole('button', { name: 'Merge as Noah' }));
+        await user.click(await screen.findByRole('button', { name: 'Undo' }));
+        expect(App.UndoFaceMerge).toHaveBeenCalledExactlyOnceWith(2);
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull());
+        expect(onPeopleChanged).toHaveBeenCalledTimes(2);
+    });
+
     it('merges with the keyboard', async () => {
         const { user } = await openPeople();
         menuButton('Mia').focus();

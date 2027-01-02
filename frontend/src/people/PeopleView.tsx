@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, MoreHorizontal, X } from 'lucide-react';
 import {
-    GetVLMRankingsForFolder, HideFaceCluster, MergeFaceClusters, RenameFaceCluster,
+    GetVLMRankingsForFolder, HideFaceCluster, MergeFaceClusters, RenameFaceCluster, UndoFaceMerge,
 } from '../../wailsjs/go/app/App';
 import type {VLMRankingGroupRow} from '../backend';
 import { reportError } from '../errorLog';
+import { messageOf } from '../settings/useSettings';
 import { formatCount } from '../numbers';
 import { Button } from '../ui/Button/Button';
 import { IconButton } from '../ui/IconButton/IconButton';
@@ -79,7 +80,7 @@ export function PeopleView(props: PeopleViewProps) {
     const rankedPerson = people.find(p => p.id === ranked);
     const ranking = rankedPerson && rankingOf(rankedPerson);
 
-    // Merging can't be undone, so a name that the user typed is only dropped when they say so.
+    // A merge can only be undone for a while, so a name that the user typed is only dropped when they say so.
     const mergeChoices = (() => {
         if (!mergePerson || !mergePartner) return [];
         const named = [mergePerson, mergePartner].filter(p => !isAutoNamed(p.label));
@@ -130,11 +131,24 @@ export function PeopleView(props: PeopleViewProps) {
         return () => window.removeEventListener('keydown', handler, true);
     }, []);
 
+    // The latest merge of this visit, which can be taken back.
+    const [merged, setMerged] = useState<{ into: number; name: string; problem?: string } | null>(null);
+    const undoMerge = ({ into }: { into: number }) => {
+        UndoFaceMerge(into)
+            .then(() => setMerged(null))
+            .catch((e: unknown) => {
+                reportError('undo a merge of people', e);
+                setMerged(m => m && { ...m, problem: messageOf(e) });
+            })
+            .finally(onPeopleChanged);
+    };
     const merge = (keptId: number) => {
         if (!mergePerson || !mergePartner) return;
         const goneId = keptId === mergePerson.id ? mergePartner.id : mergePerson.id;
         console.debug('[people] merging person', goneId, 'into', keptId);
+        const gone = goneId === mergePerson.id ? mergePerson : mergePartner;
         MergeFaceClusters(goneId, keptId)
+            .then(() => setMerged({ into: keptId, name: gone.label }))
             .catch((e: unknown) => reportError('merge people', e))
             .finally(onPeopleChanged);
         endMerge(keptId);
@@ -183,6 +197,12 @@ export function PeopleView(props: PeopleViewProps) {
                             <>
                                 <span role="status">Choose who to merge with {mergePerson.label}</span>
                                 <Button kind="quiet" size="small" onClick={() => endMerge(mergePerson.id)}>Cancel</Button>
+                            </>
+                        )}
+                        {!mergePerson && merged && (
+                            <>
+                                <span role="status">{merged.problem ?? `Merged ${merged.name}`}</span>
+                                {!merged.problem && <Button kind="quiet" size="small" onClick={() => undoMerge(merged)}>Undo</Button>}
                             </>
                         )}
                     </div>

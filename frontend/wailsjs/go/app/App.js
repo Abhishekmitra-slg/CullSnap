@@ -678,6 +678,10 @@ export function UndoDuplicateMove(arg1) {
   return window['go']['app']['App']['UndoDuplicateMove'](arg1);
 }
 
+export function UndoFaceMerge(arg1) {
+  return window['go']['app']['App']['UndoFaceMerge'](arg1);
+}
+
 export function UndoRejectMove(arg1) {
   return window['go']['app']['App']['UndoRejectMove'](arg1);
 }

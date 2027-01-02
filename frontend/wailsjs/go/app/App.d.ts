@@ -352,6 +352,8 @@ export function ToggleSelection(arg1:string,arg2:string,arg3:boolean):Promise<vo
 
 export function UndoDuplicateMove(arg1:string):Promise<moves.UndoDuplicatesResult>;
 
+export function UndoFaceMerge(arg1:number):Promise<void>;
+
 export function UndoRejectMove(arg1:string):Promise<moves.UndoDuplicatesResult>;
 
 export function UseAIProvider(arg1:string):Promise<void>;

@@ -88,6 +88,17 @@ func (a *App) MergeFaceClusters(sourceID, targetID int) error {
 	return a.analysis.MergePeople(sourceID, targetID)
 }
 
+// UndoFaceMerge takes back the latest merge into a person: the other one is
+// there again with the faces that are still where the merge put them.
+func (a *App) UndoFaceMerge(targetID int) (err error) {
+	_, end, err := a.begin("undoing a merge of people")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	return a.analysis.UndoMerge(targetID)
+}
+
 // HideFaceCluster sets the hidden flag on a cluster.
 func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 	return a.analysis.HidePerson(clusterID, hidden)

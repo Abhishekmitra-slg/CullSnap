@@ -1275,7 +1275,7 @@
   "Choose the name to keep.",
   "Merge",
   "Merge as",
-  "This can't be undone."
+  "You can undo it while People stays open."
  ],
  "people/PeopleView.tsx": [
   "Best first",
@@ -1290,13 +1290,15 @@
   "Hidden people (",
   "Looking for people…",
   "Merge with",
+  "Merged",
   "Name of",
   "No people detected",
   "People",
   "Rename",
   "Rename, merge or hide",
   "Show",
-  "Show again"
+  "Show again",
+  "Undo"
  ],
  "people/PersonMenu.tsx": [
   "Hide from filter",
