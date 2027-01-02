@@ -69,7 +69,9 @@ func profile(rules Rules, resolve func(string) (string, error)) (text string, pa
 		b.WriteString(" (subpath " + strconv.Quote(folder) + ")")
 	}
 	b.WriteString(")\n")
-	b.WriteString("(allow file-write* (literal \"/dev/null\") (literal \"/dev/dtracehelper\") (subpath \"/dev/fd\") (regex #\"^/dev/tty\"))\n")
+	b.WriteString("(allow file-write* (literal \"/dev/null\") (literal \"/dev/dtracehelper\") (subpath \"/dev/fd\") (literal \"/dev/tty\"))\n")
+	// Nor another terminal, where it could read what the person types.
+	b.WriteString("(deny file-read* file-write* (regex #\"^/dev/ttys\"))\n")
 
 	// A socket of a file is a way to a program outside the lock, such as Docker
 	// or ssh-agent. The one that answers names stays.

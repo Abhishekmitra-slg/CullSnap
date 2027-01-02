@@ -20,7 +20,9 @@ func command(path string, args []string) (*exec.Cmd, error) {
 }
 
 func startTree(cmd *exec.Cmd) (tree, error) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// A session of its own, whose group it leads: it has no controlling
+	// terminal, so it can't type into the one CullSnap was started from.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return tree{}, err
 	}

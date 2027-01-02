@@ -1,6 +1,7 @@
 package lock
 
 import (
+	"bytes"
 	"context"
 	"cullsnap/internal/hiddenexec"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -198,6 +200,26 @@ func TestWhatTheLockCloses(t *testing.T) {
 			_, err := os.Stat(marker)
 			return err == nil
 		},
+	}
+	ways["another terminal"] = func(t *testing.T, locked bool) bool {
+		master, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = master.Close() })
+		var name [128]byte
+		for _, call := range []struct {
+			request uint
+			value   uintptr
+		}{{unix.TIOCPTYGRANT, 0}, {unix.TIOCPTYUNLK, 0}, {unix.TIOCPTYGNAME, uintptr(unsafe.Pointer(&name[0]))}} {
+			_, _, errno := unix.Syscall(unix.SYS_IOCTL, master.Fd(), uintptr(call.request), call.value) //nolint:staticcheck // Only this makes a terminal without cgo.
+			require.Zero(t, errno)
+		}
+		terminal := string(name[:bytes.IndexByte(name[:], 0)])
+		// Held open, as the person's terminal is.
+		held, err := os.OpenFile(terminal, os.O_RDWR|unix.O_NOCTTY, 0)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = held.Close() })
+		out := run(locked, "/bin/sh", "-c", `echo x > "$1" && echo reached`, "sh", terminal)
+		return strings.Contains(out, "reached")
 	}
 	// These two touch what a person at this Mac is using, so only CI runs them.
 	if os.Getenv("CI") != "" {

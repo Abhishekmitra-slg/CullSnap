@@ -75,7 +75,7 @@ func locked(launch agent.Launch, tools agent.Tools) (path string, args []string,
 	rules := *launch.Lock
 	rules.Read = append(slices.Clone(rules.Read), tools.Server.Command)
 	for _, variable := range tools.Server.Env {
-		if variable.Name == bridge.SocketEnv {
+		if variable.Name == bridge.SocketEnv && filepath.IsAbs(variable.Value) {
 			rules.SocketDir = filepath.Dir(variable.Value)
 		}
 	}

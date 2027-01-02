@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"runtime"
 	"syscall"
@@ -17,6 +18,10 @@ import (
 // lock of Linux (Landlock) is one a process puts on itself, which its children
 // and the program it turns into keep.
 const Flag = "--agent-lock"
+
+// NoLocalSockets says that a locked program can't use a socket of this computer
+// that is not on the network, so its tools come over the loopback address.
+const NoLocalSockets = true
 
 // neededVersion is the first Landlock that can also stop a program from cutting
 // a file short. Below it a photo outside the lock could still be emptied.
@@ -38,11 +43,14 @@ const (
 // One that a system does not have is left out.
 var (
 	readable = []string{
-		"/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/proc", "/sys", "/dev",
+		"/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/proc", "/sys",
+		// Of the devices only these: others are cameras, disks and other programs'
+		// shared memory and terminals.
+		"/dev/random", "/dev/urandom",
 		// Where /etc/resolv.conf points to on many systems.
 		"/run/systemd/resolve", "/run/resolvconf", "/run/NetworkManager",
 	}
-	writable = []string{"/dev/null", "/dev/zero", "/dev/full", "/dev/tty", "/dev/shm"}
+	writable = []string{"/dev/null", "/dev/zero", "/dev/full"}
 )
 
 func version() int {
@@ -58,7 +66,10 @@ func version() int {
 func Supported() bool { return Available() }
 
 // Available reports whether this computer can lock a program in.
-func Available() bool { return version() >= neededVersion }
+func Available() bool {
+	_, filtered := architectures[runtime.GOARCH]
+	return filtered && version() >= neededVersion
+}
 
 // Command returns the program and arguments that start path inside the lock:
 // CullSnap itself, which locks and then turns into path.
@@ -95,11 +106,12 @@ func Main(args []string) (code int, ran bool) {
 	return 126, true
 }
 
-// restrict locks this thread to the rules, for good. It closes files, and with
-// them what another program was started with (/proc/<pid>/environ; not for a
-// CullSnap run as root). From Landlock 6 it also closes signals and sockets
-// without a file. A socket of a file stays open: no Landlock before 9 can stop
-// that, which is why the person is told it can talk to programs that run.
+// restrict locks this thread to the rules, for good. It closes files, sockets
+// of other programs (see filter), files that were open by accident and, with the
+// files, what another program was started with (/proc/<pid>/environ; not for a
+// CullSnap run as root). What stays open: the mode, times and attributes of a
+// file whose path is known, other programs' arguments, and below Landlock 6
+// signals to them.
 func restrict(rules Rules) error {
 	abi := version()
 	if abi < neededVersion {
@@ -151,7 +163,12 @@ func restrict(rules Rules) error {
 	if _, _, errno := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, ruleset, 0, 0); errno != 0 {
 		return fmt.Errorf("failed to close the lock: %w", errno)
 	}
-	return nil
+	// The window's libraries open files that Go does not know of, and the
+	// program would keep them.
+	if err := unix.CloseRange(3, math.MaxUint32, unix.CLOSE_RANGE_CLOEXEC); err != nil {
+		return fmt.Errorf("failed to keep open files from the program: %w", err)
+	}
+	return filter()
 }
 
 func allow(ruleset int, path string, access uint64) error {

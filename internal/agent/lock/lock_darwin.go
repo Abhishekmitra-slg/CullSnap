@@ -6,6 +6,9 @@ import "os"
 // by other programs. The conformance job tries it on every new macOS image.
 const sandbox = "/usr/bin/sandbox-exec"
 
+// NoLocalSockets is false: the lock lets the program reach the tools' socket.
+const NoLocalSockets = false
+
 // Supported reports whether this system has a lock, so that a program which
 // has to be locked in is not started when the lock can't be had.
 func Supported() bool { return true }

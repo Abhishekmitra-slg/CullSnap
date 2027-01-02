@@ -14,6 +14,7 @@ import (
 	"cullsnap/internal/agent"
 	"cullsnap/internal/agent/acp"
 	"cullsnap/internal/agent/catalog"
+	"cullsnap/internal/agent/lock"
 	"cullsnap/internal/agent/toolserver"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/permission"
@@ -365,7 +366,16 @@ func (r *run) converse(ctx context.Context, number int, name, modelID string,
 	if err := os.MkdirAll(socket, 0o700); err != nil {
 		return err
 	}
-	listener, err := toolserver.Listen(socket, server.Handle)
+	launch, err := r.launch(ctx)
+	if err != nil {
+		return err
+	}
+	var listener *toolserver.Listener
+	if launch.Lock != nil && lock.NoLocalSockets {
+		listener, err = toolserver.ListenLoopback(server.Handle)
+	} else {
+		listener, err = toolserver.Listen(socket, server.Handle)
+	}
 	if err != nil {
 		return err
 	}
@@ -375,10 +385,6 @@ func (r *run) converse(ctx context.Context, number int, name, modelID string,
 		}
 	}()
 
-	launch, err := r.launch(ctx)
-	if err != nil {
-		return err
-	}
 	launch.Model = modelID
 
 	sink := &recorder{}

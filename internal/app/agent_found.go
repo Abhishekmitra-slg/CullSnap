@@ -169,6 +169,19 @@ func (a *App) hasLock() bool {
 	return lock.Supported()
 }
 
+// lockPromised is added to the version of a yes that was given to a sheet which
+// said the assistant is locked in.
+const lockPromised = 1000
+
+// consented reports whether the person's yes still holds: to this version of the
+// sheet, and with the lock still there if the sheet spoke of it.
+func (a *App) consented(added storage.Agent) bool {
+	if added.ConsentVersion > lockPromised {
+		return added.ConsentVersion-lockPromised == agent.ConsentVersion && a.hasLock()
+	}
+	return added.ConsentVersion == agent.ConsentVersion
+}
+
 // loginSearchPath is the PATH of the person's login shell, asked once.
 func (a *App) loginSearchPath(ctx context.Context) string {
 	a.agents.mu.Lock()

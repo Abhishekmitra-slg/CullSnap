@@ -90,20 +90,52 @@ type Listener struct {
 	closed   bool
 }
 
+// ListenLoopback is Listen for a program that a lock keeps from every socket of
+// a file: it takes a port of this computer alone. Other users of the computer
+// can reach the port, not get past the secret; ten wrong greetings of theirs end
+// the conversation.
+func ListenLoopback(handler Handler) (*Listener, error) {
+	l, _, err := newListener(handler)
+	if err != nil {
+		return nil, err
+	}
+	var config net.ListenConfig
+	if l.ln, err = config.Listen(context.Background(), "tcp4", "127.0.0.1:0"); err != nil {
+		return nil, fmt.Errorf("failed to open a port for the tools: %w", err)
+	}
+	l.path = l.ln.Addr().String()
+	l.start()
+	return l, nil
+}
+
+// newListener returns a listener with a secret of its own and no socket yet, and
+// the name a socket of it gets.
+func newListener(handler Handler) (*Listener, string, error) {
+	random := make([]byte, 36)
+	if _, err := rand.Read(random); err != nil {
+		return nil, "", fmt.Errorf("failed to make the socket's secret: %w", err)
+	}
+	return &Listener{
+		secret:  hex.EncodeToString(random[4:]),
+		handler: handler,
+		conns:   make(map[net.Conn]struct{}),
+	}, hex.EncodeToString(random[:4]) + ".sock", nil
+}
+
+func (l *Listener) start() {
+	l.ctx, l.cancel = context.WithCancel(context.Background())
+	logger.Log.Debug("agent: tool socket open", slog.String("path", l.path))
+	l.wg.Add(1)
+	go l.accept()
+}
+
 // Listen opens a new socket with a secret of its own below runtimeDir. Where that path is
 // too long for a socket, or can't be used (a home on a network drive, say), a
 // new private folder in the system's temporary folder takes its place.
 func Listen(runtimeDir string, handler Handler) (*Listener, error) {
-	random := make([]byte, 36)
-	if _, err := rand.Read(random); err != nil {
-		return nil, fmt.Errorf("failed to make the socket's secret: %w", err)
-	}
-	name := hex.EncodeToString(random[:4]) + ".sock"
-
-	l := &Listener{
-		secret:  hex.EncodeToString(random[4:]),
-		handler: handler,
-		conns:   make(map[net.Conn]struct{}),
+	l, name, err := newListener(handler)
+	if err != nil {
+		return nil, err
 	}
 	preferred := filepath.Join(runtimeDir, socketDir)
 	ln, err := ListenPrivate(preferred, name)
@@ -121,11 +153,7 @@ func Listen(runtimeDir string, handler Handler) (*Listener, error) {
 	}
 	l.ln = ln
 	l.path = filepath.Join(preferred, name)
-	l.ctx, l.cancel = context.WithCancel(context.Background())
-	logger.Log.Debug("agent: tool socket open", slog.String("path", l.path))
-
-	l.wg.Add(1)
-	go l.accept()
+	l.start()
 	return l, nil
 }
 

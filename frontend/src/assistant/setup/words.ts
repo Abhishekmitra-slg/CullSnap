@@ -24,12 +24,10 @@ export const onWindows = (name: string) =>
     `On Windows, nothing but these settings keeps ${name} away from your other files.`;
 
 export const locked = (name: string) =>
-    `Your computer keeps ${name} away from your photos and other files. It can use the internet.`;
+    `Your computer stops ${name} from opening your photos and other files. It can use the internet.`;
 
-// The lock of Linux does not stop a program from asking another that already
-// runs, so its sentence says only what it does.
-export const lockedOnLinux = (name: string) =>
-    `Your computer stops ${name} from opening your photos and other files itself. It can use the internet and talk to programs that already run.`;
+export const unlockedOnLinux = (name: string) =>
+    `On this computer, nothing but these settings keeps ${name} away from your other files.`;
 
 export const STORED_KEYS =
     'A program that can run commands could read the API keys saved in CullSnap. Use keys with a spending limit.';

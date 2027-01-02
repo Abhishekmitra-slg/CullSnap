@@ -32,6 +32,9 @@ func TestMain(m *testing.M) {
 	case "polite": // ends when its input does
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
+	case "terminal":
+		tryTerminal()
+		os.Exit(0)
 	case "tree", "tree-and-exit":
 		os.Exit(playTree(os.Getenv(role) == "tree-and-exit"))
 	}

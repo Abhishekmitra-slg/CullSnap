@@ -4,6 +4,9 @@ package lock
 
 import "errors"
 
+// NoLocalSockets is false where there is no lock.
+const NoLocalSockets = false
+
 // Supported reports whether this system has a lock.
 func Supported() bool { return false }
 
