@@ -29,9 +29,9 @@ const STATES: Record<string, string> = {
 
 function stateText(agent: AgentInfo, found?: FoundAgent): string {
     if (agent.setUp) {
-        if (agent.tooOld) return 'Set up. This version is too old: update it';
-        if (agent.newerThanTried || agent.versionUnknown) return 'Set up. Not tried with this version';
-        return 'Set up';
+        if (agent.tooOld) return 'Added. This version is too old: update it';
+        if (agent.newerThanTried || agent.versionUnknown) return 'Added. Not tried with this version';
+        return 'Added';
     }
     if (agent.state === 'installed' || agent.state === 'found') return 'Not set up';
     if (STATES[agent.state]) return STATES[agent.state];
@@ -126,12 +126,13 @@ export function Assistants({photoPath}: {photoPath: string}) {
                 const here = usable(agent.id);
                 const added = agent.setUp || ['installed', 'found', 'missing', 'unsafe', 'outdated'].includes(agent.state);
                 return (
-                    <div key={agent.id} role="group" aria-label={agent.name} className={settings.block}>
+                    <div key={agent.id} role="group" aria-label={agent.name} className={`${settings.block} ${styles.row}`}>
                         <div className={settings.item}>
-                            <strong>{agent.name}</strong>
+                            <span>
+                                <strong>{agent.name}</strong> · {stateText(agent, here)}{agent.updated && ' · updated since you added it'}
+                            </span>
                             <span className={settings.muted}>{agent.publisher}</span>
                         </div>
-                        <div className={settings.path}>{stateText(agent, here)}{agent.updated && ' · updated since you added it'}</div>
                         <div className={settings.muted}>{assistantSendsTo(agent.name, agent.sendsTo, false)}</div>
                         <div className={settings.buttons}>
                             {!agent.setUp && (agent.state === 'installed' || agent.state === 'found') &&
@@ -139,7 +140,9 @@ export function Assistants({photoPath}: {photoPath: string}) {
                             {!agent.setUp && here && !['installed', 'found'].includes(agent.state) &&
                                 <Button size="small" onClick={() => setOpen({kind: 'found', found: here})}>Use installed</Button>}
                             {!agent.custom && (agent.state === 'available' || agent.state === 'outdated') &&
-                                <Button size="small" onClick={() => setOpen({kind: 'install', id: agent.id})}>Install</Button>}
+                                <Button size="small" onClick={() => setOpen({kind: 'install', id: agent.id})}>
+                                    {agent.held || !agent.offered ? 'Add…' : 'Install'}
+                                </Button>}
                             {(added || agent.leftovers) &&
                                 <Button size="small" kind="quiet" onClick={() => void remove(agent.id)}>Remove</Button>}
                         </div>

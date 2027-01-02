@@ -73,7 +73,7 @@ export function InstallDialog({id, onInstall, onFound, onClose}: InstallDialogPr
                 <Button ref={cancel} className={cloud.cancel} onClick={onClose}>Cancel</Button>
                 <Button kind="primary" busy={busy} disabled={!agreement} onClick={() => void check()}>Check again</Button>
             </> : <>
-                <Button kind="quiet" onClick={() => setByHand(true)}>Install it myself…</Button>
+                <Button kind="quiet" className={cloud.apart} onClick={() => setByHand(true)}>Install it myself…</Button>
                 <Button ref={cancel} className={cloud.cancel} onClick={onClose}>Cancel</Button>
                 <Button kind="primary" disabled={!agreement || !accepted} aria-describedby={accepted ? undefined : 'accept-first'}
                     onClick={() => agreement && onInstall(agreement)}>Install</Button>
@@ -83,21 +83,20 @@ export function InstallDialog({id, onInstall, onFound, onClose}: InstallDialogPr
                     <p className={styles.steps}>Step 1 of 2: install</p>
                     <p>
                         {agreement.publisher} · version {agreement.version} · {agreement.downloadMB} MB to download,{' '}
-                        {agreement.diskMB} MB on disk, into {agreement.folder}
+                        {agreement.diskMB} MB on disk
                     </p>
+                    <p className={styles.address}>Where: {agreement.folder}</p>
                     <p>{agreement.summary}</p>
                     {/* A long licence has to be scrollable with the keys. */}
                     {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex */}
                     <div className={styles.licence} role="region" aria-label={`Licence of ${name}`} tabIndex={0}>
                         {agreement.license}
                     </div>
-                    <ul>
-                        {agreement.links.map(link => (
-                            <li key={link.url} className={styles.address}>
-                                {link.title}: <ExternalLink href={link.url}>{link.url}</ExternalLink>
-                            </li>
-                        ))}
-                    </ul>
+                    {agreement.links.map(link => (
+                        <p key={link.url} className={styles.address}>
+                            {link.title}: <ExternalLink href={link.url}>{link.url}</ExternalLink>
+                        </p>
+                    ))}
                     <label className={cloud.choice}>
                         <input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} />
                         <span>I have read and accept {agreement.publisher}’s terms for {name}</span>

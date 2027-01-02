@@ -2,17 +2,17 @@
 // GetAgentConsent names (internal/actions/sees.go).
 
 export const SEES: Record<string, string> = {
-    pictures: 'smaller copies of the photos of the folder you ask about',
+    pictures: 'small copies of the photos of the folder you ask about',
     people: 'which photos show the same person, without names',
     exposure: 'for each photo the kind of file, its size in pixels and bytes, and capture time and exposure',
     marks: 'your picks, rejects and stars, and which photos you exported',
-    ai: 'the AI’s scores and descriptions, groups of similar shots and the number of faces',
+    ai: 'scores and descriptions from AI analysis, groups of similar shots and the number of faces',
     instructions: 'your instructions for judging photos',
 };
 
 export const WRITTEN = 'what you write to it';
 
-export const NOT_SENT = 'Not: your original files, file and folder names, places, or people’s names.';
+export const NOT_SENT = 'your original files, file and folder names, places, or people’s names.';
 
 export const CUSTOM = 'CullSnap can’t switch off what this program can do by itself. It can read and change any file you can.';
 

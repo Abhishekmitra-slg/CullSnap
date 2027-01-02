@@ -74,7 +74,7 @@ export function SetupSheet({id, photoPath, secondStep = false, installing = fals
     const sample = consent?.sample;
     return (
         <Dialog guide="providers" size="medium" onClose={onCancel} initialFocus={cancel}
-            title={consent ? assistantSendsTo(name, consent.sendsTo, closeUps) : 'Add an assistant'}
+            title={consent ? `Let ${name} see your photos?` : 'Add an assistant'}
             footer={<>
                 <Button ref={cancel} className={cloud.cancel} onClick={onCancel}>Cancel</Button>
                 <Button kind="primary" busy={busy} disabled={!consent || installing || !!blocked} onClick={() => void add()}>
@@ -86,12 +86,13 @@ export function SetupSheet({id, photoPath, secondStep = false, installing = fals
             <div className={cloud.sheet} tabIndex={0} role="group" aria-label="What to know before you add it">
                 {secondStep && <p className={styles.steps}>Step 2 of 2: photos</p>}
                 {consent && <>
+                    <p>{assistantSendsTo(name, consent.sendsTo, closeUps)}.</p>
                     <p><strong>What it sees:</strong></p>
                     <ul>
                         {consent.sees.map(line => <li key={line}>{SEES[line] ?? line}</li>)}
                         <li>{WRITTEN}</li>
                     </ul>
-                    <p>{NOT_SENT}</p>
+                    <p><strong>Not sent:</strong> {NOT_SENT}</p>
                     {sample && (
                         <figure className={cloud.sample}>
                             <img src={sample.src} width={sample.width} height={sample.height} alt={`The copy that ${company} would get`} />
@@ -105,7 +106,7 @@ export function SetupSheet({id, photoPath, secondStep = false, installing = fals
                     <p>
                         {name} is a separate program{consent.publisher ? ` by ${consent.publisher}` : ''}. What it does with your
                         photos is between you and {consent.sendsTo || 'the service it uses'}, and it may keep copies on this computer.
-                        {' '}CullSnap can’t stop what it costs at an amount.
+                        {' '}CullSnap can’t limit what it costs.
                     </p>
                     {/* The warning must not hang on a text that a custom one has none of. */}
                     {consent.custom ? <p>{CUSTOM}</p> : consent.canStill && <p>{consent.canStill}</p>}

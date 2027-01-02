@@ -128,5 +128,7 @@
   "assistant-setup-dark": {},
   "assistants-light": {},
   "assistant-install-light": {},
-  "assistant-setup-light": {}
+  "assistant-setup-light": {},
+  "assistant-setup-end-dark": {},
+  "assistant-setup-end-light": {}
 }

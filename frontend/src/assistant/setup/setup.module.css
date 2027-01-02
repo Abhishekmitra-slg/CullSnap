@@ -16,6 +16,11 @@
   user-select: text;
 }
 
+.row {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
 .address {
   overflow-wrap: anywhere;
 }

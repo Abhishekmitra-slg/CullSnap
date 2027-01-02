@@ -1,5 +1,6 @@
 // The assistant's conversation on a page of its own, at the width of the
 // inspector, until the app has the tab. It is fed as the backend's events would.
+import {assistantSendsTo} from '../aiWords';
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import '@fontsource-variable/inter/wght.css';
@@ -70,7 +71,7 @@ export function showAssistant(theme: string, scene: string): void {
             <main style={{width: narrow ? 280 : 340, height: '100%', borderRight: '1px solid var(--color-line)'}}>
                 <h1 style={{position: 'absolute', left: 360, top: 16, fontSize: 'var(--font-15)'}}>Assistant</h1>
                 <Conversation name="Claude" folder="Harbour" actions={actions}
-                    where="Small copies and close-ups of faces go to Anthropic, through Claude, a separate program" />
+                    where={assistantSendsTo('Claude', 'Anthropic', false)} />
             </main>
         </StrictMode>,
     );

@@ -161,6 +161,16 @@ export const scenes: Scene[] = [
         await expect(page.getByRole('button', {name: 'Add Codex'})).toBeVisible();
         await page.mouse.move(0, 0);
     }},
+    {name: 'assistant-setup-end', backend: 'assistants', folder: true, open: async page => {
+        await assistants(page);
+        await page.getByRole('group', {name: 'Codex'}).getByRole('button', {name: 'Install'}).click();
+        await page.getByRole('checkbox').check();
+        await page.getByRole('dialog').getByRole('button', {name: 'Install', exact: true}).click();
+        const end = page.getByText(/at any time\.$/);
+        await end.scrollIntoViewIfNeeded();
+        await expect(end).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
     // A low window: the sheets scroll inside and their buttons stay in view.
     {name: 'ai-sheet-low', backend: 'ai-failing', folder: true, viewport: {width: 1100, height: 700}, open: page => testedSheet(page, /^The test failed/)},
     {name: 'ai-consent-low', backend: 'ai-consent', folder: true, viewport: {width: 1100, height: 700}, open: async page => {
