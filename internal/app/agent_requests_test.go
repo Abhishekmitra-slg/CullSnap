@@ -158,23 +158,25 @@ func TestACardOfARequestThatEndedIsClosed(t *testing.T) {
 			closed = append(closed, event)
 		}
 	})
-	a.asked.byID = map[string]assistant.RequestEvent{"r9": {ID: "r9", State: assistant.RequestOpen}}
+	live, err := a.review.Requests().Add(review.NewRequest{Caller: "c1", Detail: review.Detail{Kind: actions.AskImport}})
+	require.NoError(t, err)
+	a.asked.byID = map[string]assistant.RequestEvent{
+		"r9": {ID: "r9", State: assistant.RequestOpen}, live: {ID: live, State: assistant.RequestOpen},
+	}
 	a.closeEndedRequests(conversationEnded)
 	require.Len(t, closed, 1)
+	assert.Equal(t, "r9", closed[0].ID)
 	assert.Equal(t, assistant.RequestClosed, closed[0].State)
 	assert.Equal(t, "Conversation ended", closed[0].Outcome)
 	a.closeEndedRequests(ranOut)
 	assert.Len(t, closed, 1)
 }
 
-func TestTheCardForStarsInFilesSaysWhatItWrites(t *testing.T) {
-	a := photoInfoApp(t)
-	dir := t.TempDir()
-	require.NoError(t, a.store.SaveRating(actor(a.store), filepath.Join(dir, "a.jpg"), 4))
-	d := review.Detail{Kind: actions.AskSetting, Folder: dir, Name: "ratingsInXMP", Value: "true"}
-	assert.Equal(t, " CullSnap then writes a small .xmp file beside each photo that has stars, 1 in this folder now.", a.requestEffect(&d))
-	d.Folder = t.TempDir()
-	assert.Equal(t, " CullSnap then writes a small .xmp file beside each photo that has stars, none in this folder yet.", a.requestEffect(&d))
+func TestOnlyTheCardThatSwitchesStarsInFilesOnSaysWhatFollows(t *testing.T) {
+	d := review.Detail{Kind: actions.AskSetting, Name: "ratingsInXMP", Value: "true"}
+	assert.Contains(t, requestEffect(&d), "asks before it makes files")
 	d.Value = "false"
-	assert.Empty(t, a.requestEffect(&d))
+	assert.Empty(t, requestEffect(&d))
+	d.Name, d.Value = "exportRAW", "true"
+	assert.Empty(t, requestEffect(&d))
 }

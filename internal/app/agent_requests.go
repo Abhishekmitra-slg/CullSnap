@@ -8,6 +8,7 @@ import (
 	"cullsnap/internal/review"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,6 +24,9 @@ import (
 // requestsChanged tells the window to read the waiting requests of connected
 // programs again.
 const requestsChanged = "requests:changed"
+
+// afterFunc is a variable so that a test need not wait for a request to run out.
+var afterFunc = time.AfterFunc
 
 // askedRequests are the requests the window was shown, as they were shown.
 type askedRequests struct {
@@ -43,7 +47,7 @@ func (a *App) showRequest(id string, run int64) {
 	if m != nil {
 		if shown, name, ours := m.Asked(run, event); ours {
 			shown.Title = requestTitle(name, &waiting[at].Detail, a.peopleNames(&waiting[at].Detail))
-			shown.Title += a.requestEffect(&waiting[at].Detail)
+			shown.Title += requestEffect(&waiting[at].Detail)
 			a.asked.mu.Lock()
 			if a.asked.byID == nil {
 				a.asked.byID = map[string]assistant.RequestEvent{}
@@ -52,7 +56,7 @@ func (a *App) showRequest(id string, run int64) {
 			a.asked.mu.Unlock()
 			a.emit(assistant.EventRequest, shown)
 			// A request runs out without anything happening, so look again then.
-			time.AfterFunc(review.AssistantRequestLife+time.Second, func() { a.closeEndedRequests(ranOut) })
+			afterFunc(review.AssistantRequestLife+time.Second, func() { a.closeEndedRequests(ranOut) })
 			return
 		}
 	}
@@ -246,7 +250,7 @@ func (a *App) GetAgentRequests() (requests []assistant.RequestEvent, err error) 
 				who = "A program"
 			}
 			event.Title = requestTitle(who, &waiting[i].Detail, a.peopleNames(&waiting[i].Detail))
-			event.Title += a.requestEffect(&waiting[i].Detail)
+			event.Title += requestEffect(&waiting[i].Detail)
 		}
 		requests = append(requests, event)
 	}
@@ -328,26 +332,12 @@ func (a *App) namedForRequest(clusterID int, label string) {
 }
 
 // requestEffect adds to a card what the step does beyond what its sentence says.
-func (a *App) requestEffect(d *review.Detail) string {
+func requestEffect(d *review.Detail) string {
 	if d.Kind != actions.AskSetting || d.Name != "ratingsInXMP" || d.Value != "true" {
 		return ""
 	}
-	const writes = " CullSnap then writes a small .xmp file beside each photo that has stars"
-	ratings, err := a.store.GetRatingsInDirectory(d.Folder)
-	if err != nil {
-		logger.Log.Warn("app: the stars of a folder could not be counted", slog.Any("error", err))
-		return writes + "."
-	}
-	rated := 0
-	for _, stars := range ratings {
-		if stars > 0 {
-			rated++
-		}
-	}
-	if rated == 0 {
-		return writes + ", none in this folder yet."
-	}
-	return fmt.Sprintf("%s, %d in this folder now.", writes, rated)
+	return " From then on CullSnap keeps the stars in small .xmp files beside the photos, " +
+		"and takes over stars from .xmp files that are already there. It asks before it makes files for stars you gave earlier."
 }
 
 // Why a card lost its buttons.
@@ -364,19 +354,15 @@ func (a *App) closeEndedRequests(why string) {
 		return // the app is closing
 	}
 	defer end(&err)
-	waiting := map[string]bool{}
+	// The cards first: a request that is added and shown from here on is not
+	// among them, so it can't be taken for one that ended.
+	a.asked.mu.Lock()
+	ended := slices.Collect(maps.Keys(a.asked.byID))
+	a.asked.mu.Unlock()
 	open := a.review.Requests().Waiting()
 	for i := range open {
-		waiting[open[i].ID] = true
+		ended = slices.DeleteFunc(ended, func(id string) bool { return id == open[i].ID })
 	}
-	a.asked.mu.Lock()
-	var ended []string
-	for id := range a.asked.byID {
-		if !waiting[id] {
-			ended = append(ended, id)
-		}
-	}
-	a.asked.mu.Unlock()
 	for _, id := range ended {
 		a.closeRequest(id, why)
 	}
