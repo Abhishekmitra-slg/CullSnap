@@ -46,6 +46,7 @@
   "Review",
   "Search again",
   "Search for similar shots",
+  "Show",
   "Show duplicates folder",
   "Show people",
   "Show the folder",
@@ -1676,7 +1677,8 @@
  ],
  "shell/StatusLine.tsx": [
   "finished with problems",
-  "had problems"
+  "had problems",
+  "waiting for you"
  ],
  "shell/Toolbar.tsx": [
   "Cull",

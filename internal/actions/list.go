@@ -13,9 +13,8 @@ import (
 var (
 	reads = Open(ForAssistants(permission.Allow, permission.Allow), ForConnections(permission.Allow, permission.Allow))
 	marks = Open(ForAssistants(permission.Ask, permission.Allow), ForConnections(permission.Ask, permission.Allow))
-	// Nothing yet shows the person the request of a connected program, so those
-	// get no such tool until the window does.
-	notYetPrograms = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Deny, permission.Deny))
+	// A request does nothing by itself: the person takes the step in CullSnap.
+	asksPerson = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Ask, permission.Ask))
 )
 
 // Default returns CullSnap's list. The tools read from library; without one,
@@ -127,16 +126,16 @@ func open(library Library) []Action {
 		}, r.unmark),
 
 		defined(ready, asking("similar.keep_set", "Ask to keep another shot",
-			"Asks the person to keep this shot of a group of similar shots too.", Mark, permission.Marks, notYetPrograms,
+			"Asks the person to keep this shot of a group of similar shots too.", Mark, permission.Marks, asksPerson,
 			"SetSimilarKeep"), r.askKeep),
 		defined(ready, asking("rating_conflict.set", "Ask to settle rating conflicts",
-			"Asks the person to say whether CullSnap's stars or the files' count where they differ.", Mark, permission.Marks, notYetPrograms,
+			"Asks the person to say whether CullSnap's stars or the files' count where they differ.", Mark, permission.Marks, asksPerson,
 			"ResolveRatings"), r.askRatings),
 		defined(ready, asking("people.set", "Ask to name or hide a person",
-			"Asks the person to name someone, with a name that the person wrote to you, or to hide them.", Mark, permission.People, notYetPrograms,
+			"Asks the person to name someone, with a name that the person wrote to you, or to hide them.", Mark, permission.People, asksPerson,
 			"RenameFaceCluster", "HideFaceCluster"), r.askPerson),
 		defined(ready, asking("people.merge", "Ask to merge two people",
-			"Asks the person to merge two people who are the same. Look at their faces first.", Mark, permission.People, notYetPrograms,
+			"Asks the person to merge two people who are the same. Look at their faces first.", Mark, permission.People, asksPerson,
 			"MergeFaceClusters"), r.askMerge),
 		defined(ready, working("similar.find", "Find similar shots",
 			"Searches the folder for similar shots, as a job. Refused if the person has chosen which shots of an earlier search stay.",
@@ -149,33 +148,33 @@ func open(library Library) []Action {
 			"CancelAIAnalysis", "CancelDeduplicate"), r.stopWork),
 
 		defined(ready, asking("rejects.move_request", "Ask to move rejects aside",
-			"Asks the person to move the rejected photos into their rejects folder.", Move, permission.Move, notYetPrograms,
+			"Asks the person to move the rejected photos into their rejects folder.", Move, permission.Move, asksPerson,
 			"PlanRejects", "MoveRejects"), r.askMoveRejects),
 		defined(ready, asking("similar.move_request", "Ask to move similar shots aside",
-			"Asks the person to move the similar shots that are not kept into their folder.", Move, permission.Move, notYetPrograms,
+			"Asks the person to move the similar shots that are not kept into their folder.", Move, permission.Move, asksPerson,
 			"MoveDuplicates"), r.askMoveSimilar),
 		defined(ready, asking("export.request", "Ask to export photos",
-			"Asks the person to export photos. The person chooses where to.", Export, permission.Export, notYetPrograms,
+			"Asks the person to export photos. The person chooses where to.", Export, permission.Export, asksPerson,
 			"ExportPhotos", "EstimateExport"), r.askExport),
 		defined(ready, asking("cloud_analysis.request", "Ask for a paid analysis",
 			"Asks the person to analyze with their provider. They see the number of photos and the cost before anything is sent.",
-			Spend, permission.Paid, notYetPrograms), r.askPaidAnalysis),
+			Spend, permission.Paid, asksPerson), r.askPaidAnalysis),
 		defined(ready, asking("folder_open.request", "Ask to open a folder",
-			"Asks the person to open one of the folders of shoots_list.", Bring, permission.Open, notYetPrograms), r.askOpen),
+			"Asks the person to open one of the folders of shoots_list.", Bring, permission.Open, asksPerson), r.askOpen),
 		defined(ready, asking("import.request", "Ask to add photos from a device",
-			"Asks the person to add photos from a camera or card.", Bring, permission.Bring, notYetPrograms,
+			"Asks the person to add photos from a camera or card.", Bring, permission.Bring, asksPerson,
 			"ImportFromDevice", "GetConnectedDevices"), r.askImport),
 		defined(ready, asking("cloud_download.request", "Ask to add photos from the cloud",
-			"Asks the person to add photos from a linked cloud account. The person picks the album.", Bring, permission.Bring, notYetPrograms,
+			"Asks the person to add photos from a linked cloud account. The person picks the album.", Bring, permission.Bring, asksPerson,
 			"MirrorCloudAlbum"), r.askCloud),
 		defined(ready, asking("setting_change.request", "Ask to change a setting",
-			"Asks the person to change one of the settings of settings_list.", Setting, permission.Settings, notYetPrograms,
+			"Asks the person to change one of the settings of settings_list.", Setting, permission.Settings, asksPerson,
 			"SetSetting", "SaveTheme", "SetAIWeights", "SetAIScoringEnabled"), r.askSetting),
 		defined(ready, asking("install.request", "Ask to install the local models",
-			"Asks the person to open where the local AI models are installed.", Install, permission.Settings, notYetPrograms,
+			"Asks the person to open where the local AI models are installed.", Install, permission.Settings, asksPerson,
 			"DownloadAIModels", "DownloadVLMModel"), r.askInstall),
 		defined(ready, asking("settings_show.request", "Ask to show Settings",
-			"Asks the person to open Settings at a section, for what only they can do.", View, permission.Settings, notYetPrograms), r.askShow),
+			"Asks the person to open Settings at a section, for what only they can do.", View, permission.Settings, asksPerson), r.askShow),
 	}
 }
 

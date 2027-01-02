@@ -118,6 +118,11 @@ type RequestEvent struct {
 	People  []int    `json:"people,omitempty"`
 	Value   string   `json:"value,omitempty"`
 	Name    string   `json:"name,omitempty"`
+	// Of a connected program only, whose card is in Activity: its name, when it
+	// asked and when the request ends.
+	From string `json:"from,omitempty"`
+	Made string `json:"made,omitempty"`
+	Ends string `json:"ends,omitempty"`
 }
 
 // TurnEvent names only a turn.

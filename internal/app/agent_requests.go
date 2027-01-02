@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Requests: what a caller asks the person to do. The person does it with the
@@ -237,9 +238,14 @@ func (a *App) GetAgentRequests() (requests []assistant.RequestEvent, err error) 
 		a.asked.mu.Unlock()
 		if !shown {
 			event = requestEvent(&waiting[i])
-			who := strings.TrimSpace(names[waiting[i].Caller])
-			if who == "" {
-				who = "A program"
+			who := "A program"
+			if name, connected := names[waiting[i].Caller]; connected {
+				if name = strings.TrimSpace(name); name != "" {
+					who = name
+				}
+				event.From = who
+				event.Made = waiting[i].Made.UTC().Format(time.RFC3339)
+				event.Ends = waiting[i].Made.Add(review.ProgramRequestLife).UTC().Format(time.RFC3339)
 			}
 			event.Title = requestTitle(who, &waiting[i].Detail, a.peopleNames(&waiting[i].Detail))
 		}

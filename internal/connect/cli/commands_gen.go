@@ -18,12 +18,69 @@ var commands = []command.Command{
 		Help:  "Stops an analysis or a search that this program started.",
 	},
 	{
+		Words: []string{"cloud-analysis", "request"},
+		Tool:  "cloud_analysis_request",
+		Title: "Ask for a paid analysis",
+		Help:  "Asks the person to analyze with their provider. They see the number of photos and the cost before anything is sent. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+			{Name: "scope", Field: "scope", Kind: command.Text, Help: "missing (without it), picked or all"},
+		},
+	},
+	{
+		Words: []string{"cloud-download", "request"},
+		Tool:  "cloud_download_request",
+		Title: "Ask to add photos from the cloud",
+		Help:  "Asks the person to add photos from a linked cloud account. The person picks the album. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+		},
+	},
+	{
+		Words: []string{"export", "request"},
+		Tool:  "export_request",
+		Title: "Ask to export photos",
+		Help:  "Asks the person to export photos. The person chooses where to. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "ids", Field: "ids", Kind: command.Text, Many: true, Help: "ids of up to 500 photos; without them the picked ones"},
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+		},
+	},
+	{
 		Words:    []string{"faces", "view"},
 		Tool:     "faces_view",
 		Title:    "Look at faces",
 		Help:     "The faces of one photo, cut at its real pixels, the largest first, at most 8; total says how many the photo has. For judging whether eyes are sharp and open.",
 		Pictures: true,
 		Args:     &command.Args{Field: "id", Kind: command.Text, Required: true, Paths: true, Help: "id of the photo; a connected program may give its path instead"},
+	},
+	{
+		Words: []string{"folder-open", "request"},
+		Tool:  "folder_open_request",
+		Title: "Ask to open a folder",
+		Help:  "Asks the person to open one of the folders of shoots_list. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+			{Name: "shoot", Field: "shoot", Kind: command.Text, Required: true, Help: "id of a folder of shoots_list"},
+		},
+	},
+	{
+		Words: []string{"import", "request"},
+		Tool:  "import_request",
+		Title: "Ask to add photos from a device",
+		Help:  "Asks the person to add photos from a camera or card. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+		},
+	},
+	{
+		Words: []string{"install", "request"},
+		Tool:  "install_request",
+		Title: "Ask to install the local models",
+		Help:  "Asks the person to open where the local AI models are installed. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+		},
 	},
 	{
 		Words: []string{"instructions", "read"},
@@ -61,6 +118,29 @@ var commands = []command.Command{
 		Tool:  "people_list",
 		Title: "List people",
 		Help:  "The people of the folder with the number of their photos, without names. Hidden people are left out.",
+	},
+	{
+		Words: []string{"people", "merge"},
+		Tool:  "people_merge",
+		Title: "Ask to merge two people",
+		Help:  "Asks the person to merge two people who are the same. Look at their faces first. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "into", Field: "into", Kind: command.Text, Required: true, Help: "id of the one to merge them into"},
+			{Name: "person", Field: "person", Kind: command.Text, Required: true, Help: "id of the person who is there twice"},
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+		},
+	},
+	{
+		Words: []string{"people", "set"},
+		Tool:  "people_set",
+		Title: "Ask to name or hide a person",
+		Help:  "Asks the person to name someone, with a name that the person wrote to you, or to hide them. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "hide", Field: "hide", Kind: command.Switch, Help: "hide them instead"},
+			{Name: "name", Field: "name", Kind: command.Text, Help: "their name, exactly as the person wrote it to you"},
+			{Name: "person", Field: "person", Kind: command.Text, Required: true, Help: "id of the person"},
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+		},
 	},
 	{
 		Words: []string{"photo", "details"},
@@ -106,10 +186,28 @@ var commands = []command.Command{
 		},
 	},
 	{
+		Words: []string{"rating-conflict", "set"},
+		Tool:  "rating_conflict_set",
+		Title: "Ask to settle rating conflicts",
+		Help:  "Asks the person to say whether CullSnap's stars or the files' count where they differ. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+		},
+	},
+	{
 		Words: []string{"rating-conflicts", "list"},
 		Tool:  "rating_conflicts_list",
 		Title: "List rating conflicts",
 		Help:  "Photos whose stars differ between CullSnap and their .xmp file, with CullSnap's stars.",
+	},
+	{
+		Words: []string{"rejects", "move-request"},
+		Tool:  "rejects_move_request",
+		Title: "Ask to move rejects aside",
+		Help:  "Asks the person to move the rejected photos into their rejects folder. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+		},
 	},
 	{
 		Words: []string{"requests", "status"},
@@ -119,10 +217,31 @@ var commands = []command.Command{
 		Args:  &command.Args{Field: "request", Kind: command.Text, Required: true, Help: "id of the request, as the tool that made it answered"},
 	},
 	{
+		Words: []string{"setting-change", "request"},
+		Tool:  "setting_change_request",
+		Title: "Ask to change a setting",
+		Help:  "Asks the person to change one of the settings of settings_list. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+			{Name: "setting", Field: "setting", Kind: command.Text, Required: true, Help: "a setting of settings_list"},
+			{Name: "value", Field: "value", Kind: command.Text, Required: true, Help: "true or false"},
+		},
+	},
+	{
 		Words: []string{"settings", "list"},
 		Tool:  "settings_list",
 		Title: "Read settings",
 		Help:  "The settings that may be asked for, with their values.",
+	},
+	{
+		Words: []string{"settings-show", "request"},
+		Tool:  "settings_show_request",
+		Title: "Ask to show Settings",
+		Help:  "Asks the person to open Settings at a section, for what only they can do. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+			{Name: "section", Field: "section", Kind: command.Text, Required: true, Help: "general, appearance, import, export, ai, aiAnalysis, aiProviders, aiUse or storage"},
+		},
 	},
 	{
 		Words: []string{"shoot", "summary"},
@@ -143,6 +262,16 @@ var commands = []command.Command{
 		Help:  "Searches the folder for similar shots, as a job. Refused if the person has chosen which shots of an earlier search stay.",
 	},
 	{
+		Words: []string{"similar", "keep-set"},
+		Tool:  "similar_keep_set",
+		Title: "Ask to keep another shot",
+		Help:  "Asks the person to keep this shot of a group of similar shots too. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "id", Field: "id", Kind: command.Text, Required: true, Help: "id of the photo that should stay"},
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
+		},
+	},
+	{
 		Words: []string{"similar", "list"},
 		Tool:  "similar_list",
 		Title: "List similar shots",
@@ -150,6 +279,15 @@ var commands = []command.Command{
 		Flags: []command.Flag{
 			{Name: "cursor", Field: "cursor", Kind: command.Text, Help: "next_cursor of the answer before"},
 			{Name: "limit", Field: "limit", Kind: command.Integer, Help: "rows to answer with, 1 to 50, 20 without"},
+		},
+	},
+	{
+		Words: []string{"similar", "move-request"},
+		Tool:  "similar_move_request",
+		Title: "Ask to move similar shots aside",
+		Help:  "Asks the person to move the similar shots that are not kept into their folder. Answers at once with a request; requests_status says what the person did.",
+		Flags: []command.Flag{
+			{Name: "reason", Field: "reason", Kind: command.Text, Help: "why, in up to 200 characters, as the person will read it"},
 		},
 	},
 	{

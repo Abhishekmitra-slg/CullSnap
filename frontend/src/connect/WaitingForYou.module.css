@@ -1,0 +1,34 @@
+.waiting {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.waiting h3 {
+  margin: 0;
+  padding: var(--space-3) var(--space-3) 0;
+  font-size: var(--font-12);
+  font-weight: 600;
+  color: var(--color-text-2);
+}
+
+.waiting li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+}
+
+.title,
+.note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  color: var(--color-text-2);
+  font-size: var(--font-12);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}

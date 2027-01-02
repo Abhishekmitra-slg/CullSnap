@@ -7,7 +7,7 @@ export interface Scene {
     backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'assistants-review' | 'people' | 'face-boxes' | 'stacks'
         | 'ai' | 'ai-off' | 'ai-new' | 'ai-key' | 'ai-failing' | 'ai-consent'
         | 'run' | 'run-low' | 'run-unpriced' | 'run-sending' | 'ai-usage' | 'ai-usage-calm' | 'ai-usage-out'
-        | 'ai-instructions' | 'ai-prompt' | 'assistants' | 'programs';
+        | 'ai-instructions' | 'ai-prompt' | 'assistants' | 'programs' | 'asked';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -374,6 +374,14 @@ export const scenes: Scene[] = [
         // The export's trouble comes before what runs, until Activity has shown it.
         await page.getByRole('button', {name: 'Export had problems'}).click();
         await expect(page.getByRole('button', {name: 'Stop AI analysis'})).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    // What connected programs ask for, above the work in Activity.
+    {name: 'program-requests', backend: 'asked', folder: true, open: async page => {
+        await page.getByRole('button', {name: '2 waiting for you'}).click();
+        await expect(page.getByRole('region', {name: 'Waiting for you'})).toBeVisible();
+        // The notice of the first one goes, so that the picture does not depend on the time.
+        await expect(page.getByText('Nightly sort asks to move 3 rejected photos aside.')).toHaveCount(1, {timeout: 10_000});
         await page.mouse.move(0, 0);
     }},
     {name: 'whats-new', backend: 'whats-new', open: dialog},

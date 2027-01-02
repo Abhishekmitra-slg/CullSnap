@@ -297,7 +297,15 @@ func (a *App) AddConnection(name, program string, consent int) (added ConnectedP
 
 // PauseConnection ends what a program is doing and refuses it until resumed.
 func (a *App) PauseConnection(id string) error {
-	return a.changeConnection("pause the program", func(m *connect.Manager) error { return m.Pause(id) })
+	return a.changeConnection("pause the program", func(m *connect.Manager) error {
+		if err := m.Pause(id); err != nil {
+			return err
+		}
+		// A paused program is not to be answered, so its cards go too.
+		a.review.Requests().Close(id)
+		a.emit(requestsChanged)
+		return nil
+	})
 }
 
 // ResumeConnection lets a paused program in again.
@@ -311,6 +319,7 @@ func (a *App) RemoveConnection(id string) error {
 		if err := m.Remove(id); err != nil {
 			return err
 		}
+		defer a.emit(requestsChanged)
 		a.programs.mu.Lock()
 		defer a.programs.mu.Unlock()
 		if a.programs.scopes != nil {

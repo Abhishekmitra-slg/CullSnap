@@ -14,6 +14,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -497,26 +498,24 @@ func TestARelativeRootHoldsNothing(t *testing.T) {
 
 type someLibrary struct{ actions.Library }
 
-// Moving, exporting and everything that asks with a dialog makes a request or
-// needs the count of a day. Before one of them opens to connections there have
-// to be limits on requests, move plans per caller and that count.
-func TestNoActionThatNeedsWhatIsMissingIsReadyForConnections(t *testing.T) {
+// Nothing counts what a connection moves or exports, and its moves have no plan
+// of their own. So it may only ask for these steps, which the person then takes
+// with CullSnap's own dialogs and plan.
+func TestAConnectionOnlyAsksForWhatReachesBeyondTheRecord(t *testing.T) {
 	list, err := actions.Default(someLibrary{})
 	require.NoError(t, err)
+	asks := []permission.Group{
+		permission.People, permission.Move, permission.Export, permission.Open,
+		permission.Paid, permission.Bring, permission.Settings,
+	}
 	ready := 0
 	for _, action := range list.All() {
-		if !action.Ready() || action.Operation(permission.Connection).Range.Most == permission.Deny {
+		most := action.Operation(permission.Connection).Range.Most
+		if !action.Ready() || most == permission.Deny || !slices.Contains(asks, action.Spec().Group) {
 			continue
 		}
 		ready++
-		// Nothing yet shows the person a connection's request, so what is asked
-		// about at most has to be the marks, which wait as suggestions.
-		if action.Operation(permission.Connection).Range.Most == permission.Ask {
-			assert.Equal(t, permission.Marks, action.Spec().Group, action.ID())
-		}
-		assert.Contains(t, []permission.Group{
-			permission.Lists, permission.Photos, permission.Faces, permission.Analysis, permission.Marks, permission.People,
-		}, action.Spec().Group, action.ID())
+		assert.Equal(t, permission.Ask, most, action.ID())
 	}
 	assert.Positive(t, ready)
 }

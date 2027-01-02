@@ -379,6 +379,25 @@ function answers(scene: string): Answers {
         ...runAnswers(scene),
         ...agentAnswers(scene),
         ...programAnswers(scene),
+        ...askedAnswers(scene),
+    };
+}
+
+// Two requests of connected programs, made five minutes and two hours ago.
+function askedAnswers(scene: string): Answers {
+    if (scene !== 'asked') return {GetAgentRequests: () => []};
+    const request = (id: string, kind: string, from: string, title: string, reason: string, minutes: number) => {
+        const made = Date.now() - minutes * 60_000;
+        return {
+            turn: 0, id, state: 'open', kind, folder: '/Users/sam/Pictures/Harbour', from, title, reason,
+            made: new Date(made).toISOString(), ends: new Date(made + 24 * 3_600_000).toISOString(),
+        };
+    };
+    return {
+        GetAgentRequests: () => [
+            request('r1', 'rejects', 'Nightly sort', 'Nightly sort asks to move 3 rejected photos aside.', 'These three are out of focus.', 120),
+            request('r2', 'export', 'Claude Code', 'Claude Code asks to export 12 photos.', 'You wanted the picks for the client.', 5),
+        ],
     };
 }
 
