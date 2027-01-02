@@ -362,3 +362,11 @@ func TestTheListOfFoldersNamesThePermittedOnesOnly(t *testing.T) {
 	assert.ElementsMatch(t, []string{"", s.folder}, paths)
 	assert.NotContains(t, out, filepath.Base(other)+`"`)
 }
+
+// A connection gets ids from a list, so one it was never given needs saying so.
+func TestAnIDFromNowhereSaysToListFirst(t *testing.T) {
+	_, s := newShell(t)
+	_, said, code := s.run("", "photo", "details", "p7")
+	assert.NotEqual(t, pipe.ExitDone, code)
+	assert.Contains(t, said, "there is no photo with the id p7 yet: list the photos first")
+}
