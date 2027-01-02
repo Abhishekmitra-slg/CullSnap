@@ -62,6 +62,8 @@ describe('Conversation', () => {
         act(() => receiveProposal({...proposal, state: 'marked', marked: 2}));
         expect(screen.getByText('Claude marked 2 photos itself.')).toBeTruthy();
         expect(screen.queryByRole('button', {name: 'Review'})).toBeNull();
+        fireEvent.click(button('Show them'));
+        expect(a.onShow).toHaveBeenCalledWith(7);
         fireEvent.click(button('Undo these marks'));
         expect(a.onTakeBack).toHaveBeenCalledWith(7);
         act(() => receiveProposal({...proposal, state: 'taken_back'}));

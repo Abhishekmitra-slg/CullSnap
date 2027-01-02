@@ -104,10 +104,14 @@ export function Conversation({name, where, folder, model, notice, instead, waiti
                 </div>
                 <p className={styles.note}>{where}</p>
                 {actions.onDirect && subject && (state === 'ready' || state === 'working') && (
-                    <label className={styles.direct}>
-                        <input type="checkbox" checked={direct} onChange={e => actions.onDirect?.(e.target.checked)} />
-                        Let {name} mark photos that have no mark
-                    </label>
+                    <div>
+                        <label className={styles.direct}>
+                            <input type="checkbox" checked={direct} aria-describedby="direct-note"
+                                onChange={e => actions.onDirect?.(e.target.checked)} />
+                            Let {name} mark photos that have no mark
+                        </label>
+                        <p id="direct-note" className={styles.note}>Photos you marked are never changed. Off again in a new conversation.</p>
+                    </div>
                 )}
                 {usage && <p className={styles.note}>{limitsUsed(usage)}</p>}
             </header>

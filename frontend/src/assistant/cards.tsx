@@ -51,7 +51,13 @@ export function ProposalCard({name, proposal: p, actions, reviewing}: {
     const marked = p.marked ?? 0;
     // A card of nothing but the assistant's own marks suggests nothing.
     const own = p.state === 'marked' || p.state === 'taken_back';
-    if (marked > 0) buttons = <>{buttons}{small('Undo these marks', actions.onTakeBack)}</>;
+    if (marked > 0) {
+        buttons = <>
+            {buttons}
+            {p.state !== 'applied' && small('Show them', actions.onShow)}
+            {small('Undo these marks', actions.onTakeBack)}
+        </>;
+    }
     return (
         <Card label={own ? 'Marks' : 'Suggestions'} actions={buttons}>
             {!own && <p className={styles.suggestion}>{suggests(name, p)}</p>}
