@@ -65,6 +65,37 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('useReview', () => {
+    it('takes a folder with a separator at its end for the same folder', async () => {
+        vi.mocked(backend.GetProposal).mockResolvedValue({run: 7, folder: '/s', by: 'Codex', rows} as unknown as Proposal);
+        const hook = renderHook(() => useReview({
+            dir: '/s/', marks, raws, visible, showPhotos, filterRun: NO_FILTERS.run, clearRunFilter, undo,
+        }));
+        await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
+    });
+
+    it('keeps the run of the bar when a newer one arrives', async () => {
+        const hook = review();
+        await waitFor(() => expect(hook.result.current.waiting?.run).toBe(7));
+        vi.mocked(backend.GetProposal).mockResolvedValue({run: 8, folder: '/s', by: 'Codex', rows} as unknown as Proposal);
+        await act(async () => events.get('review:changed')?.({run: 8, folder: '/s'}));
+        await waitFor(() => expect(hook.result.current.open).toHaveLength(2));
+        expect(hook.result.current.waiting?.run).toBe(7);
+    });
+
+    it('reads once more what changed while it was being read', async () => {
+        const hook = review();
+        await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
+        await new Promise(done => setTimeout(done, 400));
+        vi.mocked(backend.GetProposal).mockClear();
+        let answer: (value: unknown) => void = () => {};
+        vi.mocked(backend.GetProposal).mockImplementationOnce(() => new Promise(done => { answer = done as typeof answer; }) as never);
+        act(() => events.get('review:changed')?.({run: 7, folder: '/s'}));
+        await waitFor(() => expect(backend.GetProposal).toHaveBeenCalledTimes(1));
+        act(() => events.get('review:changed')?.({run: 7, folder: '/s'}));
+        await act(async () => answer({run: 7, folder: '/s', by: 'Codex', rows}));
+        await waitFor(() => expect(backend.GetProposal).toHaveBeenCalledTimes(2));
+    });
+
     it('drops what is suggested about another folder, by its event or by itself', async () => {
         const hook = review();
         await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
@@ -146,7 +177,7 @@ describe('useReview', () => {
 
     it('does not apply a row that came while the review was open', async () => {
         const hook = await reviewing();
-        vi.mocked(backend.GetProposal).mockResolvedValue({run: 7, by: 'Codex', rows: [...rows, row('/s/c.jpg')]} as unknown as Proposal);
+        vi.mocked(backend.GetProposal).mockResolvedValue({run: 7, folder: '/s', by: 'Codex', rows: [...rows, row('/s/c.jpg')]} as unknown as Proposal);
         await act(() => hook.result.current.apply(7, 'accepted'));
         expect(change.mock.calls[0][0].map(c => c.path)).toEqual(['/s/a.jpg']);
     });

@@ -179,6 +179,11 @@ export function useConversation(): Snapshot {
     return useSyncExternalStore(subscribe, () => shown);
 }
 
+/** The id of the assistant while it may mark photos by itself and a turn runs. */
+export function useMarking(): string | null {
+    return useSyncExternalStore(subscribe, () => (shown.direct && shown.state === 'working' ? shown.subject?.agent ?? null : null));
+}
+
 /** The state alone, for a dot or a status line that must not follow the text. */
 export function useSessionState() {
     return useSyncExternalStore(subscribe, () => shown.state);

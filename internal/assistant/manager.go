@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 var (
@@ -99,6 +100,8 @@ type Manager struct {
 	// work counts what Close waits for: turns that still write to the record,
 	// and stops and sign-ins, which start or end the program.
 	work sync.WaitGroup
+	// summing holds, by run, the turns whose suggestions wait to be summed up.
+	summing map[int64]int
 	// turns numbers the turns of all conversations, so that a late event of an
 	// old one is not taken for one of the new.
 	turns atomic.Int64
@@ -371,6 +374,40 @@ func (m *Manager) Suggested(run int64) {
 	}
 	turn, ours := c.turnOf(run)
 	if !ours {
+		return
+	}
+	// Summing up looks at every file of the run. That is not done inside the
+	// call that stored, which a drive that hangs would make fail, and only once
+	// for the calls that come close together.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, waiting := m.summing[run]; waiting || m.closed {
+		return
+	}
+	if m.summing == nil {
+		m.summing = map[int64]int{}
+	}
+	m.summing[run] = turn
+	m.work.Add(1)
+	go func() {
+		defer m.work.Done()
+		time.Sleep(sumWait)
+		m.sumUp(run)
+	}()
+}
+
+// sumWait is how long the calls of one turn are gathered before they are summed up.
+const sumWait = 300 * time.Millisecond
+
+// sumUp tells the window of a run that waits for it. A turn does so as it ends,
+// so that its card is there when the assistant is ready again.
+func (m *Manager) sumUp(run int64) {
+	// Before the read: what is stored from here on is summed up again.
+	m.mu.Lock()
+	turn, waiting := m.summing[run]
+	delete(m.summing, run)
+	m.mu.Unlock()
+	if !waiting {
 		return
 	}
 	proposal, err := m.deps.Review.Proposal(run)

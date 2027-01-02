@@ -13,6 +13,11 @@ import {filesOf} from '../shots';
 import {toast} from '../ui/Toast/toast';
 import {changesOf, rowsOf, stateOf, stepOf, STORED, suggested, summaryOf, type Row, type RowState} from './rows';
 
+// The backend names a folder without a separator at its end, which the window's
+// own name of it can have.
+const sameFolder = (a: string, b: string) => trimmed(a) === trimmed(b);
+const trimmed = (folder: string) => folder.replace(/(?<=[^\\/:])[\\/]+$/, '');
+
 /** What arrives together is read once. */
 const SOON_MS = 100;
 /** Marks are saved before the rows are compared with them again. */
@@ -62,7 +67,7 @@ export function useReview({dir, marks, raws, showPhotos, visible, filterRun, cle
             const next = new Map(last.dir === folder ? last.proposals : NONE);
             // A run of another folder is not shown here: a program can suggest
             // about any folder that was opened.
-            if (proposal && proposal.folder === folder) next.set(run, proposal);
+            if (proposal && sameFolder(proposal.folder, folder)) next.set(run, proposal);
             else next.delete(run);
             return {dir: folder, proposals: next};
         });
@@ -108,7 +113,7 @@ export function useReview({dir, marks, raws, showPhotos, visible, filterRun, cle
             .catch(e => reportError('review: list suggestions', e));
         // A conversation tells of its own runs, and the app of every other one.
         const changed = (p: {run: number; folder?: string}) => {
-            if (p.folder !== undefined && p.folder !== dir) return;
+            if (p.folder !== undefined && !sameFolder(p.folder, dir)) return;
             setPutOff(false);
             schedule(dir, p.run);
         };
@@ -136,7 +141,7 @@ export function useReview({dir, marks, raws, showPhotos, visible, filterRun, cle
             marked.current.set(m.run, {folder: m.folder, paths: [...paths]});
             // Another folder's marks are read when it is opened, and are no step
             // of this one's history.
-            if (m.folder !== dirRef.current) return;
+            if (!sameFolder(m.folder, dirRef.current)) return;
             void takeInRef.current(m.changes, m.by, m.run);
         });
     }, [dir]);
@@ -145,7 +150,7 @@ export function useReview({dir, marks, raws, showPhotos, visible, filterRun, cle
         try {
             const changes = await UndoAssistantMarks(run) ?? [];
             const own = marked.current.get(run);
-            if (!own || own.folder === dirRef.current) await takeInRef.current(changes);
+            if (!own || sameFolder(own.folder, dirRef.current)) await takeInRef.current(changes);
             const left = (own?.paths.length ?? 0) - changes.length;
             marked.current.delete(run);
             toast.show(changes.length > 0
@@ -179,6 +184,12 @@ export function useReview({dir, marks, raws, showPhotos, visible, filterRun, cle
 
     /** What waits, the newest first, also of conversations that are over. */
     const open = useMemo(() => [...proposals.values()].sort((a, b) => b.run - a.run).flatMap(p => summaryOf(p) ?? []), [proposals]);
+
+    // The bar keeps to the run it shows until that one is decided, so that one
+    // that arrives just before a click is not opened in its place.
+    const [kept, setKept] = useState(0);
+    const waiting = open.find(p => p.run === kept) ?? open[0];
+    if ((waiting?.run ?? 0) !== kept) setKept(waiting?.run ?? 0);
 
     /** The rows of a shown photo: those of its files. */
     const rowsAt = useCallback((path: string): Row[] => filesOf([path], raws).flatMap(file => byFile.get(file) ?? []), [byFile, raws]);
@@ -305,7 +316,7 @@ export function useReview({dir, marks, raws, showPhotos, visible, filterRun, cle
     }, [asked, done, read]);
 
     return {
-        putOff, later: useCallback(() => setPutOff(true), []),
+        waiting, putOff, later: useCallback(() => setPutOff(true), []),
         review, rowsAt, byFile, open, waitingInReview: inReview.length, acceptedInReview: accepted.length,
         start, done, choose, apply, undoRun, showApplied, dismiss, takeBack,
     };
