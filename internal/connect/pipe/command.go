@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +18,7 @@ const usage = `cullsnap <words> [arguments] --connection <id>
 
   cullsnap help --connection <id>   lists the commands
   cullsnap status                   says whether CullSnap can be reached
+  cullsnap open                     starts CullSnap
   cullsnap version
   cullsnap mcp --connection <id>    for programs that speak MCP
 
@@ -102,7 +102,10 @@ func command(configDir, version string, args []string, at Terminal, in io.Reader
 	case first == "status":
 		return status(configDir, out)
 	case first == "open":
-		return 0, failure{ExitUsage, "open is not available in this version."}
+		if os.Getenv(Switch) != "1" {
+			return 0, failure{ExitNotConnected, "connecting programs is not available in this version."}
+		}
+		return open(configDir, l.rest[1:], out)
 	case l.id == "":
 		return 0, failure{ExitUsage, "add --connection <id>, with the id that CullSnap shows"}
 	case !ValidID(l.id):
@@ -157,18 +160,13 @@ func inside(cwd, path string) string {
 }
 
 func status(configDir string, out io.Writer) (int, error) {
-	address, err := os.ReadFile(filepath.Join(configDir, Folder, AddressFile))
-	if errors.Is(err, fs.ErrNotExist) {
+	up, err := running(configDir)
+	if err != nil {
+		return 0, err
+	}
+	if !up {
 		return 0, notRunning()
 	}
-	if err != nil {
-		return 0, fmt.Errorf("failed to find CullSnap: %w", err)
-	}
-	conn, err := net.DialTimeout("unix", string(address), answerLimit)
-	if err != nil {
-		return 0, notRunning()
-	}
-	_ = conn.Close()
 	_, _ = fmt.Fprintln(out, "CullSnap is running.")
 	return ExitDone, nil
 }
