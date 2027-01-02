@@ -1,10 +1,10 @@
 import {useCallback, useEffect, useState} from 'react';
 import {
-    AgreeToOwnAssistant, GetOwnAssistant, GetOwnAssistantConsent, SetOwnAssistantLimit, TestOwnAssistant,
-    WithdrawOwnAssistantConsent,
+    AgreeToOwnAssistant, GetOwnAssistant, GetOwnAssistantConsent, ListAIModels, SetOwnAssistantLimit,
+    TestOwnAssistant, WithdrawOwnAssistantConsent,
 } from '../../../wailsjs/go/app/App';
 import {OWN_ASSISTANT_NAME, ownAssistantSendsTo} from '../../aiWords';
-import type {AIConsentRequest, OwnAssistant as Setup} from '../../backend';
+import type {AIConsentRequest, AIModel, OwnAssistant as Setup} from '../../backend';
 import {ConsentSheet} from '../../cloudai/ConsentSheet';
 import {reportError} from '../../errorLog';
 import {messageOf} from '../../settings/useSettings';
@@ -14,6 +14,17 @@ import settings from '../../settings/settings.module.css';
 import {NOT_SENT, SEES, WRITTEN} from './words';
 import styles from './setup.module.css';
 
+// The menu of a provider's models: those that it suggests first, and none that
+// can't take a picture.
+function menu(models: readonly AIModel[], own: string) {
+    const usable = models.filter(one => one.pictures !== 'no' && one.id !== own);
+    usable.sort((a, b) => Number(!a.why) - Number(!b.why));
+    return [
+        {value: '', label: own},
+        ...usable.map(one => ({value: one.id, label: one.why ? `${one.id} (${one.why})` : one.id})),
+    ];
+}
+
 const line = (key: string) => key === 'conversation' ? WRITTEN : SEES[key] ?? key;
 
 /** CullSnap's own assistant, which runs on an AI provider the person added. */
@@ -22,6 +33,9 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
     const [setup, setSetup] = useState<Setup | null>(null);
     const [provider, setProvider] = useState('');
     const [model, setModel] = useState('');
+    // The provider's list, null until it was asked for. It is not asked for
+    // unasked, as that sends the key to the provider.
+    const [models, setModels] = useState<AIModel[] | null>(null);
     const [limit, setLimit] = useState('');
     const [consent, setConsent] = useState<AIConsentRequest | null>(null);
     const [busy, setBusy] = useState(false);
@@ -75,12 +89,24 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
                     onChange={id => {
                         setProvider(id);
                         setModel('');
+                        setModels(null);
                     }} />
-                <label className={styles.field}>
-                    Model
-                    <input value={model} placeholder={chosen?.model} spellCheck={false} onChange={e => setModel(e.target.value)} />
-                </label>
+                {models?.length && chosen ? (
+                    <Select label="Model" value={model === chosen.model ? '' : model}
+                        options={menu(models, chosen.model)} onChange={setModel} />
+                ) : (
+                    <label className={styles.field}>
+                        Model
+                        <input value={model} placeholder={chosen?.model} spellCheck={false} onChange={e => setModel(e.target.value)} />
+                    </label>
+                )}
                 <div className={settings.buttons}>
+                    {!models?.length && <Button size="small" kind="quiet" busy={busy} disabled={!chosen}
+                        onClick={() => void attempt('models', async () => {
+                            const found = await ListAIModels(provider) ?? [];
+                            if (!found.length) setProblem('This provider has no list of models. Type the name.');
+                            setModels(found);
+                        })}>Choose from a list</Button>}
                     {!checked && <Button size="small" busy={busy} disabled={!chosen} onClick={() => void attempt('check', async () => {
                         const result = await TestOwnAssistant(provider, model.trim());
                         if (!result.works) setProblem(result.problem);
@@ -93,7 +119,7 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
                         await reload();
                     })}>Withdraw agreement</Button>}
                 </div>
-                <p className={settings.muted}>Sends a drawing, no photo. It costs a little and counts in the month’s budget.</p>
+                {!checked && <p className={settings.muted}>Sends a drawing, no photo. It costs a little and counts in the month’s budget.</p>}
                 {checked && <>
                     <div className={settings.muted}>{ownAssistantSendsTo(chosen?.name ?? setup.sendsTo)}</div>
                     <label className={styles.field}>

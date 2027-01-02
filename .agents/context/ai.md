@@ -58,7 +58,7 @@ Suggestions and requests wait in `internal/review` until the person decides. Not
 - An agent is offered on a system only where `internal/agent/conformance` passes. It runs other companies' programs, so run it only on a computer with nothing of worth. The workflow in `.github/workflows/agents.yml` does so for changes of agents and every night.
 - None of this is switched on for users yet: `internal/app/agents.go` connects it to the window, and its methods refuse unless `CULLSNAP_AGENTS=1` is set.
 
-CullSnap's own assistant (`internal/agent/ownkey`, set up in `internal/app/own_assistant.go`) is a second `agent.Runner` behind the same gate, but it calls the tools itself. Every request is held against `budget.Run` before it is sent, under one run id per conversation, and asks again whether the agreement and the address still hold. It is hidden unless `CULLSNAP_OWN_ASSISTANT=1` is set as well, until it has been tried with a real key.
+CullSnap's own assistant (`internal/agent/ownkey`, set up in `internal/app/own_assistant.go`) is a second `agent.Runner` behind the same gate, but it calls the tools itself. Every request is held against `budget.Run` before it is sent, under one run id per conversation, and asks again whether the agreement and the address still hold. The window hears what a conversation has cost as `agent:cost`, where the price is known. It is hidden unless `CULLSNAP_OWN_ASSISTANT=1` is set as well, until it has been tried with a real key.
 
 ## Connected programs
 

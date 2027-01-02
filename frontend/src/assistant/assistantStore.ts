@@ -3,7 +3,7 @@
 // closes and is stored nowhere (design-agents.md, 12).
 import {useSyncExternalStore} from 'react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
-import type {Item, LimitEvent, ProposalEvent, RequestEvent, ShowEvent, Snapshot, StateEvent, StepEvent, Subject, TextEvent, Usage} from './types';
+import type {Cost, Item, LimitEvent, ProposalEvent, RequestEvent, ShowEvent, Snapshot, StateEvent, StepEvent, Subject, TextEvent, Usage} from './types';
 
 /** Arriving text is shown no more often than this. */
 export const HOLD_MS = 50;
@@ -12,7 +12,7 @@ export const HOLD_MS = 50;
 export const MAX_TEXT = 200_000;
 export const MAX_ITEMS = 1_000;
 
-const empty: Snapshot = {subject: null, state: 'off', reason: '', items: [], usage: null, clipped: false};
+const empty: Snapshot = {subject: null, state: 'off', reason: '', items: [], usage: null, cost: null, clipped: false};
 
 let shown: Snapshot = empty;
 let next: Snapshot = empty;
@@ -125,6 +125,10 @@ export function receiveShow({turn, files}: ShowEvent): void {
     else append({kind: 'show', key: newKey(), turn, files});
 }
 
+export function receiveCost(cost: Cost): void {
+    change({cost});
+}
+
 export function receiveUsage(usage: Usage): void {
     change({usage});
 }
@@ -149,6 +153,7 @@ export function listenToAssistant(): () => void {
         EventsOn('agent:limit', receiveLimit),
         EventsOn('agent:show', receiveShow),
         EventsOn('agent:usage', receiveUsage),
+        EventsOn('agent:cost', receiveCost),
     ];
     return () => stops.forEach(stop => stop());
 }

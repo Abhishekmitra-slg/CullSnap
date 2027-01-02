@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,6 +45,7 @@ type conversation struct {
 	seen    int // pictures
 	maxSeen int
 	cost    float64 // as the running program last reported it
+	total   float64 // of the whole conversation
 }
 
 type turnState struct {
@@ -527,6 +529,8 @@ func (c *conversation) Context(usage agent.ContextUsage) {
 		spent = *usage.Cost
 	}
 	c.cost = *usage.Cost
+	c.total += spent
+	c.tellCost()
 	if c.turn.cost != nil {
 		spent += *c.turn.cost
 	}
@@ -540,5 +544,18 @@ func (c *conversation) Refused(string) {
 	defer c.mu.Unlock()
 	if c.turn != nil {
 		c.m.deps.Emit(EventRefused, TurnEvent{Turn: c.turn.number})
+	}
+}
+
+// tellCost tells the window what CullSnap's own assistant has cost, where it is
+// counted in money. c.mu must be held.
+func (c *conversation) tellCost() {
+	if c.who.Money == nil {
+		return
+	}
+	if limit, _ := c.who.Money(); limit > 0 {
+		// The small part keeps 12 cents from becoming 13 by rounding errors.
+		spent := int(math.Ceil(c.total*100 - 1e-6))
+		c.m.deps.Emit(EventCost, CostEvent{Spent: spent, Limit: limit})
 	}
 }

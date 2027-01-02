@@ -189,6 +189,7 @@ func (c *conversation) turn(ctx context.Context, prompt llm.Message) (agent.Turn
 
 	for request := range maxRequests {
 		response, err := c.ask(ctx, gate, offered, usage)
+		c.report() // also after a failure, whose request may have been billed
 		var limit *budget.LimitError
 		switch {
 		case ctx.Err() != nil:
@@ -210,7 +211,6 @@ func (c *conversation) turn(ctx context.Context, prompt llm.Message) (agent.Turn
 			}
 			return agent.Turn{Usage: usage}, err
 		}
-		c.report()
 		if response.Text != "" {
 			c.sink.Text(response.Text)
 		}

@@ -2,7 +2,7 @@ import {Profiler} from 'react';
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
-    addPrompt, HOLD_MS, MAX_ITEMS, MAX_TEXT, receiveLimit, receiveProposal, receiveRequest, receiveState, receiveStep,
+    addPrompt, HOLD_MS, MAX_ITEMS, MAX_TEXT, receiveCost, receiveLimit, receiveProposal, receiveRequest, receiveState, receiveStep,
     receiveText, receiveUsage, resetAssistant, useConversation, useSessionState,
 } from './assistantStore';
 import {Conversation, type ConversationActions} from './Conversation';
@@ -13,7 +13,7 @@ vi.mock('../../wailsjs/runtime/runtime', () => ({BrowserOpenURL: (address: strin
 const actions = (): Required<ConversationActions> => ({
     onSend: vi.fn(), onStop: vi.fn(), onContinue: vi.fn(), onSignIn: vi.fn(), onTryAgain: vi.fn(), onStartNew: vi.fn(),
     onLeave: vi.fn(), onReview: vi.fn(), onApplyAll: vi.fn(), onDismiss: vi.fn(), onUndo: vi.fn(), onShow: vi.fn(),
-    onOpen: vi.fn(), onShowFiles: vi.fn(), onDecline: vi.fn(),
+    onOpen: vi.fn(), onShowFiles: vi.fn(), onDecline: vi.fn(), onChangeLimit: vi.fn(),
 });
 const show = (a = actions()) => {
     const view = render(<Conversation name="Claude" folder="Harbour" where="Small copies go to Anthropic" actions={a} />);
@@ -204,5 +204,23 @@ describe('the store', () => {
         });
         expect(screen.getByText('Older messages are no longer shown.')).toBeTruthy();
         expect(screen.queryByText('p0')).toBeNull();
+    });
+});
+
+describe('what a conversation has cost', () => {
+    it('stands above the text field with a way to the limit', () => {
+        const {actions: a} = show();
+        expect(screen.queryByText(/This conversation:/)).toBeNull();
+        act(() => receiveCost({spent: 12, limit: 50}));
+        expect(screen.getByText(/This conversation: \$0\.12 of \$0\.50/)).not.toBeNull();
+        expect(screen.queryByLabelText('Near the limit.')).toBeNull();
+        fireEvent.click(button('Change the limit'));
+        expect(a.onChangeLimit).toHaveBeenCalled();
+    });
+
+    it('warns from four fifths of the limit', () => {
+        show();
+        act(() => receiveCost({spent: 40, limit: 50}));
+        expect(screen.getByLabelText('Near the limit.')).not.toBeNull();
     });
 });

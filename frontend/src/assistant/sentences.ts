@@ -72,3 +72,8 @@ export function continueWith({what, more, limit}: LimitEvent): string {
 export function limitsUsed(u: Usage): string {
     return `${u.calls} of ${count(u.maxCalls, 'step')} · ${u.pictures} of ${count(u.maxPictures, 'picture')}`;
 }
+
+/** What a conversation with CullSnap's own assistant has cost of what it may. */
+export function costSoFar({spent, limit}: {spent: number; limit: number}): string {
+    return `This conversation: ${dollars(spent)} of ${dollars(limit)}`;
+}

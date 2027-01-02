@@ -1,12 +1,12 @@
 // The assistant's conversation on a page of its own, at the width of the
 // inspector, until the app has the tab. It is fed as the backend's events would.
-import {assistantSendsTo} from '../aiWords';
+import {assistantSendsTo, OWN_ASSISTANT_NAME, ownAssistantSendsTo} from '../aiWords';
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import '@fontsource-variable/inter/wght.css';
 import '../index.css';
 import {
-    addPrompt, receiveLimit, receiveProposal, receiveRequest, receiveState, receiveStep, receiveText, receiveUsage,
+    addPrompt, receiveCost, receiveLimit, receiveProposal, receiveRequest, receiveState, receiveStep, receiveText, receiveUsage,
 } from '../assistant/assistantStore';
 import {Conversation, type ConversationActions} from '../assistant/Conversation';
 
@@ -49,6 +49,14 @@ function cards() {
     receiveState({state: 'ended', reason: 'Claude stopped answering.'});
 }
 
+// CullSnap's own assistant, whose requests cost money, at its limit.
+function own() {
+    answer();
+    receiveCost({spent: 49, limit: 50});
+    receiveLimit({turn: 1, what: 'budget', more: 50, limit: 50});
+    receiveState({state: 'ready'});
+}
+
 export function showAssistant(theme: string, scene: string): void {
     document.documentElement.dataset.theme = theme;
     const narrow = scene === 'assistant-narrow';
@@ -63,15 +71,18 @@ export function showAssistant(theme: string, scene: string): void {
             '| IMG_0412 | excellent | balanced | correct | none | keeper |',
         ].join('\n')});
         receiveProposal({turn: 1, run: 1, picks: 24, rejects: 61, ratings: 8, yours: 1, changed: 0, state: 'open'});
+    } else if (scene === 'assistant-own') {
+        own();
     } else {
         cards();
     }
+    const name = scene === 'assistant-own' ? OWN_ASSISTANT_NAME : 'Claude';
     createRoot(document.getElementById('root')!).render(
         <StrictMode>
             <main style={{width: narrow ? 280 : 340, height: '100%', borderRight: '1px solid var(--color-line)'}}>
                 <h1 style={{position: 'absolute', left: 360, top: 16, fontSize: 'var(--font-15)'}}>Assistant</h1>
-                <Conversation name="Claude" folder="Harbour" actions={actions}
-                    where={assistantSendsTo('Claude', 'Anthropic', false)} />
+                <Conversation name={name} folder="Harbour" actions={{...actions, onChangeLimit: nothing}}
+                    where={scene === 'assistant-own' ? ownAssistantSendsTo('OpenAI') : assistantSendsTo('Claude', 'Anthropic', false)} />
             </main>
         </StrictMode>,
     );

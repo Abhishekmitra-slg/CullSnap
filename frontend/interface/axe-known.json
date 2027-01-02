@@ -142,5 +142,9 @@
   "assistant-suggestions-dark": {},
   "assistant-review-dark": {},
   "assistant-suggestions-light": {},
-  "assistant-review-light": {}
+  "assistant-review-light": {},
+  "own-assistant-dark": {},
+  "own-assistant-sheet-dark": {},
+  "own-assistant-light": {},
+  "own-assistant-sheet-light": {}
 }

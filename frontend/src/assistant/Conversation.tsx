@@ -1,3 +1,4 @@
+import {TriangleAlert} from 'lucide-react';
 import {memo, useLayoutEffect, useRef, type ReactNode} from 'react';
 import {Button} from '../ui/Button/Button';
 import {useConversation} from './assistantStore';
@@ -5,7 +6,7 @@ import {Card, LimitCard, ProposalCard, RequestsCard, ShowCard, type ProposalActi
 import {Composer} from './Composer';
 import {Markdown} from './Markdown';
 import {visible} from './parseMarkdown';
-import {doing, limitsUsed, stepsDone} from './sentences';
+import {costSoFar, doing, limitsUsed, stepsDone} from './sentences';
 import type {Item, ProposalEvent, Snapshot} from './types';
 import styles from './assistant.module.css';
 
@@ -19,6 +20,8 @@ export interface ConversationActions extends ProposalActions, RequestActions {
     onStartNew: () => void;
     onLeave: () => void;
     onShowFiles?: (files: readonly string[]) => void;
+    /** Opens where the limit of a conversation is set. */
+    onChangeLimit?: () => void;
 }
 
 export interface ConversationProps {
@@ -35,6 +38,8 @@ export interface ConversationProps {
     instead?: ReactNode;
     /** Suggestions that still wait. Those the conversation has a card for are left out. */
     waiting?: readonly (ProposalEvent & {by: string})[];
+    /** What the send button reads, where sending costs money. */
+    sendLabel?: string;
     /** The run that is being reviewed in the grid. */
     reviewing?: number;
     actions: ConversationActions;
@@ -75,9 +80,9 @@ function running(items: readonly Item[]) {
     return last?.kind === 'steps' ? [...last.steps].reverse().find(step => !step.done) : undefined;
 }
 
-export function Conversation({name, where, folder, model, notice, instead, waiting = [], reviewing, actions}: ConversationProps) {
+export function Conversation({name, where, folder, model, notice, instead, waiting = [], reviewing, sendLabel, actions}: ConversationProps) {
     const conversation = useConversation();
-    const {state, reason, items, usage, clipped} = conversation;
+    const {state, reason, items, usage, cost, clipped} = conversation;
     const busy = state === 'starting' || state === 'working' || state === 'stopping';
     const suggested = items.some(item => item.kind === 'proposal');
     const earlier = waiting.filter(p => !items.some(item => item.kind === 'proposal' && item.proposal.run === p.run));
@@ -102,6 +107,15 @@ export function Conversation({name, where, folder, model, notice, instead, waiti
                 </div>
                 <p className={styles.note}>{where}</p>
                 {usage && <p className={styles.note}>{limitsUsed(usage)}</p>}
+                {cost && (
+                    <p className={styles.note}>
+                        {/* The sign says with more than colour that the limit is near. */}
+                        {cost.spent >= cost.limit * 0.8 && <><TriangleAlert size={12} aria-label="Near the limit." /> </>}
+                        {costSoFar(cost)}
+                        {actions.onChangeLimit && <> · <button type="button" className={styles.link}
+                            aria-label="Change the limit" onClick={actions.onChangeLimit}>Change</button></>}
+                    </p>
+                )}
             </header>
             {/* It scrolls, so the keyboard must reach it. */}
             {/* eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex */}
@@ -150,7 +164,7 @@ export function Conversation({name, where, folder, model, notice, instead, waiti
             <div className={styles.hidden} role="log" aria-label={`${name} says`}>
                 {finished(conversation).map(p => <p key={p.at}>{p.text}</p>)}
             </div>
-            {instead ?? <Composer name={name} busy={busy} onSend={actions.onSend} onLeave={actions.onLeave} />}
+            {instead ?? <Composer name={name} busy={busy} sendLabel={sendLabel} onSend={actions.onSend} onLeave={actions.onLeave} />}
         </div>
     );
 }
