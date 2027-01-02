@@ -439,6 +439,7 @@ func (s *Scope) end() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.over = true
+	s.cfg.Review.Requests().Close(s.id)
 	for key, r := range s.runs {
 		delete(s.runs, key)
 		r.retired = true

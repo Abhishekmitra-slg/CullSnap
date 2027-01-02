@@ -80,6 +80,8 @@ type Window interface {
 	Offered(run int64, folder string, files []string)
 	// Suggested says that the suggestions of a run have changed.
 	Suggested(run int64)
+	// Asked says that a new request waits for the person.
+	Asked(id string, run int64)
 	// Marked says that marks of a run were set at once, or taken back again.
 	Marked(run int64, folder string, changes []suggest.Change)
 }
@@ -295,4 +297,21 @@ func (d *Desk) Offer(ctx context.Context, folder string, files []string) error {
 // Request implements actions.Desk.
 func (d *Desk) Request(ctx context.Context, id string, wait time.Duration) (actions.Request, error) {
 	return d.service.requests.Wait(ctx, d.caller, id, wait)
+}
+
+// Ask implements actions.Desk.
+func (d *Desk) Ask(ctx context.Context, folder string, ask actions.Ask) (string, error) {
+	now, err := d.acting(ctx, folder)
+	if err != nil {
+		return "", err
+	}
+	id, err := d.service.requests.Add(NewRequest{
+		Caller: d.caller, Outside: now.Kind == trace.KindConnection, Turn: now.By.Run(),
+		Detail: Detail{Kind: ask.Kind, Folder: folder, Files: ask.Files, Count: ask.Count, Scope: ask.Scope, Reason: ask.Reason, People: ask.People, Name: ask.Name, Value: ask.Value},
+	})
+	if err != nil {
+		return "", err
+	}
+	d.service.window.Asked(id, now.By.Run())
+	return id, nil
 }

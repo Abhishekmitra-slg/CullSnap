@@ -24,6 +24,12 @@ type desk struct {
 	waits       []time.Duration
 	hold        chan struct{} // while set, a waiting Request holds until it is closed
 	refuse      error
+	asked       actions.Ask
+}
+
+func (d *desk) Ask(_ context.Context, _ string, ask actions.Ask) (string, error) {
+	d.asked = ask
+	return "r1", nil
 }
 
 func (d *desk) Mark(_ context.Context, folder string, direct bool, marks []actions.NewMark) (actions.Marked, error) {

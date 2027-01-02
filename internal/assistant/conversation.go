@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 )
 
 // conversation is what belongs to one conversation about one folder: it is the
@@ -43,7 +44,8 @@ type conversation struct {
 	maxCall int
 	seen    int // pictures
 	maxSeen int
-	cost    float64 // as the running program last reported it
+	said    []string // what the person wrote, for Quoted
+	cost    float64  // as the running program last reported it
 	// direct is the person's switch "let it mark photos itself". It is off at
 	// the start of every conversation and kept nowhere.
 	direct bool
@@ -82,6 +84,7 @@ var (
 	_ actions.Scope   = (*conversation)(nil)
 	_ actions.Desk    = (*conversation)(nil)
 	_ actions.Watcher = (*conversation)(nil)
+	_ actions.Quoter  = (*conversation)(nil)
 	_ agent.Sink      = (*conversation)(nil)
 )
 
@@ -568,4 +571,13 @@ func (c *conversation) Refused(string) {
 	if c.turn != nil {
 		c.m.deps.Emit(EventRefused, TurnEvent{Turn: c.turn.number})
 	}
+}
+
+// Quoted implements actions.Quoter.
+func (c *conversation) Quoted(text string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return utf8.RuneCountInString(text) > 1 && slices.ContainsFunc(c.said, func(said string) bool {
+		return strings.Contains(said, text)
+	})
 }

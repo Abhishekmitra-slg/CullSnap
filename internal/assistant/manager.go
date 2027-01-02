@@ -388,3 +388,25 @@ func (m *Manager) Offered(run int64, files []string) bool {
 	}
 	return ours
 }
+
+// Asked shows the person a request of this conversation, made in the turn of
+// run. ok is false if the run was of another caller.
+func (m *Manager) Asked(run int64, event RequestEvent) (shown RequestEvent, name string, ok bool) {
+	c := m.conversation()
+	if c == nil {
+		return event, "", false
+	}
+	turn, ours := c.turnOf(run)
+	event.Turn = turn
+	return event, c.who.Name, ours
+}
+
+// Heard keeps what the person wrote in this conversation, which is where a name
+// that the assistant gives someone has to come from.
+func (m *Manager) Heard(text string) {
+	if c := m.conversation(); c != nil {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.said = append(c.said, text)
+	}
+}

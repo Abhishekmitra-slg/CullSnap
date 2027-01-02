@@ -2,7 +2,7 @@
 // said and done arrives as events, which assistantStore takes in.
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
-    AskAssistant, CancelAssistantTurn, ContinueAssistant, DismissProposal, GetAssistantModels,
+    AskAssistant, CancelAssistantTurn, ContinueAssistant, DeclineAgentRequest, DismissProposal, GetAssistantModels,
     SetAssistantMarksDirectly, SetAssistantModel, SignInAgent, StartAssistant,
 } from '../../wailsjs/go/app/App';
 import {assistantSendsTo, OWN_ASSISTANT, ownAssistantSendsTo} from '../aiWords';
@@ -15,6 +15,7 @@ import {Select} from '../ui/Select/Select';
 import {addPrompt, clearConversation, setDirect, useConversation} from './assistantStore';
 import {Conversation, type ConversationActions, type ConversationProps} from './Conversation';
 import styles from './assistant.module.css';
+import type {RequestEvent} from './types';
 
 export interface AssistantTabProps {
     /** The assistants that have been added, at least one. */
@@ -25,6 +26,8 @@ export interface AssistantTabProps {
     current: string;
     selected: () => string[];
     onLeave: () => void;
+    /** Opens the usual dialog for a step that the assistant asks for. */
+    onReviewRequest: (request: RequestEvent) => void;
     /** What the cards can do with suggestions and offered photos. */
     suggestions?: Pick<ConversationActions, 'onReview' | 'onApplyAll' | 'onUndo' | 'onShow' | 'onShowFiles' | 'onDismiss' | 'onTakeBack'>;
     /** Suggestions of this folder that still wait, also from before a restart. */
@@ -34,7 +37,7 @@ export interface AssistantTabProps {
 
 const NO_MODELS: AssistantModels['models'] = [];
 
-export function AssistantTab({assistants, folder, current, selected, onLeave, suggestions, waiting, reviewing}: AssistantTabProps) {
+export function AssistantTab({assistants, folder, current, selected, onLeave, onReviewRequest, suggestions, waiting, reviewing}: AssistantTabProps) {
     const {subject, state} = useConversation();
     const [chosen, setChosen] = useState('');
     const [problem, setProblem] = useState('');
@@ -117,6 +120,8 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, su
         onLeave,
         onDirect: on => void SetAssistantMarksDirectly(on).then(() => setDirect(on)).catch(e => fail('marking directly', e)),
         onDismiss: run => void DismissProposal(run).catch(e => fail('dismiss', e)),
+        onOpen: onReviewRequest,
+        onDecline: id => void DeclineAgentRequest(id).catch(e => fail('decline', e)),
         ...suggestions,
     };
     // The same functions at every render, so that an entry of the conversation
@@ -137,6 +142,8 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, su
         onLeave: () => latest.current.onLeave(),
         onDirect: on => latest.current.onDirect?.(on),
         onDismiss: run => latest.current.onDismiss?.(run),
+        onOpen: request => latest.current.onOpen?.(request),
+        onDecline: id => latest.current.onDecline?.(id),
         ...(canReview && {
             onReview: (run: number) => latest.current.onReview?.(run),
             onApplyAll: (run: number) => latest.current.onApplyAll?.(run),

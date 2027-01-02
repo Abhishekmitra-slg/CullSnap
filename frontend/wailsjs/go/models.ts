@@ -1814,6 +1814,42 @@ export namespace assistant {
 	        this.marked = source["marked"];
 	    }
 	}
+	export class RequestEvent {
+	    turn: number;
+	    id: string;
+	    title: string;
+	    reason?: string;
+	    state: string;
+	    outcome?: string;
+	    kind: string;
+	    folder: string;
+	    files?: string[];
+	    scope?: string;
+	    people?: number[];
+	    value?: string;
+	    name?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RequestEvent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.turn = source["turn"];
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.reason = source["reason"];
+	        this.state = source["state"];
+	        this.outcome = source["outcome"];
+	        this.kind = source["kind"];
+	        this.folder = source["folder"];
+	        this.files = source["files"];
+	        this.scope = source["scope"];
+	        this.people = source["people"];
+	        this.value = source["value"];
+	        this.name = source["name"];
+	    }
+	}
 
 }
 

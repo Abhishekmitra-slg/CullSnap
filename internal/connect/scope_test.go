@@ -35,6 +35,7 @@ func (w quietWindow) ShownFolder() string                    { return *w.shown }
 func (w quietWindow) Offered(int64, string, []string)        {}
 func (w quietWindow) Suggested(int64)                        {}
 func (w quietWindow) Marked(int64, string, []suggest.Change) {}
+func (w quietWindow) Asked(string, int64)                    {}
 
 // recording notes the calls that were written down, and passes them on.
 type recording struct {
