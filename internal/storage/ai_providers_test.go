@@ -34,7 +34,6 @@ func TestAIProviderCRUD(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, saved, got)
 
-	// A second provider without a price or limits.
 	second, err := store.SaveAIProvider(AIProvider{ID: "custom-1", Profile: "custom", Name: "Mine", BaseURL: "http://localhost:1", CreatedAt: saved.CreatedAt + 1})
 	require.NoError(t, err)
 	assert.False(t, second.Price.Known)

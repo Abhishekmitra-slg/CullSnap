@@ -47,7 +47,6 @@ func (s *SQLiteStore) SetFlags(by trace.By, paths []string, sessionID string, fl
 	return nil
 }
 
-// flagStatements returns what has to run for one photo to get the flag.
 func flagStatements(flag Flag) ([]string, error) {
 	switch flag {
 	case FlagPick:
@@ -77,7 +76,6 @@ type markMaker struct {
 	approved bool
 }
 
-// currentFlag returns the flag of a photo and who made it.
 func currentFlag(tx *sql.Tx, path string) (Flag, markMaker, error) {
 	var picked, rejected markMaker
 	isPicked, err := optionalRow(tx.QueryRow(`SELECT source_id, approved FROM selections WHERE path = ?`, path),
@@ -166,7 +164,6 @@ func (s *SQLiteStore) SaveRatings(by trace.By, paths []string, rating int) error
 	return nil
 }
 
-// currentRating returns the stars of a photo, 0 for none, and who gave them.
 func currentRating(tx *sql.Tx, path string) (stars int, maker markMaker, err error) {
 	if _, err := optionalRow(tx.QueryRow(`SELECT rating, source_id, approved FROM ratings WHERE path = ?`, path),
 		&stars, &maker.source, &maker.approved); err != nil {

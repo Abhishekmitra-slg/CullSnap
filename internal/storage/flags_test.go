@@ -21,7 +21,6 @@ func flagsOf(t *testing.T, store *SQLiteStore, dir string) (picked, rejected []s
 	return picked, rejected
 }
 
-// rowsInBoth counts photos that the database holds as picked and as rejected.
 func rowsInBoth(t *testing.T, store *SQLiteStore) (count int) {
 	t.Helper()
 	require.NoError(t, store.db.QueryRow(`SELECT COUNT(*) FROM rejected JOIN selections USING (path)`).Scan(&count))

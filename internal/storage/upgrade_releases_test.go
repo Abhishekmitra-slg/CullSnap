@@ -147,7 +147,6 @@ const (
 	releaseV2164Config = "INSERT INTO app_config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
 )
 
-// writeReleaseDatabase creates the database that a fixture describes.
 func writeReleaseDatabase(t *testing.T, tag, path string) {
 	t.Helper()
 	script, err := os.ReadFile(filepath.Join("testdata", "release-"+tag+".sql"))
@@ -160,7 +159,6 @@ func writeReleaseDatabase(t *testing.T, tag, path string) {
 	require.NoError(t, err)
 }
 
-// releaseQuery returns the one text column of a query.
 func releaseQuery(t *testing.T, db *sql.DB, query string, args ...any) []string {
 	t.Helper()
 	rows, err := db.Query(query, args...)
@@ -208,7 +206,6 @@ func releaseContent(t *testing.T, db *sql.DB, like map[string]releaseTable) map[
 	return out
 }
 
-// releaseBackups lists the backups next to the database.
 func releaseBackups(t *testing.T, dbPath string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Dir(dbPath))
@@ -238,7 +235,6 @@ func assertLatestVersion(t *testing.T, store *SQLiteStore) {
 	assert.Equal(t, len(upgradeSteps), version, "user_version")
 }
 
-// assertReleaseData checks that what the release saved reads back through the store.
 func assertReleaseData(t *testing.T, store *SQLiteStore, f releaseFixture) {
 	t.Helper()
 

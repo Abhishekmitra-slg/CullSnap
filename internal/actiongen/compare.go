@@ -60,7 +60,6 @@ func Compare(old, now []byte) ([]string, error) {
 	return breaks, nil
 }
 
-// diff compares the schemas of one tool.
 type diff struct {
 	tool       string
 	parameters bool // a newly required field breaks a caller only here
@@ -137,7 +136,6 @@ func (d *diff) values(path string, old, now any) {
 	}
 }
 
-// typesOf names the types of a schema in one order.
 func typesOf(s map[string]any) string {
 	switch t := s["type"].(type) {
 	case string:

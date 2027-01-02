@@ -24,7 +24,6 @@ func TestGetSQLiteVersion(t *testing.T) {
 	if ver == "" {
 		t.Fatal("expected non-empty SQLite version")
 	}
-	// Version should be like "3.x.y"
 	if !strings.HasPrefix(ver, "3.") {
 		t.Errorf("expected version starting with '3.', got %q", ver)
 	}

@@ -9,13 +9,11 @@ import (
 	"path/filepath"
 )
 
-// upgradeStep is one numbered change to the database layout.
 type upgradeStep struct {
 	name  string
 	apply func(tx *sql.Tx) error
 }
 
-// queryer is what *sql.Conn, *sql.Tx and *sql.DB share for reading one row.
 type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
@@ -88,7 +86,6 @@ func upgradeDatabase(db *sql.DB, dbPath string, steps []upgradeStep) (err error)
 	return nil
 }
 
-// needsUpgrade reports whether a database at version has steps left to run.
 func needsUpgrade(version, latest int) bool {
 	if version > latest && logger.Log != nil {
 		logger.Log.Warn("storage: database is from a newer version of the app, leaving its layout as it is",
@@ -121,7 +118,6 @@ func backupIfNotNew(ctx context.Context, db *sql.DB, tx *sql.Tx, dbPath string, 
 	return makeBackup(ctx, db, dbPath, version)
 }
 
-// applySteps runs the steps after version and records each one.
 func applySteps(tx *sql.Tx, steps []upgradeStep, version int) error {
 	for i := version; i < len(steps); i++ {
 		number, step := i+1, steps[i]

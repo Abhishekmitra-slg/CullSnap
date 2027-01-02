@@ -50,7 +50,6 @@ func TestEveryPathColumnIsMoved(t *testing.T) {
 	}
 }
 
-// Every listed column of every table is filled with plain SQL.
 func TestCommitRewritesEveryColumn(t *testing.T) {
 	store := newMoveStore(t)
 	root := t.TempDir()

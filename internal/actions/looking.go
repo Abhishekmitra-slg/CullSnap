@@ -11,8 +11,6 @@ import (
 	"strconv"
 )
 
-// The tools that read about faces, similar shots and rankings.
-
 const (
 	maxFaces     = 8  // of one faces_view call, the largest first
 	groupRows    = 20 // of similar_list and rankings_list without a limit
@@ -187,7 +185,6 @@ func (r reader) people(ctx context.Context, c *Call, _ noParams) (peopleResult, 
 	return result, nil
 }
 
-// similarGroup is a group of similar shots of the folder, with its shots.
 type similarGroup struct {
 	key    string
 	photos []*Photo

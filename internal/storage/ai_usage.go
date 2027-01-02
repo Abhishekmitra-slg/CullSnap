@@ -10,7 +10,6 @@ import (
 
 var _ budget.Ledger = (*SQLiteStore)(nil)
 
-// noAILimit is what the statement compares with where there is no limit.
 const noAILimit = int64(1) << 62
 
 func aiLimit(limit int64) int64 {

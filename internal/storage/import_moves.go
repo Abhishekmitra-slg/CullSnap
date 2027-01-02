@@ -110,7 +110,6 @@ func (s *SQLiteStore) durable(change func(tx *sql.Tx) error) (err error) {
 	return nil
 }
 
-// changeOne runs a statement that has to change exactly one row.
 func changeOne(tx *sql.Tx, query string, args ...any) error {
 	res, err := tx.Exec(query, args...)
 	if err != nil {

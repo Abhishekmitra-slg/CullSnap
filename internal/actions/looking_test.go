@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// facesOff takes away who is on the photos from the caller.
 func facesOff(c *caller) {
 	c.scope.rules = []permission.Rule{{Origin: permission.Connection, CallerID: "c1", Group: permission.Faces, Value: permission.Deny}}
 }
@@ -111,7 +110,6 @@ func TestACallerStopsOnlyItsOwnWork(t *testing.T) {
 	assert.Empty(t, c.lib.stopped)
 }
 
-// otherScope is another caller on the same folder.
 type otherScope struct{ *scope }
 
 func (s *otherScope) Caller() actions.Caller {
