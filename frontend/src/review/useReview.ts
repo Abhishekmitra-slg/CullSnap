@@ -10,7 +10,7 @@ import type {Step} from '../history';
 import type {Marks} from '../hooks/useMarks';
 import {filesOf} from '../shots';
 import {toast} from '../ui/Toast/toast';
-import {changesOf, rowsOf, stateOf, stepOf, STORED, summaryOf, type Row, type RowState} from './rows';
+import {changesOf, rowsOf, stateOf, stepOf, STORED, suggested, summaryOf, type Row, type RowState} from './rows';
 
 /** Marks are saved before the rows are compared with them again. */
 const REREAD_MS = 300;
@@ -24,6 +24,8 @@ interface Options {
     raws: ReadonlyMap<string, string>;
     /** Shows these files and nothing else, and reports whether any is there. */
     showPhotos: (paths: string[]) => boolean;
+    /** The files of the photos that are on screen now. */
+    visible: ReadonlySet<string>;
     /** The files that the filter shows now. */
     filterRun: readonly string[];
     clearRunFilter: () => void;
@@ -37,7 +39,7 @@ interface Applied {
 
 const NONE: ReadonlyMap<number, Proposal> = new Map();
 
-export function useReview({dir, enabled, marks, raws, showPhotos, filterRun, clearRunFilter, undo}: Options) {
+export function useReview({dir, enabled, marks, raws, showPhotos, visible, filterRun, clearRunFilter, undo}: Options) {
     const [loaded, setLoaded] = useState<{dir: string; proposals: ReadonlyMap<number, Proposal>}>({dir: '', proposals: NONE});
     const [asked, setAsked] = useState<{run: number; paths: string[]; by: string} | null>(null);
     const applied = useRef(new Map<number, Applied>());
@@ -103,7 +105,13 @@ export function useReview({dir, enabled, marks, raws, showPhotos, filterRun, cle
 
     // The review lasts as long as its filter: a chip or "Clear filters" ends it too.
     const review = asked && asked.paths === filterRun ? asked : null;
-    const inReview = useMemo(() => (review ? rows.filter(r => r.run === review.run) : []), [rows, review]);
+    // Only what was there when the review began and can be seen is reviewed: a
+    // row added meanwhile, or hidden in a closed stack, must not be applied unseen.
+    const inReview = useMemo(() => {
+        if (!review) return [];
+        const began = new Set(review.paths);
+        return rows.filter(r => r.run === review.run && began.has(r.path) && visible.has(r.path));
+    }, [rows, review, visible]);
     const accepted = inReview.filter(r => stateOf(r) === 'accepted');
 
     const start = useCallback(async (run: number) => {
@@ -144,11 +152,13 @@ export function useReview({dir, enabled, marks, raws, showPhotos, filterRun, cle
     /** Applies what is accepted in the review, or, from the card, every row that fits. */
     const apply = useCallback(async (run: number, only: 'accepted' | 'fits') => {
         const folder = dirRef.current;
+        // In a review, what is applied is what the person saw.
+        const seen = only === 'accepted' ? new Map(inReview.map(r => [r.path, suggested(r)])) : null;
         await marks.allSaved();
         const proposal = await read(folder, run);
         if (!proposal || folder !== dirRef.current) return;
-        const chosen = rowsOf(proposal).filter(r => (only === 'accepted'
-            ? stateOf(r) === 'accepted' : r.status === 'fits' && stateOf(r) !== 'left'));
+        const chosen = rowsOf(proposal).filter(r => (seen
+            ? seen.get(r.path) === suggested(r) && stateOf(r) === 'accepted' : r.status === 'fits' && stateOf(r) !== 'left'));
         if (chosen.length === 0) {
             toast.show({title: 'Nothing to apply', kind: 'info'});
             return;
@@ -179,7 +189,7 @@ export function useReview({dir, enabled, marks, raws, showPhotos, filterRun, cle
         });
         // undoRun reads only refs and stable functions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [marks, read, done]);
+    }, [marks, read, done, inReview]);
 
     const undoRef = useRef(undo);
     undoRef.current = undo;

@@ -36,7 +36,7 @@ export function cautions(p: ProposalEvent): string[] {
     if (p.changed) out.push(`${count(p.changed, 'photo')} you have marked since ${p.changed === 1 ? 'is left as it is' : 'are left as they are'}.`);
     if (p.yours === 1) out.push('1 more is for a photo you had marked before. It is applied only if you accept it in the review.');
     if (p.yours > 1) {
-        out.push(`${p.yours.toLocaleString('en-US')} more are for photos you had marked before. They are applied only if you tick them in the review.`);
+        out.push(`${p.yours.toLocaleString('en-US')} more are for photos you had marked before. They are applied only if you accept them in the review.`);
     }
     return out;
 }

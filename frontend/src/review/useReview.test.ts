@@ -25,10 +25,11 @@ const showPhotos = vi.fn(() => true);
 const clearRunFilter = vi.fn();
 const undo = vi.fn();
 const raws = new Map<string, string>();
+const visible = new Set(['/s/a.jpg', '/s/b.jpg', '/s/c.jpg']);
 
 function review() {
     return renderHook(({filterRun}) => useReview({
-        dir: '/s', enabled: true, marks, raws, showPhotos, filterRun, clearRunFilter, undo,
+        dir: '/s', enabled: true, marks, raws, visible, showPhotos, filterRun, clearRunFilter, undo,
     }), {initialProps: {filterRun: NO_FILTERS.run}});
 }
 
@@ -81,6 +82,20 @@ describe('useReview', () => {
         expect(history.next('undo')).toMatchObject({kind: 'marks', by: 'Codex'});
         act(() => hook.result.current.undoRun(7));
         expect(undo).toHaveBeenCalled();
+    });
+
+    it('does not apply a row that came while the review was open', async () => {
+        const hook = await reviewing();
+        vi.mocked(backend.GetProposal).mockResolvedValue({run: 7, by: 'Codex', rows: [...rows, row('/s/c.jpg')]} as unknown as Proposal);
+        await act(() => hook.result.current.apply(7, 'accepted'));
+        expect(change.mock.calls[0][0].map(c => c.path)).toEqual(['/s/a.jpg']);
+    });
+
+    it('does not apply a row whose photo is not on screen', async () => {
+        visible.delete('/s/a.jpg');
+        const hook = await reviewing();
+        expect(hook.result.current.acceptedInReview).toBe(0);
+        visible.add('/s/a.jpg');
     });
 
     it('leaves no step behind for what could not be saved', async () => {

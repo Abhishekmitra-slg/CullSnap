@@ -115,7 +115,7 @@ describe('Conversation', () => {
         act(() => receiveProposal(proposal));
         expect(screen.getByText('Claude suggests 24 picks, 1 reject.')).toBeTruthy();
         expect(screen.getByText('1 photo you have marked since is left as it is.')).toBeTruthy();
-        expect(screen.getByText('2 more are for photos you had marked before. They are applied only if you tick them in the review.')).toBeTruthy();
+        expect(screen.getByText('2 more are for photos you had marked before. They are applied only if you accept them in the review.')).toBeTruthy();
         expect(document.activeElement).toBe(document.body);
         fireEvent.click(button('Review'));
         fireEvent.click(button('Apply all'));

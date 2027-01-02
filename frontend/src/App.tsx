@@ -226,11 +226,17 @@ function App() {
     const { set: setFilters } = photoFilters;
     const clearRunFilter = useCallback(() => setFilters({ run: NO_FILTERS.run }), [setFilters]);
     const undoRef = useRef(() => {});
+    const visibleFiles = useMemo(() => new Set(filesOf(displayPhotos.map(p => p.Path), raws)), [displayPhotos, raws]);
     const suggestions = useReview({
-        dir: folder.photosDir, enabled: assistants.length > 0, marks, raws, showPhotos: showRunPhotos,
+        dir: folder.photosDir, enabled: assistants.length > 0, marks, raws, showPhotos: showRunPhotos, visible: visibleFiles,
         filterRun: filters.run, clearRunFilter, undo: useCallback(() => undoRef.current(), []),
     });
     const { review, rowsAt, byFile } = suggestions;
+    // A review opens the stacks, so that none of its photos is hidden in one.
+    const openStacks = useEffectEvent(() => stacks.openAll());
+    useEffect(() => {
+        if (review) openStacks();
+    }, [review, displayPhotos.length]);
     const cellSuggestions = useMemo(() => {
         if (byFile.size === 0) return undefined;
         const marked = displayPhotos.flatMap(p => {
