@@ -204,7 +204,6 @@ func (w *watched) ReadAt(p []byte, off int64) (int, error) {
 	return n, err
 }
 
-// open opens a photo and returns its size.
 func open(path string) (*watched, int64, error) {
 	f, err := openFile(path)
 	if err != nil {
@@ -218,7 +217,6 @@ func open(path string) (*watched, int64, error) {
 	return &watched{file: f}, stat.Size(), nil
 }
 
-// readPicture reads a JPEG or PNG.
 func readPicture(path string) (Info, error) {
 	f, size, err := open(path)
 	if err != nil {

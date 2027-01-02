@@ -472,12 +472,10 @@ func (h *Server) serveFile(res http.ResponseWriter, req *http.Request, filePath 
 	etag := fileETag(filePath)
 	setCacheControl(res, filePath, h.cacheDir, etag)
 
-	// RAW files: extract and serve JPEG preview instead of raw binary
 	ext := strings.ToLower(filepath.Ext(filePath))
 	if raw.IsRAWExt(ext) {
 		logger.Log.Debug("media: serving RAW preview", "path", filePath)
 
-		// Try cache first
 		if cached, err := raw.GetCachedPreview(filePath); err == nil {
 			res.Header().Set("Content-Type", "image/jpeg")
 			http.ServeContent(res, req, "", time.Time{}, bytes.NewReader(cached))
@@ -505,7 +503,6 @@ func (h *Server) serveFile(res http.ResponseWriter, req *http.Request, filePath 
 		return
 	}
 
-	// HEIC/HEIF: convert to JPEG, cache, and serve
 	if raw.IsHEICExt(ext) {
 		cachedPath, err := h.heicJPEG(filePath, etag)
 		if err != nil {
@@ -562,12 +559,10 @@ func fileETag(filePath string) string {
 	return fmt.Sprintf(`"%x-%x"`, info.ModTime().UnixNano(), info.Size())
 }
 
-// setCacheControl sets the caching headers based on the served file type.
 func setCacheControl(w http.ResponseWriter, filePath, cacheDir, etag string) {
 	ext := strings.ToLower(filepath.Ext(filePath))
 	switch {
 	case isInside(cacheDir, filePath):
-		// Thumbnails: long-lived public cache
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 	case scanner.IsVideoExt(ext):
 		// Videos: never cache — browser cache unsuitable for large range-request files

@@ -37,7 +37,6 @@ func TestFindDuplicates(t *testing.T) {
 	}
 	defer os.RemoveAll(tmpDir)
 
-	// Create a red image, and an exact duplicate
 	redColor := color.RGBA{255, 0, 0, 255}
 	if err := createTestImage(filepath.Join(tmpDir, "red1.jpg"), 100, 100, redColor); err != nil {
 		t.Fatalf("Failed to create red1.jpg: %v", err)
@@ -46,19 +45,16 @@ func TestFindDuplicates(t *testing.T) {
 		t.Fatalf("Failed to create red2.jpg: %v", err)
 	}
 
-	// Create a completely different blue image
 	blueColor := color.RGBA{0, 0, 255, 255}
 	if err := createTestImage(filepath.Join(tmpDir, "blue1.jpg"), 100, 100, blueColor); err != nil {
 		t.Fatalf("Failed to create blue1.jpg: %v", err)
 	}
 
-	// Find duplicates with a similarity threshold of 5
 	groups, err := FindDuplicates(context.Background(), tmpDir, 5, "", nil)
 	if err != nil {
 		t.Fatalf("FindDuplicates failed: %v", err)
 	}
 
-	// We expect 2 groups: one for red (2 items) and one for blue (1 item)
 	if len(groups) != 2 {
 		t.Fatalf("Expected 2 duplicate groups, got %d", len(groups))
 	}
