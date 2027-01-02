@@ -206,13 +206,15 @@ func TestWhatTheLockCloses(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = master.Close() })
 		var name [128]byte
-		for _, call := range []struct {
-			request uint
-			value   uintptr
-		}{{unix.TIOCPTYGRANT, 0}, {unix.TIOCPTYUNLK, 0}, {unix.TIOCPTYGNAME, uintptr(unsafe.Pointer(&name[0]))}} {
-			_, _, errno := unix.Syscall(unix.SYS_IOCTL, master.Fd(), uintptr(call.request), call.value) //nolint:staticcheck // Only this makes a terminal without cgo.
+		ioctl := func(request, value uintptr) {
+			_, _, errno := unix.Syscall(unix.SYS_IOCTL, master.Fd(), request, value) //nolint:staticcheck // Only this makes a terminal without cgo.
 			require.Zero(t, errno)
 		}
+		ioctl(unix.TIOCPTYGRANT, 0)
+		ioctl(unix.TIOCPTYUNLK, 0)
+		// The address is made in the call itself, so that it can't move before it.
+		_, _, errno := unix.Syscall(unix.SYS_IOCTL, master.Fd(), unix.TIOCPTYGNAME, uintptr(unsafe.Pointer(&name[0]))) //nolint:staticcheck,gosec // The system fills the name.
+		require.Zero(t, errno)
 		terminal := string(name[:bytes.IndexByte(name[:], 0)])
 		// Held open, as the person's terminal is.
 		held, err := os.OpenFile(terminal, os.O_RDWR|unix.O_NOCTTY, 0)
