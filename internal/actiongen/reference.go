@@ -101,13 +101,16 @@ Fields of an answer whose name starts with ` + "`untrusted`" + ` hold text from 
 		}
 	}
 
-	b.WriteString("\n## Planned\n\nThese have no tool yet.\n\n| What | Permission |\n| --- | --- |\n")
+	var planned strings.Builder
 	for _, a := range all {
 		// Closed to programs: nothing that is planned for them.
 		if !a.Ready() && a.Operation(permission.Connection).Range.Most != permission.Deny {
 			spec := a.Spec()
-			fmt.Fprintf(&b, "| %s | %s. %s |\n", cell(spec.Title), groupNames[spec.Group], needs(a))
+			fmt.Fprintf(&planned, "| %s | %s. %s |\n", cell(spec.Title), groupNames[spec.Group], needs(a))
 		}
+	}
+	if planned.Len() > 0 {
+		b.WriteString("\n## Planned\n\nThese have no tool yet.\n\n| What | Permission |\n| --- | --- |\n" + planned.String())
 	}
 
 	b.WriteString("\n## What no program can do\n\n| Area | Why |\n| --- | --- |\n")

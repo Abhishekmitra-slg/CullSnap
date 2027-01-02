@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/actions"
 	"cullsnap/internal/analysis"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/scoring"
@@ -22,6 +23,7 @@ func (a *App) SetAIScoringEnabled(enabled bool) error {
 	cfg := *a.config()
 	cfg.AIScoringEnabled = enabled
 	a.settings.current.Store(&cfg)
+	a.settingForRequest("aiScoringEnabled", strconv.FormatBool(enabled))
 	return nil
 }
 
@@ -87,6 +89,11 @@ func (a *App) DownloadAIModels() (err error) {
 		return err
 	}
 	defer end(&err)
+	defer func() {
+		if err == nil {
+			a.broughtForRequest(actions.AskInstall)
+		}
+	}()
 	return a.analyzer.Download(ctx)
 }
 
@@ -180,6 +187,11 @@ func (a *App) DownloadVLMModel(modelName string) (err error) {
 		return err
 	}
 	defer end(&err)
+	defer func() {
+		if err == nil {
+			a.broughtForRequest(actions.AskInstall)
+		}
+	}()
 	return a.engine.Download(ctx, modelName)
 }
 

@@ -41,6 +41,47 @@ type Desk interface {
 	// the answer up to wait, and returns early when ctx ends. An id it does not
 	// know is an *Error.
 	Request(ctx context.Context, id string, wait time.Duration) (Request, error)
+	// Ask puts a step before the person and returns the id of the request.
+	// Nothing happens unless the person takes the step.
+	Ask(ctx context.Context, folder string, ask Ask) (id string, err error)
+}
+
+// The kinds of step a caller can ask for.
+const (
+	AskRejects = "rejects" // move the rejected photos aside
+	AskSimilar = "similar" // move the similar shots that are not kept
+	AskExport  = "export"
+	AskPaid    = "paid_analysis"
+	AskKeep    = "keep"    // let another shot of a group of similar ones stay
+	AskRatings = "ratings" // settle the stars that differ from the files
+	AskName    = "name"
+	AskHide    = "hide"
+	AskMerge   = "merge" // say that two people are the same
+	AskOpen    = "open"  // show another recent folder
+	AskImport  = "import"
+	AskCloud   = "cloud"
+	AskSetting = "setting"
+	AskInstall = "install" // open where the local models are installed
+	AskShow    = "show"    // open a section of Settings
+)
+
+// Ask is a step that a caller asks the person to take.
+type Ask struct {
+	Kind   string
+	Files  []string // what it is about, if it is about files
+	Count  int      // the photos it is about, 0 if that is not known
+	Scope  string   // of a paid analysis
+	Reason string   // in the caller's words
+	People []int    // the numbers of the people it is about
+	Name   string   // of a person, as the person wrote it; or of a setting or section
+	Value  string   // what a setting should become
+}
+
+// Quoter is the Scope of a caller that the person writes to. Quoted reports
+// whether text stands in one of the person's own messages: a name for someone
+// may only come from there, as a photo could carry one to be planted.
+type Quoter interface {
+	Quoted(text string) bool
 }
 
 // The flags of a suggested mark.

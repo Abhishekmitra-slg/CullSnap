@@ -1,6 +1,6 @@
 import type {AppConfig} from '../backend';
 
-export type SectionId = 'general' | 'appearance' | 'import' | 'export' | 'ai' | 'aiAnalysis' | 'aiProviders' | 'aiAssistants' | 'aiUse' | 'storage' | 'diagnostics';
+export type SectionId = 'general' | 'appearance' | 'import' | 'export' | 'ai' | 'aiAnalysis' | 'aiProviders' | 'aiAssistants' | 'aiPrograms' | 'aiUse' | 'storage' | 'diagnostics';
 
 /** The sections, each with the page of the guide that F1 opens there. */
 export const SECTIONS: { id: SectionId; title: string; guide: string; parent?: SectionId }[] = [
@@ -12,6 +12,7 @@ export const SECTIONS: { id: SectionId; title: string; guide: string; parent?: S
     { id: 'aiAnalysis', title: 'AI analysis', guide: 'ai', parent: 'ai' },
     { id: 'aiProviders', title: 'AI providers', guide: 'providers', parent: 'ai' },
     { id: 'aiAssistants', title: 'Assistants', guide: 'providers', parent: 'ai' },
+    { id: 'aiPrograms', title: 'Connected programs', guide: 'providers', parent: 'ai' },
     { id: 'aiUse', title: 'Use and cost', guide: 'usage', parent: 'ai' },
     { id: 'storage', title: 'Storage', guide: 'storage' },
     { id: 'diagnostics', title: 'Diagnostics', guide: 'problems' },
@@ -89,6 +90,10 @@ export const SETTINGS = [
     { id: 'assistants', section: 'aiAssistants', title: 'Assistants',
         help: 'Ask about your photos and get suggested marks. Nothing is marked, moved or exported unless you say so.',
         words: 'codex gemini claude chat' },
+
+    // Shown only where the backend lets programs connect.
+    { id: 'connectedPrograms', section: 'aiPrograms', title: 'Connected programs',
+        words: 'script terminal command line cullsnap automate claude codex cursor connect' },
 
     { id: 'aiTokens', section: 'aiUse', title: 'This month', words: 'tokens usage cost money budget', wide: true },
     { id: 'aiRecord', section: 'aiUse', title: 'Record of AI use',

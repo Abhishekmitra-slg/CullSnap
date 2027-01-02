@@ -127,7 +127,8 @@ export function useExportSheet(onComplete: (result: ExportResult) => void) {
     const place = usePlace(sheet);
     const destination = sheet?.destDir || place?.destination || '';
 
-    const open = async (choices: ExportChoices) => {
+    // what is the choice that the sheet starts with, if the caller knows it.
+    const open = async (choices: ExportChoices, what?: ExportWhat) => {
         const mine = ++opening.current;
         let options = ExportOptions.createFrom({ sidecars: true, liveVideo: true, raw: false, datePrefix: false });
         try {
@@ -141,7 +142,7 @@ export function useExportSheet(onComplete: (result: ExportResult) => void) {
         }
         if (mine !== opening.current) return;
         // Without picks the person says what to export; the sheet does not guess.
-        setSheet({ id: mine, choices, what: choices.picked.length > 0 ? 'picked' : '', folderName: sessionName(), destDir: '', options });
+        setSheet({ id: mine, choices, what: what ?? (choices.picked.length > 0 ? 'picked' : ''), folderName: sessionName(), destDir: '', options });
     };
 
     const update = (change: Partial<Sheet>) => setSheet(s => s && { ...s, ...change });

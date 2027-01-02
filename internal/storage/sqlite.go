@@ -943,6 +943,10 @@ func (s *SQLiteStore) MergeFaceClusters(by trace.By, sourceID, targetID int64) e
 		return err
 	}
 
+	if err := rememberMerge(tx, folderPath, sourceID, targetID); err != nil {
+		return err
+	}
+
 	// Reassign all detections from source to target.
 	_, err = tx.Exec(`UPDATE face_detections SET cluster_id = ? WHERE cluster_id = ?`, targetID, sourceID)
 	if err != nil {
@@ -1031,6 +1035,9 @@ func (s *SQLiteStore) DeleteFacesForFolder(by trace.By, folderPath string) error
 		if _, err := tx.Exec(`DELETE FROM face_detections WHERE photo_path LIKE ?`, under); err != nil {
 			return fmt.Errorf("failed to delete face detections: %w", err)
 		}
+		if _, err := tx.Exec(`DELETE FROM face_merges WHERE folder_path = ? OR folder_path LIKE ?`, folderPath, under); err != nil {
+			return fmt.Errorf("failed to delete merges: %w", err)
+		}
 		if _, err := tx.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath); err != nil {
 			return fmt.Errorf("failed to delete face clusters: %w", err)
 		}
@@ -1076,6 +1083,7 @@ func (s *SQLiteStore) OutdateAIData(by trace.By, folderPath string, forgetPeople
 	if forgetPeople {
 		statements = append(statements,
 			statement{query: `DELETE FROM face_detections WHERE photo_path LIKE ?`, args: []any{under}},
+			statement{query: `DELETE FROM face_merges WHERE folder_path = ?`, args: []any{folderPath}},
 			statement{query: `DELETE FROM face_clusters WHERE folder_path = ?`, args: []any{folderPath}})
 	}
 	for _, backend := range local.Backends {
@@ -1175,6 +1183,10 @@ func (s *SQLiteStore) ReplaceFaceClusters(by trace.By, folderPath string, people
 		 WHERE cluster_id IN (SELECT id FROM face_clusters WHERE folder_path = ?)`, folderPath,
 	); err != nil {
 		return fmt.Errorf("failed to detach faces: %w", err)
+	}
+	// The groups are made anew, so an earlier merge can't be taken back.
+	if _, err := tx.Exec(`DELETE FROM face_merges WHERE folder_path = ?`, folderPath); err != nil {
+		return fmt.Errorf("failed to delete merges: %w", err)
 	}
 	if _, err := tx.Exec(`DELETE FROM face_clusters WHERE folder_path = ?`, folderPath); err != nil {
 		return fmt.Errorf("failed to delete face clusters: %w", err)

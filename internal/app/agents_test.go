@@ -480,3 +480,25 @@ func TestTheShownFolderIsTheOneThatWasScanned(t *testing.T) {
 	older(nil)
 	assert.Equal(t, filepath.Join(dir, "newer"), window.ShownFolder(), "a scan that was overtaken says nothing")
 }
+
+func TestAnAssistantCanAskForANameThatThePersonWrote(t *testing.T) {
+	f := newAssistantApp(t)
+	person, err := f.store.SaveFaceCluster(actor(f.store), &storage.FaceCluster{FolderPath: f.dir, Label: "Person 1", PhotoCount: 1})
+	require.NoError(t, err)
+	_, err = f.store.SaveFaceDetection(actor(f.store), &storage.FaceDetection{PhotoPath: filepath.Join(f.dir, "one.jpg"), ClusterID: &person})
+	require.NoError(t, err)
+	var answer map[string]any
+	f.program.script = func(sink agent.Sink, _ []agent.Block) error {
+		f.call(t, sink, "people_list", `{}`)
+		answer = f.call(t, sink, "people_set", `{"person":"person1","name":"Mia"}`)
+		return nil
+	}
+	require.NoError(t, f.StartAssistant("codex", f.dir))
+	_, err = f.AskAssistant(AssistantPrompt{Text: "The first one is Mia."})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(f.review.Requests().Waiting()) == 1 }, 10*time.Second, 10*time.Millisecond)
+	assert.NotEmpty(t, answer)
+
+	require.NoError(t, f.RenameFaceCluster(int(person), "Mimi"))
+	assert.Empty(t, f.review.Requests().Waiting())
+}

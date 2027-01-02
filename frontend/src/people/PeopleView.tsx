@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, MoreHorizontal, X } from 'lucide-react';
 import {
-    GetVLMRankingsForFolder, HideFaceCluster, MergeFaceClusters, RenameFaceCluster,
+    GetVLMRankingsForFolder, HideFaceCluster, MergeFaceClusters, RenameFaceCluster, UndoFaceMerge,
 } from '../../wailsjs/go/app/App';
 import type {VLMRankingGroupRow} from '../backend';
 import { reportError } from '../errorLog';
+import { messageOf } from '../settings/useSettings';
 import { formatCount } from '../numbers';
 import { Button } from '../ui/Button/Button';
 import { IconButton } from '../ui/IconButton/IconButton';
@@ -15,6 +16,7 @@ import { PersonMenu } from './PersonMenu';
 import { PersonPicture } from './PersonPicture';
 import styles from './PeopleView.module.css';
 import {isPanelEscape} from '../shortcuts';
+import {visible} from '../assistant/parseMarkdown';
 
 interface PeopleViewProps {
     people: Person[];
@@ -34,6 +36,15 @@ interface PeopleViewProps {
      *  because the list shown is then likely out of date. */
     onPeopleChanged: () => void;
     onClose: () => void;
+    /** A change that an assistant asks for, put before the person here. */
+    asked?: PeopleAsk | null;
+}
+
+/** What an assistant asks to do to people. */
+export interface PeopleAsk {
+    kind: 'name' | 'hide' | 'merge';
+    people: readonly number[];
+    name?: string;
 }
 
 /**
@@ -72,6 +83,29 @@ export function PeopleView(props: PeopleViewProps) {
     const rankingOf = (person: Person) => rankings.find(r => r.groupLabel === person.label && r.rankings?.length > 0);
 
     // A new analysis can remove either person while the user is choosing.
+    // Taken up once, as if the person had started it: they still finish it.
+    const [taken, setTaken] = useState<PeopleAsk | null>(null);
+    const [hiding, setHiding] = useState<number | null>(null);
+    // A name that an assistant asks for is never put into the rename field, which
+    // saves when it loses the focus: only the button here saves it.
+    const [naming, setNaming] = useState<{ id: number; name: string } | null>(null);
+    if (props.asked && props.asked !== taken && people.length > 0) {
+        setTaken(props.asked);
+        const [first, second] = props.asked.people;
+        setHiding(null);
+        setNaming(null);
+        if (props.asked.kind === 'name') {
+            setNaming({ id: first, name: props.asked.name ?? '' });
+        } else if (props.asked.kind === 'merge') {
+            setMergeSource(first);
+            setMergeWith(second);
+        } else {
+            setHiding(first);
+        }
+    }
+    const toHide = people.find(p => p.id === hiding);
+    const toName = people.find(p => p.id === naming?.id);
+
     const mergePerson = people.find(p => p.id === mergeSource);
     const mergePartner = mergePerson && people.find(p => p.id === mergeWith);
     const merging = mergePerson !== undefined;
@@ -79,7 +113,7 @@ export function PeopleView(props: PeopleViewProps) {
     const rankedPerson = people.find(p => p.id === ranked);
     const ranking = rankedPerson && rankingOf(rankedPerson);
 
-    // Merging can't be undone, so a name that the user typed is only dropped when they say so.
+    // A merge can only be undone for a while, so a name that the user typed is only dropped when they say so.
     const mergeChoices = (() => {
         if (!mergePerson || !mergePartner) return [];
         const named = [mergePerson, mergePartner].filter(p => !isAutoNamed(p.label));
@@ -130,11 +164,24 @@ export function PeopleView(props: PeopleViewProps) {
         return () => window.removeEventListener('keydown', handler, true);
     }, []);
 
+    // The latest merge of this visit, which can be taken back.
+    const [merged, setMerged] = useState<{ into: number; name: string; problem?: string } | null>(null);
+    const undoMerge = ({ into }: { into: number }) => {
+        UndoFaceMerge(into)
+            .then(() => setMerged(null))
+            .catch((e: unknown) => {
+                reportError('undo a merge of people', e);
+                setMerged(m => m && { ...m, problem: messageOf(e) });
+            })
+            .finally(onPeopleChanged);
+    };
     const merge = (keptId: number) => {
         if (!mergePerson || !mergePartner) return;
         const goneId = keptId === mergePerson.id ? mergePartner.id : mergePerson.id;
         console.debug('[people] merging person', goneId, 'into', keptId);
+        const gone = goneId === mergePerson.id ? mergePerson : mergePartner;
         MergeFaceClusters(goneId, keptId)
+            .then(() => setMerged({ into: keptId, name: gone.label }))
             .catch((e: unknown) => reportError('merge people', e))
             .finally(onPeopleChanged);
         endMerge(keptId);
@@ -183,6 +230,26 @@ export function PeopleView(props: PeopleViewProps) {
                             <>
                                 <span role="status">Choose who to merge with {mergePerson.label}</span>
                                 <Button kind="quiet" size="small" onClick={() => endMerge(mergePerson.id)}>Cancel</Button>
+                            </>
+                        )}
+                        {!mergePerson && toHide && (
+                            <>
+                                <span role="status">Hide {toHide.label}?</span>
+                                <Button kind="quiet" size="small" onClick={() => { hide(toHide.id, true); setHiding(null); }}>Hide</Button>
+                                <Button kind="quiet" size="small" onClick={() => setHiding(null)}>Keep</Button>
+                            </>
+                        )}
+                        {!mergePerson && !toHide && toName && naming && (
+                            <>
+                                <span role="status">Name {toName.label} “{visible(naming.name)}”?</span>
+                                <Button kind="quiet" size="small" onClick={() => { rename(toName.id, naming.name); setNaming(null); }}>Name</Button>
+                                <Button kind="quiet" size="small" onClick={() => setNaming(null)}>Cancel</Button>
+                            </>
+                        )}
+                        {!mergePerson && !toHide && !toName && merged && (
+                            <>
+                                <span role="status">{merged.problem ?? `Merged ${merged.name}`}</span>
+                                {!merged.problem && <Button kind="quiet" size="small" onClick={() => undoMerge(merged)}>Undo</Button>}
                             </>
                         )}
                     </div>

@@ -28,6 +28,8 @@ export interface RatingFiles {
     keepOwnStars: () => void;
     saveEarlier: () => void;
     dismiss: () => void;
+    /** Brings back the questions that were put aside. */
+    askAgain: () => void;
     /** To be called when the question about differing stars is on screen. */
     onScreen: () => void;
 }
@@ -137,5 +139,7 @@ export function useRatingFiles(dir: string, reload: (dir: string) => Promise<voi
         saveEarlier: () => void answer(() => SaveOlderRatings(dir)),
         dismiss,
         onScreen,
+        /** Brings back the questions that were put aside. */
+        askAgain: () => setDismissed(new Set()),
     };
 }

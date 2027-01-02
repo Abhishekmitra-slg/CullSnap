@@ -21,7 +21,7 @@ export function MergePeopleModal({ first, second, choices, onMerge, onCancel }: 
     return (
         <AlertDialog
             title={`Merge ${first.label} and ${second.label}?`}
-            description={<span className={styles.summary}>{choices.length > 1 && 'Choose the name to keep. '}This can't be undone.</span>}
+            description={<span className={styles.summary}>{choices.length > 1 && 'Choose the name to keep. '}You can undo it while People stays open.</span>}
             danger
             confirmLabel={one.label}
             onConfirm={one.onConfirm}

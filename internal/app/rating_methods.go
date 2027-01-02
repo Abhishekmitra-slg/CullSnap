@@ -1,7 +1,10 @@
 package app
 
 import (
+	"cullsnap/internal/actions"
 	"cullsnap/internal/ratings"
+	"cullsnap/internal/review"
+	"path/filepath"
 )
 
 // ratingsInXMPKey holds "false" once the person has switched the rating files
@@ -75,7 +78,11 @@ func (a *App) ResolveRatings(dirPath string, useFiles bool) (err error) {
 		return err
 	}
 	defer end(&err)
-	return a.ratings.Resolve(ctx, dirPath, useFiles)
+	if err := a.ratings.Resolve(ctx, dirPath, useFiles); err != nil {
+		return err
+	}
+	a.changedForRequest(actions.AskRatings, func(d review.Detail) bool { return filepath.Clean(d.Folder) == filepath.Clean(dirPath) })
+	return nil
 }
 
 // SaveOlderRatings writes the files for the ratings of a folder that were given

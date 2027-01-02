@@ -106,6 +106,12 @@ var commands = []command.Command{
 		},
 	},
 	{
+		Words: []string{"rating-conflicts", "list"},
+		Tool:  "rating_conflicts_list",
+		Title: "List rating conflicts",
+		Help:  "Photos whose stars differ between CullSnap and their .xmp file, with CullSnap's stars.",
+	},
+	{
 		Words: []string{"requests", "status"},
 		Tool:  "requests_status",
 		Title: "Check a request",
@@ -113,10 +119,22 @@ var commands = []command.Command{
 		Args:  &command.Args{Field: "request", Kind: command.Text, Required: true, Help: "id of the request, as the tool that made it answered"},
 	},
 	{
+		Words: []string{"settings", "list"},
+		Tool:  "settings_list",
+		Title: "Read settings",
+		Help:  "The settings that may be asked for, with their values.",
+	},
+	{
 		Words: []string{"shoot", "summary"},
 		Tool:  "shoot_summary",
 		Title: "Summarize the shoot",
 		Help:  "Counts the photos, videos and marks of the folder and says what can be analyzed.",
+	},
+	{
+		Words: []string{"shoots", "list"},
+		Tool:  "shoots_list",
+		Title: "List recent folders",
+		Help:  "Recent folders with dates and counts, without names.",
 	},
 	{
 		Words: []string{"similar", "find"},

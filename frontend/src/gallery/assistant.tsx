@@ -42,8 +42,8 @@ function answer() {
 function cards() {
     answer();
     receiveProposal({turn: 1, run: 1, picks: 24, rejects: 61, ratings: 8, yours: 2, changed: 3, state: 'open'});
-    receiveRequest({turn: 1, id: 'r1', title: 'Claude asks to move 43 rejected photos aside.', reason: 'They are all out of focus.', state: 'open'});
-    receiveRequest({turn: 1, id: 'r2', title: 'Claude asks to export 24 picks.', state: 'closed', outcome: 'Declined'});
+    receiveRequest({kind: 'rejects', folder: '/p', turn: 1, id: 'r1', title: 'Claude asks to move 43 rejected photos aside.', reason: 'They are all out of focus.', state: 'open'});
+    receiveRequest({kind: 'rejects', folder: '/p', turn: 1, id: 'r2', title: 'Claude asks to export 24 picks.', state: 'closed', outcome: 'Declined'});
     receiveProposal({turn: 2, run: 2, picks: 60, rejects: 25, ratings: 0, yours: 0, changed: 0, state: 'applied', applied: 85});
     receiveLimit({turn: 1, what: 'pictures', more: 300});
     receiveState({state: 'ended', reason: 'Claude stopped answering.'});

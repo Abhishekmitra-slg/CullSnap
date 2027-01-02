@@ -35,6 +35,7 @@
   "Not undone",
   "Nothing to compare",
   "One photo of a group has to stay",
+  "Open the folder “",
   "People",
   "Picked",
   "Picked 1",
@@ -52,6 +53,7 @@
   "Similar shots",
   "Some files are not shown",
   "Suggested",
+  "There are no similar shots to move",
   "Undo",
   "Undo Last Move",
   "Unnamed person",
@@ -1276,7 +1278,7 @@
   "Choose the name to keep.",
   "Merge",
   "Merge as",
-  "This can't be undone."
+  "You can undo it while People stays open."
  ],
  "people/PeopleView.tsx": [
   "Best first",
@@ -1289,15 +1291,20 @@
   "Everyone found is hidden",
   "Filter by",
   "Hidden people (",
+  "Hide",
+  "Keep",
   "Looking for people…",
   "Merge with",
+  "Merged",
+  "Name",
   "Name of",
   "No people detected",
   "People",
   "Rename",
   "Rename, merge or hide",
   "Show",
-  "Show again"
+  "Show again",
+  "Undo"
  ],
  "people/PersonMenu.tsx": [
   "Hide from filter",
@@ -1445,6 +1452,7 @@
   "AI analysis",
   "AI providers",
   "Assistants",
+  "Connected programs",
   "Use and cost",
   "none added",
   "nothing this month",

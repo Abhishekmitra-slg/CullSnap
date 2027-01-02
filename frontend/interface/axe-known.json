@@ -142,5 +142,13 @@
   "assistant-suggestions-dark": {},
   "assistant-review-dark": {},
   "assistant-suggestions-light": {},
-  "assistant-review-light": {}
+  "assistant-review-light": {},
+  "programs-dark": {},
+  "program-connect-dark": {},
+  "program-add-dark": {},
+  "programs-light": {},
+  "program-connect-light": {},
+  "program-add-light": {},
+  "program-list-dark": {},
+  "program-list-light": {}
 }

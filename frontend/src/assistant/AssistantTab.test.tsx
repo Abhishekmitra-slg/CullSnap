@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 function tab(folder: string) {
-    return <AssistantTab assistants={[codex]} folder={folder} current={`${folder}/a.jpg`} selected={() => [`${folder}/b.jpg`]} onLeave={() => {}} />;
+    return <AssistantTab assistants={[codex]} folder={folder} current={`${folder}/a.jpg`} selected={() => [`${folder}/b.jpg`]} onLeave={() => {}} onReviewRequest={() => {}} />;
 }
 
 async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
