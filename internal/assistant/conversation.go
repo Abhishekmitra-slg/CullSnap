@@ -113,6 +113,9 @@ func (c *conversation) open(ctx context.Context, authMethod string) (agent.Conve
 			prepared.Release()
 		}
 	}
+	if prepared.Own != nil {
+		return c.openOwn(ctx, prepared, release)
+	}
 	server, err := toolserver.NewServer(ctx, deps.Tools, c, deps.Version)
 	if err != nil {
 		release()
@@ -139,6 +142,25 @@ func (c *conversation) open(ctx context.Context, authMethod string) (agent.Conve
 	c.running, c.cost = running, 0
 	c.mu.Unlock()
 	return running, closeAll, nil
+}
+
+// openOwn starts CullSnap's own assistant, which calls the tools itself and so
+// needs no server for them.
+func (c *conversation) openOwn(ctx context.Context, prepared Prepared, release func()) (agent.Conversation, func(), error) {
+	runner, err := prepared.Own(c)
+	if err != nil {
+		release()
+		return nil, nil, fmt.Errorf("failed to start the assistant: %w", err)
+	}
+	running, err := runner.Start(ctx, prepared.Launch, agent.Tools{}, c)
+	if err != nil {
+		release()
+		return nil, nil, fmt.Errorf("failed to start the assistant: %w", err)
+	}
+	c.mu.Lock()
+	c.running, c.cost = running, 0
+	c.mu.Unlock()
+	return running, release, nil
 }
 
 // ask runs one turn and writes it down.
@@ -291,6 +313,16 @@ func (c *conversation) end(turn *turnState, result agent.Turn, promptErr error) 
 		c.m.deps.Emit(EventLimit, LimitEvent{Turn: turn.number, What: LimitTime, More: int(agent.TurnLimit.Minutes())})
 	case stopped, result.Stop == agent.StopCancelled:
 		outcome = trace.OutcomeStopped
+	case result.Stop == agent.StopBudget:
+		outcome = trace.OutcomeLimit
+		event := LimitEvent{Turn: turn.number, What: LimitBudget}
+		if c.who.Money != nil {
+			event.Limit, event.More = c.who.Money()
+		}
+		c.m.deps.Emit(EventLimit, event)
+	case result.Stop == agent.StopMonthBudget:
+		outcome = trace.OutcomeLimit
+		c.m.deps.Emit(EventLimit, LimitEvent{Turn: turn.number, What: LimitMonth, Provider: c.who.SendsTo})
 	case result.Stop == agent.StopMaxTokens, result.Stop == agent.StopMaxTurns:
 		outcome = trace.OutcomePartial
 	}
@@ -344,7 +376,11 @@ func (c *conversation) limit(what string, more int) error {
 
 // Caller implements actions.Scope.
 func (c *conversation) Caller() actions.Caller {
-	return actions.Caller{ID: c.who.ID, Kind: actions.Session, Name: c.who.Name}
+	kind := actions.Session
+	if c.who.Builtin {
+		kind = actions.Builtin
+	}
+	return actions.Caller{ID: c.who.ID, Kind: kind, Name: c.who.Name}
 }
 
 // Check implements actions.Scope. It counts the call.

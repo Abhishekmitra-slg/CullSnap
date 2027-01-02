@@ -29,7 +29,7 @@ func TestWhatWorksWithoutTheApp(t *testing.T) {
 		{[]string{"help"}, ExitDone},
 		{[]string{"version"}, ExitDone},
 		{[]string{"status"}, ExitNotRunning},
-		{[]string{"open"}, ExitUsage},
+		{[]string{"open", "/a/folder"}, ExitUsage},
 		{[]string{"photos", "list"}, ExitUsage},
 		{[]string{"photos", "list", "--connection", "../x"}, ExitUsage},
 		{[]string{"photos", "list", "--connection", "cabcdef"}, ExitNotConnected},

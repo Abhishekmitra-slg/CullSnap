@@ -105,6 +105,8 @@ func terminal(cwd string) Terminal {
 	at := Terminal{Dir: cwd}
 	if info, err := os.Stdout.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
 		at.TTY = true
+		at.Width = columns(os.Stdout)
+		// A shell or a script may say otherwise.
 		if width, err := strconv.Atoi(os.Getenv("COLUMNS")); err == nil && width > 0 {
 			at.Width = width
 		}

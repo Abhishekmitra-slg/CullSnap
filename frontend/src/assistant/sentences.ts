@@ -45,8 +45,14 @@ export function cautions(p: ProposalEvent): string[] {
     return out;
 }
 
-export function limitReached(name: string, {what}: LimitEvent): string {
+const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+export function limitReached(name: string, {what, limit, provider}: LimitEvent): string {
     switch (what) {
+        case 'budget': return limit
+            ? `This conversation has reached its limit of ${dollars(limit)}. Suggestions made so far are kept.`
+            : 'This conversation has reached its limit. Suggestions made so far are kept.';
+        case 'month': return `This month’s budget for ${provider} is used up. Change it in Settings under AI. Suggestions made so far are kept.`;
         case 'calls': return `${name} has reached its limit of steps.`;
         case 'pictures': return `${name} has reached its limit of pictures.`;
         case 'suggestions': return `${name} has reached its limit of suggestions for one answer.`;
@@ -55,9 +61,11 @@ export function limitReached(name: string, {what}: LimitEvent): string {
 }
 
 /** What the button after a limit allows. */
-export function continueWith({what, more}: LimitEvent): string {
+export function continueWith({what, more, limit}: LimitEvent): string {
     const n = more.toLocaleString('en-US');
     switch (what) {
+        case 'budget': return limit ? `Raise the limit to ${dollars(limit + more)}` : 'Raise the limit';
+        case 'month': return '';
         case 'calls': return `Continue with ${n} more steps`;
         case 'pictures': return `Continue with ${n} more pictures`;
         case 'suggestions': return `Continue with ${n} more suggestions`;

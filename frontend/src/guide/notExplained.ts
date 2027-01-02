@@ -11,6 +11,11 @@ export const METHODS_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
         'GetAssistantModels', 'SetAssistantModel', 'SetAssistantMarksDirectly', 'UndoAssistantMarks', 'GetProposal', 'GetOpenProposals', 'SetProposalChoices',
         'DismissProposal', 'GetAssistantRecord', 'GetAgents', 'GetAgentAgreement', 'InstallAgent', 'RemoveAgent', 'EnableAgent', 'FindAgents', 'AddFoundAgent', 'ChooseCustomAgent', 'AddCustomAgent', 'GetAgentConsent',
     ],
+    // Hidden until it has been tried with a real key.
+    'CullSnap’s own assistant, not yet offered': [
+        'GetOwnAssistant', 'TestOwnAssistant', 'GetOwnAssistantConsent', 'AgreeToOwnAssistant',
+        'WithdrawOwnAssistantConsent', 'SetOwnAssistantLimit',
+    ],
 };
 
 /** Settings that no page names, by reason. */

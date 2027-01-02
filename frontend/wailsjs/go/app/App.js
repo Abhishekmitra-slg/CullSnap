@@ -18,6 +18,10 @@ export function AgreeToAIProvider(arg1, arg2, arg3) {
   return window['go']['app']['App']['AgreeToAIProvider'](arg1, arg2, arg3);
 }
 
+export function AgreeToOwnAssistant(arg1, arg2) {
+  return window['go']['app']['App']['AgreeToOwnAssistant'](arg1, arg2);
+}
+
 export function AnnouncedRatingFiles() {
   return window['go']['app']['App']['AnnouncedRatingFiles']();
 }
@@ -326,6 +330,14 @@ export function GetOpenProposals(arg1) {
   return window['go']['app']['App']['GetOpenProposals'](arg1);
 }
 
+export function GetOwnAssistant() {
+  return window['go']['app']['App']['GetOwnAssistant']();
+}
+
+export function GetOwnAssistantConsent(arg1) {
+  return window['go']['app']['App']['GetOwnAssistantConsent'](arg1);
+}
+
 export function GetPersonPicture(arg1) {
   return window['go']['app']['App']['GetPersonPicture'](arg1);
 }
@@ -586,6 +598,10 @@ export function SetMarks(arg1, arg2) {
   return window['go']['app']['App']['SetMarks'](arg1, arg2);
 }
 
+export function SetOwnAssistantLimit(arg1) {
+  return window['go']['app']['App']['SetOwnAssistantLimit'](arg1);
+}
+
 export function SetPhotoFlags(arg1, arg2, arg3) {
   return window['go']['app']['App']['SetPhotoFlags'](arg1, arg2, arg3);
 }
@@ -666,6 +682,10 @@ export function TestAIProvider(arg1) {
   return window['go']['app']['App']['TestAIProvider'](arg1);
 }
 
+export function TestOwnAssistant(arg1, arg2) {
+  return window['go']['app']['App']['TestOwnAssistant'](arg1, arg2);
+}
+
 export function ToggleSelection(arg1, arg2, arg3) {
   return window['go']['app']['App']['ToggleSelection'](arg1, arg2, arg3);
 }
@@ -696,4 +716,8 @@ export function WatchMetrics(arg1) {
 
 export function WithdrawAIConsent(arg1) {
   return window['go']['app']['App']['WithdrawAIConsent'](arg1);
+}
+
+export function WithdrawOwnAssistantConsent() {
+  return window['go']['app']['App']['WithdrawOwnAssistantConsent']();
 }

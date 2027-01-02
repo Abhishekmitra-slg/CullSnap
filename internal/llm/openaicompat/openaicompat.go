@@ -18,6 +18,10 @@ import (
 // Adapter is the name by which a profile asks for this package.
 const Adapter = "openaicompat"
 
+// ChatResponses is the ChatAPI of a profile that holds conversations with
+// Responses.
+const ChatResponses = "responses"
+
 // Provider asks one endpoint.
 type Provider struct{ client *llm.Client }
 

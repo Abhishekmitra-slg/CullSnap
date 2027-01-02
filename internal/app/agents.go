@@ -7,6 +7,7 @@ import (
 	"cullsnap/internal/agent/acp"
 	"cullsnap/internal/agent/catalog"
 	"cullsnap/internal/agent/install"
+	"cullsnap/internal/agent/ownkey"
 	"cullsnap/internal/assistant"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/review"
@@ -286,6 +287,9 @@ func (a *App) setUpAssistant(id string) (storage.Agent, catalog.Agent, error) {
 // prepareAssistant checks an assistant right before it starts: that the person
 // still agrees, and that its files are the pinned ones.
 func (a *App) prepareAssistant(ctx context.Context, id, authMethod string) (assistant.Prepared, error) {
+	if id == ownAssistantID {
+		return a.prepareOwn(ctx)
+	}
 	added, entry, err := a.setUpAssistant(id)
 	if err != nil {
 		return assistant.Prepared{}, err
@@ -353,7 +357,7 @@ func (a *App) StartAssistant(agentID, dir string) (err error) {
 	if !a.folderIsOpen(dir) {
 		return errFolderNotOpen
 	}
-	added, entry, err := a.setUpAssistant(agentID)
+	who, err := a.who(agentID)
 	if err != nil {
 		return err
 	}
@@ -363,11 +367,22 @@ func (a *App) StartAssistant(agentID, dir string) (err error) {
 	}
 	stop, cancel := endingContext(ctx)
 	defer cancel()
-	who := assistant.Assistant{ID: entry.ID, Name: entry.Name, Model: added.Model, SendsTo: entry.SendsTo}
 	if err := manager.Start(stop, who, filepath.Clean(dir)); err != nil {
 		return fmt.Errorf("failed to start the conversation: %w", err)
 	}
 	return nil
+}
+
+// who is the assistant behind an id, if it is set up.
+func (a *App) who(id string) (assistant.Assistant, error) {
+	if id == ownAssistantID {
+		return a.ownWho()
+	}
+	added, entry, err := a.setUpAssistant(id)
+	if err != nil {
+		return assistant.Assistant{}, err
+	}
+	return assistant.Assistant{ID: entry.ID, Name: entry.Name, Model: added.Model, SendsTo: entry.SendsTo}, nil
 }
 
 // StopAssistant ends the conversation. Its suggestions stay.
@@ -417,6 +432,9 @@ func (a *App) ContinueAssistant() (signIn *AssistantSignIn, err error) {
 	if manager == nil || manager.Folder() == "" {
 		return nil, errNoConversation
 	}
+	if manager.AssistantID() == ownAssistantID {
+		a.raiseOwnLimit()
+	}
 	return a.assistantTurn(ctx, manager, func() (agent.Turn, error) { return manager.Continue(ctx) })
 }
 
@@ -438,7 +456,10 @@ func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, tur
 	defer a.agents.asking.CompareAndSwap(number, 0)
 	job := a.jobs.Start(jobAssistant, manager.Folder(), "", manager.Cancel)
 	defer job.Finish(ctx, &err)
-	_, err = turn()
+	done, err := turn()
+	if id == ownAssistantID {
+		a.noteOwnStop(done.Stop)
+	}
 	if err == nil {
 		a.agents.fresh.Delete(id)
 	}
@@ -446,6 +467,7 @@ func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, tur
 	var needsSignIn *agent.SignInError
 	var ended *agent.EndedError
 	var key *agent.KeyMissingError
+	var own *ownkey.Failure
 	var public userError
 	switch {
 	case err == nil, errors.Is(err, context.Canceled), errors.Is(err, agent.ErrClosed):
@@ -462,6 +484,9 @@ func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, tur
 		return nil, errNoConversation
 	case errors.As(err, &public):
 		return nil, public
+	case errors.As(err, &own):
+		logger.Log.Info("app: the assistant could not answer", slog.Any("error", own.Err))
+		return nil, userError(own.Reason)
 	case errors.As(err, &key):
 		return nil, userError(key.Error())
 	case errors.As(err, &ended):

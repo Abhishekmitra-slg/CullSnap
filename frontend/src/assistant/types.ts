@@ -65,9 +65,13 @@ export interface RequestEvent {
 /** agent:limit: a limit of 7.5 was reached. */
 export interface LimitEvent {
     turn: number;
-    what: 'calls' | 'pictures' | 'suggestions' | 'time';
+    what: 'calls' | 'pictures' | 'suggestions' | 'time' | 'budget' | 'month';
     /** What "Continue" allows more of: as much again, in minutes for time. */
     more: number;
+    /** In cents: what a conversation with CullSnap's own assistant has used up. */
+    limit?: number;
+    /** Whose budget for the month is used up. */
+    provider?: string;
 }
 
 /** agent:show: photos the assistant offers to show. Nothing changes until the person asks. */

@@ -7,6 +7,7 @@
 | CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for their setup, runs and what they found | Nothing |
 | A provider, with the person's own key | `internal/llm`, `internal/describe/provider`, `internal/budget`, `internal/secrets`, `internal/outbound` | Copies of photos without metadata, after consent |
 | An assistant, a program CullSnap starts | `internal/agent`, `internal/assistant` | What the person allowed that agent |
+| CullSnap's own assistant, on a provider with the person's key | `internal/agent/ownkey`, `internal/assistant`, `internal/llm`, `internal/budget` | What the person agreed to for it, which is more than for an analysis |
 | A connected program, which the person starts | `internal/connect` | What the person allowed that program |
 
 `internal/boundaries` tests that they stay apart. `internal/describe` holds what describing means for both the own model and a provider, and knows no key, money or provider itself. The record (`internal/trace`) says for every result which kind made it, and the window names it.
@@ -57,10 +58,13 @@ Suggestions and requests wait in `internal/review` until the person decides. Not
 - An agent is offered on a system only where `internal/agent/conformance` passes. It runs other companies' programs, so run it only on a computer with nothing of worth. The workflow in `.github/workflows/agents.yml` does so for changes of agents and every night.
 - None of this is switched on for users yet: `internal/app/agents.go` connects it to the window, and its methods refuse unless `CULLSNAP_AGENTS=1` is set.
 
+CullSnap's own assistant (`internal/agent/ownkey`, set up in `internal/app/own_assistant.go`) is a second `agent.Runner` behind the same gate, but it calls the tools itself. Every request is held against `budget.Run` before it is sent, under one run id per conversation, and asks again whether the agreement and the address still hold. It is hidden unless `CULLSNAP_OWN_ASSISTANT=1` is set as well, until it has been tried with a real key.
+
 ## Connected programs
 
 - `internal/connect` keeps the connections of the person's own programs. Only the hash of a secret is stored, and the private socket listens only while a connection is on. What a connection may do, its limits per hour, its folders and its record are its `Scopes`.
 - `internal/connect/pipe` is what `cullsnap mcp` and the commands run. It sends the secret only into a folder and to a program of the same user, and it writes pictures itself, into the folder given with `--to` and never over a file.
 - The app reads a command line and writes its answer (`internal/connect/cli`), so that a new tool needs nothing new in the program people call.
+- `cullsnap open` only starts the app; it can't show a folder until `folder_open` exists. `requests wait` asks `requests_status` until the person has answered.
 - `internal/connect/install` puts the `cullsnap` command in place and takes it away, and replaces or removes nothing it did not put there. Nothing in the window offers it yet.
 - This is not switched on for users yet: `internal/app/connect.go` connects it, and it stays off unless `CULLSNAP_CONNECT=1` is set.
