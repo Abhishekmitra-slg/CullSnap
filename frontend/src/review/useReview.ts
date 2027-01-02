@@ -92,7 +92,13 @@ export function useReview({dir, marks, raws, showPhotos, visible, filterRun, cle
     useEffect(() => {
         if (!dir) return;
         return EventsOn('agent:marked', (m: {run: number; by: string; folder: string; changes: MarkChange[]}) => {
-            marked.current.set(m.run, {folder: m.folder, paths: [...marked.current.get(m.run)?.paths ?? [], ...m.changes.map(c => c.path)]});
+            // The assistant's own taking back comes the same way, and leaves the list.
+            const paths = new Set(marked.current.get(m.run)?.paths);
+            for (const c of m.changes) {
+                if ((c.setFlag && c.flagTo !== 'none') || (c.setStars && c.starsTo > 0)) paths.add(c.path);
+                else paths.delete(c.path);
+            }
+            marked.current.set(m.run, {folder: m.folder, paths: [...paths]});
             // Another folder's marks are read when it is opened, and are no step
             // of this one's history.
             if (m.folder !== dirRef.current) return;

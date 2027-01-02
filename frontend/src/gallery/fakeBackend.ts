@@ -242,6 +242,7 @@ function answers(scene: string): Answers {
         PreloadThumbnailsForPhotos: list => list,
         GetExportedStatus: () => ({[photos[3].Path]: true}),
         GetRejected: () => [],
+        GetOpenProposals: () => [],
         GetRejectUndoCount: () => 0,
         GetPhotoInfo: () => photos.map((p, i) => ({
             path: p.Path, takenAt: `2026-09-12T10:${String(i).padStart(2, '0')}:00.000`,

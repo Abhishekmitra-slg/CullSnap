@@ -68,11 +68,13 @@ describe('useReview', () => {
     it('shows what an assistant marked itself and says how much a take back left', async () => {
         const hook = review();
         await waitFor(() => expect(events.has('agent:marked')).toBe(true));
-        const changes = [{path: '/s/a.jpg'}, {path: '/s/b.jpg'}, {path: '/s/c.jpg'}];
+        const changes = ['/s/a.jpg', '/s/b.jpg', '/s/c.jpg', '/s/d.jpg'].map(path => ({path, setFlag: true, flagTo: 'pick'}));
         act(() => events.get('agent:marked')?.({run: 8, by: 'Codex', folder: '/other', changes}));
         expect(takeIn).not.toHaveBeenCalled();
         act(() => events.get('agent:marked')?.({run: 9, by: 'Codex', folder: '/s', changes}));
         expect(takeIn).toHaveBeenCalledTimes(1);
+        // The assistant takes one of its marks back.
+        act(() => events.get('agent:marked')?.({run: 9, by: 'Codex', folder: '/s', changes: [{path: '/s/d.jpg', setFlag: true, flagTo: 'none'}]}));
         act(() => hook.result.current.showApplied(9));
         expect(showPhotos).toHaveBeenLastCalledWith(['/s/a.jpg', '/s/b.jpg', '/s/c.jpg']);
         vi.mocked(backend.UndoAssistantMarks).mockResolvedValue(changes.slice(0, 1) as never);
