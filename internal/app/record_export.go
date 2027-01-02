@@ -64,7 +64,7 @@ func (a *App) writeAIRecord(ctx context.Context, path string) (err error) {
 		}
 		_ = file.Close() //nolint:errcheck // closed already unless writing failed
 		if errRemove := os.Remove(file.Name()); errRemove != nil && !errors.Is(errRemove, os.ErrNotExist) {
-			logger.Log.Warn("app: a half written record is left", "path", file.Name(), "error", errRemove)
+			logger.Log.Warn("app: a half written record is left", "error", errors.Unwrap(errRemove))
 		}
 	}()
 	lines, err := a.writeRecordLines(ctx, file)
