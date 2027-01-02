@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"cullsnap/internal/suggest"
 	"cullsnap/internal/trace"
 	"database/sql"
 	"errors"
@@ -119,6 +120,9 @@ func setFlag(tx *sql.Tx, by trace.By, lines *[]trace.Entry, path, sessionID stri
 // writeFlag stores a flag with its maker. Only a method that also writes the
 // line of history may call it.
 func writeFlag(tx *sql.Tx, path, sessionID string, flag Flag, maker markMaker, now time.Time) error {
+	if err := unaccept(tx, path); err != nil {
+		return err
+	}
 	statements, err := flagStatements(flag)
 	if err != nil {
 		return err
@@ -127,6 +131,17 @@ func writeFlag(tx *sql.Tx, path, sessionID string, flag Flag, maker markMaker, n
 		if _, err := tx.Exec(statement, path, sessionID, now, maker.source, maker.approved); err != nil {
 			return fmt.Errorf("failed to flag %s: %w", path, err)
 		}
+	}
+	return nil
+}
+
+// unaccept takes back what the person accepted in a review for a file whose
+// marks are written again: the yes was given about the marks it had then, and
+// must not overwrite newer ones.
+func unaccept(tx *sql.Tx, path string) error {
+	if _, err := tx.Exec(`UPDATE agent_suggestions SET choice = ? WHERE path = ? AND state = ? AND choice = ?`,
+		suggest.ChoiceNone, path, suggest.Open, suggest.ChoiceAccepted); err != nil {
+		return fmt.Errorf("failed to take back what was accepted for %s: %w", path, err)
 	}
 	return nil
 }
@@ -183,6 +198,9 @@ func starsEntry(path string, was, stars int, maker markMaker) trace.Entry {
 // writeRating stores stars with their maker. Only a method that also writes the
 // line of history may call it.
 func writeRating(tx *sql.Tx, path string, rating int, maker markMaker, now time.Time) error {
+	if err := unaccept(tx, path); err != nil {
+		return err
+	}
 	var err error
 	if rating <= 0 {
 		_, err = tx.Exec(`DELETE FROM ratings WHERE path = ?`, path)

@@ -25,14 +25,18 @@ export interface ProposalActions {
     onShow?: (run: number) => void;
 }
 
-export function ProposalCard({name, proposal: p, actions}: {name: string; proposal: ProposalEvent; actions: ProposalActions}) {
+export function ProposalCard({name, proposal: p, actions, reviewing}: {
+    name: string; proposal: ProposalEvent; actions: ProposalActions;
+    /** This one is being reviewed in the grid, which has the main button then. */
+    reviewing?: boolean;
+}) {
     const small = (label: string, run: ((run: number) => void) | undefined, kind: 'primary' | 'quiet' = 'quiet') =>
         // Keyed, so that the focus on "Review" does not become focus on "Undo".
         run && <Button key={label} size="small" kind={kind} onClick={() => run(p.run)}>{label}</Button>;
     let buttons: ReactNode = null;
     if (p.state === 'open') {
         buttons = <>
-            {small('Review', actions.onReview, 'primary')}
+            {reviewing ? <span className={styles.note}>Reviewing…</span> : small('Review', actions.onReview, 'primary')}
             {small('Apply all', actions.onApplyAll)}
             {small('Dismiss', actions.onDismiss)}
         </>;
@@ -49,6 +53,15 @@ export function ProposalCard({name, proposal: p, actions}: {name: string; propos
             {p.state === 'applied' && <p className={styles.note}>Applied {(p.applied ?? 0).toLocaleString('en-US')}</p>}
             {p.state === 'dismissed' && <p className={styles.note}>Dismissed</p>}
             {p.state === 'outdated' && <p className={styles.note}>Nothing is left to apply</p>}
+        </Card>
+    );
+}
+
+export function ShowCard({name, files, onShow}: {name: string; files: readonly string[]; onShow?: (files: readonly string[]) => void}) {
+    const count = files.length === 1 ? '1 photo' : `${files.length.toLocaleString('en-US')} photos`;
+    return (
+        <Card label="Photos" actions={onShow && <Button size="small" onClick={() => onShow(files)}>Show {files.length === 1 ? 'it' : 'them'}</Button>}>
+            <p>{name} offers to show {count}.</p>
         </Card>
     );
 }

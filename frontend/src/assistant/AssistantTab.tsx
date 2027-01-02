@@ -1,6 +1,6 @@
 // The tab of the inspector: the conversation, joined to the backend. What is
 // said and done arrives as events, which assistantStore takes in.
-import {useEffect, useRef, useState, type ReactNode} from 'react';
+import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
     AskAssistant, CancelAssistantTurn, ContinueAssistant, DismissProposal, GetAssistantModels,
     SetAssistantModel, SignInAgent, StartAssistant,
@@ -13,7 +13,7 @@ import {messageOf} from '../settings/useSettings';
 import {Button} from '../ui/Button/Button';
 import {Select} from '../ui/Select/Select';
 import {addPrompt, clearConversation, useConversation} from './assistantStore';
-import {Conversation, type ConversationActions} from './Conversation';
+import {Conversation, type ConversationActions, type ConversationProps} from './Conversation';
 import styles from './assistant.module.css';
 
 export interface AssistantTabProps {
@@ -25,18 +25,23 @@ export interface AssistantTabProps {
     current: string;
     selected: () => string[];
     onLeave: () => void;
+    /** What the cards can do with suggestions and offered photos. */
+    suggestions?: Pick<ConversationActions, 'onReview' | 'onApplyAll' | 'onUndo' | 'onShow' | 'onShowFiles' | 'onDismiss'>;
+    /** Suggestions of this folder that still wait, also from before a restart. */
+    waiting?: ConversationProps['waiting'];
+    reviewing?: number;
 }
 
 const NO_MODELS: AssistantModels['models'] = [];
 
-export function AssistantTab({assistants, folder, current, selected, onLeave}: AssistantTabProps) {
+export function AssistantTab({assistants, folder, current, selected, onLeave, suggestions, waiting, reviewing}: AssistantTabProps) {
     const {subject, state} = useConversation();
     const [chosen, setChosen] = useState('');
     const [problem, setProblem] = useState('');
     const [signIn, setSignIn] = useState<AssistantSignIn | null>(null);
     const [models, setModels] = useState<AssistantModels | null>(null);
     // Asked again after a sign-in: the question that had to wait for it.
-    const waiting = useRef('');
+    const unasked = useRef('');
 
     const id = subject?.agent || chosen;
     const assistant = assistants.find(a => a.id === id) ?? assistants[0];
@@ -69,7 +74,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave}: A
             const needed = await run();
             setSignIn(needed ?? null);
             if (needed) return;
-            waiting.current = '';
+            unasked.current = '';
             await loadModels();
         } catch (e) {
             fail(what, e);
@@ -77,7 +82,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave}: A
     };
 
     const ask = (text: string) => turn('ask', () => {
-        waiting.current = text;
+        unasked.current = text;
         return AskAssistant({text, current, selected: selected(), mentioned: []});
     });
 
@@ -94,7 +99,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave}: A
     }, [folder]);
 
     const method = signIn?.methods[0];
-    const actions: ConversationActions = {
+    const built: ConversationActions = {
         onSend: text => void send(text),
         onStop: () => void CancelAssistantTurn().catch(e => fail('stop', e)),
         onContinue: () => void turn('continue', ContinueAssistant),
@@ -102,16 +107,42 @@ export function AssistantTab({assistants, folder, current, selected, onLeave}: A
             setProblem('');
             SignInAgent(method.id).then(() => {
                 setSignIn(null);
-                if (waiting.current) void ask(waiting.current);
+                if (unasked.current) void ask(unasked.current);
             }).catch(e => fail('sign in', e));
         }),
         onTryAgain: () => {
-            if (waiting.current) void ask(waiting.current);
+            if (unasked.current) void ask(unasked.current);
         },
         onStartNew: () => void start(),
         onLeave,
         onDismiss: run => void DismissProposal(run).catch(e => fail('dismiss', e)),
+        ...suggestions,
     };
+    // The same functions at every render, so that an entry of the conversation
+    // draws again only when it changes itself.
+    const latest = useRef(built);
+    useLayoutEffect(() => {
+        latest.current = built;
+    });
+    const canSignIn = !!method;
+    const canReview = !!suggestions;
+    const actions = useMemo<ConversationActions>(() => ({
+        onSend: text => latest.current.onSend(text),
+        onStop: () => latest.current.onStop(),
+        onContinue: () => latest.current.onContinue(),
+        onSignIn: canSignIn ? () => latest.current.onSignIn?.() : undefined,
+        onTryAgain: () => latest.current.onTryAgain(),
+        onStartNew: () => latest.current.onStartNew(),
+        onLeave: () => latest.current.onLeave(),
+        onDismiss: run => latest.current.onDismiss?.(run),
+        ...(canReview && {
+            onReview: (run: number) => latest.current.onReview?.(run),
+            onApplyAll: (run: number) => latest.current.onApplyAll?.(run),
+            onUndo: (run: number) => latest.current.onUndo?.(run),
+            onShow: (run: number) => latest.current.onShow?.(run),
+            onShowFiles: (files: readonly string[]) => latest.current.onShowFiles?.(files),
+        }),
+    }), [canSignIn, canReview]);
 
     const offered = models?.models ?? NO_MODELS;
     const note = assistant.tooOld
@@ -133,6 +164,8 @@ export function AssistantTab({assistants, folder, current, selected, onLeave}: A
     return (
         <Conversation
             name={assistant.name}
+            waiting={waiting}
+            reviewing={reviewing}
             where={assistantSendsTo(assistant.name, assistant.sendsTo, false)}
             folder={baseName(subject?.folder ?? folder)}
             actions={actions}

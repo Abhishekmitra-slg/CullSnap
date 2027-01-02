@@ -16,6 +16,8 @@ interface FilterBarProps {
     /** Capture times are still being read, so the order by them is not there yet. */
     reading: boolean;
     people: { id: number; label: string }[];
+    /** What the chip of the filter by files is called. */
+    runName?: string;
     /** Whether a RAW and its JPEG are shown as one photo. */
     pairs: boolean;
     onPairs: (pairs: boolean) => void;
@@ -30,7 +32,7 @@ const ORDER_NAMES: Record<Order, string> = { time: 'Capture time', name: 'Name',
 const SCORES = [0, 50, 70, 85];
 const icon = { size: 14, strokeWidth: 1.5 };
 
-export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, reading, people, pairs, onPairs }: FilterBarProps) {
+export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, reading, people, pairs, onPairs, runName = 'One AI run' }: FilterBarProps) {
     const ref = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
     // What the chips took when they did not fit, and which chips those were.
@@ -46,7 +48,7 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
     }, []);
     // Their words and counts differ, so what they need is also measured. Anything
     // shown can change it: a pressed chip adds "Clear filters", for one.
-    const chips = JSON.stringify([filters, counts, order, reading, pairs, people]);
+    const chips = JSON.stringify([filters, counts, order, reading, pairs, people, runName]);
     const narrow = width > 0 && (width < need || width < tooNarrow.width);
     useLayoutEffect(() => {
         const bar = ref.current;
@@ -212,7 +214,7 @@ export function FilterBar({ filters, counts, onChange, onClear, order, onOrder, 
             )}
             {filters.run.length > 0 && (
                 <Button kind="quiet" size="small" className={styles.active} aria-pressed onClick={() => onChange({ run: [] })}>
-                    One AI run
+                    {runName}
                 </Button>
             )}
             {count > 0 && (
