@@ -135,3 +135,20 @@ func TestResetKeepsTheChoiceAboutRatingFiles(t *testing.T) {
 	require.NoError(t, app.SaveAppConfig(cfg))
 	assert.False(t, stateOf(t, app, dir).Announce)
 }
+
+// What the card of an assistant's request says about this setting, against the
+// setting itself: no file is made for stars given before.
+func TestSwitchingStarsInFilesOnMakesNoFileForEarlierStars(t *testing.T) {
+	app, dir, photos := ratingApp(t, "a.CR3", "b.CR3")
+	cfg := *app.config()
+	cfg.RatingsInXMP = false
+	app.settings.current.Store(&cfg)
+	require.NoError(t, app.store.SaveRating(actor(app.store), photos[0], 4))
+	writeSidecar(t, filepath.Join(dir, "b.xmp"), 3)
+	app.ratings.Check(dir)
+
+	require.NoError(t, app.SetSetting("ratingsInXMP", "true"))
+	app.syncForTest(photos)
+	assert.NoFileExists(t, filepath.Join(dir, "a.xmp"))
+	assert.Equal(t, 3, starsOf(t, app, photos[1]), "stars of a file that is there are taken over")
+}

@@ -368,6 +368,7 @@ function answers(scene: string): Answers {
         GetMarkMakers: () => [],
         GetStaleVLMStatus: () => ({stale: false, staleFolders: [], currentPrompt: 1}),
         GetVLMRankingsForFolder: () => [],
+        GetLatestFaceMerge: () => ({into: 0, name: ''}),
         SelectExportDirectory: () => '/Users/sam/Desktop',
         GetExportPlace: () => ({destination: '/Users/sam/Desktop', folderExists: false, missing: false, freeBytes: 214_000_000_000}),
         EstimateExport: (paths, options) => ({

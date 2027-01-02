@@ -1249,6 +1249,20 @@ export namespace app {
 		}
 	}
 	
+	export class FaceMerge {
+	    into: number;
+	    name: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FaceMerge(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.into = source["into"];
+	        this.name = source["name"];
+	    }
+	}
 	export class FoundAgent {
 	    id: string;
 	    agent: string;

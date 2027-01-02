@@ -11,6 +11,8 @@ export type AddTab = 'folder' | 'device' | 'cloud';
 /** Which tab was asked for. Every asking is a new object, also for the same tab. */
 export interface AddRequest {
     tab: AddTab;
+    /** The assistant whose request opened the sheet. */
+    askedBy?: string;
 }
 
 interface AddSheetProps {
@@ -51,7 +53,7 @@ export function AddSheet(props: AddSheetProps) {
     const devices = props.asked.tab === 'device' || ['darwin', 'windows', 'linux'].includes(props.os);
 
     return (
-        <Dialog title="Add photos" guide={GUIDE[tab]} onClose={props.onClose}>
+        <Dialog askedBy={props.asked.askedBy} title="Add photos" guide={GUIDE[tab]} onClose={props.onClose}>
             <div className={styles.sheet}>
                 <Tabs label="Where the photos are" value={tab} onChange={select} tabs={[
                     { value: 'folder', label: 'Folder', content: <FolderTab onChooseFolder={started(props.onChooseFolder)} /> },

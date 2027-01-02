@@ -28,7 +28,7 @@ export interface AssistantTabProps {
     selected: () => string[];
     onLeave: () => void;
     /** Opens the usual dialog for a step that the assistant asks for. */
-    onReviewRequest: (request: RequestEvent) => void;
+    onReviewRequest: (request: RequestEvent, askedBy: string) => void;
     /** What the cards can do with suggestions and offered photos. */
     suggestions?: Pick<ConversationActions, 'onReview' | 'onApplyAll' | 'onUndo' | 'onShow' | 'onShowFiles' | 'onDismiss' | 'onTakeBack'>;
     /** Suggestions of this folder that still wait, also from before a restart. */
@@ -124,7 +124,7 @@ export function AssistantTab({
         onLeave,
         onDirect: on => void SetAssistantMarksDirectly(on).then(() => setDirect(on)).catch(e => fail('marking directly', e)),
         onDismiss: run => void DismissProposal(run).catch(e => fail('dismiss', e)),
-        onOpen: onReviewRequest,
+        onOpen: request => onReviewRequest(request, assistant.name),
         onDecline: id => void DeclineAgentRequest(id).catch(e => fail('decline', e)),
         ...suggestions,
         onChangeLimit: assistant.id === OWN_ASSISTANT ? onChangeLimit : undefined,

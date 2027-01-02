@@ -346,6 +346,10 @@ export function GetJobs() {
   return window['go']['app']['App']['GetJobs']();
 }
 
+export function GetLatestFaceMerge(arg1) {
+  return window['go']['app']['App']['GetLatestFaceMerge'](arg1);
+}
+
 export function GetLayout() {
   return window['go']['app']['App']['GetLayout']();
 }

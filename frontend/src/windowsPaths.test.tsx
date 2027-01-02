@@ -94,6 +94,7 @@ describe('Windows paths', () => {
 
     it('loads rankings for the open folder and shows file names', async () => {
         vi.mocked(App.GetPersonPicture).mockResolvedValue('');
+        vi.mocked(App.GetLatestFaceMerge).mockResolvedValue({ into: 0, name: '' });
         vi.mocked(App.GetVLMRankingsForFolder).mockResolvedValue([
             { id: 1, groupLabel: 'Person 1', photoCount: 1, rankings: [{ photoPath: file, rank: 1, score: 0.9 }] },
         ] as never);

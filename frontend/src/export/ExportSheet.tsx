@@ -42,7 +42,7 @@ function What({ sheet, onChoose }: Pick<ExportSheetProps, 'sheet' | 'onChoose'>)
             {offered.map(([what, count]) => (
                 <label key={what} className={styles.choice}>
                     <input type="radio" name="export-what" checked={sheet.what === what} onChange={() => onChoose(what)} />
-                    {items(count, `${WHAT[what]} photo`)}
+                    {what === 'selected' && sheet.chosenBy ? `Chosen by ${sheet.chosenBy} (${count})` : items(count, `${WHAT[what]} photo`)}
                 </label>
             ))}
         </>
@@ -73,6 +73,7 @@ export function ExportSheet({ sheet, onChoose, onRename, onChooseDestination, on
     const name = useRef<HTMLInputElement>(null);
     return (
         <Dialog
+            askedBy={sheet.chosenBy}
             guide="export"
             title="Export"
             onClose={onClose}
