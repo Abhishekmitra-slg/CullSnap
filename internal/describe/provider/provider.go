@@ -35,7 +35,6 @@ const (
 	// How often one photo is asked for when the answer can't be read.
 	answersPerPhoto = 2
 
-	// The stages of the ledger.
 	stageDescribe = "describe"
 	stageRank     = "rank"
 )
@@ -270,7 +269,6 @@ func (r *Remote) ask(ctx context.Context, stage string, photos int, req llm.Requ
 	}
 }
 
-// sentOutcome is what one request brought.
 type sentOutcome struct {
 	err      error
 	refused  bool

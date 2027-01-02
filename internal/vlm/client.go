@@ -42,8 +42,6 @@ func NewClient(baseURL, authToken, modelName string) *Client {
 	}
 }
 
-// --- internal request / response types ---
-
 type chatRequest struct {
 	Model       string        `json:"model"`
 	Messages    []chatMessage `json:"messages"`
@@ -51,8 +49,7 @@ type chatRequest struct {
 	Temperature float64       `json:"temperature"`
 }
 
-// chatMessage holds a single chat turn.
-// Content can be a plain string (text-only) or []contentPart (multimodal).
+// chatMessage.Content is a plain string, or []contentPart for pictures.
 type chatMessage struct {
 	Role    string      `json:"role"`
 	Content interface{} `json:"content"`
@@ -191,9 +188,7 @@ func (c *Client) ChatCompletion(
 	return content, tokens, nil
 }
 
-// imageToDataURI reads the file at path, base64-encodes it, and returns a
-// data URI suitable for the OpenAI image_url content part.
-const maxImageBytes = 5 * 1024 * 1024 // 5MB — thumbnails should be well under this
+const maxImageBytes = 5 * 1024 * 1024 // thumbnails should be well under this
 
 func imageToDataURI(path string) (string, error) {
 	info, err := os.Stat(path)

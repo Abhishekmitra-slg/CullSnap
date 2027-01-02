@@ -9,8 +9,8 @@ import (
 
 var jsonBlockRe = regexp.MustCompile("(?s)```(?:json)?\\s*\\n?({.*?})\\s*\\n?```")
 
-// extractFirstJSONObject finds the first balanced JSON object in text using brace-depth counting.
-// This handles nested objects/arrays correctly, unlike a non-greedy regex.
+// extractFirstJSONObject counts brace depth, which handles nested objects,
+// unlike a non-greedy regex.
 func extractFirstJSONObject(text string) string {
 	start := -1
 	depth := 0
@@ -48,22 +48,18 @@ func extractFirstJSONObject(text string) string {
 	return ""
 }
 
-// ParseVLMScore parses a VLM response string into a VLMScore using a three-tier strategy:
-// Tier 1: Direct JSON unmarshal.
-// Tier 2: Extract from markdown code fences.
-// Tier 3: Extract first JSON object in text.
+// ParseVLMScore reads a model's answer, as plain JSON, in a code fence or
+// as the first object in the text.
 func ParseVLMScore(raw string) (*VLMScore, error) {
 	slog.Debug("vlm: parsing VLMScore", "raw_len", len(raw))
 
 	var s VLMScore
 
-	// Tier 1: direct unmarshal.
 	if err := json.Unmarshal([]byte(raw), &s); err == nil {
 		slog.Debug("vlm: VLMScore parsed via direct JSON")
 		return &s, nil
 	}
 
-	// Tier 2: extract from markdown code fences.
 	if m := jsonBlockRe.FindStringSubmatch(raw); len(m) >= 2 {
 		slog.Debug("vlm: VLMScore trying markdown code fence extraction")
 		if err := json.Unmarshal([]byte(m[1]), &s); err == nil {
@@ -72,7 +68,6 @@ func ParseVLMScore(raw string) (*VLMScore, error) {
 		}
 	}
 
-	// Tier 3: extract first JSON object.
 	if m := extractFirstJSONObject(raw); m != "" {
 		slog.Debug("vlm: VLMScore trying first JSON object extraction")
 		if err := json.Unmarshal([]byte(m), &s); err == nil {
@@ -88,8 +83,7 @@ func ParseVLMScore(raw string) (*VLMScore, error) {
 	return nil, fmt.Errorf("vlm: failed to parse VLMScore from response: %q", preview)
 }
 
-// rawRankingResult is used for intermediate JSON decoding of ranking results.
-// RankedPhoto entries use a 1-based PhotoIndex instead of a path.
+// In a model's ranking, photos are named by a 1-based PhotoIndex, not a path.
 type rawRankingResult struct {
 	Ranked []struct {
 		PhotoIndex int     `json:"photo_index"`
@@ -101,20 +95,18 @@ type rawRankingResult struct {
 	TokensUsed  int    `json:"tokens_used"`
 }
 
-// ParseRankingResult parses a VLM response string into a RankingResult using a three-tier strategy.
-// photoPaths maps 1-based PhotoIndex values returned by the VLM to actual file paths.
+// ParseRankingResult is ParseVLMScore for a ranking. photoPaths are in
+// the order of the 1-based PhotoIndex values.
 func ParseRankingResult(raw string, photoPaths []string) (*RankingResult, error) {
 	slog.Debug("vlm: parsing RankingResult", "raw_len", len(raw), "photo_count", len(photoPaths))
 
 	var rr rawRankingResult
 
-	// Tier 1: direct unmarshal.
 	if err := json.Unmarshal([]byte(raw), &rr); err == nil {
 		slog.Debug("vlm: RankingResult parsed via direct JSON")
 		return mapRankingResult(&rr, photoPaths)
 	}
 
-	// Tier 2: extract from markdown code fences.
 	if m := jsonBlockRe.FindStringSubmatch(raw); len(m) >= 2 {
 		slog.Debug("vlm: RankingResult trying markdown code fence extraction")
 		if err := json.Unmarshal([]byte(m[1]), &rr); err == nil {
@@ -123,7 +115,6 @@ func ParseRankingResult(raw string, photoPaths []string) (*RankingResult, error)
 		}
 	}
 
-	// Tier 3: extract first JSON object.
 	if m := extractFirstJSONObject(raw); m != "" {
 		slog.Debug("vlm: RankingResult trying first JSON object extraction")
 		if err := json.Unmarshal([]byte(m), &rr); err == nil {
@@ -139,7 +130,6 @@ func ParseRankingResult(raw string, photoPaths []string) (*RankingResult, error)
 	return nil, fmt.Errorf("vlm: failed to parse RankingResult from response: %q", preview)
 }
 
-// mapRankingResult converts a rawRankingResult to a RankingResult, resolving PhotoIndex to paths.
 func mapRankingResult(rr *rawRankingResult, photoPaths []string) (*RankingResult, error) {
 	result := &RankingResult{
 		Explanation: rr.Explanation,
@@ -147,7 +137,7 @@ func mapRankingResult(rr *rawRankingResult, photoPaths []string) (*RankingResult
 		Ranked:      make([]RankedPhoto, 0, len(rr.Ranked)),
 	}
 	for _, item := range rr.Ranked {
-		idx := item.PhotoIndex - 1 // convert 1-based to 0-based
+		idx := item.PhotoIndex - 1
 		var path string
 		if idx >= 0 && idx < len(photoPaths) {
 			path = photoPaths[idx]

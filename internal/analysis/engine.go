@@ -83,8 +83,8 @@ func (e *Engine) Start(runtimeDir string, keepRunning bool) {
 	config.KeepAlive = keepRunning
 	e.Use(vlm.NewManager(config, events), vlm.ProbeHardware())
 	e.forward(events)
-	// Before the first request, so that it carries the person's instructions. Sanitized
-	// again as a cheap defence against a tampered database.
+	// Before the first request, so that it carries the person's instructions.
+	// Sanitized again in case the database was tampered with.
 	if raw, _ := e.store.GetConfig(vlm.ConfigKeyCustomInstructions); raw != "" {
 		e.manager.SetCustomInstructions(vlm.SanitizeCustomInstructions(raw))
 	}
@@ -193,8 +193,8 @@ func (e *Engine) ForgetInstructions() {
 	}
 }
 
-// StaleStatus checks if any folders have outdated VLM scores against
-// the current prompt version OR the current custom-instructions hash.
+// StaleStatus reports folders with descriptions made with another prompt
+// version or other custom instructions.
 func (e *Engine) StaleStatus() VLMStaleStatus {
 	currentHash := vlm.HashCustomInstructions(e.CustomInstructions())
 	folders, err := e.store.GetStaleVLMFolders(describe.PromptVersion, currentHash)
@@ -209,18 +209,16 @@ func (e *Engine) StaleStatus() VLMStaleStatus {
 	}
 }
 
-// CustomInstructions returns the persisted custom instructions for the
-// VLM system prompt. Empty string when none have been set.
+// CustomInstructions returns the saved instructions, "" for none.
 func (e *Engine) CustomInstructions() string {
 	v, _ := e.store.GetConfig(vlm.ConfigKeyCustomInstructions)
 	return v
 }
 
-// SetCustomInstructions sanitizes the raw user input, persists it to the
-// config KV, and pushes the cleaned value into the manager so subsequent
-// inferences pick it up immediately. Returns the sanitized value so the UI can
-// reflect any rejected/truncated content. The next analysis run will detect a
-// hash mismatch on cached scores and re-score affected photos.
+// SetCustomInstructions sanitizes and saves the instructions and hands
+// them to the manager at once. It returns what was kept, so that the window can
+// show what was rejected or cut. Descriptions made with others are then redone
+// by the next analysis.
 func (e *Engine) SetCustomInstructions(raw string) (string, error) {
 	sanitized := vlm.SanitizeCustomInstructions(raw)
 	earlier, err := e.store.GetConfig(vlm.ConfigKeyCustomInstructions)
@@ -258,7 +256,6 @@ func (e *Engine) StorageInfo() AIStorageInfo {
 	var modelSize, runtimeSize int64
 	var runtimeName string
 
-	// Scan models directory for total model size.
 	modelsDir := filepath.Join(cullsnapDir, "models")
 	if entries, dirErr := os.ReadDir(modelsDir); dirErr == nil {
 		for _, e := range entries {
@@ -268,7 +265,6 @@ func (e *Engine) StorageInfo() AIStorageInfo {
 		}
 	}
 
-	// Runtime size: llama-server and its libraries, or the MLX venv.
 	if backend == "mlx" {
 		runtimeName = "MLX venv"
 		runtimeSize = dirSizeBytes(vlm.MLXVenvPath(cullsnapDir))
@@ -277,7 +273,6 @@ func (e *Engine) StorageInfo() AIStorageInfo {
 		runtimeSize = dirSizeBytes(vlm.LlamaServerDir(cullsnapDir))
 	}
 
-	// DB size.
 	var dbSize int64
 	if info, statErr := os.Stat(layout.Database()); statErr == nil {
 		dbSize = info.Size()

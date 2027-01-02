@@ -54,7 +54,6 @@ func TestModelManager_IsDownloaded(t *testing.T) {
 		t.Error("should not be downloaded before file exists")
 	}
 
-	// Create the model file.
 	modelPath := filepath.Join(mm.modelsDir, "model.onnx")
 	if err := os.WriteFile(modelPath, []byte("fake model data"), 0o600); err != nil {
 		t.Fatal(err)
@@ -102,8 +101,8 @@ func TestModelManager_ModelPath(t *testing.T) {
 	}
 }
 
-// TestModelManager_VerifiedPath verifies that only a file with the pinned content
-// can be loaded, also one that was on disk before this version.
+// Only a file with the pinned content can be loaded, also one that was on
+// disk before this version.
 func TestModelManager_VerifiedPath(t *testing.T) {
 	const content = "test model content"
 	mm, err := NewModelManager(t.TempDir())
@@ -214,7 +213,6 @@ func TestModelManager_AllDownloaded_SomePresent(t *testing.T) {
 	}
 	mm.RegisterAll(specs)
 
-	// Create only the first model file.
 	presentPath := filepath.Join(mm.modelsDir, "present.onnx")
 	if err := os.WriteFile(presentPath, []byte("data"), 0o600); err != nil {
 		t.Fatal(err)
@@ -263,8 +261,8 @@ func TestModelManager_Download_RequiresHash(t *testing.T) {
 	}
 }
 
-// TestModelManager_DownloadAll_ReplacesDamagedFile verifies that downloading again
-// repairs a model that is on disk but damaged, and leaves an intact one alone.
+// Downloading again repairs a model that is on disk but damaged, and
+// leaves an intact one alone.
 func TestModelManager_DownloadAll_ReplacesDamagedFile(t *testing.T) {
 	const content = "model"
 	requests := 0

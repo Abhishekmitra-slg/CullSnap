@@ -10,12 +10,10 @@ import (
 	"golang.org/x/image/draw"
 )
 
-// TestFaceDetectorPlugin_Interface verifies FaceDetectorPlugin implements ScoringPlugin.
 func TestFaceDetectorPlugin_Interface(t *testing.T) {
 	var _ ScoringPlugin = (*FaceDetectorPlugin)(nil)
 }
 
-// TestFaceDetectorPlugin_Metadata verifies name, category, and models count.
 func TestFaceDetectorPlugin_Metadata(t *testing.T) {
 	p := &FaceDetectorPlugin{}
 
@@ -39,8 +37,6 @@ func TestFaceDetectorPlugin_Metadata(t *testing.T) {
 	}
 }
 
-// TestFaceDetectorPlugin_NotAvailableWithoutInit verifies Available() is false
-// when the plugin has not been initialized.
 func TestFaceDetectorPlugin_NotAvailableWithoutInit(t *testing.T) {
 	tmp := t.TempDir()
 	mm, err := NewModelManager(tmp)
@@ -53,7 +49,6 @@ func TestFaceDetectorPlugin_NotAvailableWithoutInit(t *testing.T) {
 	}
 }
 
-// TestIOU_NoOverlap checks that iou returns 0 for non-overlapping rectangles.
 func TestIOU_NoOverlap(t *testing.T) {
 	a := image.Rect(0, 0, 10, 10)
 	b := image.Rect(20, 20, 30, 30)
@@ -62,7 +57,6 @@ func TestIOU_NoOverlap(t *testing.T) {
 	}
 }
 
-// TestIOU_FullOverlap checks that iou returns 1 for identical rectangles.
 func TestIOU_FullOverlap(t *testing.T) {
 	a := image.Rect(0, 0, 10, 10)
 	b := image.Rect(0, 0, 10, 10)
@@ -71,14 +65,7 @@ func TestIOU_FullOverlap(t *testing.T) {
 	}
 }
 
-// TestIOU_PartialOverlap checks iou for a 5×5 intersection of two 10×10 boxes
-// offset by 5 in both axes.
-//
-//	a = Rect(0,0,10,10)  area=100
-//	b = Rect(5,5,15,15)  area=100
-//	intersection = Rect(5,5,10,10)  area=25
-//	union = 100+100-25 = 175
-//	iou = 25/175 ≈ 0.1429
+// The boxes share 25 of 100+100-25 = 175 pixels, so iou is about 0.1429.
 func TestIOU_PartialOverlap(t *testing.T) {
 	a := image.Rect(0, 0, 10, 10)
 	b := image.Rect(5, 5, 15, 15)
@@ -90,29 +77,24 @@ func TestIOU_PartialOverlap(t *testing.T) {
 	}
 }
 
-// TestNMS_RemovesDuplicates verifies that NMS removes a heavily overlapping box
-// while keeping a non-overlapping one.
-//
-// Input: 3 faces — face0 and face1 overlap (iou > threshold), face2 does not.
-// Expected: face0 (highest confidence) and face2 are kept; face1 is suppressed.
+// face0 and face1 overlap above the threshold, face2 overlaps neither: the
+// one of the first two with more confidence stays.
 func TestNMS_RemovesDuplicates(t *testing.T) {
 	faces := []FaceRegion{
-		{BoundingBox: image.Rect(0, 0, 10, 10), Confidence: 0.9},   // face0
-		{BoundingBox: image.Rect(1, 1, 11, 11), Confidence: 0.8},   // face1 — overlaps face0
-		{BoundingBox: image.Rect(50, 50, 60, 60), Confidence: 0.7}, // face2 — separate
+		{BoundingBox: image.Rect(0, 0, 10, 10), Confidence: 0.9},
+		{BoundingBox: image.Rect(1, 1, 11, 11), Confidence: 0.8},
+		{BoundingBox: image.Rect(50, 50, 60, 60), Confidence: 0.7},
 	}
 
 	result := nms(faces, 0.4)
 	if len(result) != 2 {
 		t.Fatalf("nms returned %d faces, want 2", len(result))
 	}
-	// Highest confidence face should be first.
 	if result[0].Confidence != 0.9 {
 		t.Errorf("result[0].Confidence = %f, want 0.9", result[0].Confidence)
 	}
 }
 
-// TestNMS_EmptyInput verifies that NMS handles an empty slice gracefully.
 func TestNMS_EmptyInput(t *testing.T) {
 	result := nms([]FaceRegion{}, 0.4)
 	if len(result) != 0 {
@@ -133,8 +115,7 @@ func yunetTensors() map[string][]float32 {
 	return tensors
 }
 
-// TestDecodeYuNet_NoFaces guards against a repeat of an earlier bug, where
-// photos without people were reported to hold thousands of faces.
+// Photos without people were once reported to hold thousands of faces.
 func TestDecodeYuNet_NoFaces(t *testing.T) {
 	tensors := yunetTensors()
 	for _, stride := range yunetStrides {

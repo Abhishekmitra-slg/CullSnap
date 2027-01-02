@@ -240,7 +240,6 @@ func nms(faces []FaceRegion, iouThresh float64) []FaceRegion {
 		return faces
 	}
 
-	// Sort descending by confidence.
 	sort.Slice(faces, func(i, j int) bool {
 		return faces[i].Confidence > faces[j].Confidence
 	})
@@ -253,7 +252,6 @@ func nms(faces []FaceRegion, iouThresh float64) []FaceRegion {
 			continue
 		}
 		result = append(result, faces[i])
-		// Suppress all lower-confidence detections that overlap significantly.
 		for j := i + 1; j < len(faces); j++ {
 			if suppressed[j] {
 				continue

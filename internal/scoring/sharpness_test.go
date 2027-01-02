@@ -18,7 +18,6 @@ func newGrayImage(width, height int, fill uint8) *image.Gray {
 }
 
 func TestLaplacianVariance_SolidColor(t *testing.T) {
-	// Solid color image: zero variance (no edges).
 	img := newGrayImage(32, 32, 128)
 	v := LaplacianVariance(img, img.Bounds())
 	if v > 0.01 {
@@ -27,7 +26,6 @@ func TestLaplacianVariance_SolidColor(t *testing.T) {
 }
 
 func TestLaplacianVariance_Edges(t *testing.T) {
-	// Checkerboard pattern: high variance (many edges).
 	img := image.NewGray(image.Rect(0, 0, 32, 32))
 	for y := range 32 {
 		for x := range 32 {
@@ -46,10 +44,8 @@ func TestLaplacianVariance_Edges(t *testing.T) {
 }
 
 func TestLaplacianVariance_Subregion(t *testing.T) {
-	// Create image with edges only in one corner.
 	img := newGrayImage(64, 64, 128)
 
-	// Add edges in top-left 16x16.
 	for y := range 16 {
 		for x := range 16 {
 			if (x+y)%2 == 0 {
@@ -60,7 +56,6 @@ func TestLaplacianVariance_Subregion(t *testing.T) {
 		}
 	}
 
-	// Subregion with edges should have higher variance than subregion without.
 	edgeRegion := image.Rect(0, 0, 16, 16)
 	smoothRegion := image.Rect(32, 32, 48, 48)
 
@@ -73,7 +68,6 @@ func TestLaplacianVariance_Subregion(t *testing.T) {
 }
 
 func TestLaplacianVariance_TooSmall(t *testing.T) {
-	// Region smaller than 3x3 kernel should return 0.
 	img := newGrayImage(2, 2, 128)
 	v := LaplacianVariance(img, img.Bounds())
 	if v != 0 {
@@ -85,14 +79,13 @@ func TestEyeSharpnessFromFace_NoFaces(t *testing.T) {
 	img := newGrayImage(100, 100, 128)
 	face := FaceRegion{BoundingBox: image.Rect(10, 10, 60, 80)}
 	score := EyeSharpnessFromFace(img, face)
-	// Should return some value (eye region is top 40% of face).
+	// The eye region is the top 40% of the face.
 	if score < 0 {
 		t.Errorf("sharpness score should be non-negative, got %f", score)
 	}
 }
 
 func TestNormalizeLaplacian_BlurryImage(t *testing.T) {
-	// Very low variance (blurry) should map to < 0.15.
 	score := NormalizeLaplacian(30)
 	if score >= 0.15 {
 		t.Errorf("blurry variance=30: NormalizeLaplacian = %f, want < 0.15", score)
@@ -100,7 +93,6 @@ func TestNormalizeLaplacian_BlurryImage(t *testing.T) {
 }
 
 func TestNormalizeLaplacian_SharpImage(t *testing.T) {
-	// High variance (sharp) should map to > 0.95.
 	score := NormalizeLaplacian(600)
 	if score <= 0.95 {
 		t.Errorf("sharp variance=600: NormalizeLaplacian = %f, want > 0.95", score)
@@ -108,7 +100,6 @@ func TestNormalizeLaplacian_SharpImage(t *testing.T) {
 }
 
 func TestNormalizeLaplacian_MidRange(t *testing.T) {
-	// Sigmoid midpoint at variance=200 should be ~0.5.
 	score := NormalizeLaplacian(200)
 	if score < 0.49 || score > 0.51 {
 		t.Errorf("mid-range variance=200: NormalizeLaplacian = %f, want ~0.5", score)
@@ -118,7 +109,6 @@ func TestNormalizeLaplacian_MidRange(t *testing.T) {
 func TestSharpnessPlugin_Process(t *testing.T) {
 	p := &SharpnessPlugin{}
 
-	// Metadata checks.
 	if p.Name() != "sharpness" {
 		t.Errorf("Name() = %q, want %q", p.Name(), "sharpness")
 	}
@@ -132,7 +122,7 @@ func TestSharpnessPlugin_Process(t *testing.T) {
 		t.Errorf("Models() len = %d, want 0", len(p.Models()))
 	}
 
-	// Process a simple RGBA image — mix of light and dark pixels for measurable sharpness.
+	// Light and dark pixels give a measurable sharpness.
 	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
 	for y := range 32 {
 		for x := range 32 {
@@ -163,7 +153,6 @@ func TestEyeSharpnessFromFace_SharpEyes(t *testing.T) {
 	img := newGrayImage(100, 100, 128)
 	face := FaceRegion{BoundingBox: image.Rect(10, 10, 60, 80)}
 
-	// Add sharp edges in the eye region (top 40% of face = y:10 to y:38).
 	for y := 10; y < 38; y++ {
 		for x := 10; x < 60; x++ {
 			if (x+y)%2 == 0 {

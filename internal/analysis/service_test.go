@@ -18,8 +18,8 @@ import (
 
 const folder = "/photos"
 
-// newService returns a service on a real database that holds two photos of one
-// person, and one photo that only waits for its description.
+// newService has a database with two photos of one person, and one photo that
+// only waits for its description.
 func newService(t *testing.T) *Service {
 	t.Helper()
 	logger.Log = slog.New(slog.NewTextHandler(io.Discard, nil))

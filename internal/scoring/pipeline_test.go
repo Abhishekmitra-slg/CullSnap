@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// mockDetector is a mockPlugin that also returns configurable faces.
 type mockDetector struct {
 	mockPlugin
 	faces []FaceRegion
@@ -17,7 +16,6 @@ func (m *mockDetector) Process(_ context.Context, _ image.Image) (PluginResult, 
 	return PluginResult{Faces: m.faces}, nil
 }
 
-// mockQualityPlugin is a mockPlugin that returns a fixed quality score.
 type mockQualityPlugin struct {
 	mockPlugin
 	qualityName  string
@@ -50,18 +48,11 @@ func newMockQuality(name string, avail bool, qName string, qScore float64) *mock
 	}
 }
 
-// makeTestImage creates a small solid-colour image suitable for testing.
 func makeTestImage(w, h int) image.Image {
 	img := image.NewGray(image.Rect(0, 0, w, h))
 	return img
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Tests
-// ──────────────────────────────────────────────────────────────────────────────
-
-// TestPipeline_Execute_MockPlugins verifies that a detector and two quality
-// plugins all contribute their results to the CompositeScore.
 func TestPipeline_Execute_MockPlugins(t *testing.T) {
 	reg := NewRegistry()
 
@@ -98,8 +89,6 @@ func TestPipeline_Execute_MockPlugins(t *testing.T) {
 	}
 }
 
-// TestPipeline_Execute_NoFaces verifies that when the detector finds no faces,
-// FaceCount is 0 and quality scores still pass through.
 func TestPipeline_Execute_NoFaces(t *testing.T) {
 	reg := NewRegistry()
 	reg.Register(newMockDetector("mock-detector", true, nil))
@@ -122,8 +111,8 @@ func TestPipeline_Execute_NoFaces(t *testing.T) {
 	}
 }
 
-// TestPipeline_Execute_UnavailablePlugin verifies that a photo is still scored without a
-// quality plugin, but not without a detector: it would be saved as one without people.
+// A photo is still scored without a quality plugin, but not without a
+// detector: it would be saved as one without people.
 func TestPipeline_Execute_UnavailablePlugin(t *testing.T) {
 	reg := NewRegistry()
 	reg.Register(newMockQuality("unavailable-quality", false, "aesthetic", 0.9))
@@ -145,7 +134,6 @@ func TestPipeline_Execute_UnavailablePlugin(t *testing.T) {
 	}
 }
 
-// TestPipeline_SetWeights verifies that SetWeights and Weights round-trip correctly.
 func TestPipeline_SetWeights(t *testing.T) {
 	pl := NewPipeline(NewRegistry())
 
@@ -158,8 +146,6 @@ func TestPipeline_SetWeights(t *testing.T) {
 	}
 }
 
-// TestPipeline_Execute_Cancellation verifies that a pre-cancelled context causes
-// Execute to return an error quickly without hanging.
 func TestPipeline_Execute_Cancellation(t *testing.T) {
 	reg := NewRegistry()
 	reg.Register(newMockDetector("mock-detector", true, nil))
@@ -168,9 +154,8 @@ func TestPipeline_Execute_Cancellation(t *testing.T) {
 	pl := NewPipeline(reg)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // cancel immediately
+	cancel()
 
-	// The pipeline may return either nil or an error; it must not hang.
 	done := make(chan struct{})
 	go func() {
 		pl.Execute(ctx, makeTestImage(64, 64)) //nolint:errcheck
@@ -179,7 +164,6 @@ func TestPipeline_Execute_Cancellation(t *testing.T) {
 
 	select {
 	case <-done:
-		// Finished promptly — pass.
 	case <-context.Background().Done():
 		t.Fatal("Execute() blocked indefinitely on cancelled context")
 	}
@@ -195,8 +179,8 @@ func (p *failingPlugin) ProcessRegions(context.Context, image.Image, []FaceRegio
 	return PluginResult{}, errors.New("model failed")
 }
 
-// TestPipeline_Execute_Failures verifies that a result never looks like a photo
-// without people only because a model failed.
+// A result never looks like a photo without people only because a model
+// failed.
 func TestPipeline_Execute_Failures(t *testing.T) {
 	face := FaceRegion{BoundingBox: image.Rect(10, 10, 50, 50)}
 	for category, wantErr := range map[PluginCategory]bool{
@@ -225,8 +209,8 @@ func TestScaleFaces(t *testing.T) {
 	}
 }
 
-// TestMergeResults_EmbeddingsFollowTheirFace covers faces that are too small to
-// recognise: the embeddings of the others must not move to the wrong face.
+// Faces that are too small to recognise must not move the embeddings of
+// the others to the wrong face.
 func TestMergeResults_EmbeddingsFollowTheirFace(t *testing.T) {
 	p := NewPipeline(NewRegistry())
 	faces := []FaceRegion{{BoundingBox: image.Rect(0, 0, 9, 9)}, {BoundingBox: image.Rect(10, 10, 40, 40)}}

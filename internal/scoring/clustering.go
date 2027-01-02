@@ -6,12 +6,11 @@ import (
 	"sort"
 )
 
-// DefaultClusterThreshold is how alike two groups of faces must be to count as
-// the same person: the mean cosine similarity between their faces. It was
-// measured with AuraFace on 488 photos of 160 people. At 0.35 no two people were
-// mixed up, while 85% to 97% of the photos of one person ended up together,
-// depending on the size of the face. Lower values start to mix people, which is
-// harder to repair for the user than merging two groups.
+// DefaultClusterThreshold is the mean cosine similarity at which two groups
+// of faces are one person. Measured with AuraFace on 488 photos of 160 people: at
+// 0.35 no two people were mixed up, while 85% to 97% of the photos of one person
+// ended up together, depending on face size. Lower values start to mix people,
+// which is harder to repair than merging two groups.
 const DefaultClusterThreshold float32 = 0.35
 
 // maxClusterFaces is the number of faces that are compared with each other.
@@ -195,7 +194,6 @@ func CosineSim(a, b []float32) float32 {
 	return float32(dot / denom)
 }
 
-// copyEmbedding returns a shallow copy of an embedding slice.
 func copyEmbedding(e []float32) []float32 {
 	if e == nil {
 		return nil
@@ -205,7 +203,6 @@ func copyEmbedding(e []float32) []float32 {
 	return dst
 }
 
-// copyEmbeddingFace returns a copy of a FaceEmbedding with its embedding slice duplicated.
 func copyEmbeddingFace(f FaceEmbedding) FaceEmbedding {
 	return FaceEmbedding{
 		PhotoPath:   f.PhotoPath,
