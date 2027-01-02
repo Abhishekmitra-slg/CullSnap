@@ -195,6 +195,7 @@ var (
 	_ actions.Scope   = (*Scope)(nil)
 	_ actions.Desk    = (*Scope)(nil)
 	_ actions.Placer  = (*Scope)(nil)
+	_ actions.Named   = (*Scope)(nil)
 	_ actions.Watcher = (*Scope)(nil)
 	_ review.Turn     = (*Scope)(nil)
 )
@@ -232,6 +233,10 @@ func (s *Scope) Check(context.Context) error {
 	}
 	return nil
 }
+
+// Names implements actions.Named: a script works with files, and the person
+// consents to that when they connect it.
+func (s *Scope) Names() bool { return true }
 
 // Rules implements actions.Scope.
 func (s *Scope) Rules(context.Context) ([]permission.Rule, error) {
