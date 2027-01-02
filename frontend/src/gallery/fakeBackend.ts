@@ -112,6 +112,27 @@ function aiAnswers(scene: string): Answers {
     };
 }
 
+// The person's own programs. Elsewhere the backend refuses, as it does while connecting is off.
+function programAnswers(scene: string): Answers {
+    if (scene !== 'programs') return {GetConnections: () => Promise.reject(new Error('connecting is off'))};
+    const row = (group: string, value: string, choices: string[] = ['off', 'ask']) => ({group, value, choices});
+    const rows = [
+        row('lists', 'allow', ['off', 'allow']), row('photos', 'allow', ['off', 'allow']), row('faces', 'allow', ['off', 'allow']),
+        row('analysis', 'off', ['off', 'allow']), row('marks', 'ask', ['off', 'ask', 'allow']), row('people', 'ask'), row('settings', 'ask'),
+        row('move', 'ask'), row('export', 'ask'), row('open', 'ask'), row('bring', 'ask'), row('paid', 'ask'),
+    ];
+    const program = {id: 'c4k2p9q', name: 'Claude Code', program: 'claude-code', paused: false, lastUsed: '2026-10-03T09:00:00Z', folders: 'shown', picked: [], rows};
+    return {
+        GetConnections: () => ({elsewhere: false, programs: [
+            program,
+            {...program, id: 'c7m3x2a', name: 'Nightly backup', program: 'script', paused: true, folders: 'picked', picked: ['/Users/sam/Pictures/2026']},
+        ]}),
+        GetConnectionConsent: () => ({version: 1, text: 'The program can see the photos, file names and file paths, marks and AI results of the folder that CullSnap shows. People in the photos can be recognised. If these are a client\'s photos, check that you may share them. This lets a program you run yourself use CullSnap. CullSnap can\'t see what else that program does or where it sends your photos.'}),
+        GetConnectionEntry: () => ({kind: 'command', text: "claude mcp add --scope user cullsnap -- '/Users/sam/.local/bin/cullsnap' mcp --connection c4k2p9q"}),
+        GetCommandInstall: () => ({state: 'installed', path: '/Users/sam/.local/bin/cullsnap', removable: true, onPath: false}),
+    };
+}
+
 // The separate programs of Settings. Elsewhere the backend refuses, as it does while they are off.
 // Suggestions about the first photos: ones that fit, and one that would change
 // a mark the person made.
@@ -340,6 +361,7 @@ function answers(scene: string): Answers {
         }),
         ...runAnswers(scene),
         ...agentAnswers(scene),
+        ...programAnswers(scene),
     };
 }
 

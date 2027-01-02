@@ -1630,10 +1630,8 @@ export namespace app {
 	    }
 	}
 	export class ProgramEntry {
-	    command: string;
-	    arguments: string[];
-	    json: string;
-	    example: string;
+	    kind: string;
+	    text: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProgramEntry(source);
@@ -1641,10 +1639,8 @@ export namespace app {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.command = source["command"];
-	        this.arguments = source["arguments"];
-	        this.json = source["json"];
-	        this.example = source["example"];
+	        this.kind = source["kind"];
+	        this.text = source["text"];
 	    }
 	}
 	export class PromptPreview {

@@ -123,12 +123,16 @@ func TestTheEntryOfAProgramHoldsNoSecret(t *testing.T) {
 	require.NoError(t, err)
 	entry, err := a.GetConnectionEntry(added.ID)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"mcp", "--connection", added.ID}, entry.Arguments)
-	assert.True(t, filepath.IsAbs(entry.Command))
-	assert.Empty(t, entry.Example, "the command is not installed")
-	assert.True(t, json.Valid([]byte(entry.JSON)))
-	secret := readSecret(t, config, added.ID)
-	assert.NotContains(t, entry.JSON, secret)
+	assert.Equal(t, entryCommand, entry.Kind)
+	assert.Contains(t, entry.Text, "claude mcp add --scope user cullsnap -- ")
+	assert.Contains(t, entry.Text, "mcp --connection "+added.ID)
+	assert.NotContains(t, entry.Text, readSecret(t, config, added.ID))
+
+	script, err := a.AddConnection("Nightly", "script", connect.ConsentVersion)
+	require.NoError(t, err)
+	entry, err = a.GetConnectionEntry(script.ID)
+	require.NoError(t, err)
+	assert.Equal(t, ProgramEntry{Kind: entryScript}, entry, "the command is not installed")
 
 	// With CULLSNAP_DATA_DIR the command lands below it, not in the real home.
 	before, err := a.GetCommandInstall()
@@ -143,4 +147,26 @@ func readSecret(t *testing.T, config, id string) string {
 	require.NoError(t, err)
 	require.NotEmpty(t, data)
 	return string(data)
+}
+
+func TestEveryKindOfProgramGetsWhatItReads(t *testing.T) {
+	const path = "/home/sam/My Apps/it's/cullsnap"
+	for _, tc := range []struct{ program, system, kind, want string }{
+		{"codex", "linux", entryCommand, `codex mcp add cullsnap -- '/home/sam/My Apps/it'\''s/cullsnap' mcp --connection c123456`},
+		{"copilot", "windows", entryCommand, `copilot mcp add cullsnap -- "/home/sam/My Apps/it's/cullsnap" mcp --connection c123456`},
+		{"gemini", "linux", entrySettings, `"mcpServers"`},
+		{"claude-desktop", "darwin", entrySettings, `"mcpServers"`},
+		{"cursor", "linux", entrySettings, `"mcpServers"`},
+		{"vscode", "linux", entrySettings, `"servers"`},
+	} {
+		t.Run(tc.program, func(t *testing.T) {
+			entry, err := programEntry(tc.program, path, "c123456", tc.system)
+			require.NoError(t, err)
+			assert.Equal(t, tc.kind, entry.Kind)
+			assert.Contains(t, entry.Text, tc.want)
+			if tc.kind == entrySettings {
+				assert.True(t, json.Valid([]byte(entry.Text)))
+			}
+		})
+	}
 }

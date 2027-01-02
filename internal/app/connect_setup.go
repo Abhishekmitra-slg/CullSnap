@@ -13,7 +13,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -36,6 +38,13 @@ const (
 	permissionOff   = "off"
 	permissionAsk   = "ask"
 	permissionAllow = "allow"
+)
+
+// The kinds of a ProgramEntry.
+const (
+	entryCommand  = "command"
+	entrySettings = "settings"
+	entryScript   = "script"
 )
 
 // Which folders a connection may work on, as Settings shows it.
@@ -81,13 +90,11 @@ type ProgramConsent struct {
 
 // ProgramEntry is what a program needs to find CullSnap. It holds no secret.
 type ProgramEntry struct {
-	// Command and Arguments start CullSnap's tools over MCP, and JSON says the
-	// same in the form most programs read.
-	Command   string   `json:"command"`
-	Arguments []string `json:"arguments"`
-	JSON      string   `json:"json"`
-	// Example is a command for a script, empty until the command is installed.
-	Example string `json:"example"`
+	// Kind says what Text is: a "command" to run once, the "settings" to add to
+	// the program's file, or an example for a "script".
+	Kind string `json:"kind"`
+	// Text is empty for a script while the `cullsnap` command is not installed.
+	Text string `json:"text"`
 }
 
 // CommandInstall is the state of the `cullsnap` command.
@@ -364,25 +371,61 @@ func (a *App) GetConnectionEntry(id string) (ProgramEntry, error) {
 	if err != nil {
 		return none, programError("look at the cullsnap command", err)
 	}
-	entry := ProgramEntry{Command: status.Path, Arguments: []string{"mcp", "--connection", c.ID}}
-	if status.State == install.Installed {
-		entry.Example = "cullsnap photos list --json --connection " + c.ID
-	} else {
-		// The app itself answers MCP too.
+	installed := status.State == install.Installed
+	if c.Program == "script" {
+		entry := ProgramEntry{Kind: entryScript}
+		if installed {
+			entry.Text = "cullsnap photos list --json --connection " + c.ID
+		}
+		return entry, nil
+	}
+	path := status.Path
+	if !installed {
+		// The app itself answers the same way.
 		executable, err := os.Executable()
 		if err != nil {
 			return none, programError("find CullSnap", err)
 		}
-		entry.Command = pipe.Lasting(executable, os.Getenv("APPIMAGE"), os.Getenv("APPDIR"))
+		path = pipe.Lasting(executable, os.Getenv("APPIMAGE"), os.Getenv("APPDIR"))
 	}
-	data, err := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{
-		"cullsnap": map[string]any{"command": entry.Command, "args": entry.Arguments},
-	}}, "", "  ")
+	return programEntry(c.Program, path, c.ID, runtime.GOOS)
+}
+
+// programEntry writes what each kind of program reads. Their formats differ, and
+// one that can be given a command gets one, so that no file has to be edited.
+func programEntry(program, path, id, system string) (ProgramEntry, error) {
+	arguments := []string{"mcp", "--connection", id}
+	var add string
+	switch program {
+	case "claude-code":
+		add = "claude mcp add --scope user cullsnap -- "
+	case "codex":
+		add = "codex mcp add cullsnap -- "
+	case "copilot":
+		add = "copilot mcp add cullsnap -- "
+	}
+	if add != "" {
+		return ProgramEntry{Kind: entryCommand, Text: add + quoted(path, system) + " " + strings.Join(arguments, " ")}, nil
+	}
+	server := map[string]any{"command": path, "args": arguments}
+	list := "mcpServers"
+	if program == "vscode" {
+		list, server["type"] = "servers", "stdio"
+	}
+	data, err := json.MarshalIndent(map[string]any{list: map[string]any{"cullsnap": server}}, "", "  ")
 	if err != nil {
-		return none, fmt.Errorf("failed to write the entry: %w", err)
+		return ProgramEntry{}, fmt.Errorf("failed to write the entry: %w", err)
 	}
-	entry.JSON = string(data)
-	return entry, nil
+	return ProgramEntry{Kind: entrySettings, Text: string(data)}, nil
+}
+
+// quoted writes a path as one word of a command. Windows names hold no double
+// quote; elsewhere single quotes keep everything as it is.
+func quoted(path, system string) string {
+	if system == "windows" {
+		return `"` + path + `"`
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
 }
 
 func (a *App) command() (install.Command, error) {

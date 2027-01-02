@@ -7,7 +7,7 @@ export interface Scene {
     backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'assistants-review' | 'people' | 'face-boxes' | 'stacks'
         | 'ai' | 'ai-off' | 'ai-new' | 'ai-key' | 'ai-failing' | 'ai-consent'
         | 'run' | 'run-low' | 'run-unpriced' | 'run-sending' | 'ai-usage' | 'ai-usage-calm' | 'ai-usage-out'
-        | 'ai-instructions' | 'ai-prompt' | 'assistants';
+        | 'ai-instructions' | 'ai-prompt' | 'assistants' | 'programs';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -47,6 +47,13 @@ const testedSheet = async (page: Page, outcome: RegExp) => {
     await providerSheet('Edit OpenAI')(page);
     await page.getByRole('button', {name: 'Test connection'}).click();
     await expect(page.getByText(outcome)).toBeVisible();
+    await page.mouse.move(0, 0);
+};
+
+const programs = async (page: Page) => {
+    await aiPage(page, 'Connected programs');
+    await page.getByRole('button', {name: 'Set up Claude Code'}).click();
+    await expect(page.getByRole('button', {name: 'Copy', exact: true})).toBeVisible();
     await page.mouse.move(0, 0);
 };
 
@@ -154,6 +161,20 @@ export const scenes: Scene[] = [
     {name: 'ai-providers-off', backend: 'ai-off', folder: true, open: async page => {
         await aiPage(page, 'AI providers');
         await expect(page.getByRole('button', {name: 'Withdraw agreement for OpenAI'})).toBeVisible();
+    }},
+    // The person's own programs: what one may do, what it is given, and adding one.
+    {name: 'programs', backend: 'programs', folder: true, open: programs},
+    {name: 'program-connect', backend: 'programs', folder: true, open: async page => {
+        await programs(page);
+        await page.getByRole('button', {name: 'Remove the command'}).scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+    }},
+    {name: 'program-add', backend: 'programs', folder: true, open: async page => {
+        await aiPage(page, 'Connected programs');
+        await page.getByRole('button', {name: 'Add a program…'}).click();
+        await dialog(page);
+        await expect(page.getByText(/where it sends your photos/)).toBeVisible();
+        await page.mouse.move(0, 0);
     }},
     // The separate programs: their rows, the terms before an install and what they would see.
     {name: 'assistants', backend: 'assistants', folder: true, open: assistants},
