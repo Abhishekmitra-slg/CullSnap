@@ -372,3 +372,67 @@ func TestReadingStopsWithTheCall(t *testing.T) {
 	}
 	assert.Empty(t, c.lib.loaded)
 }
+
+type namedScope struct{ *scope }
+
+func (namedScope) Names() bool { return true }
+
+func (c *caller) named(tool string, args map[string]any) (string, error) {
+	c.t.Helper()
+	raw, err := json.Marshal(args)
+	require.NoError(c.t, err)
+	reply, err := c.list.Invoke(context.Background(), namedScope{c.scope}, tool, raw)
+	return string(reply.JSON), err
+}
+
+// inJSON is a path as an answer holds it.
+func inJSON(t *testing.T, path string) string {
+	t.Helper()
+	written, err := json.Marshal(path)
+	require.NoError(t, err)
+	return string(written)
+}
+
+func TestAProgramOfThePersonsOwnWorksWithPaths(t *testing.T) {
+	c := newCaller(t)
+	beach := inJSON(t, file("-beach.jpg"))
+
+	list, err := c.named("photos_list", map[string]any{})
+	require.NoError(t, err)
+	assert.Contains(t, list, `"path":`+beach)
+
+	for _, given := range []string{
+		file("-beach.jpg"),
+		secretName + "-beach.jpg",
+		file("-beach.raf"), // the other file of the pair
+		"p1",
+	} {
+		details, err := c.named("photo_details", map[string]any{"ids": []string{given}})
+		require.NoError(t, err, given)
+		assert.Contains(t, details, `"id":"p1","path":`+beach, given)
+	}
+
+	for _, outside := range []string{
+		"nothing.jpg",
+		filepath.Join("..", filepath.Base(shootDir)+"-other", secretName+"-beach.jpg"),
+		file("-beach.jpg") + "x",
+		shootDir,
+	} {
+		_, err := c.named("photo_view", map[string]any{"ids": []string{outside}})
+		var public *actions.Error
+		require.ErrorAs(t, err, &public, outside)
+		assert.Equal(t, actions.CodeUnknownID, public.Code, outside)
+	}
+	assert.Empty(t, c.lib.loaded)
+}
+
+// Only a program of the person's own is given names, whatever a scope says.
+func TestAnAssistantIsGivenNoPaths(t *testing.T) {
+	c := newCaller(t)
+	c.scope.kind = actions.Session
+	list, err := c.named("photos_list", map[string]any{})
+	require.NoError(t, err)
+	assert.NotContains(t, list, secretName)
+	_, err = c.named("photo_details", map[string]any{"ids": []string{file("-beach.jpg")}})
+	require.Error(t, err)
+}

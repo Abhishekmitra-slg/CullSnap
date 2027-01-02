@@ -11,10 +11,13 @@ const (
 	SeesMarks        = "marks"        // your marks
 	SeesAI           = "ai"           // the AI's scores and descriptions
 	SeesInstructions = "instructions" // your instructions for judging photos
-	SeesNothing      = "-"            // ids, cursors and the state of CullSnap: nothing of the person's
+	// SeesNames is on no assistant's sheet: only a program of the person's own is
+	// given names, and its consent says so.
+	SeesNames   = "names" // names and paths of files
+	SeesNothing = "-"     // ids, cursors and the state of CullSnap: nothing of the person's
 )
 
 // SetupLines are the values a "sees" tag may have.
 func SetupLines() []string {
-	return []string{SeesPictures, SeesPeople, SeesExposure, SeesMarks, SeesAI, SeesInstructions, SeesNothing}
+	return []string{SeesPictures, SeesPeople, SeesExposure, SeesMarks, SeesAI, SeesInstructions, SeesNames, SeesNothing}
 }

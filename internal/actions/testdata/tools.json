@@ -349,7 +349,7 @@
                   "type": "string"
                 },
                 "id": {
-                  "description": "id of the photo",
+                  "description": "id of the photo; a connected program may give its path instead",
                   "type": "string"
                 },
                 "reason": {
@@ -506,7 +506,7 @@
             "type": "string"
           },
           "ids": {
-            "description": "ids of up to 20 photos",
+            "description": "ids of up to 20 photos; a connected program may give their paths instead",
             "items": {
               "type": "string"
             },
@@ -594,6 +594,9 @@
                 "iso": {
                   "type": "string"
                 },
+                "path": {
+                  "type": "string"
+                },
                 "shutter": {
                   "type": "string"
                 },
@@ -664,7 +667,7 @@
             "type": "string"
           },
           "ids": {
-            "description": "ids of up to 4 photos",
+            "description": "ids of up to 4 photos; a connected program may give their paths instead",
             "items": {
               "type": "string"
             },
@@ -690,6 +693,9 @@
                   "type": "integer"
                 },
                 "id": {
+                  "type": "string"
+                },
+                "path": {
                   "type": "string"
                 },
                 "width": {
@@ -817,6 +823,9 @@
                   "type": "string"
                 },
                 "id": {
+                  "type": "string"
+                },
+                "path": {
                   "type": "string"
                 },
                 "people": {
@@ -1367,6 +1376,9 @@
                 "id": {
                   "type": "string"
                 },
+                "path": {
+                  "type": "string"
+                },
                 "stars": {
                   "type": [
                     "null",
@@ -1427,7 +1439,7 @@
         "additionalProperties": false,
         "properties": {
           "ids": {
-            "description": "ids of 1 to 500 photos",
+            "description": "ids of 1 to 500 photos; a connected program may give their paths instead",
             "items": {
               "type": "string"
             },

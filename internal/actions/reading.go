@@ -14,8 +14,9 @@ import (
 	"sync"
 )
 
-// The tools that only read. They answer with ids, never with the name or path of
-// a file, and they leave out people and faces where the person switched them off.
+// The tools that only read. They answer with ids, give the path of a file only to
+// a caller that is Named, and leave out people and faces where the person
+// switched them off.
 
 const (
 	pageRows    = 50  // of photos_list without a limit
@@ -70,6 +71,7 @@ type listParams struct {
 
 type photoRow struct {
 	ID       string   `json:"id" sees:"-"`
+	Path     string   `json:"path,omitempty" sees:"names"`
 	Time     string   `json:"taken" sees:"exposure"`
 	FileDate bool     `json:"taken_is_file_date,omitempty" sees:"exposure"`
 	Video    bool     `json:"video,omitempty" sees:"exposure"`
@@ -101,7 +103,7 @@ func (r listResult) FirstRows(n int) any {
 }
 
 type detailsParams struct {
-	IDs []string `json:"ids" jsonschema:"ids of up to 20 photos"`
+	IDs []string `json:"ids" jsonschema:"ids of up to 20 photos; a connected program may give their paths instead"`
 }
 
 type detailsAI struct {
@@ -119,6 +121,7 @@ type detailsAI struct {
 
 type detailsRow struct {
 	ID       string     `json:"id" sees:"-"`
+	Path     string     `json:"path,omitempty" sees:"names"`
 	Time     string     `json:"taken" sees:"exposure"`
 	FileDate bool       `json:"taken_is_file_date,omitempty" sees:"exposure"`
 	Video    bool       `json:"video,omitempty" sees:"exposure"`
@@ -139,11 +142,12 @@ type detailsResult struct {
 }
 
 type viewParams struct {
-	IDs []string `json:"ids" jsonschema:"ids of up to 4 photos"`
+	IDs []string `json:"ids" jsonschema:"ids of up to 4 photos; a connected program may give their paths instead"`
 }
 
 type pictureRow struct {
 	ID     string `json:"id" sees:"-"`
+	Path   string `json:"path,omitempty" sees:"names"`
 	Width  int    `json:"width" sees:"pictures"`
 	Height int    `json:"height" sees:"pictures"`
 }
@@ -186,6 +190,14 @@ func flagOf(photo *Photo) string {
 		return flagRejected
 	}
 	return ""
+}
+
+// idOf returns the id to answer with for a photo that was asked for as given.
+func (c *Call) idOf(given string, photo *Photo) string {
+	if c.Names {
+		return c.IDs.Photo(photo.Shown)
+	}
+	return given
 }
 
 // ofShot returns what is known of a photo: of the file that stands for it, or
@@ -376,7 +388,7 @@ func (r reader) list(ctx context.Context, c *Call, p listParams) (listResult, er
 	end := min(start+p.Limit, len(found))
 	for _, l := range found[start:end] {
 		row := photoRow{
-			ID: c.IDs.Photo(l.photo.Shown), Time: l.photo.TakenAt, FileDate: l.photo.DateFromFile, Video: l.photo.Video,
+			ID: c.IDs.Photo(l.photo.Shown), Path: c.path(l.photo.Shown), Time: l.photo.TakenAt, FileDate: l.photo.DateFromFile, Video: l.photo.Video,
 			Flag: flagOf(l.photo), Stars: l.photo.Stars, Exported: l.photo.Exported, Score: l.score.Overall,
 		}
 		if faces {
@@ -396,7 +408,9 @@ func (r reader) list(ctx context.Context, c *Call, p listParams) (listResult, er
 	return result, nil
 }
 
-// named returns the photos of the folder that have the ids, in their order.
+// named returns the photos of the folder that have the ids, in their order. A
+// Named caller may give paths for ids, in full or below the folder. A path is
+// only compared with the list, and the disk is never asked about it.
 func (r reader) named(ctx context.Context, c *Call, ids []string, most int) ([]*Photo, error) {
 	if len(ids) == 0 || len(ids) > most {
 		return nil, Errorf(CodeInvalid, "name 1 to %d photos", most)
@@ -404,8 +418,14 @@ func (r reader) named(ctx context.Context, c *Call, ids []string, most int) ([]*
 	paths := make([]string, len(ids))
 	for i, id := range ids {
 		path, err := c.IDs.PhotoPath(id)
-		if err != nil {
+		switch {
+		case err == nil:
+		case !c.Names:
 			return nil, err
+		case filepath.IsAbs(id):
+			path = filepath.Clean(id)
+		default:
+			path = filepath.Join(c.Folder, id)
 		}
 		paths[i] = path
 	}
@@ -423,7 +443,7 @@ func (r reader) named(ctx context.Context, c *Call, ids []string, most int) ([]*
 	for i, path := range paths {
 		photo, ok := byFile[path]
 		if !ok {
-			return nil, Errorf(CodeUnknownID, "the photo %s is not in the folder any more", ids[i])
+			return nil, Errorf(CodeUnknownID, "the photo %s is not in the folder", truncate(ids[i], maxReason))
 		}
 		photos[i] = photo
 	}
@@ -443,7 +463,7 @@ func (r reader) details(ctx context.Context, c *Call, p detailsParams) (detailsR
 			return detailsResult{}, err
 		}
 		row := detailsRow{
-			ID: p.IDs[i], Time: photo.TakenAt, FileDate: photo.DateFromFile, Video: photo.Video,
+			ID: c.idOf(p.IDs[i], photo), Path: c.path(photo.Shown), Time: photo.TakenAt, FileDate: photo.DateFromFile, Video: photo.Video,
 			Width: photo.Width, Height: photo.Height, Bytes: photo.Size,
 			Flag: flagOf(photo), Stars: photo.Stars, Exported: photo.Exported,
 		}
@@ -509,7 +529,7 @@ func (r reader) view(ctx context.Context, c *Call, p viewParams) (viewResult, er
 			logger.Log.Warn("tool: no picture of a photo", slog.Any("error", err))
 			return viewResult{}, Errorf(CodeFailed, "%s can't be read; ask for the others without it", p.IDs[i])
 		}
-		result.Photos = append(result.Photos, pictureRow{ID: p.IDs[i], Width: picture.Width, Height: picture.Height})
+		result.Photos = append(result.Photos, pictureRow{ID: c.idOf(p.IDs[i], photo), Path: c.path(photo.Shown), Width: picture.Width, Height: picture.Height})
 		result.images = append(result.images, Image{MIMEType: "image/jpeg", Data: picture.JPEG})
 	}
 	return result, nil
