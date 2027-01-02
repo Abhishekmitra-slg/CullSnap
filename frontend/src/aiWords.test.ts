@@ -4,8 +4,7 @@ import {readFacts, wordsOf} from '../scripts/guide';
 import {PAGES} from './guide/pages';
 import {SETTINGS} from './settings/settings';
 
-// Our own words for the machinery, and words that meant two things. See the AI
-// wording rules: a person reads "description model", "agreement" and "budget".
+// AI wording rules: a person reads "description model", "agreement" and "budget".
 const FORBIDDEN = /\b(engines?|agents?|harness|MCP|LLM|VLM|inferences?|AI models?|AI scoring|cloud AI|monthly limit)\b/i;
 
 // macOS asks for a permission to control Photos, which is its word.

@@ -1,5 +1,4 @@
-// What the status line says about the use of AI, worked out from what the backend
-// counts. Pure, so that every case can be tested without a window.
+// Pure, so that every case can be tested without a window.
 import type {AIBudget, AIUsage, AIUsageLine} from '../backend';
 import {money, tokens} from '../cloudai/format';
 

@@ -123,7 +123,7 @@
   line-height: 1.55;
 }
 
-/* Lines that are easy to read, whatever the width of the window. */
+/* Readable line length at any window width. */
 .page > * {
   max-width: 66ch;
 }

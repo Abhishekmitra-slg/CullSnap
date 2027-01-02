@@ -1,5 +1,5 @@
-// What AI has used, kept outside React state like the jobs: it changes during a
-// run, and only what shows it may render.
+// Kept outside React state: it changes during a run, and only what shows it may
+// render.
 import {useSyncExternalStore} from 'react';
 import {GetAIUsage} from '../../wailsjs/go/app/App';
 import type {AIUsage} from '../backend';

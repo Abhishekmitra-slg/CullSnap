@@ -1,5 +1,3 @@
-// The bars of a review: what is reviewed and its keys above the photos, and what
-// to do with it below them.
 import {useEffect, useEffectEvent} from 'react';
 import {suggests} from '../assistant/sentences';
 import type {ProposalEvent} from '../assistant/types';

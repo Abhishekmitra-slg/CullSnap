@@ -23,7 +23,6 @@ const info = (changes: Info = {}): Info => ({
     priceDate: '2026-12-31', limitUSD: 5, limitTokens: 2_000_000, spentUSD: 0.42, spentTokens: 5000, local: false, ...changes,
 });
 
-// What the backend holds.
 let stored: Info[];
 let active: string;
 let scoring: boolean;

@@ -1,10 +1,9 @@
 import {money} from './format';
 
-// The only place with figures for what a photo takes: the picture at 1024 px with
-// CullSnap's prompt, and the answer. The backend has no estimate for a model that is
-// not yet in use; EstimateCloudRun needs a folder and the chosen provider, and works
-// from that provider's own test. Its figure is kept here and shown wherever the same
-// model appears.
+// The only place with figures for what a photo takes (the picture at 1024 px with
+// CullSnap's prompt, and the answer). The backend has no estimate for a model not
+// yet in use: EstimateCloudRun needs a folder and the chosen provider, and works
+// from that provider's test. That figure is kept here and shown wherever the model appears.
 export const INPUT_TOKENS = 1650;
 export const OUTPUT_TOKENS = 250;
 /** The output of a model that thinks first, the dearest case of a test request. */

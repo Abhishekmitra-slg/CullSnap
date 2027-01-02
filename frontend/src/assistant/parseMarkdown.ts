@@ -1,7 +1,6 @@
-// A small reader of the Markdown that assistants write: paragraphs, headings,
-// lists, code, tables, bold, italics and links. It makes a tree that
-// Markdown.tsx draws as React elements, so nothing of the text is ever HTML.
-// The text is another program's and may be hostile: everything is bounded.
+// Reads assistants' Markdown into a tree that Markdown.tsx draws as React
+// elements, so nothing of the text is ever HTML. The text is another program's
+// and may be hostile: everything is bounded.
 
 export type Inline =
     | {kind: 'text'; text: string}
@@ -19,7 +18,6 @@ export type Block =
 const MAX_DEPTH = 4;
 const MAX_COLUMNS = 12;
 const MAX_ROWS = 200;
-/** The longest address that is taken for a link. */
 const MAX_ADDRESS = 2000;
 
 // Control characters other than tab and newline, and characters that are not
