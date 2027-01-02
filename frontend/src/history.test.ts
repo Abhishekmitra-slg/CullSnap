@@ -106,3 +106,26 @@ describe('stepTitle', () => {
         expect(stepTitle(step, count, name)).toBe(title);
     });
 });
+
+describe('marks an assistant set itself', () => {
+    it('makes the marks of one run one step, named after who set them', () => {
+        const history = new History();
+        history.record([pick('/p/a.jpg')], 'Claude', 7);
+        history.record([pick('/p/b.jpg')], 'Claude', 7);
+        const step = history.take('undo') as Extract<Step, {kind: 'marks'}>;
+        expect(step.changes.map(c => c.path)).toEqual(['/p/a.jpg', '/p/b.jpg']);
+        expect(stepTitle(step, count, name)).toBe('2 marks by Claude');
+        expect(history.next('undo')).toBeUndefined();
+    });
+
+    it('keeps another run, and a mark made in between, apart', () => {
+        const history = new History();
+        history.record([pick('/p/a.jpg')], 'Claude', 7);
+        history.record([pick('/p/b.jpg')], 'Claude', 8);
+        history.record([pick('/p/c.jpg')]);
+        history.record([pick('/p/d.jpg')], 'Claude', 8);
+        const sizes = [];
+        while (history.next('undo')) sizes.push((history.take('undo') as Extract<Step, {kind: 'marks'}>).changes.length);
+        expect(sizes).toEqual([1, 1, 1, 1]);
+    });
+});

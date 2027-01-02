@@ -84,6 +84,7 @@ func TestACommandAnswersAsItsToolDoes(t *testing.T) {
 			line: []string{"one.jpg", "--flag", "picked", "--reason", "sharp"},
 			args: map[string]any{"photos": []map[string]any{{"id": photo, "flag": "picked", "reason": "sharp"}}},
 		},
+		"marks_undo":       {},
 		"suggestions_list": {},
 		"window_show":      {line: []string{"one.jpg"}, args: map[string]any{"ids": []string{photo}}},
 		"requests_status":  {line: []string{"r9"}, args: map[string]any{"request": "r9"}},

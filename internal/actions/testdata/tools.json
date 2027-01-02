@@ -403,6 +403,63 @@
       }
     },
     {
+      "name": "marks_undo",
+      "title": "Take back marks",
+      "description": "Takes back the flags and stars that this program set by itself, where the person has not changed them since. It touches no other mark.",
+      "effect": "mark",
+      "group": "marks",
+      "folder": "any",
+      "undo": "history",
+      "main": "ids",
+      "assistant": {
+        "start": "ask",
+        "most": "allow"
+      },
+      "connection": {
+        "start": "ask",
+        "most": "allow"
+      },
+      "available": true,
+      "hints": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "ids": {
+            "description": "ids of up to 500 photos; a connected program may give their paths instead; without any, everything that this program marked by itself in the folder",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "files_taken_back": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files_taken_back"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "people_list",
       "title": "List people",
       "description": "People with the number of their photos, without names.",

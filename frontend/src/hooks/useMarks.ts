@@ -5,6 +5,7 @@ import {
 import type {MarkChange} from '../backend';
 import { History, type Flag, type Step } from '../history';
 import { baseName } from '../paths';
+import {stepOf} from '../review/rows';
 import type { FolderLoad } from './useFolder';
 
 export type { Flag } from '../history';
@@ -44,6 +45,12 @@ export interface Marks {
      * if nothing was saved.
      */
     change: (changes: MarkChange[]) => Promise<string[] | null>;
+    /**
+     * Takes in marks that the backend wrote without a key press: shows them and
+     * records what changed, so that undo takes them back. by and run are given
+     * for marks an assistant set itself.
+     */
+    takeIn: (changes: MarkChange[], by?: string, run?: number) => Promise<void>;
     /** Says which change could not be saved and was taken back. */
     problem: string | null;
     dismissProblem: () => void;
@@ -380,6 +387,14 @@ export function useMarks(dir: string): Marks {
         return [...left];
     }, [dir, save, showPicked, showRejected, showRatings, track, reloadFlags, reloadRatings]);
 
+    const takeIn = useCallback(async (changes: MarkChange[], by?: string, run?: number) => {
+        if (readyRef.current !== dir || changes.length === 0) return;
+        // Recorded at once, so that a mark made while they load lands above them.
+        history.record(stepOf(changes), by, run);
+        await reloadFlags(dir);
+        await reloadRatings(dir);
+    }, [dir, history, reloadFlags, reloadRatings]);
+
     const settled = useCallback(async (paths: string[]) => {
         const wanted = new Set(paths);
         await Promise.all([...writesRef.current].filter(([, of]) => of.some(p => wanted.has(p))).map(([write]) => write));
@@ -396,7 +411,7 @@ export function useMarks(dir: string): Marks {
 
     return {
         picked, rejected, exported, ratings, restore, loadedDir, setFlag, togglePick, setRating, rate, reloadRatings, markExported,
-        history, asOneStep, flagOf, starsOf, settled, allSaved, change,
+        history, asOneStep, flagOf, starsOf, settled, allSaved, change, takeIn,
         problem, dismissProblem: () => setProblem(null),
     };
 }

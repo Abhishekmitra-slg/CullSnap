@@ -99,7 +99,7 @@ func TestWhichArgumentsArePaths(t *testing.T) {
 			with = append(with, c.Tool)
 		}
 	}
-	assert.Equal(t, []string{"marks_set", "photo_details", "photo_view", "window_show"}, with)
+	assert.Equal(t, []string{"marks_set", "marks_undo", "photo_details", "photo_view", "window_show"}, with)
 }
 
 // A name of a file is anybody's words, and a terminal obeys some of them.

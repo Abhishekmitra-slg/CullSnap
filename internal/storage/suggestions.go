@@ -21,8 +21,19 @@ const (
 // run named before, the later suggestion counts. A call beyond a limit is
 // refused as a whole: a program must not be able to fill the record.
 func (s *SQLiteStore) AddSuggestions(by trace.By, folder string, marks []suggest.Mark, limits suggest.Limits) (waiting, unchanged int, err error) {
+	stored, err := s.storeSuggestions(by, folder, marks, limits, false)
+	return stored.Waiting, stored.Unchanged, err
+}
+
+// SuggestAndMark is AddSuggestions for a caller that may mark by itself: a shot
+// of which no file has a flag or stars is marked at once, and the rest wait.
+func (s *SQLiteStore) SuggestAndMark(by trace.By, folder string, marks []suggest.Mark, limits suggest.Limits) (suggest.Stored, error) {
+	return s.storeSuggestions(by, folder, marks, limits, true)
+}
+
+func (s *SQLiteStore) storeSuggestions(by trace.By, folder string, marks []suggest.Mark, limits suggest.Limits, direct bool) (stored suggest.Stored, err error) {
 	if by.Run() == 0 {
-		return 0, 0, errors.New("failed to suggest: only a run can")
+		return stored, errors.New("failed to suggest: only a run can")
 	}
 	now := time.Now()
 	err = s.record(by, func(tx *sql.Tx) error {
@@ -34,33 +45,62 @@ func (s *SQLiteStore) AddSuggestions(by trace.By, folder string, marks []suggest
 		if !running {
 			return suggest.ErrRunOver
 		}
-		changed := map[int]bool{}
+		// Whether a shot has a mark is read before any of its files is written,
+		// as the two files of a pair are one photo to the person.
+		marked := map[int]bool{}
+		if direct {
+			for i := range marks {
+				has, err := hasMark(tx, marks[i].Path)
+				if err != nil {
+					return err
+				}
+				marked[marks[i].Shot] = marked[marks[i].Shot] || has
+			}
+		}
+		// 1: a file of the shot waits. 2: one was marked.
+		became := map[int]int{}
 		files := 0
 		for i := range marks {
 			mark := &marks[i]
-			stored, err := addSuggestion(tx, by, mark, now)
-			if err != nil {
-				return err
+			result := 0
+			if direct && !marked[mark.Shot] && (mark.Flag != "" && Flag(mark.Flag) != FlagNone || mark.Stars > 0) {
+				change, err := markDirectly(tx, by, folder, mark, now)
+				if err != nil {
+					return err
+				}
+				stored.Changes = append(stored.Changes, change)
+				result = 2
+			} else {
+				waits, err := addSuggestion(tx, by, mark, now)
+				if err != nil {
+					return err
+				}
+				if waits {
+					result = 1
+				}
 			}
-			changed[mark.Shot] = changed[mark.Shot] || stored
-			if stored {
+			if result > 0 {
 				files++
 			}
+			became[mark.Shot] = max(became[mark.Shot], result)
 		}
-		for _, stored := range changed {
-			if stored {
-				waiting++
-			} else {
-				unchanged++
+		for _, result := range became {
+			switch result {
+			case 2:
+				stored.Marked++
+			case 1:
+				stored.Waiting++
+			default:
+				stored.Unchanged++
 			}
 		}
 		return checkSuggestionLimits(tx, by, files, limits, now)
 	})
 	if err != nil {
-		return 0, 0, fmt.Errorf("failed to store suggestions: %w", err)
+		return suggest.Stored{}, fmt.Errorf("failed to store suggestions: %w", err)
 	}
-	logger.Log.Debug("storage: suggestions", "run", by.Run(), "waiting", waiting, "unchanged", unchanged)
-	return waiting, unchanged, nil
+	logger.Log.Debug("storage: suggestions", "run", by.Run(), "waiting", stored.Waiting, "marked", stored.Marked, "unchanged", stored.Unchanged)
+	return stored, nil
 }
 
 // addSuggestion stores one file, and reports whether it differs from the marks
@@ -83,6 +123,17 @@ func addSuggestion(tx *sql.Tx, by trace.By, mark *suggest.Mark, now time.Time) (
 	}
 	if setStars && mark.Stars > 5 {
 		return false, fmt.Errorf("rating must be between 0 and 5")
+	}
+	// A mark that this run set itself stays until it is taken back: a suggestion
+	// in its place would lose what undoing it needs.
+	var own bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM agent_suggestions WHERE run_id = ? AND path = ? AND state = ?
+		AND (set_flag = 0 OR flag_to = ?) AND (set_stars = 0 OR stars_to = ?))`,
+		by.Run(), mark.Path, suggest.Marked, string(flag), stars).Scan(&own); err != nil {
+		return false, fmt.Errorf("failed to read what was marked: %w", err)
+	}
+	if own {
+		return false, nil
 	}
 	// Older suggestions of the same maker give way, also to one that leaves the
 	// photo as it is. Those of others stay.

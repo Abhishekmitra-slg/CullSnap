@@ -13,6 +13,7 @@ import {assistant} from '../models';
 import {review} from '../models';
 import {ratings} from '../models';
 import {context} from '../models';
+import {suggest} from '../models';
 
 export function AcknowledgeWhatsNew():Promise<void>;
 
@@ -300,6 +301,8 @@ export function SetAIScoringEnabled(arg1:boolean):Promise<void>;
 
 export function SetAIWeights(arg1:analysis.AIWeightsConfig):Promise<void>;
 
+export function SetAssistantMarksDirectly(arg1:boolean):Promise<void>;
+
 export function SetAssistantModel(arg1:string,arg2:string):Promise<void>;
 
 export function SetMarks(arg1:string,arg2:Array<storage.MarkChange>):Promise<Array<string>>;
@@ -345,6 +348,8 @@ export function StopVLMEngine():Promise<void>;
 export function TestAIProvider(arg1:string):Promise<app.AITestResult>;
 
 export function ToggleSelection(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
+export function UndoAssistantMarks(arg1:number):Promise<Array<suggest.Change>>;
 
 export function UndoDuplicateMove(arg1:string):Promise<moves.UndoDuplicatesResult>;
 

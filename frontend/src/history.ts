@@ -11,7 +11,9 @@ export type MoveKind = 'rejects' | 'similar';
 
 /** One thing that Cmd+Z takes back. */
 export type Step =
-    | { kind: 'marks'; changes: FileChange[]; by?: string }
+    // run is set for marks that an assistant set itself: those of one turn are
+    // one step.
+    | { kind: 'marks'; changes: FileChange[]; by?: string; run?: number }
     | { kind: 'move'; of: MoveKind; title: string };
 
 /** How many steps are kept: more than anyone takes back by hand. */
@@ -56,12 +58,19 @@ export class History {
 
     /**
      * Adds what a mark changed, and returns the step that now holds it. by names
-     * whoever suggested the marks that are applied.
+     * whoever suggested the marks that are applied, or, with run, whoever set
+     * them in that run.
      */
-    record(changes: FileChange[], by?: string): Step | null {
+    record(changes: FileChange[], by?: string, run?: number): Step | null {
         const real = changes.filter(c => c.flag && c.flag.from !== c.flag.to || c.stars && c.stars.from !== c.stars.to);
         if (!this.ready || real.length === 0) return null;
-        if (!this.open) return this.add({ kind: 'marks', changes: real, ...(by && { by }) });
+        const last = this.done.at(-1);
+        if (run !== undefined && last?.kind === 'marks' && last.run === run) {
+            for (const change of real) merge(last.changes, { ...change });
+            this.undone = [];
+            return last;
+        }
+        if (!this.open) return this.add({ kind: 'marks', changes: real, ...(by && { by }), ...(run !== undefined && { run }) });
         for (const change of real) merge(this.open, change);
         this.openStep ??= this.add({ kind: 'marks', changes: this.open });
         return this.openStep;
@@ -167,6 +176,7 @@ export function stepTitle(step: Step, count: (paths: string[]) => number, name: 
     const paths = step.changes.map(c => c.path);
     const photos = count(paths);
     const what = photos === 1 ? name(paths[0]) : `${photos} photos`;
+    if (step.by && step.run !== undefined) return `${photos} ${photos === 1 ? 'mark' : 'marks'} by ${step.by}`;
     if (step.by) return `${photos} ${photos === 1 ? 'mark' : 'marks'} suggested by ${step.by}`;
     const flags = step.changes.flatMap(c => c.flag ? [c.flag] : []);
     const stars = step.changes.flatMap(c => c.stars ? [c.stars] : []);

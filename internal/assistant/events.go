@@ -39,6 +39,7 @@ const (
 	StepLook    = "look"
 	StepRead    = "read"
 	StepSuggest = "suggest"
+	StepMark    = "mark"
 	StepOther   = "other"
 )
 
@@ -53,6 +54,8 @@ type ProposalEvent struct {
 	Changed int    `json:"changed"`
 	State   string `json:"state"`
 	Applied int    `json:"applied,omitempty"`
+	// Marked counts the marks the assistant set itself that can be taken back.
+	Marked int `json:"marked,omitempty"`
 }
 
 // LimitEvent says that a limit was reached.

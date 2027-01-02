@@ -30,6 +30,13 @@ var commands = []command.Command{
 		},
 	},
 	{
+		Words: []string{"marks", "undo"},
+		Tool:  "marks_undo",
+		Title: "Take back marks",
+		Help:  "Takes back the flags and stars that this program set by itself, where the person has not changed them since. It touches no other mark.",
+		Args:  &command.Args{Field: "ids", Kind: command.Text, Many: true, Paths: true, Help: "ids of up to 500 photos; a connected program may give their paths instead; without any, everything that this program marked by itself in the folder"},
+	},
+	{
 		Words: []string{"photo", "details"},
 		Tool:  "photo_details",
 		Title: "Read photo details",

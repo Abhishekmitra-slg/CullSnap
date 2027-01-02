@@ -316,7 +316,7 @@ func TestEveryFieldOfAnAnswerHasItsLineOfTheSetupSheet(t *testing.T) {
 			check(a.ToolName(), a.ResultType())
 		}
 	}
-	assert.Equal(t, 10, ready)
+	assert.Equal(t, 11, ready)
 }
 
 // A search numbers its groups from the start again, so an id of the search before

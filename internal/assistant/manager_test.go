@@ -8,6 +8,7 @@ import (
 	"cullsnap/internal/permission"
 	"cullsnap/internal/review"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/suggest"
 	"errors"
 	"os"
 	"path/filepath"
@@ -108,14 +109,15 @@ func tools(t *testing.T, photo string) *actions.List {
 			ID: "marks.set", Title: "Mark", Description: "Marks.", Effect: actions.Mark,
 			Group: permission.Marks, Folder: actions.AnyFolder, Undo: actions.UndoHistory,
 			Exposure: actions.Open(
-				actions.ForAssistants(permission.Ask, permission.Ask),
+				actions.ForAssistants(permission.Ask, permission.Allow),
 				actions.ForConnections(permission.Ask, permission.Ask)),
 		}, func(ctx context.Context, c *actions.Call, _ none) (answer, error) {
 			desk, ok := c.Scope.(actions.Desk)
 			if !ok {
 				return answer{}, errors.New("no desk")
 			}
-			_, err := desk.Mark(ctx, c.Folder, false, []actions.NewMark{{Files: []string{photo}, Flag: actions.FlagPicked}})
+			_, err := desk.Mark(ctx, c.Folder, c.Decision.Verdict == permission.Run,
+				[]actions.NewMark{{Files: []string{photo}, Flag: actions.FlagPicked}})
 			return answer{}, err
 		}),
 	)
@@ -128,6 +130,7 @@ type window struct{ f *fixture }
 func (w window) ShownFolder() string                         { return w.f.folder }
 func (w window) Offered(run int64, _ string, files []string) { w.f.m.Offered(run, files) }
 func (w window) Suggested(run int64)                         { w.f.m.Suggested(run) }
+func (w window) Marked(int64, []suggest.Change)              {}
 
 func setup(t *testing.T) *fixture {
 	t.Helper()
@@ -685,4 +688,43 @@ func TestACallWhoseTimeIsOverActsNoMore(t *testing.T) {
 		assert.Equal(t, actions.CodeRefused, refusal(err))
 	})
 	f.ask(t)
+}
+
+func TestMarkingByItselfIsASwitchOfOneConversation(t *testing.T) {
+	f := setup(t)
+	f.script(func(p *program) { assert.NoError(t, f.call(p, "marks_set")) })
+	picked := func() bool {
+		selected, err := f.store.GetSelections(f.folder)
+		require.NoError(t, err)
+		return len(selected) > 0
+	}
+	f.ask(t)
+	require.False(t, picked(), "off at the start")
+
+	require.NoError(t, f.m.SetDirect(true))
+	f.ask(t)
+	require.True(t, picked())
+	proposals := of[ProposalEvent](f, EventProposal)
+	last := proposals[len(proposals)-1]
+	assert.Equal(t, "marked", last.State)
+	assert.Equal(t, 1, last.Marked)
+	assert.Zero(t, last.Picks, "nothing to decide")
+
+	require.NoError(t, f.m.Stop(context.Background()))
+	require.ErrorIs(t, f.m.SetDirect(true), ErrNoSession)
+	require.NoError(t, f.m.Start(context.Background(), Assistant{ID: "claude", Name: "Claude"}, f.folder))
+	assert.False(t, f.m.conversation().marksDirectly())
+}
+
+func TestTheSwitchNeverAllowsWhatIsSwitchedOff(t *testing.T) {
+	f := setup(t)
+	f.m.deps.Rules = func(context.Context) ([]permission.Rule, error) {
+		return []permission.Rule{{Origin: permission.Assistant, CallerID: "claude", Group: permission.Marks, Value: permission.Deny}}, nil
+	}
+	require.NoError(t, f.m.SetDirect(true))
+	f.script(func(p *program) { assert.Equal(t, actions.CodeRefused, refusal(f.call(p, "marks_set"))) })
+	f.ask(t)
+	selected, err := f.store.GetSelections(f.folder)
+	require.NoError(t, err)
+	assert.Empty(t, selected)
 }

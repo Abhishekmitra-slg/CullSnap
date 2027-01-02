@@ -2,9 +2,9 @@
 // backend keeps them; this reads them again whenever a run or a mark changes,
 // as each row is compared with the photo as it is at that moment.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {DismissProposal, GetOpenProposals, GetProposal, SetProposalChoices} from '../../wailsjs/go/app/App';
+import {DismissProposal, GetOpenProposals, GetProposal, SetProposalChoices, UndoAssistantMarks} from '../../wailsjs/go/app/App';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
-import type {Proposal} from '../backend';
+import type {MarkChange, Proposal} from '../backend';
 import {reportError} from '../errorLog';
 import type {Step} from '../history';
 import type {Marks} from '../hooks/useMarks';
@@ -80,6 +80,28 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
             .catch(e => reportError('review: list suggestions', e));
         return EventsOn('agent:proposal', (p: {run: number}) => void read(dir, p.run));
     }, [dir, enabled, read]);
+
+    // What an assistant marked itself is already saved.
+    const takeInRef = useRef(marks.takeIn);
+    takeInRef.current = marks.takeIn;
+    useEffect(() => {
+        if (!enabled || !dir) return;
+        return EventsOn('agent:marked', (m: {run: number; by: string; changes: MarkChange[]}) =>
+            void takeInRef.current(m.changes, m.by, m.run));
+    }, [dir, enabled]);
+
+    const takeBack = useCallback(async (run: number) => {
+        try {
+            const changes = await UndoAssistantMarks(run) ?? [];
+            await takeInRef.current(changes);
+            toast.show(changes.length > 0
+                ? {title: `Took back ${changes.length === 1 ? '1 mark' : `${changes.length.toLocaleString('en-US')} marks`}`, about: 'history'}
+                : {title: 'Nothing to take back', detail: 'The marks were changed since.', about: 'history'});
+        } catch (e) {
+            reportError('review: take back marks', e);
+            toast.show({title: 'Not taken back', detail: String(e), kind: 'error'});
+        }
+    }, []);
 
     // A mark changes how each row stands.
     const {picked, rejected, ratings} = marks;
@@ -226,6 +248,6 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
 
     return {
         review, rowsAt, byFile, open, waitingInReview: inReview.length, acceptedInReview: accepted.length,
-        start, done, choose, apply, undoRun, showApplied, dismiss,
+        start, done, choose, apply, undoRun, showApplied, dismiss, takeBack,
     };
 }

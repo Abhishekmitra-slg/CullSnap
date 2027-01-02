@@ -11,6 +11,7 @@ import (
 	"cullsnap/internal/logger"
 	"cullsnap/internal/review"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/suggest"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -145,6 +146,36 @@ func (w reviewWindow) Offered(run int64, _ string, files []string) {
 	if m := w.a.conversationManager(); m != nil {
 		m.Offered(run, files)
 	}
+}
+
+// Marked implements review.Window: the stars go into the files as any others,
+// and the window takes the marks in.
+func (w reviewWindow) Marked(run int64, changes []suggest.Change) {
+	w.a.rateWritten(changes)
+	by, err := w.a.store.RunName(run)
+	if err != nil {
+		logger.Log.Warn("app: could not name who marked", "error", err)
+	}
+	w.a.emit("agent:marked", agentMarked{Run: run, By: by, Changes: changes})
+}
+
+// agentMarked tells the window of marks that no key press of its own made.
+type agentMarked struct {
+	Run     int64            `json:"run"`
+	By      string           `json:"by"`
+	Changes []suggest.Change `json:"changes"`
+}
+
+// rateWritten queues the .xmp files of the photos whose stars changed. It
+// answers no question about which stars count, as the person was shown none.
+func (a *App) rateWritten(changes []suggest.Change) {
+	var rated []string
+	for i := range changes {
+		if changes[i].SetStars {
+			rated = append(rated, changes[i].Path)
+		}
+	}
+	a.ratings.RatedByUndo(rated)
 }
 
 // Suggested implements review.Window.
@@ -543,6 +574,39 @@ func (a *App) SetAssistantModel(agentID, model string) (err error) {
 		return err
 	}
 	return a.store.SetAgentModel(agentID, model)
+}
+
+// SetAssistantMarksDirectly turns on or off that the assistant in the
+// conversation marks, by itself, photos that have no mark yet.
+func (a *App) SetAssistantMarksDirectly(on bool) (err error) {
+	_, end, err := a.beginAgents("letting the assistant mark")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	manager := a.conversationManager()
+	if manager == nil || manager.SetDirect(on) != nil {
+		return errNoConversation
+	}
+	return nil
+}
+
+// UndoAssistantMarks takes back the marks that the assistant set itself in one
+// turn, where nobody has changed them since, and returns what changed.
+func (a *App) UndoAssistantMarks(run int64) (changes []suggest.Change, err error) {
+	_, end, err := a.beginAgents("undoing marks")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	if err := a.runInOpenFolder(run); err != nil {
+		return nil, err
+	}
+	if changes, err = a.review.TakeBackRun(run); err != nil {
+		return nil, err
+	}
+	a.rateWritten(changes)
+	return changes, nil
 }
 
 // GetProposal returns what one turn suggested, compared with the photos as they

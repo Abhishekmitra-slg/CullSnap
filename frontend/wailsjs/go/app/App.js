@@ -574,6 +574,10 @@ export function SetAIWeights(arg1) {
   return window['go']['app']['App']['SetAIWeights'](arg1);
 }
 
+export function SetAssistantMarksDirectly(arg1) {
+  return window['go']['app']['App']['SetAssistantMarksDirectly'](arg1);
+}
+
 export function SetAssistantModel(arg1, arg2) {
   return window['go']['app']['App']['SetAssistantModel'](arg1, arg2);
 }
@@ -664,6 +668,10 @@ export function TestAIProvider(arg1) {
 
 export function ToggleSelection(arg1, arg2, arg3) {
   return window['go']['app']['App']['ToggleSelection'](arg1, arg2, arg3);
+}
+
+export function UndoAssistantMarks(arg1) {
+  return window['go']['app']['App']['UndoAssistantMarks'](arg1);
 }
 
 export function UndoDuplicateMove(arg1) {

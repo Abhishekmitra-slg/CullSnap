@@ -31,13 +31,15 @@ func TestMain(m *testing.M) {
 }
 
 type window struct {
+	marked           []suggest.Change
 	shown            string
 	offered, changed []int64
 }
 
-func (w *window) ShownFolder() string                     { return w.shown }
-func (w *window) Offered(run int64, _ string, _ []string) { w.offered = append(w.offered, run) }
-func (w *window) Suggested(run int64)                     { w.changed = append(w.changed, run) }
+func (w *window) ShownFolder() string                      { return w.shown }
+func (w *window) Offered(run int64, _ string, _ []string)  { w.offered = append(w.offered, run) }
+func (w *window) Suggested(run int64)                      { w.changed = append(w.changed, run) }
+func (w *window) Marked(_ int64, changes []suggest.Change) { w.marked = append(w.marked, changes...) }
 
 type turn struct {
 	acting Acting
@@ -98,7 +100,7 @@ func TestMarkSuggestsAndNeverMarks(t *testing.T) {
 		{Files: []string{b}, Flag: actions.FlagNone},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, actions.Marked{Suggested: 1, Unchanged: 1}, marked, "direct marking is not built")
+	assert.Equal(t, actions.Marked{Suggested: 1, Unchanged: 1}, marked, "not while the switch is off")
 	run := f.turn.acting.By.Run()
 	assert.Equal(t, []int64{run}, f.window.changed)
 
@@ -303,4 +305,33 @@ func TestGoneAnswersForTheFilesAskedAbout(t *testing.T) {
 	gone, err = f.service.Gone(run, []string{lost})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]bool{lost: true}, gone)
+}
+
+func TestMarkingByItselfAndTakingItBack(t *testing.T) {
+	f := setup(t)
+	a, b := f.photo(t, "a.jpg"), f.photo(t, "b.jpg")
+	f.turn.acting.Direct = true
+	run := f.turn.acting.By.Run()
+
+	marked, err := f.desk.Mark(context.Background(), f.folder, true, []actions.NewMark{
+		{Files: []string{a}, Flag: actions.FlagPicked}, {Files: []string{b}, Flag: actions.FlagRejected},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, actions.Marked{Applied: 2}, marked)
+	assert.Len(t, f.window.marked, 2)
+
+	taken, err := f.desk.TakeBack(context.Background(), f.folder, []string{a})
+	require.NoError(t, err)
+	assert.Equal(t, 1, taken, "only the photo named")
+
+	changes, err := f.service.TakeBackRun(run)
+	require.NoError(t, err)
+	require.Len(t, changes, 1)
+	assert.Equal(t, b, changes[0].Path)
+	selected, err := f.store.GetSelections(f.folder)
+	require.NoError(t, err)
+	assert.Empty(t, selected)
+	rejected, err := f.store.GetRejectedInDirectory(f.folder)
+	require.NoError(t, err)
+	assert.Empty(t, rejected)
 }

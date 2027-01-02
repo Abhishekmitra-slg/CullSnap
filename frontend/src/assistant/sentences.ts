@@ -30,6 +30,10 @@ export function suggests(name: string, p: ProposalEvent): string {
     return parts.length ? `${name} suggests ${parts.join(', ')}.` : `${name} suggests no changes.`;
 }
 
+export function markedItself(name: string, marked: number): string {
+    return `${name} marked ${count(marked, 'photo')} itself.`;
+}
+
 /** What the person should know before applying. */
 export function cautions(p: ProposalEvent): string[] {
     const out: string[] = [];

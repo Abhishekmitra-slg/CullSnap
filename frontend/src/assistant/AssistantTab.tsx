@@ -3,7 +3,7 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
     AskAssistant, CancelAssistantTurn, ContinueAssistant, DismissProposal, GetAssistantModels,
-    SetAssistantModel, SignInAgent, StartAssistant,
+    SetAssistantMarksDirectly, SetAssistantModel, SignInAgent, StartAssistant,
 } from '../../wailsjs/go/app/App';
 import {assistantSendsTo} from '../aiWords';
 import type {AgentInfo, AssistantModels, AssistantSignIn} from '../backend';
@@ -12,7 +12,7 @@ import {baseName} from '../paths';
 import {messageOf} from '../settings/useSettings';
 import {Button} from '../ui/Button/Button';
 import {Select} from '../ui/Select/Select';
-import {addPrompt, clearConversation, useConversation} from './assistantStore';
+import {addPrompt, clearConversation, setDirect, useConversation} from './assistantStore';
 import {Conversation, type ConversationActions, type ConversationProps} from './Conversation';
 import styles from './assistant.module.css';
 
@@ -26,7 +26,7 @@ export interface AssistantTabProps {
     selected: () => string[];
     onLeave: () => void;
     /** What the cards can do with suggestions and offered photos. */
-    suggestions?: Pick<ConversationActions, 'onReview' | 'onApplyAll' | 'onUndo' | 'onShow' | 'onShowFiles' | 'onDismiss'>;
+    suggestions?: Pick<ConversationActions, 'onReview' | 'onApplyAll' | 'onUndo' | 'onShow' | 'onShowFiles' | 'onDismiss' | 'onTakeBack'>;
     /** Suggestions of this folder that still wait, also from before a restart. */
     waiting?: ConversationProps['waiting'];
     reviewing?: number;
@@ -115,6 +115,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, su
         },
         onStartNew: () => void start(),
         onLeave,
+        onDirect: on => void SetAssistantMarksDirectly(on).then(() => setDirect(on)).catch(e => fail('marking directly', e)),
         onDismiss: run => void DismissProposal(run).catch(e => fail('dismiss', e)),
         ...suggestions,
     };
@@ -134,6 +135,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, su
         onTryAgain: () => latest.current.onTryAgain(),
         onStartNew: () => latest.current.onStartNew(),
         onLeave: () => latest.current.onLeave(),
+        onDirect: on => latest.current.onDirect?.(on),
         onDismiss: run => latest.current.onDismiss?.(run),
         ...(canReview && {
             onReview: (run: number) => latest.current.onReview?.(run),
@@ -141,6 +143,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, su
             onUndo: (run: number) => latest.current.onUndo?.(run),
             onShow: (run: number) => latest.current.onShow?.(run),
             onShowFiles: (files: readonly string[]) => latest.current.onShowFiles?.(files),
+            onTakeBack: (run: number) => latest.current.onTakeBack?.(run),
         }),
     }), [canSignIn, canReview]);
 

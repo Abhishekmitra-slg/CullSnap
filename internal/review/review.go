@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 )
 
@@ -34,6 +35,8 @@ const (
 // Store is what the service needs of the database.
 type Store interface {
 	AddSuggestions(by trace.By, folder string, marks []suggest.Mark, limits suggest.Limits) (waiting, unchanged int, err error)
+	SuggestAndMark(by trace.By, folder string, marks []suggest.Mark, limits suggest.Limits) (suggest.Stored, error)
+	TakeBackMarks(by trace.By, runs []int64, paths []string) ([]suggest.Change, error)
 	SuggestionsOfRun(run int64) ([]suggest.Suggestion, error)
 	SuggestionsOfMaker(kind trace.Kind, ref, dir string) ([]suggest.Suggestion, error)
 	OpenSuggestionRuns(dir string) ([]int64, error)
@@ -63,6 +66,9 @@ type Acting struct {
 	// PerRun is how many files may wait under one run, MarksPerTurn if 0: a run
 	// of a connected program is an hour and not one turn.
 	PerRun int
+	// Direct says that the person lets this caller mark, by itself, a photo that
+	// has no mark. It is read here, right before writing, and not only by the gate.
+	Direct bool
 }
 
 // Window is what the desk tells the window.
@@ -74,6 +80,8 @@ type Window interface {
 	Offered(run int64, folder string, files []string)
 	// Suggested says that the suggestions of a run have changed.
 	Suggested(run int64)
+	// Marked says that marks of a run were set at once, or taken back again.
+	Marked(run int64, changes []suggest.Change)
 }
 
 // Service keeps suggestions and requests.
@@ -131,10 +139,9 @@ var flagName = map[string]string{
 	flagNone:   actions.FlagNone,
 }
 
-// Mark implements actions.Desk. It always suggests, also where the caller may
-// mark by itself: marking at once is not built yet, and the answer says that the
-// marks wait.
-func (d *Desk) Mark(ctx context.Context, folder string, _ bool, marks []actions.NewMark) (actions.Marked, error) {
+// Mark implements actions.Desk. A photo without a mark is marked at once where
+// the gate and the caller's own setting both say so; everything else waits.
+func (d *Desk) Mark(ctx context.Context, folder string, direct bool, marks []actions.NewMark) (actions.Marked, error) {
 	var files []suggest.Mark
 	for i := range marks {
 		mark := &marks[i]
@@ -166,7 +173,13 @@ func (d *Desk) Mark(ctx context.Context, folder string, _ bool, marks []actions.
 	if err != nil {
 		return actions.Marked{}, err
 	}
-	waiting, unchanged, err := d.service.store.AddSuggestions(now.By, folder, files, suggest.Limits{PerRun: cmp.Or(now.PerRun, MarksPerTurn), PerDay: maxPerDay})
+	limits := suggest.Limits{PerRun: cmp.Or(now.PerRun, MarksPerTurn), PerDay: maxPerDay}
+	var stored suggest.Stored
+	if direct && now.Direct {
+		stored, err = d.service.store.SuggestAndMark(now.By, folder, files, limits)
+	} else {
+		stored.Waiting, stored.Unchanged, err = d.service.store.AddSuggestions(now.By, folder, files, limits)
+	}
 	if errors.Is(err, suggest.ErrRunOver) {
 		return actions.Marked{}, actions.Errorf(actions.CodeRefused, "this turn is over")
 	}
@@ -176,8 +189,58 @@ func (d *Desk) Mark(ctx context.Context, folder string, _ bool, marks []actions.
 	if err != nil {
 		return actions.Marked{}, fmt.Errorf("failed to suggest marks: %w", err)
 	}
+	if len(stored.Changes) > 0 {
+		d.service.window.Marked(now.By.Run(), stored.Changes)
+	}
 	d.service.window.Suggested(now.By.Run())
-	return actions.Marked{Suggested: waiting, Unchanged: unchanged}, nil
+	return actions.Marked{Suggested: stored.Waiting, Applied: stored.Marked, Unchanged: stored.Unchanged}, nil
+}
+
+// TakeBack implements actions.Desk: the caller takes back what it marked by
+// itself about the folder, where nobody has changed it since.
+func (d *Desk) TakeBack(ctx context.Context, folder string, files []string) (int, error) {
+	now, err := d.acting(ctx, folder)
+	if err != nil {
+		return 0, err
+	}
+	rows, err := d.service.store.SuggestionsOfMaker(now.Kind, now.Ref, folder)
+	if err != nil {
+		return 0, fmt.Errorf("failed to read what was marked: %w", err)
+	}
+	var runs []int64
+	for i := range rows {
+		if rows[i].State == suggest.Marked && !slices.Contains(runs, rows[i].Run) {
+			runs = append(runs, rows[i].Run)
+		}
+	}
+	if len(runs) == 0 {
+		return 0, nil
+	}
+	changes, err := d.service.store.TakeBackMarks(now.By, runs, files)
+	if err != nil {
+		return 0, fmt.Errorf("failed to take back marks: %w", err)
+	}
+	if len(changes) > 0 {
+		d.service.window.Marked(now.By.Run(), changes)
+	}
+	for _, run := range runs {
+		d.service.window.Suggested(run)
+	}
+	return len(changes), nil
+}
+
+// TakeBackRun is the person taking back what one run marked by itself.
+func (s *Service) TakeBackRun(run int64) ([]suggest.Change, error) {
+	by, err := s.store.Person()
+	if err != nil {
+		return nil, err
+	}
+	changes, err := s.store.TakeBackMarks(by, []int64{run}, nil)
+	if err != nil {
+		return nil, err
+	}
+	s.window.Suggested(run)
+	return changes, nil
 }
 
 // Suggestions implements actions.Desk.

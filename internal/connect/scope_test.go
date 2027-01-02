@@ -8,6 +8,7 @@ import (
 	"cullsnap/internal/permission"
 	"cullsnap/internal/review"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/suggest"
 	"cullsnap/internal/trace"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,7 @@ type quietWindow struct{ shown *string }
 func (w quietWindow) ShownFolder() string             { return *w.shown }
 func (w quietWindow) Offered(int64, string, []string) {}
 func (w quietWindow) Suggested(int64)                 {}
+func (w quietWindow) Marked(int64, []suggest.Change)  {}
 
 // recording notes the calls that were written down, and passes them on.
 type recording struct {

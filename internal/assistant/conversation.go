@@ -44,6 +44,9 @@ type conversation struct {
 	seen    int // pictures
 	maxSeen int
 	cost    float64 // as the running program last reported it
+	// direct is the person's switch "let it mark photos itself". It is off at
+	// the start of every conversation and kept nowhere.
+	direct bool
 }
 
 type turnState struct {
@@ -364,10 +367,32 @@ func (c *conversation) Check(context.Context) error {
 
 // Rules implements actions.Scope.
 func (c *conversation) Rules(ctx context.Context) ([]permission.Rule, error) {
-	if c.m.deps.Rules == nil {
-		return nil, nil
+	var rules []permission.Rule
+	if c.m.deps.Rules != nil {
+		var err error
+		if rules, err = c.m.deps.Rules(ctx); err != nil {
+			return nil, err
+		}
 	}
-	return c.m.deps.Rules(ctx)
+	if !c.marksDirectly() {
+		return rules, nil
+	}
+	// The switch allows what would ask, and never what is switched off: the
+	// first rule for a group counts, so a stored Deny stays in front.
+	for i := range rules {
+		r := &rules[i]
+		if r.Origin == permission.Assistant && r.CallerID == c.who.ID && r.Group == permission.Marks && r.Value == permission.Deny {
+			return rules, nil
+		}
+	}
+	allow := permission.Rule{Origin: permission.Assistant, CallerID: c.who.ID, Group: permission.Marks, Value: permission.Allow}
+	return append([]permission.Rule{allow}, rules...), nil
+}
+
+func (c *conversation) marksDirectly() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.direct
 }
 
 // Place implements actions.Scope.
@@ -391,7 +416,7 @@ func (c *conversation) Now(ctx context.Context) (review.Acting, error) {
 	if err != nil || ctx.Value(turnKey{}) != turn || ctx.Err() != nil {
 		return review.Acting{}, actions.Errorf(actions.CodeRefused, "this turn is over")
 	}
-	return review.Acting{By: turn.by, Kind: trace.KindAssistant, Ref: c.who.ID, Folder: c.dir}, nil
+	return review.Acting{By: turn.by, Kind: trace.KindAssistant, Ref: c.who.ID, Folder: c.dir, Direct: c.direct}, nil
 }
 
 // Mark is the desk's, and tells the window of a limit it reaches.
@@ -435,6 +460,8 @@ func (c *conversation) Began(ctx context.Context, spec actions.Spec, _ string) (
 	switch {
 	case spec.ID == viewTool:
 		step.Action = StepLook
+	case spec.ID == markTool && c.direct:
+		step.Action = StepMark
 	case spec.ID == markTool:
 		step.Action = StepSuggest
 	case spec.Effect == actions.Read:
