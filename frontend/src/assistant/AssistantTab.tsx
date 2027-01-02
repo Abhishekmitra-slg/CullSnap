@@ -15,7 +15,7 @@ import {Button} from '../ui/Button/Button';
 import {Select} from '../ui/Select/Select';
 import {addPrompt, clearConversation, setDirect, useConversation} from './assistantStore';
 import {Conversation, type ConversationActions, type ConversationProps} from './Conversation';
-import {sendUpTo} from './sentences';
+import {leftToSpend} from './sentences';
 import styles from './assistant.module.css';
 import type {RequestEvent} from './types';
 
@@ -185,7 +185,7 @@ export function AssistantTab({
             waiting={waiting}
             reviewing={reviewing}
             // The most that sending may still cost, where money is counted.
-            sendLabel={assistant.limitUSD ? sendUpTo(assistant.limitUSD, subject ? cost : null) : undefined}
+            hint={assistant.limitUSD ? leftToSpend(assistant.limitUSD, subject ? cost : null) : undefined}
             where={assistant.id === OWN_ASSISTANT
                 ? ownAssistantSendsTo(assistant.sendsTo)
                 : assistantSendsTo(assistant.name, assistant.sendsTo, false)}
