@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/model"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
@@ -10,7 +11,7 @@ import (
 
 func TestOverallScoreFollowsDescriptionsAndWeights(t *testing.T) {
 	a := newVLMTestApp(t)
-	a.pipeline = scoring.NewPipeline(scoring.NewRegistry())
+	useModels(a, scoring.NewRegistry())
 	const sharp, soft, old = "/photos/sharp.jpg", "/photos/soft.jpg", "/photos/old.jpg"
 	for _, score := range []storage.AIScore{
 		{PhotoPath: sharp, OverallScore: 0.29, SharpnessScore: 1},
@@ -49,12 +50,12 @@ func TestOverallScoreFollowsDescriptionsAndWeights(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetAIWeights(AIWeightsConfig{Sharpness: 0.5, Aesthetic: 0.25, Composition: 0.25}); err != nil {
+	if err := a.SetAIWeights(analysis.AIWeightsConfig{Sharpness: 0.5, Aesthetic: 0.25, Composition: 0.25}); err != nil {
 		t.Fatal(err)
 	}
 	check("described", map[string]float64{sharp: 0.65, soft: 0.5, old: 0.42})
 
-	if err := a.SetAIWeights(AIWeightsConfig{Aesthetic: 0.5, Composition: 0.5}); err != nil {
+	if err := a.SetAIWeights(analysis.AIWeightsConfig{Aesthetic: 0.5, Composition: 0.5}); err != nil {
 		t.Fatal(err)
 	}
 	check("new weights", map[string]float64{sharp: 0.3, soft: 0.5, old: 0.42})

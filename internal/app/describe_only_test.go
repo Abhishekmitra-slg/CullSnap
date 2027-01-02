@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cullsnap/internal/analysis"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
 	stdimage "image"
@@ -18,10 +17,9 @@ import (
 // withoutModels takes away the models of this computer, as where they were never
 // downloaded. The returned function brings them back.
 func (f *cloudFixture) withoutModels() (restore func()) {
-	registry, pipeline := f.a.registry, f.a.pipeline
-	f.a.registry = scoring.NewRegistry()
-	f.a.pipeline = scoring.NewPipeline(f.a.registry)
-	return func() { f.a.registry, f.a.pipeline = registry, pipeline }
+	registry := modelsOf(f.a)
+	useModels(f.a, scoring.NewRegistry())
+	return func() { useModels(f.a, registry) }
 }
 
 func TestCloudRunWithoutTheLocalModels(t *testing.T) {
@@ -80,7 +78,7 @@ func TestUnmeasuredRowsShowNoScore(t *testing.T) {
 	f := newCloudApp(t, 1)
 	f.withoutModels()
 	path := filepath.Join(f.folder, "1.png")
-	require.NoError(t, f.a.ensureScoreRow(actor(f.a.store), path))
+	require.NoError(t, f.a.analyzer.EnsureScoreRow(actor(f.a.store), path))
 	results, err := f.a.GetAIResults(f.folder)
 	require.NoError(t, err)
 	assert.Empty(t, results.Scores)
@@ -117,23 +115,6 @@ func TestCloudRunWithoutModelsAndAChangedPhoto(t *testing.T) {
 	f.run(scopeMissing)
 	require.Len(t, f.described(), 1)
 	assert.Equal(t, 2, f.sent())
-}
-
-func TestEnsureScoreRow(t *testing.T) {
-	f := newCloudApp(t, 1)
-	path := filepath.Join(f.folder, "1.png")
-	require.Error(t, f.a.ensureScoreRow(actor(f.a.store), filepath.Join(f.folder, "gone.png")))
-
-	require.NoError(t, f.a.ensureScoreRow(actor(f.a.store), path))
-	require.NoError(t, f.a.store.AddDescribeFailures([]string{path}))
-	require.NoError(t, f.a.ensureScoreRow(actor(f.a.store), path))
-	row, err := f.a.store.GetAIScore(path)
-	require.NoError(t, err)
-	assert.Equal(t, 1, row.DescribeFailures, "a row of the same file is left alone")
-
-	// The mark of a turned photo's row counts as no result.
-	assert.True(t, analysis.Unmeasured(&storage.AIScore{Provider: analysis.UnmeasuredTurned}))
-	assert.True(t, f.a.needsAnalysis(path))
 }
 
 // Describing everything again where the models can't work forgets nobody and

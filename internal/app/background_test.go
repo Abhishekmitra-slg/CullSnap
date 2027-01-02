@@ -339,7 +339,7 @@ func TestShutdownStopsTheEngine(t *testing.T) {
 func TestModelStaysWhileAnAnalysisRuns(t *testing.T) {
 	a := newVLMTestApp(t)
 	a.Paths = paths.Layout{Runtime: t.TempDir()}
-	a.analysesRunning.Add(1)
+	holdAnalysis(t, a)
 
 	assert.ErrorContains(t, a.DeleteVLMModel(), "an AI analysis is still running")
 }
