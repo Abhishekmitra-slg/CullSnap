@@ -582,7 +582,8 @@ func (a *App) SaveAIProvider(in AIProviderInput) (_ string, err error) {
 		a.stopCloudRuns(old.ID)
 	}
 	if moved || old.Auth != checked.Auth {
-		a.ownProviderChanged(old.ID)
+		a.ownProviderChanged()
+		defer a.ownProviderChanged() // one that started meanwhile
 	}
 	if moved {
 		if err := a.forgetOwnSetup(old.ID); err != nil {
@@ -658,7 +659,8 @@ func (a *App) SaveAIProviderKey(id, key string, untilQuit bool) (err error) {
 		return userError("The key could not be saved")
 	}
 	a.setSessionKey(id, untilQuit)
-	a.ownProviderChanged(id)
+	a.ownProviderChanged()
+	defer a.ownProviderChanged() // one that started meanwhile
 	_, err = a.changeProvider(id, func(p *storage.AIProvider) error {
 		// KeyHint says that the keychain holds a key, so that it is not forgotten
 		// there when the provider goes. A key until quit leaves that one in place.

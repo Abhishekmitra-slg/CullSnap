@@ -11,6 +11,7 @@ const (
 	EventUsage    = "agent:usage"
 	EventShow     = "agent:show"
 	EventRefused  = "agent:refused"
+	EventCost     = "agent:cost"
 	EventRequest  = "agent:request"
 )
 
@@ -88,6 +89,13 @@ type UsageEvent struct {
 	MaxCalls    int `json:"maxCalls"`
 	Pictures    int `json:"pictures"`
 	MaxPictures int `json:"maxPictures"`
+}
+
+// CostEvent says what a conversation with CullSnap's own assistant has cost and
+// may cost, in cents. What was spent is rounded up.
+type CostEvent struct {
+	Spent int `json:"spent"`
+	Limit int `json:"limit"`
 }
 
 // ShowEvent offers to show photos. Nothing changes until the person clicks.

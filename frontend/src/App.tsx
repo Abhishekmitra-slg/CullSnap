@@ -1171,6 +1171,7 @@ function App() {
                         // Only once one has been added: until then the only trace is in the settings.
                         ...(assistants.length > 0 ? [{ value: 'assistant', label: 'Assistant', content: (
                             <AssistantTab
+                                onChangeLimit={() => openSettings('aiAssistants')}
                                 assistants={assistants}
                                 folder={folder.photosDir}
                                 current={inspectedPath}

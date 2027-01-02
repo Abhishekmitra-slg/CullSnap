@@ -7,7 +7,7 @@ export interface Scene {
     backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'assistants-review' | 'people' | 'face-boxes' | 'stacks'
         | 'ai' | 'ai-off' | 'ai-new' | 'ai-key' | 'ai-failing' | 'ai-consent'
         | 'run' | 'run-low' | 'run-unpriced' | 'run-sending' | 'ai-usage' | 'ai-usage-calm' | 'ai-usage-out'
-        | 'ai-instructions' | 'ai-prompt' | 'assistants' | 'programs';
+        | 'ai-instructions' | 'ai-prompt' | 'assistants' | 'assistants-own' | 'programs';
     /** Whether the Harbour folder is opened first. */
     folder?: boolean;
     /** The window's size, if not the usual one. */
@@ -17,7 +17,7 @@ export interface Scene {
     /** The gallery page of the base components instead of the app. */
     components?: boolean;
     /** A gallery page of the assistant, which the app does not show yet. */
-    assistant?: 'assistant' | 'assistant-cards' | 'assistant-narrow';
+    assistant?: 'assistant' | 'assistant-cards' | 'assistant-narrow' | 'assistant-own';
 }
 
 const dialog = (page: Page) => expect(page.getByRole('dialog')).toBeVisible();
@@ -206,6 +206,20 @@ export const scenes: Scene[] = [
         const end = page.getByText(/at any time\.$/);
         await end.scrollIntoViewIfNeeded();
         await expect(end).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    // CullSnap's own assistant, which is not offered yet: its row and its sheet.
+    {name: 'own-assistant', backend: 'assistants-own', folder: true, open: async page => {
+        await aiPage(page, 'Assistants');
+        const row = page.getByRole('group', {name: 'CullSnap’s assistant'});
+        await row.scrollIntoViewIfNeeded();
+        await expect(row.getByRole('button', {name: 'Set up'})).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    {name: 'own-assistant-sheet', backend: 'assistants-own', folder: true, open: async page => {
+        await aiPage(page, 'Assistants');
+        await page.getByRole('button', {name: 'Set up'}).click();
+        await expect(page.getByRole('button', {name: 'Agree to send photos to OpenAI'})).toBeVisible();
         await page.mouse.move(0, 0);
     }},
     // The tab of the inspector, once an assistant has been added.
@@ -419,6 +433,7 @@ export const scenes: Scene[] = [
     {name: 'assistant', assistant: 'assistant'},
     {name: 'assistant-cards', assistant: 'assistant-cards', viewport: {width: 1280, height: 1300}},
     {name: 'assistant-narrow', assistant: 'assistant-narrow', viewport: {width: 1280, height: 1000}},
+    {name: 'assistant-own', assistant: 'assistant-own'},
 ];
 
 export type Theme = 'dark' | 'light';
