@@ -3,6 +3,7 @@ import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {isShortcutBlocked} from '../../shortcuts';
+import {openingFor} from './askedBy';
 import {Dialog, type DialogProps} from './Dialog';
 
 afterEach(cleanup);
@@ -94,5 +95,18 @@ describe('Dialog', () => {
         await user.keyboard('{Escape}');
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(screen.queryByRole('button', {name: 'Close'})).toBeNull();
+    });
+});
+
+describe('a dialog that an assistant asked for', () => {
+    it('says so, arms no button, and only once', async () => {
+        openingFor('Claude');
+        const footer = <button type="button">Move</button>;
+        const first = render(<Dialog title="Move rejects" onClose={() => {}} footer={footer}>x</Dialog>);
+        expect(screen.getByText('Opened at Claude’s request.')).toBeTruthy();
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('dialog')));
+        first.unmount();
+        render(<Dialog title="Move rejects" onClose={() => {}} footer={footer}>x</Dialog>);
+        expect(screen.queryByText('Opened at Claude’s request.')).toBeNull();
     });
 });

@@ -47,6 +47,7 @@ import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
 import { useBackendEvent } from './hooks/useBackendEvent';
 import { AssistantTab } from './assistant/AssistantTab';
+import { openingFor } from './ui/Dialog/askedBy';
 import type { RequestEvent } from './assistant/types';
 import { reviewPaidAnalysis } from './cloudai/runRequest';
 import { listenToAssistant } from './assistant/assistantStore';
@@ -597,7 +598,7 @@ function App() {
 
     // A step that the assistant asks for opens as if the person had asked for
     // it. Nothing happens until they confirm it there.
-    const reviewRequest = (request: RequestEvent) => {
+    const reviewRequest = (request: RequestEvent, askedBy: string) => {
         switch (request.kind) {
             // These are not about the photos of one folder.
             case 'open':
@@ -605,9 +606,11 @@ function App() {
                 if (request.files?.[0]) void openFolder(request.files[0]);
                 return;
             case 'import':
+                openingFor(askedBy);
                 addPhotos('device');
                 return;
             case 'cloud':
+                openingFor(askedBy);
                 addPhotos('cloud');
                 return;
             case 'setting': {
@@ -629,22 +632,28 @@ function App() {
         }
         switch (request.kind) {
             case 'rejects':
+                openingFor(askedBy);
                 rejects.ask();
                 break;
             case 'similar':
-                if (movePlan.plan.length > 0) duplicates.ask(movePlan.plan);
+                if (movePlan.plan.length > 0) {
+                    openingFor(askedBy);
+                    duplicates.ask(movePlan.plan);
+                }
                 else toast.show({ title: 'There are no similar shots to move', kind: 'info' });
                 break;
             case 'export': {
                 const files = new Set(request.files);
+                openingFor(askedBy);
                 void exporting.open({
                     picked: pairs.picks(photos.filter(p => !movingPaths.has(p.Path))),
                     selected: staying.filter(p => files.has(p.Path)),
                     shown: ordered.filter(p => !movingPaths.has(p.Path)),
-                }, 'selected');
+                }, 'selected', askedBy);
                 break;
             }
             case 'paid_analysis':
+                openingFor(askedBy);
                 void reviewPaidAnalysis(request.folder, request.scope ?? 'missing');
                 break;
             case 'keep':
@@ -657,6 +666,7 @@ function App() {
             case 'hide':
             case 'merge':
                 openPeople();
+                if (request.kind === 'merge') openingFor(askedBy);
                 setPeopleAsk({ kind: request.kind, people: request.people ?? [], name: request.name });
         }
     };

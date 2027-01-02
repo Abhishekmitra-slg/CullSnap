@@ -40,6 +40,8 @@ interface Sheet {
     folderName: string;
     destDir: string;
     options: ExportOptions;
+    /** The assistant that chose the selected photos, if one asked for this. */
+    chosenBy?: string;
 }
 
 export function sum(contents: ExportContents): { files: number; bytes: number } {
@@ -128,7 +130,7 @@ export function useExportSheet(onComplete: (result: ExportResult) => void) {
     const destination = sheet?.destDir || place?.destination || '';
 
     // what is the choice that the sheet starts with, if the caller knows it.
-    const open = async (choices: ExportChoices, what?: ExportWhat) => {
+    const open = async (choices: ExportChoices, what?: ExportWhat, chosenBy?: string) => {
         const mine = ++opening.current;
         let options = ExportOptions.createFrom({ sidecars: true, liveVideo: true, raw: false, datePrefix: false });
         try {
@@ -142,7 +144,7 @@ export function useExportSheet(onComplete: (result: ExportResult) => void) {
         }
         if (mine !== opening.current) return;
         // Without picks the person says what to export; the sheet does not guess.
-        setSheet({ id: mine, choices, what: what ?? (choices.picked.length > 0 ? 'picked' : ''), folderName: sessionName(), destDir: '', options });
+        setSheet({ id: mine, choices, what: what ?? (choices.picked.length > 0 ? 'picked' : ''), folderName: sessionName(), destDir: '', options, chosenBy });
     };
 
     const update = (change: Partial<Sheet>) => setSheet(s => s && { ...s, ...change });
