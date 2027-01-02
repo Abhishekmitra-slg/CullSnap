@@ -2,8 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import {RecentShoot} from '../backend';
-import {app} from '../../wailsjs/go/models';
+import {ConnectedPrograms, RecentShoot} from '../backend';
 import { CommandBox, type CommandBoxProps } from './CommandBox';
 
 vi.mock('../../wailsjs/go/app/App');
@@ -95,7 +94,7 @@ describe('CommandBox', () => {
         await off.user.type(off.input, 'cullsnap');
         expect(screen.queryByRole('option', {name: /^Connected programs/})).toBeNull();
         cleanup();
-        vi.mocked(backend.GetConnections).mockResolvedValue(app.ConnectedPrograms.createFrom({programs: []}));
+        vi.mocked(backend.GetConnections).mockResolvedValue({programs: []} as unknown as ConnectedPrograms);
         const on = await open();
         await on.user.type(on.input, 'cullsnap');
         expect(await screen.findByRole('option', {name: /^Connected programs/})).toBeTruthy();
