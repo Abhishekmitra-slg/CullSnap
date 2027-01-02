@@ -160,6 +160,13 @@ func (w reviewWindow) Marked(run int64, folder string, changes []suggest.Change)
 	w.a.emit("agent:marked", agentMarked{Run: run, By: by, Folder: folder, Changes: changes})
 }
 
+// runChanged tells the window that the suggestions of a run changed, and which
+// folder they are about, as a program can work in one that is not shown.
+type runChanged struct {
+	Run    int64  `json:"run"`
+	Folder string `json:"folder"`
+}
+
 // agentMarked tells the window of marks that no key press of its own made.
 type agentMarked struct {
 	Run int64  `json:"run"`
@@ -184,7 +191,11 @@ func (a *App) rateWritten(changes []suggest.Change) {
 // Suggested implements review.Window.
 func (w reviewWindow) Suggested(run int64) {
 	// For what no conversation tells of, as the marks a connected program suggests.
-	w.a.emit("review:changed", map[string]int64{"run": run})
+	folder, err := w.a.store.RunFolder(run)
+	if err != nil {
+		logger.Log.Warn("app: could not name the folder of suggestions", "error", err)
+	}
+	w.a.emit("review:changed", runChanged{Run: run, Folder: folder})
 	if m := w.a.conversationManager(); m != nil {
 		m.Suggested(run)
 	}

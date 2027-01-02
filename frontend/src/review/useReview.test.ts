@@ -57,7 +57,7 @@ beforeEach(() => {
     history.enter('/s');
     history.opened();
     vi.mocked(backend.GetOpenProposals).mockResolvedValue([{run: 7}] as never);
-    vi.mocked(backend.GetProposal).mockResolvedValue({run: 7, by: 'Codex', rows} as unknown as Proposal);
+    vi.mocked(backend.GetProposal).mockResolvedValue({run: 7, folder: '/s', by: 'Codex', rows} as unknown as Proposal);
     vi.mocked(backend.SetProposalChoices).mockResolvedValue(undefined as never);
     vi.mocked(backend.DismissProposal).mockResolvedValue(undefined as never);
 });
@@ -65,6 +65,30 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('useReview', () => {
+    it('drops what is suggested about another folder, by its event or by itself', async () => {
+        const hook = review();
+        await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
+        const reads = vi.mocked(backend.GetProposal).mock.calls.length;
+        await act(async () => events.get('review:changed')?.({run: 8, folder: '/b'}));
+        vi.mocked(backend.GetProposal).mockResolvedValue({run: 9, folder: '/b', by: 'Codex', rows} as unknown as Proposal);
+        await act(async () => events.get('agent:proposal')?.({run: 9}));
+        await waitFor(() => expect(vi.mocked(backend.GetProposal).mock.calls.length).toBe(reads + 1));
+        expect(hook.result.current.open.map(p => p.run)).toEqual([7]);
+    });
+
+    it('reads a run no more than twice for a burst of events', async () => {
+        const hook = review();
+        await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
+        // Past the read that opening a folder makes for the marks.
+        await new Promise(done => setTimeout(done, 400));
+        vi.mocked(backend.GetProposal).mockClear();
+        for (let i = 0; i < 10; i++) act(() => events.get('review:changed')?.({run: 7, folder: '/s'}));
+        await waitFor(() => expect(backend.GetProposal).toHaveBeenCalledTimes(1));
+        for (let i = 0; i < 10; i++) act(() => events.get('review:changed')?.({run: 7, folder: '/s'}));
+        await new Promise(done => setTimeout(done, 400));
+        expect(backend.GetProposal).toHaveBeenCalledTimes(2);
+    });
+
     it('puts the bar off until more suggestions arrive', async () => {
         const hook = review();
         await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
