@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -409,6 +410,9 @@ func (r reader) list(ctx context.Context, c *Call, p listParams) (listResult, er
 	return result, nil
 }
 
+// photoIDForm is how a list writes the id of a photo.
+var photoIDForm = regexp.MustCompile(`^p[0-9]+$`)
+
 // named returns the photos of the folder that have the ids, in their order. A
 // Named caller may give paths for ids, in full or below the folder. A path is
 // only compared with the list, and the disk is never asked about it.
@@ -444,6 +448,10 @@ func (r reader) named(ctx context.Context, c *Call, ids []string, most int) ([]*
 	for i, path := range paths {
 		photo, ok := byFile[path]
 		if !ok {
+			// An id stands for a photo only after a list has given it out.
+			if c.Names && photoIDForm.MatchString(ids[i]) {
+				return nil, Errorf(CodeUnknownID, "there is no photo with the id %s yet: list the photos first, or give its file name", truncate(ids[i], maxReason))
+			}
 			return nil, Errorf(CodeUnknownID, "the photo %s is not in the folder", truncate(ids[i], maxReason))
 		}
 		photos[i] = photo
