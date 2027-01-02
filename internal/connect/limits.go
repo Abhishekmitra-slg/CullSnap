@@ -10,9 +10,6 @@ const (
 	// marksPerHour counts files, as the database does: both of a RAW and its JPEG.
 	marksPerHour = 10_000
 	callsAtOnce  = 4
-
-	// picturesPerCall is what photo.view answers with at most.
-	picturesPerCall = 4
 )
 
 // lastHour counts what happened in the hour before now, to the minute.

@@ -10,6 +10,28 @@ Fields of an answer whose name starts with `untrusted` hold text from a file or 
 
 ## Tools
 
+### Analyze photos
+
+Analyzes on this computer what is not analyzed yet, as a job. Nothing is analyzed again and nothing is sent anywhere. Answers busy while an analysis runs.
+
+- Tool `analysis_start`, command `cullsnap analysis start`
+- Permission: Local analysis. Allowed at first. You can switch it off.
+
+### Stop the analysis
+
+Stops an analysis or a search that this program started.
+
+- Tool `analysis_stop`, command `cullsnap analysis stop`
+- Permission: Local analysis. Allowed at first. You can switch it off.
+
+### Look at faces
+
+The faces of one photo, cut at its real pixels, the largest first, at most 8; total says how many the photo has. For judging whether eyes are sharp and open.
+
+- Tool `faces_view`, command `cullsnap faces view <id>`
+- Permission: Faces and who is on them. Allowed at first. You can switch it off.
+- Arguments: id of the photo; a connected program may give its path instead
+
 ### Read the person's instructions
 
 The person's own text about how they judge photos.
@@ -37,6 +59,13 @@ Suggests a flag, stars or both for up to 500 photos, each with a reason. Give a 
 | `--flag` | text | picked, rejected, or none to take the flag away; without it the flag stays |
 | `--reason` | text, required | why, in up to 200 characters, as the person will read it |
 | `--stars` | integer | 0 to 5 stars; without it the stars stay |
+
+### List people
+
+The people of the folder with the number of their photos, without names. Hidden people are left out.
+
+- Tool `people_list`, command `cullsnap people list`
+- Permission: Faces and who is on them. Allowed at first. You can switch it off.
 
 ### Read photo details
 
@@ -74,6 +103,18 @@ Lists photos with their id, time, marks, score, people and group of similar shot
 | `--reverse` | switch | newest, best scored or most stars first |
 | `--video` | switch | only videos, or no videos |
 
+### Read rankings
+
+The order that the AI on this computer or a provider gave each person's photos.
+
+- Tool `rankings_list`, command `cullsnap rankings list`
+- Permission: Lists and scores. Allowed at first. You can switch it off.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--cursor` | text | next_cursor of the answer before |
+| `--limit` | integer | rows to answer with, 1 to 50, 20 without |
+
 ### Check a request
 
 Whether the person has answered a request. Waits up to 20 seconds.
@@ -88,6 +129,25 @@ Counts the photos, videos and marks of the folder and says what can be analyzed.
 
 - Tool `shoot_summary`, command `cullsnap shoot summary`
 - Permission: Lists and scores. Allowed at first. You can switch it off.
+
+### Find similar shots
+
+Searches the folder for similar shots, as a job. Refused if the person has chosen which shots of an earlier search stay.
+
+- Tool `similar_find`, command `cullsnap similar find`
+- Permission: Local analysis. Allowed at first. You can switch it off.
+
+### List similar shots
+
+Groups of similar shots with the ones meant to stay. Empty until the folder was searched, see similar_find.
+
+- Tool `similar_list`, command `cullsnap similar list`
+- Permission: Lists and scores. Allowed at first. You can switch it off.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--cursor` | text | next_cursor of the answer before |
+| `--limit` | integer | rows to answer with, 1 to 50, 20 without |
 
 ### List suggestions
 
@@ -115,18 +175,13 @@ These have no tool yet.
 
 | What | Permission |
 | --- | --- |
-| Analyze photos | Local analysis. Allowed at first. You can switch it off. |
-| Stop the analysis | Local analysis. Allowed at first. You can switch it off. |
 | Add photos from the cloud | Bring photos in. Always asks you. |
 | Export photos | Export. Asks you at first. You can allow it. |
-| Look at faces | Faces and who is on them. Allowed at first. You can switch it off. |
 | Open a folder | Change the folder CullSnap shows. Asks you at first. You can allow it. |
 | Add photos from a device | Bring photos in. Always asks you. |
 | Install a model | Settings and installs. Always asks you. |
-| List people | Faces and who is on them. Allowed at first. You can switch it off. |
 | Merge two people | People. Always asks you. |
 | Name or hide a person | People. Always asks you. |
-| Read rankings | Lists and scores. Allowed at first. You can switch it off. |
 | Settle a rating conflict | Marks. Asks you at first. You can allow it. |
 | List rating conflicts | Lists and scores. Allowed at first. You can switch it off. |
 | Move rejects aside | Move aside. Asks you at first. You can allow it. |
@@ -134,9 +189,7 @@ These have no tool yet.
 | Read settings | Lists and scores. Allowed at first. You can switch it off. |
 | Show Settings | Settings and installs. Always asks you. |
 | List recent folders | Lists and scores. Allowed at first. You can switch it off. |
-| Find similar shots | Local analysis. Allowed at first. You can switch it off. |
 | Choose the shot to keep | Marks. Asks you at first. You can allow it. |
-| List similar shots | Lists and scores. Allowed at first. You can switch it off. |
 | Move similar shots aside | Move aside. Asks you at first. You can allow it. |
 
 ## What no program can do

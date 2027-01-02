@@ -37,6 +37,7 @@ type Store interface {
 	SuggestionsOfRun(run int64) ([]suggest.Suggestion, error)
 	SuggestionsOfMaker(kind trace.Kind, ref, dir string) ([]suggest.Suggestion, error)
 	OpenSuggestionRuns(dir string) ([]int64, error)
+	RunName(run int64) (string, error)
 	SettleSuggestions(run int64) error
 	DismissSuggestions(by trace.By, run int64) error
 	ChooseSuggestions(run int64, paths []string, choice string) error

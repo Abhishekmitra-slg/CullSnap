@@ -50,4 +50,6 @@ type Command struct {
 	Args  *Args // nil where every parameter is a flag
 	Flags []Flag
 	Each  []Flag // fields of the records of Args, the same for every one
+	// Pictures marks a tool that answers with pictures, which need --to.
+	Pictures bool
 }

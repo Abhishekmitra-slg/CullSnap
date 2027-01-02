@@ -86,7 +86,7 @@ export function UsageStatus({aiEnabled, onOpenSettings}: UsageStatusProps) {
             {usage.budgets.map(budget => <Budget key={budget.sourceID} budget={budget} />)}
             {usage.running
                 ? <ActiveRun line={usage.running} />
-                : usage.lastRun && <div className={styles.row}><span>Last paid run: {figures(usage.lastRun)}</span></div>}
+                : usage.lastRun && <div className={styles.row}><span>{usage.lastRun.free ? 'Last run' : 'Last paid run'}: {figures(usage.lastRun)}</span></div>}
             <Button kind="quiet" size="small" className={styles.more} onClick={() => {
                 setOpen(false);
                 onOpenSettings();

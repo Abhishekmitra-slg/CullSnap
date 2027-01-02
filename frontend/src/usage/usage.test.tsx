@@ -81,6 +81,17 @@ describe('what the status line says', () => {
 describe('the item in the status line', () => {
     const item = () => screen.findByRole('button', {name: /^AI this month/});
 
+    it('does not call a run that cost nothing a paid one', async () => {
+        const free = line({source: 'LM Studio', totalTokens: 26_000, costUSD: 0, free: true});
+        vi.mocked(backend.GetAIUsage).mockResolvedValue(usage({lines: [free], budgets: [], lastRun: free}));
+        render(<UsageStatus aiEnabled onOpenSettings={vi.fn()} />);
+        const user = userEvent.setup();
+
+        await user.click(await item());
+
+        expect((await screen.findByRole('dialog')).textContent).toContain('Last run: 26k tokens · no cost');
+    });
+
     it('opens the details and leads to Settings', async () => {
         const onSettings = vi.fn();
         vi.mocked(backend.GetAIUsage).mockResolvedValue(usage({lines: [line(), local], lastRun: line({totalTokens: 5000, costUSD: 0.01})}));

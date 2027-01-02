@@ -225,6 +225,7 @@ func outcome(data []byte) int {
 // pictures names the pictures of a reply after the ids of their photos.
 func pictures(reply actions.Reply) []file {
 	var named struct {
+		ID     string `json:"id"`
 		Photos []struct {
 			ID string `json:"id"`
 		} `json:"photos"`
@@ -235,7 +236,10 @@ func pictures(reply actions.Reply) []file {
 	files := make([]file, len(reply.Images))
 	for i, image := range reply.Images {
 		name := fmt.Sprintf("picture-%d", i+1)
-		if i < len(named.Photos) {
+		switch {
+		case named.ID != "": // the faces of one photo
+			name = fmt.Sprintf("%s-face-%d", named.ID, i+1)
+		case i < len(named.Photos):
 			name = named.Photos[i].ID
 		}
 		files[i] = file{name + ".jpg", image.Data}
@@ -279,7 +283,7 @@ func help(c *command.Command) string {
 	b.WriteString("  --folder       the folder to work on, instead of the one CullSnap shows\n" +
 		"  --json         the answer as JSON\n" +
 		"  --input -      the parameters as JSON from standard input\n")
-	if c.Tool == picturesTool {
+	if c.Pictures {
 		b.WriteString("  --to           the folder to save the pictures into; nothing is replaced\n")
 	}
 	return b.String()

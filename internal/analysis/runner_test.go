@@ -144,9 +144,9 @@ func (p *fakePaidRun) Prepare() error            { return p.prepare }
 func (p *fakePaidRun) DescribeOnly() bool        { return p.describeOnly }
 func (p *fakePaidRun) Result() *AIPaidResult     { return &AIPaidResult{} }
 func (p *fakePaidRun) End(*jobs.Handle)          { p.ended.Store(true) }
-func (p *fakePaidRun) Describe(context.Context, string, trace.By) (int, MissingDescriptions, []model.Photo) {
+func (p *fakePaidRun) Describe(context.Context, string, trace.By) (int, int, MissingDescriptions, []model.Photo) {
 	p.described++
-	return p.described, MissingDescriptions{}, nil
+	return p.described, 0, MissingDescriptions{}, nil
 }
 
 func waitForRun(t *testing.T, r *runnerFixture) {
@@ -272,10 +272,10 @@ type waitingPaidRun struct {
 	describing chan struct{}
 }
 
-func (p *waitingPaidRun) Describe(ctx context.Context, _ string, _ trace.By) (int, MissingDescriptions, []model.Photo) {
+func (p *waitingPaidRun) Describe(ctx context.Context, _ string, _ trace.By) (int, int, MissingDescriptions, []model.Photo) {
 	close(p.describing)
 	<-ctx.Done()
-	return 0, MissingDescriptions{}, nil
+	return 0, 0, MissingDescriptions{}, nil
 }
 
 // Two analyses of one folder would write results at once.
@@ -343,4 +343,22 @@ func TestStartReadsTheSavedWeights(t *testing.T) {
 	r.Start(t.TempDir())
 
 	assert.InDelta(t, 1, r.Weights().Sharpness, 1e-9)
+}
+
+func TestBeginIdleLeavesARunningAnalysisAlone(t *testing.T) {
+	r, folder, sent := scoringFixture(t, 2)
+
+	stop, err := r.BeginIdle(folder)
+	require.NoError(t, err)
+	waitForRun(t, r)
+	assert.False(t, stop(), "an analysis that ended can't be stopped")
+	require.Len(t, sent.complete, 1, "failures: %v", sent.failed)
+	assert.Equal(t, 2, sent.complete[0].Scored, "the folder that was named")
+
+	// Another one counts, as while it runs.
+	require.NoError(t, r.count())
+	defer r.running.Add(-1)
+	require.NoError(t, err)
+	_, err = r.BeginIdle(folder)
+	require.ErrorIs(t, err, ErrBusy)
 }

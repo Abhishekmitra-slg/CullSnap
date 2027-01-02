@@ -10,10 +10,10 @@ import {Conversation, type ConversationActions} from './Conversation';
 const opened = vi.fn();
 vi.mock('../../wailsjs/runtime/runtime', () => ({BrowserOpenURL: (address: string) => opened(address), EventsOn: () => () => {}}));
 
-const actions = (): ConversationActions => ({
+const actions = (): Required<ConversationActions> => ({
     onSend: vi.fn(), onStop: vi.fn(), onContinue: vi.fn(), onSignIn: vi.fn(), onTryAgain: vi.fn(), onStartNew: vi.fn(),
     onLeave: vi.fn(), onReview: vi.fn(), onApplyAll: vi.fn(), onDismiss: vi.fn(), onUndo: vi.fn(), onShow: vi.fn(),
-    onOpen: vi.fn(), onDecline: vi.fn(),
+    onOpen: vi.fn(), onShowFiles: vi.fn(), onDecline: vi.fn(),
 });
 const show = (a = actions()) => {
     const view = render(<Conversation name="Claude" folder="Harbour" where="Small copies go to Anthropic" actions={a} />);
@@ -115,7 +115,7 @@ describe('Conversation', () => {
         act(() => receiveProposal(proposal));
         expect(screen.getByText('Claude suggests 24 picks, 1 reject.')).toBeTruthy();
         expect(screen.getByText('1 photo you have marked since is left as it is.')).toBeTruthy();
-        expect(screen.getByText('2 more are for photos you had marked before. They are applied only if you tick them in the review.')).toBeTruthy();
+        expect(screen.getByText('2 more are for photos you had marked before. They are applied only if you accept them in the review.')).toBeTruthy();
         expect(document.activeElement).toBe(document.body);
         fireEvent.click(button('Review'));
         fireEvent.click(button('Apply all'));

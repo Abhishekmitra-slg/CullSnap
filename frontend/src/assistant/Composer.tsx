@@ -20,7 +20,8 @@ export function Composer({name, busy, onSend, onLeave}: ComposerProps) {
         const el = field.current;
         if (!el) return;
         el.style.height = 'auto';
-        el.style.height = `${el.scrollHeight}px`; // CSS limits it
+        // In a tab that is not shown there is nothing to measure: one row then.
+        el.style.height = el.scrollHeight ? `${el.scrollHeight}px` : ''; // CSS limits it
     }, [text]);
 
     const send = () => {
@@ -36,6 +37,8 @@ export function Composer({name, busy, onSend, onLeave}: ComposerProps) {
             e.preventDefault();
             send();
         } else if (e.key === 'Escape') {
+            // Escape here leaves the field and nothing else: it must not also
+            // close Settings or People behind the inspector.
             e.preventDefault();
             e.stopPropagation();
             onLeave();

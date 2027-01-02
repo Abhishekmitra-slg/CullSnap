@@ -7,6 +7,7 @@ import (
 	"cullsnap/internal/connect/cli"
 	"cullsnap/internal/connect/pipe"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/jpeg"
 	"io"
@@ -55,7 +56,7 @@ func newShell(t *testing.T) (*App, shell) {
 
 // A command and the tool of the same name are one thing, however they are asked.
 func TestACommandAnswersAsItsToolDoes(t *testing.T) {
-	_, s := newShell(t)
+	a, s := newShell(t)
 	toPipe, programOut := io.Pipe()
 	programIn, fromPipe := io.Pipe()
 	go func() {
@@ -78,9 +79,17 @@ func TestACommandAnswersAsItsToolDoes(t *testing.T) {
 		"instructions_read": {},
 		"jobs_list":         {},
 		"shoot_summary":     {},
-		"photos_list":       {line: []string{"--limit", "5"}, args: map[string]any{"limit": 5}},
-		"photo_details":     {line: []string{"one.jpg"}, args: map[string]any{"ids": []string{photo}}},
-		"photo_view":        {line: []string{"one.jpg", "--to", t.TempDir()}, args: map[string]any{"ids": []string{photo}}},
+		"faces_view":        {line: []string{"one.jpg", "--to", t.TempDir()}, args: map[string]any{"id": photo}},
+		"people_list":       {},
+		"similar_list":      {},
+		"rankings_list":     {},
+		// The analysis is stopped first, so that it does not run into the search.
+		"analysis_stop":  {},
+		"analysis_start": {},
+		"similar_find":   {},
+		"photos_list":    {line: []string{"--limit", "5"}, args: map[string]any{"limit": 5}},
+		"photo_details":  {line: []string{"one.jpg"}, args: map[string]any{"ids": []string{photo}}},
+		"photo_view":     {line: []string{"one.jpg", "--to", t.TempDir()}, args: map[string]any{"ids": []string{photo}}},
 		"marks_set": {
 			line: []string{"one.jpg", "--flag", "picked", "--reason", "sharp"},
 			args: map[string]any{"photos": []map[string]any{{"id": photo, "flag": "picked", "reason": "sharp"}}},
@@ -98,6 +107,17 @@ func TestACommandAnswersAsItsToolDoes(t *testing.T) {
 		}
 		result, err := session.CallTool(ctx, params)
 		require.NoError(t, err, command.Tool)
+		if command.Tool == "similar_find" {
+			// The search that the tool started gives its turn back first.
+			require.Eventually(t, func() bool {
+				run, stop, err := a.moves.PrepareSearch(context.Background(), s.folder, similarThreshold)
+				if err != nil {
+					return false
+				}
+				stop()
+				return errors.Is(run(), context.Canceled)
+			}, 10*time.Second, 10*time.Millisecond)
+		}
 		text, ok := result.Content[0].(*mcp.TextContent)
 		require.True(t, ok)
 		out, said, code := s.run("", append(append(append([]string{}, command.Words...), example.line...), "--json")...)

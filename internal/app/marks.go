@@ -41,10 +41,22 @@ func (a *App) SetMarks(sessionID string, changes []storage.MarkChange) (left []s
 		return nil, fmt.Errorf("failed to change the marks of %d files: %w", len(changes), err)
 	}
 	logger.Log.Debug("app: changed marks", "files", len(changes), "left", len(left))
+	a.tellApplied(changes)
 	// Also for applied suggestions: the person was shown no question about which
 	// stars count, so this answers none.
 	a.ratings.RatedByUndo(slices.DeleteFunc(rated, func(path string) bool { return slices.Contains(left, path) }))
 	return append(left, gone...), nil
+}
+
+// tellApplied has the cards of the applied suggestions show how they stand now.
+func (a *App) tellApplied(changes []storage.MarkChange) {
+	told := map[int64]bool{}
+	for i := range changes {
+		if run := changes[i].Proposal; run != 0 && !told[run] {
+			told[run] = true
+			a.review.Applied(run)
+		}
+	}
 }
 
 // withoutGone takes out the changes that apply a suggestion to a file that is

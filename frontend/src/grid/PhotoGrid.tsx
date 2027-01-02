@@ -4,6 +4,7 @@ import type {Photo} from '../backend';
 import { PANES_SETTLED } from '../shell/Shell';
 import { Button } from '../ui/Button/Button';
 import { GridCell, type ClickKind } from './GridCell';
+import type { CellSuggestion } from '../review/rows';
 import type { StackCell } from '../stacks';
 import { useFocusFollows } from './useFocusFollows';
 import styles from './Grid.module.css';
@@ -24,6 +25,7 @@ export interface PhotoGridProps {
     stacks?: ReadonlyMap<string, StackCell>;
     onToggleStack?: (path: string) => void;
     scores?: Record<string, { score: number }>;
+    suggestions?: ReadonlyMap<string, CellSuggestion>;
     currentPath: string;
     /** Set while two or more photos are selected. */
     multiSelected?: ReadonlySet<string>;
@@ -193,6 +195,7 @@ export function PhotoGrid(props: PhotoGridProps) {
                                         rating={props.ratings[photo.Path] || 0}
                                         starNote={props.starNotes?.get(photo.Path)}
                                         score={props.scores?.[photo.Path]?.score}
+                                        suggestion={props.suggestions?.get(photo.Path)}
                                         stackOpen={props.stacks?.get(photo.Path)?.open}
                                         stackCount={props.stacks?.get(photo.Path)?.count}
                                         pairedWith={props.raws?.has(photo.Path) ? (/\.hei[cf]$/i.test(photo.Path) ? 'HEIC' : 'JPEG') : undefined}

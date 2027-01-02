@@ -67,6 +67,12 @@ export interface LimitEvent {
     more: number;
 }
 
+/** agent:show: photos the assistant offers to show. Nothing changes until the person asks. */
+export interface ShowEvent {
+    turn: number;
+    files: readonly string[];
+}
+
 /** agent:usage: how far the limits are used. */
 export interface Usage {
     calls: number;
@@ -82,9 +88,17 @@ export type Item =
     | {kind: 'steps'; key: string; turn: number; steps: readonly StepEvent[]}
     | {kind: 'proposal'; key: string; proposal: ProposalEvent}
     | {kind: 'requests'; key: string; turn: number; requests: readonly RequestEvent[]}
-    | {kind: 'limit'; key: string; limit: LimitEvent};
+    | {kind: 'limit'; key: string; limit: LimitEvent}
+    | {kind: 'show'; key: string; turn: number; files: readonly string[]};
+
+/** Whom the conversation is with, and the folder it is about. */
+export interface Subject {
+    agent: string;
+    folder: string;
+}
 
 export interface Snapshot {
+    subject: Subject | null;
     state: SessionState;
     reason: string;
     items: readonly Item[];

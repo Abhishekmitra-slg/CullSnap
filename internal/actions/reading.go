@@ -180,6 +180,7 @@ type instructionsResult struct {
 type reader struct {
 	library Library
 	waiting *sync.Map // by caller id
+	work    *work     // what callers started
 }
 
 func flagOf(photo *Photo) string {

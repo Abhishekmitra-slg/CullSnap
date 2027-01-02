@@ -21,6 +21,7 @@ export interface AnalysisSummary {
     cancelled: boolean;
     /** Photos that got a description in this run. */
     described: number;
+    compared: number;
     /** Photos without a description that the next analysis tries. */
     undescribed: number;
     /** Photos that the description model failed on too often to try again. */
@@ -97,7 +98,7 @@ export function useAIRun(dir: string, onCleared: () => void): AIRun {
         console.log('[ai] complete:', data);
         setSummary({
             scored: 0, faces: 0, clusters: 0, topScore: 0, cancelled: false,
-            described: 0, undescribed: 0, undescribable: 0, ...data,
+            described: 0, compared: 0, undescribed: 0, undescribable: 0, ...data,
         });
         setDescription(null);
         setAnalyzingDir('');

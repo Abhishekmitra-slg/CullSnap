@@ -4,7 +4,7 @@ import {expect, type Page} from '@playwright/test';
 export interface Scene {
     name: string;
     /** What the stand-in backend answers, see src/gallery/fakeBackend.ts. */
-    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'people' | 'face-boxes' | 'stacks'
+    backend?: 'whats-new' | 'imports-move' | 'work' | 'rating-question' | 'keys-hint' | 'add-device' | 'assistants-review' | 'people' | 'face-boxes' | 'stacks'
         | 'ai' | 'ai-off' | 'ai-new' | 'ai-key' | 'ai-failing' | 'ai-consent'
         | 'run' | 'run-low' | 'run-unpriced' | 'run-sending' | 'ai-usage' | 'ai-usage-calm' | 'ai-usage-out'
         | 'ai-instructions' | 'ai-prompt' | 'assistants';
@@ -179,6 +179,37 @@ export const scenes: Scene[] = [
         const end = page.getByText(/at any time\.$/);
         await end.scrollIntoViewIfNeeded();
         await expect(end).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    // The tab of the inspector, once an assistant has been added.
+    {name: 'assistant-tab', backend: 'assistants', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Inspector'}).click();
+        await page.getByRole('tab', {name: 'Assistant'}).click();
+        await expect(page.getByRole('textbox', {name: 'Ask Gemini CLI'})).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    // At its narrowest the inspector still has to hold the four tabs.
+    {name: 'assistant-tab-narrow', backend: 'assistants', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Inspector'}).click();
+        await page.getByRole('tab', {name: 'Assistant'}).click();
+        const divider = page.getByRole('separator', {name: /Inspector/});
+        for (let i = 0; i < 6; i++) await divider.press('ArrowRight');
+        await expect(divider).toHaveAttribute('aria-valuenow', '260');
+        await divider.blur();
+        await page.mouse.move(0, 0);
+    }},
+    // Suggestions that wait: marks in the grid, then the review of them.
+    {name: 'assistant-suggestions', backend: 'assistants-review', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Inspector'}).click();
+        await page.getByRole('tab', {name: 'Assistant'}).click();
+        await expect(page.getByRole('region', {name: 'Suggestions'})).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    {name: 'assistant-review', backend: 'assistants-review', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Inspector'}).click();
+        await page.getByRole('tab', {name: 'Assistant'}).click();
+        await page.getByRole('button', {name: 'Review', exact: true}).click();
+        await expect(page.getByRole('region', {name: 'Review'})).toBeVisible();
         await page.mouse.move(0, 0);
     }},
     // A low window: the sheets scroll inside and their buttons stay in view.

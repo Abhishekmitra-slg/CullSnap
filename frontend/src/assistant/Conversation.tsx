@@ -1,22 +1,24 @@
 import {memo, useLayoutEffect, useRef, type ReactNode} from 'react';
 import {Button} from '../ui/Button/Button';
 import {useConversation} from './assistantStore';
-import {Card, LimitCard, ProposalCard, RequestsCard, type ProposalActions, type RequestActions} from './cards';
+import {Card, LimitCard, ProposalCard, RequestsCard, ShowCard, type ProposalActions, type RequestActions} from './cards';
 import {Composer} from './Composer';
 import {Markdown} from './Markdown';
 import {visible} from './parseMarkdown';
 import {doing, limitsUsed, stepsDone} from './sentences';
-import type {Item, Snapshot} from './types';
+import type {Item, ProposalEvent, Snapshot} from './types';
 import styles from './assistant.module.css';
 
 export interface ConversationActions extends ProposalActions, RequestActions {
     onSend: (text: string) => void;
     onStop: () => void;
     onContinue: () => void;
-    onSignIn: () => void;
+    /** Missing where the assistant can only be signed in from its own program. */
+    onSignIn?: () => void;
     onTryAgain: () => void;
     onStartNew: () => void;
     onLeave: () => void;
+    onShowFiles?: (files: readonly string[]) => void;
 }
 
 export interface ConversationProps {
@@ -27,6 +29,14 @@ export interface ConversationProps {
     folder: string;
     /** The model select, once there is one to choose. */
     model?: ReactNode;
+    /** What else has to be said before the next question, such as why it failed. */
+    notice?: ReactNode;
+    /** Takes the place of the text field where nothing can be asked. */
+    instead?: ReactNode;
+    /** Suggestions that still wait. Those the conversation has a card for are left out. */
+    waiting?: readonly (ProposalEvent & {by: string})[];
+    /** The run that is being reviewed in the grid. */
+    reviewing?: number;
     actions: ConversationActions;
 }
 
@@ -34,7 +44,7 @@ const EXAMPLES = ['Which of these is sharpest?', 'Find photos with closed eyes',
 
 // Each entry draws only when it changes, so that a long conversation costs
 // nothing while its last answer grows.
-const Entry = memo(function Entry({item, name, actions}: {item: Item; name: string; actions: ConversationActions}) {
+const Entry = memo(function Entry({item, name, actions, reviewing}: {item: Item; name: string; actions: ConversationActions; reviewing: boolean}) {
     switch (item.kind) {
         case 'prompt': return <p className={styles.prompt}><span className={styles.hidden}>You: </span>{visible(item.text)}</p>;
         case 'text': return <Markdown text={item.text} />;
@@ -42,9 +52,10 @@ const Entry = memo(function Entry({item, name, actions}: {item: Item; name: stri
             const line = stepsDone(item.steps);
             return line ? <p className={styles.steps}>{line}</p> : null;
         }
-        case 'proposal': return <ProposalCard name={name} proposal={item.proposal} actions={actions} />;
+        case 'proposal': return <ProposalCard name={name} proposal={item.proposal} actions={actions} reviewing={reviewing} />;
         case 'requests': return <RequestsCard name={name} requests={item.requests} actions={actions} />;
         case 'limit': return <LimitCard name={name} limit={item.limit} onContinue={actions.onContinue} />;
+        case 'show': return <ShowCard name={name} files={item.files} onShow={actions.onShowFiles} />;
     }
 });
 
@@ -64,11 +75,12 @@ function running(items: readonly Item[]) {
     return last?.kind === 'steps' ? [...last.steps].reverse().find(step => !step.done) : undefined;
 }
 
-export function Conversation({name, where, folder, model, actions}: ConversationProps) {
+export function Conversation({name, where, folder, model, notice, instead, waiting = [], reviewing, actions}: ConversationProps) {
     const conversation = useConversation();
     const {state, reason, items, usage, clipped} = conversation;
     const busy = state === 'starting' || state === 'working' || state === 'stopping';
     const suggested = items.some(item => item.kind === 'proposal');
+    const earlier = waiting.filter(p => !items.some(item => item.kind === 'proposal' && item.proposal.run === p.run));
     const stop = <Button size="small" onClick={actions.onStop} busy={state === 'stopping'}>Stop</Button>;
     const scroller = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
@@ -98,7 +110,8 @@ export function Conversation({name, where, folder, model, actions}: Conversation
                     const el = e.currentTarget;
                     atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
                 }}>
-                {items.length === 0 && state !== 'ended' && (
+                {earlier.map(p => <ProposalCard key={p.run} name={p.by} proposal={p} actions={actions} reviewing={p.run === reviewing} />)}
+                {items.length === 0 && earlier.length === 0 && state !== 'ended' && !instead && (
                     <div className={styles.examples}>
                         {EXAMPLES.map(example => (
                             <Button key={example} size="small" aria-disabled={busy} onClick={() => !busy && actions.onSend(example)}>{example}</Button>
@@ -106,10 +119,11 @@ export function Conversation({name, where, folder, model, actions}: Conversation
                     </div>
                 )}
                 {clipped && <p className={styles.note}>Older messages are no longer shown.</p>}
-                {items.map(item => <Entry key={item.key} item={item} name={name} actions={actions} />)}
+                {items.map(item => <Entry key={item.key} item={item} name={name} actions={actions}
+                    reviewing={item.kind === 'proposal' && item.proposal.run === reviewing} />)}
                 {state === 'signin' && (
                     <Card label="Sign in" actions={<>
-                        <Button size="small" kind="primary" onClick={actions.onSignIn}>Sign in</Button>
+                        {actions.onSignIn && <Button size="small" kind="primary" onClick={actions.onSignIn}>Sign in</Button>}
                         <Button size="small" onClick={actions.onTryAgain}>Try again</Button>
                     </>}>
                         <p>Sign in to {name} to continue.</p>
@@ -122,6 +136,7 @@ export function Conversation({name, where, folder, model, actions}: Conversation
                         {suggested && <p className={styles.note}>Its suggestions so far are kept.</p>}
                     </Card>
                 )}
+                {notice}
                 {/* Stop stands here too: it is where the eye is while one waits. */}
                 {busy && (
                     <div className={styles.working}>
@@ -135,7 +150,7 @@ export function Conversation({name, where, folder, model, actions}: Conversation
             <div className={styles.hidden} role="log" aria-label={`${name} says`}>
                 {finished(conversation).map(p => <p key={p.at}>{p.text}</p>)}
             </div>
-            <Composer name={name} busy={busy} onSend={actions.onSend} onLeave={actions.onLeave} />
+            {instead ?? <Composer name={name} busy={busy} onSend={actions.onSend} onLeave={actions.onLeave} />}
         </div>
     );
 }

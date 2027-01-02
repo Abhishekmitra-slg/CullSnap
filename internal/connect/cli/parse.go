@@ -39,9 +39,6 @@ func wrong(format string, args ...any) error {
 	return actions.Errorf(actions.CodeInvalid, format, args...)
 }
 
-// picturesTool is the one whose answer holds pictures, which need --to.
-const picturesTool = "photo_view"
-
 // read makes the parameters of a call from a command line. dir is where it was
 // typed and input what came in, for "-" and "--input -".
 func read(args []string, dir string, input []byte) (call, error) {
@@ -63,7 +60,7 @@ func read(args []string, dir string, input []byte) (call, error) {
 		return c, wrong("there is no command %q; `cullsnap help` lists them", strings.Join(args[:min(2, len(args))], " "))
 	}
 	err := c.fill(args, dir, input)
-	if err == nil && !c.help && c.command.Tool == picturesTool && c.to == "" {
+	if err == nil && !c.help && c.command.Pictures && c.to == "" {
 		err = wrong("add --to <folder> to save the pictures")
 	}
 	return c, err
@@ -135,7 +132,7 @@ func (c *call) fill(args []string, dir string, input []byte) error {
 				}
 				c.wait = wait
 			case "to":
-				if c.command.Tool != picturesTool {
+				if !c.command.Pictures {
 					return wrong("there is no flag --to")
 				}
 				c.to = value
@@ -216,6 +213,9 @@ func (c *call) resolve(dir string) error {
 	args := c.command.Args
 	if args == nil || !args.Paths {
 		return failed
+	}
+	if one, ok := c.params[args.Field].(string); ok && !args.Many {
+		c.params[args.Field] = full(one, true)
 	}
 	given, _ := c.params[args.Field].([]any)
 	for i, value := range given {
