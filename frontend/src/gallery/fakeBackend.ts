@@ -112,6 +112,40 @@ function aiAnswers(scene: string): Answers {
     };
 }
 
+// The separate programs of Settings. Elsewhere the backend refuses, as it does while they are off.
+function agentAnswers(scene: string): Answers {
+    if (scene !== 'assistants') return {GetAgents: () => Promise.reject(new Error('assistants are off'))};
+    const agent = (changes: object) => ({
+        id: 'codex', name: 'Codex', publisher: 'OpenAI', sendsTo: 'OpenAI', version: '0.128.0', state: 'available',
+        setUp: false, held: false, offered: true, leftovers: false, path: '', updated: false, tooOld: false,
+        newerThanTried: false, versionUnknown: false, custom: false, ...changes,
+    });
+    return {
+        GetAgents: () => [
+            agent({}),
+            agent({id: 'gemini', name: 'Gemini CLI', publisher: 'Google', sendsTo: 'Google', state: 'installed', setUp: true}),
+            agent({id: 'claude', name: 'Claude', publisher: 'Anthropic', sendsTo: 'Anthropic', held: true, offered: false}),
+        ],
+        FindAgents: () => [],
+        InstallAgent: () => undefined,
+        GetAgentAgreement: () => ({
+            id: 'codex', name: 'Codex', publisher: 'OpenAI', version: '0.128.0', agreement: 'a1',
+            summary: 'CullSnap downloads Codex from npm and keeps it in its own folder.',
+            license: 'Apache License 2.0\n\nTerms of use apply to the service behind it.',
+            links: [{title: 'Terms of use', url: 'https://openai.com/policies/'}],
+            downloadMB: 180, diskMB: 420, folder: '/Users/sam/.cullsnap/agents/codex',
+            command: 'npm install -g @openai/codex', needs: 'Node.js 22 or later', held: false, offered: true,
+        }),
+        GetAgentConsent: () => ({
+            version: 1, name: 'Codex', publisher: 'OpenAI', sendsTo: 'OpenAI',
+            sees: ['pictures', 'people', 'exposure', 'marks', 'ai', 'instructions'],
+            canStill: 'It can read files on this computer that your account can read.', stillSends: 'Codex sends OpenAI the names of your folders.',
+            custom: false, unchecked: false, storedKeys: true,
+            sample: {src: mediaURL(photos[0].Path), width: 1024, height: 683, bytes: 178_000},
+        }),
+    };
+}
+
 // A month with a provider near its budget and the engine of this computer.
 function usageAnswer(scene: string) {
     const month = {month: '2026-12', months: ['2026-12', '2026-11']};
@@ -286,6 +320,7 @@ function answers(scene: string): Answers {
             totalBytes: 0, deviceStats: {}, devicePaths: {}, earlierDirs: [],
         }),
         ...runAnswers(scene),
+        ...agentAnswers(scene),
     };
 }
 

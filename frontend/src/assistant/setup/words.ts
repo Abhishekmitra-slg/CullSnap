@@ -1,0 +1,26 @@
+// The words of the setup sheet. The keys of SEES are the lines that
+// GetAgentConsent names (internal/actions/sees.go).
+
+export const SEES: Record<string, string> = {
+    pictures: 'smaller copies of the photos of the folder you ask about',
+    people: 'which photos show the same person, without names',
+    exposure: 'for each photo the kind of file, its size in pixels and bytes, and capture time and exposure',
+    marks: 'your picks, rejects and stars, and which photos you exported',
+    ai: 'the AI’s scores and descriptions, groups of similar shots and the number of faces',
+    instructions: 'your instructions for judging photos',
+};
+
+export const WRITTEN = 'what you write to it';
+
+export const NOT_SENT = 'Not: your original files, file and folder names, places, or people’s names.';
+
+export const CUSTOM = 'CullSnap can’t switch off what this program can do by itself. It can read and change any file you can.';
+
+export const unchecked = (name: string) =>
+    `CullSnap has not tried switching off ${name}’s own tools with this version.`;
+
+export const onWindows = (name: string) =>
+    `On Windows, nothing but these settings keeps ${name} away from your other files.`;
+
+export const STORED_KEYS =
+    'A program that can run commands could read the API keys saved in CullSnap. Use keys with a spending limit.';

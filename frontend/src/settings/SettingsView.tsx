@@ -1,3 +1,4 @@
+import { GetAgents } from '../../wailsjs/go/app/App';
 import type { Canvas } from '../loupe/canvas';
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
@@ -38,6 +39,15 @@ interface SettingsViewProps {
     onClose: () => void;
 }
 
+// A backend without assistants refuses to list them.
+function useHasAssistants(): boolean {
+    const [has, setHas] = useState(false);
+    useEffect(() => {
+        GetAgents().then(agents => setHas(Array.isArray(agents))).catch(() => setHas(false));
+    }, []);
+    return has;
+}
+
 /**
  * The settings, shown in place of the photos. A change is saved at once. Render it only
  * while it is open. data-takes-keys keeps the photo shortcuts off behind it.
@@ -50,6 +60,7 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
     const { config, problem, save, reload } = useSettings(report);
     const searchBox = useRef<HTMLInputElement>(null);
     const providers = useProviders(version);
+    const hasAssistants = useHasAssistants();
 
     useEffect(() => {
         const before = document.activeElement;
@@ -78,7 +89,8 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
 
     const searching = query.trim() !== '';
     const offered = (SETTINGS as readonly Setting[])
-        .filter(setting => !setting.macOnly || config?.probe.OS === 'darwin');
+        .filter(setting => !setting.macOnly || config?.probe.OS === 'darwin')
+        .filter(setting => setting.id !== 'assistants' || hasAssistants);
     const shown = searching ? search(offered, query) : offered.filter(setting => setting.section === section);
 
     const row = (setting: Setting) => {

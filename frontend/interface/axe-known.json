@@ -122,5 +122,11 @@
   "compare-similar-dark": {},
   "compare-similar-move-dark": {},
   "compare-similar-light": {},
-  "compare-similar-move-light": {}
+  "compare-similar-move-light": {},
+  "assistants-dark": {},
+  "assistant-install-dark": {},
+  "assistant-setup-dark": {},
+  "assistants-light": {},
+  "assistant-install-light": {},
+  "assistant-setup-light": {}
 }

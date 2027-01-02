@@ -75,6 +75,10 @@ export const SETTINGS = [
     { id: 'aiInstructions', section: 'ai', title: 'Your instructions',
         help: 'Added to CullSnap’s own instructions for every photo, on this computer and with a provider.', words: 'prompt custom', needsAI: true },
     { id: 'aiTokens', section: 'ai', title: 'Token use', words: 'tokens usage', needsAI: true, wide: true },
+    // Shown only where the backend has assistants, see SettingsView.
+    { id: 'assistants', section: 'ai', title: 'Assistants',
+        help: 'Ask about your photos and get suggested marks. Nothing is marked, moved or exported unless you say so.',
+        words: 'codex gemini claude chat' },
     { id: 'aiData', section: 'ai', title: 'AI descriptions and model', help: 'Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay.', words: 'clear delete remove' },
 
     { id: 'maxCloudCacheMB', section: 'storage', key: 'maxCloudCacheMB', title: 'Cloud cache limit', words: 'google drive icloud size gb' },
