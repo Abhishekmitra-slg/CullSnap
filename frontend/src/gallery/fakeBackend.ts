@@ -156,7 +156,7 @@ function agentAnswers(scene: string): Answers {
         }),
         GetAgentConsent: () => ({
             version: 1, name: 'Codex', publisher: 'OpenAI', sendsTo: 'OpenAI',
-            sees: ['pictures', 'people', 'exposure', 'marks', 'ai', 'instructions'],
+            sees: ['pictures', 'faces', 'people', 'exposure', 'marks', 'ai', 'instructions'],
             canStill: 'Codex keeps one way of its own to change files. CullSnap starts it in an empty folder, not in your photos, and tells it not to write anywhere. Codex enforces that itself.',
             stillSends: 'CullSnap has switched off Codex\'s usage reports. When it starts, Codex still asks OpenAI which of its features to use, and sends a random number for this installation, your system and its version, Codex\'s version, and how you signed in. CullSnap can\'t switch this off.',
             custom: false, unchecked: false, storedKeys: true,

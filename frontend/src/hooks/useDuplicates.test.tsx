@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import { reset } from './fakeRuntime';
+import { emit, reset } from './fakeRuntime';
 import { History } from '../history';
 import { useDuplicates } from './useDuplicates';
 import type { ActivePhoto } from './useActivePhoto';
@@ -49,4 +49,16 @@ it('keeps what was found in a folder that is no longer open until it is opened a
 
     expect(result.current.found).toBe(true);
     expect(result.current.waiting).toBeNull();
+});
+
+it('reads the groups of a search that a tool ran in the open folder', async () => {
+    vi.mocked(backend.GetSimilarGroups).mockResolvedValue([] as never);
+    const { result } = renderHook(() => useDuplicates(folder, active, history));
+
+    await act(async () => { emit('similar:found', { dir: '/other' }); });
+    expect(backend.GetSimilarGroups).not.toHaveBeenCalled();
+
+    await act(async () => { emit('similar:found', { dir: '/p' }); });
+    expect(backend.GetSimilarGroups).toHaveBeenCalledWith('/p');
+    expect(result.current.completed).toBe(true);
 });

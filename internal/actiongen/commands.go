@@ -60,6 +60,8 @@ func commandOf(a *actions.Action) (command.Command, error) {
 		Tool:  a.ToolName(),
 		Title: spec.Title,
 		Help:  spec.Description,
+
+		Pictures: spec.Pictures > 0,
 	}
 	words := strings.Join(made.Words, " ")
 	if slices.Contains(reservedWords, made.Words[0]) || slices.Contains(waiting, words) {
@@ -99,6 +101,7 @@ func argsOf(name string, property *jsonschema.Schema, required bool) (*command.A
 	if typeOf(property) != "array" {
 		kind, values, err := kindOf(name, property)
 		args.Kind, args.Values = kind, values
+		args.Paths = name == "id"
 		return args, nil, err
 	}
 	args.Many = true
@@ -238,6 +241,9 @@ func commandsFile(commands []command.Command) ([]byte, error) {
 			fmt.Fprintf(&b, "%q", word)
 		}
 		fmt.Fprintf(&b, "},\nTool: %q,\nTitle: %q,\nHelp: %q,\n", c.Tool, c.Title, c.Help)
+		if c.Pictures {
+			b.WriteString("Pictures: true,\n")
+		}
 		if a := c.Args; a != nil {
 			fmt.Fprintf(&b, "Args: &command.Args{Field: %q", a.Field)
 			if a.Item != "" {

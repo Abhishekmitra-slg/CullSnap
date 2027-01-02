@@ -37,11 +37,21 @@ func (s *Service) FaceCrops(ctx context.Context, path string) (faces []PhotoFace
 	if !s.pathAllowed(path) {
 		return nil, fmt.Errorf("%s is not in a folder that is open", path)
 	}
-	faces = []PhotoFace{}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s.replaceFaceRead(cancel)
+	return s.cutFaces(ctx, path)
+}
 
+// FaceCropsAlongside is FaceCrops for a reader that is not the window: it neither
+// ends the window's read nor is ended by the next one. The caller has checked
+// that it may see the file, which need not be in a folder that is open.
+func (s *Service) FaceCropsAlongside(ctx context.Context, path string) ([]PhotoFace, error) {
+	return s.cutFaces(ctx, path)
+}
+
+func (s *Service) cutFaces(ctx context.Context, path string) (faces []PhotoFace, err error) {
+	faces = []PhotoFace{}
 	stored, err := s.currentFaces(path)
 	if err != nil || len(stored.boxes) == 0 {
 		return faces, err

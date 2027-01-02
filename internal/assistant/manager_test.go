@@ -101,7 +101,7 @@ func tools(t *testing.T, photo string) *actions.List {
 		actions.ForConnections(permission.Allow, permission.Allow))
 	list, err := actions.NewList(
 		actions.Define(actions.Spec{
-			ID: "photo.view", Title: "Look", Description: "Looks.", Effect: actions.Read,
+			ID: "photo.view", Title: "Look", Description: "Looks.", Effect: actions.Read, Pictures: 4,
 			Group: permission.Lists, Folder: actions.AnyFolder, Undo: actions.UndoNone, Exposure: open,
 		}, func(context.Context, *actions.Call, none) (answer, error) { return answer{}, nil }),
 		actions.Define(actions.Spec{

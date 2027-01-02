@@ -24,8 +24,6 @@ const (
 	runLength = time.Hour
 	// touchEvery keeps "last used" from writing the database with every call.
 	touchEvery = time.Minute
-
-	viewAction = "photo.view"
 )
 
 // ScopeStore is what the scopes of connections need of the database.
@@ -372,8 +370,7 @@ func (s *Scope) admit(c *connection.Connection, spec actions.Spec, dir string, n
 	if s.running >= callsAtOnce {
 		return nil, 0, 0, false, actions.Errorf(actions.CodeBusy, "%d calls run at once already, wait for one to end", callsAtOnce)
 	}
-	if spec.ID == viewAction {
-		reserved = picturesPerCall
+	if reserved = spec.Pictures; reserved > 0 {
 		if !s.pictures.take(now, reserved, picturesPerHour) {
 			return nil, 0, 0, false, actions.Errorf(actions.CodeLimit, "the limit of %d pictures an hour is reached, try again later", picturesPerHour)
 		}

@@ -21,9 +21,9 @@ func TestWhatAnAssistantSeesGoesWithTheVersionOfTheYes(t *testing.T) {
 	f, _, _ := newFoundApp(t)
 	consent, err := f.GetAgentConsent("codex", "")
 	require.NoError(t, err)
-	assert.Equal(t, 1, consent.Version)
+	assert.Equal(t, 2, consent.Version)
 	assert.Equal(t, 1, outbound.ContentVersion)
-	assert.Equal(t, []string{"pictures", "people", "exposure", "marks", "ai", "instructions"}, consent.Sees)
+	assert.Equal(t, []string{"pictures", "faces", "people", "exposure", "marks", "ai", "instructions"}, consent.Sees)
 }
 
 func TestTheSheetSaysWhatIsKnownOfTheProgram(t *testing.T) {

@@ -109,12 +109,14 @@ func (s *Service) FindDuplicates(appCtx context.Context, path string, similarity
 	defer finish()
 	ctx, progress, job := s.listedJob(ctx, JobDuplicates, path, "dedupe-progress")
 	defer job.Finish(ctx, &err)
+	// Here and not in the search itself: the recent folders are the ones the
+	// person opened, and a program may be allowed into exactly those.
+	_ = s.store.AddRecent(path)
 	return s.findDuplicates(ctx, path, similarityThreshold, progress)
 }
 
 func (s *Service) findDuplicates(appCtx context.Context, path string, similarityThreshold int, emitProgress func(current, total int, message string)) (*DedupeResult, error) {
 	logger.Log.Info("Scanning directory for duplicates", "path", path)
-	_ = s.store.AddRecent(path)
 
 	if similarityThreshold <= 0 {
 		similarityThreshold = 8
@@ -261,7 +263,7 @@ func (s *Service) findDuplicates(appCtx context.Context, path string, similarity
 		}
 		res.DuplicateGroups = append(res.DuplicateGroups, group)
 	}
-	if err := s.saveSimilarGroups(filepath.Clean(path), res.DuplicateGroups); err != nil {
+	if err := s.saveSearch(appCtx, filepath.Clean(path), res.DuplicateGroups); err != nil {
 		return nil, err
 	}
 	logger.Log.Info("dedup: scan complete", "groups", len(res.DuplicateGroups))

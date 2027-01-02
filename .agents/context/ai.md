@@ -15,7 +15,7 @@
 
 - Whatever a person can do in the window has an entry in `internal/actions/list.go`: its effect, who may use it, and why it is closed if it is. An exported method of `App` without one fails a test.
 - Open an action with `actions.Open`, which takes both kinds of caller. Close it with `actions.Closed` and a reason. Closed is the default. Never open an action to save time.
-- `List.Invoke` is the only way a handler runs. Tools read the app only through `actions.Library` (`internal/app/agent_library.go`) and put things before the person only through `actions.Desk`.
+- `List.Invoke` is the only way a handler runs. Tools read the app only through `actions.Library` (`internal/app/agent_library.go`, `agent_work.go`) and put things before the person only through `actions.Desk`.
 - Tools answer an assistant with ids, never with a file's name or path. Every field of an answer has a `sees` tag that names its line of the setup sheet. A program of the person's own is given paths, and may name photos by them (`actions.Named`).
 - The keys of settings that a caller may ask for are in `AskableSettings`.
 - After a change, run `make generate`. People's scripts depend on the names of tools, parameters and fields: renaming or removing one, or making a parameter required, needs a higher `actions.ToolsVersion`.

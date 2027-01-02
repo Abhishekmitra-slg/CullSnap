@@ -8,6 +8,7 @@ import type { SimilarShots } from '../stacks';
 import type { ActivePhoto } from './useActivePhoto';
 import type { Folder, FolderLoad } from './useFolder';
 import type { History } from '../history';
+import { useBackendEvent } from './useBackendEvent';
 
 /** One group as the confirmation shows it: what stays and what goes. */
 export interface MovePlan {
@@ -109,6 +110,13 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
             console.warn('[duplicates] could not read the similar shots:', e);
         }
     };
+
+    // A search that a tool started, which nothing else here waits for.
+    useBackendEvent<{ dir: string }>('similar:found', ({ dir }) => {
+        if (now.current.folder.dir !== dir) return;
+        setCompleted(true);
+        void readSimilar(dir);
+    });
 
     const restore = async (load: FolderLoad) => {
         restores.current++;
