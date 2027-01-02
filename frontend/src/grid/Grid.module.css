@@ -111,6 +111,40 @@
   background: var(--color-reject-on-overlay);
 }
 
+/* Hollow, beside the real mark: it is an opinion until it is applied. */
+.suggestion {
+    position: absolute;
+    top: 2px;
+    left: 18px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 14px;
+    height: 14px;
+    justify-content: center;
+    padding: 0 2px;
+    border: 1.5px solid var(--color-ai-on-overlay);
+    border-radius: 7px;
+    background: var(--color-overlay);
+    color: var(--color-ai-on-overlay);
+    font-size: var(--font-11);
+    line-height: 11px;
+}
+
+.suggestion[data-state='accepted'] {
+    border-width: 2px;
+}
+
+.suggestion [data-text]::before {
+    content: attr(data-text);
+}
+
+.tick {
+    display: flex;
+    padding: 0 1px;
+    border-left: 1px solid var(--color-ai-on-overlay);
+}
+
 .score,
 .fact {
   display: flex;

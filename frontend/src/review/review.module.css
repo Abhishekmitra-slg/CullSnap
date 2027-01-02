@@ -1,0 +1,48 @@
+.head,
+.foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-3);
+}
+
+.head {
+    border-bottom: 1px solid var(--color-line);
+}
+
+.foot {
+    justify-content: center;
+    border-top: 1px solid var(--color-line);
+}
+
+.title {
+    margin: 0;
+    color: var(--color-ai);
+}
+
+.keys {
+    flex: 1;
+    margin: 0;
+    white-space: nowrap;
+    color: var(--color-text-2);
+    font-size: var(--font-11);
+}
+
+/* Bounded, so that a long reason takes no room from the photo. */
+.reasons {
+    max-height: 4.5em;
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    overflow-y: auto;
+    list-style: none;
+    color: var(--color-text-2);
+}
+
+.what {
+    color: var(--color-ai);
+}
+
+.caution {
+    color: var(--color-text);
+}

@@ -53,6 +53,15 @@ export function ProposalCard({name, proposal: p, actions}: {name: string; propos
     );
 }
 
+export function ShowCard({name, files, onShow}: {name: string; files: readonly string[]; onShow?: (files: readonly string[]) => void}) {
+    const count = files.length === 1 ? '1 photo' : `${files.length.toLocaleString('en-US')} photos`;
+    return (
+        <Card label="Photos" actions={onShow && <Button size="small" onClick={() => onShow(files)}>Show {files.length === 1 ? 'it' : 'them'}</Button>}>
+            <p>{name} offers to show {count}.</p>
+        </Card>
+    );
+}
+
 export interface RequestActions {
     /** Opens the usual dialog or sheet; the person decides there. */
     onOpen?: (id: string) => void;

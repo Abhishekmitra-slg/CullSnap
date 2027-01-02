@@ -1,0 +1,99 @@
+import {act, cleanup, renderHook, waitFor} from '@testing-library/react';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import * as backend from '../../wailsjs/go/app/App';
+import type {Proposal} from '../backend';
+import {History} from '../history';
+import type {Marks} from '../hooks/useMarks';
+import {NO_FILTERS} from '../filters/filtering';
+import {useReview} from './useReview';
+
+vi.mock('../../wailsjs/go/app/App');
+vi.mock('../../wailsjs/runtime/runtime', () => ({EventsOn: () => () => {}}));
+
+const row = (path: string, changes: object = {}) => ({
+    path, setFlag: true, flagTo: 'pick', setStars: false, starsTo: 0, flag: 'none', stars: 0,
+    reason: '', choice: '', state: 'open', status: 'fits', ...changes,
+});
+const rows = [row('/s/a.jpg'), row('/s/b.jpg', {status: 'yours', flag: 'reject'})];
+
+const history = new History();
+const change = vi.fn<Marks['change']>(async () => []);
+const marks = {
+    picked: new Set<string>(), rejected: new Set<string>(), ratings: {}, history, change, allSaved: async () => {},
+} as unknown as Marks;
+const showPhotos = vi.fn(() => true);
+const clearRunFilter = vi.fn();
+const undo = vi.fn();
+const raws = new Map<string, string>();
+
+function review() {
+    return renderHook(({filterRun}) => useReview({
+        dir: '/s', enabled: true, marks, raws, showPhotos, filterRun, clearRunFilter, undo,
+    }), {initialProps: {filterRun: NO_FILTERS.run}});
+}
+
+async function reviewing() {
+    const hook = review();
+    await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
+    await act(() => hook.result.current.start(7));
+    const paths = (showPhotos.mock.calls.at(-1) as unknown as [string[]])[0];
+    hook.rerender({filterRun: paths});
+    return hook;
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    history.enter('');
+    history.enter('/s');
+    history.opened();
+    vi.mocked(backend.GetOpenProposals).mockResolvedValue([{run: 7}] as never);
+    vi.mocked(backend.GetProposal).mockResolvedValue({run: 7, by: 'Codex', rows} as unknown as Proposal);
+    vi.mocked(backend.SetProposalChoices).mockResolvedValue(undefined as never);
+    vi.mocked(backend.DismissProposal).mockResolvedValue(undefined as never);
+});
+
+afterEach(cleanup);
+
+describe('useReview', () => {
+    it('reviews one run while its filter stays, with the rows that fit accepted', async () => {
+        const hook = await reviewing();
+        expect(hook.result.current.review).toMatchObject({run: 7, by: 'Codex'});
+        expect([hook.result.current.waitingInReview, hook.result.current.acceptedInReview]).toEqual([2, 1]);
+        hook.rerender({filterRun: NO_FILTERS.run});
+        expect(hook.result.current.review).toBeNull();
+    });
+
+    it('keeps what was accepted or left out', async () => {
+        const hook = await reviewing();
+        act(() => hook.result.current.choose(['/s/b.jpg'], 'accepted'));
+        expect(backend.SetProposalChoices).toHaveBeenCalledWith(7, ['/s/b.jpg'], 'accepted');
+        expect(hook.result.current.acceptedInReview).toBe(2);
+        act(() => hook.result.current.choose(['/s/a.jpg', '/s/other.jpg'], 'left'));
+        expect(backend.SetProposalChoices).toHaveBeenLastCalledWith(7, ['/s/a.jpg'], 'left_out');
+        expect(hook.result.current.acceptedInReview).toBe(1);
+    });
+
+    it('applies the accepted rows as one step of the history', async () => {
+        const hook = await reviewing();
+        await act(() => hook.result.current.apply(7, 'accepted'));
+        expect(change).toHaveBeenCalledWith([expect.objectContaining({path: '/s/a.jpg', flagTo: 'pick', proposal: 7})]);
+        expect(clearRunFilter).toHaveBeenCalled();
+        expect(history.next('undo')).toMatchObject({kind: 'marks', by: 'Codex'});
+        act(() => hook.result.current.undoRun(7));
+        expect(undo).toHaveBeenCalled();
+    });
+
+    it('leaves no step behind for what could not be saved', async () => {
+        change.mockResolvedValueOnce(null);
+        const hook = await reviewing();
+        await act(() => hook.result.current.apply(7, 'fits'));
+        expect(history.next('undo')).toBeUndefined();
+    });
+
+    it('ends the review with a dismissed run', async () => {
+        const hook = await reviewing();
+        await act(() => hook.result.current.dismiss(7));
+        expect(backend.DismissProposal).toHaveBeenCalledWith(7);
+        expect(clearRunFilter).toHaveBeenCalled();
+    });
+});

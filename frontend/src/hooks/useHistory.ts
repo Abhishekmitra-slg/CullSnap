@@ -111,7 +111,7 @@ async function apply(
     // The step for the other way goes on its list before the save, so that a mark
     // made meanwhile lands above it and takes redo away, as after any other step.
     const changing = new Set(changes.map(c => c.path));
-    const next: Step = { kind: 'marks', changes: step.changes.filter(c => changing.has(c.path)).map(c => ({ ...c })) };
+    const next: Step = { kind: 'marks', by: step.by, changes: step.changes.filter(c => changing.has(c.path)).map(c => ({ ...c })) };
     marks.history.put(way === 'undo' ? 'redo' : 'undo', next);
     const { recorded, folder } = marks.history;
     options.show([...changing]);

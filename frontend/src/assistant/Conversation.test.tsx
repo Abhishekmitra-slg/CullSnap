@@ -13,7 +13,7 @@ vi.mock('../../wailsjs/runtime/runtime', () => ({BrowserOpenURL: (address: strin
 const actions = (): Required<ConversationActions> => ({
     onSend: vi.fn(), onStop: vi.fn(), onContinue: vi.fn(), onSignIn: vi.fn(), onTryAgain: vi.fn(), onStartNew: vi.fn(),
     onLeave: vi.fn(), onReview: vi.fn(), onApplyAll: vi.fn(), onDismiss: vi.fn(), onUndo: vi.fn(), onShow: vi.fn(),
-    onOpen: vi.fn(), onDecline: vi.fn(),
+    onOpen: vi.fn(), onShowFiles: vi.fn(), onDecline: vi.fn(),
 });
 const show = (a = actions()) => {
     const view = render(<Conversation name="Claude" folder="Harbour" where="Small copies go to Anthropic" actions={a} />);

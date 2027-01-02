@@ -37,6 +37,8 @@ export function Composer({name, busy, onSend, onLeave}: ComposerProps) {
             e.preventDefault();
             send();
         } else if (e.key === 'Escape') {
+            // Escape here leaves the field and nothing else: it must not also
+            // close Settings or People behind the inspector.
             e.preventDefault();
             e.stopPropagation();
             onLeave();

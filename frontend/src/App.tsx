@@ -49,6 +49,10 @@ import { useBackendEvent } from './hooks/useBackendEvent';
 import { AssistantTab } from './assistant/AssistantTab';
 import { listenToAssistant } from './assistant/assistantStore';
 import { useAssistants } from './settings/useAssistants';
+import { useReview } from './review/useReview';
+import { cellOf } from './review/rows';
+import { ReviewFoot, ReviewHead } from './review/ReviewBar';
+import { Reason } from './review/Reason';
 import { useDialogs } from './hooks/useDialogs';
 import { useHistory } from './hooks/useHistory';
 import { useEditMenu } from './hooks/useEditMenu';
@@ -215,6 +219,27 @@ function App() {
     // Read again as the settings open and close, where assistants are added.
     const assistants = useAssistants(dialogs.isOpen('settings'))?.filter(one => one.setUp) ?? [];
 
+    // Every other filter is cleared, so that none of them hides a photo of the run.
+    // A lasting function: a review asks for it after waiting.
+    const showRun = useRef<(paths: string[]) => boolean>(() => false);
+    const showRunPhotos = useCallback((paths: string[]) => showRun.current(paths), []);
+    const { set: setFilters } = photoFilters;
+    const clearRunFilter = useCallback(() => setFilters({ run: NO_FILTERS.run }), [setFilters]);
+    const undoRef = useRef(() => {});
+    const suggestions = useReview({
+        dir: folder.photosDir, enabled: assistants.length > 0, marks, raws, showPhotos: showRunPhotos,
+        filterRun: filters.run, clearRunFilter, undo: useCallback(() => undoRef.current(), []),
+    });
+    const { review, rowsAt, byFile } = suggestions;
+    const cellSuggestions = useMemo(() => {
+        if (byFile.size === 0) return undefined;
+        const marked = displayPhotos.flatMap(p => {
+            const cell = cellOf(rowsAt(p.Path), review?.run ?? null);
+            return cell ? [[p.Path, cell] as const] : [];
+        });
+        return new Map(marked);
+    }, [byFile, rowsAt, displayPhotos, review]);
+
     const shown = displayPhotos.map(p => p.Path);
     const selection = useSelection(activePhotoPath, shown);
     // What the next mark applies to.
@@ -266,23 +291,33 @@ function App() {
     const allRejected = targets.length > 0 && targets.every(path => rejectedPhotos.has(path));
     const commonStars = targets.length > 0 && targets.every(path => photoRatings[path] === photoRatings[targets[0]])
         ? photoRatings[targets[0]] ?? 0 : 0;
+    // In a review a mark of the person's own settles the row.
+    const settle = () => suggestions.choose(targets, 'left');
     const pickTargets = (next?: boolean) => {
         if (targets.length === 0) return;
+        settle();
         pairs.togglePick(targets);
         advance(!allPicked, next);
     };
     const rateTargets = (stars: number, next?: boolean) => {
         if (targets.length === 0) return;
+        settle();
         pairs.rate(targets, stars);
         advance(commonStars !== stars, next);
     };
     const unrateTargets = () => { if (targets.length > 0) pairs.setRating(targets, 0); };
     const rejectTargets = (next?: boolean) => {
         if (targets.length === 0) return;
+        settle();
         pairs.reject(targets);
         advance(true, next);
     };
     const unflagTargets = () => { if (targets.length > 0) pairs.unflag(targets); };
+    const chooseTargets = (state: 'accepted' | 'left') => {
+        if (targets.length === 0) return;
+        suggestions.choose(targets, state);
+        advance(true);
+    };
 
     // What went wrong, or what happened, and has no job of its own to show it.
     useToast(ai.problem ? { title: 'AI analysis', detail: ai.problem, kind: 'error' } : null, ai.dismissProblem);
@@ -514,6 +549,10 @@ function App() {
         showCull: () => changeView('cull'),
         // Enter on a closed stack shows what is in it.
         open: () => {
+            if (review) {
+                chooseTargets('accepted');
+                return;
+            }
             const cell = stacks.cells.get(activePhotoPath);
             if (!cell || cell.open) openPhoto();
             else if (similarGroups.some(g => g.paths.includes(activePhotoPath))) openReview(activePhotoPath);
@@ -521,6 +560,7 @@ function App() {
         },
         back: () => {
             if (several) selection.collapse();
+            else if (review) suggestions.done();
             else if (cameFromGrid.current) changeView('grid');
         },
     };
@@ -676,8 +716,7 @@ function App() {
         setView('cull');
     };
 
-    // Every other filter is cleared, so that none of them hides a photo of the run.
-    const showRunPhotos = (paths: string[]) => {
+    const showPhotos = (paths: string[]) => {
         const run = new Set(paths);
         if (!staying.some(photo => inRun(photo.Path, run, facts))) return false;
         // Settings, People or a comparison would cover what is shown.
@@ -685,6 +724,10 @@ function App() {
         photoFilters.set({ ...NO_FILTERS, run: paths });
         return true;
     };
+    useLayoutEffect(() => {
+        showRun.current = showPhotos;
+        undoRef.current = () => void history.undo();
+    });
     const openActivity = () => {
         setInspectorTab('activity');
         showInspector();
@@ -717,6 +760,16 @@ function App() {
             action: { label: 'Show the folder', onClick: () => showInFileManager(exporting.lastTarget) },
         } : undefined,
     };
+
+    const reviewHead = review && (
+        <ReviewHead by={review.by} count={suggestions.waitingInReview} onDone={suggestions.done}
+            onLeaveOut={() => chooseTargets('left')} />
+    );
+    const reviewFoot = review && (
+        <ReviewFoot accepted={suggestions.acceptedInReview}
+            onApply={() => void suggestions.apply(review.run, 'accepted')}
+            onDismiss={() => void suggestions.dismiss(review.run)} />
+    );
 
     return (
         <div id="App" className="app-container">
@@ -755,6 +808,7 @@ function App() {
                                 pairs={layout.pairs}
                                 onPairs={setPairs}
                                 people={results.people.map(c => ({ id: c.id, label: c.label || 'Unnamed person' }))}
+                                runName={review ? 'Suggested' : undefined}
                             />
                         )}
                     />
@@ -786,6 +840,7 @@ function App() {
                         onOpenCloud={() => addPhotos('cloud')}
                     />
                 ) : !strip && (<>
+                    {reviewHead}
                     <PhotoGrid
                         cellSize={layout.cell}
                         photos={displayPhotos}
@@ -807,7 +862,8 @@ function App() {
                         onRate={(path, stars) => pairs.setRating([path], stars)}
                         onColumnsChange={setGridColumns}
                         scores={results.scores}
-                        footer={several ? (
+                        suggestions={cellSuggestions}
+                        footer={review && !several ? reviewFoot : several ? (
                             <SelectionBar
                                 count={targets.length}
                                 allPicked={targets.every(path => pickedPhotos.has(path))}
@@ -834,6 +890,7 @@ function App() {
                             setCanvasMenu({ x: e.clientX, y: e.clientY, from: document.activeElement });
                         }}
                     >
+                        {strip && reviewHead}
                         <Viewer
                             photo={active.photo}
                             photos={displayPhotos}
@@ -852,6 +909,8 @@ function App() {
                                 showInspector();
                             }}
                         />
+                        {activePhotoPath && <Reason rows={rowsAt(activePhotoPath)} />}
+                        {strip && review && reviewFoot}
                         {strip && (
                             <Filmstrip
                                 photos={displayPhotos}
@@ -864,6 +923,7 @@ function App() {
                                 stacks={stacks.cells}
                                 onToggleStack={toggleStack}
                                 scores={results.scores}
+                                suggestions={cellSuggestions}
                                 currentPath={activePhotoPath}
                                 multiSelected={several ? selection.selected : undefined}
                                 onPhotoClick={clickPhoto}
@@ -1037,6 +1097,15 @@ function App() {
                                 current={inspectedPath}
                                 selected={() => [...selection.selected]}
                                 onLeave={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }}
+                                waiting={suggestions.open}
+                                suggestions={{
+                                    onReview: run => void suggestions.start(run),
+                                    onApplyAll: run => void suggestions.apply(run, 'fits'),
+                                    onDismiss: run => void suggestions.dismiss(run),
+                                    onUndo: suggestions.undoRun,
+                                    onShow: suggestions.showApplied,
+                                    onShowFiles: files => void showRunPhotos([...files]),
+                                }}
                             />
                         ) }] : []),
                         // Only while it is on screen, so that what finishes unseen stays unseen.

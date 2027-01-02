@@ -2511,6 +2511,7 @@ export namespace review {
 	}
 	export class Proposal {
 	    run: number;
+	    by: string;
 	    rows: Row[];
 	
 	    static createFrom(source: any = {}) {
@@ -2520,6 +2521,7 @@ export namespace review {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.run = source["run"];
+	        this.by = source["by"];
 	        this.rows = this.convertValues(source["rows"], Row);
 	    }
 	

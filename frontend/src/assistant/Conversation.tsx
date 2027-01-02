@@ -1,12 +1,12 @@
 import {memo, useLayoutEffect, useRef, type ReactNode} from 'react';
 import {Button} from '../ui/Button/Button';
 import {useConversation} from './assistantStore';
-import {Card, LimitCard, ProposalCard, RequestsCard, type ProposalActions, type RequestActions} from './cards';
+import {Card, LimitCard, ProposalCard, RequestsCard, ShowCard, type ProposalActions, type RequestActions} from './cards';
 import {Composer} from './Composer';
 import {Markdown} from './Markdown';
 import {visible} from './parseMarkdown';
 import {doing, limitsUsed, stepsDone} from './sentences';
-import type {Item, Snapshot} from './types';
+import type {Item, ProposalEvent, Snapshot} from './types';
 import styles from './assistant.module.css';
 
 export interface ConversationActions extends ProposalActions, RequestActions {
@@ -18,6 +18,7 @@ export interface ConversationActions extends ProposalActions, RequestActions {
     onTryAgain: () => void;
     onStartNew: () => void;
     onLeave: () => void;
+    onShowFiles?: (files: readonly string[]) => void;
 }
 
 export interface ConversationProps {
@@ -32,6 +33,8 @@ export interface ConversationProps {
     notice?: ReactNode;
     /** Takes the place of the text field where nothing can be asked. */
     instead?: ReactNode;
+    /** Suggestions that still wait. Those the conversation has a card for are left out. */
+    waiting?: readonly (ProposalEvent & {by: string})[];
     actions: ConversationActions;
 }
 
@@ -50,6 +53,7 @@ const Entry = memo(function Entry({item, name, actions}: {item: Item; name: stri
         case 'proposal': return <ProposalCard name={name} proposal={item.proposal} actions={actions} />;
         case 'requests': return <RequestsCard name={name} requests={item.requests} actions={actions} />;
         case 'limit': return <LimitCard name={name} limit={item.limit} onContinue={actions.onContinue} />;
+        case 'show': return <ShowCard name={name} files={item.files} onShow={actions.onShowFiles} />;
     }
 });
 
@@ -69,11 +73,12 @@ function running(items: readonly Item[]) {
     return last?.kind === 'steps' ? [...last.steps].reverse().find(step => !step.done) : undefined;
 }
 
-export function Conversation({name, where, folder, model, notice, instead, actions}: ConversationProps) {
+export function Conversation({name, where, folder, model, notice, instead, waiting = [], actions}: ConversationProps) {
     const conversation = useConversation();
     const {state, reason, items, usage, clipped} = conversation;
     const busy = state === 'starting' || state === 'working' || state === 'stopping';
     const suggested = items.some(item => item.kind === 'proposal');
+    const earlier = waiting.filter(p => !items.some(item => item.kind === 'proposal' && item.proposal.run === p.run));
     const stop = <Button size="small" onClick={actions.onStop} busy={state === 'stopping'}>Stop</Button>;
     const scroller = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
@@ -103,7 +108,8 @@ export function Conversation({name, where, folder, model, notice, instead, actio
                     const el = e.currentTarget;
                     atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
                 }}>
-                {items.length === 0 && state !== 'ended' && !instead && (
+                {earlier.map(p => <ProposalCard key={p.run} name={p.by} proposal={p} actions={actions} />)}
+                {items.length === 0 && earlier.length === 0 && state !== 'ended' && !instead && (
                     <div className={styles.examples}>
                         {EXAMPLES.map(example => (
                             <Button key={example} size="small" aria-disabled={busy} onClick={() => !busy && actions.onSend(example)}>{example}</Button>

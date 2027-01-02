@@ -113,8 +113,23 @@ function aiAnswers(scene: string): Answers {
 }
 
 // The separate programs of Settings. Elsewhere the backend refuses, as it does while they are off.
+// Suggestions about the first photos: ones that fit, and one that would change
+// a mark the person made.
+function suggestedRows() {
+    const row = (i: number, changes: object) => ({
+        path: photos[i].Path, setFlag: true, flagTo: 'pick', setStars: false, starsTo: 0, flag: 'none', stars: 0,
+        reason: 'Sharp, and everyone is looking at the camera.', choice: '', state: 'open', status: 'fits', ...changes,
+    });
+    return [
+        row(1, {}),
+        row(2, {flagTo: 'reject', reason: 'The nearest face is out of focus.'}),
+        row(3, {setStars: true, starsTo: 4, setFlag: false, reason: 'The best light of the set.'}),
+        row(4, {status: 'yours', flag: 'reject', reason: 'Sharper than the one before it.'}),
+    ];
+}
+
 function agentAnswers(scene: string): Answers {
-    if (scene !== 'assistants') return {GetAgents: () => Promise.reject(new Error('assistants are off'))};
+    if (!scene.startsWith('assistants')) return {GetAgents: () => Promise.reject(new Error('assistants are off'))};
     const agent = (changes: object) => ({
         id: 'codex', name: 'Codex', publisher: 'OpenAI', sendsTo: 'OpenAI', version: '0.128.0', state: 'available',
         setUp: false, held: false, offered: true, leftovers: false, path: '', updated: false, tooOld: false,
@@ -126,6 +141,9 @@ function agentAnswers(scene: string): Answers {
             agent({id: 'gemini', name: 'Gemini CLI', publisher: 'Google', sendsTo: 'Google', state: 'installed', setUp: true}),
             agent({id: 'claude', name: 'Claude', publisher: 'Anthropic', sendsTo: 'Anthropic', held: true, offered: false}),
         ],
+        GetOpenProposals: () => (scene === 'assistants-review' ? [{run: 7}] : []),
+        GetProposal: () => ({run: 7, by: 'Gemini CLI', rows: suggestedRows()}),
+        SetProposalChoices: () => undefined,
         FindAgents: () => [],
         InstallAgent: () => undefined,
         GetAgentAgreement: () => ({
