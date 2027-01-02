@@ -13,7 +13,8 @@ export interface ConversationActions extends ProposalActions, RequestActions {
     onSend: (text: string) => void;
     onStop: () => void;
     onContinue: () => void;
-    onSignIn: () => void;
+    /** Missing where the assistant can only be signed in from its own program. */
+    onSignIn?: () => void;
     onTryAgain: () => void;
     onStartNew: () => void;
     onLeave: () => void;
@@ -27,6 +28,10 @@ export interface ConversationProps {
     folder: string;
     /** The model select, once there is one to choose. */
     model?: ReactNode;
+    /** What else has to be said before the next question, such as why it failed. */
+    notice?: ReactNode;
+    /** Takes the place of the text field where nothing can be asked. */
+    instead?: ReactNode;
     actions: ConversationActions;
 }
 
@@ -64,7 +69,7 @@ function running(items: readonly Item[]) {
     return last?.kind === 'steps' ? [...last.steps].reverse().find(step => !step.done) : undefined;
 }
 
-export function Conversation({name, where, folder, model, actions}: ConversationProps) {
+export function Conversation({name, where, folder, model, notice, instead, actions}: ConversationProps) {
     const conversation = useConversation();
     const {state, reason, items, usage, clipped} = conversation;
     const busy = state === 'starting' || state === 'working' || state === 'stopping';
@@ -98,7 +103,7 @@ export function Conversation({name, where, folder, model, actions}: Conversation
                     const el = e.currentTarget;
                     atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
                 }}>
-                {items.length === 0 && state !== 'ended' && (
+                {items.length === 0 && state !== 'ended' && !instead && (
                     <div className={styles.examples}>
                         {EXAMPLES.map(example => (
                             <Button key={example} size="small" aria-disabled={busy} onClick={() => !busy && actions.onSend(example)}>{example}</Button>
@@ -109,7 +114,7 @@ export function Conversation({name, where, folder, model, actions}: Conversation
                 {items.map(item => <Entry key={item.key} item={item} name={name} actions={actions} />)}
                 {state === 'signin' && (
                     <Card label="Sign in" actions={<>
-                        <Button size="small" kind="primary" onClick={actions.onSignIn}>Sign in</Button>
+                        {actions.onSignIn && <Button size="small" kind="primary" onClick={actions.onSignIn}>Sign in</Button>}
                         <Button size="small" onClick={actions.onTryAgain}>Try again</Button>
                     </>}>
                         <p>Sign in to {name} to continue.</p>
@@ -122,6 +127,7 @@ export function Conversation({name, where, folder, model, actions}: Conversation
                         {suggested && <p className={styles.note}>Its suggestions so far are kept.</p>}
                     </Card>
                 )}
+                {notice}
                 {/* Stop stands here too: it is where the eye is while one waits. */}
                 {busy && (
                     <div className={styles.working}>
@@ -135,7 +141,7 @@ export function Conversation({name, where, folder, model, actions}: Conversation
             <div className={styles.hidden} role="log" aria-label={`${name} says`}>
                 {finished(conversation).map(p => <p key={p.at}>{p.text}</p>)}
             </div>
-            <Composer name={name} busy={busy} onSend={actions.onSend} onLeave={actions.onLeave} />
+            {instead ?? <Composer name={name} busy={busy} onSend={actions.onSend} onLeave={actions.onLeave} />}
         </div>
     );
 }

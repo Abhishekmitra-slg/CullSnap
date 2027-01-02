@@ -1,0 +1,159 @@
+// The tab of the inspector: the conversation, joined to the backend. What is
+// said and done arrives as events, which assistantStore takes in.
+import {useEffect, useRef, useState, type ReactNode} from 'react';
+import {
+    AskAssistant, CancelAssistantTurn, ContinueAssistant, DismissProposal, GetAssistantModels,
+    SetAssistantModel, SignInAgent, StartAssistant,
+} from '../../wailsjs/go/app/App';
+import {assistantSendsTo} from '../aiWords';
+import type {AgentInfo, AssistantModels, AssistantSignIn} from '../backend';
+import {reportError} from '../errorLog';
+import {baseName} from '../paths';
+import {messageOf} from '../settings/useSettings';
+import {Button} from '../ui/Button/Button';
+import {Select} from '../ui/Select/Select';
+import {addPrompt, clearConversation, useConversation} from './assistantStore';
+import {Conversation, type ConversationActions} from './Conversation';
+import styles from './assistant.module.css';
+
+export interface AssistantTabProps {
+    /** The assistants that have been added, at least one. */
+    assistants: readonly AgentInfo[];
+    /** The open folder, '' for none. */
+    folder: string;
+    /** The photo on screen and the selected ones, named to the assistant with each question. */
+    current: string;
+    selected: () => string[];
+    onLeave: () => void;
+}
+
+const NO_MODELS: AssistantModels['models'] = [];
+
+export function AssistantTab({assistants, folder, current, selected, onLeave}: AssistantTabProps) {
+    const {subject, state} = useConversation();
+    const [chosen, setChosen] = useState('');
+    const [problem, setProblem] = useState('');
+    const [signIn, setSignIn] = useState<AssistantSignIn | null>(null);
+    const [models, setModels] = useState<AssistantModels | null>(null);
+    // Asked again after a sign-in: the question that had to wait for it.
+    const waiting = useRef('');
+
+    const id = subject?.agent || chosen;
+    const assistant = assistants.find(a => a.id === id) ?? assistants[0];
+    const elsewhere = subject !== null && subject.folder !== folder;
+
+    const fail = (what: string, e: unknown) => {
+        reportError(`assistant: ${what}`, e);
+        setProblem(messageOf(e));
+    };
+
+    const loadModels = () => GetAssistantModels().then(setModels).catch(e => reportError('assistant: models', e));
+
+    const start = async (): Promise<boolean> => {
+        setProblem('');
+        setSignIn(null);
+        setModels(null);
+        try {
+            await StartAssistant(assistant.id, folder);
+        } catch (e) {
+            fail('start', e);
+            return false;
+        }
+        clearConversation({agent: assistant.id, folder});
+        return true;
+    };
+
+    const turn = async (what: string, run: () => Promise<AssistantSignIn | null | undefined>) => {
+        setProblem('');
+        try {
+            const needed = await run();
+            setSignIn(needed ?? null);
+            if (needed) return;
+            waiting.current = '';
+            await loadModels();
+        } catch (e) {
+            fail(what, e);
+        }
+    };
+
+    const ask = (text: string) => turn('ask', () => {
+        waiting.current = text;
+        return AskAssistant({text, current, selected: selected(), mentioned: []});
+    });
+
+    const send = async (text: string) => {
+        if (!subject && !await start()) return;
+        addPrompt(text);
+        await ask(text);
+    };
+
+    // A conversation stays about its folder. Another folder's photos are not sent
+    // to it: a new one is started, by the person.
+    useEffect(() => {
+        setProblem('');
+    }, [folder]);
+
+    const method = signIn?.methods[0];
+    const actions: ConversationActions = {
+        onSend: text => void send(text),
+        onStop: () => void CancelAssistantTurn().catch(e => fail('stop', e)),
+        onContinue: () => void turn('continue', ContinueAssistant),
+        onSignIn: method && (() => {
+            setProblem('');
+            SignInAgent(method.id).then(() => {
+                setSignIn(null);
+                if (waiting.current) void ask(waiting.current);
+            }).catch(e => fail('sign in', e));
+        }),
+        onTryAgain: () => {
+            if (waiting.current) void ask(waiting.current);
+        },
+        onStartNew: () => void start(),
+        onLeave,
+        onDismiss: run => void DismissProposal(run).catch(e => fail('dismiss', e)),
+    };
+
+    const offered = models?.models ?? NO_MODELS;
+    const note = assistant.tooOld
+        ? `This version of ${assistant.name} is too old. Update it.`
+        : assistant.newerThanTried || assistant.versionUnknown ? `CullSnap has not tried this version of ${assistant.name}.` : '';
+
+    let instead: ReactNode;
+    if (!folder) {
+        instead = <p className={styles.note}>Open a folder to ask about its photos.</p>;
+    } else if (elsewhere) {
+        instead = (
+            <div className={styles.actions}>
+                <p className={styles.note}>This conversation is about {baseName(subject.folder)}.</p>
+                <Button size="small" onClick={() => void start()}>Start one about {baseName(folder)}</Button>
+            </div>
+        );
+    }
+
+    return (
+        <Conversation
+            name={assistant.name}
+            where={assistantSendsTo(assistant.name, assistant.sendsTo, false)}
+            folder={baseName(subject?.folder ?? folder)}
+            actions={actions}
+            instead={instead}
+            model={<>
+                {!subject && assistants.length > 1 && (
+                    <Select label="Assistant" value={assistant.id} onChange={setChosen}
+                        options={assistants.map(a => ({value: a.id, label: a.name}))} />
+                )}
+                {subject && offered.length > 1 && models && (
+                    <Select label="Model" value={models.current} options={offered.map(m => ({value: m.id, label: m.name}))}
+                        onChange={model => void SetAssistantModel(assistant.id, model).then(loadModels).catch(e => fail('model', e))} />
+                )}
+            </>}
+            notice={<>
+                {note && <p className={styles.note}>{note}</p>}
+                {state === 'signin' && signIn && signIn.methods.length === 0 && (
+                    <p className={styles.note}>Sign in with {assistant.name}’s own program, then press Try again.</p>
+                )}
+                {problem && <p role="alert" className={styles.note}>{problem}</p>}
+            </>}
+        />
+    );
+}

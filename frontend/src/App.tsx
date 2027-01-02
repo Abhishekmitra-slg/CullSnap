@@ -46,6 +46,9 @@ import { alongText } from './export/alongText';
 import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
 import { useBackendEvent } from './hooks/useBackendEvent';
+import { AssistantTab } from './assistant/AssistantTab';
+import { listenToAssistant } from './assistant/assistantStore';
+import { useAssistants } from './settings/useAssistants';
 import { useDialogs } from './hooks/useDialogs';
 import { useHistory } from './hooks/useHistory';
 import { useEditMenu } from './hooks/useEditMenu';
@@ -207,6 +210,10 @@ function App() {
         showActive(displayPhotos.find(p => p.Path === next) ?? null);
     });
     useStartAtTop(untouched, displayPhotos[0], activePhotoPath, showActive);
+    // From the start on, not from when the tab opens: nothing said meanwhile is lost.
+    useEffect(() => listenToAssistant(), []);
+    // Read again as the settings open and close, where assistants are added.
+    const assistants = useAssistants(dialogs.isOpen('settings'))?.filter(one => one.setUp) ?? [];
 
     const shown = displayPhotos.map(p => p.Path);
     const selection = useSelection(activePhotoPath, shown);
@@ -648,6 +655,10 @@ function App() {
     const rejected = shoot.count('rejected');
     const moreCommands = [
         { id: 'people', title: 'Show people', words: 'faces', run: openPeople },
+        ...(assistants.length > 0 ? [{
+            id: 'assistant', title: 'Ask the assistant', words: 'chat codex gemini claude',
+            run: () => { closePage(); setInspectorTab('assistant'); showInspector(); },
+        }] : []),
         ...(currentDir && !overPage && displayPhotos.length > 0 ? [{ id: 'export', title: 'Export…', words: 'copy save', run: startExport }] : []),
         ...(!overPage && rejected > 0 && !rejects.busy
             ? [{ id: 'rejects', title: `Move ${formatCount(rejected)} ${rejected === 1 ? 'reject' : 'rejects'}…`, run: rejects.ask }] : []),
@@ -987,7 +998,7 @@ function App() {
                     />
                 )}
                 inspector={(
-                    <Tabs label="Inspector" value={inspectorTab} onChange={setInspectorTab} tabs={[
+                    <Tabs label="Inspector" value={inspectorTab === 'assistant' && assistants.length === 0 ? 'info' : inspectorTab} onChange={setInspectorTab} tabs={[
                         { value: 'info', label: 'Info', content: (
                             <InfoTab
                                 path={inspectedPath}
@@ -1018,6 +1029,16 @@ function App() {
                                 onShowPeople={openPeople}
                             />
                         ) },
+                        // Only once one has been added: until then the only trace is in the settings.
+                        ...(assistants.length > 0 ? [{ value: 'assistant', label: 'Assistant', content: (
+                            <AssistantTab
+                                assistants={assistants}
+                                folder={folder.photosDir}
+                                current={inspectedPath}
+                                selected={() => [...selection.selected]}
+                                onLeave={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }}
+                            />
+                        ) }] : []),
                         // Only while it is on screen, so that what finishes unseen stays unseen.
                         { value: 'activity', label: 'Activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} folder={folder.photosDir} onShowPhotos={showRunPhotos} /> },
                     ]} />
