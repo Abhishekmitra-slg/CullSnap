@@ -179,7 +179,11 @@ func (w *Descriptions) Describe(ctx context.Context, folderPath string, d *Descr
 		}
 		out.Unsaved++
 		mu.Unlock()
-		progress(path)
+		// A request that never got through, as when a program is not running, says
+		// nothing about the photo, so the count the person watches stays put.
+		if kind != FailSkip {
+			progress(path)
+		}
 	}
 	// take returns the next photo, or nil if the step is over.
 	take := func() *model.Photo {
@@ -293,6 +297,7 @@ func (w *Descriptions) Describe(ctx context.Context, folderPath string, d *Descr
 		if err := w.store.SaveVLMScore(by, row); err != nil {
 			logger.Log.Warn("analysis: failed to save photo description", "path", photo.Path, "error", err)
 			without(photo.Path, FailSkip)
+			progress(photo.Path) // the request was answered, so the photo is finished with
 			return
 		}
 		mu.Lock()
