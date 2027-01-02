@@ -1,6 +1,7 @@
 // Package analysis is what CullSnap knows about the photos it analyzed: their
-// scores, the faces in them and the people those belong to (Service), and its own
-// model that describes them (Engine). Running an analysis is still in package app.
+// scores, the faces in them and the people those belong to (Service), its own
+// model that describes photos (Engine), and describing and comparing them
+// (Descriptions). Running an analysis is still in package app.
 package analysis
 
 import (

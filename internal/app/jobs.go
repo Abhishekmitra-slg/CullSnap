@@ -64,27 +64,6 @@ func (a *App) PauseJob(id int64) {
 	a.jobs.Pause(id)
 }
 
-type analysisJobKey struct{}
-
-// analysisJob returns the job of the analysis that runs with ctx, or nil.
-func analysisJob(ctx context.Context) *jobs.Handle {
-	job, _ := ctx.Value(analysisJobKey{}).(*jobs.Handle)
-	return job
-}
-
-// emitAIStep tells the window and the job of the analysis how far it is.
-func (a *App) emitAIStep(ctx context.Context, name string, event AIStepEvent) {
-	done, total := event.Current, event.Total
-	switch {
-	case event.Step == "clustering" || event.Step == "rank":
-		done, total = 0, 0 // they count people and groups, the job counts photos
-	case name == "ai:step-completed":
-		done = total // the event leaves Current empty
-	}
-	analysisJob(ctx).Progress(int64(done), int64(total), event.Step)
-	a.emit(name, event)
-}
-
 // failAnalysis ends an analysis early. The progress window closes on the event, and
 // the job ends with the same message.
 func (a *App) failAnalysis(ctx context.Context, step, message string) {
@@ -92,15 +71,12 @@ func (a *App) failAnalysis(ctx context.Context, step, message string) {
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
-	analysisJob(ctx).End(err)
+	analysis.JobOf(ctx).End(err)
 	a.emit("ai:error", map[string]interface{}{"step": step, "error": message})
 }
 
-// failAIStep reports a step that failed while the analysis goes on.
-func (a *App) failAIStep(ctx context.Context, step, message string) {
-	analysisJob(ctx).Problem(message)
-	a.emit("ai:step-failed", map[string]interface{}{"step": step, "error": message})
-}
+// progress reports the steps of an analysis.
+func (a *App) progress() analysis.Progress { return analysis.Progress{Work: &a.work} }
 
 // photosDir returns the folder that holds all of these photos, or "" if there is
 // none.
