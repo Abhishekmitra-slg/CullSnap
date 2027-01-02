@@ -12,6 +12,7 @@ import (
 const (
 	SeesPictures     = "pictures"     // smaller copies of the photos
 	SeesPeople       = "people"       // which photos show the same person, without names
+	SeesFaces        = "faces"        // faces cut out at full detail
 	SeesExposure     = "exposure"     // capture time and exposure, and what kind of file it is
 	SeesMarks        = "marks"        // your marks
 	SeesAI           = "ai"           // the AI's scores and descriptions
@@ -24,7 +25,7 @@ const (
 
 // SetupLines are the values a "sees" tag may have.
 func SetupLines() []string {
-	return []string{SeesPictures, SeesPeople, SeesExposure, SeesMarks, SeesAI, SeesInstructions, SeesNames, SeesNothing}
+	return []string{SeesPictures, SeesFaces, SeesPeople, SeesExposure, SeesMarks, SeesAI, SeesInstructions, SeesNames, SeesNothing}
 }
 
 // Seen returns the lines of the setup sheet that the tools an assistant has now

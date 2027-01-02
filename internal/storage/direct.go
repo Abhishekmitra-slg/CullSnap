@@ -21,6 +21,19 @@ func hasMark(tx *sql.Tx, path string) (bool, error) {
 	return flag != FlagNone || stars != 0, nil
 }
 
+// markedBefore reports whether the maker of a run has marked a file itself, in
+// this run or an earlier one.
+func markedBefore(tx *sql.Tx, by trace.By, path string) (bool, error) {
+	var was bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM agent_suggestions g JOIN ai_runs r ON r.id = g.run_id
+		JOIN ai_sources s ON s.id = r.source_id WHERE g.path = ? AND g.state IN (?, ?)
+		AND (s.kind, s.ref) = (SELECT kind, ref FROM ai_sources WHERE id = ?))`,
+		path, suggest.Marked, suggest.TakenBack, by.Source()).Scan(&was); err != nil {
+		return false, fmt.Errorf("failed to read what was marked before: %w", err)
+	}
+	return was, nil
+}
+
 // markDirectly writes the marks of a file that had none, as marks of the run
 // that the person did not apply, and keeps what taking them back needs. The
 // folder is the session that the window files its marks under.

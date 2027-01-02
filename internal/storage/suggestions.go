@@ -54,7 +54,14 @@ func (s *SQLiteStore) storeSuggestions(by trace.By, folder string, marks []sugge
 				if err != nil {
 					return err
 				}
-				marked[marks[i].Shot] = marked[marks[i].Shot] || has
+				// A photo the caller marked before and that is bare again was
+				// cleared by the person, or taken back: that is their decision,
+				// so this time it is only suggested.
+				was, err := markedBefore(tx, by, marks[i].Path)
+				if err != nil {
+					return err
+				}
+				marked[marks[i].Shot] = marked[marks[i].Shot] || has || was
 			}
 		}
 		// 1: a file of the shot waits. 2: one was marked.
@@ -124,12 +131,12 @@ func addSuggestion(tx *sql.Tx, by trace.By, mark *suggest.Mark, now time.Time) (
 	if setStars && mark.Stars > 5 {
 		return false, fmt.Errorf("rating must be between 0 and 5")
 	}
-	// A mark that this run set itself stays until it is taken back: a suggestion
-	// in its place would lose what undoing it needs.
+	// What this run marked itself, or had taken back, is not named over: a
+	// suggestion in its place would lose what undoing it needs, and would let the
+	// next call mark the photo again.
 	var own bool
-	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM agent_suggestions WHERE run_id = ? AND path = ? AND state = ?
-		AND (set_flag = 0 OR flag_to = ?) AND (set_stars = 0 OR stars_to = ?))`,
-		by.Run(), mark.Path, suggest.Marked, string(flag), stars).Scan(&own); err != nil {
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM agent_suggestions WHERE run_id = ? AND path = ? AND state IN (?, ?))`,
+		by.Run(), mark.Path, suggest.Marked, suggest.TakenBack).Scan(&own); err != nil {
 		return false, fmt.Errorf("failed to read what was marked: %w", err)
 	}
 	if own {

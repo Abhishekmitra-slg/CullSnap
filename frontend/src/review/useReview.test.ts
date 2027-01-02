@@ -69,7 +69,10 @@ describe('useReview', () => {
         const hook = review();
         await waitFor(() => expect(events.has('agent:marked')).toBe(true));
         const changes = [{path: '/s/a.jpg'}, {path: '/s/b.jpg'}, {path: '/s/c.jpg'}];
-        act(() => events.get('agent:marked')?.({run: 9, by: 'Codex', changes}));
+        act(() => events.get('agent:marked')?.({run: 8, by: 'Codex', folder: '/other', changes}));
+        expect(takeIn).not.toHaveBeenCalled();
+        act(() => events.get('agent:marked')?.({run: 9, by: 'Codex', folder: '/s', changes}));
+        expect(takeIn).toHaveBeenCalledTimes(1);
         act(() => hook.result.current.showApplied(9));
         expect(showPhotos).toHaveBeenLastCalledWith(['/s/a.jpg', '/s/b.jpg', '/s/c.jpg']);
         vi.mocked(backend.UndoAssistantMarks).mockResolvedValue(changes.slice(0, 1) as never);

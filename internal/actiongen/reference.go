@@ -24,6 +24,9 @@ var groupNames = map[permission.Group]string{
 func needs(a *actions.Action) string {
 	r := a.Operation(permission.Connection).Range
 	switch {
+	// It only takes back what the caller set, so the desk asks nobody.
+	case a.ToolName() == "marks_undo":
+		return "Runs without asking, unless you switch marks off."
 	case r.Start == permission.Deny:
 		return "Switched off at first. You can switch it on."
 	case r.Start == permission.Allow:

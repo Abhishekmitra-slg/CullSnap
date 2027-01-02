@@ -344,3 +344,21 @@ func TestStartReadsTheSavedWeights(t *testing.T) {
 
 	assert.InDelta(t, 1, r.Weights().Sharpness, 1e-9)
 }
+
+func TestBeginIdleLeavesARunningAnalysisAlone(t *testing.T) {
+	r, folder, sent := scoringFixture(t, 2)
+
+	stop, err := r.BeginIdle(folder)
+	require.NoError(t, err)
+	waitForRun(t, r)
+	assert.False(t, stop(), "an analysis that ended can't be stopped")
+	require.Len(t, sent.complete, 1, "failures: %v", sent.failed)
+	assert.Equal(t, 2, sent.complete[0].Scored, "the folder that was named")
+
+	// Another one counts, as while it runs.
+	require.NoError(t, r.count())
+	defer r.running.Add(-1)
+	require.NoError(t, err)
+	_, err = r.BeginIdle(folder)
+	require.ErrorIs(t, err, ErrBusy)
+}

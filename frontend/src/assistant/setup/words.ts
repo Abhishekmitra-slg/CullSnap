@@ -3,6 +3,7 @@
 
 export const SEES: Record<string, string> = {
     pictures: 'small copies of the photos of the folder you ask about',
+    faces: 'faces cut out at full detail',
     people: 'which photos show the same person, without names',
     exposure: 'for each photo the kind of file, its size in pixels and bytes, and capture time and exposure',
     marks: 'your picks, rejects and stars, and which photos you exported',

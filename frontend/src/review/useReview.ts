@@ -44,9 +44,9 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
     const [loaded, setLoaded] = useState<{dir: string; proposals: ReadonlyMap<number, Proposal>}>({dir: '', proposals: NONE});
     const [asked, setAsked] = useState<{run: number; paths: string[]; by: string} | null>(null);
     const applied = useRef(new Map<number, Applied>());
-    // The files an assistant marked itself, by run, to show them and to say how
-    // many of them a take back left.
-    const marked = useRef(new Map<number, string[]>());
+    // What an assistant marked itself, by run, to show it and to say how much of
+    // it a take back left.
+    const marked = useRef(new Map<number, {folder: string; paths: string[]}>());
     const dirRef = useRef(dir);
     dirRef.current = dir;
 
@@ -90,8 +90,11 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
     takeInRef.current = marks.takeIn;
     useEffect(() => {
         if (!enabled || !dir) return;
-        return EventsOn('agent:marked', (m: {run: number; by: string; changes: MarkChange[]}) => {
-            marked.current.set(m.run, [...marked.current.get(m.run) ?? [], ...m.changes.map(c => c.path)]);
+        return EventsOn('agent:marked', (m: {run: number; by: string; folder: string; changes: MarkChange[]}) => {
+            marked.current.set(m.run, {folder: m.folder, paths: [...marked.current.get(m.run)?.paths ?? [], ...m.changes.map(c => c.path)]});
+            // Another folder's marks are read when it is opened, and are no step
+            // of this one's history.
+            if (m.folder !== dirRef.current) return;
             void takeInRef.current(m.changes, m.by, m.run);
         });
     }, [dir, enabled]);
@@ -99,8 +102,9 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
     const takeBack = useCallback(async (run: number) => {
         try {
             const changes = await UndoAssistantMarks(run) ?? [];
-            await takeInRef.current(changes);
-            const left = (marked.current.get(run)?.length ?? 0) - changes.length;
+            const own = marked.current.get(run);
+            if (!own || own.folder === dirRef.current) await takeInRef.current(changes);
+            const left = (own?.paths.length ?? 0) - changes.length;
             marked.current.delete(run);
             toast.show(changes.length > 0
                 ? {
@@ -241,7 +245,7 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
     }, []);
 
     const showApplied = useCallback((run: number) => {
-        const paths = [...new Set([...applied.current.get(run)?.paths ?? [], ...marked.current.get(run) ?? []])];
+        const paths = [...new Set([...applied.current.get(run)?.paths ?? [], ...marked.current.get(run)?.paths ?? []])];
         if (paths.length > 0) showPhotos(paths);
     }, [showPhotos]);
 

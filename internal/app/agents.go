@@ -150,19 +150,21 @@ func (w reviewWindow) Offered(run int64, _ string, files []string) {
 
 // Marked implements review.Window: the stars go into the files as any others,
 // and the window takes the marks in.
-func (w reviewWindow) Marked(run int64, changes []suggest.Change) {
+func (w reviewWindow) Marked(run int64, folder string, changes []suggest.Change) {
 	w.a.rateWritten(changes)
 	by, err := w.a.store.RunName(run)
 	if err != nil {
 		logger.Log.Warn("app: could not name who marked", "error", err)
 	}
-	w.a.emit("agent:marked", agentMarked{Run: run, By: by, Changes: changes})
+	w.a.emit("agent:marked", agentMarked{Run: run, By: by, Folder: folder, Changes: changes})
 }
 
 // agentMarked tells the window of marks that no key press of its own made.
 type agentMarked struct {
-	Run     int64            `json:"run"`
-	By      string           `json:"by"`
+	Run int64  `json:"run"`
+	By  string `json:"by"`
+	// Folder is the one the marks are in, which may not be the one shown.
+	Folder  string           `json:"folder"`
 	Changes []suggest.Change `json:"changes"`
 }
 

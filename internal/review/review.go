@@ -81,7 +81,7 @@ type Window interface {
 	// Suggested says that the suggestions of a run have changed.
 	Suggested(run int64)
 	// Marked says that marks of a run were set at once, or taken back again.
-	Marked(run int64, changes []suggest.Change)
+	Marked(run int64, folder string, changes []suggest.Change)
 }
 
 // Service keeps suggestions and requests.
@@ -175,7 +175,9 @@ func (d *Desk) Mark(ctx context.Context, folder string, direct bool, marks []act
 	}
 	limits := suggest.Limits{PerRun: cmp.Or(now.PerRun, MarksPerTurn), PerDay: maxPerDay}
 	var stored suggest.Stored
-	if direct && now.Direct {
+	// The person let it mark while they looked at this folder: with another one
+	// on screen it only suggests.
+	if direct && now.Direct && d.service.window.ShownFolder() == folder {
 		stored, err = d.service.store.SuggestAndMark(now.By, folder, files, limits)
 	} else {
 		stored.Waiting, stored.Unchanged, err = d.service.store.AddSuggestions(now.By, folder, files, limits)
@@ -190,7 +192,7 @@ func (d *Desk) Mark(ctx context.Context, folder string, direct bool, marks []act
 		return actions.Marked{}, fmt.Errorf("failed to suggest marks: %w", err)
 	}
 	if len(stored.Changes) > 0 {
-		d.service.window.Marked(now.By.Run(), stored.Changes)
+		d.service.window.Marked(now.By.Run(), folder, stored.Changes)
 	}
 	d.service.window.Suggested(now.By.Run())
 	return actions.Marked{Suggested: stored.Waiting, Applied: stored.Marked, Unchanged: stored.Unchanged}, nil
@@ -221,7 +223,7 @@ func (d *Desk) TakeBack(ctx context.Context, folder string, files []string) (int
 		return 0, fmt.Errorf("failed to take back marks: %w", err)
 	}
 	if len(changes) > 0 {
-		d.service.window.Marked(now.By.Run(), changes)
+		d.service.window.Marked(now.By.Run(), folder, changes)
 	}
 	for _, run := range runs {
 		d.service.window.Suggested(run)

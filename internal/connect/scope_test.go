@@ -31,10 +31,10 @@ type done struct {
 
 type quietWindow struct{ shown *string }
 
-func (w quietWindow) ShownFolder() string             { return *w.shown }
-func (w quietWindow) Offered(int64, string, []string) {}
-func (w quietWindow) Suggested(int64)                 {}
-func (w quietWindow) Marked(int64, []suggest.Change)  {}
+func (w quietWindow) ShownFolder() string                    { return *w.shown }
+func (w quietWindow) Offered(int64, string, []string)        {}
+func (w quietWindow) Suggested(int64)                        {}
+func (w quietWindow) Marked(int64, string, []suggest.Change) {}
 
 // recording notes the calls that were written down, and passes them on.
 type recording struct {
@@ -94,7 +94,16 @@ func newScopeFixture(t *testing.T) *scopeFixture {
 			return done{}, nil
 		})
 	}
-	f.list, err = actions.NewList(read("photo.view"), read("photos.list"),
+	view := actions.Define(actions.Spec{
+		ID: "photo.view", Title: "Look", Description: "Looks.", Effect: actions.Read, Pictures: 4,
+		Group: permission.Lists, Folder: actions.AnyFolder, Undo: actions.UndoNone, Exposure: open,
+	}, func(ctx context.Context, call *actions.Call, _ noArgs) (done, error) {
+		if f.handled != nil {
+			f.handled(ctx, call)
+		}
+		return done{}, nil
+	})
+	f.list, err = actions.NewList(view, read("photos.list"),
 		actions.Define(actions.Spec{
 			ID: "marks.set", Title: "Mark", Description: "Marks.", Effect: actions.Mark,
 			Group: permission.Marks, Folder: actions.AnyFolder, Undo: actions.UndoHistory, Exposure: asks,
@@ -294,7 +303,7 @@ func TestLimitsOfAnHour(t *testing.T) {
 	t.Run("pictures asked for, given back when none came", func(t *testing.T) {
 		f := newScopeFixture(t)
 		scope := f.scope()
-		scope.pictures.add(f.now, picturesPerHour-picturesPerCall)
+		scope.pictures.add(f.now, picturesPerHour-4)
 		require.Empty(t, f.call("photo_view"))
 		require.Empty(t, f.call("photo_view"))
 		scope.pictures.add(f.now, 1)

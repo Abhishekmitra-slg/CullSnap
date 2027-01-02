@@ -102,7 +102,7 @@ func tools(t *testing.T, photo string) *actions.List {
 		actions.ForConnections(permission.Allow, permission.Allow))
 	list, err := actions.NewList(
 		actions.Define(actions.Spec{
-			ID: "photo.view", Title: "Look", Description: "Looks.", Effect: actions.Read,
+			ID: "photo.view", Title: "Look", Description: "Looks.", Effect: actions.Read, Pictures: 4,
 			Group: permission.Lists, Folder: actions.AnyFolder, Undo: actions.UndoNone, Exposure: open,
 		}, func(context.Context, *actions.Call, none) (answer, error) { return answer{}, nil }),
 		actions.Define(actions.Spec{
@@ -130,7 +130,7 @@ type window struct{ f *fixture }
 func (w window) ShownFolder() string                         { return w.f.folder }
 func (w window) Offered(run int64, _ string, files []string) { w.f.m.Offered(run, files) }
 func (w window) Suggested(run int64)                         { w.f.m.Suggested(run) }
-func (w window) Marked(int64, []suggest.Change)              {}
+func (w window) Marked(int64, string, []suggest.Change)      {}
 
 func setup(t *testing.T) *fixture {
 	t.Helper()

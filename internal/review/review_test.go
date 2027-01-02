@@ -36,10 +36,12 @@ type window struct {
 	offered, changed []int64
 }
 
-func (w *window) ShownFolder() string                      { return w.shown }
-func (w *window) Offered(run int64, _ string, _ []string)  { w.offered = append(w.offered, run) }
-func (w *window) Suggested(run int64)                      { w.changed = append(w.changed, run) }
-func (w *window) Marked(_ int64, changes []suggest.Change) { w.marked = append(w.marked, changes...) }
+func (w *window) ShownFolder() string                     { return w.shown }
+func (w *window) Offered(run int64, _ string, _ []string) { w.offered = append(w.offered, run) }
+func (w *window) Suggested(run int64)                     { w.changed = append(w.changed, run) }
+func (w *window) Marked(_ int64, _ string, changes []suggest.Change) {
+	w.marked = append(w.marked, changes...)
+}
 
 type turn struct {
 	acting Acting
@@ -334,4 +336,24 @@ func TestMarkingByItselfAndTakingItBack(t *testing.T) {
 	rejected, err := f.store.GetRejectedInDirectory(f.folder)
 	require.NoError(t, err)
 	assert.Empty(t, rejected)
+}
+
+func TestItOnlySuggestsWithoutTheGateOrWithAnotherFolderShown(t *testing.T) {
+	for name, change := range map[string]func(*fixture) (direct bool){
+		"the gate says no":    func(*fixture) bool { return false },
+		"another folder open": func(f *fixture) bool { f.window.shown = "/elsewhere"; return true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			f.turn.acting.Direct = true
+			direct := change(f)
+
+			marked, err := f.desk.Mark(context.Background(), f.folder, direct, []actions.NewMark{
+				{Files: []string{f.photo(t, "a.jpg")}, Flag: actions.FlagPicked},
+			})
+			require.NoError(t, err)
+			assert.Equal(t, actions.Marked{Suggested: 1}, marked)
+			assert.Empty(t, f.window.marked)
+		})
+	}
 }
