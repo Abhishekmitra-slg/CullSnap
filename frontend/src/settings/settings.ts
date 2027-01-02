@@ -12,7 +12,7 @@ export const SECTIONS: { id: SectionId; title: string; guide: string; parent?: S
     { id: 'aiAnalysis', title: 'AI analysis', guide: 'ai', parent: 'ai' },
     { id: 'aiProviders', title: 'AI providers', guide: 'providers', parent: 'ai' },
     { id: 'aiAssistants', title: 'Assistants', guide: 'providers', parent: 'ai' },
-    { id: 'aiPrograms', title: 'Connected programs', guide: 'connected-programs', parent: 'ai' },
+    { id: 'aiPrograms', title: 'Connected programs', guide: 'providers', parent: 'ai' },
     { id: 'aiUse', title: 'Use and cost', guide: 'usage', parent: 'ai' },
     { id: 'storage', title: 'Storage', guide: 'storage' },
     { id: 'diagnostics', title: 'Diagnostics', guide: 'problems' },

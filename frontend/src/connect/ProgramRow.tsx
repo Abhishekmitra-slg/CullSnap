@@ -47,7 +47,7 @@ export function ProgramRow({program, locked, open, onToggle, change}: ProgramRow
                             <Switch labels={{'aria-labelledby': titleId, 'aria-describedby': `${titleId}-help`}}
                                 checked={stored.value !== 'off'} onChange={on => set(on ? stored.choices[1] : 'off')} />
                         </label>
-                        : <Select label={`What it may do: ${step.title}`} value={stored.value} onChange={set}
+                        : <Select hideLabel label={`What it may do: ${step.title}`} value={stored.value} onChange={set}
                             options={stored.choices.map(value => ({value, label: words[value]}))} />}
                 </div>
             </div>
@@ -65,7 +65,7 @@ export function ProgramRow({program, locked, open, onToggle, change}: ProgramRow
                 <Button aria-expanded={open} aria-label={`${open ? 'Close' : 'Set up'} ${name}`} onClick={onToggle}>{open ? 'Close' : 'Set up'}</Button>
             </div>
             {open && <>
-                <fieldset disabled={locked} className={settings.block}>
+                <fieldset disabled={locked} className={`${settings.block} ${styles.plain}`}>
                     <legend className={settings.muted}>What {name} may see and do</legend>
                     {PARTS.map(part => (
                         <div key={part.title} className={settings.block}>

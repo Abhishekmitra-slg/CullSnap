@@ -36,7 +36,7 @@ export function AddProgram({onAdded, onClose}: {onAdded: (program: ConnectedProg
     };
 
     return (
-        <Dialog title="Add a program" guide="connected-programs" onClose={onClose} initialFocus={cancel}
+        <Dialog title="Add a program" guide="providers" onClose={onClose} initialFocus={cancel}
             footer={<>
                 <Button ref={cancel} onClick={onClose}>Cancel</Button>
                 <Button kind="primary" busy={busy} disabled={!consent} onClick={() => void add()}>Add</Button>

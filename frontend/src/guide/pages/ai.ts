@@ -120,40 +120,6 @@ The model needs several gigabytes of memory while it works. With [setting:keepAI
         ],
     },
     {
-        id: 'connected-programs',
-        group: 'AI',
-        title: 'Connected programs',
-        summary: 'Let your own programs and scripts work on CullSnap, and choose what each may do.',
-        words: 'claude code codex gemini copilot cursor vscode terminal command line cullsnap script automate',
-        text: `
-A program that you run yourself, such as Claude Code or a script, can use CullSnap from outside. This differs from an assistant inside CullSnap: CullSnap can't see what else such a program does, or where it sends your photos.
-
-Not every version of CullSnap offers this. Where it does, the settings have it under AI, at [setting:connectedPrograms].
-
-## Add a program
-1. Press **Add a program…**, choose the program, name it and read what it will see. Press **Add**.
-2. Press **Set up** beside it. Under **Connect** is what to give the program: a command to run once, or text for its settings. Press **Copy**.
-3. Start a new session in the program.
-
-## What it may see and do
-Under **Set up**, each kind of step has its own row. A new program can see the lists, photos and faces of the folder that CullSnap shows, and suggests marks that you review. Steps that change something ask you each time. **Off** refuses them. Only marks can be set to **Marks by itself**.
-
-## Folders
-A new program works on the folder that CullSnap shows. Press **Every folder I open** or **Choose folders…** to change that. **Only the folder shown** goes back.
-
-## Stop it
-**Pause** ends what the program is doing and refuses it until you press **Resume**. **Remove…** forgets it.
-
-## The command
-Under **The** cullsnap **command**, press **Install the command** to use cullsnap in a terminal and in scripts. If it says that your terminal does not look there, add the folder to your PATH. **Repair** points it at CullSnap again after CullSnap has moved. **Remove the command** takes it away.
-`,
-        settings: ['connectedPrograms'],
-        methods: ['GetConnections', 'GetConnectionConsent', 'AddConnection', 'PauseConnection', 'ResumeConnection', 'RemoveConnection',
-            'SetConnectionFolders', 'ChooseConnectionFolder', 'SetConnectionPermission', 'GetConnectionEntry',
-            'GetCommandInstall', 'InstallCommand', 'RemoveCommand'],
-        sources: ['connect/'],
-    },
-    {
         id: 'providers',
         group: 'AI',
         title: 'Use an AI provider',

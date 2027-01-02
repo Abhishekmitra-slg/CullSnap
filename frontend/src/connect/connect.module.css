@@ -45,3 +45,11 @@
   font: inherit;
   font-size: var(--font-13);
 }
+
+/* A fieldset for what it disables, without the box a web view draws around one. */
+.plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
