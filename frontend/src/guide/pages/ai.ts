@@ -40,7 +40,7 @@ Sharpness is measured wherever CullSnap’s models work; a photo that only a pro
 ## Save the record
 **Save the record of AI use…**, under [setting:aiRecord], writes a CSV file with the record of what was done to which photo, by what and when, your own marks among it. Times are in UTC. It holds the names of folders, files and people, so share it with care.
 
-**Clear the record…** deletes that record after asking, for all folders. Your photos, marks, scores, descriptions and the count of use and cost stay. **AI on this photo** then starts anew.
+**Clear the record…** deletes that record after asking, for all folders. Your photos, marks, scores, descriptions and the count of use and cost stay. Runs of a provider or an assistant that count towards use stay listed under **Earlier AI work** in **Activity**, without their folder or photos, and suggestions that still wait for your answer stay too. **AI on this photo** then starts anew.
 `,
         settings: ['aiOverview', 'aiScoringEnabled', 'aiModels', 'aiWeights', 'aiData'],
         methods: [

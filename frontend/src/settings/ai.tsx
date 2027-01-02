@@ -258,7 +258,7 @@ export function AIRecordExport() {
                 <AlertDialog
                     danger
                     title="Clear the record of AI use?"
-                    description="The list of what was done to which photo, and by what, is deleted and can’t be brought back. Your photos, marks, scores, descriptions and the count of use and cost stay."
+                    description="The list of what was done to which photo, and by what, is deleted and can’t be brought back. Your photos, marks, scores and descriptions stay. Runs that count towards use stay under Earlier AI work, without their folder or photos, and suggestions still waiting for your answer stay too."
                     confirmLabel="Clear"
                     onConfirm={() => void clear()}
                     onClose={() => setAsked(false)}
