@@ -1,0 +1,19 @@
+[
+  {"path": "frontend/wailsjs/", "by": "bash scripts/wails.sh generate module"},
+  {"path": "internal/actions/testdata/tools.json", "by": "make generate"},
+  {"path": "internal/connect/cli/commands_gen.go", "by": "make generate"},
+  {"path": "docs/automation.md", "by": "make generate"},
+  {"path": ".agents/context/code-map.md", "by": "make generate"},
+  {"path": ".agents/context/build-facts.md", "by": "make generate"},
+  {"path": ".claude/skills/", "by": "a change of the same skill in .agents/skills, then make generate"},
+  {"path": "internal/agent/catalog/catalog.json", "by": "go run ./tools/agentcatalog"},
+  {"path": "internal/scoring/eyemodels/face_mesh_v2.onnx", "by": "tools/eyemodels/convert.py, and its new hash"},
+  {"path": "internal/scoring/eyemodels/face_blendshapes_v2.onnx", "by": "tools/eyemodels/convert.py, and its new hash"},
+  {"path": "frontend/src/components/licences.json", "by": "cd frontend && node scripts/licences.mjs"},
+  {"path": "frontend/src/components/licences-go.json", "by": "go run ./tools/golicences"},
+  {"path": "frontend/src/guide/reviewed.json", "by": "cd frontend && npm run guide:reviewed, after the pages that guide:check names were read"},
+  {"path": "frontend/screenshots/", "by": "scripts/interface-tests.sh --update"},
+  {"path": "frontend/src/ui/Logo/shapes.ts", "by": "go run ./tools/logo"},
+  {"path": "build/appicon.png", "by": "go run ./tools/logo"},
+  {"path": "build/windows/icon.ico", "by": "go run ./tools/logo"}
+]
