@@ -88,15 +88,16 @@ func TestProfilesFile(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// Nothing was tried with a real key yet, so nothing claims to be tested and a
-// release offers only the custom server.
+// No company was tried with a real key yet, so a release offers only LM Studio,
+// which was tried in the app, and the custom server.
 func TestOffered(t *testing.T) {
 	for _, p := range llm.Profiles() {
-		assert.Empty(t, p.Tested, p.ID)
+		assert.Equal(t, p.ID == "lmstudio", p.Tested != "", p.ID)
 	}
 	release := llm.Offered(false)
-	require.Len(t, release, 1)
-	assert.Equal(t, llm.ProfileCustom, release[0].ID)
+	require.Len(t, release, 2)
+	assert.Equal(t, "lmstudio", release[0].ID)
+	assert.Equal(t, llm.ProfileCustom, release[1].ID)
 	assert.Len(t, llm.Offered(true), len(llm.Profiles()))
 }
 

@@ -55,8 +55,9 @@ type PaidRun interface {
 	// DescribeOnly reports that the models of this computer can't work.
 	DescribeOnly() bool
 	// Describe describes and compares the photos, as part of the run partOf. It
-	// returns how many got a description, what is left and the photos sent.
-	Describe(ctx context.Context, folderPath string, partOf trace.By) (described int, missing MissingDescriptions, sent []model.Photo)
+	// returns how many got a description, for how many people photos were
+	// compared, what is left and the photos sent.
+	Describe(ctx context.Context, folderPath string, partOf trace.By) (described, compared int, missing MissingDescriptions, sent []model.Photo)
 	// Result says what Describe used.
 	Result() *AIPaidResult
 	// End is called when the analysis is over, also one that never started.
@@ -292,12 +293,12 @@ func (r *Runner) Run(ctx context.Context, folderPath string, paid PaidRun) {
 	}
 
 	worked := toScore
-	described := 0
+	described, compared := 0, 0
 	var missing MissingDescriptions
 	var used *AIPaidResult
 	if paid != nil {
 		var sent []model.Photo
-		described, missing, sent = paid.Describe(ctx, folderPath, scoring)
+		described, compared, missing, sent = paid.Describe(ctx, folderPath, scoring)
 		used = paid.Result()
 		if len(toScore) == 0 {
 			worked = sent
@@ -323,7 +324,7 @@ func (r *Runner) Run(ctx context.Context, folderPath string, paid PaidRun) {
 		// start would block again.
 		folderPlan := vlm.BuildExecutionPlan(total, r.engine.Tier())
 		if engineOK && ctx.Err() == nil && folderPlan.Stage5Count > 0 {
-			r.descriptions.RankHere(ctx, folderPath, &engineUsed, scoring)
+			compared = r.descriptions.RankHere(ctx, folderPath, &engineUsed, scoring)
 		}
 		if plan.VLMEnabled {
 			missing = r.descriptions.CountMissing(folderPath, photos)
@@ -347,6 +348,7 @@ func (r *Runner) Run(ctx context.Context, folderPath string, paid PaidRun) {
 		TopScore:      topScore,
 		Cancelled:     cancelled,
 		Described:     described,
+		Compared:      compared,
 		Undescribed:   missing.Retry,
 		Undescribable: missing.GivenUp,
 		Paid:          used,
@@ -470,6 +472,8 @@ type AICompleteEvent struct {
 	Cancelled bool    `json:"cancelled"`
 	// Described is the number of photos that got a description in this run.
 	Described int `json:"described"`
+	// Compared is the number of people whose photos were put in order in this run.
+	Compared int `json:"compared"`
 	// Undescribed photos have no description yet, and the next analysis tries them.
 	Undescribed int `json:"undescribed"`
 	// Undescribable photos failed too often to be tried again.

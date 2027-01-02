@@ -179,7 +179,7 @@ func (p paidSteps) DescribeOnly() bool                 { return p.run.describeOn
 func (p paidSteps) Result() *analysis.AIPaidResult     { return p.run.paidResult() }
 func (p paidSteps) End(job *jobs.Handle)               { p.a.endCloudRun(p.run, job) }
 
-func (p paidSteps) Describe(ctx context.Context, folderPath string, partOf trace.By) (int, analysis.MissingDescriptions, []model.Photo) {
+func (p paidSteps) Describe(ctx context.Context, folderPath string, partOf trace.By) (int, int, analysis.MissingDescriptions, []model.Photo) {
 	return p.a.runCloudSteps(ctx, folderPath, p.run, partOf)
 }
 
@@ -1341,7 +1341,7 @@ func classifyRemote(err error) analysis.FailureKind {
 
 // runCloudSteps describes and ranks the photos of a confirmed run. It returns how
 // many got a description, what is left and the photos that were to be described.
-func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRun, partOf trace.By) (described int, missing analysis.MissingDescriptions, photos []model.Photo) {
+func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRun, partOf trace.By) (described, compared int, missing analysis.MissingDescriptions, photos []model.Photo) {
 	t := run.ticket
 	run.mu.Lock()
 	run.job = analysis.JobOf(ctx)
@@ -1392,6 +1392,7 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 		if len(clusters) > 0 {
 			a.progress().Step(ctx, "ai:step-started", analysis.AIStepEvent{Step: "rank", Total: len(clusters)})
 			ranked := a.descriptions.Rank(ctx, folderPath, clusters, d)
+			compared = ranked.People
 			switch {
 			case ctx.Err() != nil:
 			case ranked.Stop != nil:
@@ -1419,7 +1420,7 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 	logger.Log.Info("app: paid steps ended", "provider", t.provider.ID, "described", out.Described,
 		"left", missing.Retry, "inputTokens", spent.InputTokens, "outputTokens", spent.OutputTokens,
 		"cost", int64(spent.Cost))
-	return out.Described, missing, photos
+	return out.Described, compared, missing, photos
 }
 
 // paidResult is what a part of a paid run used, for the window to say at its end.

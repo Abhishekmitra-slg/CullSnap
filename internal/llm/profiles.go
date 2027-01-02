@@ -71,8 +71,9 @@ type Profile struct {
 	SurchargePercent int `json:"surchargePercent,omitempty"`
 	// ModelPrefix is cut from the ids of the model list.
 	ModelPrefix string `json:"modelPrefix,omitempty"`
-	// Tested is the date on which the conformance suite passed with a real key,
-	// or "".
+	// Tested is the date on which the provider was tried for real, or "": the
+	// conformance suite with a real key, or a run in the app for a program of
+	// one's own that takes none.
 	Tested string `json:"tested"`
 }
 
