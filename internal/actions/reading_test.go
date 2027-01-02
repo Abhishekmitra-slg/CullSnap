@@ -21,7 +21,8 @@ import (
 // finds any of them in an answer.
 const secretName = "Zorkmid"
 
-var shootDir = filepath.Join(string(filepath.Separator)+"home", secretName+"-holiday")
+// With a drive letter on Windows, as every folder that is opened there has one.
+var shootDir, _ = filepath.Abs(filepath.Join(string(filepath.Separator)+"home", secretName+"-holiday"))
 
 func file(name string) string { return filepath.Join(shootDir, secretName+name) }
 
