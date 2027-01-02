@@ -105,7 +105,7 @@ func open(library Library) []Action {
 			Effect:      View, Group: permission.Lists, Folder: ShownFolder, Undo: UndoNone, Exposure: reads,
 			Main: "ids",
 		}, r.show),
-		defined(ready, reading("shoots.list", "List recent folders", "Recent folders with dates and counts, without names.", permission.Lists, NoFolder,
+		defined(ready, reading("shoots.list", "List recent folders", "Recent folders with dates and counts. A path only for the folders you may see.", permission.Lists, NoFolder,
 			"GetRecentFolders", "GetRecentShoots"), r.shoots),
 		defined(ready, reading("settings.list", "Read settings", "The settings that may be asked for, with their values.", permission.Lists, NoFolder,
 			"GetAppConfig", "GetTheme", "GetAIWeights"), r.settings),

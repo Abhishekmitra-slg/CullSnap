@@ -1686,10 +1686,12 @@
   "Exporting...",
   "Grid",
   "Inspector",
+  "Inspector,",
   "People",
   "Show the folder",
   "Sidebar",
-  "View"
+  "View",
+  "waiting for you"
  ],
  "theme.ts": [
   "Dark",

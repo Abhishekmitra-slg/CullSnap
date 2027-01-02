@@ -4,6 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
 import {emit, reset} from '../hooks/fakeRuntime';
 import {StatusLine} from '../shell/StatusLine';
+import {toast} from '../ui/Toast/toast';
 import {WaitingForYou} from './WaitingForYou';
 import {resetProgramRequests} from './requestsStore';
 
@@ -38,7 +39,7 @@ describe('WaitingForYou', () => {
         render(<WaitingForYou onReview={() => {}}/>);
         const part = await screen.findByRole('region', {name: 'Waiting for you'});
         expect(within(part).getByText('Script asks to move 3 rejected photos aside.')).toBeTruthy();
-        expect(within(part).getByText('wedding · 5 minutes ago · closes in 24 hours')).toBeTruthy();
+        expect(within(part).getByText('wedding · 5 minutes ago · waits 24 more hours')).toBeTruthy();
         expect(within(part).getByText('Script’s reason: they are blurred')).toBeTruthy();
         expect(document.activeElement).toBe(document.body);
     });
@@ -60,6 +61,7 @@ describe('WaitingForYou', () => {
     it('opens the dialog or declines, as the person chooses', async () => {
         const user = userEvent.setup({advanceTimers: vi.advanceTimersByTime});
         const review = vi.fn();
+        const shown = vi.spyOn(toast, 'show');
         waiting(request('r1'), request('r2', {kind: 'open', files: ['/shoots/party'], title: 'Script asks to open the folder “party”.'}));
         render(<WaitingForYou onReview={review}/>);
         await user.click(await screen.findByRole('button', {name: 'Review…'}));
@@ -70,6 +72,8 @@ describe('WaitingForYou', () => {
         expect(review).toHaveBeenLastCalledWith(expect.objectContaining({id: 'r2'}));
         await user.click(screen.getAllByRole('button', {name: 'Decline'})[0]);
         expect(backend.DeclineAgentRequest).toHaveBeenCalledWith('r1');
+        await act(async () => {});
+        expect(shown).toHaveBeenCalledWith(expect.objectContaining({title: 'Declined. Script can ask again in an hour.'}));
     });
 
     it('follows what the backend says waits, and the status line counts it', async () => {

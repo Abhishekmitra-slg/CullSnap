@@ -85,7 +85,7 @@ describe('ConnectedPrograms', () => {
     it('widens to every folder only on its own press, and takes one folder off', async () => {
         vi.mocked(backend.GetConnections).mockResolvedValue(all([{...program, folders: 'picked', picked: ['/a', '/b']} as unknown as ConnectedProgram]));
         const user = await setUp();
-        await user.click(screen.getByRole('button', {name: 'Take off /a'}));
+        await user.click(screen.getByRole('button', {name: 'Remove /a'}));
         expect(backend.RemoveConnectionFolder).toHaveBeenCalledWith('c123456', '/a');
         await user.click(screen.getByRole('radio', {name: /Every folder I have opened/}));
         await user.click(screen.getByRole('button', {name: 'Allow every folder I open'}));

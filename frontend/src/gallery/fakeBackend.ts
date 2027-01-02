@@ -138,6 +138,7 @@ function programAnswers(scene: string): Answers {
                 'Your instructions for judging photos', 'File names and file paths',
             ],
             notes: [
+                'It can also see the dates and photo counts of your other recent folders, without their names.',
                 'People in the photos can be recognised. If these are a client\'s photos, check that you may share them.',
                 'This lets a program you run yourself use CullSnap. CullSnap can\'t see what else that program does or where it sends your photos.',
             ],

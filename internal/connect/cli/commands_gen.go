@@ -253,7 +253,7 @@ var commands = []command.Command{
 		Words: []string{"shoots", "list"},
 		Tool:  "shoots_list",
 		Title: "List recent folders",
-		Help:  "Recent folders with dates and counts, without names.",
+		Help:  "Recent folders with dates and counts. A path only for the folders you may see.",
 	},
 	{
 		Words: []string{"similar", "find"},

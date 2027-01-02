@@ -297,7 +297,7 @@ Counts the photos, videos and marks of the folder and says what can be analyzed.
 
 ### List recent folders
 
-Recent folders with dates and counts, without names.
+Recent folders with dates and counts. A path only for the folders you may see.
 
 - Tool `shoots_list`, command `cullsnap shoots list`
 - Permission: Lists and scores. Allowed at first. You can switch it off.

@@ -175,6 +175,13 @@ export const scenes: Scene[] = [
         await page.getByRole('button', {name: 'Remove the command'}).scrollIntoViewIfNeeded();
         await page.mouse.move(0, 0);
     }},
+    // A wider folder choice that is marked and not yet in force.
+    {name: 'program-folders', backend: 'programs', folder: true, open: async page => {
+        await programs(page);
+        await page.getByRole('radio', {name: /Every folder I have opened/}).check();
+        await page.getByRole('button', {name: 'Keep as it is'}).scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+    }},
     {name: 'program-add', backend: 'programs', folder: true, open: async page => {
         await aiPage(page, 'Connected programs');
         await page.getByRole('button', {name: 'Add a program…'}).click();
@@ -378,7 +385,7 @@ export const scenes: Scene[] = [
     }},
     // What connected programs ask for, above the work in Activity.
     {name: 'program-requests', backend: 'asked', folder: true, open: async page => {
-        await page.getByRole('button', {name: '2 waiting for you'}).click();
+        await page.getByRole('button', {name: '2 waiting for you', exact: true}).click();
         await expect(page.getByRole('region', {name: 'Waiting for you'})).toBeVisible();
         // The notice of the first one goes, so that the picture does not depend on the time.
         await expect(page.getByText('Nightly sort asks to move 3 rejected photos aside.')).toHaveCount(1, {timeout: 10_000});

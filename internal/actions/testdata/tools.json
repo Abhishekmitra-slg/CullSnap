@@ -2054,7 +2054,7 @@
     {
       "name": "shoots_list",
       "title": "List recent folders",
-      "description": "Recent folders with dates and counts, without names.",
+      "description": "Recent folders with dates and counts. A path only for the folders you may see.",
       "effect": "read",
       "group": "lists",
       "folder": "none",

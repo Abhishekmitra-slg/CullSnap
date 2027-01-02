@@ -3,8 +3,11 @@ package app
 import (
 	"bytes"
 	"context"
+	"cullsnap/internal/actions"
+	"cullsnap/internal/assistant"
 	"cullsnap/internal/connect"
 	"cullsnap/internal/connect/cli"
+	"cullsnap/internal/connect/install"
 	"cullsnap/internal/connect/pipe"
 	"cullsnap/internal/review"
 	"encoding/json"
@@ -16,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -240,4 +244,95 @@ func TestARequestOfAProgramWaitsForThePerson(t *testing.T) {
 	waiting, err = a.GetAgentRequests()
 	require.NoError(t, err)
 	assert.Empty(t, waiting)
+}
+
+// A card goes with what allowed it, and the window is told each time.
+func TestCardsGoWithWhatAllowedThem(t *testing.T) {
+	a, s := newShell(t)
+	t.Setenv(pipe.Switch, "1")
+	var told atomic.Int32
+	a.work.SetEmitter(func(name string, _ ...any) {
+		if name == requestsChanged {
+			told.Add(1)
+		}
+	})
+	waiting := func() []assistant.RequestEvent {
+		t.Helper()
+		requests, err := a.GetAgentRequests()
+		require.NoError(t, err)
+		return requests
+	}
+	ask := func() {
+		t.Helper()
+		_, said, code := s.run("", "settings-show", "request", "--section", "general")
+		require.Equal(t, pipe.ExitDone, code, said)
+		require.Len(t, waiting(), 1)
+	}
+	gone := func(change func() error) {
+		t.Helper()
+		ask()
+		before := told.Load()
+		require.NoError(t, change())
+		assert.Greater(t, told.Load(), before)
+		assert.Empty(t, waiting())
+	}
+
+	ask()
+	require.NoError(t, a.SetConnectionPermission(s.id, "export", "off"))
+	assert.Len(t, waiting(), 1, "another permission")
+	require.NoError(t, a.SetConnectionPermission(s.id, "settings", "off"))
+	assert.Empty(t, waiting())
+	require.NoError(t, a.SetConnectionPermission(s.id, "settings", "ask"))
+
+	gone(func() error { return a.PauseConnection(s.id) })
+	require.NoError(t, a.ResumeConnection(s.id))
+	gone(func() error { return a.RemoveConnection(s.id) })
+}
+
+func TestACardToOpenAFolderSaysWhatOpeningGives(t *testing.T) {
+	a, s := newShell(t)
+	t.Setenv(pipe.Switch, "1")
+	title := func() string {
+		t.Helper()
+		other := t.TempDir()
+		id, err := a.review.Requests().Add(review.NewRequest{
+			Caller: s.id, Outside: true,
+			Detail: review.Detail{Kind: actions.AskOpen, Folder: s.folder, Files: []string{other}},
+		})
+		require.NoError(t, err)
+		requests, err := a.GetAgentRequests()
+		require.NoError(t, err)
+		require.NotEmpty(t, requests)
+		a.review.Requests().Answer(id, actions.RequestDone, "")
+		return strings.ReplaceAll(requests[len(requests)-1].Title, filepath.Base(other), "x")
+	}
+	assert.Equal(t, "Test asks to open the folder “x”. Test can then look at the photos in it.", title())
+	require.NoError(t, a.SetConnectionFolders(s.id, foldersOpened))
+	assert.Equal(t, "Test asks to open the folder “x”.", title())
+}
+
+func TestARequestOfAnAssistantIsNotShownAsAPrograms(t *testing.T) {
+	a, _ := newShell(t)
+	t.Setenv(pipe.Switch, "1")
+	_, err := a.review.Requests().Add(review.NewRequest{Caller: "assistant", Detail: review.Detail{Kind: actions.AskImport}})
+	require.NoError(t, err)
+	requests, err := a.GetAgentRequests()
+	require.NoError(t, err)
+	require.Len(t, requests, 1)
+	assert.Empty(t, requests[0].From)
+	assert.Empty(t, requests[0].Made)
+	assert.Empty(t, requests[0].Ends)
+}
+
+// On macOS an app that runs from a disk image or a translocated copy has no
+// place that lasts, so no program is set up to start it from there.
+func TestNoEntryNamesAnAppThatWillNotStay(t *testing.T) {
+	a, s := newShell(t)
+	system, executable := thisSystem, thisExecutable
+	t.Cleanup(func() { thisSystem, thisExecutable = system, executable })
+	thisSystem = "darwin"
+	thisExecutable = func() (string, error) { return "/Volumes/CullSnap/CullSnap.app/Contents/MacOS/CullSnap", nil }
+
+	_, err := a.GetConnectionEntry(s.id)
+	require.ErrorContains(t, err, install.ErrTemporary.Error())
 }

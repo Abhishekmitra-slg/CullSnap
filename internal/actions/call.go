@@ -89,6 +89,12 @@ type Named interface {
 	Names() bool
 }
 
+// Bounded is a Scope that may see only some folders. A list of folders gives the
+// path of those alone: a folder's name often says whose photos it holds.
+type Bounded interface {
+	Permitted(ctx context.Context, folder string) bool
+}
+
 // Ended is how a call ended.
 type Ended struct {
 	Verdict  permission.Verdict // empty when it ended before the gate was asked

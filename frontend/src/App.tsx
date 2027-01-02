@@ -881,6 +881,7 @@ function App() {
                         sidebarShown={!layout.hidden.sidebar}
                         onToggleSidebar={toggleSidebar}
                         inspectorShown={aiPanelVisible}
+                        cardsShown={aiPanelVisible && inspectorTab === 'activity'}
                         onToggleInspector={toggleInspector}
                         picked={pickedPhotos.size}
                         exporting={exporting.exporting}
@@ -1204,7 +1205,7 @@ function App() {
                             />
                         ) }] : []),
                         // Only while it is on screen, so that what finishes unseen stays unseen.
-                        { value: 'activity', label: 'Activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} folder={folder.photosDir} onShowPhotos={showRunPhotos} onReview={reviewRequest} /> },
+                        { value: 'activity', label: 'Activity', dot: programRequests.length > 0 && inspectorTab !== 'activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} folder={folder.photosDir} onShowPhotos={showRunPhotos} onReview={reviewRequest} /> },
                     ]} />
                 )}
             />

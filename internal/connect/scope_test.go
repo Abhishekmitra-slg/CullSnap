@@ -761,3 +761,26 @@ func TestACallOfAConnectionIsGivenPaths(t *testing.T) {
 	require.Empty(t, f.invoke("photos_list", map[string]any{}))
 	assert.True(t, named)
 }
+
+// A list of recent folders gives the path of those the connection may see alone.
+func TestAFolderIsPermittedAsTheConnectionSaysOnly(t *testing.T) {
+	f := newScopeFixture(t)
+	other := t.TempDir()
+	f.recent = []string{f.folder, other}
+
+	permitted := func(folders string) (shown, opened bool) {
+		f.c.Folders = folders
+		return f.scope().Permitted(t.Context(), f.folder), f.scope().Permitted(t.Context(), other)
+	}
+	shown, opened := permitted(connection.FolderShown)
+	assert.True(t, shown)
+	assert.False(t, opened)
+	shown, opened = permitted(connection.FoldersOpened)
+	assert.True(t, shown)
+	assert.True(t, opened)
+	picked, err := json.Marshal([]string{other})
+	require.NoError(t, err)
+	shown, opened = permitted(string(picked))
+	assert.False(t, shown)
+	assert.True(t, opened)
+}

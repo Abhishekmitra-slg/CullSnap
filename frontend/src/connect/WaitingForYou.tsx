@@ -5,6 +5,7 @@ import {visible} from '../assistant/parseMarkdown';
 import {reportError} from '../errorLog';
 import {baseName} from '../paths';
 import {Button} from '../ui/Button/Button';
+import {toast} from '../ui/Toast/toast';
 import {useProgramRequests} from './requestsStore';
 import styles from './WaitingForYou.module.css';
 
@@ -26,7 +27,7 @@ function when(request: RequestEvent, now: number): string {
     const made = Date.parse(request.made ?? '');
     if (!Number.isNaN(made)) parts.push(now - made < MINUTE ? 'just now' : `${span(now - made)} ago`);
     const ends = Date.parse(request.ends ?? '');
-    if (!Number.isNaN(ends)) parts.push(`closes in ${span(ends - now)}`);
+    if (!Number.isNaN(ends)) parts.push(`waits ${span(ends - now).replace(' ', ' more ')}`);
     return parts.join(' · ');
 }
 
@@ -46,10 +47,21 @@ export function WaitingForYou({onReview}: {onReview: (request: RequestEvent) => 
         return () => clearInterval(timer);
     }, [waiting, requests]);
 
+    const decline = async (request: RequestEvent) => {
+        try {
+            await DeclineAgentRequest(request.id);
+            // CullSnap refuses the same kind of step for an hour after a "no".
+            toast.show({title: `Declined. ${visible(request.from ?? '')} can ask again in an hour.`, kind: 'info'});
+        } catch (e) {
+            reportError('activity: decline', e);
+            toast.show({title: 'The request could not be declined', detail: String(e), kind: 'error'});
+        }
+    };
+
     if (!waiting) return null;
     return (
         <section className={styles.waiting} aria-label="Waiting for you">
-            <h3>Waiting for you</h3>
+            <h3>Waiting for you · {requests.length}</h3>
             <ul>
                 {requests.map(r => (
                     <li key={r.id}>
@@ -58,7 +70,7 @@ export function WaitingForYou({onReview}: {onReview: (request: RequestEvent) => 
                         {r.reason && <p className={styles.note}>{visible(r.from ?? '')}’s reason: {visible(r.reason)}</p>}
                         <div className={styles.actions}>
                             <Button size="small" onClick={() => onReview(r)}>{r.kind === 'open' ? 'Open folder' : 'Review…'}</Button>
-                            <Button size="small" kind="quiet" onClick={() => void DeclineAgentRequest(r.id).catch(e => reportError('activity: decline', e))}>
+                            <Button size="small" kind="quiet" onClick={() => void decline(r)}>
                                 Decline
                             </Button>
                         </div>

@@ -91,16 +91,19 @@ export function ProgramRow({program, locked, open, onToggle, change}: ProgramRow
                                 {folder.label}
                             </label>
                         ))}
-                        {chosen && <div className={settings.buttons}>
-                            <Button kind="primary" onClick={() => { setPending(null); void change(chosen.apply); }}>{chosen.confirm}</Button>
-                            <Button onClick={() => setPending(null)}>Keep as it is</Button>
-                        </div>}
+                        {chosen && <>
+                            <p className={settings.muted}>Not in force yet.</p>
+                            <div className={settings.buttons}>
+                                <Button onClick={() => { setPending(null); void change(chosen.apply); }}>{chosen.confirm}</Button>
+                                <Button onClick={() => setPending(null)}>Keep as it is</Button>
+                            </div>
+                        </>}
                         {picked && !chosen && <>
                             {program.picked.length === 0 && <p>No folder is chosen, so it can’t work on any.</p>}
                             <ul>{program.picked.map(folder => (
                                 <li key={folder} className={settings.item}>
                                     <span className={settings.path}>{folder}</span>
-                                    <Button size="small" aria-label={`Take off ${folder}`} onClick={() => void change(() => RemoveConnectionFolder(id, folder))}>Take off</Button>
+                                    <Button size="small" aria-label={`Remove ${folder}`} onClick={() => void change(() => RemoveConnectionFolder(id, folder))}>Remove</Button>
                                 </li>
                             ))}</ul>
                             <div className={settings.buttons}>

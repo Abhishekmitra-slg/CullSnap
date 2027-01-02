@@ -21,6 +21,8 @@ interface ToolbarProps {
     sidebarShown: boolean;
     onToggleSidebar: () => void;
     inspectorShown: boolean;
+    /** Whether Activity, with the cards of connected programs, is on screen. */
+    cardsShown: boolean;
     onToggleInspector: () => void;
     picked: number;
     exporting: boolean;
@@ -53,7 +55,9 @@ function useFullscreen(): boolean {
 }
 
 export function Toolbar(props: ToolbarProps) {
-    const waiting = useProgramRequests().length > 0;
+    const asked = useProgramRequests().length;
+    // The dot leads to the cards, so it goes once they are on screen.
+    const waiting = asked > 0 && !props.cardsShown;
     const fullscreen = useFullscreen();
     const mac = isMac();
 
@@ -90,9 +94,9 @@ export function Toolbar(props: ToolbarProps) {
                 </Button>
             </div>
             <div className={styles.space}>{props.filters}</div>
-            {/* The dot says that something waits in Activity; the status line says it in words. */}
+            {/* The dot says that something waits in Activity. */}
             <span className={waiting ? styles.attention : undefined}>
-                <IconButton label="Inspector" shortcut="i" pressed={props.inspectorShown} icon={<PanelRight {...icon} />} onClick={props.onToggleInspector} />
+                <IconButton label={waiting ? `Inspector, ${asked} waiting for you` : 'Inspector'} shortcut="i" pressed={props.inspectorShown} icon={<PanelRight {...icon} />} onClick={props.onToggleInspector} />
             </span>
             <Button
                 kind={props.picked > 0 ? 'primary' : 'plain'}

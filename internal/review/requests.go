@@ -252,6 +252,19 @@ func (r *Requests) Close(caller string) {
 	r.changed()
 }
 
+// CloseKinds ends the waiting requests of a caller whose kind the person has
+// switched off. The caller can go on, so nothing else of it ends.
+func (r *Requests) CloseKinds(caller string, off func(kind string) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, q := range r.byID {
+		if q.Caller == caller && q.state == actions.RequestWaiting && off(q.Kind) {
+			q.state = actions.RequestClosed
+		}
+	}
+	r.changed()
+}
+
 // changed wakes whoever waits. r.mu must be held.
 func (r *Requests) changed() {
 	close(r.change)
