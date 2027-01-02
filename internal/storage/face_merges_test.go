@@ -27,6 +27,13 @@ func TestAMergeAndItsUndoGiveTheSameGroups(t *testing.T) {
 
 	require.NoError(t, store.MergeFaceClusters(by, people[0], people[1]))
 	require.NoError(t, store.MergeFaceClusters(by, people[1], people[2]))
+	into, label, err := store.LatestFaceMerge("/photos")
+	require.NoError(t, err)
+	assert.Equal(t, people[2], into)
+	assert.Equal(t, "Ben", label)
+	into, _, err = store.LatestFaceMerge("/elsewhere")
+	require.NoError(t, err)
+	assert.Zero(t, into)
 	_, err = store.UndoFaceMerge(by, people[1])
 	require.ErrorIs(t, err, ErrLaterMerge, "the later merge comes first")
 

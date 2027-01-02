@@ -302,3 +302,6 @@ func (r *Requests) Wait(ctx context.Context, caller, id string, wait time.Durati
 // ProgramRequestLife is how long a request of a connected program can be
 // answered, which its card says.
 const ProgramRequestLife = programLife
+
+// AssistantRequestLife is how long a request of an assistant can be answered.
+const AssistantRequestLife = assistantLife

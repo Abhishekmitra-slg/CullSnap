@@ -908,6 +908,7 @@
   "Change…",
   "Choose what to export.",
   "Choose…",
+  "Chosen by",
   "Counting files…",
   "Enter",
   "Export",
@@ -1279,7 +1280,7 @@
   "Choose the name to keep.",
   "Merge",
   "Merge as",
-  "You can undo it while People stays open."
+  "You can undo it until the next analysis."
  ],
  "people/PeopleView.tsx": [
   "Best first",

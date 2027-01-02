@@ -8,7 +8,7 @@ const scene = query.get('scene') ?? 'empty';
 
 if (scene === 'components') {
     void import('./components').then(page => page.showComponents(query.get('theme') ?? 'dark'));
-} else if (scene === 'assistant' || scene === 'assistant-cards' || scene === 'assistant-narrow') {
+} else if (scene === 'assistant' || scene === 'assistant-cards' || scene === 'assistant-narrow' || scene === 'assistant-own') {
     installFakeBackend('empty'); // for the link that opens in the browser
     void import('./assistant').then(page => page.showAssistant(query.get('theme') ?? 'dark', scene));
 } else {

@@ -66,9 +66,10 @@ type ownMoney struct {
 	limit, step budget.Money
 	tokens      int64
 	atLimit     bool
-	// changed counts, for each provider, the changes of its address, way of
-	// signing in and key. A conversation holds the ones it started with.
-	changed map[string]int
+	// changed counts the changes of any provider's address, way of signing in
+	// and key. A conversation holds the count it started with. One count for all
+	// providers, so that it can be read before it is known which one is used.
+	changed int
 }
 
 // OwnAssistantProvider is a provider that CullSnap's assistant could use.
@@ -396,21 +397,19 @@ func (a *App) stopOwnConversation(ctx context.Context) error {
 	return nil
 }
 
-// ownProviderChanged makes a running conversation with the provider send nothing
-// more: it holds the address and the key it started with.
-func (a *App) ownProviderChanged(providerID string) {
+// ownProviderChanged makes a running conversation send nothing more: it holds
+// the address and the key it started with. It is called again once a change is
+// saved, for a conversation that started in between.
+func (a *App) ownProviderChanged() {
 	a.own.mu.Lock()
 	defer a.own.mu.Unlock()
-	if a.own.changed == nil {
-		a.own.changed = map[string]int{}
-	}
-	a.own.changed[providerID]++
+	a.own.changed++
 }
 
-func (a *App) ownChanges(providerID string) int {
+func (a *App) ownChanges() int {
 	a.own.mu.Lock()
 	defer a.own.mu.Unlock()
-	return a.own.changed[providerID]
+	return a.own.changed
 }
 
 // forgetOwnSetup takes the assistant's agreement and test with a provider away,
@@ -531,7 +530,7 @@ func (a *App) noteOwnStop(stop agent.StopReason) {
 func (a *App) ownLimits(providerID, host string, changes int, price llm.Price) func() (budget.Limits, error) {
 	return func() (budget.Limits, error) {
 		r, p, err := a.readyOwn()
-		if err != nil || r.Provider != providerID || hostOf(&p) != host || a.ownChanges(providerID) != changes {
+		if err != nil || r.Provider != providerID || hostOf(&p) != host || a.ownChanges() != changes {
 			return budget.Limits{}, &ownkey.Failure{
 				Reason: "The assistant's setup has changed. Start a new conversation", Err: err,
 			}
@@ -549,12 +548,13 @@ func (a *App) ownLimits(providerID, host string, changes int, price llm.Price) f
 
 // prepareOwn makes what runs CullSnap's own assistant.
 func (a *App) prepareOwn(ctx context.Context) (assistant.Prepared, error) {
+	// Read before the provider, the address and the key, so that a change in
+	// between counts.
+	changes := a.ownChanges()
 	r, p, err := a.readyOwn()
 	if err != nil {
 		return assistant.Prepared{}, err
 	}
-	// Read before the address and the key, so that a change in between counts.
-	changes := a.ownChanges(p.ID)
 	endpoint, err := a.endpoint(ctx, &p)
 	if err != nil {
 		return assistant.Prepared{}, err

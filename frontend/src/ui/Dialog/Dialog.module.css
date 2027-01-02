@@ -95,3 +95,9 @@
   /* With the popup's gap, 20 px above the actions. */
   margin-top: var(--space-2);
 }
+
+.askedBy {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--font-13);
+}

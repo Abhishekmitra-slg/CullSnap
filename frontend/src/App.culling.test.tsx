@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../wailsjs/go/app/App';
 import {DedupStatus, DedupeResult, MoveDuplicatesResult, MoveRejectsResult, Photo, RejectPlan, SimilarGroup, UndoDuplicatesResult} from './backend';
 import App from './App';
+import { resetProgramRequests } from './connect/requestsStore';
 import { emit, reset } from './hooks/fakeRuntime';
 
 vi.mock('../wailsjs/go/app/App');
@@ -40,6 +41,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     reset();
+    resetProgramRequests();
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -1041,5 +1043,24 @@ describe('command box', () => {
         await takeTheme();
 
         await waitFor(async () => expect((await search()).value).toBe('Theme'));
+    });
+});
+
+describe('a request of a connected program', () => {
+    it('opens the usual dialog, which says who asked', async () => {
+        vi.mocked(backend.GetAgentRequests).mockResolvedValue([{
+            turn: 0, id: 'r1', state: 'open', kind: 'rejects', folder: '/photos', from: 'Nightly script',
+            title: 'Nightly script asks to move 1 rejected photo aside.',
+        }] as never);
+        vi.mocked(backend.PlanRejects).mockResolvedValue(RejectPlan.createFrom(
+            { id: 'one', shots: [{ photo: '/photos/a.jpg', files: ['/photos/a.jpg'] }], files: 1, bytes: 5, partnersStay: 0, notFound: [] }));
+        const user = await openFolder();
+
+        await user.click(screen.getByRole('button', { name: '1 waiting for you' }));
+        await user.click(await screen.findByRole('button', { name: 'Review…' }));
+
+        const dialog = await screen.findByRole('alertdialog');
+        expect(within(dialog).getByText('Nightly script asked for this.')).toBeTruthy();
+        expect(backend.MoveRejects).not.toHaveBeenCalled();
     });
 });

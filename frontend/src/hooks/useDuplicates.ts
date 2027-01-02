@@ -34,7 +34,9 @@ export interface Duplicates {
     reread: () => void;
     /** What waits for the user's confirmation. */
     plan: MovePlan[] | null;
-    ask: (plan: MovePlan[]) => void;
+    ask: (plan: MovePlan[], askedBy?: string) => void;
+    /** The assistant that asked for the move that waits to be confirmed. */
+    askedBy?: string;
     notComparedNote: string;
     setKeep: (path: string, keep: boolean) => Promise<void>;
     notice: string | null;
@@ -74,7 +76,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
     const [movedAside, setMovedAside] = useState<Duplicates['movedAside']>(null);
     // What a search found, kept with its folder and offered only while that one is open.
     const [found, setFound] = useState<{ dir: string; groups: number; note: string; seen: boolean } | null>(null);
-    const [asked, setAsked] = useState<{ dir: string; plan: MovePlan[] } | null>(null);
+    const [asked, setAsked] = useState<{ dir: string; plan: MovePlan[]; askedBy?: string } | null>(null);
     const [movingPaths, setMovingPaths] = useState(NOTHING);
     const [notice, setNotice] = useState<string | null>(null);
     const [noticeIsProblem, setNoticeIsProblem] = useState(false);
@@ -275,7 +277,7 @@ export function useDuplicates(folder: Folder, active: ActivePhoto, history: Hist
         // Kept after it was looked at: the confirmation still tells what was not compared.
         seen: () => setFound(found => found && found.dir === folder.dir ? { ...found, seen: true } : found),
         reread: () => void readSimilar(now.current.folder.dir),
-        ask: (plan: MovePlan[]) => setAsked({ dir: folder.dir, plan }), notice, noticeIsProblem, isRunning, movingPaths,
+        ask: (plan: MovePlan[], askedBy?: string) => setAsked({ dir: folder.dir, plan, askedBy }), askedBy: asked?.askedBy, notice, noticeIsProblem, isRunning, movingPaths,
         noticeCanUndo: undoableDir === folder.dir,
         notComparedNote: here?.note ?? '',
         waiting: found && !found.seen && !here ? { dir: found.dir, groups: found.groups } : null,

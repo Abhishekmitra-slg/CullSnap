@@ -187,6 +187,8 @@ export function GetImportsStatus():Promise<app.ImportsStatus>;
 
 export function GetJobs():Promise<Array<jobs.Job>>;
 
+export function GetLatestFaceMerge(arg1:string):Promise<app.FaceMerge>;
+
 export function GetLayout():Promise<string>;
 
 export function GetMarkMakers(arg1:string):Promise<Array<app.MarkMaker>>;

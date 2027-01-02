@@ -129,7 +129,7 @@ function App() {
     const [faceRequest, setFaceRequest] = useState<FaceRequest | null>(null);
     const [addRequest, setAddRequest] = useState<AddRequest>({ tab: 'folder' });
     // Adding from elsewhere is a choice too: a folder still being looked for must not open over it.
-    const addPhotos = (tab: AddTab) => { newChoice(); setAddRequest({ tab }); showDialog('addPhotos'); };
+    const addPhotos = (tab: AddTab, askedBy?: string) => { newChoice(); setAddRequest({ tab, askedBy }); showDialog('addPhotos'); };
 
     const photoFilters = usePhotoFilters(folder.photosDir);
     const { filters } = photoFilters;
@@ -599,7 +599,7 @@ function App() {
 
     // A step that the assistant asks for opens as if the person had asked for
     // it. Nothing happens until they confirm it there.
-    const reviewRequest = (request: RequestEvent) => {
+    const reviewRequest = (request: RequestEvent, askedBy: string) => {
         switch (request.kind) {
             // These are not about the photos of one folder.
             case 'open':
@@ -607,10 +607,10 @@ function App() {
                 if (request.files?.[0]) void openFolder(request.files[0]);
                 return;
             case 'import':
-                addPhotos('device');
+                addPhotos('device', askedBy);
                 return;
             case 'cloud':
-                addPhotos('cloud');
+                addPhotos('cloud', askedBy);
                 return;
             case 'setting': {
                 const setting = SETTINGS.find(s => 'key' in s && s.key === request.name);
@@ -631,10 +631,12 @@ function App() {
         }
         switch (request.kind) {
             case 'rejects':
-                rejects.ask();
+                rejects.ask(askedBy);
                 break;
             case 'similar':
-                if (movePlan.plan.length > 0) duplicates.ask(movePlan.plan);
+                if (movePlan.plan.length > 0) {
+                    duplicates.ask(movePlan.plan, askedBy);
+                }
                 else toast.show({ title: 'There are no similar shots to move', kind: 'info' });
                 break;
             case 'export': {
@@ -643,11 +645,11 @@ function App() {
                     picked: pairs.picks(photos.filter(p => !movingPaths.has(p.Path))),
                     selected: staying.filter(p => files.has(p.Path)),
                     shown: ordered.filter(p => !movingPaths.has(p.Path)),
-                }, 'selected');
+                }, 'selected', askedBy);
                 break;
             }
             case 'paid_analysis':
-                void reviewPaidAnalysis(request.folder, request.scope ?? 'missing');
+                void reviewPaidAnalysis(request.folder, request.scope ?? 'missing', askedBy);
                 break;
             case 'keep':
                 openReview(request.files?.[0]);
@@ -659,7 +661,7 @@ function App() {
             case 'hide':
             case 'merge':
                 openPeople();
-                setPeopleAsk({ kind: request.kind, people: request.people ?? [], name: request.name });
+                setPeopleAsk({ kind: request.kind, people: request.people ?? [], name: request.name, askedBy });
         }
     };
 
@@ -709,7 +711,7 @@ function App() {
     const actions = (
         <>
             {shoot.entry === 'rejected' && shoot.count('rejected') > 0 && (
-                <Button size="small" icon={<Ban {...actionIcon} />} busy={rejects.busy} onClick={rejects.ask}>
+                <Button size="small" icon={<Ban {...actionIcon} />} busy={rejects.busy} onClick={() => rejects.ask()}>
                     Move {formatCount(shoot.count('rejected'))} {shoot.count('rejected') === 1 ? 'reject' : 'rejects'}…
                 </Button>
             )}
@@ -1185,6 +1187,7 @@ function App() {
                         // Only once one has been added: until then the only trace is in the settings.
                         ...(assistants.length > 0 ? [{ value: 'assistant', label: 'Assistant', content: (
                             <AssistantTab
+                                onChangeLimit={() => openSettings('aiAssistants')}
                                 assistants={assistants}
                                 folder={folder.photosDir}
                                 current={inspectedPath}
@@ -1205,7 +1208,7 @@ function App() {
                             />
                         ) }] : []),
                         // Only while it is on screen, so that what finishes unseen stays unseen.
-                        { value: 'activity', label: 'Activity', dot: programRequests.length > 0 && inspectorTab !== 'activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} folder={folder.photosDir} onShowPhotos={showRunPhotos} onReview={reviewRequest} /> },
+                        { value: 'activity', label: 'Activity', dot: programRequests.length > 0 && inspectorTab !== 'activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} folder={folder.photosDir} onShowPhotos={showRunPhotos} onReview={request => reviewRequest(request, visible(request.from ?? ''))} /> },
                     ]} />
                 )}
             />
@@ -1248,6 +1251,7 @@ function App() {
 
             {rejects.asked && (
                 <RejectsDialog
+                    askedBy={rejects.asked.askedBy}
                     plan={rejects.asked.plan}
                     partners={rejects.asked.partners}
                     loading={rejects.planning}
@@ -1259,6 +1263,7 @@ function App() {
 
             {duplicates.plan && (
                 <DuplicateReviewModal
+                    askedBy={duplicates.askedBy}
                     groups={duplicates.plan}
                     rejected={movePlan.rejected}
                     selectedPaths={selectedPaths}

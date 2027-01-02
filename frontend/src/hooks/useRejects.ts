@@ -23,7 +23,7 @@ const files = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'file' : 
  * photo they are part of is not shown as rejected.
  */
 export function useRejects(folder: RejectsFolder, leave: string[], history: History) {
-    const [asked, setAsked] = useState<{ dir: string; plan: RejectPlan; partners: boolean } | null>(null);
+    const [asked, setAsked] = useState<{ dir: string; plan: RejectPlan; partners: boolean; askedBy?: string } | null>(null);
     const [planning, setPlanning] = useState(false);
     const [undoable, setUndoable] = useState({ dir: '', files: 0 });
     const [movingPaths, setMovingPaths] = useState(NOTHING);
@@ -76,7 +76,7 @@ export function useRejects(folder: RejectsFolder, leave: string[], history: Hist
         if (!String(e).includes('context canceled')) toast.show({ title: what, detail: String(e), kind: 'error' });
     };
 
-    const plan = async (dir: string, partners: boolean) => {
+    const plan = async (dir: string, partners: boolean, askedBy?: string) => {
         const mine = ++planned.current;
         waiting.current = true;
         setPlanning(true);
@@ -89,7 +89,7 @@ export function useRejects(folder: RejectsFolder, leave: string[], history: Hist
                 toast.show({ title: 'Nothing to move', detail: 'No rejected photo of this folder is on the disk.' });
                 return;
             }
-            setAsked({ dir, plan: next, partners });
+            setAsked({ dir, plan: next, partners, askedBy });
         } catch (e) {
             if (mine !== planned.current) return;
             // What is on screen no longer matches its switch.
@@ -168,7 +168,7 @@ export function useRejects(folder: RejectsFolder, leave: string[], history: Hist
         undoCount: undoable.dir === folder.dir ? undoable.files : 0,
         movingPaths,
         busy,
-        ask: () => void plan(folder.dir, false),
+        ask: (askedBy?: string) => void plan(folder.dir, false, askedBy),
         /** The plan of the latest choice is not here yet. */
         planning,
         setPartners: (partners: boolean) => {
