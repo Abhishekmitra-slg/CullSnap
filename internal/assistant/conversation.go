@@ -408,11 +408,8 @@ func (c *conversation) Mark(ctx context.Context, folder string, direct bool, mar
 	return marked, err
 }
 
-// The tools whose steps are told apart.
-const (
-	viewTool = "photo.view"
-	markTool = "marks.set"
-)
+// The tool whose step is told apart from other changes.
+const markTool = "marks.set"
 
 // Began implements actions.Watcher: it ties the call to the turn, shows it as a
 // step, and writes it down when it is over.
@@ -423,7 +420,7 @@ func (c *conversation) Began(ctx context.Context, spec actions.Spec, _ string) (
 	if err != nil {
 		return nil, nil, err
 	}
-	if spec.ID == viewTool && c.seen >= c.maxSeen {
+	if spec.Pictures > 0 && c.seen >= c.maxSeen {
 		return nil, nil, c.limit(LimitPictures, agent.PicturesPerSession)
 	}
 	if err := c.record(turn); err != nil {
@@ -433,7 +430,7 @@ func (c *conversation) Began(ctx context.Context, spec actions.Spec, _ string) (
 	number := turn.steps
 	step := StepEvent{Turn: turn.number, ID: strconv.Itoa(turn.number) + "." + strconv.Itoa(number), Action: StepOther}
 	switch {
-	case spec.ID == viewTool:
+	case spec.Pictures > 0:
 		step.Action = StepLook
 	case spec.ID == markTool:
 		step.Action = StepSuggest

@@ -14,6 +14,7 @@ import (
 	"cullsnap/internal/trace"
 	"cullsnap/internal/vlm"
 	"cullsnap/internal/work"
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -117,14 +118,36 @@ func NewRunner(d RunnerDeps) *Runner {
 // Running reports whether an analysis is under way or still winding down.
 func (r *Runner) Running() bool { return r.running.Load() > 0 }
 
-// Begin runs the analysis of a folder as a job. paid is the confirmed run that
-// describes its photos, or nil.
+// ErrBusy means that an analysis runs, or is still winding down.
+var ErrBusy = errors.New("an analysis is running")
+
+// Begin runs the analysis of a folder as a job, and stops one that runs. paid is
+// the confirmed run that describes its photos, or nil.
 func (r *Runner) Begin(folderPath string, paid PaidRun) error {
+	_, err := r.begin(folderPath, paid, false)
+	return err
+}
+
+// BeginIdle is Begin on this computer only, for a caller that must never stop
+// an analysis of the person's: while one runs it is ErrBusy. stop ends this one
+// and reports whether it still ran.
+func (r *Runner) BeginIdle(folderPath string) (stop func() bool, err error) {
+	return r.begin(folderPath, nil, true)
+}
+
+func (r *Runner) begin(folderPath string, paid PaidRun, onlyIdle bool) (stop func() bool, err error) {
 	if err := r.count(); err != nil {
-		return err
+		return nil, err
 	}
 
 	r.mu.Lock()
+	// This one is counted already. One that counts itself after this look waits for
+	// the lock, and then stops this one: the person's comes first.
+	if onlyIdle && r.running.Load() > 1 {
+		r.mu.Unlock()
+		r.running.Add(-1)
+		return nil, ErrBusy
+	}
 	if r.cancel != nil {
 		r.cancel()
 	}
@@ -145,8 +168,10 @@ func (r *Runner) Begin(folderPath string, paid PaidRun) error {
 		}
 	}
 
+	var over atomic.Bool
 	started := r.work.Go("AI analysis", func(context.Context) {
 		defer r.running.Add(-1)
+		defer over.Store(true)
 		defer cancel()
 		defer job.Finish(ctx, nil)
 		// Before the job ends, so that a paused run can be continued once it shows.
@@ -164,9 +189,15 @@ func (r *Runner) Begin(folderPath string, paid PaidRun) error {
 		job.End(context.Canceled)
 		r.running.Add(-1)
 		cancel()
-		return work.ErrShuttingDown
+		return nil, work.ErrShuttingDown
 	}
-	return nil
+	return func() bool {
+		if over.Load() {
+			return false
+		}
+		cancel()
+		return true
+	}, nil
 }
 
 // count adds a running analysis, unless one may not start now. It counts before

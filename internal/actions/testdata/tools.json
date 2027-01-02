@@ -4,7 +4,7 @@
     {
       "name": "analysis_start",
       "title": "Analyze photos",
-      "description": "Analyzes on this computer what is not analyzed yet, as a job.",
+      "description": "Analyzes on this computer what is not analyzed yet, as a job. Nothing is analyzed again and nothing is sent anywhere. Answers busy while an analysis runs.",
       "effect": "analyze",
       "group": "analysis",
       "folder": "any",
@@ -17,18 +17,40 @@
         "start": "allow",
         "most": "allow"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": false,
         "destructive": false,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
       }
     },
     {
       "name": "analysis_stop",
       "title": "Stop the analysis",
-      "description": "Stops an analysis or search that this caller started.",
+      "description": "Stops an analysis or a search that this program started.",
       "effect": "analyze",
       "group": "analysis",
       "folder": "any",
@@ -41,12 +63,34 @@
         "start": "allow",
         "most": "allow"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": false,
         "destructive": false,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "stopped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "type": "object"
       }
     },
     {
@@ -100,11 +144,12 @@
     {
       "name": "faces_view",
       "title": "Look at faces",
-      "description": "The faces of one photo, cut at real pixels.",
+      "description": "The faces of one photo, cut at its real pixels, the largest first, at most 8. For judging whether eyes are sharp and open.",
       "effect": "read",
       "group": "faces",
       "folder": "any",
       "undo": "none",
+      "main": "id",
       "assistant": {
         "start": "allow",
         "most": "allow"
@@ -113,12 +158,77 @@
         "start": "allow",
         "most": "allow"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": true,
         "destructive": false,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "id": {
+            "description": "id of the photo; a connected program may give its path instead",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "faces": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "eyes": {
+                  "type": "string"
+                },
+                "height": {
+                  "type": "integer"
+                },
+                "person": {
+                  "type": "string"
+                },
+                "width": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "width",
+                "height"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "faces",
+          "total"
+        ],
+        "type": "object"
       }
     },
     {
@@ -405,7 +515,7 @@
     {
       "name": "people_list",
       "title": "List people",
-      "description": "People with the number of their photos, without names.",
+      "description": "The people of the folder with the number of their photos, without names. Hidden people are left out.",
       "effect": "read",
       "group": "faces",
       "folder": "any",
@@ -418,12 +528,53 @@
         "start": "allow",
         "most": "allow"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": true,
         "destructive": false,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "people": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "photos": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "photos"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          }
+        },
+        "required": [
+          "people"
+        ],
+        "type": "object"
       }
     },
     {
@@ -881,7 +1032,7 @@
     {
       "name": "rankings_list",
       "title": "Read rankings",
-      "description": "The local AI's order within each group or person.",
+      "description": "The order that the AI on this computer or a provider gave each person's photos.",
       "effect": "read",
       "group": "lists",
       "folder": "any",
@@ -894,12 +1045,86 @@
         "start": "allow",
         "most": "allow"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": true,
         "destructive": false,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "description": "next_cursor of the answer before",
+            "type": "string"
+          },
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "limit": {
+            "description": "rows to answer with, 1 to 50, 20 without",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "next_cursor": {
+            "type": "string"
+          },
+          "rankings": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "best_first": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                },
+                "person": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "person",
+                "best_first"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rankings",
+          "total"
+        ],
+        "type": "object"
       }
     },
     {
@@ -1226,7 +1451,7 @@
     {
       "name": "similar_find",
       "title": "Find similar shots",
-      "description": "Searches the folder for similar shots, as a job.",
+      "description": "Searches the folder for similar shots, as a job. Refused if the person has chosen which shots of an earlier search stay.",
       "effect": "analyze",
       "group": "analysis",
       "folder": "any",
@@ -1239,12 +1464,34 @@
         "start": "allow",
         "most": "allow"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": false,
         "destructive": false,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
       }
     },
     {
@@ -1274,7 +1521,7 @@
     {
       "name": "similar_list",
       "title": "List similar shots",
-      "description": "Groups of similar shots with the one meant to stay.",
+      "description": "Groups of similar shots with the ones meant to stay. Empty until the folder was searched, see similar_find.",
       "effect": "read",
       "group": "lists",
       "folder": "any",
@@ -1287,12 +1534,89 @@
         "start": "allow",
         "most": "allow"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": true,
         "destructive": false,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "description": "next_cursor of the answer before",
+            "type": "string"
+          },
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "limit": {
+            "description": "rows to answer with, 1 to 50, 20 without",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "groups": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "group": {
+                  "type": "string"
+                },
+                "photos": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "stays": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "null",
+                    "array"
+                  ]
+                }
+              },
+              "required": [
+                "group",
+                "photos"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "groups",
+          "total"
+        ],
+        "type": "object"
       }
     },
     {

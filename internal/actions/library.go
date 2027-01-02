@@ -35,6 +35,33 @@ type Library interface {
 	Instructions(ctx context.Context) (string, error)
 	// CanAnalyze says what the analysis can do on this computer.
 	CanAnalyze(ctx context.Context) Analyses
+	// Faces returns the faces of one file, cut at its real pixels, the largest
+	// first, as copies that may leave the computer.
+	Faces(ctx context.Context, dir, path string) ([]Face, error)
+	// Rankings returns the order of each person's photos, of the people who are
+	// not hidden.
+	Rankings(ctx context.Context, dir string) ([]Ranking, error)
+	// StartAnalysis analyzes on this computer what of a folder is not analyzed
+	// yet. While any analysis runs it is an *Error with CodeBusy, as a new one
+	// would stop that. stop ends this one and reports whether it still ran.
+	StartAnalysis(ctx context.Context, dir string) (stop func() bool, err error)
+	// FindSimilar searches a folder for similar shots. It is an *Error while
+	// another search or move runs, and where the person has chosen which shots
+	// of an earlier search stay. stop is as for StartAnalysis.
+	FindSimilar(ctx context.Context, dir string) (stop func() bool, err error)
+}
+
+// Face is one face of a photo.
+type Face struct {
+	Picture Picture
+	Person  int    // 0 for a face of nobody, or of a hidden person
+	Eyes    string // "closed" (they may be), "unsure" or ""
+}
+
+// Ranking is the order of one person's photos.
+type Ranking struct {
+	Person int
+	Files  []string // the best first
 }
 
 // Listing is the shots of a folder.

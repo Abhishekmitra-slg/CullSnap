@@ -130,7 +130,10 @@ type Spec struct {
 	Methods     []string // the methods of the window that do the same
 	// Main is the parameter that a command takes as plain arguments, such as the
 	// ids of photos. Empty where every parameter is a flag.
-	Main     string
+	Main string
+	// Pictures is how many pictures one call answers with at most, which the
+	// limits on pictures reserve before it runs.
+	Pictures int
 	Exposure Exposure
 }
 
