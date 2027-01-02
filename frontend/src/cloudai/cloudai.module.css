@@ -13,6 +13,9 @@
 
 .choices {
   gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .provider {
@@ -82,6 +85,11 @@
 
 .actions {
   padding-left: var(--space-5);
+}
+
+/* Without a radio button above them there is nothing to line up with. */
+ul .actions {
+  padding-left: 0;
 }
 
 /* Room for the focus rings at the edge of the scrolling body. */

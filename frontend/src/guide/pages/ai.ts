@@ -29,22 +29,25 @@ You can keep culling while it runs. At the end, **Activity** says what this run 
 
 The AI only gives an opinion. It never picks, rejects or moves a photo.
 
+## The AI pages of the settings
+Under AI the settings show one line each for **AI analysis**, **AI providers** and **Use and cost**, saying how things stand. Press a line to open that page.
+
 ## What counts in the score
 Sharpness is measured wherever CullSnap’s models work; a photo that only a provider described has none, see [page:describe]. Faces count only where there are some. Look and composition count only for photos that have a description, see [page:describe]. Under [setting:aiWeights] you say how much each part counts. The scores change at once, without a new analysis.
 
 **Re-analyze from scratch** makes all results of the folder again. To delete the descriptions and rankings of all folders, or the model that makes them, use [setting:aiData]. Scores, faces and people stay.
 
 ## Save the record
-**Save the record of AI use…**, under [setting:aiData], writes a CSV file with the record of what was done to which photo, by what and when, your own marks among it. Times are in UTC. It holds the names of folders, files and people, so share it with care.
+**Save the record of AI use…**, under [setting:aiRecord], writes a CSV file with the record of what was done to which photo, by what and when, your own marks among it. Times are in UTC. It holds the names of folders, files and people, so share it with care.
 `,
-        settings: ['aiScoringEnabled', 'aiModels', 'aiWeights', 'aiData'],
+        settings: ['aiOverview', 'aiScoringEnabled', 'aiModels', 'aiWeights', 'aiData'],
         methods: [
             'SetAIScoringEnabled', 'GetAIScoringStatus', 'DownloadAIModels', 'RunAIAnalysis', 'CancelAIAnalysis', 'GetAIResults',
             'GetPhotoAIScore', 'GetPhotoHistory', 'GetAIRuns', 'GetRunPhotos', 'ExportAIRecord', 'GetAIWeights', 'SetAIWeights', 'ClearAIData', 'ClearVLMData', 'ClearAllVLMData',
         ],
         sources: [
             'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'components/AnalysisCounts.tsx', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'inspector/AIHistory.tsx', 'inspector/history.ts', 'shell/PastRuns.tsx', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',
-            'settings/ai.tsx',
+            'settings/ai.tsx', 'settings/AIOverview.tsx',
         ],
     },
     {
@@ -123,11 +126,12 @@ The model needs several gigabytes of memory while it works. With [setting:keepAI
         text: `
 This is optional. Small copies of your photos go to the company you choose, and it bills you. Scores and faces are still worked out on this computer.
 
-1. Under [setting:aiDescribeWith], press **Add a provider…**.
+1. Under [setting:aiProviders], press **Add a provider…**.
 2. Choose the provider and paste your key. **Get a key** opens its page. Then press **Save key**. Where no key is needed, press **Continue without a key**.
 3. Choose a model and, for a company, a budget for a month.
 4. Press **Test connection**. It sends a drawing and none of your photos.
 5. Read what would be sent, and agree if that is fine with you.
+6. Under [setting:aiDescribeWith], choose the provider. **Providers and keys** there leads back to the providers.
 
 ## Ollama, LM Studio and your own server
 Ollama and LM Studio run a model on your computer. Start the program and load a model that can look at pictures, then add it with its own entry if the list offers one, or with Custom and its address: http://localhost:11434/v1 for Ollama, http://localhost:1234/v1 for LM Studio. It needs no key, costs nothing and has no budget. The same goes for a program that passes your requests on to a service that bills you: CullSnap counts it as free and sets no limit on it, so set one at that service. To use one on another computer, type its address. An address in your network without encryption needs your go-ahead in the same sheet, and then your photos cross the network unprotected. Ollama’s cloud models run on ollama.com, so CullSnap refuses them. With LM Link switched on, LM Studio can run a request on another of your devices. A program like these can be several times slower than CullSnap’s own model.
@@ -138,11 +142,11 @@ A small copy of each photo you confirm, and your instructions. **Show the text t
 ## Money
 CullSnap stops at your budget. It counts for itself and can be a little off, so also set a limit at the provider. Anthropic bills a tenth more for an account set to process in the US, and CullSnap counts that higher price unless the answer says otherwise. See [page:usage] for what you have used.
 
-Your key is stored in the keychain of your system. **Withdraw agreement** stops any sending. **Remove provider…** also deletes the key.
+Your key is stored in the keychain of your system. **Withdraw agreement** stops any sending. **Remove provider…** also deletes the key. While AI analysis is off, the page of providers only offers to withdraw an agreement.
 
 How to start a run: [page:paid].
 `,
-        settings: ['aiDescribeWith'],
+        settings: ['aiDescribeWith', 'aiProviders'],
         methods: [
             'GetAIProviders', 'SaveAIProvider', 'SaveAIProviderKey', 'ListAIModels', 'TestAIProvider', 'CancelAITest', 'GetAIConsent',
             'AgreeToAIProvider', 'WithdrawAIConsent', 'UseAIProvider', 'RemoveAIProvider',
@@ -198,11 +202,11 @@ A request that a stop or a pause cut off may still be billed. Once its run is ov
 CullSnap tells you when 80% of a budget is used, and when it is used up. Then no more photos go to that provider this month, unless you raise the budget, see [page:providers].
 
 ## Every month and run
-[setting:aiTokens] lists each month by source, and each run of a provider with its descriptions, tokens and cost. **price unknown** means that CullSnap has no price for that model, so look at the bill of the provider.
+The page Use and cost of the settings lists under [setting:aiTokens] each month by source, and each run of a provider with its descriptions, tokens and cost. **price unknown** means that CullSnap has no price for that model, so look at the bill of the provider.
 
 The costs are CullSnap's own count. The bill of the provider is what counts.
 `,
-        settings: ['aiTokens'],
+        settings: ['aiTokens', 'aiRecord'],
         methods: ['GetAIUsage'],
         sources: ['usage/', 'settings/ai.tsx'],
     },

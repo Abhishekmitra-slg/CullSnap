@@ -64,8 +64,8 @@ afterEach(() => {
 
 const onSetUpAI = vi.fn();
 
-function show(photoPath = '') {
-    render(<SettingsView initialSection="ai" theme="dark" onThemeChange={vi.fn()} cellSize={172} onCellSize={vi.fn()} pairs
+function show(photoPath = '', section: 'aiProviders' | 'aiAnalysis' = 'aiProviders') {
+    render(<SettingsView initialSection={section} theme="dark" onThemeChange={vi.fn()} cellSize={172} onCellSize={vi.fn()} pairs
         onPairs={vi.fn()} advance={false} onAdvance={vi.fn()} strip={false} onStrip={vi.fn()} canvas="theme" onCanvas={vi.fn()} onOpenAbout={vi.fn()} onOpenWhatsNew={vi.fn()}
         setupAIOpen={false} onSetUpAI={onSetUpAI} onClose={vi.fn()} photoPath={photoPath} />);
     return userEvent.setup();
@@ -76,46 +76,64 @@ const openSheet = async (user: ReturnType<typeof userEvent.setup>, button: strin
     return screen.findByRole('dialog');
 };
 
-describe('the block in Settings', () => {
-    it('lists who can describe photos, and what each still lacks', async () => {
+describe('who describes photos', () => {
+    it('lists who can, and what each still lacks', async () => {
         stored = [info(), info({id: 'b', name: 'Other', tested: false}), info({id: 'c', name: 'Third', keyState: 'missing'})];
-        const user = show();
+        const user = show('', 'aiAnalysis');
 
         const group = await screen.findByRole('radiogroup', {name: 'Describe photos with'});
         expect(within(group).getByRole('radio', {name: /CullSnap’s model/})).toHaveProperty('checked', true);
-        expect(within(group).getByRole('radio', {name: /OpenAI.*key ends in abcd.*\$0\.42 of \$5\.00 this month/})).toHaveProperty('disabled', false);
+        expect(within(group).getByRole('radio', {name: /OpenAI.*\$0\.42 of \$5\.00 this month/})).toHaveProperty('disabled', false);
         expect(within(group).getByRole('radio', {name: /Other/})).toHaveProperty('disabled', true);
         expect(screen.getByText('Not tested yet')).toBeTruthy();
         expect(screen.getByText('Key missing')).toBeTruthy();
-        expect(screen.getByText(/only if you add one below/)).toBeTruthy();
+        expect(screen.getByText(/only if you add one and confirm a run/)).toBeTruthy();
 
         await user.click(within(group).getByRole('radio', {name: /OpenAI/}));
         expect(backend.UseAIProvider).toHaveBeenCalledWith('openai-1');
-
-        await user.click(screen.getByRole('button', {name: 'Withdraw agreement for OpenAI'}));
-        expect(backend.WithdrawAIConsent).toHaveBeenCalledWith('openai-1');
     });
 
-    it('asks for AI analysis first, and still lets permission be withdrawn', async () => {
+    it('opens the providers to change one', async () => {
         stored = [info()];
-        vi.mocked(backend.GetAppConfig).mockResolvedValue(AppConfig.createFrom({aiScoringEnabled: false, probe: {OS: 'linux'}}));
-        const user = show();
+        const user = show('', 'aiAnalysis');
 
-        await user.click(await screen.findByRole('button', {name: 'Withdraw agreement for OpenAI'}));
+        await user.click(await screen.findByRole('button', {name: 'Providers and keys'}));
 
-        expect(backend.WithdrawAIConsent).toHaveBeenCalledWith('openai-1');
+        expect(await screen.findByRole('button', {name: 'Edit OpenAI'})).toBeTruthy();
+        expect(screen.getByText(/key ends in abcd/)).toBeTruthy();
+    });
+
+    it('asks for AI analysis first', async () => {
+        stored = [info()];
+        scoring = false;
+        show('', 'aiAnalysis');
+
+        expect((await screen.findAllByText('Turn on AI analysis to use this.')).length).toBeGreaterThan(0);
         expect(screen.queryByRole('radiogroup', {name: 'Describe photos with'})).toBeNull();
-        expect(screen.queryByRole('button', {name: 'Add a provider…'})).toBeNull();
     });
 
     it('offers to set up the model of this computer', async () => {
         vi.mocked(backend.GetVLMDetailedStatus).mockResolvedValue(VLMDetailedStatus.createFrom({modelName: '', state: 'not_installed'}));
-        const user = show();
+        const user = show('', 'aiAnalysis');
         const group = await screen.findByRole('radiogroup', {name: 'Describe photos with'});
 
         await user.click(await within(group).findByRole('button', {name: 'Download a description model'}));
 
         expect(onSetUpAI).toHaveBeenCalled();
+    });
+});
+
+describe('the providers', () => {
+    it('lets an agreement be withdrawn while AI analysis is off', async () => {
+        stored = [info()];
+        scoring = false;
+        const user = show();
+
+        await user.click(await screen.findByRole('button', {name: 'Withdraw agreement for OpenAI'}));
+
+        expect(backend.WithdrawAIConsent).toHaveBeenCalledWith('openai-1');
+        expect(screen.queryByRole('button', {name: 'Add a provider…'})).toBeNull();
+        expect(screen.queryByRole('button', {name: 'Edit OpenAI'})).toBeNull();
     });
 });
 
