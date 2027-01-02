@@ -195,6 +195,8 @@ func closed() []Action {
 			"GetAIUsage"),
 		Closed("record.read", "Names what every kind of AI did, the person's providers among them",
 			"GetPhotoHistory", "GetAIRuns", "GetRunPhotos", "GetMarkMakers"),
+		Closed("record.export", "Writes names of folders, files and people to a file the person chooses",
+			"ExportAIRecord"),
 		Closed("settings.own", "Changes all settings at once, or text that steers every later analysis",
 			"SaveAppConfig", "ResetAppConfig", "SetVLMCustomInstructions", "CheckInstructions", "GetPromptPreview"),
 		Closed("imports.folder", "The folder that holds the person's originals is theirs to choose",

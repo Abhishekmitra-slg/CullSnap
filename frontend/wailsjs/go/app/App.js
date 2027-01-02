@@ -158,6 +158,10 @@ export function EstimateExport(arg1, arg2) {
   return window['go']['app']['App']['EstimateExport'](arg1, arg2);
 }
 
+export function ExportAIRecord() {
+  return window['go']['app']['App']['ExportAIRecord']();
+}
+
 export function ExportPhotos(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['ExportPhotos'](arg1, arg2, arg3, arg4);
 }
