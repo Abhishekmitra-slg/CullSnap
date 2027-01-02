@@ -256,3 +256,16 @@ describe('what a conversation has cost', () => {
         expect(screen.getByLabelText('Near the limit.')).not.toBeNull();
     });
 });
+
+describe('at the limit of money', () => {
+    it('sends nothing and says what to do', () => {
+        const {actions: a} = show();
+        act(() => receiveLimit({turn: 1, what: 'budget', more: 50, limit: 50}));
+        const field = screen.getByRole('textbox') as HTMLTextAreaElement;
+        expect(field.placeholder).toBe('Raise the limit to send');
+        fireEvent.change(field, {target: {value: 'And now?'}});
+        fireEvent.keyDown(field, {key: 'Enter'});
+        expect(a.onSend).not.toHaveBeenCalled();
+        expect(field.value).toBe('And now?');
+    });
+});

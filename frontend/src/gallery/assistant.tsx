@@ -9,6 +9,7 @@ import {
     addPrompt, receiveCost, receiveLimit, receiveProposal, receiveRequest, receiveState, receiveStep, receiveText, receiveUsage,
 } from '../assistant/assistantStore';
 import {Conversation, type ConversationActions} from '../assistant/Conversation';
+import {sendUpTo} from '../assistant/sentences';
 
 const nothing = () => {};
 const actions: ConversationActions = {
@@ -57,6 +58,13 @@ function own() {
     receiveState({state: 'ready'});
 }
 
+// The same with money left.
+function ownReady() {
+    answer();
+    receiveCost({spent: 30, limit: 50});
+    receiveState({state: 'ready'});
+}
+
 export function showAssistant(theme: string, scene: string): void {
     document.documentElement.dataset.theme = theme;
     const narrow = scene === 'assistant-narrow';
@@ -73,16 +81,20 @@ export function showAssistant(theme: string, scene: string): void {
         receiveProposal({turn: 1, run: 1, picks: 24, rejects: 61, ratings: 8, yours: 1, changed: 0, state: 'open'});
     } else if (scene === 'assistant-own') {
         own();
+    } else if (scene === 'assistant-own-ready') {
+        ownReady();
     } else {
         cards();
     }
-    const name = scene === 'assistant-own' ? OWN_ASSISTANT_NAME : 'Claude';
+    const ours = scene.startsWith('assistant-own');
+    const name = ours ? OWN_ASSISTANT_NAME : 'Claude';
     createRoot(document.getElementById('root')!).render(
         <StrictMode>
             <main style={{width: narrow ? 280 : 340, height: '100%', borderRight: '1px solid var(--color-line)'}}>
                 <h1 style={{position: 'absolute', left: 360, top: 16, fontSize: 'var(--font-15)'}}>Assistant</h1>
                 <Conversation name={name} folder="Harbour" actions={{...actions, onChangeLimit: nothing}}
-                    where={scene === 'assistant-own' ? ownAssistantSendsTo('OpenAI') : assistantSendsTo('Claude', 'Anthropic', false)} />
+                    sendLabel={scene === 'assistant-own-ready' ? sendUpTo(0.5, {spent: 30, limit: 50}) : undefined}
+                    where={ours ? ownAssistantSendsTo('OpenAI') : assistantSendsTo('Claude', 'Anthropic', false)} />
             </main>
         </StrictMode>,
     );

@@ -276,3 +276,19 @@ func TestOwnAssistantSendsNothingAfterAnotherWayOfSigningIn(t *testing.T) {
 	require.True(t, setup.Agreed, "the agreement is for the address, which is the same")
 	f.refused(t)
 }
+
+func TestOwnConversationKeepsToItsProvider(t *testing.T) {
+	f := newOwnApp(t)
+	first := f.addOwnServer(t, "https://ai.example.com/v1")
+	second := f.addOwnServer(t, "https://ai.example.com/v1")
+	f.useOwnServer(t, first)
+	f.agreeOwn(t)
+	require.NoError(t, f.a.StartAssistant(ownAssistantID, f.folder))
+	f.server.Script(llmtest.Answer("Two photos."))
+	require.NoError(t, f.talk(t, "How many?"))
+
+	// The same address, agreed to anew, is still another account.
+	f.useOwnServer(t, second)
+	f.agreeOwn(t)
+	f.refused(t)
+}
