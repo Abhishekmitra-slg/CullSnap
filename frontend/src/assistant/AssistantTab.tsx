@@ -29,11 +29,12 @@ export interface AssistantTabProps {
     suggestions?: Pick<ConversationActions, 'onReview' | 'onApplyAll' | 'onUndo' | 'onShow' | 'onShowFiles' | 'onDismiss'>;
     /** Suggestions of this folder that still wait, also from before a restart. */
     waiting?: ConversationProps['waiting'];
+    reviewing?: number;
 }
 
 const NO_MODELS: AssistantModels['models'] = [];
 
-export function AssistantTab({assistants, folder, current, selected, onLeave, suggestions, waiting}: AssistantTabProps) {
+export function AssistantTab({assistants, folder, current, selected, onLeave, suggestions, waiting, reviewing}: AssistantTabProps) {
     const {subject, state} = useConversation();
     const [chosen, setChosen] = useState('');
     const [problem, setProblem] = useState('');
@@ -164,6 +165,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, su
         <Conversation
             name={assistant.name}
             waiting={waiting}
+            reviewing={reviewing}
             where={assistantSendsTo(assistant.name, assistant.sendsTo, false)}
             folder={baseName(subject?.folder ?? folder)}
             actions={actions}

@@ -30,7 +30,6 @@ function SuggestionMark({ suggestion: s }: { suggestion: CellSuggestion }) {
             {s.flag === 'reject' && <X {...icon} />}
             {s.flag === 'none' && <Minus {...icon} />}
             {s.stars !== undefined && <span data-text={`★${s.stars}`} />}
-            {s.state === 'accepted' && <span className={styles.tick}><Check size={8} strokeWidth={4} /></span>}
         </span>
     );
 }

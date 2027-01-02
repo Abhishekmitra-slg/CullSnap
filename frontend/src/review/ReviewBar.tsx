@@ -2,6 +2,7 @@
 // to do with it below them.
 import {useEffect, useEffectEvent} from 'react';
 import {Button} from '../ui/Button/Button';
+import {Kbd} from '../ui/Kbd/Kbd';
 import styles from './review.module.css';
 
 export function ReviewHead({by, count, onLeaveOut, onDone}: {by: string; count: number; onLeaveOut: () => void; onDone: () => void}) {
@@ -26,7 +27,7 @@ export function ReviewHead({by, count, onLeaveOut, onDone}: {by: string; count: 
             <p className={styles.title} role="status">
                 Reviewing {count.toLocaleString('en-US')} {count === 1 ? 'suggestion' : 'suggestions'} from {by}
             </p>
-            <p className={styles.keys}><kbd>Enter</kbd> accept · <kbd>Backspace</kbd> leave out</p>
+            <p className={styles.keys}><Kbd keys="enter" /> accept · <Kbd keys="Backspace" /> leave out</p>
             <Button size="small" onClick={onDone}>Done</Button>
         </div>
     );

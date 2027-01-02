@@ -57,6 +57,12 @@ export function suggested(row: Pick<ProposalRow, 'setFlag' | 'flagTo' | 'setStar
     return parts.join(' and ');
 }
 
+/** The same with its article, for a sentence: "a pick and 4 stars". */
+export function suggestedPhrase(row: Pick<ProposalRow, 'setFlag' | 'flagTo' | 'setStars' | 'starsTo'>): string {
+    const words = suggested(row);
+    return row.setFlag && row.flagTo !== 'none' ? `a ${words}` : words;
+}
+
 /** Why a row does not start as accepted, or '' if it does. */
 export function caution(row: ProposalRow): string {
     if (row.status === 'changed') return 'You have marked it otherwise since';

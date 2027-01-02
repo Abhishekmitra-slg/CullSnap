@@ -131,18 +131,14 @@
     line-height: 11px;
 }
 
+/* Accepted and waiting to be applied: the same shape and icon, filled. */
 .suggestion[data-state='accepted'] {
-    border-width: 2px;
+    background: var(--color-ai-on-overlay);
+    color: var(--color-overlay-ink);
 }
 
 .suggestion [data-text]::before {
     content: attr(data-text);
-}
-
-.tick {
-    display: flex;
-    padding: 0 1px;
-    border-left: 1px solid var(--color-ai-on-overlay);
 }
 
 .score,

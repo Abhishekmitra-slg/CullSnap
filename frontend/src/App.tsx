@@ -1098,6 +1098,7 @@ function App() {
                                 selected={() => [...selection.selected]}
                                 onLeave={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }}
                                 waiting={suggestions.open}
+                                reviewing={review?.run}
                                 suggestions={{
                                     onReview: run => void suggestions.start(run),
                                     onApplyAll: run => void suggestions.apply(run, 'fits'),

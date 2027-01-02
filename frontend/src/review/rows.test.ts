@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import type {ProposalRow} from '../backend';
-import {caution, cellOf, cellWords, changesOf, rowsOf, stateOf, stepOf, suggested, summaryOf, waiting, type Row} from './rows';
+import {caution, cellOf, cellWords, changesOf, rowsOf, stateOf, stepOf, suggested, suggestedPhrase, summaryOf, waiting, type Row} from './rows';
 
 const row = (changes: Partial<Row> = {}): Row => ({
     path: '/s/a.jpg', setFlag: true, flagTo: 'pick', setStars: false, starsTo: 0, flag: 'none', stars: 0,
@@ -41,6 +41,12 @@ describe('the rows of a proposal', () => {
         expect(suggested(row({setStars: true, starsTo: 1}))).toBe('pick and 1 star');
         expect(suggested(row({flagTo: 'none'}))).toBe('no pick or reject');
         expect(suggested(row({setFlag: false, setStars: true, starsTo: 0}))).toBe('no stars');
+    });
+
+    it('gives a flag its article in a sentence', () => {
+        expect(suggestedPhrase(row({flagTo: 'reject'}))).toBe('a reject');
+        expect(suggestedPhrase(row({setStars: true, starsTo: 4}))).toBe('a pick and 4 stars');
+        expect(suggestedPhrase(row({setFlag: false, setStars: true, starsTo: 4}))).toBe('4 stars');
     });
 
     it('sums up what waits for a card, and nothing when nothing does', () => {
