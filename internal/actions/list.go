@@ -11,10 +11,8 @@ import (
 // The ranges that occur. They are the columns of design-external-tools.md,
 // section 3; permission.Limits holds what a group allows at most.
 var (
-	reads  = Open(ForAssistants(permission.Allow, permission.Allow), ForConnections(permission.Allow, permission.Allow))
-	asks   = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Ask, permission.Ask))
-	marks  = Open(ForAssistants(permission.Ask, permission.Allow), ForConnections(permission.Ask, permission.Allow))
-	onDisk = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Ask, permission.Allow))
+	reads = Open(ForAssistants(permission.Allow, permission.Allow), ForConnections(permission.Allow, permission.Allow))
+	marks = Open(ForAssistants(permission.Ask, permission.Allow), ForConnections(permission.Ask, permission.Allow))
 	// Nothing yet shows the person the request of a connected program, so those
 	// get no such tool until the window does.
 	notYetPrograms = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Deny, permission.Deny))
@@ -35,21 +33,9 @@ func defined[P, R any](ready bool, spec Spec, handler func(context.Context, *Cal
 	return Define(spec, handler)
 }
 
-// open lists what callers may be allowed to do. An entry is Planned until a
-// later change gives it its handler with Define.
+// open lists what callers may be allowed to do. Without a library the entries
+// have no handlers, which is enough to describe them.
 func open(library Library) []Action {
-	read := func(id, title, description string, group permission.Group, folder Folder, methods ...string) Action {
-		return Planned(Spec{
-			ID: id, Title: title, Description: description, Effect: Read, Group: group,
-			Folder: folder, Undo: UndoNone, Methods: methods, Exposure: reads,
-		})
-	}
-	planned := func(id, title, description string, effect Effect, group permission.Group, folder Folder, undo Undo, exposure Exposure, methods ...string) Action {
-		return Planned(Spec{
-			ID: id, Title: title, Description: description, Effect: effect, Group: group,
-			Folder: folder, Undo: undo, Methods: methods, Exposure: exposure,
-		})
-	}
 	r := reader{library: library, waiting: &sync.Map{}, work: &work{}}
 	ready := library != nil
 	// byID takes the ids of photos as a command's plain arguments.
@@ -120,10 +106,10 @@ func open(library Library) []Action {
 			Effect:      View, Group: permission.Lists, Folder: ShownFolder, Undo: UndoNone, Exposure: reads,
 			Main: "ids",
 		}, r.show),
-		read("shoots.list", "List recent folders", "Recent folders with dates and counts, without names.", permission.Lists, NoFolder,
-			"GetRecentFolders", "GetRecentShoots"),
-		read("settings.list", "Read settings", "The settings that may be asked for, with their values.", permission.Lists, NoFolder,
-			"GetAppConfig", "GetTheme", "GetAIWeights"),
+		defined(ready, reading("shoots.list", "List recent folders", "Recent folders with dates and counts, without names.", permission.Lists, NoFolder,
+			"GetRecentFolders", "GetRecentShoots"), r.shoots),
+		defined(ready, reading("settings.list", "Read settings", "The settings that may be asked for, with their values.", permission.Lists, NoFolder,
+			"GetAppConfig", "GetTheme", "GetAIWeights"), r.settings),
 
 		defined(ready, Spec{
 			ID: "marks.set", Title: "Set marks",
@@ -167,16 +153,22 @@ func open(library Library) []Action {
 		defined(ready, asking("cloud_analysis.request", "Ask for a paid analysis",
 			"Asks the person to analyze with their provider. They see the number of photos and the cost before anything is sent.",
 			Spend, permission.Paid, notYetPrograms), r.askPaidAnalysis),
-		planned("folder_open.request", "Open a folder", "Opens a recent folder to go on there.", Bring, permission.Open, NoFolder, UndoNone, onDisk),
-		planned("import.request", "Add photos from a device", "Opens the sheet to add photos from a camera or card.", Bring, permission.Bring, NoFolder, UndoNone, asks,
-			"ImportFromDevice", "GetConnectedDevices"),
-		planned("cloud_download.request", "Add photos from the cloud", "Opens the sheet to add photos at a linked cloud account.", Bring, permission.Bring, NoFolder, UndoNone, asks,
-			"MirrorCloudAlbum"),
-		planned("setting_change.request", "Change a setting", "Asks to change one setting of a fixed list.", Setting, permission.Settings, NoFolder, UndoNone, asks,
-			"SetSetting", "SaveTheme", "SetAIWeights", "SetAIScoringEnabled"),
-		planned("install.request", "Install a model", "Asks to open the sheet that installs the local AI models.", Install, permission.Settings, NoFolder, UndoNone, asks,
-			"DownloadAIModels", "DownloadVLMModel"),
-		planned("settings_show.request", "Show Settings", "Asks to open Settings at a section.", View, permission.Settings, NoFolder, UndoNone, asks),
+		defined(ready, asking("folder_open.request", "Ask to open a folder",
+			"Asks the person to open one of the folders of shoots_list.", Bring, permission.Open, notYetPrograms), r.askOpen),
+		defined(ready, asking("import.request", "Ask to add photos from a device",
+			"Asks the person to add photos from a camera or card.", Bring, permission.Bring, notYetPrograms,
+			"ImportFromDevice", "GetConnectedDevices"), r.askImport),
+		defined(ready, asking("cloud_download.request", "Ask to add photos from the cloud",
+			"Asks the person to add photos from a linked cloud account. The person picks the album.", Bring, permission.Bring, notYetPrograms,
+			"MirrorCloudAlbum"), r.askCloud),
+		defined(ready, asking("setting_change.request", "Ask to change a setting",
+			"Asks the person to change one of the settings of settings_list.", Setting, permission.Settings, notYetPrograms,
+			"SetSetting", "SaveTheme", "SetAIWeights", "SetAIScoringEnabled"), r.askSetting),
+		defined(ready, asking("install.request", "Ask to install the local models",
+			"Asks the person to open where the local AI models are installed.", Install, permission.Settings, notYetPrograms,
+			"DownloadAIModels", "DownloadVLMModel"), r.askInstall),
+		defined(ready, asking("settings_show.request", "Ask to show Settings",
+			"Asks the person to open Settings at a section, for what only they can do.", View, permission.Settings, notYetPrograms), r.askShow),
 	}
 }
 
@@ -216,7 +208,7 @@ func closed() []Action {
 		Closed("engine.control", "The engine takes the computer's memory; analysis starts it when needed",
 			"StartVLMEngine", "StopVLMEngine"),
 		Closed("requests.answer", "The person answers what callers ask",
-			"GetAgentRequests", "DeclineAgentRequest"),
+			"GetAgentRequests", "DeclineAgentRequest", "AcknowledgeAgentRequest"),
 		Closed("rating_files.check", "Compares the files and can change stars, so it is no read",
 			"CheckRatingFiles"),
 		Closed("jobs.control", "Would stop what the person started",

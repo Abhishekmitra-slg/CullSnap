@@ -58,7 +58,7 @@ func (a *App) showRequest(id string, run int64) {
 func requestEvent(w *review.Waiting) assistant.RequestEvent {
 	return assistant.RequestEvent{
 		ID: w.ID, State: assistant.RequestOpen, Reason: w.Reason,
-		Kind: w.Kind, Folder: w.Folder, Files: w.Files, Scope: w.Scope, People: w.People, Name: w.Name,
+		Kind: w.Kind, Folder: w.Folder, Files: w.Files, Scope: w.Scope, People: w.People, Name: w.Name, Value: w.Value,
 	}
 }
 
@@ -85,6 +85,22 @@ func requestTitle(who string, d *review.Detail, people []string) string {
 		return fmt.Sprintf("%s asks to hide %s.", who, people[0])
 	case actions.AskMerge:
 		return fmt.Sprintf("%s asks to merge %s into %s.", who, people[0], people[1])
+	case actions.AskOpen:
+		return fmt.Sprintf("%s asks to open the folder “%s”.", who, filepath.Base(d.Files[0]))
+	case actions.AskImport:
+		return fmt.Sprintf("%s asks you to add photos from a camera or card.", who)
+	case actions.AskCloud:
+		return fmt.Sprintf("%s asks you to add photos from a cloud account.", who)
+	case actions.AskInstall:
+		return fmt.Sprintf("%s asks you to install the local AI models.", who)
+	case actions.AskShow:
+		return fmt.Sprintf("%s asks you to open Settings, %s.", who, sectionNames[d.Name])
+	case actions.AskSetting:
+		turn := "off"
+		if d.Value == "true" {
+			turn = "on"
+		}
+		return fmt.Sprintf("%s asks to turn %s “%s”.", who, turn, settingNames[d.Name])
 	}
 	which := map[string]string{"picked": "your picked photos", "all": "all photos"}[d.Scope]
 	if which == "" {
@@ -92,6 +108,24 @@ func requestTitle(who string, d *review.Detail, people []string) string {
 	}
 	return fmt.Sprintf("%s asks to analyze %s with your AI provider.", who, which)
 }
+
+// The names that Settings has on screen for what can be asked about.
+var (
+	sectionNames = map[string]string{
+		"general": "General", "appearance": "Appearance", "import": "Import", "export": "Export", "ai": "AI",
+		"aiAnalysis": "AI analysis", "aiProviders": "AI providers", "aiUse": "Use and cost", "storage": "Storage",
+	}
+	settingNames = map[string]string{
+		"ratingsInXMP":        "Save star ratings beside the photos",
+		"useNativeSips":       "Use native macOS HEIC decoder",
+		"aiScoringEnabled":    "AI analysis",
+		"keepAIEngineRunning": "Keep the description model loaded",
+		"exportSidecars":      "Export .xmp files",
+		"exportLiveVideo":     "Export the video of a Live Photo",
+		"exportRAW":           "Export the RAW file of a picked JPEG or HEIC",
+		"exportDatePrefix":    "Put the date taken before exported names",
+	}
+)
 
 // peopleNames returns what the person calls the people of a request. They are
 // for the window only and never go to a caller.
@@ -229,4 +263,40 @@ func (a *App) DeclineAgentRequest(id string) (err error) {
 // in a folder. about says whether one is about what was changed.
 func (a *App) changedForRequest(kind string, about func(review.Detail) bool) {
 	a.settle("Done", func(d review.Detail) bool { return d.Kind == kind && about(d) })
+}
+
+// AcknowledgeAgentRequest records that the window opened Settings for a request
+// to show them. Opening a page grants and changes nothing, so the window's word
+// is enough here, and no other kind of request can be answered this way.
+func (a *App) AcknowledgeAgentRequest(id string) (err error) {
+	if err := requestsAllowed(); err != nil {
+		return err
+	}
+	_, end, err := a.begin("answering a request")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	shows := func(w review.Waiting) bool { return w.ID == id && w.Kind == actions.AskShow }
+	if slices.ContainsFunc(a.review.Requests().Waiting(), shows) {
+		if a.review.Requests().Answer(id, actions.RequestDone, "Settings were opened") {
+			a.closeRequest(id, "Opened")
+		}
+	}
+	return nil
+}
+
+func (a *App) openedForRequest(dir string) {
+	a.changedForRequest(actions.AskOpen, func(d review.Detail) bool {
+		return len(d.Files) == 1 && filepath.Clean(d.Files[0]) == filepath.Clean(dir)
+	})
+}
+
+// broughtForRequest answers a request for a step that has no details to match.
+func (a *App) broughtForRequest(kind string) {
+	a.changedForRequest(kind, func(review.Detail) bool { return true })
+}
+
+func (a *App) settingForRequest(key, value string) {
+	a.changedForRequest(actions.AskSetting, func(d review.Detail) bool { return d.Name == key && d.Value == value })
 }

@@ -14,6 +14,8 @@ import {review} from '../models';
 import {ratings} from '../models';
 import {context} from '../models';
 
+export function AcknowledgeAgentRequest(arg1:string):Promise<void>;
+
 export function AcknowledgeWhatsNew():Promise<void>;
 
 export function AddCustomAgent(arg1:string,arg2:Array<string>,arg3:number):Promise<void>;

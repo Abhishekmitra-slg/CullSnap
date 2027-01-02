@@ -164,6 +164,14 @@ func (l *library) StartAnalysis(context.Context, string) (func() bool, error) {
 	return l.start("analysis")
 }
 
+func (l *library) Shoots(context.Context) ([]actions.Shoot, error) {
+	return []actions.Shoot{{Path: file("-wedding"), Photos: 12, Date: "2026-06-01T10:00:00Z"}}, nil
+}
+
+func (l *library) Settings(context.Context) (map[string]string, error) {
+	return map[string]string{"exportRAW": "false", "useNativeSips": "true"}, nil
+}
+
 func (l *library) RatingConflicts(context.Context, string) ([]string, error) { return l.conflicts, nil }
 
 func (l *library) PaidAnalysisReady(context.Context) (bool, error) { return l.paid, nil }
@@ -373,7 +381,7 @@ func TestEveryFieldOfAnAnswerHasItsLineOfTheSetupSheet(t *testing.T) {
 			check(a.ToolName(), a.ResultType())
 		}
 	}
-	assert.Equal(t, 26, ready)
+	assert.Equal(t, 34, ready)
 }
 
 // A search numbers its groups from the start again, so an id of the search before

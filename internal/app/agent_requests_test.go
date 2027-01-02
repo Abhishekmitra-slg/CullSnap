@@ -105,3 +105,46 @@ func TestAChangeThePersonMakesAnswersItsRequest(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, requests)
 }
+
+func TestOnlyTheAskedSettingAndFolderAnswerTheirRequests(t *testing.T) {
+	t.Setenv(agentsSwitch, "1")
+	a := photoInfoApp(t)
+	dir, other := t.TempDir(), t.TempDir()
+	add := func(d review.Detail) string {
+		t.Helper()
+		d.Folder = dir
+		id, err := a.review.Requests().Add(review.NewRequest{Caller: "c1", Detail: d})
+		require.NoError(t, err)
+		return id
+	}
+	setting := add(review.Detail{Kind: actions.AskSetting, Name: "exportRAW", Value: "true"})
+	add(review.Detail{Kind: actions.AskOpen, Files: []string{other}})
+	show := add(review.Detail{Kind: actions.AskShow, Name: "aiProviders"})
+
+	requests, err := a.GetAgentRequests()
+	require.NoError(t, err)
+	require.Len(t, requests, 3)
+	assert.Equal(t, "A program asks to turn on “Export the RAW file of a picked JPEG or HEIC”.", requests[0].Title)
+	assert.Equal(t, "A program asks you to open Settings, AI providers.", requests[2].Title)
+
+	a.settingForRequest("exportRAW", "false")
+	a.settingForRequest("exportSidecars", "true")
+	a.openedForRequest(dir)
+	require.NoError(t, a.AcknowledgeAgentRequest(setting), "only a request to show is answered so")
+	assert.Len(t, a.review.Requests().Waiting(), 3)
+
+	a.settingForRequest("exportRAW", "true")
+	a.openedForRequest(other)
+	require.NoError(t, a.AcknowledgeAgentRequest(show))
+	assert.Empty(t, a.review.Requests().Waiting())
+}
+
+func TestEveryAskableSettingHasAValueAndAName(t *testing.T) {
+	values, err := agentLibrary{photoInfoApp(t)}.Settings(t.Context())
+	require.NoError(t, err)
+	for key, askable := range actions.AskableSettings() {
+		_, read := values[key]
+		assert.Equal(t, askable, read, key)
+		assert.Equal(t, askable, settingNames[key] != "", key)
+	}
+}

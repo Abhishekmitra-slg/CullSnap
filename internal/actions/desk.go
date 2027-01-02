@@ -53,6 +53,12 @@ const (
 	AskName    = "name"
 	AskHide    = "hide"
 	AskMerge   = "merge" // say that two people are the same
+	AskOpen    = "open"  // show another recent folder
+	AskImport  = "import"
+	AskCloud   = "cloud"
+	AskSetting = "setting"
+	AskInstall = "install" // open where the local models are installed
+	AskShow    = "show"    // open a section of Settings
 )
 
 // Ask is a step that a caller asks the person to take.
@@ -63,7 +69,8 @@ type Ask struct {
 	Scope  string   // of a paid analysis
 	Reason string   // in the caller's words
 	People []int    // the numbers of the people it is about
-	Name   string   // one that the person wrote themselves
+	Name   string   // of a person, as the person wrote it; or of a setting or section
+	Value  string   // what a setting should become
 }
 
 // Quoter is the Scope of a caller that the person writes to. Quoted reports

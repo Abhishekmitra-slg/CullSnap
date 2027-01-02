@@ -83,6 +83,8 @@ func TestACommandAnswersAsItsToolDoes(t *testing.T) {
 		"similar_list":          {},
 		"rankings_list":         {},
 		"rating_conflicts_list": {},
+		"shoots_list":           {},
+		"settings_list":         {},
 		// The analysis is stopped first, so that it does not run into the search.
 		"analysis_stop":  {},
 		"analysis_start": {},

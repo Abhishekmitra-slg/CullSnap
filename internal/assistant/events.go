@@ -105,6 +105,7 @@ type RequestEvent struct {
 	Files   []string `json:"files,omitempty"`
 	Scope   string   `json:"scope,omitempty"` // of a paid analysis
 	People  []int    `json:"people,omitempty"`
+	Value   string   `json:"value,omitempty"`
 	Name    string   `json:"name,omitempty"`
 }
 

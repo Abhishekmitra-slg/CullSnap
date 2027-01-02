@@ -58,6 +58,7 @@ type Detail struct {
 	Scope  string   // of a paid analysis
 	Reason string   // the caller's words, never CullSnap's
 	People []int    // the numbers of the people it is about
+	Value  string   // what a setting should become
 	Name   string   // one that the person wrote
 }
 

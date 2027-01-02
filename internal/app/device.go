@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/actions"
 	"cullsnap/internal/device"
 	"cullsnap/internal/logger"
 	"errors"
@@ -39,12 +40,17 @@ type deviceImportState struct {
 // ImportFromDevice imports photos from a connected device into the imports
 // folder. Returns the import directory path. On partial failure the directory
 // may still contain some imported files. A cancel by the user is not an error.
-func (a *App) ImportFromDevice(serial string) (_ string, err error) {
+func (a *App) ImportFromDevice(serial string) (dir string, err error) {
 	ctx, end, err := a.begin("device import")
 	if err != nil {
 		return "", err
 	}
 	defer end(&err)
+	defer func() {
+		if err == nil && dir != "" {
+			a.broughtForRequest(actions.AskImport)
+		}
+	}()
 	job := a.jobs.Start(jobImport, "", unitPhotos, func() {
 		if cancelErr := a.CancelImport(serial); cancelErr != nil {
 			logger.Log.Warn("device: failed to cancel import", "serial", serial, "error", cancelErr)

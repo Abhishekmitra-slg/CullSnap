@@ -12,7 +12,7 @@ import type { ClickKind } from './grid/PhotoGrid';
 import actionBarStyles from './loupe/ActionBar.module.css';
 import { SettingsView } from './settings/SettingsView';
 import { RunSheetHost } from './cloudai/RunSheet';
-import type { SectionId } from './settings/settings';
+import { SETTINGS, type SectionId } from './settings/settings';
 import { AddSheet, type AddRequest, type AddTab } from './add/AddSheet';
 import { CloudResultDialog } from './add/CloudResultDialog';
 import { useImports } from './add/useImports';
@@ -58,7 +58,7 @@ import { Reason } from './review/Reason';
 import { useDialogs } from './hooks/useDialogs';
 import { useHistory } from './hooks/useHistory';
 import { useEditMenu } from './hooks/useEditMenu';
-import { OpenLog } from '../wailsjs/go/app/App';
+import { AcknowledgeAgentRequest, OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
@@ -598,6 +598,31 @@ function App() {
     // A step that the assistant asks for opens as if the person had asked for
     // it. Nothing happens until they confirm it there.
     const reviewRequest = (request: RequestEvent) => {
+        switch (request.kind) {
+            // These are not about the photos of one folder.
+            case 'open':
+                closePage();
+                if (request.files?.[0]) void openFolder(request.files[0]);
+                return;
+            case 'import':
+                addPhotos('device');
+                return;
+            case 'cloud':
+                addPhotos('cloud');
+                return;
+            case 'setting': {
+                const setting = SETTINGS.find(s => 'key' in s && s.key === request.name);
+                openSettings(setting?.section, setting?.title);
+                return;
+            }
+            case 'install':
+                openSettings('aiAnalysis');
+                return;
+            case 'show':
+                openSettings(request.name as SectionId);
+                void AcknowledgeAgentRequest(request.id).catch(e => console.error('[assistant] failed to close the request:', e));
+                return;
+        }
         if (request.folder !== folder.photosDir) {
             toast.show({ title: 'Open the folder of this request first', kind: 'info' });
             return;

@@ -130,11 +130,25 @@ Whether the person has answered a request. Waits up to 20 seconds.
 - Permission: Lists and scores. Allowed at first. You can switch it off.
 - Arguments: id of the request, as the tool that made it answered
 
+### Read settings
+
+The settings that may be asked for, with their values.
+
+- Tool `settings_list`, command `cullsnap settings list`
+- Permission: Lists and scores. Allowed at first. You can switch it off.
+
 ### Summarize the shoot
 
 Counts the photos, videos and marks of the folder and says what can be analyzed.
 
 - Tool `shoot_summary`, command `cullsnap shoot summary`
+- Permission: Lists and scores. Allowed at first. You can switch it off.
+
+### List recent folders
+
+Recent folders with dates and counts, without names.
+
+- Tool `shoots_list`, command `cullsnap shoots list`
 - Permission: Lists and scores. Allowed at first. You can switch it off.
 
 ### Find similar shots
@@ -175,21 +189,6 @@ Offers to show one photo, or up to 500 as a filter. Nothing changes until the pe
 - Tool `window_show`, command `cullsnap window show <id>...`
 - Permission: Lists and scores. Allowed at first. You can switch it off.
 - Arguments: ids of 1 to 500 photos; a connected program may give their paths instead
-
-## Planned
-
-These have no tool yet.
-
-| What | Permission |
-| --- | --- |
-| Add photos from the cloud | Bring photos in. Always asks you. |
-| Open a folder | Change the folder CullSnap shows. Asks you at first. You can allow it. |
-| Add photos from a device | Bring photos in. Always asks you. |
-| Install a model | Settings and installs. Always asks you. |
-| Change a setting | Settings and installs. Always asks you. |
-| Read settings | Lists and scores. Allowed at first. You can switch it off. |
-| Show Settings | Settings and installs. Always asks you. |
-| List recent folders | Lists and scores. Allowed at first. You can switch it off. |
 
 ## What no program can do
 

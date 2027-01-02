@@ -101,3 +101,39 @@ type quoting struct {
 }
 
 func (q *quoting) Quoted(text string) bool { return strings.Contains(q.said, text) }
+
+func TestAskingToBringPhotosAndChangeSettings(t *testing.T) {
+	c, d := newDesk(t)
+	c.scope.kind = actions.Session
+
+	shoots := c.ok("shoots_list", "")["shoots"].([]any)
+	assert.Len(t, shoots, 1)
+	assert.Len(t, c.ok("settings_list", "")["settings"], 2)
+
+	for tool, call := range map[string]struct{ args, kind string }{
+		"folder_open_request":    {`{"shoot":"folder1"}`, actions.AskOpen},
+		"import_request":         {`{}`, actions.AskImport},
+		"cloud_download_request": {`{}`, actions.AskCloud},
+		"install_request":        {`{}`, actions.AskInstall},
+		"setting_change_request": {`{"setting":"exportRAW","value":"true"}`, actions.AskSetting},
+		"settings_show_request":  {`{"section":"aiProviders"}`, actions.AskShow},
+	} {
+		_, err := c.at(d, tool, call.args)
+		assert.NoError(t, err, tool)
+		assert.Equal(t, call.kind, d.asked.Kind, tool)
+	}
+
+	for args, want := range map[string]actions.Code{
+		`{"setting":"autoUpdate","value":"false"}`:    actions.CodeRefused,
+		`{"setting":"ExportRAW","value":"true"}`:      actions.CodeRefused,
+		`{"setting":"exportRAW","value":"false"}`:     actions.CodeRefused,
+		`{"setting":"exportRAW","value":"sometimes"}`: actions.CodeInvalid,
+	} {
+		_, err := c.at(d, "setting_change_request", args)
+		assert.Equal(t, want, code(t, err), args)
+	}
+	_, err := c.at(d, "settings_show_request", `{"section":"aiAssistants"}`)
+	assert.Equal(t, actions.CodeInvalid, code(t, err), "its own limits")
+	_, err = c.at(d, "folder_open_request", `{"shoot":"folder9"}`)
+	assert.Equal(t, actions.CodeUnknownID, code(t, err))
+}

@@ -1620,6 +1620,7 @@ export namespace assistant {
 	    files?: string[];
 	    scope?: string;
 	    people?: number[];
+	    value?: string;
 	    name?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1639,6 +1640,7 @@ export namespace assistant {
 	        this.files = source["files"];
 	        this.scope = source["scope"];
 	        this.people = source["people"];
+	        this.value = source["value"];
 	        this.name = source["name"];
 	    }
 	}
