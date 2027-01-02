@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
 import type {AgentInfo, AssistantModels, AssistantSignIn} from '../backend';
 import {AssistantTab} from './AssistantTab';
-import {receiveProposal, receiveState, resetAssistant} from './assistantStore';
+import {receiveCost, receiveProposal, receiveState, resetAssistant} from './assistantStore';
 import type {AssistantChoice} from '../settings/useAssistants';
 
 vi.mock('../../wailsjs/go/app/App');
@@ -84,5 +84,6 @@ it('says on the first send what CullSnap’s assistant may cost', async () => {
     render(<AssistantTab assistants={[own]} folder="/shoots/harbour" current="" selected={() => []} onLeave={() => {}} onReviewRequest={() => {}} />);
     await user.type(screen.getByRole('textbox'), 'Which is sharpest?');
     await user.click(screen.getByRole('button', {name: 'Send · up to $0.50'}));
-    expect(screen.getByRole('button', {name: 'Send'})).toBeTruthy();
+    act(() => receiveCost({spent: 30, limit: 50}));
+    expect(screen.getByRole('button', {name: 'Send · up to $0.20'})).toBeTruthy();
 });

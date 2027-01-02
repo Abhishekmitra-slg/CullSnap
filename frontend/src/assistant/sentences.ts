@@ -81,3 +81,9 @@ export function limitsUsed(u: Usage): string {
 export function costSoFar({spent, limit}: {spent: number; limit: number}): string {
     return `This conversation: ${dollars(spent)} of ${dollars(limit)}`;
 }
+
+/** The send button of a conversation that may cost limitUSD: what is left of it. */
+export function sendUpTo(limitUSD: number, cost: {spent: number; limit: number} | null): string {
+    const left = cost ? Math.max(0, cost.limit - cost.spent) : Math.round(limitUSD * 100);
+    return `Send · up to ${dollars(left)}`;
+}

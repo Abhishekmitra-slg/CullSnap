@@ -17,7 +17,7 @@ export interface Scene {
     /** The gallery page of the base components instead of the app. */
     components?: boolean;
     /** A gallery page of the assistant, which the app does not show yet. */
-    assistant?: 'assistant' | 'assistant-cards' | 'assistant-narrow' | 'assistant-own';
+    assistant?: 'assistant' | 'assistant-cards' | 'assistant-narrow' | 'assistant-own' | 'assistant-own-ready';
 }
 
 const dialog = (page: Page) => expect(page.getByRole('dialog')).toBeVisible();
@@ -434,6 +434,7 @@ export const scenes: Scene[] = [
     {name: 'assistant-cards', assistant: 'assistant-cards', viewport: {width: 1280, height: 1300}},
     {name: 'assistant-narrow', assistant: 'assistant-narrow', viewport: {width: 1280, height: 1000}},
     {name: 'assistant-own', assistant: 'assistant-own'},
+    {name: 'assistant-own-ready', assistant: 'assistant-own-ready'},
 ];
 
 export type Theme = 'dark' | 'light';

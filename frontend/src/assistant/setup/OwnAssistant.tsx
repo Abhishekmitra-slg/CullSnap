@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {
     AgreeToOwnAssistant, GetOwnAssistant, GetOwnAssistantConsent, ListAIModels, SetOwnAssistantLimit,
     TestOwnAssistant, WithdrawOwnAssistantConsent,
@@ -36,6 +36,9 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
     // The provider's list, null until it was asked for. It is not asked for
     // unasked, as that sends the key to the provider.
     const [models, setModels] = useState<AIModel[] | null>(null);
+    // The provider of the list that is wanted, as another may be chosen while
+    // one is on the way.
+    const wanted = useRef('');
     const [limit, setLimit] = useState('');
     const [consent, setConsent] = useState<AIConsentRequest | null>(null);
     const [busy, setBusy] = useState(false);
@@ -77,6 +80,7 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
     const checked = setup.tested && provider === setup.providerID && (model.trim() || chosen?.model) === setup.model;
 
     return (
+        <>
         <div role="group" aria-label={OWN_ASSISTANT_NAME} className={`${settings.block} ${styles.row}`}>
             <div className={settings.item}>
                 <span><strong>{OWN_ASSISTANT_NAME}</strong> · {checked && setup.agreed ? 'Ready' : 'Not set up'}</span>
@@ -87,6 +91,7 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
             ) : <>
                 <Select label="Provider" value={provider} options={usable.map(one => ({value: one.id, label: one.name}))}
                     onChange={id => {
+                        wanted.current = '';
                         setProvider(id);
                         setModel('');
                         setModels(null);
@@ -95,18 +100,22 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
                     <Select label="Model" value={model === chosen.model ? '' : model}
                         options={menu(models, chosen.model)} onChange={setModel} />
                 ) : (
-                    <label className={styles.field}>
-                        Model
-                        <input value={model} placeholder={chosen?.model} spellCheck={false} onChange={e => setModel(e.target.value)} />
-                    </label>
-                )}
-                <div className={settings.buttons}>
-                    {!models?.length && <Button size="small" kind="quiet" busy={busy} disabled={!chosen}
-                        onClick={() => void attempt('models', async () => {
+                    // The list belongs to the field, not to the buttons of the row.
+                    <div className={styles.model}>
+                        <label className={styles.field}>
+                            Model
+                            <input value={model} placeholder={chosen?.model} spellCheck={false} onChange={e => setModel(e.target.value)} />
+                        </label>
+                        <Button size="small" kind="quiet" busy={busy} disabled={!chosen} onClick={() => void attempt('models', async () => {
+                            wanted.current = provider;
                             const found = await ListAIModels(provider) ?? [];
+                            if (wanted.current !== provider) return;
                             if (!found.length) setProblem('This provider has no list of models. Type the name.');
                             setModels(found);
-                        })}>Choose from a list</Button>}
+                        })}>Choose from a list</Button>
+                    </div>
+                )}
+                <div className={settings.buttons}>
                     {!checked && <Button size="small" busy={busy} disabled={!chosen} onClick={() => void attempt('check', async () => {
                         const result = await TestOwnAssistant(provider, model.trim());
                         if (!result.works) setProblem(result.problem);
@@ -149,5 +158,7 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
                     }} />
             )}
         </div>
+        <h4 className={styles.others}>Other assistants</h4>
+        </>
     );
 }

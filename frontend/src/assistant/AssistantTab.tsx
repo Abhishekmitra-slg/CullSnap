@@ -15,6 +15,7 @@ import {Button} from '../ui/Button/Button';
 import {Select} from '../ui/Select/Select';
 import {addPrompt, clearConversation, setDirect, useConversation} from './assistantStore';
 import {Conversation, type ConversationActions, type ConversationProps} from './Conversation';
+import {sendUpTo} from './sentences';
 import styles from './assistant.module.css';
 import type {RequestEvent} from './types';
 
@@ -42,7 +43,7 @@ const NO_MODELS: AssistantModels['models'] = [];
 export function AssistantTab({
     assistants, folder, current, selected, onLeave, onReviewRequest, suggestions, waiting, reviewing, onChangeLimit,
 }: AssistantTabProps) {
-    const {subject, state} = useConversation();
+    const {subject, state, cost} = useConversation();
     const [chosen, setChosen] = useState('');
     const [problem, setProblem] = useState('');
     const [signIn, setSignIn] = useState<AssistantSignIn | null>(null);
@@ -183,8 +184,8 @@ export function AssistantTab({
             name={assistant.name}
             waiting={waiting}
             reviewing={reviewing}
-            // The first send of a conversation says what it may cost at most.
-            sendLabel={!subject && assistant.limitUSD ? `Send · up to $${assistant.limitUSD.toFixed(2)}` : undefined}
+            // The most that sending may still cost, where money is counted.
+            sendLabel={assistant.limitUSD ? sendUpTo(assistant.limitUSD, subject ? cost : null) : undefined}
             where={assistant.id === OWN_ASSISTANT
                 ? ownAssistantSendsTo(assistant.sendsTo)
                 : assistantSendsTo(assistant.name, assistant.sendsTo, false)}
