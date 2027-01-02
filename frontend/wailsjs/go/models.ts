@@ -1327,6 +1327,69 @@ export namespace app {
 	        this.totalMB = source["totalMB"];
 	    }
 	}
+	export class OwnAssistantProvider {
+	    id: string;
+	    name: string;
+	    model: string;
+	    tested: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new OwnAssistantProvider(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.model = source["model"];
+	        this.tested = source["tested"];
+	    }
+	}
+	export class OwnAssistant {
+	    providers: OwnAssistantProvider[];
+	    providerID: string;
+	    model: string;
+	    sendsTo: string;
+	    tested: boolean;
+	    agreed: boolean;
+	    limitUSD: number;
+	    priced: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new OwnAssistant(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.providers = this.convertValues(source["providers"], OwnAssistantProvider);
+	        this.providerID = source["providerID"];
+	        this.model = source["model"];
+	        this.sendsTo = source["sendsTo"];
+	        this.tested = source["tested"];
+	        this.agreed = source["agreed"];
+	        this.limitUSD = source["limitUSD"];
+	        this.priced = source["priced"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
 	export class PausedCloudRun {
 	    canContinue: boolean;
 	    priced: boolean;

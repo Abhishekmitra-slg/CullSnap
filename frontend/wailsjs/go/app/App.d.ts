@@ -22,6 +22,8 @@ export function AddFoundAgent(arg1:string,arg2:number):Promise<void>;
 
 export function AgreeToAIProvider(arg1:string,arg2:number,arg3:string):Promise<void>;
 
+export function AgreeToOwnAssistant(arg1:number,arg2:string):Promise<void>;
+
 export function AnnouncedRatingFiles():Promise<void>;
 
 export function AskAssistant(arg1:app.AssistantPrompt):Promise<app.AssistantSignIn>;
@@ -176,6 +178,10 @@ export function GetMirrorStats():Promise<app.MirrorStats>;
 
 export function GetOpenProposals(arg1:string):Promise<Array<assistant.ProposalEvent>>;
 
+export function GetOwnAssistant():Promise<app.OwnAssistant>;
+
+export function GetOwnAssistantConsent(arg1:string):Promise<app.AIConsentRequest>;
+
 export function GetPersonPicture(arg1:number):Promise<string>;
 
 export function GetPhotoAIScore(arg1:string):Promise<analysis.PhotoAIScore>;
@@ -304,6 +310,8 @@ export function SetAssistantModel(arg1:string,arg2:string):Promise<void>;
 
 export function SetMarks(arg1:string,arg2:Array<storage.MarkChange>):Promise<Array<string>>;
 
+export function SetOwnAssistantLimit(arg1:number):Promise<void>;
+
 export function SetPhotoFlags(arg1:Array<string>,arg2:string,arg3:string):Promise<void>;
 
 export function SetPhotoRating(arg1:string,arg2:number):Promise<void>;
@@ -344,6 +352,8 @@ export function StopVLMEngine():Promise<void>;
 
 export function TestAIProvider(arg1:string):Promise<app.AITestResult>;
 
+export function TestOwnAssistant(arg1:string,arg2:string):Promise<app.AITestResult>;
+
 export function ToggleSelection(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function UndoDuplicateMove(arg1:string):Promise<moves.UndoDuplicatesResult>;
@@ -357,3 +367,5 @@ export function UseDefaultImportsFolder():Promise<app.ImportsStatus>;
 export function WatchMetrics(arg1:boolean):Promise<void>;
 
 export function WithdrawAIConsent(arg1:string):Promise<void>;
+
+export function WithdrawOwnAssistantConsent():Promise<void>;

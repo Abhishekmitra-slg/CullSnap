@@ -68,6 +68,8 @@ const (
 	LimitPictures    = "pictures"
 	LimitSuggestions = "suggestions"
 	LimitTime        = "time"
+	// LimitBudget is the money of CullSnap's own assistant.
+	LimitBudget = "budget"
 )
 
 // UsageEvent says how far the limits are used.

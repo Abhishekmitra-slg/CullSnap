@@ -1103,7 +1103,10 @@ func (a *App) WithdrawAIConsent(id string) (err error) {
 		return nil
 	})
 	a.stopCloudRuns(id) // one that started meanwhile
-	return err
+	if err != nil {
+		return err
+	}
+	return a.forgetOwnConsent(id)
 }
 
 // UseAIProvider chooses who describes photos: a provider that was tested and

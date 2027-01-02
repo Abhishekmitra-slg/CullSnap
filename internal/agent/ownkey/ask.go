@@ -135,7 +135,10 @@ func record(err error) {
 func failure(err error) error {
 	var stop *llm.StopError
 	var limit *budget.LimitError
+	var ours *Failure
 	switch {
+	case errors.As(err, &ours):
+		return ours
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded), errors.As(err, &limit):
 		return err
 	case errors.As(err, &stop):

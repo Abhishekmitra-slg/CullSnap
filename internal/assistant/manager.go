@@ -32,6 +32,8 @@ type Assistant struct {
 	ID, Name string
 	// Model and SendsTo are for the record, as far as they are known.
 	Model, SendsTo string
+	// Builtin is CullSnap's own assistant.
+	Builtin bool
 }
 
 // Prepared is an assistant that is checked and ready to start.
@@ -40,6 +42,9 @@ type Prepared struct {
 	Launch agent.Launch
 	// Release frees what was made for the conversation. It may be nil.
 	Release func()
+	// Own makes the runner of CullSnap's own assistant, which is given what the
+	// conversation may do. Runner and Launch are then not used.
+	Own func(actions.Scope) (agent.Runner, error)
 }
 
 // Record is where turns and tool calls are written down.
