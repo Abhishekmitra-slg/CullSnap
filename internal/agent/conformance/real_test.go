@@ -221,7 +221,14 @@ func pinned(ctx context.Context, t *testing.T, list *catalog.Catalog, entry cata
 		require.NoError(t, installer.Install(ctx, entry.ID, entry.Agreement.Version, nil))
 		program, err := installer.Verify(ctx, entry.ID)
 		require.NoError(t, err)
-		return agent.Installed{Path: program.Path, Args: program.Args}, func() error {
+		// With the folders, the run is inside the system's lock where there is one,
+		// which can hide that an agent's own settings let it out: a second run
+		// without tries those.
+		var dirs []string
+		if os.Getenv("CULLSNAP_CONFORMANCE_UNLOCKED") == "" {
+			dirs = []string{program.Dir, filepath.Dir(program.Path)}
+		}
+		return agent.Installed{Path: program.Path, Args: program.Args, Dirs: dirs}, func() error {
 			_, err := installer.Verify(ctx, entry.ID)
 			return err
 		}

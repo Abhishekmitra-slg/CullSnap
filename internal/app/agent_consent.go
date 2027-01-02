@@ -5,6 +5,7 @@ import (
 	"cullsnap/internal/agent"
 	"cullsnap/internal/agent/catalog"
 	"cullsnap/internal/agent/find"
+	"cullsnap/internal/agent/lock"
 	"cullsnap/internal/storage"
 	"fmt"
 )
@@ -23,6 +24,8 @@ type AgentConsent struct {
 	// CanStill and StillSends are about the assistant's own program.
 	CanStill   string `json:"canStill"`
 	StillSends string `json:"stillSends"`
+	// Locked says that the system keeps the program from the person's files.
+	Locked bool `json:"locked"`
 	// Custom was added by its command, so nothing of it is switched off.
 	Custom bool `json:"custom"`
 	// Unchecked is a version that the switching off was not tried with.
@@ -51,6 +54,12 @@ func (a *App) GetAgentConsent(id, photoPath string) (consent *AgentConsent, err 
 	if err != nil {
 		return nil, fmt.Errorf("failed to list the assistant's tools: %w", err)
 	}
+	// Only what CullSnap installed is locked in, as only its folders are known.
+	added, found, err := a.store.Agent(id)
+	if err != nil {
+		return nil, err
+	}
+	consent.Locked = found && added.Source == storage.AgentInstalled && lock.Available()
 	consent.Version, consent.Sees = agent.ConsentVersion, tools.Seen()
 	if consent.StoredKeys, err = a.hasStoredKeys(); err != nil {
 		return nil, err

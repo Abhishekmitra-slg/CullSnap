@@ -764,6 +764,7 @@ export namespace app {
 	    sees: string[];
 	    canStill: string;
 	    stillSends: string;
+	    locked: boolean;
 	    custom: boolean;
 	    unchecked: boolean;
 	    storedKeys: boolean;
@@ -782,6 +783,7 @@ export namespace app {
 	        this.sees = source["sees"];
 	        this.canStill = source["canStill"];
 	        this.stillSends = source["stillSends"];
+	        this.locked = source["locked"];
 	        this.custom = source["custom"];
 	        this.unchecked = source["unchecked"];
 	        this.storedKeys = source["storedKeys"];

@@ -10,12 +10,15 @@ package acp
 import (
 	"context"
 	"cullsnap/internal/agent"
+	"cullsnap/internal/agent/bridge"
+	"cullsnap/internal/agent/lock"
 	"cullsnap/internal/agent/proc"
 	"cullsnap/internal/logger"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -36,8 +39,12 @@ var _ agent.Runner = Runner{}
 // Start starts the agent's program and a session in it, with CullSnap's tools.
 func (r Runner) Start(ctx context.Context, launch agent.Launch, tools agent.Tools, sink agent.Sink) (agent.Conversation, error) {
 	stderr := &ring{}
+	path, args, err := locked(launch, tools)
+	if err != nil {
+		return nil, &agent.EndedError{Reason: launch.Name + " could not be locked in, so it was not started", Err: err}
+	}
 	process, err := proc.Start(proc.Spec{
-		Path: launch.Path, Args: launch.Args, Dir: launch.WorkDir, Env: launch.Env,
+		Path: path, Args: args, Dir: launch.WorkDir, Env: launch.Env,
 		Stderr: stderr, RuntimeDir: launch.RuntimeDir,
 	})
 	if err != nil {
@@ -57,6 +64,22 @@ func (r Runner) Start(ctx context.Context, launch agent.Launch, tools agent.Tool
 	}
 	logger.Log.Debug("agent: conversation started", slog.String("agent", launch.Name))
 	return c, nil
+}
+
+// locked returns what to start: the program itself, or the system's lock
+// around it, which also lets it start CullSnap for the tools.
+func locked(launch agent.Launch, tools agent.Tools) (path string, args []string, err error) {
+	if launch.Lock == nil {
+		return launch.Path, launch.Args, nil
+	}
+	rules := *launch.Lock
+	rules.Read = append(slices.Clone(rules.Read), tools.Server.Command)
+	for _, variable := range tools.Server.Env {
+		if variable.Name == bridge.SocketEnv {
+			rules.SocketDir = filepath.Dir(variable.Value)
+		}
+	}
+	return lock.Command(rules, launch.Path, launch.Args)
 }
 
 // startError turns what went wrong into what the person is told.

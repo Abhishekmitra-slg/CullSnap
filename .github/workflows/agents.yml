@@ -55,7 +55,7 @@ jobs:
         # The newest release is not ours to fix in a pull request.
         version: ${{ fromJSON(github.event_name == 'pull_request' && '["pinned"]' || '["pinned","newest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
@@ -74,4 +74,10 @@ jobs:
           # Codex on Windows asks the system for the home and ignores the
           # environment. The runner is thrown away afterwards.
           CULLSNAP_CONFORMANCE_REAL_HOME: ${{ runner.os == 'Windows' && '1' || '' }}
-        run: go test -v -count=1 -timeout 40m ./internal/agent/conformance
+        run: |
+          go test -v -count=1 -timeout 40m ./internal/agent/conformance
+          # On macOS the run above is inside the system's lock, which can hide
+          # that an agent's own settings let it out.
+          if [ "$RUNNER_OS" = macOS ]; then
+            CULLSNAP_CONFORMANCE_UNLOCKED=1 go test -v -count=1 -timeout 40m ./internal/agent/conformance
+          fi

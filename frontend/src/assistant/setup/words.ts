@@ -23,5 +23,8 @@ export const unchecked = (name: string) =>
 export const onWindows = (name: string) =>
     `On Windows, nothing but these settings keeps ${name} away from your other files.`;
 
+export const locked = (name: string) =>
+    `Your computer keeps ${name} away from your photos and other files. It can use the internet.`;
+
 export const STORED_KEYS =
     'A program that can run commands could read the API keys saved in CullSnap. Use keys with a spending limit.';

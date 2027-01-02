@@ -136,7 +136,12 @@ func (a *App) program(ctx context.Context, added storage.Agent, entry catalog.Ag
 		if err != nil {
 			return agent.Installed{}, nil, fmt.Errorf("failed to check the assistant's files: %w", err)
 		}
-		return agent.Installed{Path: program.Path, Args: program.Args}, os.Environ(), nil
+		// The folder of the program too: for an agent from npm that is Node.
+		var dirs []string
+		if program.Dir != "" {
+			dirs = []string{program.Dir, filepath.Dir(program.Path)}
+		}
+		return agent.Installed{Path: program.Path, Args: program.Args, Dirs: dirs}, os.Environ(), nil
 	}
 	program, err := find.Check(added.Path)
 	switch {
