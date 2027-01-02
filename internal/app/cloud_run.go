@@ -669,7 +669,7 @@ func (a *App) monthLeft(p *storage.AIProvider, price llm.Price) (cost budget.Mon
 	return cost, tokens, costLimited, tokensLimited, nil
 }
 
-// EstimateCloudRun looks at a folder and says what analysis.Describing it with the chosen
+// EstimateCloudRun looks at a folder and says what describing it with the chosen
 // provider would send and cost. Its id confirms exactly that to StartCloudRun.
 // shown is read for the scope "shown" and for its count in every scope.
 func (a *App) EstimateCloudRun(folder, scope string, shown []string) (_ CloudRunEstimate, err error) {

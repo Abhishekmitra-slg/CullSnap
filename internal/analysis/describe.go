@@ -32,7 +32,7 @@ const (
 // Analysing the photo again starts over.
 const MaxDescribeAttempts = 3
 
-// DescriptionStore is what Describing and ranking need of the database.
+// DescriptionStore is what describing and ranking need of the database.
 type DescriptionStore interface {
 	Recorder
 	GetAIScore(photoPath string) (*storage.AIScore, error)
@@ -392,7 +392,7 @@ func (w *Descriptions) ToDescribe(folderPath string, photos, toScore []model.Pho
 	return result
 }
 
-// CountMissing counts what photosToDescribe would find next time.
+// CountMissing counts what ToDescribe would find next time.
 func (w *Descriptions) CountMissing(folderPath string, photos []model.Photo) MissingDescriptions {
 	var missing MissingDescriptions
 	scores, described, err := w.loadState(folderPath)

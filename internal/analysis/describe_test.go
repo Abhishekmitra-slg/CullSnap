@@ -137,3 +137,36 @@ func TestAStoppedEngineEndsTheStep(t *testing.T) {
 	assert.Contains(t, f.events, "ai:step-failed")
 	assert.Equal(t, MissingDescriptions{Retry: 2}, f.CountMissing(f.folder, f.photos), "the photos are not to blame")
 }
+
+// runRecorder keeps the runs that were started.
+type runRecorder struct {
+	DescriptionStore
+	runs []trace.NewRun
+}
+
+func (r *runRecorder) StartRun(run trace.NewRun) (trace.By, error) {
+	r.runs = append(r.runs, run)
+	return r.DescriptionStore.StartRun(run)
+}
+
+// The record ties a description to the analysis that it was made in.
+func TestDescribingIsPartOfItsAnalysisAndCounted(t *testing.T) {
+	f := newDescribingFixture(t)
+	recorder := &runRecorder{DescriptionStore: f.store}
+	f.store = recorder
+	counted := 0
+	f.usageChanged = func() { counted++ }
+	scoring, err := StartRun(recorder, trace.RunScore, OwnMaker("model"), f.folder, "", trace.By{})
+	require.NoError(t, err)
+
+	used := false
+	plan := vlm.BuildExecutionPlan(len(f.photos), vlm.TierPower)
+	f.DescribeHere(t.Context(), f.folder, f.photos, plan, &used, scoring)
+	f.RankHere(t.Context(), f.folder, &used, scoring)
+
+	require.Len(t, recorder.runs, 3)
+	for _, run := range recorder.runs[1:] {
+		assert.Equal(t, scoring.Run(), run.PartOf, "%s", run.Kind)
+	}
+	assert.Equal(t, 2, counted, "the window is told after each step")
+}
