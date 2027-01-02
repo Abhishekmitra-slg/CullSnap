@@ -13,14 +13,14 @@ import {filesOf} from '../shots';
 import {toast} from '../ui/Toast/toast';
 import {changesOf, rowsOf, stateOf, stepOf, STORED, suggested, summaryOf, type Row, type RowState} from './rows';
 
+/** What arrives together is read once. */
+const SOON_MS = 100;
 /** Marks are saved before the rows are compared with them again. */
 const REREAD_MS = 300;
 
 interface Options {
     /** The open folder, '' for none. */
     dir: string;
-    /** Whether an assistant is set up: without one nothing is asked. */
-    enabled: boolean;
     marks: Marks;
     raws: ReadonlyMap<string, string>;
     /** Shows these files and nothing else, and reports whether any is there. */
@@ -40,9 +40,11 @@ interface Applied {
 
 const NONE: ReadonlyMap<number, Proposal> = new Map();
 
-export function useReview({dir, enabled, marks, raws, showPhotos, visible, filterRun, clearRunFilter, undo}: Options) {
+export function useReview({dir, marks, raws, showPhotos, visible, filterRun, clearRunFilter, undo}: Options) {
     const [loaded, setLoaded] = useState<{dir: string; proposals: ReadonlyMap<number, Proposal>}>({dir: '', proposals: NONE});
     const [asked, setAsked] = useState<{run: number; paths: string[]; by: string} | null>(null);
+    // "Later" on the bar of what waits: until more arrives or the folder changes.
+    const [putOff, setPutOff] = useState(false);
     const applied = useRef(new Map<number, Applied>());
     // What an assistant marked itself, by run, to show it and to say how much of
     // it a take back left.
@@ -50,7 +52,7 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
     const dirRef = useRef(dir);
     dirRef.current = dir;
 
-    const proposals = enabled && loaded.dir === dir ? loaded.proposals : NONE;
+    const proposals = loaded.dir === dir ? loaded.proposals : NONE;
     const proposalsRef = useRef(proposals);
     proposalsRef.current = proposals;
 
@@ -58,13 +60,15 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
         if (folder !== dirRef.current) return;
         setLoaded(last => {
             const next = new Map(last.dir === folder ? last.proposals : NONE);
-            if (proposal) next.set(run, proposal);
+            // A run of another folder is not shown here: a program can suggest
+            // about any folder that was opened.
+            if (proposal && proposal.folder === folder) next.set(run, proposal);
             else next.delete(run);
             return {dir: folder, proposals: next};
         });
     }, []);
 
-    // A run of another folder, or one that is gone, is refused: it is dropped.
+    // A run that is gone is refused: it is dropped.
     const read = useCallback(async (folder: string, run: number): Promise<Proposal | null> => {
         try {
             const proposal = await GetProposal(run);
@@ -77,27 +81,65 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
         }
     }, [keep]);
 
+    // A program decides how often it tells, and each read looks at every file of
+    // a run: so one read of a run is under way and one waits, no more.
+    const queued = useRef(new Map<string, 'waiting' | 'reading' | 'again'>());
+    const schedule = useCallback((folder: string, run: number) => {
+        const key = `${run}\n${folder}`;
+        const state = queued.current.get(key);
+        if (state === 'reading') queued.current.set(key, 'again');
+        if (state) return;
+        queued.current.set(key, 'waiting');
+        setTimeout(() => {
+            queued.current.set(key, 'reading');
+            void read(folder, run).finally(() => {
+                const again = queued.current.get(key) === 'again';
+                queued.current.delete(key);
+                if (again && folder === dirRef.current) schedule(folder, run);
+            });
+        }, SOON_MS);
+    }, [read]);
+
     useEffect(() => {
-        if (!enabled || !dir) return;
-        GetOpenProposals(dir)
+        setPutOff(false);
+        if (!dir) return;
+        Promise.resolve(GetOpenProposals(dir))
             .then(waiting => Promise.all((waiting ?? []).map(p => read(dir, p.run))))
             .catch(e => reportError('review: list suggestions', e));
-        return EventsOn('agent:proposal', (p: {run: number}) => void read(dir, p.run));
-    }, [dir, enabled, read]);
+        // A conversation tells of its own runs, and the app of every other one.
+        const changed = (p: {run: number; folder?: string}) => {
+            if (p.folder !== undefined && p.folder !== dir) return;
+            setPutOff(false);
+            schedule(dir, p.run);
+        };
+        const stops = [EventsOn('agent:proposal', changed), EventsOn('review:changed', changed)];
+        return () => stops.forEach(stop => stop?.());
+    }, [dir, read, schedule]);
 
     // What an assistant marked itself is already saved.
     const takeInRef = useRef(marks.takeIn);
     takeInRef.current = marks.takeIn;
     useEffect(() => {
-        if (!enabled || !dir) return;
+        if (!dir) return;
         return EventsOn('agent:marked', (m: {run: number; by: string; folder: string; changes: MarkChange[]}) => {
-            marked.current.set(m.run, {folder: m.folder, paths: [...marked.current.get(m.run)?.paths ?? [], ...m.changes.map(c => c.path)]});
+            // The assistant's own taking back comes the same way, and leaves the list.
+            const paths = new Set(marked.current.get(m.run)?.paths);
+            for (const c of m.changes) {
+                if ((c.setFlag && c.flagTo !== 'none') || (c.setStars && c.starsTo > 0)) {
+                    paths.add(c.path);
+                    continue;
+                }
+                // Taken back, maybe from an earlier turn than the one that says so.
+                paths.delete(c.path);
+                for (const own of marked.current.values()) own.paths = own.paths.filter(p => p !== c.path);
+            }
+            marked.current.set(m.run, {folder: m.folder, paths: [...paths]});
             // Another folder's marks are read when it is opened, and are no step
             // of this one's history.
             if (m.folder !== dirRef.current) return;
             void takeInRef.current(m.changes, m.by, m.run);
         });
-    }, [dir, enabled]);
+    }, [dir]);
 
     const takeBack = useCallback(async (run: number) => {
         try {
@@ -263,6 +305,7 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
     }, [asked, done, read]);
 
     return {
+        putOff, later: useCallback(() => setPutOff(true), []),
         review, rowsAt, byFile, open, waitingInReview: inReview.length, acceptedInReview: accepted.length,
         start, done, choose, apply, undoRun, showApplied, dismiss, takeBack,
     };
