@@ -90,6 +90,9 @@ type OwnAssistant struct {
 	// to what is sent. Both are needed before a conversation.
 	Tested bool `json:"tested"`
 	Agreed bool `json:"agreed"`
+	// Free says that the provider is on this computer or in the person's
+	// network, so that no money is counted.
+	Free bool `json:"free"`
 	// LimitUSD is what one conversation may cost.
 	LimitUSD float64 `json:"limitUSD"`
 	// Priced is false where nobody knows the price, so that only tokens can be
@@ -206,6 +209,7 @@ func (a *App) GetOwnAssistant() (_ OwnAssistant, err error) {
 			return OwnAssistant{}, err
 		}
 		price := priceOf(&chosen, profile)
+		out.Free = addressOf(&chosen, profile).Local()
 		out.ProviderID, out.Model, out.SendsTo = p.ID, chosen.Model, hostOf(&chosen)
 		out.Tested, out.Agreed, out.Priced = r.tested(&chosen), r.agreed(&chosen), price.Known
 	}

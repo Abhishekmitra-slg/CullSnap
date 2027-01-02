@@ -202,6 +202,14 @@
     cursor: default;
 }
 
+/* One line, however long the assistant's name is: the field's height is that of
+   what is written. */
+.composer textarea::placeholder {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .composer textarea {
     flex: 1;
     min-width: 0;
@@ -233,6 +241,35 @@
     align-items: center;
     gap: var(--space-2);
     font-size: var(--font-12);
+}
+
+/* Drawn here: WebKitGTK paints its own empty box white in the dark theme, which
+   reads as ticked. */
+.direct input {
+    appearance: none;
+    flex: none;
+    display: grid;
+    place-content: center;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    border: 1px solid var(--color-text-2);
+    border-radius: 3px;
+    background: transparent;
+}
+
+.direct input:checked {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+}
+
+.direct input:checked::after {
+    content: '';
+    width: 4px;
+    height: 8px;
+    border: solid var(--color-on-primary);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
 }
 
 /* The field with the line under it. */

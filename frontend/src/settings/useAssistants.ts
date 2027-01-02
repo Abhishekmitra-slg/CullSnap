@@ -17,7 +17,7 @@ async function ownAssistant(): Promise<AssistantChoice[]> {
         if (!own?.tested || !own.agreed) return [];
         const provider = own.providers.find(one => one.id === own.providerID);
         return [{id: OWN_ASSISTANT, name: OWN_ASSISTANT_NAME, sendsTo: provider?.name ?? own.sendsTo, setUp: true,
-            limitUSD: own.priced ? own.limitUSD : undefined} as AssistantChoice];
+            limitUSD: own.priced && !own.free ? own.limitUSD : undefined} as AssistantChoice];
     } catch {
         return [];
     }

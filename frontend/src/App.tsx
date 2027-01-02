@@ -1158,6 +1158,7 @@ function App() {
                         onSetUpAI={() => showDialog('aiOnboarding')}
                         photoPath={activePhotoPath || ''}
                         onClose={closePage}
+                        onAIChanged={ai.refreshStatus}
                     />
                 )}
                 inspector={(

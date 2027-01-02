@@ -38,18 +38,24 @@ interface SettingsViewProps {
     /** The open photo, shown as the sample of what a provider would get. */
     photoPath?: string;
     onClose: () => void;
+    /** AI analysis was switched on or off, which the window behind also shows. */
+    onAIChanged?: () => void;
 }
 
 /**
  * The settings, shown in place of the photos. A change is saved at once. Render it only
  * while it is open. data-takes-keys keeps the photo shortcuts off behind it.
  */
-export function SettingsView({ initialSection = 'general', initialQuery = '', photoPath = '', onClose, ...rest }: SettingsViewProps) {
+export function SettingsView({ initialSection = 'general', initialQuery = '', photoPath = '', onClose, onAIChanged, ...rest }: SettingsViewProps) {
     const [section, setSection] = useState<SectionId>(initialSection);
     const [query, setQuery] = useState(initialQuery);
     const [version, setVersion] = useState(0);
     const { states, report } = useSaveStates();
     const { config, problem, save, reload } = useSettings(report);
+    const analysis = config?.aiScoringEnabled;
+    useEffect(() => {
+        if (analysis !== undefined) onAIChanged?.();
+    }, [analysis, onAIChanged]);
     const searchBox = useRef<HTMLInputElement>(null);
     const navButtons = useRef<Partial<Record<SectionId, HTMLButtonElement | null>>>({});
     const providers = useProviders(version);

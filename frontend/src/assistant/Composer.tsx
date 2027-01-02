@@ -49,7 +49,7 @@ export function Composer({name, busy, hint, blocked, onSend, onLeave}: ComposerP
         }
     };
     return (
-        <div className={styles.composerArea}>
+        <div className={styles.composerArea} data-composer>
         <div className={styles.composer}>
             <textarea ref={field} rows={1} value={text} aria-label={`Ask ${name}`} placeholder={blocked ?? `Ask ${name}`}
                 onChange={e => setText(e.target.value)} onKeyDown={keyDown} />
