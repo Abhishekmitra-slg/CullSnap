@@ -929,7 +929,11 @@ func (a *App) StartCloudRun(id string, opts CloudRunOptions) (err error) {
 		return errOldEstimate
 	}
 	ticket.capUSD, ticket.capTokens, ticket.forgetPeople = capUSD, capTokens, opts.ForgetPeople
-	return a.runTicket(ctx, ticket, true)
+	if err := a.runTicket(ctx, ticket, true); err != nil {
+		return err
+	}
+	a.paidRunForRequest(ticket.folder)
+	return nil
 }
 
 // runLeft is what a ticket may still spend. The ledger holds it: the parts of a

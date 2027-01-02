@@ -1,11 +1,14 @@
 package app
 
 import (
+	"cullsnap/internal/actions"
 	"cullsnap/internal/analysis"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/review"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
+	"slices"
 )
 
 func (a *App) engineDeps() analysis.EngineDeps {
@@ -80,17 +83,44 @@ func (a *App) GetPhotoAIScore(photoPath string) (*analysis.PhotoAIScore, error) 
 
 // RenameFaceCluster updates the label for a face cluster.
 func (a *App) RenameFaceCluster(clusterID int, label string) error {
-	return a.analysis.RenamePerson(clusterID, label)
+	if err := a.analysis.RenamePerson(clusterID, label); err != nil {
+		return err
+	}
+	a.namedForRequest(clusterID, label)
+	return nil
 }
 
 // MergeFaceClusters merges sourceID into targetID.
 func (a *App) MergeFaceClusters(sourceID, targetID int) error {
-	return a.analysis.MergePeople(sourceID, targetID)
+	if err := a.analysis.MergePeople(sourceID, targetID); err != nil {
+		return err
+	}
+	a.changedForRequest(actions.AskMerge, func(d review.Detail) bool {
+		return slices.Contains(d.People, sourceID) && slices.Contains(d.People, targetID)
+	})
+	return nil
+}
+
+// UndoFaceMerge takes back the latest merge into a person: the other one is
+// there again with the faces that are still where the merge put them.
+func (a *App) UndoFaceMerge(targetID int) (err error) {
+	_, end, err := a.begin("undoing a merge of people")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	return a.analysis.UndoMerge(targetID)
 }
 
 // HideFaceCluster sets the hidden flag on a cluster.
 func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
-	return a.analysis.HidePerson(clusterID, hidden)
+	if err := a.analysis.HidePerson(clusterID, hidden); err != nil {
+		return err
+	}
+	if hidden {
+		a.changedForRequest(actions.AskHide, func(d review.Detail) bool { return slices.Contains(d.People, clusterID) })
+	}
+	return nil
 }
 
 // GetVLMRankingsForFolder returns all VLM ranking groups for a folder.

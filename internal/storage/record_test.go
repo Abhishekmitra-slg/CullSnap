@@ -96,6 +96,16 @@ func writeCases(cluster, other int64) map[string]writeCase {
 		"RenameFaceCluster": {func(_ *testing.T, s *SQLiteStore, by trace.By) error {
 			return s.RenameFaceCluster(by, cluster, "Mia B")
 		}, []string{"people"}},
+		"UndoFaceMerge": {func(_ *testing.T, s *SQLiteStore, by trace.By) error {
+			if _, err := s.SaveFaceDetection(by, &FaceDetection{PhotoPath: recordOther, ClusterID: &other}); err != nil {
+				return err
+			}
+			if err := s.MergeFaceClusters(by, other, cluster); err != nil {
+				return err
+			}
+			_, err := s.UndoFaceMerge(by, cluster)
+			return err
+		}, []string{"faces", "people", "people"}},
 		"MergeFaceClusters": {func(_ *testing.T, s *SQLiteStore, by trace.By) error {
 			return s.MergeFaceClusters(by, other, cluster)
 		}, []string{"people"}},

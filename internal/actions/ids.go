@@ -10,17 +10,19 @@ import (
 // shots, so that no file name or person's name has to leave the app. A number is
 // given at the first use and never given again.
 type IDs struct {
-	photos idTable[string]
-	people idTable[int]
-	groups idTable[string]
+	photos  idTable[string]
+	people  idTable[int]
+	groups  idTable[string]
+	folders idTable[string]
 }
 
 // NewIDs returns an empty table.
 func NewIDs() *IDs {
 	return &IDs{
-		photos: idTable[string]{prefix: "p", kind: "photo"},
-		people: idTable[int]{prefix: "person", kind: "person"},
-		groups: idTable[string]{prefix: "group", kind: "group"},
+		photos:  idTable[string]{prefix: "p", kind: "photo"},
+		people:  idTable[int]{prefix: "person", kind: "person"},
+		groups:  idTable[string]{prefix: "group", kind: "group"},
+		folders: idTable[string]{prefix: "folder", kind: "folder"},
 	}
 }
 
@@ -30,7 +32,13 @@ func (t *IDs) Photo(path string) string { return t.photos.id(path) }
 // PhotoPath returns the path behind a photo's id.
 func (t *IDs) PhotoPath(id string) (string, error) { return t.photos.value(id) }
 
-// Person returns the id of a face cluster.
+// Folder returns the id of a folder.
+func (t *IDs) Folder(path string) string { return t.folders.id(path) }
+
+// FolderPath returns the folder behind an id.
+func (t *IDs) FolderPath(id string) (string, error) { return t.folders.value(id) }
+
+// Person returns the id of the person of a face cluster.
 func (t *IDs) Person(cluster int) string { return t.people.id(cluster) }
 
 // PersonCluster returns the face cluster behind a person's id.

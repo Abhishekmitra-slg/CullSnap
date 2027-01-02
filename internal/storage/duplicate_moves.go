@@ -236,6 +236,7 @@ var photoPathColumns = []struct{ table, column, markedAt string }{
 	{"ai_scores", "photo_path", ""},
 	{"scoring_plugins", "photo_path", ""},
 	{"face_clusters", "representative_path", ""},
+	{"face_merges", "representative_path", ""},
 	{"face_detections", "photo_path", ""},
 	{"vlm_scores", "photo_path", ""},
 	{"vlm_rankings", "photo_path", ""},

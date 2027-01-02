@@ -181,3 +181,29 @@ func (l agentLibrary) CanAnalyze(context.Context) actions.Analyses {
 		Descriptions: l.a.engine.Supported() || l.a.cloudActive(),
 	}
 }
+
+// Shoots implements actions.Library.
+func (l agentLibrary) Shoots(context.Context) ([]actions.Shoot, error) {
+	shoots, err := l.a.GetRecentShoots()
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the recent folders: %w", err)
+	}
+	folders := make([]actions.Shoot, len(shoots))
+	for i := range shoots {
+		folders[i] = actions.Shoot{Path: shoots[i].Path, Photos: shoots[i].Photos, Date: shoots[i].Date}
+	}
+	return folders, nil
+}
+
+// Settings implements actions.Library. A setting that is not askable is not
+// even read for a caller.
+func (l agentLibrary) Settings(context.Context) (map[string]string, error) {
+	cfg := *l.a.config()
+	values := map[string]string{}
+	for key, askable := range actions.AskableSettings() {
+		if setting, known := appSettings[key]; known && askable {
+			values[key] = setting.get(&cfg)
+		}
+	}
+	return values, nil
+}

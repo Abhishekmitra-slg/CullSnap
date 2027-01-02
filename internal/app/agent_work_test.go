@@ -97,3 +97,23 @@ func TestAgentLibraryStartsWorkOnlyWhereItCan(t *testing.T) {
 	}, 10*time.Second, 10*time.Millisecond, "the search gives its turn back")
 	assert.False(t, stop(), "a search that ended can't be stopped")
 }
+
+func TestAgentLibraryDoesNotSearchOverAChoice(t *testing.T) {
+	a := photoInfoApp(t)
+	l := agentLibrary{a}
+	ctx := context.Background()
+	first := detailsJPEG(t, "one.jpg")
+	dir := filepath.Dir(first)
+	data, err := os.ReadFile(first)
+	require.NoError(t, err)
+	second := filepath.Join(dir, "two.jpg")
+	require.NoError(t, os.WriteFile(second, data, 0o600))
+	_, err = a.moves.FindDuplicates(ctx, dir, similarThreshold)
+	require.NoError(t, err)
+	require.NoError(t, a.moves.SetSimilarKeep(ctx, dir, second, true))
+
+	_, err = l.FindSimilar(ctx, dir)
+	var refused *actions.Error
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, actions.CodeRefused, refused.Code)
+}
