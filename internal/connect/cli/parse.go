@@ -35,6 +35,10 @@ const (
 // An id of a photo; anything else named as a photo is a path.
 var photoID = regexp.MustCompile(`^p[0-9]+$`)
 
+// Several ids in one word, which people type for a flag given once. No file is
+// named like that, so they are read as that many.
+var photoIDList = regexp.MustCompile(`^p[0-9]+(,p[0-9]+)+$`)
+
 func wrong(format string, args ...any) error {
 	return actions.Errorf(actions.CodeInvalid, format, args...)
 }
@@ -161,7 +165,13 @@ func (c *call) fill(args []string, dir string, input []byte) error {
 			}
 			if flag.Many {
 				list, _ := into[flag.Field].([]any)
-				list = append(list, typed)
+				if photoIDList.MatchString(value) {
+					for _, id := range strings.Split(value, ",") {
+						list = append(list, id)
+					}
+				} else {
+					list = append(list, typed)
+				}
 				typed = list
 			}
 			into[flag.Field] = typed
@@ -177,13 +187,34 @@ func (c *call) fill(args []string, dir string, input []byte) error {
 		if err := json.Unmarshal(input, &c.params); err != nil || c.params == nil {
 			return wrong("standard input is not a JSON object")
 		}
-	} else if err := c.plain(plain, record); err != nil {
-		return err
+	} else {
+		if err := c.plain(plain, record); err != nil {
+			return err
+		}
+		if err := c.needed(record); err != nil {
+			return err
+		}
 	}
 	if folder != "" {
 		c.params[actions.FolderParam] = folder
 	}
 	return c.resolve(dir)
+}
+
+// needed says which flag is missing, in the words of the command line. The app
+// would refuse the call too, but in the words of the tool.
+func (c *call) needed(record map[string]any) error {
+	for _, flag := range c.command.Flags {
+		if _, given := c.params[flag.Field]; flag.Required && !given {
+			return wrong("--%s is needed: %s", flag.Name, flag.Help)
+		}
+	}
+	for _, flag := range c.command.Each {
+		if _, given := record[flag.Field]; flag.Required && !given {
+			return wrong("--%s is needed: %s", flag.Name, flag.Help)
+		}
+	}
+	return nil
 }
 
 // resolve makes the paths among the parameters start where the command was
