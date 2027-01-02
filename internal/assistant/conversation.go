@@ -361,6 +361,9 @@ func (c *conversation) grant() {
 	if c.seen >= c.maxSeen {
 		c.maxSeen += agent.PicturesPerSession
 	}
+	// The limit of money may have been raised, and nothing may follow that
+	// would tell it.
+	c.tellCost()
 }
 
 func (c *conversation) turnOf(run int64) (int, bool) {
