@@ -145,7 +145,7 @@ function agentAnswers(scene: string): Answers {
             agent({id: 'claude', name: 'Claude', publisher: 'Anthropic', sendsTo: 'Anthropic', held: true, offered: false}),
         ],
         GetOpenProposals: () => (scene === 'assistants-review' ? [{run: 7}] : []),
-        GetProposal: () => ({run: 7, by: 'Gemini CLI', rows: suggestedRows()}),
+        GetProposal: () => ({run: 7, folder, by: 'Gemini CLI', rows: suggestedRows()}),
         SetProposalChoices: () => undefined,
         FindAgents: () => [],
         InstallAgent: () => undefined,
