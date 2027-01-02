@@ -14,6 +14,7 @@ beforeEach(() => {
     vi.mocked(App.HideFaceCluster).mockResolvedValue();
     vi.mocked(App.GetPersonPicture).mockResolvedValue('');
     vi.mocked(App.GetVLMRankingsForFolder).mockResolvedValue([]);
+    vi.mocked(App.GetLatestFaceMerge).mockResolvedValue({ into: 0, name: '' });
 });
 
 const person = (id: number, label: string) => ({ id, label, count: 2, thumbnail: `/${id}.jpg` });
@@ -95,6 +96,17 @@ describe('the People view', () => {
         expect(App.UndoFaceMerge).toHaveBeenCalledExactlyOnceWith(2);
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull());
         expect(onPeopleChanged).toHaveBeenCalledTimes(2);
+    });
+
+    it('offers to undo a merge of an earlier visit', async () => {
+        vi.mocked(App.GetLatestFaceMerge).mockResolvedValue({ into: 2, name: 'Noah' });
+        vi.mocked(App.UndoFaceMerge).mockResolvedValue();
+        const { user } = await openPeople();
+        expect(await screen.findByText('Merged Noah')).toBeTruthy();
+        vi.mocked(App.GetLatestFaceMerge).mockResolvedValue({ into: 0, name: '' });
+        await user.click(screen.getByRole('button', { name: 'Undo' }));
+        expect(App.UndoFaceMerge).toHaveBeenCalledExactlyOnceWith(2);
+        await waitFor(() => expect(screen.queryByText('Merged Noah')).toBeNull());
     });
 
     it('starts what an assistant asks for and leaves the person to finish it', async () => {

@@ -231,6 +231,7 @@ func (a *App) newConversationManager() (*assistant.Manager, error) {
 	a.agents.manager = assistant.New(assistant.Deps{
 		Tools: tools, Review: a.review, Record: a.store, Prepare: a.prepareAssistant,
 		Emit:       func(event string, payload any) { a.emit(event, payload) },
+		Ended:      a.closeEndedRequests,
 		RuntimeDir: layout.Runtime, Program: program, Version: a.Version,
 	})
 	return a.agents.manager, nil

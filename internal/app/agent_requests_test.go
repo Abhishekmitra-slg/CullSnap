@@ -148,3 +148,31 @@ func TestEveryAskableSettingHasAValueAndAName(t *testing.T) {
 		assert.Equal(t, askable, settingNames[key] != "", key)
 	}
 }
+
+func TestACardOfARequestThatEndedIsClosed(t *testing.T) {
+	t.Setenv(agentsSwitch, "1")
+	a := photoInfoApp(t)
+	var closed []assistant.RequestEvent
+	a.work.SetEmitter(func(name string, data ...any) {
+		if event, ok := data[0].(assistant.RequestEvent); ok && name == assistant.EventRequest {
+			closed = append(closed, event)
+		}
+	})
+	a.asked.byID = map[string]assistant.RequestEvent{"r9": {ID: "r9", State: assistant.RequestOpen}}
+	a.closeEndedRequests()
+	require.Len(t, closed, 1)
+	assert.Equal(t, assistant.RequestClosed, closed[0].State)
+	assert.Equal(t, "No longer waiting", closed[0].Outcome)
+	a.closeEndedRequests()
+	assert.Len(t, closed, 1)
+}
+
+func TestTheCardForStarsInFilesSaysWhatItWrites(t *testing.T) {
+	a := photoInfoApp(t)
+	dir := t.TempDir()
+	require.NoError(t, a.store.SaveRating(actor(a.store), filepath.Join(dir, "a.jpg"), 4))
+	d := review.Detail{Kind: actions.AskSetting, Folder: dir, Name: "ratingsInXMP", Value: "true"}
+	assert.Equal(t, " CullSnap then writes a small .xmp file beside each photo that has stars, 1 in this folder now.", a.requestEffect(&d))
+	d.Value = "false"
+	assert.Empty(t, a.requestEffect(&d))
+}

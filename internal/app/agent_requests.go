@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Requests: what a caller asks the person to do. The person does it with the
@@ -42,6 +43,7 @@ func (a *App) showRequest(id string, run int64) {
 	if m != nil {
 		if shown, name, ours := m.Asked(run, event); ours {
 			shown.Title = requestTitle(name, &waiting[at].Detail, a.peopleNames(&waiting[at].Detail))
+			shown.Title += a.requestEffect(&waiting[at].Detail)
 			a.asked.mu.Lock()
 			if a.asked.byID == nil {
 				a.asked.byID = map[string]assistant.RequestEvent{}
@@ -49,6 +51,8 @@ func (a *App) showRequest(id string, run int64) {
 			a.asked.byID[id] = shown
 			a.asked.mu.Unlock()
 			a.emit(assistant.EventRequest, shown)
+			// A request runs out without anything happening, so look again then.
+			time.AfterFunc(review.AssistantRequestLife+time.Second, a.closeEndedRequests)
 			return
 		}
 	}
@@ -242,6 +246,7 @@ func (a *App) GetAgentRequests() (requests []assistant.RequestEvent, err error) 
 				who = "A program"
 			}
 			event.Title = requestTitle(who, &waiting[i].Detail, a.peopleNames(&waiting[i].Detail))
+			event.Title += a.requestEffect(&waiting[i].Detail)
 		}
 		requests = append(requests, event)
 	}
@@ -320,4 +325,50 @@ func (a *App) namedForRequest(clusterID int, label string) {
 	}
 	a.settle("Done", asked(true))
 	a.settle("The person chose another name", asked(false))
+}
+
+// requestEffect adds to a card what the step does beyond what its sentence says.
+func (a *App) requestEffect(d *review.Detail) string {
+	if d.Kind != actions.AskSetting || d.Name != "ratingsInXMP" || d.Value != "true" {
+		return ""
+	}
+	const writes = " CullSnap then writes a small .xmp file beside each photo that has stars"
+	ratings, err := a.store.GetRatingsInDirectory(d.Folder)
+	if err != nil {
+		logger.Log.Warn("app: the stars of a folder could not be counted", slog.Any("error", err))
+		return writes + "."
+	}
+	rated := 0
+	for _, stars := range ratings {
+		if stars > 0 {
+			rated++
+		}
+	}
+	return fmt.Sprintf("%s, %d in this folder now.", writes, rated)
+}
+
+// closeEndedRequests shows as closed the cards of requests that can no longer be
+// answered: their conversation is over, or they ran out.
+func (a *App) closeEndedRequests() {
+	_, end, err := a.begin("closing old requests")
+	if err != nil {
+		return // the app is closing
+	}
+	defer end(&err)
+	waiting := map[string]bool{}
+	open := a.review.Requests().Waiting()
+	for i := range open {
+		waiting[open[i].ID] = true
+	}
+	a.asked.mu.Lock()
+	var ended []string
+	for id := range a.asked.byID {
+		if !waiting[id] {
+			ended = append(ended, id)
+		}
+	}
+	a.asked.mu.Unlock()
+	for _, id := range ended {
+		a.closeRequest(id, "No longer waiting")
+	}
 }

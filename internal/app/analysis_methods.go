@@ -112,6 +112,29 @@ func (a *App) UndoFaceMerge(targetID int) (err error) {
 	return a.analysis.UndoMerge(targetID)
 }
 
+// FaceMerge is a merge of two people that can be taken back.
+type FaceMerge struct {
+	// Into is the person the other one went into, or 0 if there is no merge.
+	Into int `json:"into"`
+	// Name is what the other one was called.
+	Name string `json:"name"`
+}
+
+// GetLatestFaceMerge returns the merge of a folder that UndoFaceMerge takes
+// back first, so that it can be offered until the people are grouped again.
+func (a *App) GetLatestFaceMerge(folderPath string) (merge FaceMerge, err error) {
+	_, end, err := a.begin("reading the merges of people")
+	if err != nil {
+		return FaceMerge{}, err
+	}
+	defer end(&err)
+	into, label, err := a.analysis.LatestMerge(folderPath)
+	if err != nil {
+		return FaceMerge{}, err
+	}
+	return FaceMerge{Into: int(into), Name: label}, nil
+}
+
 // HideFaceCluster sets the hidden flag on a cluster.
 func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 	if err := a.analysis.HidePerson(clusterID, hidden); err != nil {

@@ -117,3 +117,18 @@ func (s *SQLiteStore) UndoFaceMerge(by trace.By, targetID int64) (string, error)
 	}
 	return folderPath, nil
 }
+
+// LatestFaceMerge returns the merge of a folder that can be taken back first:
+// the person it went into, and what the other one was called. into is 0 if
+// there is none.
+func (s *SQLiteStore) LatestFaceMerge(folderPath string) (into int64, label string, err error) {
+	err = s.db.QueryRow(`SELECT target_id, label FROM face_merges WHERE folder_path = ? ORDER BY id DESC LIMIT 1`,
+		folderPath).Scan(&into, &label)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", nil
+	}
+	if err != nil {
+		return 0, "", fmt.Errorf("failed to read the latest merge: %w", err)
+	}
+	return into, label, nil
+}

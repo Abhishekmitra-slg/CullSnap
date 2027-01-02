@@ -72,6 +72,9 @@ type Deps struct {
 	// Emit sends the window an event. It must return at once and must not call
 	// the Manager.
 	Emit func(event string, payload any)
+	// Ended says that a conversation is over and its requests are closed. It may
+	// be nil, and must not call the Manager.
+	Ended func()
 	// RuntimeDir is CullSnap's, Program its own executable, which an assistant
 	// starts as the bridge to its tools, and Version its version.
 	RuntimeDir, Program, Version string
@@ -191,6 +194,9 @@ func (m *Manager) stop(ctx context.Context, ends func(*conversation) bool) error
 	err := c.session.Close(ctx)
 	e.err = err
 	m.deps.Review.Requests().Close(c.who.ID)
+	if m.deps.Ended != nil {
+		m.deps.Ended()
+	}
 	if err != nil {
 		return fmt.Errorf("failed to end the conversation: %w", err)
 	}

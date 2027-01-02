@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, MoreHorizontal, X } from 'lucide-react';
 import {
-    GetVLMRankingsForFolder, HideFaceCluster, MergeFaceClusters, RenameFaceCluster, UndoFaceMerge,
+    GetLatestFaceMerge, GetVLMRankingsForFolder, HideFaceCluster, MergeFaceClusters, RenameFaceCluster, UndoFaceMerge,
 } from '../../wailsjs/go/app/App';
 import type {VLMRankingGroupRow} from '../backend';
 import { reportError } from '../errorLog';
@@ -164,11 +164,19 @@ export function PeopleView(props: PeopleViewProps) {
         return () => window.removeEventListener('keydown', handler, true);
     }, []);
 
-    // The latest merge of this visit, which can be taken back.
+    // The latest merge, which can be taken back until the people are grouped again.
     const [merged, setMerged] = useState<{ into: number; name: string; problem?: string } | null>(null);
+    const offerLatest = useCallback(() => {
+        if (!currentDir) return;
+        GetLatestFaceMerge(currentDir)
+            .then(latest => setMerged(latest?.into ? { into: latest.into, name: latest.name } : null))
+            .catch((e: unknown) => reportError('the latest merge of people', e));
+    }, [currentDir]);
+    // Also one made on an earlier visit.
+    useEffect(() => { offerLatest(); }, [offerLatest, people.length]);
     const undoMerge = ({ into }: { into: number }) => {
         UndoFaceMerge(into)
-            .then(() => setMerged(null))
+            .then(offerLatest)
             .catch((e: unknown) => {
                 reportError('undo a merge of people', e);
                 setMerged(m => m && { ...m, problem: messageOf(e) });
