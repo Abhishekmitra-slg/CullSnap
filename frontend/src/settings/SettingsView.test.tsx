@@ -44,6 +44,24 @@ function show(section: SectionId = 'general') {
     return { ...props, user: userEvent.setup() };
 }
 
+describe('the assistants', () => {
+    it('have no page, overview line or search hit where the backend refuses', async () => {
+        vi.mocked(backend.GetAgents).mockRejectedValue(new Error('assistants are off'));
+        const { user } = show('ai');
+        await screen.findByRole('button', {name: /^Use and cost/});
+        expect(screen.queryByRole('button', {name: /^Assistants/})).toBeNull();
+        await user.type(screen.getByRole('searchbox'), 'codex');
+        expect(await screen.findByText(/No setting matches/)).toBeTruthy();
+    });
+
+    it('have a page and an overview line where it has them', async () => {
+        vi.mocked(backend.GetAgents).mockResolvedValue([]);
+        show('ai');
+        expect(await screen.findByRole('button', {name: 'Assistants'})).toBeTruthy();
+        expect(await screen.findByRole('button', {name: /^Assistants ?none added$/})).toBeTruthy();
+    });
+});
+
 describe('the list of settings', () => {
     it('has every value of AppConfig exactly once', () => {
         const listed = SETTINGS.flatMap(setting => 'key' in setting ? [setting.key] : []);

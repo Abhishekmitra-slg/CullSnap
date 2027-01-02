@@ -16,7 +16,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { COMMANDS } from '../src/commands.ts';
-import { FILES_LEFT_OUT, METHODS_LEFT_OUT } from '../src/guide/notExplained.ts';
+import { FILES_LEFT_OUT, METHODS_LEFT_OUT, SETTINGS_LEFT_OUT } from '../src/guide/notExplained.ts';
 import { GROUPS, type Page } from '../src/guide/page.ts';
 import { PAGES } from '../src/guide/pages.ts';
 import { covers, linesOf } from '../src/guide/text.ts';
@@ -110,7 +110,10 @@ export function wordsOf(facts: Facts): Words {
     const words: Record<string, readonly string[]> = {};
     for (const [path, list] of Object.entries(facts.files)) if (!isIn(path, left)) words[path] = list;
     for (const command of facts.commands) words[`command ${command.id}`] = [command.title];
-    for (const setting of facts.settings) words[`setting ${setting.id}`] = [setting.title, ...(setting.help ? [setting.help] : [])];
+    const settingsLeft = Object.values(SETTINGS_LEFT_OUT).flat();
+    for (const setting of facts.settings) {
+        if (!settingsLeft.includes(setting.id)) words[`setting ${setting.id}`] = [setting.title, ...(setting.help ? [setting.help] : [])];
+    }
     return words;
 }
 
@@ -131,8 +134,12 @@ export function gaps(facts: Facts, pages: readonly Page[]): string[] {
     for (const command of facts.commands) {
         if (!pages.some(page => covers(page.commands, command.id))) problems.push(`The command "${command.title}" (${command.id}) is on no page.`);
     }
+    const settingsLeft = Object.values(SETTINGS_LEFT_OUT).flat();
     for (const setting of facts.settings) {
-        if (!pages.some(page => page.settings?.includes(setting.id))) problems.push(`The setting "${setting.title}" (${setting.id}) is on no page.`);
+        const on = pages.some(page => page.settings?.includes(setting.id));
+        const left = settingsLeft.includes(setting.id);
+        if (!on && !left) problems.push(`The setting "${setting.title}" (${setting.id}) is on no page.`);
+        if (on && left) problems.push(`The setting ${setting.id} is on a page and in notExplained.ts.`);
     }
     for (const method of facts.methods) {
         const on = pages.some(page => page.methods?.includes(method));
