@@ -68,6 +68,9 @@ const (
 	// StopTurnLimit is CullSnap's own: the turn took too long. Unlike a stop by
 	// the person, the window offers to go on.
 	StopTurnLimit StopReason = "turn_limit"
+	// StopBudget is CullSnap's own assistant at the amount the person allowed for
+	// the conversation, or at the month's budget.
+	StopBudget StopReason = "budget"
 )
 
 // Turn is how a turn ended.
