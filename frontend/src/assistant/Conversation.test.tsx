@@ -10,7 +10,7 @@ import {Conversation, type ConversationActions} from './Conversation';
 const opened = vi.fn();
 vi.mock('../../wailsjs/runtime/runtime', () => ({BrowserOpenURL: (address: string) => opened(address), EventsOn: () => () => {}}));
 
-const actions = (): ConversationActions => ({
+const actions = (): Required<ConversationActions> => ({
     onSend: vi.fn(), onStop: vi.fn(), onContinue: vi.fn(), onSignIn: vi.fn(), onTryAgain: vi.fn(), onStartNew: vi.fn(),
     onLeave: vi.fn(), onReview: vi.fn(), onApplyAll: vi.fn(), onDismiss: vi.fn(), onUndo: vi.fn(), onShow: vi.fn(),
     onOpen: vi.fn(), onDecline: vi.fn(),

@@ -144,9 +144,9 @@ func (p *fakePaidRun) Prepare() error            { return p.prepare }
 func (p *fakePaidRun) DescribeOnly() bool        { return p.describeOnly }
 func (p *fakePaidRun) Result() *AIPaidResult     { return &AIPaidResult{} }
 func (p *fakePaidRun) End(*jobs.Handle)          { p.ended.Store(true) }
-func (p *fakePaidRun) Describe(context.Context, string, trace.By) (int, MissingDescriptions, []model.Photo) {
+func (p *fakePaidRun) Describe(context.Context, string, trace.By) (int, int, MissingDescriptions, []model.Photo) {
 	p.described++
-	return p.described, MissingDescriptions{}, nil
+	return p.described, 0, MissingDescriptions{}, nil
 }
 
 func waitForRun(t *testing.T, r *runnerFixture) {
@@ -272,10 +272,10 @@ type waitingPaidRun struct {
 	describing chan struct{}
 }
 
-func (p *waitingPaidRun) Describe(ctx context.Context, _ string, _ trace.By) (int, MissingDescriptions, []model.Photo) {
+func (p *waitingPaidRun) Describe(ctx context.Context, _ string, _ trace.By) (int, int, MissingDescriptions, []model.Photo) {
 	close(p.describing)
 	<-ctx.Done()
-	return 0, MissingDescriptions{}, nil
+	return 0, 0, MissingDescriptions{}, nil
 }
 
 // Two analyses of one folder would write results at once.

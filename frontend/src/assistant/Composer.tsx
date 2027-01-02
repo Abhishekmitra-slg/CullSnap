@@ -20,7 +20,8 @@ export function Composer({name, busy, onSend, onLeave}: ComposerProps) {
         const el = field.current;
         if (!el) return;
         el.style.height = 'auto';
-        el.style.height = `${el.scrollHeight}px`; // CSS limits it
+        // In a tab that is not shown there is nothing to measure: one row then.
+        el.style.height = el.scrollHeight ? `${el.scrollHeight}px` : ''; // CSS limits it
     }, [text]);
 
     const send = () => {

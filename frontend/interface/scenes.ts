@@ -181,6 +181,23 @@ export const scenes: Scene[] = [
         await expect(end).toBeVisible();
         await page.mouse.move(0, 0);
     }},
+    // The tab of the inspector, once an assistant has been added.
+    {name: 'assistant-tab', backend: 'assistants', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Inspector'}).click();
+        await page.getByRole('tab', {name: 'Assistant'}).click();
+        await expect(page.getByRole('textbox', {name: 'Ask Gemini CLI'})).toBeVisible();
+        await page.mouse.move(0, 0);
+    }},
+    // At its narrowest the inspector still has to hold the four tabs.
+    {name: 'assistant-tab-narrow', backend: 'assistants', folder: true, open: async page => {
+        await page.getByRole('button', {name: 'Inspector'}).click();
+        await page.getByRole('tab', {name: 'Assistant'}).click();
+        const divider = page.getByRole('separator', {name: /Inspector/});
+        for (let i = 0; i < 6; i++) await divider.press('ArrowRight');
+        await expect(divider).toHaveAttribute('aria-valuenow', '260');
+        await divider.blur();
+        await page.mouse.move(0, 0);
+    }},
     // A low window: the sheets scroll inside and their buttons stay in view.
     {name: 'ai-sheet-low', backend: 'ai-failing', folder: true, viewport: {width: 1100, height: 700}, open: page => testedSheet(page, /^The test failed/)},
     {name: 'ai-consent-low', backend: 'ai-consent', folder: true, viewport: {width: 1100, height: 700}, open: async page => {

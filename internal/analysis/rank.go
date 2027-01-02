@@ -18,6 +18,7 @@ type RankOutcome struct {
 	Stop                      error // why the run stopped early, or nil
 	Unsaved                   int   // rankings that could not be stored
 	Photos                    int   // in the rankings that were stored
+	People                    int   // whose photos were put in order
 }
 
 // Rank compares the photos of each person of a folder.
@@ -194,6 +195,9 @@ func (w *Descriptions) Rank(ctx context.Context, folderPath string, clusters []s
 		} else {
 			mu.Lock()
 			out.Photos += len(rankings)
+			if len(rankings) > 0 {
+				out.People++
+			}
 			mu.Unlock()
 			if d.Ranked != nil {
 				d.Ranked(cluster.Label)
@@ -247,12 +251,13 @@ func (w *Descriptions) rankInput(cluster storage.FaceCluster, group []string, d 
 	return imagePaths, photoByImage, photoScores
 }
 
-// RankHere ranks photos within face clusters using the VLM.
-func (w *Descriptions) RankHere(ctx context.Context, folderPath string, engineUsed *bool, partOf trace.By) {
+// RankHere ranks photos within face clusters using the VLM. It returns for how
+// many people it did.
+func (w *Descriptions) RankHere(ctx context.Context, folderPath string, engineUsed *bool, partOf trace.By) int {
 	clusters, err := w.store.GetFaceClusters(folderPath)
 	if err != nil || len(clusters) == 0 {
 		logger.Log.Debug("analysis: VLM Stage 5 skipped — no clusters")
-		return
+		return 0
 	}
 
 	w.progress.Step(ctx, "ai:step-started", AIStepEvent{Step: "rank", Total: len(clusters)})
@@ -274,7 +279,7 @@ func (w *Descriptions) RankHere(ctx context.Context, folderPath string, engineUs
 		w.usageChanged()
 	}
 	if ctx.Err() != nil {
-		return
+		return out.People
 	}
 
 	if !errors.Is(out.Stop, vlm.ErrEngineUnavailable) && !errors.Is(out.Stop, vlm.ErrEngineStopped) {
@@ -287,4 +292,5 @@ func (w *Descriptions) RankHere(ctx context.Context, folderPath string, engineUs
 		"cacheHits", out.CacheHits,
 		"tokens", out.Tokens,
 	)
+	return out.People
 }
