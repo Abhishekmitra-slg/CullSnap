@@ -174,7 +174,7 @@ export function useRejects(folder: RejectsFolder, leave: string[], history: Hist
         setPartners: (partners: boolean) => {
             if (!asked) return;
             setAsked({ ...asked, partners });
-            void plan(asked.dir, partners);
+            void plan(asked.dir, partners, asked.askedBy);
         },
         cancel: () => { planned.current++; waiting.current = false; setPlanning(false); setAsked(null); },
         confirm: () => void confirm(),

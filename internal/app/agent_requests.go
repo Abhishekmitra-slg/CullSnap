@@ -56,7 +56,7 @@ func (a *App) showRequest(id string, run int64) {
 			a.asked.mu.Unlock()
 			a.emit(assistant.EventRequest, shown)
 			// A request runs out without anything happening, so look again then.
-			afterFunc(review.AssistantRequestLife+time.Second, func() { a.closeEndedRequests(ranOut) })
+			afterFunc(review.AssistantRequestLife+time.Second, a.closeEndedRequests)
 			return
 		}
 	}
@@ -346,24 +346,32 @@ const (
 	conversationEnded = "Conversation ended"
 )
 
+// endedAs is what a card says of a request that is no longer waiting.
+var endedAs = map[string]string{
+	actions.RequestDone: "Done", actions.RequestDeclined: "Declined",
+	actions.RequestExpired: ranOut, actions.RequestClosed: conversationEnded,
+}
+
 // closeEndedRequests shows as closed the cards of requests that can no longer be
-// answered, and why: their conversation is over, or they ran out.
-func (a *App) closeEndedRequests(why string) {
+// answered, each with what became of its own request.
+func (a *App) closeEndedRequests() {
 	_, end, err := a.begin("closing old requests")
 	if err != nil {
 		return // the app is closing
 	}
 	defer end(&err)
-	// The cards first: a request that is added and shown from here on is not
-	// among them, so it can't be taken for one that ended.
 	a.asked.mu.Lock()
-	ended := slices.Collect(maps.Keys(a.asked.byID))
+	shown := slices.Collect(maps.Keys(a.asked.byID))
 	a.asked.mu.Unlock()
-	open := a.review.Requests().Waiting()
-	for i := range open {
-		ended = slices.DeleteFunc(ended, func(id string) bool { return id == open[i].ID })
-	}
-	for _, id := range ended {
+	for _, id := range shown {
+		state := a.review.Requests().State(id)
+		if state == actions.RequestWaiting || state == actions.RequestRunning {
+			continue
+		}
+		why, known := endedAs[state]
+		if !known {
+			why = "No longer waiting"
+		}
 		a.closeRequest(id, why)
 	}
 }

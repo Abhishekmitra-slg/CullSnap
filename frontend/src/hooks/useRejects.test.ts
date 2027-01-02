@@ -92,6 +92,13 @@ describe('useRejects', () => {
         expect(result.current.asked?.plan.id).toBe('p2');
     });
 
+    it('still says who asked once the partners are switched', async () => {
+        const { result } = setup();
+        await act(async () => result.current.ask('Claude'));
+        await act(async () => result.current.setPartners(true));
+        expect(result.current.asked?.askedBy).toBe('Claude');
+    });
+
     it('asks about another folder although an earlier plan never arrives', async () => {
         vi.mocked(PlanRejects).mockReturnValueOnce(new Promise(() => undefined));
         const { result, rerender } = setup();
