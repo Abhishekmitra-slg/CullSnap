@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/actions"
 	"cullsnap/internal/agent/toolserver"
 	"cullsnap/internal/connect"
+	"cullsnap/internal/connect/cli"
 	"cullsnap/internal/connect/pipe"
 	"cullsnap/internal/connection"
 	"cullsnap/internal/logger"
@@ -105,12 +106,13 @@ func (a *App) startConnections() {
 
 // serveProgram answers one connection until it or the app ends.
 func (a *App) serveProgram(ctx context.Context, list *actions.List, scopes *connect.Scopes, conn io.ReadWriteCloser, hello *pipe.Hello) {
-	if hello.Mode != pipe.ModeMCP {
-		return // the commands are not served yet
-	}
 	scope, err := scopes.For(hello.Connection)
 	if err != nil {
 		logger.Log.Debug("app: a connection is not served", slog.Any("error", err))
+		return
+	}
+	if hello.Mode == pipe.ModeCLI {
+		cli.Serve(ctx, conn, hello, list, scope)
 		return
 	}
 	server, err := toolserver.NewServer(ctx, list, scope, a.Version)
