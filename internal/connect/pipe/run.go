@@ -58,7 +58,9 @@ func notRunning() error {
 // opens a window, the database or the log.
 func Main(args []string, version string) (code int, ran bool) {
 	id, asked := mcpArguments(args)
-	if !asked && !calledAsCommand(args) {
+	// The link counts only with the switch, so that until the commands are there
+	// a link somebody made still opens the window.
+	if !asked && (os.Getenv(Switch) != "1" || !calledAsCommand(args)) {
 		return 0, false
 	}
 	layout, err := paths.Resolve()

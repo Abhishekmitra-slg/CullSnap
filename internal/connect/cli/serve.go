@@ -37,6 +37,15 @@ type file struct {
 // Serve answers the command of one connection: it takes the input, runs the
 // call and sends what came of it. A program that leaves ends the call.
 func Serve(ctx context.Context, conn io.ReadWriter, hello *pipe.Hello, list *actions.List, scope actions.Scope) {
+	serve(ctx, conn, hello, func(ctx context.Context, tool string, raw []byte) (actions.Reply, error) {
+		return list.Invoke(ctx, scope, tool, raw)
+	})
+}
+
+// invoker runs one tool for the connection.
+type invoker func(ctx context.Context, tool string, raw []byte) (actions.Reply, error)
+
+func serve(ctx context.Context, conn io.ReadWriter, hello *pipe.Hello, invoke invoker) {
 	input, err := receive(conn)
 	if err != nil {
 		logger.Log.Debug("cli: the command's input did not arrive", slog.Any("error", err))
@@ -52,7 +61,7 @@ func Serve(ctx context.Context, conn io.ReadWriter, hello *pipe.Hello, list *act
 	done := make(chan answer, 1)
 	// Invoke turns a panic of a handler into an error. A handler that does not
 	// heed ctx is left behind.
-	go func() { done <- run(ctx, hello, input, list, scope) }()
+	go func() { done <- run(ctx, hello, input, invoke) }()
 	var got answer
 	select {
 	case got = <-done:
@@ -67,7 +76,7 @@ func Serve(ctx context.Context, conn io.ReadWriter, hello *pipe.Hello, list *act
 func receive(conn io.Reader) ([]byte, error) {
 	var input []byte
 	for {
-		kind, data, err := pipe.ReadFrame(conn)
+		kind, data, err := pipe.ReadFrame(conn, pipe.MaxInput)
 		switch {
 		case err != nil:
 			return nil, err
@@ -114,7 +123,7 @@ func failed(err error) answer {
 	return answer{errors: "cullsnap: " + safe(err.Error()) + "\n", code: code}
 }
 
-func run(ctx context.Context, hello *pipe.Hello, input []byte, list *actions.List, scope actions.Scope) answer {
+func run(ctx context.Context, hello *pipe.Hello, input []byte, invoke invoker) answer {
 	c, err := read(hello.Args, hello.Dir, input)
 	if err != nil {
 		return failed(err)
@@ -129,7 +138,7 @@ func run(ctx context.Context, hello *pipe.Hello, input []byte, list *actions.Lis
 	if err != nil {
 		return failed(fmt.Errorf("failed to write the parameters: %w", err))
 	}
-	reply, err := list.Invoke(ctx, scope, c.command.Tool, raw)
+	reply, err := invoke(ctx, c.command.Tool, raw)
 	if err != nil {
 		return failed(err)
 	}
@@ -152,11 +161,7 @@ func run(ctx context.Context, hello *pipe.Hello, input []byte, list *actions.Lis
 	if c.command.Tool == requestsTool {
 		got.code = outcome(reply.JSON)
 	}
-	if len(reply.Images) > 0 {
-		if c.to == "" {
-			got.errors, got.code = "cullsnap: add --to <folder> to save the pictures\n", pipe.ExitUsage
-			return got
-		}
+	if len(reply.Images) > 0 && c.to != "" {
 		got.files = pictures(reply)
 	}
 	return got
@@ -223,7 +228,8 @@ func help(c *command.Command) string {
 	_, _ = fmt.Fprintf(&b, "\n\n%s\n", c.Help)
 	if c.Args != nil {
 		_, _ = fmt.Fprintf(&b, "\nArguments: %s; \"-\" reads one a line from standard input.\n", c.Args.Help)
-		if strings.Contains(c.Args.Help, "path") {
+		b.WriteString("After -- every word is an argument, also one that starts with a dash.\n")
+		if c.Args.Paths {
 			b.WriteString("A path that is not absolute starts in the folder you are in.\n")
 		}
 	}
@@ -234,7 +240,7 @@ func help(c *command.Command) string {
 	b.WriteString("  --folder       the folder to work on, instead of the one CullSnap shows\n" +
 		"  --json         the answer as JSON\n" +
 		"  --input -      the parameters as JSON from standard input\n")
-	if c.Tool == "photo_view" {
+	if c.Tool == picturesTool {
 		b.WriteString("  --to           the folder to save the pictures into; nothing is replaced\n")
 	}
 	return b.String()

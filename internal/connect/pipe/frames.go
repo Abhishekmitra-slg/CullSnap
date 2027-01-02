@@ -39,14 +39,15 @@ func WriteFrame(w io.Writer, kind byte, data []byte) error {
 	return nil
 }
 
-// ReadFrame reads one frame.
-func ReadFrame(r io.Reader) (kind byte, data []byte, err error) {
+// ReadFrame reads one frame of at most limit bytes. The memory is set aside
+// before anything else of the frame is judged, so the limit is the reader's.
+func ReadFrame(r io.Reader, limit int) (kind byte, data []byte, err error) {
 	var head [5]byte
 	if _, err := io.ReadFull(r, head[:]); err != nil {
 		return 0, nil, fmt.Errorf("failed to read a frame: %w", err)
 	}
 	size := binary.BigEndian.Uint32(head[1:])
-	if size > MaxFrame {
+	if size > uint32(limit) {
 		return 0, nil, fmt.Errorf("a frame of %d bytes is too large", size)
 	}
 	data = make([]byte, size)

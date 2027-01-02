@@ -3,6 +3,7 @@ package pipe
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -50,9 +51,9 @@ func Command(configDir, version string, args []string, at Terminal, in io.Reader
 
 // line is what this program has to know of a command line. The rest is the app's.
 type line struct {
-	id, to string
-	input  bool // it reads its standard input
-	rest   []string
+	id, to      string
+	input, json bool // it reads its standard input; it writes JSON
+	rest        []string
 }
 
 func read(args []string) line {
@@ -76,6 +77,8 @@ func read(args []string) line {
 			continue
 		case "--to":
 			l.to = value
+		case "--json":
+			l.json = true
 		}
 		l.input = l.input || arg == "-" || arg == "--input=-"
 		l.rest = append(l.rest, arg)
@@ -107,23 +110,50 @@ func command(configDir, version string, args []string, at Terminal, in io.Reader
 	case os.Getenv(Switch) != "1":
 		return 0, failure{ExitNotConnected, "connecting programs is not available in this version."}
 	}
+	// Before the app is asked to make pictures that could not be saved.
+	if l.to != "" {
+		if info, err := os.Stat(inside(at.Dir, l.to)); err != nil || !info.IsDir() {
+			return 0, failure{ExitUsage, "--to has to name a folder that is there"}
+		}
+	}
 	dir := filepath.Join(configDir, Folder)
 	secret, err := secretOf(dir, l.id)
 	if err != nil {
 		return 0, err
 	}
-	conn, reader, err := greet(dir, Hello{
+	hello := Hello{
 		V: Version, Connection: l.id, Secret: secret, Mode: ModeCLI,
 		Args: l.rest, Dir: at.Dir, TTY: at.TTY, Width: at.Width,
-	})
+	}
+	// The app would take a longer greeting for a wrong one.
+	if encoded, err := json.Marshal(hello); err != nil || len(encoded) >= MaxHello { // #nosec G117 -- measured, not kept
+		return 0, failure{ExitUsage, "too many arguments: give them one a line on standard input, with -"}
+	}
+	// Before connecting: what writes the input may be slow, and connections are few.
+	input, err := readInput(l.input, in)
+	if err != nil {
+		return 0, err
+	}
+	conn, reader, err := greet(dir, hello)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = conn.Close() }()
-	if err := send(conn, l.input, in); err != nil {
+	if err := send(conn, input); err != nil {
 		return 0, err
 	}
-	return receive(reader, l.to, at.Dir, out, errOut)
+	paths := out
+	if l.json {
+		paths = errOut // standard output holds JSON only
+	}
+	return receive(reader, l.to, at.Dir, out, errOut, paths)
+}
+
+func inside(cwd, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(cwd, path)
 }
 
 func status(configDir string, out io.Writer) (int, error) {
@@ -143,27 +173,34 @@ func status(configDir string, out io.Writer) (int, error) {
 	return ExitDone, nil
 }
 
-// send gives the app the command's input, which is empty unless the line asks
-// for it: a script's loop must not lose its own input to a command.
-func send(conn net.Conn, wanted bool, in io.Reader) error {
-	if wanted {
-		input, err := io.ReadAll(io.LimitReader(in, MaxInput+1))
-		if err != nil {
-			return fmt.Errorf("failed to read the input: %w", err)
-		}
-		if len(input) > MaxInput {
-			return failure{ExitUsage, "the input is too large"}
-		}
-		if err := WriteFrame(conn, FrameInput, input); err != nil {
+// readInput returns the command's input, which is nil unless the line asks for
+// it: a script's loop must not lose its own input to a command.
+func readInput(wanted bool, in io.Reader) ([]byte, error) {
+	if !wanted {
+		return nil, nil
+	}
+	input, err := io.ReadAll(io.LimitReader(in, MaxInput+1))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the input: %w", err)
+	}
+	if len(input) > MaxInput {
+		return nil, failure{ExitUsage, "the input is too large"}
+	}
+	return input, nil
+}
+
+func send(to io.Writer, input []byte) error {
+	if len(input) > 0 {
+		if err := WriteFrame(to, FrameInput, input); err != nil {
 			return err
 		}
 	}
-	return WriteFrame(conn, FrameEnd, nil)
+	return WriteFrame(to, FrameEnd, nil)
 }
 
-func receive(from io.Reader, to, cwd string, out, errOut io.Writer) (int, error) {
+func receive(from io.Reader, to, cwd string, out, errOut, paths io.Writer) (int, error) {
 	for {
-		kind, data, err := ReadFrame(from)
+		kind, data, err := ReadFrame(from, MaxFrame)
 		if err != nil {
 			return 0, errors.New("CullSnap ended the connection before it had answered")
 		}
@@ -175,7 +212,7 @@ func receive(from io.Reader, to, cwd string, out, errOut io.Writer) (int, error)
 		case FrameFile:
 			var path string
 			if path, err = save(to, cwd, data); err == nil {
-				_, err = fmt.Fprintln(out, path)
+				_, err = fmt.Fprintln(paths, path)
 			}
 		case FrameExit:
 			if len(data) != 1 {
@@ -201,10 +238,7 @@ func save(to, cwd string, data []byte) (string, error) {
 	if name != filepath.Base(name) || strings.ContainsAny(name, `/\:`) || name == "." || name == ".." {
 		return "", errors.New("CullSnap sent a file name with a path in it")
 	}
-	if !filepath.IsAbs(to) {
-		to = filepath.Join(cwd, to)
-	}
-	path := filepath.Join(to, name)
+	path := filepath.Join(inside(cwd, to), name)
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G703 -- a folder the caller names, a name without a path
 	if errors.Is(err, fs.ErrExist) {
 		return "", fmt.Errorf("%s is there already and is not replaced", path)
@@ -214,7 +248,8 @@ func save(to, cwd string, data []byte) (string, error) {
 	}
 	_, err = io.Copy(file, bytes.NewReader(data[end:]))
 	if err := errors.Join(err, file.Close()); err != nil {
-		return "", fmt.Errorf("failed to write a picture: %w", err)
+		// Half a picture of this call's own, which would block the next try.
+		return "", errors.Join(fmt.Errorf("failed to write a picture: %w", err), os.Remove(path))
 	}
 	return path, nil
 }

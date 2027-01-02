@@ -10,7 +10,9 @@ import (
 )
 
 func TestACommandLineBecomesParameters(t *testing.T) {
-	dir := filepath.Join(string(filepath.Separator), "shoot")
+	// With a drive letter on Windows, or it is not a full path there.
+	dir, err := filepath.Abs(filepath.Join(string(filepath.Separator), "shoot"))
+	require.NoError(t, err)
 	path := func(name string) string {
 		written, err := json.Marshal(filepath.Join(dir, name))
 		require.NoError(t, err)
@@ -34,6 +36,10 @@ func TestACommandLineBecomesParameters(t *testing.T) {
 			`{"photos":[{"flag":"picked","id":"p1","reason":"-1 stop, still good"},{"flag":"picked","id":"p2","reason":"-1 stop, still good"}]}`,
 		},
 		{[]string{"marks", "set", "--input", "-"}, `{"photos":[]}`, `{"photos":[]}`},
+		// Paths that come as JSON start where the command was typed too.
+		{[]string{"photo", "details", "--input", "-"}, `{"ids":["p1","a.jpg"],"folder":"sub"}`, `{"ids":["p1",` + path("a.jpg") + `],"folder":` + path("sub") + `}`},
+		{[]string{"marks", "set", "--input", "-"}, `{"photos":[{"id":"a.jpg"},{"id":"p2"}]}`, `{"photos":[{"id":` + path("a.jpg") + `},{"id":"p2"}]}`},
+		{[]string{"photo", "details", "--", "-"}, "p9", `{"ids":[` + path("-") + `]}`},
 		{[]string{"requests", "status", "r1"}, "", `{"request":"r1"}`},
 	} {
 		c, err := read(test.line, dir, []byte(test.input))
@@ -57,10 +63,30 @@ func TestAWrongCommandLineIsSaid(t *testing.T) {
 		{"photo", "details", "p1", "--input", "-"},
 		{"photo", "details", "--input", "file.json"},
 		{"photo", "details", "--input", "-"},
+		{"photos", "list", "--folder", ""},
+		{"photos", "list", "--folder="},
+		{"photos", "list", "--to", "out"},
+		{"photo", "view", "p1"},
+		{"photo", "view", "p1", "--to="},
 	} {
 		_, err := read(line, "/shoot", []byte("[1]"))
 		assert.Error(t, err, line)
 	}
+}
+
+// Without a current folder a bare name must not mean a photo of the folder that
+// CullSnap shows.
+func TestNothingRelativeWithoutAFolderOfOnesOwn(t *testing.T) {
+	for _, line := range [][]string{
+		{"marks", "set", "one.jpg", "--flag", "rejected", "--reason", "r"},
+		{"photos", "list", "--folder", "sub"},
+		{"photo", "details", "--input", "-"},
+	} {
+		_, err := read(line, "", []byte(`{"ids":["one.jpg"]}`))
+		assert.Error(t, err, line)
+	}
+	_, err := read([]string{"photo", "details", "p1"}, "", nil)
+	assert.NoError(t, err)
 }
 
 // Every command whose arguments may be paths has to say so, as that is what
@@ -68,12 +94,12 @@ func TestAWrongCommandLineIsSaid(t *testing.T) {
 func TestWhichArgumentsArePaths(t *testing.T) {
 	var with []string
 	for _, c := range Commands() {
-		if c.Args != nil && (c.Args.Field == "ids" || c.Args.Item == "id") {
+		if c.Args != nil && c.Args.Paths {
 			assert.Contains(t, c.Args.Help, "path", c.Tool)
 			with = append(with, c.Tool)
 		}
 	}
-	assert.NotEmpty(t, with)
+	assert.Equal(t, []string{"marks_set", "photo_details", "photo_view", "window_show"}, with)
 }
 
 // A name of a file is anybody's words, and a terminal obeys some of them.

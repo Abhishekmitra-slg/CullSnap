@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -62,10 +63,68 @@ func TestAPictureNeverReplacesAFileOrLeavesItsFolder(t *testing.T) {
 func TestAFrameSaysHowLongItIs(t *testing.T) {
 	var sent bytes.Buffer
 	require.NoError(t, WriteFrame(&sent, FrameOutput, []byte("hello")))
-	kind, data, err := ReadFrame(&sent)
+	kind, data, err := ReadFrame(&sent, MaxFrame)
 	require.NoError(t, err)
 	assert.Equal(t, FrameOutput, kind)
 	assert.Equal(t, "hello", string(data))
-	_, _, err = ReadFrame(bytes.NewReader([]byte{FrameOutput, 0xff, 0xff, 0xff, 0xff}))
+	_, _, err = ReadFrame(bytes.NewReader([]byte{FrameOutput, 0xff, 0xff, 0xff, 0xff}), MaxFrame)
 	require.Error(t, err)
+}
+
+func TestWhatIsWrongIsSaidBeforeConnecting(t *testing.T) {
+	t.Setenv(Switch, "1")
+	config := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(config, Folder), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(config, Folder, SecretFile("cabcdef")), []byte("s"), 0o600))
+	run := func(in io.Reader, args ...string) (int, string) {
+		var said bytes.Buffer
+		code := Command(config, "v1", append(args, "--connection", "cabcdef"), Terminal{Dir: config}, in, io.Discard, &said)
+		return code, said.String()
+	}
+	long := make([]string, MaxHello/8)
+	for i := range long {
+		long[i] = "DSC_0001.jpg"
+	}
+	code, said := run(nil, append([]string{"photo", "details"}, long...)...)
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, said, "too many arguments")
+
+	code, said = run(nil, "photo", "view", "p1", "--to", "missing")
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, said, "--to")
+
+	code, said = run(bytes.NewReader(make([]byte, MaxInput+1)), "photo", "details", "-")
+	assert.Equal(t, ExitUsage, code)
+	assert.Contains(t, said, "too large")
+
+	code, _ = run(bytes.NewReader(make([]byte, MaxInput)), "photo", "details", "-")
+	assert.Equal(t, ExitNotRunning, code)
+}
+
+func TestOnlyALinkNamedCullsnapRunsCommands(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows gets a program of its own, not a link")
+	}
+	dir := t.TempDir()
+	app := filepath.Join(dir, "CullSnap-app")
+	require.NoError(t, os.WriteFile(app, []byte("#!/bin/sh\n"), 0o700))
+	link := filepath.Join(dir, "cullsnap")
+	if err := os.Symlink(app, link); err != nil {
+		t.Skip("links cannot be made here:", err)
+	}
+	other := filepath.Join(dir, "other")
+	require.NoError(t, os.Mkdir(other, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(other, "cullsnap"), []byte("#!/bin/sh\n"), 0o700))
+	require.NoError(t, os.Symlink(app, filepath.Join(other, "CullSnap")+"-2"))
+
+	assert.True(t, calledAsCommand([]string{link}))
+	assert.False(t, calledAsCommand([]string{filepath.Join(other, "cullsnap")}), "a file of that name is the app")
+	assert.False(t, calledAsCommand([]string{filepath.Join(other, "CullSnap-2")}))
+	assert.False(t, calledAsCommand([]string{filepath.Join(dir, "missing", "cullsnap")}))
+	t.Setenv("PATH", dir)
+	assert.True(t, calledAsCommand([]string{"cullsnap"}), "as a shell passes it")
+
+	t.Setenv(Switch, "")
+	_, ran := Main([]string{link}, "v1")
+	assert.False(t, ran, "while the feature is off the link opens the window")
 }
