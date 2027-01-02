@@ -36,7 +36,6 @@ func conversation(p llm.Profile, more ...llm.Message) llm.ChatRequest {
 	}
 }
 
-// sent returns the messages of the last request.
 func sent(t *testing.T, s *llmtest.Server) []map[string]json.RawMessage {
 	t.Helper()
 	requests := s.Requests()
@@ -280,7 +279,6 @@ func TestChatProfileBody(t *testing.T) {
 	assert.Equal(t, false, body["store"])
 }
 
-// escaped writes every character of s as a JSON escape.
 func escaped(s string) string {
 	var b strings.Builder
 	for _, r := range s {

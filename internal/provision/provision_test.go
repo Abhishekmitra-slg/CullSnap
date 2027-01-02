@@ -45,7 +45,6 @@ func gzipped(t *testing.T, content string) []byte {
 
 func gunzip(r io.Reader) (io.Reader, error) { return gzip.NewReader(r) }
 
-// serve returns the URL of a server with a fixed answer and its request count.
 func serve(t *testing.T, status int, body []byte) (url string, requests *int) {
 	t.Helper()
 	requests = new(int)

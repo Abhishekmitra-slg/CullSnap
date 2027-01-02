@@ -53,7 +53,6 @@ func Write(root string) error {
 	return nil
 }
 
-// generated returns every generated file by its path.
 func (r *repo) generated() (map[string]string, error) {
 	facts, err := r.facts()
 	if err != nil {

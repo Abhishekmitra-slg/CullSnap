@@ -95,7 +95,7 @@ func (q *request) life() time.Duration {
 	return assistantLife
 }
 
-// expire ends a request that has waited too long. r.mu must be held.
+// r.mu must be held.
 func (r *Requests) expire(q *request) {
 	if q.state == actions.RequestWaiting && r.now().Sub(q.made) >= q.life() {
 		q.state = actions.RequestExpired

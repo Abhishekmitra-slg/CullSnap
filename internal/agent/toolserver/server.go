@@ -48,7 +48,7 @@ type Server struct {
 	scope actions.Scope
 	mcp   *mcp.Server
 	slots chan struct{} // one per running call
-	limit time.Duration // callLimit
+	limit time.Duration
 
 	listedOnce sync.Once
 	asked      chan struct{} // closed when a caller has asked for the tools

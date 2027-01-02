@@ -22,7 +22,6 @@ var ownerOf = func(info fs.FileInfo) (uid, gid uint32, ok bool) {
 	return stat.Uid, stat.Gid, true
 }
 
-// account is who asks, as far as the rule needs it.
 type account struct {
 	uid  int
 	goos string
@@ -89,5 +88,4 @@ func safe(path string, info fs.FileInfo) error {
 	}
 }
 
-// executable says whether the file may be started at all.
 func executable(info fs.FileInfo) bool { return info.Mode().Perm()&0o111 != 0 }

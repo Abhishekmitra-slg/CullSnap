@@ -68,7 +68,6 @@ func Places(home string, paths ...string) []string {
 	})
 }
 
-// newestNode returns the bin folder of the newest Node that nvm installed.
 func newestNode(versions string) string {
 	entries, err := os.ReadDir(versions)
 	if err != nil || len(entries) == 0 {
@@ -114,7 +113,6 @@ func Search(dirs, commands []string, pkg string) []Program {
 	return found
 }
 
-// fileNames are the files that a command can be.
 func fileNames(command string) []string {
 	if runtime.GOOS == "windows" {
 		return []string{command + ".exe", command + ".cmd"}

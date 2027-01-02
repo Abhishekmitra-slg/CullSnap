@@ -106,7 +106,7 @@ func newStore(kc keychain, after func(time.Duration) <-chan time.Time) *store {
 	return &store{keychain: kc, after: after, entries: map[string]*entry{}}
 }
 
-// entryLocked returns the state of id. s.mu must be held.
+// s.mu must be held.
 func (s *store) entryLocked(id string) *entry {
 	e := s.entries[id]
 	if e == nil {

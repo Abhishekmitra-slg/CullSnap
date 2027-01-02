@@ -14,7 +14,7 @@ import (
 
 const (
 	roleEnv         = "CULLSNAP_HIDDENEXEC_ROLE"
-	detachedProcess = 0x00000008 // Win32 DETACHED_PROCESS
+	detachedProcess = 0x00000008
 )
 
 // TestMain lets the test binary play the processes TestConsoleWindow needs.

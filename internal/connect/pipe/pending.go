@@ -6,10 +6,9 @@ import (
 	"sync"
 )
 
-// pending knows which calls have no answer yet, from the messages that go
-// through: a script writes its calls and closes its end at once, and the pipe
-// must neither end before the answers nor end without saying that some are
-// missing. Each message is one line of JSON-RPC.
+// pending tracks the calls without an answer: a script writes its calls and
+// closes its end at once, and the pipe must neither end before the answers nor
+// end without saying that some are missing. Each line is one JSON-RPC message.
 type pending struct {
 	mu      sync.Mutex
 	ids     map[string]bool
@@ -26,7 +25,7 @@ func (p *pending) count() int {
 	return len(p.ids)
 }
 
-// note looks at one message. sent says that the program wrote it.
+// sent says that the program wrote the message.
 func (p *pending) note(line []byte, sent bool) {
 	var message struct {
 		ID     json.RawMessage `json:"id"`

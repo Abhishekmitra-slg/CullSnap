@@ -10,7 +10,6 @@ import (
 	"sync"
 )
 
-// maxRequest bounds one request of an agent to the stand-in model.
 const maxRequest = 32 << 20
 
 // call is one tool call the stand-in model makes: the first offered or named
@@ -30,25 +29,22 @@ type model struct {
 	// offers it is the agent's main one.
 	marker string
 
-	mu      sync.Mutex
-	next    []call
-	seen    strings.Builder
-	offered []string
-	turns   int
-	// failures are what the stand-in could not read or do.
+	mu       sync.Mutex
+	next     []call
+	seen     strings.Builder
+	offered  []string
+	turns    int
 	failures []string
 }
 
 func newModel(marker string) *model { return &model{marker: marker} }
 
-// plan sets the calls that the model makes next.
 func (m *model) plan(calls ...call) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.next = calls
 }
 
-// fail records that the stand-in could not do its part.
 func (m *model) fail(what string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -66,7 +62,6 @@ func (m *model) planned() bool {
 	return done
 }
 
-// count is how many requests the agents have made.
 func (m *model) count() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -191,7 +186,6 @@ func (m *model) offersOurs(_ request, names []string) bool {
 	return slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, m.marker) })
 }
 
-// failed returns what the stand-in could not do.
 func (m *model) failed() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -234,7 +228,6 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// event writes one server-sent event.
 func event(w io.Writer, name string, data map[string]any) {
 	data["type"] = name
 	encoded, err := json.Marshal(data)

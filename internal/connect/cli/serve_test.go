@@ -22,7 +22,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// served sends one command with no input and returns what came back.
 func served(t *testing.T, hello pipe.Hello, invoke invoker) (out, said string, code int) {
 	t.Helper()
 	app, program := net.Pipe()

@@ -39,7 +39,6 @@ var gpsLatitude = func() []byte {
 	return out
 }()
 
-// redLeft returns a picture that is red on the left and blue on the right.
 func redLeft(t *testing.T, width, height int) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, width, height))

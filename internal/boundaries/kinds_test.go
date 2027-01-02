@@ -60,12 +60,10 @@ var rules = []rule{
 // shrinks.
 var mixed = map[string][]string{}
 
-// within reports whether name is the package or one below it.
 func within(name, pkg string) bool {
 	return name == pkg || strings.HasPrefix(name, pkg+"/")
 }
 
-// breaks returns what the package imports that a rule forbids it.
 func breaks(name string, imports []string) []string {
 	var found []string
 	for _, r := range rules {

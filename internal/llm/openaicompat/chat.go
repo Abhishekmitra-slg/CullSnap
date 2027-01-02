@@ -46,7 +46,6 @@ type chatMessage struct {
 	extra
 }
 
-// pictures returns the parts for JPEG pictures.
 func (p *Provider) pictures(pictures [][]byte) []part {
 	profile := p.client.Endpoint().Profile
 	content := make([]part, 0, len(pictures)+1)

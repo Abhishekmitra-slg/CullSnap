@@ -164,7 +164,6 @@ func TestServerFollowsThePermissions(t *testing.T) {
 	assert.Equal(t, []string{"test_echo"}, toolNames(t, session))
 }
 
-// Closing the listener ends the connections of the server too.
 func TestServerEndsWithTheListener(t *testing.T) {
 	server, err := NewServer(context.Background(), testList(t), &fakeScope{ids: actions.NewIDs()}, "test")
 	require.NoError(t, err)

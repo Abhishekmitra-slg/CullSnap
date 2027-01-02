@@ -40,7 +40,6 @@ cp wails.json seen.json
 exit "${FAKE_GO_EXIT:-0}"
 `
 
-// fakeTool is a script that stands in for a command and ends with status.
 func fakeTool(output, status string) []byte {
 	return []byte("#!/bin/sh\necho " + output + "\nexit " + status + "\n")
 }

@@ -10,7 +10,6 @@ import (
 // answer renders neither the grid nor the photo again and again.
 const textEvery = 50 * time.Millisecond
 
-// textBatch collects the text of an answer and sends it in pieces.
 type textBatch struct {
 	emit func(event string, payload any)
 

@@ -38,7 +38,6 @@ func entry(runID string) budget.Entry {
 // wide is a run cap that no test reaches.
 const wide = int64(1) << 40
 
-// fixed is a budget that does not change.
 func fixed(l budget.Limits) func() (budget.Limits, error) {
 	return func() (budget.Limits, error) { return l, nil }
 }

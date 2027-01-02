@@ -306,7 +306,6 @@ func (c *Client) Do(ctx context.Context, call Call) (*Reply, error) {
 	}, nil
 }
 
-// readBounded reads at most limit bytes and says whether there were more.
 func readBounded(r io.Reader, limit int64) (data []byte, over bool, err error) {
 	data, err = io.ReadAll(io.LimitReader(r, limit+1))
 	if int64(len(data)) > limit {

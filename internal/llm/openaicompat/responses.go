@@ -18,8 +18,6 @@ type Responses struct{ *Provider }
 
 var _ llm.Chatter = Responses{}
 
-// item is one entry of the input. The fields that an entry doesn't have are left
-// out.
 type item struct {
 	Type      string `json:"type,omitempty"`
 	Role      string `json:"role,omitempty"`

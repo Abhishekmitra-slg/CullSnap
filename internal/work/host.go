@@ -70,7 +70,6 @@ func (h *Host) WaitStarted() error {
 	return h.startupErr
 }
 
-// register adds one piece of work, unless the host is closing.
 func (h *Host) register() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()

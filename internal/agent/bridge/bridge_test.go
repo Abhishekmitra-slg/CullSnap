@@ -28,7 +28,6 @@ func socketPath(t *testing.T) string {
 	return filepath.Join(dir, "s")
 }
 
-// app answers one bridge: it reads the greeting, sends answer and hands over the connection.
 func app(t *testing.T, answer string, serve func(net.Conn, Hello)) string {
 	t.Helper()
 	path := socketPath(t)
@@ -68,7 +67,7 @@ func finish(t *testing.T, done <-chan error) error {
 func TestRunCopiesBothWaysUntilInputEnds(t *testing.T) {
 	path := app(t, Accepted, func(conn net.Conn, hello Hello) {
 		if hello == (Hello{V: Version, Secret: "s3cret"}) {
-			_, _ = io.Copy(conn, conn) // echo
+			_, _ = io.Copy(conn, conn)
 		}
 	})
 	in, inWrite := io.Pipe()

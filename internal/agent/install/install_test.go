@@ -66,7 +66,6 @@ func tgz(t *testing.T, entries ...entry) []byte {
 	return buffer.Bytes()
 }
 
-// server holds the files of a pretend registry and answers for every allowed host.
 type server struct {
 	files map[string][]byte
 	url   *url.URL
@@ -89,7 +88,6 @@ func sum512(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// treeOf is the tree hash of the files an install should produce.
 func treeOf(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -157,7 +155,6 @@ func setup(t *testing.T) *fixture {
 
 func (f *fixture) platform() catalog.Platform { return f.agent.Install.Platforms[f.Installer.platform] }
 
-// leftovers lists what is in the agent's folder.
 func (f *fixture) leftovers(t *testing.T) []string {
 	t.Helper()
 	entries, err := os.ReadDir(f.agentDir("codex"))

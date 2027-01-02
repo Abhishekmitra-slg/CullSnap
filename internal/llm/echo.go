@@ -11,8 +11,7 @@ import (
 const (
 	// MaxExtra bounds what is kept of a provider's own fields.
 	MaxExtra = 256 << 10
-	// maxID bounds the id of a call.
-	maxID = 128
+	maxID    = 128
 )
 
 // HoldsKey reports whether the key is in JSON, as written or as it is read: a

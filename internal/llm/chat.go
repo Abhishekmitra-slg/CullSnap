@@ -173,7 +173,6 @@ func CheckCalls(calls []ToolCall, offered []ToolSpec, turn int) ([]ToolCall, err
 	return out, nil
 }
 
-// isObject reports whether data is one JSON object.
 func isObject(data json.RawMessage) bool {
 	var object map[string]json.RawMessage
 	return json.Unmarshal(data, &object) == nil && object != nil

@@ -13,7 +13,6 @@ import (
 	"time"
 )
 
-// call is a command line, read.
 type call struct {
 	command *command.Command // nil to list the commands
 	params  map[string]any
@@ -70,7 +69,6 @@ func read(args []string, dir string, input []byte) (call, error) {
 	return c, err
 }
 
-// fill reads what follows the command's words.
 func (c *call) fill(args []string, dir string, input []byte) error {
 	c.params = map[string]any{}
 	record := map[string]any{} // what the flags say of every record
