@@ -23,6 +23,31 @@ if [ "$(uname -s)" = "Darwin" ]; then
 fi
 
 version="${VERSION:-dev}"
+original=""
+trap 'if [ -n "$original" ]; then cp "$original" wails.json; rm -f "$original"; fi' EXIT
+
+# A Windows build carries the `cullsnap` console program inside it, so that is
+# built first, with the same version. It stays afterwards for the check of the
+# build to compare with; the next build replaces it.
+if [ "${1:-}" = "build" ]; then
+    target="$(go env GOOS)/$(go env GOARCH)"
+    previous=""
+    for argument in "$@"; do
+        if [ "$previous" = "-platform" ]; then
+            target="$argument"
+        fi
+        previous="$argument"
+    done
+    if [[ "$target" == windows* ]]; then
+        arch="amd64"
+        if [[ "$target" == */* ]]; then
+            arch="${target#*/}"
+        fi
+        GOOS=windows GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${version}" \
+            -o internal/connect/install/pipe/cullsnap.exe ./tools/cullsnap-pipe
+    fi
+fi
+
 if [ "${1:-}" = "build" ] && [ "$version" != "dev" ]; then
     # File details only take numbers, so a suffix such as -rc.1 is dropped.
     if ! [[ "$version" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)([-+][0-9A-Za-z.+-]+)?$ ]]; then
@@ -34,7 +59,6 @@ if [ "${1:-}" = "build" ] && [ "$version" != "dev" ]; then
     # Stamp wails.json for this build only and put it back afterwards.
     original="$(mktemp)"
     cp wails.json "$original"
-    trap 'cp "$original" wails.json; rm -f "$original"' EXIT
     sed -e "s/\"productVersion\": *\"[^\"]*\"/\"productVersion\": \"${product_version}\"/" "$original" > wails.json
     if ! grep -q "\"productVersion\": \"${product_version}\"" wails.json; then
         echo "wails.json has no info.productVersion to stamp" >&2

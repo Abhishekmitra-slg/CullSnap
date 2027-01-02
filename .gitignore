@@ -73,3 +73,6 @@ yarn-error.log*
 
 # Engine archives for TestPinnedEngineFiles
 internal/vlm/testdata/engine/
+
+# The console program a Windows build carries, made by scripts/wails.sh
+/internal/connect/install/pipe/cullsnap.exe

@@ -208,6 +208,35 @@ jobs:
           "file $($info.FileVersionRaw), product $($info.ProductVersion)"
           if ("$($info.FileVersionRaw)" -ne "9.8.7.0" -or $info.ProductVersion -ne "9.8.7" -or $info.FileVersion -ne "9.8.7") { exit 1 }
 
+      - name: Check that the app carries the cullsnap command
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: bash
+        run: |
+          python -c "import sys; sys.exit(0 if open(sys.argv[1],'rb').read() in open(sys.argv[2],'rb').read() else 'CullSnap.exe lacks cullsnap.exe')" \
+            internal/connect/install/pipe/cullsnap.exe build/bin/CullSnap.exe
+
+      # A terminal has to wait for it and show its output, in both of the shells
+      # of Windows, and a script has to get the exit code.
+      - name: Run the cullsnap command in cmd and PowerShell
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: pwsh
+        env:
+          CULLSNAP_DATA_DIR: ${{ runner.temp }}\cullsnap-command
+          CULLSNAP_CONNECT: '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $cli = (Resolve-Path internal/connect/install/pipe/cullsnap.exe).Path
+          & $cli --version
+          if ($LASTEXITCODE -ne 0) { throw "--version ended with $LASTEXITCODE" }
+          if (-not ((& $cli --version | Out-String) -match 'v9\.8\.7')) { throw "the version did not reach the command" }
+          & $cli status
+          if ($LASTEXITCODE -ne 3) { throw "status in PowerShell ended with $LASTEXITCODE, not 3" }
+          cmd /c "`"$cli`" status"
+          if ($LASTEXITCODE -ne 3) { throw "status in cmd ended with $LASTEXITCODE, not 3" }
+          cmd /c "`"$cli`" --version | findstr v9.8.7"
+          if ($LASTEXITCODE -ne 0) { throw "the output did not go through a pipe in cmd" }
+          exit 0
+
       # The only check that runs the packaged app's window on Windows. The pictures
       # are for a person to look at: nothing compares them.
       - name: Start the Windows app and open a folder
