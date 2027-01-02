@@ -24,6 +24,41 @@ Stops an analysis or a search that this program started.
 - Tool `analysis_stop`, command `cullsnap analysis stop`
 - Permission: Local analysis. Allowed at first. You can switch it off.
 
+### Ask for a paid analysis
+
+Asks the person to analyze with their provider. They see the number of photos and the cost before anything is sent. Answers at once with a request; requests_status says what the person did.
+
+- Tool `cloud_analysis_request`, command `cullsnap cloud-analysis request`
+- Permission: Paid analysis. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
+| `--scope` | text | missing (without it), picked or all |
+
+### Ask to add photos from the cloud
+
+Asks the person to add photos from a linked cloud account. The person picks the album. Answers at once with a request; requests_status says what the person did.
+
+- Tool `cloud_download_request`, command `cullsnap cloud-download request`
+- Permission: Bring photos in. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
+
+### Ask to export photos
+
+Asks the person to export photos. The person chooses where to. Answers at once with a request; requests_status says what the person did.
+
+- Tool `export_request`, command `cullsnap export request`
+- Permission: Export. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--ids` | text, repeatable | ids of up to 500 photos; without them the picked ones |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
+
 ### Look at faces
 
 The faces of one photo, cut at its real pixels, the largest first, at most 8; total says how many the photo has. For judging whether eyes are sharp and open.
@@ -31,6 +66,40 @@ The faces of one photo, cut at its real pixels, the largest first, at most 8; to
 - Tool `faces_view`, command `cullsnap faces view <id>`
 - Permission: Faces and who is on them. Allowed at first. You can switch it off.
 - Arguments: id of the photo; a connected program may give its path instead
+
+### Ask to open a folder
+
+Asks the person to open one of the folders of shoots_list. Answers at once with a request; requests_status says what the person did.
+
+- Tool `folder_open_request`, command `cullsnap folder-open request`
+- Permission: Change the folder CullSnap shows. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
+| `--shoot` | text, required | id of a folder of shoots_list |
+
+### Ask to add photos from a device
+
+Asks the person to add photos from a camera or card. Answers at once with a request; requests_status says what the person did.
+
+- Tool `import_request`, command `cullsnap import request`
+- Permission: Bring photos in. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
+
+### Ask to install the local models
+
+Asks the person to open where the local AI models are installed. Answers at once with a request; requests_status says what the person did.
+
+- Tool `install_request`, command `cullsnap install request`
+- Permission: Settings and installs. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
 
 ### Read the person's instructions
 
@@ -74,6 +143,33 @@ The people of the folder with the number of their photos, without names. Hidden 
 
 - Tool `people_list`, command `cullsnap people list`
 - Permission: Faces and who is on them. Allowed at first. You can switch it off.
+
+### Ask to merge two people
+
+Asks the person to merge two people who are the same. Look at their faces first. Answers at once with a request; requests_status says what the person did.
+
+- Tool `people_merge`, command `cullsnap people merge`
+- Permission: People. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--into` | text, required | id of the one to merge them into |
+| `--person` | text, required | id of the person who is there twice |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
+
+### Ask to name or hide a person
+
+Asks the person to name someone, with a name that the person wrote to you, or to hide them. Answers at once with a request; requests_status says what the person did.
+
+- Tool `people_set`, command `cullsnap people set`
+- Permission: People. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--hide` | switch | hide them instead |
+| `--name` | text | their name, exactly as the person wrote it to you |
+| `--person` | text, required | id of the person |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
 
 ### Read photo details
 
@@ -123,12 +219,34 @@ The order that the AI on this computer or a provider gave each person's photos.
 | `--cursor` | text | next_cursor of the answer before |
 | `--limit` | integer | rows to answer with, 1 to 50, 20 without |
 
+### Ask to settle rating conflicts
+
+Asks the person to say whether CullSnap's stars or the files' count where they differ. Answers at once with a request; requests_status says what the person did.
+
+- Tool `rating_conflict_set`, command `cullsnap rating-conflict set`
+- Permission: Marks. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
+
 ### List rating conflicts
 
 Photos whose stars differ between CullSnap and their .xmp file, with CullSnap's stars.
 
 - Tool `rating_conflicts_list`, command `cullsnap rating-conflicts list`
 - Permission: Lists and scores. Allowed at first. You can switch it off.
+
+### Ask to move rejects aside
+
+Asks the person to move the rejected photos into their rejects folder. Answers at once with a request; requests_status says what the person did.
+
+- Tool `rejects_move_request`, command `cullsnap rejects move-request`
+- Permission: Move aside. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
 
 ### Check a request
 
@@ -138,12 +256,37 @@ Whether the person has answered a request. Waits up to 20 seconds.
 - Permission: Lists and scores. Allowed at first. You can switch it off.
 - Arguments: id of the request, as the tool that made it answered
 
+### Ask to change a setting
+
+Asks the person to change one of the settings of settings_list. Answers at once with a request; requests_status says what the person did.
+
+- Tool `setting_change_request`, command `cullsnap setting-change request`
+- Permission: Settings and installs. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
+| `--setting` | text, required | a setting of settings_list |
+| `--value` | text, required | true or false |
+
 ### Read settings
 
 The settings that may be asked for, with their values.
 
 - Tool `settings_list`, command `cullsnap settings list`
 - Permission: Lists and scores. Allowed at first. You can switch it off.
+
+### Ask to show Settings
+
+Asks the person to open Settings at a section, for what only they can do. Answers at once with a request; requests_status says what the person did.
+
+- Tool `settings_show_request`, command `cullsnap settings-show request`
+- Permission: Settings and installs. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
+| `--section` | text, required | general, appearance, import, export, ai, aiAnalysis, aiProviders, aiUse or storage |
 
 ### Summarize the shoot
 
@@ -154,7 +297,7 @@ Counts the photos, videos and marks of the folder and says what can be analyzed.
 
 ### List recent folders
 
-Recent folders with dates and counts, without names.
+Recent folders with dates and counts. A path only for the folders you may see.
 
 - Tool `shoots_list`, command `cullsnap shoots list`
 - Permission: Lists and scores. Allowed at first. You can switch it off.
@@ -165,6 +308,18 @@ Searches the folder for similar shots, as a job. Refused if the person has chose
 
 - Tool `similar_find`, command `cullsnap similar find`
 - Permission: Local analysis. Allowed at first. You can switch it off.
+
+### Ask to keep another shot
+
+Asks the person to keep this shot of a group of similar shots too. Answers at once with a request; requests_status says what the person did.
+
+- Tool `similar_keep_set`, command `cullsnap similar keep-set`
+- Permission: Marks. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--id` | text, required | id of the photo that should stay |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
 
 ### List similar shots
 
@@ -177,6 +332,17 @@ Groups of similar shots with the ones meant to stay. Empty until the folder was 
 | --- | --- | --- |
 | `--cursor` | text | next_cursor of the answer before |
 | `--limit` | integer | rows to answer with, 1 to 50, 20 without |
+
+### Ask to move similar shots aside
+
+Asks the person to move the similar shots that are not kept into their folder. Answers at once with a request; requests_status says what the person did.
+
+- Tool `similar_move_request`, command `cullsnap similar move-request`
+- Permission: Move aside. Always asks you.
+
+| Flag | Takes | Meaning |
+| --- | --- | --- |
+| `--reason` | text | why, in up to 200 characters, as the person will read it |
 
 ### List suggestions
 

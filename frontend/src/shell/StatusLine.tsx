@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CloudUpload, Send } from 'lucide-react';
+import { useProgramRequests } from '../connect/requestsStore';
 import { useJobs, type Job } from '../jobsStore';
 import { amountText, isRoutine, jobName, jobRank, sendingText } from '../jobText';
 import styles from './StatusLine.module.css';
@@ -58,6 +59,7 @@ export function StatusLine({ children, extras, onOpenActivity }: StatusLineProps
     const { jobs, seen } = useJobs();
     const shown = useShownJobs(jobs);
     const announcement = useAnnouncement(jobs);
+    const asked = useProgramRequests().length;
     const trouble = jobs.filter(job => (job.state === 'failed' || job.state === 'partial') && !seen.has(job.id)).pop();
     const [first] = shown;
     // Comes before everything else: that photos are leaving must not be hidden.
@@ -83,6 +85,9 @@ export function StatusLine({ children, extras, onOpenActivity }: StatusLineProps
                     {jobName(first.kind)} {amountText(first.done, first.total, first.unit)}
                     {shown.length > 1 && ` and ${shown.length - 1} more`}
                 </button>
+            )}
+            {asked > 0 && (
+                <button type="button" className={styles.job} onClick={onOpenActivity}>{asked} waiting for you</button>
             )}
             {extras}
             <span className={styles.hidden} aria-live="polite">{announcement}</span>

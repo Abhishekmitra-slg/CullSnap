@@ -574,6 +574,10 @@ export function RemoveConnection(arg1) {
   return window['go']['app']['App']['RemoveConnection'](arg1);
 }
 
+export function RemoveConnectionFolder(arg1, arg2) {
+  return window['go']['app']['App']['RemoveConnectionFolder'](arg1, arg2);
+}
+
 export function RemoveRecentFolder(arg1) {
   return window['go']['app']['App']['RemoveRecentFolder'](arg1);
 }

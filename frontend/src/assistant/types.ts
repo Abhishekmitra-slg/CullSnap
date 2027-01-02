@@ -70,6 +70,10 @@ export interface RequestEvent {
     name?: string;
     /** What a setting should become. */
     value?: string;
+    /** Of a connected program only: its name, when it asked and when the request ends. */
+    from?: string;
+    made?: string;
+    ends?: string;
 }
 
 /** agent:limit: a limit of 7.5 was reached. */

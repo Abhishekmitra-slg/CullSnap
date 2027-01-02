@@ -11,6 +11,9 @@ import { amountText, isRoutine, jobName, sendingText, stepText, timeLeftText } f
 import { baseName } from '../paths';
 import { Button } from '../ui/Button/Button';
 import { Progress } from '../ui/Progress/Progress';
+import type { RequestEvent } from '../assistant/types';
+import { WaitingForYou } from '../connect/WaitingForYou';
+import { useProgramRequests } from '../connect/requestsStore';
 import { PastRuns } from './PastRuns';
 import styles from './Activity.module.css';
 
@@ -164,13 +167,16 @@ function Entry({ job, note, resume }: EntryProps) {
 }
 
 /** The work that runs in the background, and what has finished. */
-export function Activity({ notes, folder = '', onShowPhotos }: {
+export function Activity({ notes, folder = '', onShowPhotos, onReview }: {
     notes: Record<string, JobNote | undefined>;
     folder?: string;
     onShowPhotos: (paths: string[]) => boolean;
+    /** Opens the usual dialog for what a connected program asks for. */
+    onReview: (request: RequestEvent) => void;
 }) {
     const { jobs } = useJobs();
     useEffect(markJobsSeen, [jobs]);
+    const asked = useProgramRequests().length;
 
     const newestOfKind = new Map(jobs.map(job => [job.kind, job.id]));
     const running = jobs.filter(job => job.ended === 0);
@@ -189,7 +195,8 @@ export function Activity({ notes, folder = '', onShowPhotos }: {
 
     return (
         <div className={styles.activity}>
-            {running.length === 0 && finished.length === 0 && <p className={styles.none}>Nothing is running.</p>}
+            <WaitingForYou onReview={onReview} />
+            {asked === 0 && running.length === 0 && finished.length === 0 && <p className={styles.none}>Nothing is running.</p>}
             {running.length > 0 && <ul aria-label="Running">{running.map(entry)}</ul>}
             {finished.length > 0 && <ul aria-label="Finished">{finished.map(entry)}</ul>}
             {/* The newest end, because the list of finished jobs stops growing. */}

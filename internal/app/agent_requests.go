@@ -4,6 +4,7 @@ import (
 	"cullsnap/internal/actions"
 	"cullsnap/internal/assistant"
 	"cullsnap/internal/connect/pipe"
+	"cullsnap/internal/connection"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/review"
 	"fmt"
@@ -56,7 +57,7 @@ func (a *App) showRequest(id string, run int64) {
 			a.asked.mu.Unlock()
 			a.emit(assistant.EventRequest, shown)
 			// A request runs out without anything happening, so look again then.
-			afterFunc(review.AssistantRequestLife+time.Second, func() { a.closeEndedRequests(ranOut) })
+			afterFunc(review.AssistantRequestLife+time.Second, a.closeEndedRequests)
 			return
 		}
 	}
@@ -229,13 +230,13 @@ func (a *App) GetAgentRequests() (requests []assistant.RequestEvent, err error) 
 		return nil, err
 	}
 	defer end(&err)
-	names := map[string]string{}
+	names, folders := map[string]string{}, map[string]string{}
 	connections, err := a.store.Connections()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the connected programs: %w", err)
 	}
 	for i := range connections {
-		names[connections[i].ID] = connections[i].Name
+		names[connections[i].ID], folders[connections[i].ID] = connections[i].Name, connections[i].Folders
 	}
 	waiting := a.review.Requests().Waiting()
 	requests = []assistant.RequestEvent{}
@@ -245,12 +246,22 @@ func (a *App) GetAgentRequests() (requests []assistant.RequestEvent, err error) 
 		a.asked.mu.Unlock()
 		if !shown {
 			event = requestEvent(&waiting[i])
-			who := strings.TrimSpace(names[waiting[i].Caller])
-			if who == "" {
-				who = "A program"
+			who := "A program"
+			if name, connected := names[waiting[i].Caller]; connected {
+				if name = strings.TrimSpace(name); name != "" {
+					who = name
+				}
+				event.From = who
+				event.Made = waiting[i].Made.UTC().Format(time.RFC3339)
+				event.Ends = waiting[i].Made.Add(review.ProgramRequestLife).UTC().Format(time.RFC3339)
 			}
 			event.Title = requestTitle(who, &waiting[i].Detail, a.peopleNames(&waiting[i].Detail))
 			event.Title += requestEffect(&waiting[i].Detail)
+			// A program that may see the shown folder follows it, so opening
+			// one gives it that folder.
+			if waiting[i].Kind == actions.AskOpen && folders[waiting[i].Caller] == connection.FolderShown {
+				event.Title += " " + who + " can then look at the photos in it."
+			}
 		}
 		requests = append(requests, event)
 	}
@@ -346,24 +357,32 @@ const (
 	conversationEnded = "Conversation ended"
 )
 
+// endedAs is what a card says of a request that is no longer waiting.
+var endedAs = map[string]string{
+	actions.RequestDone: "Done", actions.RequestDeclined: "Declined",
+	actions.RequestExpired: ranOut, actions.RequestClosed: conversationEnded,
+}
+
 // closeEndedRequests shows as closed the cards of requests that can no longer be
-// answered, and why: their conversation is over, or they ran out.
-func (a *App) closeEndedRequests(why string) {
+// answered, each with what became of its own request.
+func (a *App) closeEndedRequests() {
 	_, end, err := a.begin("closing old requests")
 	if err != nil {
 		return // the app is closing
 	}
 	defer end(&err)
-	// The cards first: a request that is added and shown from here on is not
-	// among them, so it can't be taken for one that ended.
 	a.asked.mu.Lock()
-	ended := slices.Collect(maps.Keys(a.asked.byID))
+	shown := slices.Collect(maps.Keys(a.asked.byID))
 	a.asked.mu.Unlock()
-	open := a.review.Requests().Waiting()
-	for i := range open {
-		ended = slices.DeleteFunc(ended, func(id string) bool { return id == open[i].ID })
-	}
-	for _, id := range ended {
+	for _, id := range shown {
+		state := a.review.Requests().State(id)
+		if state == actions.RequestWaiting || state == actions.RequestRunning {
+			continue
+		}
+		why, known := endedAs[state]
+		if !known {
+			why = "No longer waiting"
+		}
 		a.closeRequest(id, why)
 	}
 }
