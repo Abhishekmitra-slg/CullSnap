@@ -1,6 +1,5 @@
 // The one place that knows how each system writes its keys.
 
-/** Whether this is a Mac, where the Command key takes the place of Control. */
 export function isMac(): boolean {
     return navigator.userAgent.includes('Mac');
 }

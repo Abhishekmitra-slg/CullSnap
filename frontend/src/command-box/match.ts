@@ -1,4 +1,3 @@
-/** Something that can be searched for. */
 export interface Searchable {
     label: string;
     /** More words that find it. */

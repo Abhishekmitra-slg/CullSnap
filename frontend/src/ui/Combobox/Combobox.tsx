@@ -2,7 +2,6 @@ import type { ReactNode, RefObject } from 'react';
 import { Autocomplete } from '@base-ui/react/autocomplete';
 import styles from './Combobox.module.css';
 
-/** One line of the list. */
 export interface ComboboxItem {
     id: string;
     label: string;

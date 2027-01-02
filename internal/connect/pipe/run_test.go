@@ -3,6 +3,7 @@ package pipe
 import (
 	"bufio"
 	"bytes"
+	"cullsnap/internal/reread"
 	"errors"
 	"io"
 	"net"
@@ -62,7 +63,8 @@ func app(t *testing.T, answer string, socketMode os.FileMode) (config string, gr
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		line, _ := bufio.NewReader(conn).ReadString('\n')
+		// The pipe may close without a word, which Windows can miss.
+		line, _ := bufio.NewReader(reread.Conn(conn)).ReadString('\n')
 		lines <- line
 		_, _ = io.WriteString(conn, answer)
 	}()

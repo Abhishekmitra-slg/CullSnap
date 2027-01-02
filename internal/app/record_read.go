@@ -71,6 +71,8 @@ type RunLine struct {
 	CostUSD   float64 `json:"costUSD"`
 	CostKnown bool    `json:"costKnown"`
 	Tokens    int64   `json:"tokens"`
+	// CountedLater says that the use is shown with a later part of the same run.
+	CountedLater bool `json:"countedLater"`
 }
 
 // runPage is how many runs one call returns.
@@ -104,6 +106,7 @@ func (a *App) GetAIRuns(before int64) (_ []RunLine, err error) {
 			Outcome: string(run.Outcome), Photos: run.Photos,
 			Source: string(run.Source.Kind), Name: run.Source.Name, Model: run.Source.Model,
 			CostUSD: usd(run.Cost), CostKnown: !run.Unpriced, Tokens: run.Tokens,
+			CountedLater: run.CountedLater,
 		}
 	}
 	logger.Log.Debug("app: runs of AI listed", "before", before, "runs", len(lines))

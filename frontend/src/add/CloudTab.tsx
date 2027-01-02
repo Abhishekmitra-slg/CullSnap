@@ -41,7 +41,6 @@ function Provider({ provider, current, connecting, onBrowse, onConnect, onDiscon
     );
 }
 
-/** Downloading an album from a cloud. */
 export function CloudTab({ downloading, onDownload }: CloudTabProps) {
     const cloud = useCloud();
     const chosen = cloud.providers?.find(p => p.providerID === cloud.selected && p.isConnected);

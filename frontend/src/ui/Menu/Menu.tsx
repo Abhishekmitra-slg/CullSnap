@@ -4,7 +4,6 @@ import {Check} from 'lucide-react';
 import {Kbd} from '../Kbd/Kbd';
 import styles from './Menu.module.css';
 
-/** One line of a menu. */
 export interface MenuItem {
     label: string;
     icon?: ReactNode;
@@ -21,7 +20,6 @@ type MenuProps = {
     label: string;
     items: MenuItem[];
 } & ({
-    /** The button that opens the menu. */
     trigger: ReactElement<Record<string, unknown>>;
     at?: never;
     onClose?: never;

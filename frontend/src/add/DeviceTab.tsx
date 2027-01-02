@@ -72,7 +72,6 @@ function HowToConnect({ os }: { os: string }) {
     );
 }
 
-/** Importing from a camera or phone. */
 export function DeviceTab({ os, importing, onImport }: DeviceTabProps) {
     const { devices, imports, problem, load } = useDevices();
     const [captureProblem, setCaptureProblem] = useState('');

@@ -236,7 +236,7 @@ CullSnap/
 └── frontend/src/     # React window: grid, large view, compare, settings, guide
 ```
 
-[CLAUDE.md](CLAUDE.md) describes every package.
+[The map of the code](.agents/context/code-map.md) describes every package. [AGENTS.md](AGENTS.md) holds the house rules for people and AI agents who change CullSnap.
 
 ## 🔒 Security
 

@@ -2,7 +2,6 @@ import { FolderOpen } from 'lucide-react';
 import { Button } from '../ui/Button/Button';
 import styles from './add.module.css';
 
-/** Opening a folder that is on this computer already. */
 export function FolderTab({ onChooseFolder }: { onChooseFolder: () => void }) {
     return (
         <div className={styles.tab}>

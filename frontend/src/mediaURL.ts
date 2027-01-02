@@ -9,7 +9,6 @@ export async function loadMediaURL(): Promise<void> {
     base = await GetMediaURL();
 }
 
-// mediaURL returns the address of a photo, video or thumbnail on this computer.
 export function mediaURL(path: string): string {
     return `${base}&path=${encodeURIComponent(path)}`;
 }

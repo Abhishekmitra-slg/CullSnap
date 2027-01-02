@@ -3,7 +3,6 @@ import {Popover as Base} from '@base-ui/react/popover';
 import styles from './Popover.module.css';
 
 interface PopoverProps {
-    /** What the button shows. */
     trigger: ReactNode;
     /** Names the button for screen readers, if what it shows doesn't. */
     label?: string;

@@ -8,7 +8,6 @@ const subscribe = (changed: () => void) => {
 };
 
 interface ProgressProps {
-    /** What is being done. */
     label: string;
     /** Left out while the length is not known. */
     value?: number;
@@ -19,7 +18,6 @@ interface ProgressProps {
     paused?: boolean;
 }
 
-/** How far some work is. */
 export function Progress({label, value, max = 100, ai = false, paused = false}: ProgressProps) {
     // A moving bar in a hidden window makes the web view draw for nobody.
     const visible = useSyncExternalStore(subscribe, () => document.visibilityState === 'visible');

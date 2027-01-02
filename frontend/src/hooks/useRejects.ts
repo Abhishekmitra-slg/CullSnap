@@ -9,11 +9,8 @@ const NOTHING: ReadonlySet<string> = new Set();
 
 /** The folder on screen and what a move does to its list. */
 export interface RejectsFolder {
-    /** The open folder. */
     dir: string;
-    /** Takes photos that were moved out of the list. */
     remove: (paths: ReadonlySet<string>) => void;
-    /** Reads a folder again. */
     reload: (dir: string) => Promise<void>;
 }
 

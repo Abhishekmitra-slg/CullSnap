@@ -12,7 +12,6 @@ export interface IconButtonProps extends Omit<ComponentPropsWithRef<'button'>, '
     pressed?: boolean;
 }
 
-/** A button that shows only an icon. */
 export function IconButton({label, icon, shortcut, pressed, className, ...rest}: IconButtonProps) {
     return (
         <Tooltip content={label} shortcut={shortcut}>

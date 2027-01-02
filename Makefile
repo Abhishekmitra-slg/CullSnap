@@ -14,9 +14,10 @@ lint:
 	go fmt ./...
 	go vet ./...
 
-# Commands, tools.json and docs/automation.md follow from internal/actions.
+# Commands, tools.json and docs/automation.md follow from internal/actions, the
+# map and the facts in .agents from the code and the build.
 generate:
-	go generate ./internal/actions
+	go generate ./internal/actions ./internal/agentdocs
 
 build: generate lint
 	VERSION="$(VERSION)" bash scripts/wails.sh build -m -ldflags "-X main.version=$(VERSION)"

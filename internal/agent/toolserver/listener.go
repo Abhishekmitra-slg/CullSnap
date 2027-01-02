@@ -11,6 +11,7 @@ import (
 	"crypto/subtle"
 	"cullsnap/internal/agent/bridge"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/reread"
 	"cullsnap/internal/safely"
 	"encoding/hex"
 	"encoding/json"
@@ -294,7 +295,7 @@ func (l *Listener) serve(conn net.Conn) {
 		return
 	}
 	if err := safely.Do("agent tool connection", func() error {
-		l.handler(l.ctx, conn)
+		l.handler(l.ctx, reread.Conn(conn))
 		return nil
 	}); err != nil {
 		logger.Log.Error("agent: tool connection failed", slog.Any("error", err))

@@ -79,7 +79,6 @@ export function AboutModal({ onClose }: AboutModalProps) {
         <Dialog guide="updates" title="About CullSnap" dismissible={about !== null} onClose={onClose}>
             {!about ? <p className={styles.secondary}>Loading...</p> : (
                 <div className={styles.sections}>
-                    {/* App Info */}
                     <section className={styles.app}>
                         <Logo size={72} />
                         <h3 className={styles.name}>CullSnap</h3>
@@ -100,7 +99,6 @@ export function AboutModal({ onClose }: AboutModalProps) {
                         </div>
                     </section>
 
-                    {/* Tech Stack */}
                     <section>
                         <h3 className={styles.heading}>Tech stack</h3>
                         <div className={styles.facts}>
@@ -111,7 +109,6 @@ export function AboutModal({ onClose }: AboutModalProps) {
                         </div>
                     </section>
 
-                    {/* Contributors */}
                     <section>
                         <h3 className={styles.heading}>Contributors</h3>
                         <div className={styles.people}>

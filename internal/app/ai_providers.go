@@ -763,6 +763,11 @@ func (a *App) ListAIModels(id string) (_ []AIModel, err error) {
 			continue // see llm.ErrRunsElsewhere
 		}
 		price := llm.ResolvePrice(endpoint, m.ID, budget.Price{}, m.Price)
+		// A model that only turns text into numbers can't read a photo, and the
+		// lists of some programs don't say so.
+		if m.Pictures == llm.TriUnknown && strings.Contains(strings.ToLower(m.ID), "embed") {
+			m.Pictures = llm.TriNo
+		}
 		model := AIModel{ID: m.ID, Name: m.Name, Pictures: m.Pictures.String(), Why: why[m.ID], PriceSource: string(price.Source)}
 		if price.Known {
 			model.PriceIn, model.PriceOut = dollarsPerMillion(price.Input), dollarsPerMillion(price.Output)

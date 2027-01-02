@@ -3,7 +3,6 @@ import { GetPhotoInfo, ReadPhotoInfo } from '../../wailsjs/go/app/App';
 import { reportError } from '../errorLog';
 import type { FolderLoad } from './useFolder';
 
-/** When the photos of a folder were taken. */
 export interface PhotoDates {
     /** The folder the capture times are of. */
     dir: string;

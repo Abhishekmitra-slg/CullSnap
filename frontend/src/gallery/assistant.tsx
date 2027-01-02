@@ -48,7 +48,6 @@ function cards() {
     receiveState({state: 'ended', reason: 'Claude stopped answering.'});
 }
 
-/** Shows the conversation in the given theme. */
 export function showAssistant(theme: string, scene: string): void {
     document.documentElement.dataset.theme = theme;
     const narrow = scene === 'assistant-narrow';

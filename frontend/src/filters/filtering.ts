@@ -139,7 +139,6 @@ function emptyCounts(): Counts {
     };
 }
 
-/** Reports whether the chips leave a photo. */
 export function passes(photo: Photo, filters: Filters, facts: Facts): boolean {
     const chosen = new Set(facts.people.filter(c => filters.people.includes(c.id)).flatMap(c => c.photoPaths ?? []));
     return failed(photo, filters, facts, chosen, new Set(filters.run)).length === 0;
@@ -227,7 +226,6 @@ function fileTime(photo: Photo): string {
     return String(photo.TakenAt ?? '').slice(0, 19);
 }
 
-/** What the orders go by. */
 export interface OrderFacts {
     ratings: Record<string, number>;
     scores: Scores;

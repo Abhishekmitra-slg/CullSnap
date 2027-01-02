@@ -20,7 +20,6 @@ const systemLight = () => window.matchMedia?.('(prefers-color-scheme: light)');
 
 export const systemTheme = (): Theme => systemLight()?.matches ? 'light' : 'dark';
 
-/** Calls changed whenever the system's theme changes, until the returned function is called. */
 export function watchSystemTheme(changed: () => void): () => void {
     const query = systemLight();
     query?.addEventListener('change', changed);
