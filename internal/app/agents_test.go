@@ -325,7 +325,7 @@ func TestAssistantMethodsAreSwitchedOff(t *testing.T) {
 		"StartAssistant", "StopAssistant", "AskAssistant", "CancelAssistantTurn", "ContinueAssistant", "SignInAgent",
 		"GetAssistantModels", "SetAssistantModel", "GetProposal", "GetOpenProposals", "SetProposalChoices",
 		"DismissProposal", "GetAssistantRecord", "GetAgents", "GetAgentAgreement", "InstallAgent", "RemoveAgent",
-		"EnableAgent", "FindAgents", "AddFoundAgent", "ChooseCustomAgent", "AddCustomAgent",
+		"EnableAgent", "FindAgents", "AddFoundAgent", "ChooseCustomAgent", "AddCustomAgent", "GetAgentConsent",
 	}
 	for _, name := range methods {
 		method := reflect.ValueOf(a).MethodByName(name)

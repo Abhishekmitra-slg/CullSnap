@@ -9,7 +9,7 @@ export const METHODS_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
     'the assistant, not yet in the app': [
         'StartAssistant', 'StopAssistant', 'AskAssistant', 'CancelAssistantTurn', 'ContinueAssistant', 'SignInAgent',
         'GetAssistantModels', 'SetAssistantModel', 'GetProposal', 'GetOpenProposals', 'SetProposalChoices',
-        'DismissProposal', 'GetAssistantRecord', 'GetAgents', 'GetAgentAgreement', 'InstallAgent', 'RemoveAgent', 'EnableAgent', 'FindAgents', 'AddFoundAgent', 'ChooseCustomAgent', 'AddCustomAgent',
+        'DismissProposal', 'GetAssistantRecord', 'GetAgents', 'GetAgentAgreement', 'InstallAgent', 'RemoveAgent', 'EnableAgent', 'FindAgents', 'AddFoundAgent', 'ChooseCustomAgent', 'AddCustomAgent', 'GetAgentConsent',
     ],
 };
 

@@ -885,6 +885,7 @@
           "list_mcp_resource_templates"
         ],
         "checkedUpTo": "2.18.0",
+        "canStill": "Codex keeps one way of its own to change files. CullSnap starts it in an empty folder, not in your photos, and tells it not to write anywhere. Codex enforces that itself.",
         "stillSends": {
           "text": "CullSnap has switched off Codex's usage reports. When it starts, Codex still asks OpenAI which of its features to use, and sends a random number for this installation, your system and its version, Codex's version, and how you signed in. CullSnap can't switch this off.",
           "readIn": "2.18.0"
@@ -1206,7 +1207,8 @@
           ".gemini/settings.json": "{\n  \"mcp\": {\n    \"allowed\": [\n      \"cullsnap\"\n    ]\n  },\n  \"hooksConfig\": {\n    \"enabled\": false\n  },\n  \"skills\": {\n    \"enabled\": false\n  },\n  \"general\": {\n    \"enableAutoUpdate\": false,\n    \"enableAutoUpdateNotification\": false\n  },\n  \"privacy\": {\n    \"usageStatisticsEnabled\": false\n  },\n  \"security\": {\n    \"auth\": {\n      \"selectedType\": \"gemini-api-key\",\n      \"enforcedType\": \"gemini-api-key\"\n    }\n  }\n}\n",
           "policy.toml": "# CullSnap switches Gemini's own tools off by name: a rule for \"*\" would block\n# CullSnap's tools too.\n[[rule]]\ntoolName = [\"update_topic\",\"list_directory\",\"read_file\",\"read_many_files\",\"grep_search\",\"glob\",\"replace\",\"write_file\",\"web_fetch\",\"run_shell_command\",\"list_background_processes\",\"read_background_output\",\"google_web_search\",\"enter_plan_mode\",\"exit_plan_mode\",\"invoke_agent\",\"activate_skill\",\"save_memory\",\"write_todos\",\"ask_user\"]\ndecision = \"deny\"\npriority = 900\n\n[[rule]]\nmcpName = \"cullsnap\"\ntoolName = \"*\"\ndecision = \"ask_user\"\npriority = 990\n"
         },
-        "checkedUpTo": "0.74.1"
+        "checkedUpTo": "0.74.1",
+        "canStill": "CullSnap starts Gemini CLI with its own ways to read files and run commands switched off. Gemini CLI's program follows that setting; CullSnap can't enforce it."
       },
       "signIn": {
         "kind": "env",
@@ -4657,7 +4659,8 @@
             }
           }
         },
-        "checkedUpTo": "0.119.2"
+        "checkedUpTo": "0.119.2",
+        "canStill": "CullSnap starts Claude with its own ways to read files and run commands switched off. Claude's program follows that setting; CullSnap can't enforce it."
       },
       "signIn": {
         "kind": "terminal",
