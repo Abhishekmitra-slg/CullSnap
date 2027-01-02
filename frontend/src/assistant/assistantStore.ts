@@ -3,7 +3,7 @@
 // closes and is stored nowhere (design-agents.md, 12).
 import {useSyncExternalStore} from 'react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
-import type {Item, LimitEvent, ProposalEvent, RequestEvent, Snapshot, StateEvent, StepEvent, Subject, TextEvent, Usage} from './types';
+import type {Item, LimitEvent, ProposalEvent, RequestEvent, ShowEvent, Snapshot, StateEvent, StepEvent, Subject, TextEvent, Usage} from './types';
 
 /** Arriving text is shown no more often than this. */
 export const HOLD_MS = 50;
@@ -117,6 +117,14 @@ export function receiveLimit(limit: LimitEvent): void {
     append({kind: 'limit', key: newKey(), limit});
 }
 
+/** A later offer of the same turn takes the place of the earlier one. */
+export function receiveShow({turn, files}: ShowEvent): void {
+    const index = find(item => item.kind === 'show' && item.turn === turn);
+    const found = next.items[index];
+    if (found) replace(index, {kind: 'show', key: found.key, turn, files});
+    else append({kind: 'show', key: newKey(), turn, files});
+}
+
 export function receiveUsage(usage: Usage): void {
     change({usage});
 }
@@ -139,6 +147,7 @@ export function listenToAssistant(): () => void {
         EventsOn('agent:proposal', receiveProposal),
         EventsOn('agent:request', receiveRequest),
         EventsOn('agent:limit', receiveLimit),
+        EventsOn('agent:show', receiveShow),
         EventsOn('agent:usage', receiveUsage),
     ];
     return () => stops.forEach(stop => stop());

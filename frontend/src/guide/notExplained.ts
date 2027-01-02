@@ -32,6 +32,6 @@ export const FILES_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
     'lists that the pages are made from': ['commands.ts', 'settings/settings.ts'],
     'parts that every screen uses': ['ui/', 'platform.ts', 'settings/fields.tsx'],
     // Hidden until assistants are switched on, which comes with their page.
-    'the assistant, not yet in the app': ['assistant/'],
+    'the assistant, not yet in the app': ['assistant/', 'review/'],
     'names of keys': ['shortcuts.ts', 'hooks/useActivePhoto.ts', 'hooks/useShortcuts.ts'],
 };

@@ -33,6 +33,11 @@ type library struct {
 	groups map[string]actions.Group // of a later search; nil for the first
 	broken string                   // a file that no picture can be made of
 	issues []string                 // of the described photo; nil for the usual one
+
+	started []string // the work that was started, by kind
+	stopped []string // the work that was stopped, by kind
+	busy    error    // why no work can start
+	crowd   int      // faces beyond the two of the first shot
 }
 
 func newLibrary() *library {
@@ -112,6 +117,51 @@ func (l *library) Instructions(context.Context) (string, error) { return "Eyes o
 func (l *library) CanAnalyze(context.Context) actions.Analyses {
 	return actions.Analyses{Scores: true}
 }
+
+// Two faces of the first shot, which are stored with its RAW.
+func (l *library) Faces(_ context.Context, _, path string) ([]actions.Face, int, error) {
+	if path == l.broken {
+		return nil, 0, fmt.Errorf("open %s: damaged", path)
+	}
+	if path != file("-beach.raf") {
+		return nil, 0, nil
+	}
+	picture := actions.Picture{JPEG: []byte("face"), Width: 300, Height: 320}
+	faces := []actions.Face{{Picture: picture, Person: 7, Eyes: "closed"}, {Picture: picture}}
+	for range l.crowd {
+		faces = append(faces, actions.Face{Picture: picture})
+	}
+	return faces, len(faces), nil
+}
+
+func (l *library) Rankings(context.Context, string) ([]actions.Ranking, error) {
+	return []actions.Ranking{
+		{Person: 7, Files: []string{file("-boat.jpg"), file("-gone.jpg"), file("-beach.raf"), file("-beach.jpg")}},
+		{Person: 9, Files: []string{file("-gone.jpg")}},
+	}, nil
+}
+
+func (l *library) start(kind string) (func() bool, error) {
+	if l.busy != nil {
+		return nil, l.busy
+	}
+	l.started = append(l.started, kind)
+	running := true
+	return func() bool {
+		if !running {
+			return false
+		}
+		running = false
+		l.stopped = append(l.stopped, kind)
+		return true
+	}, nil
+}
+
+func (l *library) StartAnalysis(context.Context, string) (func() bool, error) {
+	return l.start("analysis")
+}
+
+func (l *library) FindSimilar(context.Context, string) (func() bool, error) { return l.start("search") }
 
 // caller calls the tools of CullSnap's list over a made-up shoot.
 type caller struct {
@@ -316,7 +366,7 @@ func TestEveryFieldOfAnAnswerHasItsLineOfTheSetupSheet(t *testing.T) {
 			check(a.ToolName(), a.ResultType())
 		}
 	}
-	assert.Equal(t, 10, ready)
+	assert.Equal(t, 17, ready)
 }
 
 // A search numbers its groups from the start again, so an id of the search before

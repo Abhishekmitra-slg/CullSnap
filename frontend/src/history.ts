@@ -11,7 +11,7 @@ export type MoveKind = 'rejects' | 'similar';
 
 /** One thing that Cmd+Z takes back. */
 export type Step =
-    | { kind: 'marks'; changes: FileChange[] }
+    | { kind: 'marks'; changes: FileChange[]; by?: string }
     | { kind: 'move'; of: MoveKind; title: string };
 
 /** How many steps are kept: more than anyone takes back by hand. */
@@ -54,11 +54,14 @@ export class History {
         this.ready = true;
     }
 
-    /** Adds what a mark changed, and returns the step that now holds it. */
-    record(changes: FileChange[]): Step | null {
+    /**
+     * Adds what a mark changed, and returns the step that now holds it. by names
+     * whoever suggested the marks that are applied.
+     */
+    record(changes: FileChange[], by?: string): Step | null {
         const real = changes.filter(c => c.flag && c.flag.from !== c.flag.to || c.stars && c.stars.from !== c.stars.to);
         if (!this.ready || real.length === 0) return null;
-        if (!this.open) return this.add({ kind: 'marks', changes: real });
+        if (!this.open) return this.add({ kind: 'marks', changes: real, ...(by && { by }) });
         for (const change of real) merge(this.open, change);
         this.openStep ??= this.add({ kind: 'marks', changes: this.open });
         return this.openStep;
@@ -164,6 +167,7 @@ export function stepTitle(step: Step, count: (paths: string[]) => number, name: 
     const paths = step.changes.map(c => c.path);
     const photos = count(paths);
     const what = photos === 1 ? name(paths[0]) : `${photos} photos`;
+    if (step.by) return `${photos} ${photos === 1 ? 'mark' : 'marks'} suggested by ${step.by}`;
     const flags = step.changes.flatMap(c => c.flag ? [c.flag] : []);
     const stars = step.changes.flatMap(c => c.stars ? [c.stars] : []);
     if (flags.length > 0 && stars.length === 0) {

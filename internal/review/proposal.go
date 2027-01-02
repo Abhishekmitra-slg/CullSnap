@@ -62,8 +62,10 @@ type Row struct {
 
 // Proposal is what one run suggested.
 type Proposal struct {
-	Run  int64 `json:"run"`
-	Rows []Row `json:"rows"`
+	Run int64 `json:"run"`
+	// By is the name of the assistant or program that suggested.
+	By   string `json:"by"`
+	Rows []Row  `json:"rows"`
 }
 
 // Proposal returns what a run suggested, compared with the photos as they are.
@@ -72,7 +74,11 @@ func (s *Service) Proposal(run int64) (*Proposal, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to read a proposal: %w", err)
 	}
-	proposal := &Proposal{Run: run, Rows: make([]Row, 0, len(rows))}
+	by, err := s.store.RunName(run)
+	if err != nil {
+		return nil, err
+	}
+	proposal := &Proposal{Run: run, By: by, Rows: make([]Row, 0, len(rows))}
 	for i := range rows {
 		g := &rows[i]
 		proposal.Rows = append(proposal.Rows, Row{
@@ -103,6 +109,9 @@ func (s *Service) Gone(run int64, paths []string) (map[string]bool, error) {
 	}
 	return gone, nil
 }
+
+// Applied tells the window that the person has applied rows of a run.
+func (s *Service) Applied(run int64) { s.window.Suggested(run) }
 
 // Open returns the runs of a folder that still have something to decide, the
 // newest first.

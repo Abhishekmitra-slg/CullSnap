@@ -3,6 +3,7 @@ import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/rea
 import type {Photo} from '../backend';
 import { GridCell, type ClickKind } from '../grid/GridCell';
 import type { StackCell } from '../stacks';
+import type { CellSuggestion } from '../review/rows';
 import { useFocusFollows } from '../grid/useFocusFollows';
 import { Button } from '../ui/Button/Button';
 import styles from './Filmstrip.module.css';
@@ -23,6 +24,7 @@ export interface FilmstripProps {
     stacks?: ReadonlyMap<string, StackCell>;
     onToggleStack?: (path: string) => void;
     scores?: Record<string, { score: number }>;
+    suggestions?: ReadonlyMap<string, CellSuggestion>;
     currentPath: string;
     /** Set while two or more photos are selected. */
     multiSelected?: ReadonlySet<string>;
@@ -106,6 +108,7 @@ export function Filmstrip(props: FilmstripProps) {
                                     rating={props.ratings[photo.Path] || 0}
                                     starNote={props.starNotes?.get(photo.Path)}
                                     score={props.scores?.[photo.Path]?.score}
+                                    suggestion={props.suggestions?.get(photo.Path)}
                                     stackOpen={props.stacks?.get(photo.Path)?.open}
                                     stackCount={props.stacks?.get(photo.Path)?.count}
                                     pairedWith={props.raws?.has(photo.Path) ? (/\.hei[cf]$/i.test(photo.Path) ? 'HEIC' : 'JPEG') : undefined}

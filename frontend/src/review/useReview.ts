@@ -1,0 +1,231 @@
+// The suggestions of the open folder and the review of one run of them. The
+// backend keeps them; this reads them again whenever a run or a mark changes,
+// as each row is compared with the photo as it is at that moment.
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {DismissProposal, GetOpenProposals, GetProposal, SetProposalChoices} from '../../wailsjs/go/app/App';
+import {EventsOn} from '../../wailsjs/runtime/runtime';
+import type {Proposal} from '../backend';
+import {reportError} from '../errorLog';
+import type {Step} from '../history';
+import type {Marks} from '../hooks/useMarks';
+import {filesOf} from '../shots';
+import {toast} from '../ui/Toast/toast';
+import {changesOf, rowsOf, stateOf, stepOf, STORED, suggested, summaryOf, type Row, type RowState} from './rows';
+
+/** Marks are saved before the rows are compared with them again. */
+const REREAD_MS = 300;
+
+interface Options {
+    /** The open folder, '' for none. */
+    dir: string;
+    /** Whether an assistant is set up: without one nothing is asked. */
+    enabled: boolean;
+    marks: Marks;
+    raws: ReadonlyMap<string, string>;
+    /** Shows these files and nothing else, and reports whether any is there. */
+    showPhotos: (paths: string[]) => boolean;
+    /** The files of the photos that are on screen now. */
+    visible: ReadonlySet<string>;
+    /** The files that the filter shows now. */
+    filterRun: readonly string[];
+    clearRunFilter: () => void;
+    undo: () => void;
+}
+
+interface Applied {
+    step: Step | null;
+    paths: string[];
+}
+
+const NONE: ReadonlyMap<number, Proposal> = new Map();
+
+export function useReview({dir, enabled, marks, raws, showPhotos, visible, filterRun, clearRunFilter, undo}: Options) {
+    const [loaded, setLoaded] = useState<{dir: string; proposals: ReadonlyMap<number, Proposal>}>({dir: '', proposals: NONE});
+    const [asked, setAsked] = useState<{run: number; paths: string[]; by: string} | null>(null);
+    const applied = useRef(new Map<number, Applied>());
+    const dirRef = useRef(dir);
+    dirRef.current = dir;
+
+    const proposals = enabled && loaded.dir === dir ? loaded.proposals : NONE;
+    const proposalsRef = useRef(proposals);
+    proposalsRef.current = proposals;
+
+    const keep = useCallback((folder: string, run: number, proposal: Proposal | null) => {
+        if (folder !== dirRef.current) return;
+        setLoaded(last => {
+            const next = new Map(last.dir === folder ? last.proposals : NONE);
+            if (proposal) next.set(run, proposal);
+            else next.delete(run);
+            return {dir: folder, proposals: next};
+        });
+    }, []);
+
+    // A run of another folder, or one that is gone, is refused: it is dropped.
+    const read = useCallback(async (folder: string, run: number): Promise<Proposal | null> => {
+        try {
+            const proposal = await GetProposal(run);
+            keep(folder, run, proposal);
+            return proposal;
+        } catch (e) {
+            reportError('review: read suggestions', e);
+            keep(folder, run, null);
+            return null;
+        }
+    }, [keep]);
+
+    useEffect(() => {
+        if (!enabled || !dir) return;
+        GetOpenProposals(dir)
+            .then(waiting => Promise.all((waiting ?? []).map(p => read(dir, p.run))))
+            .catch(e => reportError('review: list suggestions', e));
+        return EventsOn('agent:proposal', (p: {run: number}) => void read(dir, p.run));
+    }, [dir, enabled, read]);
+
+    // A mark changes how each row stands.
+    const {picked, rejected, ratings} = marks;
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            for (const run of proposalsRef.current.keys()) void read(dirRef.current, run);
+        }, REREAD_MS);
+        return () => clearTimeout(timer);
+    }, [picked, rejected, ratings, read]);
+
+    const rows = useMemo(() => [...proposals.values()].sort((a, b) => b.run - a.run).flatMap(rowsOf), [proposals]);
+    const byFile = useMemo(() => {
+        const result = new Map<string, Row[]>();
+        for (const row of rows) result.set(row.path, [...result.get(row.path) ?? [], row]);
+        return result;
+    }, [rows]);
+
+    /** What waits, the newest first, also of conversations that are over. */
+    const open = useMemo(() => [...proposals.values()].sort((a, b) => b.run - a.run).flatMap(p => summaryOf(p) ?? []), [proposals]);
+
+    /** The rows of a shown photo: those of its files. */
+    const rowsAt = useCallback((path: string): Row[] => filesOf([path], raws).flatMap(file => byFile.get(file) ?? []), [byFile, raws]);
+
+    // The review lasts as long as its filter: a chip or "Clear filters" ends it too.
+    const review = asked && asked.paths === filterRun ? asked : null;
+    // Only what was there when the review began and can be seen is reviewed: a
+    // row added meanwhile, or hidden in a closed stack, must not be applied unseen.
+    const inReview = useMemo(() => {
+        if (!review) return [];
+        const began = new Set(review.paths);
+        return rows.filter(r => r.run === review.run && began.has(r.path) && visible.has(r.path));
+    }, [rows, review, visible]);
+    const accepted = inReview.filter(r => stateOf(r) === 'accepted');
+
+    const start = useCallback(async (run: number) => {
+        const proposal = await read(dirRef.current, run);
+        if (!proposal) return;
+        const waiting = rowsOf(proposal);
+        const paths = waiting.map(r => r.path);
+        if (paths.length === 0 || !showPhotos(paths)) {
+            toast.show({title: 'Nothing is left to review', kind: 'info'});
+            return;
+        }
+        setAsked({run, paths, by: waiting[0].by});
+    }, [read, showPhotos]);
+
+    const done = useCallback(() => {
+        setAsked(null);
+        clearRunFilter();
+    }, [clearRunFilter]);
+
+    const choose = useCallback((paths: string[], state: RowState) => {
+        if (!review) return;
+        const files = new Set(filesOf(paths, raws));
+        const chosen = inReview.filter(r => files.has(r.path)).map(r => r.path);
+        if (chosen.length === 0) return;
+        const proposal = proposalsRef.current.get(review.run);
+        if (proposal) {
+            const wanted = new Set(chosen);
+            keep(dirRef.current, review.run, {
+                ...proposal, rows: proposal.rows.map(r => (wanted.has(r.path) ? {...r, choice: STORED[state]} : r)),
+            } as Proposal);
+        }
+        SetProposalChoices(review.run, chosen, STORED[state]).catch(e => {
+            reportError('review: keep a choice', e);
+            void read(dirRef.current, review.run);
+        });
+    }, [review, inReview, raws, keep, read]);
+
+    /** Applies what is accepted in the review, or, from the card, every row that fits. */
+    const apply = useCallback(async (run: number, only: 'accepted' | 'fits') => {
+        const folder = dirRef.current;
+        // In a review, what is applied is what the person saw.
+        const seen = only === 'accepted' ? new Map(inReview.map(r => [r.path, suggested(r)])) : null;
+        await marks.allSaved();
+        const proposal = await read(folder, run);
+        if (!proposal || folder !== dirRef.current) return;
+        const chosen = rowsOf(proposal).filter(r => (seen
+            ? seen.get(r.path) === suggested(r) && stateOf(r) === 'accepted' : r.status === 'fits' && stateOf(r) !== 'left'));
+        if (chosen.length === 0) {
+            toast.show({title: 'Nothing to apply', kind: 'info'});
+            return;
+        }
+        const changes = changesOf(chosen);
+        const paths = changes.map(c => c.path);
+        const step = marks.history.record(stepOf(changes), chosen[0].by);
+        const forget = (lost: string[]) => {
+            if (!step) return;
+            marks.history.forget(step, lost, 'flag');
+            marks.history.forget(step, lost, 'stars');
+        };
+        done();
+        const left = await marks.change(changes);
+        if (left === null) {
+            forget(paths);
+            return; // useMarks says what could not be saved
+        }
+        forget(left);
+        const kept = paths.filter(path => !left.includes(path));
+        applied.current.set(run, {step, paths: kept});
+        void read(folder, run);
+        toast.show({
+            title: `Applied ${kept.length.toLocaleString('en-US')}`,
+            detail: left.length > 0 ? `${left.length.toLocaleString('en-US')} changed meanwhile and ${left.length === 1 ? 'was' : 'were'} left as ${left.length === 1 ? 'it is' : 'they are'}.` : undefined,
+            kind: 'success', about: 'history',
+            action: step && kept.length > 0 ? {label: 'Undo', onClick: () => undoRun(run)} : undefined,
+        });
+        // undoRun reads only refs and stable functions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [marks, read, done, inReview]);
+
+    const undoRef = useRef(undo);
+    undoRef.current = undo;
+    const historyRef = useRef(marks.history);
+    historyRef.current = marks.history;
+
+    // Undo takes back the newest step, so it is this one only until another mark.
+    const undoRun = useCallback((run: number) => {
+        const step = applied.current.get(run)?.step;
+        if (step && historyRef.current.next('undo') === step) {
+            undoRef.current();
+            return;
+        }
+        toast.show({title: 'Not undone', detail: 'You marked photos after that. Cmd/Ctrl+Z takes back one step at a time.', about: 'history'});
+    }, []);
+
+    const showApplied = useCallback((run: number) => {
+        const paths = applied.current.get(run)?.paths;
+        if (paths) showPhotos(paths);
+    }, [showPhotos]);
+
+    const dismiss = useCallback(async (run: number) => {
+        const folder = dirRef.current;
+        try {
+            await DismissProposal(run);
+        } catch (e) {
+            reportError('review: dismiss', e);
+            toast.show({title: 'Not dismissed', detail: String(e), kind: 'error'});
+            return;
+        }
+        if (asked?.run === run) done();
+        await read(folder, run);
+    }, [asked, done, read]);
+
+    return {
+        review, rowsAt, byFile, open, waitingInReview: inReview.length, acceptedInReview: accepted.length,
+        start, done, choose, apply, undoRun, showApplied, dismiss,
+    };
+}

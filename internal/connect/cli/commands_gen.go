@@ -6,6 +6,26 @@ import "cullsnap/internal/connect/command"
 
 var commands = []command.Command{
 	{
+		Words: []string{"analysis", "start"},
+		Tool:  "analysis_start",
+		Title: "Analyze photos",
+		Help:  "Analyzes on this computer what is not analyzed yet, as a job. Nothing is analyzed again and nothing is sent anywhere. Answers busy while an analysis runs.",
+	},
+	{
+		Words: []string{"analysis", "stop"},
+		Tool:  "analysis_stop",
+		Title: "Stop the analysis",
+		Help:  "Stops an analysis or a search that this program started.",
+	},
+	{
+		Words:    []string{"faces", "view"},
+		Tool:     "faces_view",
+		Title:    "Look at faces",
+		Help:     "The faces of one photo, cut at its real pixels, the largest first, at most 8; total says how many the photo has. For judging whether eyes are sharp and open.",
+		Pictures: true,
+		Args:     &command.Args{Field: "id", Kind: command.Text, Required: true, Paths: true, Help: "id of the photo; a connected program may give its path instead"},
+	},
+	{
 		Words: []string{"instructions", "read"},
 		Tool:  "instructions_read",
 		Title: "Read the person's instructions",
@@ -30,6 +50,12 @@ var commands = []command.Command{
 		},
 	},
 	{
+		Words: []string{"people", "list"},
+		Tool:  "people_list",
+		Title: "List people",
+		Help:  "The people of the folder with the number of their photos, without names. Hidden people are left out.",
+	},
+	{
 		Words: []string{"photo", "details"},
 		Tool:  "photo_details",
 		Title: "Read photo details",
@@ -37,11 +63,12 @@ var commands = []command.Command{
 		Args:  &command.Args{Field: "ids", Kind: command.Text, Many: true, Required: true, Paths: true, Help: "ids of up to 20 photos; a connected program may give their paths instead"},
 	},
 	{
-		Words: []string{"photo", "view"},
-		Tool:  "photo_view",
-		Title: "Look at photos",
-		Help:  "Smaller copies of up to 4 photos, in the order of the ids.",
-		Args:  &command.Args{Field: "ids", Kind: command.Text, Many: true, Required: true, Paths: true, Help: "ids of up to 4 photos; a connected program may give their paths instead"},
+		Words:    []string{"photo", "view"},
+		Tool:     "photo_view",
+		Title:    "Look at photos",
+		Help:     "Smaller copies of up to 4 photos, in the order of the ids.",
+		Pictures: true,
+		Args:     &command.Args{Field: "ids", Kind: command.Text, Many: true, Required: true, Paths: true, Help: "ids of up to 4 photos; a connected program may give their paths instead"},
 	},
 	{
 		Words: []string{"photos", "list"},
@@ -62,6 +89,16 @@ var commands = []command.Command{
 		},
 	},
 	{
+		Words: []string{"rankings", "list"},
+		Tool:  "rankings_list",
+		Title: "Read rankings",
+		Help:  "The order that the AI on this computer or a provider gave each person's photos.",
+		Flags: []command.Flag{
+			{Name: "cursor", Field: "cursor", Kind: command.Text, Help: "next_cursor of the answer before"},
+			{Name: "limit", Field: "limit", Kind: command.Integer, Help: "rows to answer with, 1 to 50, 20 without"},
+		},
+	},
+	{
 		Words: []string{"requests", "status"},
 		Tool:  "requests_status",
 		Title: "Check a request",
@@ -73,6 +110,22 @@ var commands = []command.Command{
 		Tool:  "shoot_summary",
 		Title: "Summarize the shoot",
 		Help:  "Counts the photos, videos and marks of the folder and says what can be analyzed.",
+	},
+	{
+		Words: []string{"similar", "find"},
+		Tool:  "similar_find",
+		Title: "Find similar shots",
+		Help:  "Searches the folder for similar shots, as a job. Refused if the person has chosen which shots of an earlier search stay.",
+	},
+	{
+		Words: []string{"similar", "list"},
+		Tool:  "similar_list",
+		Title: "List similar shots",
+		Help:  "Groups of similar shots with the ones meant to stay. Empty until the folder was searched, see similar_find.",
+		Flags: []command.Flag{
+			{Name: "cursor", Field: "cursor", Kind: command.Text, Help: "next_cursor of the answer before"},
+			{Name: "limit", Field: "limit", Kind: command.Integer, Help: "rows to answer with, 1 to 50, 20 without"},
+		},
 	},
 	{
 		Words: []string{"suggestions", "list"},
