@@ -128,6 +128,8 @@ export function GetAboutInfo():Promise<app.AboutInfo>;
 
 export function GetAgentAgreement(arg1:string):Promise<app.AgentAgreement>;
 
+export function GetAgentConsent(arg1:string,arg2:string):Promise<app.AgentConsent>;
+
 export function GetAgents():Promise<Array<app.AgentInfo>>;
 
 export function GetAppConfig():Promise<app.AppConfig>;
