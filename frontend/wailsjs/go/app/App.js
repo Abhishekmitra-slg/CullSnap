@@ -6,6 +6,10 @@ export function AcknowledgeWhatsNew() {
   return window['go']['app']['App']['AcknowledgeWhatsNew']();
 }
 
+export function AddConnection(arg1, arg2, arg3) {
+  return window['go']['app']['App']['AddConnection'](arg1, arg2, arg3);
+}
+
 export function AddCustomAgent(arg1, arg2, arg3) {
   return window['go']['app']['App']['AddCustomAgent'](arg1, arg2, arg3);
 }
@@ -80,6 +84,10 @@ export function CheckInstructions(arg1) {
 
 export function CheckRatingFiles(arg1) {
   return window['go']['app']['App']['CheckRatingFiles'](arg1);
+}
+
+export function ChooseConnectionFolder(arg1) {
+  return window['go']['app']['App']['ChooseConnectionFolder'](arg1);
 }
 
 export function ChooseCustomAgent() {
@@ -274,8 +282,24 @@ export function GetCloudSources() {
   return window['go']['app']['App']['GetCloudSources']();
 }
 
+export function GetCommandInstall() {
+  return window['go']['app']['App']['GetCommandInstall']();
+}
+
 export function GetConnectedDevices() {
   return window['go']['app']['App']['GetConnectedDevices']();
+}
+
+export function GetConnectionConsent() {
+  return window['go']['app']['App']['GetConnectionConsent']();
+}
+
+export function GetConnectionEntry(arg1) {
+  return window['go']['app']['App']['GetConnectionEntry'](arg1);
+}
+
+export function GetConnections() {
+  return window['go']['app']['App']['GetConnections']();
 }
 
 export function GetExportPlace(arg1, arg2) {
@@ -426,6 +450,10 @@ export function InstallAgent(arg1, arg2) {
   return window['go']['app']['App']['InstallAgent'](arg1, arg2);
 }
 
+export function InstallCommand() {
+  return window['go']['app']['App']['InstallCommand']();
+}
+
 export function ListAIModels(arg1) {
   return window['go']['app']['App']['ListAIModels'](arg1);
 }
@@ -474,6 +502,10 @@ export function OpenLog() {
   return window['go']['app']['App']['OpenLog']();
 }
 
+export function PauseConnection(arg1) {
+  return window['go']['app']['App']['PauseConnection'](arg1);
+}
+
 export function PauseJob(arg1) {
   return window['go']['app']['App']['PauseJob'](arg1);
 }
@@ -506,6 +538,14 @@ export function RemoveAgent(arg1) {
   return window['go']['app']['App']['RemoveAgent'](arg1);
 }
 
+export function RemoveCommand() {
+  return window['go']['app']['App']['RemoveCommand']();
+}
+
+export function RemoveConnection(arg1) {
+  return window['go']['app']['App']['RemoveConnection'](arg1);
+}
+
 export function RemoveRecentFolder(arg1) {
   return window['go']['app']['App']['RemoveRecentFolder'](arg1);
 }
@@ -524,6 +564,10 @@ export function ResolveRatings(arg1, arg2) {
 
 export function RestartForUpdate() {
   return window['go']['app']['App']['RestartForUpdate']();
+}
+
+export function ResumeConnection(arg1) {
+  return window['go']['app']['App']['ResumeConnection'](arg1);
 }
 
 export function RunAIAnalysis(arg1) {
@@ -576,6 +620,14 @@ export function SetAIWeights(arg1) {
 
 export function SetAssistantModel(arg1, arg2) {
   return window['go']['app']['App']['SetAssistantModel'](arg1, arg2);
+}
+
+export function SetConnectionFolders(arg1, arg2) {
+  return window['go']['app']['App']['SetConnectionFolders'](arg1, arg2);
+}
+
+export function SetConnectionPermission(arg1, arg2, arg3) {
+  return window['go']['app']['App']['SetConnectionPermission'](arg1, arg2, arg3);
 }
 
 export function SetMarks(arg1, arg2) {

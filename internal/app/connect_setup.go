@@ -1,0 +1,444 @@
+package app
+
+import (
+	"cullsnap/internal/connect"
+	"cullsnap/internal/connect/install"
+	"cullsnap/internal/connect/pipe"
+	"cullsnap/internal/connection"
+	"cullsnap/internal/logger"
+	"cullsnap/internal/permission"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// What Settings calls for the person's own programs. None of it is an action:
+// no assistant and no connected program can let another in or widen what it may.
+
+const (
+	errProgramsOff       = userError("Connecting your own programs is not available in this version")
+	errProgramsElsewhere = userError("Another CullSnap window has your connected programs. Change them there")
+	errNoSuchProgram     = userError("This program is no longer connected")
+	errWholeDisk         = userError("Pick a folder, not a whole disk")
+	errNotOffered        = userError("This can't be set for this kind of step")
+	errOtherCommand      = userError("There is already another program called cullsnap there, and CullSnap does not replace it")
+)
+
+// The choices of a row of permissions.
+const (
+	permissionOff   = "off"
+	permissionAsk   = "ask"
+	permissionAllow = "allow"
+)
+
+// Which folders a connection may work on, as Settings shows it.
+const (
+	foldersShown  = "shown"
+	foldersOpened = "opened"
+	foldersPicked = "picked"
+)
+
+// ConnectedProgram is one program of the person's own, as Settings shows it.
+type ConnectedProgram struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Program string `json:"program"`
+	Paused  bool   `json:"paused"`
+	// LastUsed is empty until the program has done something.
+	LastUsed string           `json:"lastUsed"`
+	Folders  string           `json:"folders"` // shown, opened or picked
+	Picked   []string         `json:"picked"`
+	Rows     []ProgramAllowed `json:"rows"`
+}
+
+// ProgramAllowed is one group of steps and what a program may do with it.
+type ProgramAllowed struct {
+	Group string `json:"group"`
+	Value string `json:"value"` // off, ask or allow
+	// Choices are the values that can be set.
+	Choices []string `json:"choices"`
+}
+
+// ConnectedPrograms is everything Settings shows about them.
+type ConnectedPrograms struct {
+	// Elsewhere says that another CullSnap has them, so nothing can be changed here.
+	Elsewhere bool               `json:"elsewhere"`
+	Programs  []ConnectedProgram `json:"programs"`
+}
+
+// ProgramConsent is what the person reads before a program is let in.
+type ProgramConsent struct {
+	Version int    `json:"version"`
+	Text    string `json:"text"`
+}
+
+// ProgramEntry is what a program needs to find CullSnap. It holds no secret.
+type ProgramEntry struct {
+	// Command and Arguments start CullSnap's tools over MCP, and JSON says the
+	// same in the form most programs read.
+	Command   string   `json:"command"`
+	Arguments []string `json:"arguments"`
+	JSON      string   `json:"json"`
+	// Example is a command for a script, empty until the command is installed.
+	Example string `json:"example"`
+}
+
+// CommandInstall is the state of the `cullsnap` command.
+type CommandInstall struct {
+	State     string `json:"state"` // missing, installed, needsRepair or foreign
+	Path      string `json:"path"`
+	Removable bool   `json:"removable"`
+	OnPath    bool   `json:"onPath"`
+}
+
+func (a *App) programManager() (*connect.Manager, error) {
+	a.programs.mu.Lock()
+	defer a.programs.mu.Unlock()
+	if a.programs.manager == nil {
+		return nil, errProgramsOff
+	}
+	return a.programs.manager, nil
+}
+
+func programError(doing string, err error) error {
+	switch {
+	case errors.Is(err, connect.ErrElsewhere):
+		return errProgramsElsewhere
+	case errors.Is(err, connect.ErrNoConnection):
+		return errNoSuchProgram
+	}
+	logger.Log.Warn("app: failed to "+doing, slog.Any("error", err))
+	return fmt.Errorf("failed to %s: %w", doing, err)
+}
+
+// GetConnections lists the connected programs. It fails while connecting is
+// switched off, and the window then shows nothing of it.
+func (a *App) GetConnections() (ConnectedPrograms, error) {
+	var none ConnectedPrograms
+	manager, err := a.programManager()
+	if err != nil {
+		return none, err
+	}
+	all := ConnectedPrograms{Elsewhere: manager.ElsewhereOpen(), Programs: []ConnectedProgram{}}
+	connections := manager.List()
+	for i := range connections {
+		shown, err := a.connectedProgram(&connections[i])
+		if err != nil {
+			return none, programError("read the connected programs", err)
+		}
+		all.Programs = append(all.Programs, shown)
+	}
+	return all, nil
+}
+
+func (a *App) connectedProgram(c *connection.Connection) (ConnectedProgram, error) {
+	shown := ConnectedProgram{
+		ID: c.ID, Name: c.Name, Program: c.Program, Paused: !c.Enabled,
+		Folders: c.Folders, Picked: []string{},
+	}
+	if !c.LastUsed.IsZero() {
+		shown.LastUsed = c.LastUsed.UTC().Format(time.RFC3339)
+	}
+	if c.Folders != connection.FolderShown && c.Folders != connection.FoldersOpened {
+		shown.Folders = foldersPicked
+		shown.Picked = pickedFolders(c.Folders)
+	}
+	rules, err := a.store.PermissionRules(permission.Connection, c.ID)
+	if err != nil {
+		return shown, fmt.Errorf("failed to read the permissions: %w", err)
+	}
+	policy := permission.Policy{Origin: permission.Connection, CallerID: c.ID, Rules: rules}
+	for _, group := range permission.Groups() {
+		limits, ok := permission.Limits(group, permission.Connection)
+		if !ok {
+			continue
+		}
+		value, _ := permission.Effective(permission.Operation{Group: group, Range: limits}, policy)
+		shown.Rows = append(shown.Rows, ProgramAllowed{
+			Group: string(group), Value: permissionName(value), Choices: choices(group),
+		})
+	}
+	return shown, nil
+}
+
+func pickedFolders(stored string) []string {
+	folders := []string{}
+	if err := json.Unmarshal([]byte(stored), &folders); err != nil {
+		return []string{}
+	}
+	return folders
+}
+
+func permissionName(value permission.Value) string {
+	if value == permission.Deny {
+		return permissionOff
+	}
+	return string(value)
+}
+
+// choices are what the person can set for a group. A step that only reads is on
+// or off. Moving aside, exporting and changing the folder are not offered
+// without asking: nothing counts those files for a connection yet, so the limit
+// that has to come with it could not be kept.
+func choices(group permission.Group) []string {
+	switch group {
+	case permission.Lists, permission.Photos, permission.Faces, permission.Analysis:
+		return []string{permissionOff, permissionAllow}
+	case permission.Marks:
+		return []string{permissionOff, permissionAsk, permissionAllow}
+	}
+	return []string{permissionOff, permissionAsk}
+}
+
+// SetConnectionPermission changes one row of one program. The next call goes by it.
+func (a *App) SetConnectionPermission(id, group, value string) error {
+	manager, err := a.programManager()
+	if err != nil {
+		return err
+	}
+	if manager.ElsewhereOpen() {
+		return errProgramsElsewhere
+	}
+	if _, ok := manager.Connection(id); !ok {
+		return errNoSuchProgram
+	}
+	if _, ok := permission.Limits(permission.Group(group), permission.Connection); !ok || !slices.Contains(choices(permission.Group(group)), value) {
+		return errNotOffered
+	}
+	stored := permission.Value(value)
+	if value == permissionOff {
+		stored = permission.Deny
+	}
+	err = a.store.SetPermissionRule(&permission.Rule{
+		Origin: permission.Connection, CallerID: id, Group: permission.Group(group), Value: stored,
+	})
+	if err != nil {
+		return programError("store the permission", err)
+	}
+	logger.Log.Info("app: a permission of a connected program changed",
+		slog.String("connection", id), slog.String("group", group), slog.String("value", value))
+	return nil
+}
+
+// GetConnectionConsent returns the text the person agrees to. It covers the
+// folder CullSnap shows, which is what a new connection starts with.
+func (a *App) GetConnectionConsent() (ProgramConsent, error) {
+	if _, err := a.programManager(); err != nil {
+		return ProgramConsent{}, err
+	}
+	return ProgramConsent{Version: connect.ConsentVersion, Text: "The program can see the photos, file names and file paths, marks and AI results of the folder that CullSnap shows. " +
+		"People in the photos can be recognised. If these are a client's photos, check that you may share them. " +
+		"This lets a program you run yourself use CullSnap. CullSnap can't see what else that program does or where it sends your photos."}, nil
+}
+
+// AddConnection lets a program in, once the person has agreed to the text.
+func (a *App) AddConnection(name, program string, consent int) (ConnectedProgram, error) {
+	var none ConnectedProgram
+	manager, err := a.programManager()
+	if err != nil {
+		return none, err
+	}
+	c, err := manager.Create(name, program, consent)
+	if err != nil {
+		return none, programError("add the program", err)
+	}
+	return a.connectedProgram(&c)
+}
+
+// PauseConnection ends what a program is doing and refuses it until resumed.
+func (a *App) PauseConnection(id string) error {
+	return a.changeConnection("pause the program", func(m *connect.Manager) error { return m.Pause(id) })
+}
+
+// ResumeConnection lets a paused program in again.
+func (a *App) ResumeConnection(id string) error {
+	return a.changeConnection("resume the program", func(m *connect.Manager) error { return m.Resume(id) })
+}
+
+// RemoveConnection forgets a program, its secret and what it was allowed.
+func (a *App) RemoveConnection(id string) error {
+	return a.changeConnection("remove the program", func(m *connect.Manager) error {
+		if err := m.Remove(id); err != nil {
+			return err
+		}
+		a.programs.mu.Lock()
+		defer a.programs.mu.Unlock()
+		if a.programs.scopes != nil {
+			a.programs.scopes.Forget(id)
+		}
+		return nil
+	})
+}
+
+func (a *App) changeConnection(doing string, change func(*connect.Manager) error) error {
+	manager, err := a.programManager()
+	if err != nil {
+		return err
+	}
+	if err := change(manager); err != nil {
+		return programError(doing, err)
+	}
+	return nil
+}
+
+// SetConnectionFolders switches a program to the folder CullSnap shows, or to
+// every folder the person has opened. A picked list comes only from
+// ChooseConnectionFolder, so that no path of the window's word is granted.
+func (a *App) SetConnectionFolders(id, which string) error {
+	if which != foldersShown && which != foldersOpened {
+		return errNotOffered
+	}
+	return a.changeConnection("change the folders", func(m *connect.Manager) error { return m.SetFolders(id, which) })
+}
+
+// ChooseConnectionFolder asks for a folder with the system's dialog and adds it
+// to the program's list, which from then on is all it may work on.
+func (a *App) ChooseConnectionFolder(id string) error {
+	manager, err := a.programManager()
+	if err != nil {
+		return err
+	}
+	if _, ok := manager.Connection(id); !ok {
+		return errNoSuchProgram
+	}
+	dir, err := a.pickFolder("Choose a folder this program may work on")
+	if err != nil {
+		return fmt.Errorf("failed to open the folder dialog: %w", err)
+	}
+	if dir == "" {
+		return nil // cancelled
+	}
+	dir = filepath.Clean(dir)
+	if !filepath.IsAbs(dir) || filepath.Dir(dir) == dir {
+		return errWholeDisk
+	}
+	// The list as it is now: the dialog may have stood open for long.
+	c, ok := manager.Connection(id)
+	if !ok {
+		return errNoSuchProgram
+	}
+	folders := pickedFolders(c.Folders)
+	if !slices.Contains(folders, dir) {
+		folders = append(folders, dir)
+	}
+	stored, err := json.Marshal(folders)
+	if err != nil {
+		return fmt.Errorf("failed to write the folders: %w", err)
+	}
+	if err := manager.SetFolders(id, string(stored)); err != nil {
+		return programError("change the folders", err)
+	}
+	return nil
+}
+
+func (a *App) pickFolder(title string) (string, error) {
+	if a.programs.chooseFolder != nil {
+		return a.programs.chooseFolder()
+	}
+	return wailsRuntime.OpenDirectoryDialog(a.appContext(), wailsRuntime.OpenDialogOptions{Title: title})
+}
+
+// GetConnectionEntry returns what to give a program so that it finds CullSnap.
+func (a *App) GetConnectionEntry(id string) (ProgramEntry, error) {
+	var none ProgramEntry
+	manager, err := a.programManager()
+	if err != nil {
+		return none, err
+	}
+	c, ok := manager.Connection(id)
+	if !ok {
+		return none, errNoSuchProgram
+	}
+	command, err := a.command()
+	if err != nil {
+		return none, err
+	}
+	status, err := command.Status()
+	if err != nil {
+		return none, programError("look at the cullsnap command", err)
+	}
+	entry := ProgramEntry{Command: status.Path, Arguments: []string{"mcp", "--connection", c.ID}}
+	if status.State == install.Installed {
+		entry.Example = "cullsnap photos list --json --connection " + c.ID
+	} else {
+		// The app itself answers MCP too.
+		executable, err := os.Executable()
+		if err != nil {
+			return none, programError("find CullSnap", err)
+		}
+		entry.Command = pipe.Lasting(executable, os.Getenv("APPIMAGE"), os.Getenv("APPDIR"))
+	}
+	data, err := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{
+		"cullsnap": map[string]any{"command": entry.Command, "args": entry.Arguments},
+	}}, "", "  ")
+	if err != nil {
+		return none, fmt.Errorf("failed to write the entry: %w", err)
+	}
+	entry.JSON = string(data)
+	return entry, nil
+}
+
+func (a *App) command() (install.Command, error) {
+	layout, err := a.layout()
+	if err != nil {
+		return nil, err
+	}
+	command, err := install.New(filepath.Join(layout.Config, pipe.Folder, "install.json"))
+	if err != nil {
+		return nil, programError("look for the cullsnap command", err)
+	}
+	return command, nil
+}
+
+// GetCommandInstall says whether the `cullsnap` command is there.
+func (a *App) GetCommandInstall() (CommandInstall, error) {
+	var none CommandInstall
+	if _, err := a.programManager(); err != nil {
+		return none, err
+	}
+	command, err := a.command()
+	if err != nil {
+		return none, err
+	}
+	status, err := command.Status()
+	if err != nil {
+		return none, programError("look at the cullsnap command", err)
+	}
+	return CommandInstall{State: string(status.State), Path: status.Path, Removable: status.Removable, OnPath: status.OnPath}, nil
+}
+
+// InstallCommand puts the `cullsnap` command in place, or repairs it.
+func (a *App) InstallCommand() error {
+	return a.changeCommand("install the cullsnap command", install.Command.Install)
+}
+
+// RemoveCommand takes away what InstallCommand put there.
+func (a *App) RemoveCommand() error {
+	return a.changeCommand("remove the cullsnap command", install.Command.Remove)
+}
+
+func (a *App) changeCommand(doing string, change func(install.Command) error) error {
+	if _, err := a.programManager(); err != nil {
+		return err
+	}
+	command, err := a.command()
+	if err != nil {
+		return err
+	}
+	if err := change(command); err != nil {
+		if errors.Is(err, install.ErrForeign) {
+			return errOtherCommand
+		}
+		logger.Log.Warn("app: failed to "+doing, slog.Any("error", err))
+		// What install says is written for the person.
+		return userError(err.Error())
+	}
+	return nil
+}
