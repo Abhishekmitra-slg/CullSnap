@@ -11,6 +11,7 @@ const (
 	EventUsage    = "agent:usage"
 	EventShow     = "agent:show"
 	EventRefused  = "agent:refused"
+	EventRequest  = "agent:request"
 )
 
 // StateEvent says where the session is.
@@ -82,6 +83,27 @@ type UsageEvent struct {
 type ShowEvent struct {
 	Turn  int      `json:"turn"`
 	Files []string `json:"files"`
+}
+
+// The states of a request as the window shows it.
+const (
+	RequestOpen   = "open"
+	RequestClosed = "closed"
+)
+
+// RequestEvent is a step that a caller asks the person to take. Title is
+// CullSnap's own sentence and Reason the caller's words.
+type RequestEvent struct {
+	Turn    int      `json:"turn"` // 0 for a connected program
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	Reason  string   `json:"reason,omitempty"`
+	State   string   `json:"state"`
+	Outcome string   `json:"outcome,omitempty"`
+	Kind    string   `json:"kind"`
+	Folder  string   `json:"folder"`
+	Files   []string `json:"files,omitempty"`
+	Scope   string   `json:"scope,omitempty"` // of a paid analysis
 }
 
 // TurnEvent names only a turn.

@@ -37,6 +37,7 @@ type library struct {
 	started []string // the work that was started, by kind
 	stopped []string // the work that was stopped, by kind
 	busy    error    // why no work can start
+	paid    bool     // a provider is set up
 	crowd   int      // faces beyond the two of the first shot
 }
 
@@ -160,6 +161,8 @@ func (l *library) start(kind string) (func() bool, error) {
 func (l *library) StartAnalysis(context.Context, string) (func() bool, error) {
 	return l.start("analysis")
 }
+
+func (l *library) PaidAnalysisReady(context.Context) (bool, error) { return l.paid, nil }
 
 func (l *library) FindSimilar(context.Context, string) (func() bool, error) { return l.start("search") }
 
@@ -366,7 +369,7 @@ func TestEveryFieldOfAnAnswerHasItsLineOfTheSetupSheet(t *testing.T) {
 			check(a.ToolName(), a.ResultType())
 		}
 	}
-	assert.Equal(t, 17, ready)
+	assert.Equal(t, 21, ready)
 }
 
 // A search numbers its groups from the start again, so an id of the search before

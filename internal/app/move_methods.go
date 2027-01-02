@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/actions"
 	"cullsnap/internal/dedupe"
 	"cullsnap/internal/moves"
 )
@@ -66,7 +67,11 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *moves.MoveDupli
 		return nil, err
 	}
 	defer end(&err)
-	return a.moves.MoveDuplicates(ctx, dirPath, paths)
+	result, err := a.moves.MoveDuplicates(ctx, dirPath, paths)
+	if result != nil && len(result.Moved) > 0 {
+		a.movedForRequest(actions.AskSimilar, dirPath, len(result.Moved))
+	}
+	return result, err
 }
 
 // UndoDuplicateMove puts the most recently moved batch for dirPath back where it
@@ -135,7 +140,11 @@ func (a *App) MoveRejects(dirPath, planID string) (_ *moves.MoveRejectsResult, e
 		return nil, err
 	}
 	defer end(&err)
-	return a.moves.MoveRejects(ctx, dirPath, planID)
+	result, err := a.moves.MoveRejects(ctx, dirPath, planID)
+	if result != nil && len(result.Moved) > 0 {
+		a.movedForRequest(actions.AskRejects, dirPath, len(result.Moved))
+	}
+	return result, err
 }
 
 // UndoRejectMove puts the most recently moved rejects of dirPath back where they

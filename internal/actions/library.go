@@ -45,6 +45,9 @@ type Library interface {
 	// yet. While any analysis runs it is an *Error with CodeBusy, as a new one
 	// would stop that. stop ends this one and reports whether it still ran.
 	StartAnalysis(ctx context.Context, dir string) (stop func() bool, err error)
+	// PaidAnalysisReady reports whether the person has set up a provider that
+	// a paid analysis would use.
+	PaidAnalysisReady(ctx context.Context) (bool, error)
 	// FindSimilar searches a folder for similar shots. It is an *Error while
 	// another search or move runs, and where the person has chosen which shots
 	// of an earlier search stay. stop is as for StartAnalysis.

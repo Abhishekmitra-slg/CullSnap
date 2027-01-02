@@ -68,7 +68,7 @@ export function ShowCard({name, files, onShow}: {name: string; files: readonly s
 
 export interface RequestActions {
     /** Opens the usual dialog or sheet; the person decides there. */
-    onOpen?: (id: string) => void;
+    onOpen?: (request: RequestEvent) => void;
     onDecline?: (id: string) => void;
 }
 
@@ -82,7 +82,7 @@ export function RequestsCard({name, requests, actions}: {name: string; requests:
                         {r.reason && <p className={styles.note}>{name}’s reason: {visible(r.reason)}</p>}
                         {r.state === 'open' ? (
                             <div className={styles.actions}>
-                                {actions.onOpen && <Button size="small" onClick={() => actions.onOpen!(r.id)}>Review…</Button>}
+                                {actions.onOpen && <Button size="small" onClick={() => actions.onOpen!(r)}>Review…</Button>}
                                 {actions.onDecline && <Button size="small" kind="quiet" onClick={() => actions.onDecline!(r.id)}>Decline</Button>}
                             </div>
                         ) : <p className={styles.note}>{r.outcome}</p>}

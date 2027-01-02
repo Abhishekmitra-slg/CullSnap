@@ -132,6 +132,11 @@ func (l agentLibrary) StartAnalysis(_ context.Context, dir string) (func() bool,
 	return stop, nil
 }
 
+// PaidAnalysisReady implements actions.Library.
+func (l agentLibrary) PaidAnalysisReady(context.Context) (bool, error) {
+	return l.a.cloudActive(), nil
+}
+
 // FindSimilar implements actions.Library.
 func (l agentLibrary) FindSimilar(ctx context.Context, dir string) (func() bool, error) {
 	chosen, err := l.a.moves.KeepChosen(ctx, dir)

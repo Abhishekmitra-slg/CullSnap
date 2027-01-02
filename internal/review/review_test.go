@@ -31,6 +31,7 @@ func TestMain(m *testing.M) {
 }
 
 type window struct {
+	asked            []string
 	shown            string
 	offered, changed []int64
 }
@@ -38,6 +39,7 @@ type window struct {
 func (w *window) ShownFolder() string                     { return w.shown }
 func (w *window) Offered(run int64, _ string, _ []string) { w.offered = append(w.offered, run) }
 func (w *window) Suggested(run int64)                     { w.changed = append(w.changed, run) }
+func (w *window) Asked(id string, _ int64)                { w.asked = append(w.asked, id) }
 
 type turn struct {
 	acting Acting
@@ -209,6 +211,11 @@ func TestCompare(t *testing.T) {
 	}
 }
 
+// add asks as an assistant, each time in a turn of its own.
+func add(r *Requests, caller, kind string) (string, error) {
+	return r.Add(NewRequest{Caller: caller, Detail: Detail{Kind: kind}})
+}
+
 func TestRequests(t *testing.T) {
 	r := NewRequests()
 	now := time.Now()
@@ -220,14 +227,14 @@ func TestRequests(t *testing.T) {
 		return found
 	}
 
-	id, err := r.Add("claude", "move")
+	id, err := add(r, "claude", "move")
 	require.NoError(t, err)
-	_, err = r.Add("claude", "move")
+	_, err = add(r, "claude", "move")
 	assert.Equal(t, actions.CodeRefused, code(t, err))
 	assert.Contains(t, err.Error(), id)
-	export, err := r.Add("claude", "export")
+	export, err := add(r, "claude", "export")
 	require.NoError(t, err)
-	_, err = r.Add("codex", "move")
+	_, err = add(r, "codex", "move")
 	require.NoError(t, err)
 
 	_, err = r.Wait(context.Background(), "codex", id, 0)
@@ -236,7 +243,7 @@ func TestRequests(t *testing.T) {
 
 	require.True(t, r.Answer(id, actions.RequestRunning, ""))
 	assert.False(t, r.Answer(id, actions.RequestDeclined, ""), "agreed to already")
-	_, err = r.Add("claude", "move")
+	_, err = add(r, "claude", "move")
 	require.Error(t, err, "work that runs is still open")
 
 	r.Close("claude")
@@ -246,18 +253,18 @@ func TestRequests(t *testing.T) {
 	require.True(t, r.Answer(id, actions.RequestFailed, "moved 0 of 3"))
 	assert.Equal(t, actions.Request{State: actions.RequestFailed, Outcome: "moved 0 of 3"}, get("claude", id))
 
-	late, err := r.Add("claude", "move")
+	late, err := add(r, "claude", "move")
 	require.NoError(t, err)
-	now = now.Add(requestLife)
+	now = now.Add(assistantLife)
 	assert.False(t, r.Answer(late, actions.RequestDone, ""))
 	assert.Equal(t, actions.RequestExpired, get("claude", late).State)
-	_, err = r.Add("claude", "move")
+	_, err = add(r, "claude", "move")
 	require.NoError(t, err)
 }
 
 func TestWaitEndsWithTheAnswer(t *testing.T) {
 	r := NewRequests()
-	id, err := r.Add("claude", "move")
+	id, err := add(r, "claude", "move")
 	require.NoError(t, err)
 
 	answered := make(chan actions.Request, 1)
@@ -274,7 +281,7 @@ func TestWaitEndsWithTheAnswer(t *testing.T) {
 		t.Fatal("the wait did not end")
 	}
 
-	other, err := r.Add("claude", "export")
+	other, err := add(r, "claude", "export")
 	require.NoError(t, err)
 	found, err := r.Wait(context.Background(), "claude", other, time.Millisecond)
 	require.NoError(t, err)

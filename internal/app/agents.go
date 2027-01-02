@@ -147,6 +147,9 @@ func (w reviewWindow) Offered(run int64, _ string, files []string) {
 	}
 }
 
+// Asked implements review.Window.
+func (w reviewWindow) Asked(id string, run int64) { w.a.showRequest(id, run) }
+
 // Suggested implements review.Window.
 func (w reviewWindow) Suggested(run int64) {
 	if m := w.a.conversationManager(); m != nil {

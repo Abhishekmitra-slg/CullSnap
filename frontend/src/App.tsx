@@ -47,6 +47,8 @@ import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
 import { useBackendEvent } from './hooks/useBackendEvent';
 import { AssistantTab } from './assistant/AssistantTab';
+import type { RequestEvent } from './assistant/types';
+import { reviewPaidAnalysis } from './cloudai/runRequest';
 import { listenToAssistant } from './assistant/assistantStore';
 import { useAssistants } from './settings/useAssistants';
 import { useReview } from './review/useReview';
@@ -591,6 +593,35 @@ function App() {
         shown: ordered.filter(p => !movingPaths.has(p.Path)),
     });
 
+    // A step that the assistant asks for opens as if the person had asked for
+    // it. Nothing happens until they confirm it there.
+    const reviewRequest = (request: RequestEvent) => {
+        if (request.folder !== folder.photosDir) {
+            toast.show({ title: 'Open the folder of this request first', kind: 'info' });
+            return;
+        }
+        switch (request.kind) {
+            case 'rejects':
+                rejects.ask();
+                break;
+            case 'similar':
+                if (movePlan.plan.length > 0) duplicates.ask(movePlan.plan);
+                else toast.show({ title: 'There are no similar shots to move', kind: 'info' });
+                break;
+            case 'export': {
+                const files = new Set(request.files);
+                void exporting.open({
+                    picked: pairs.picks(photos.filter(p => !movingPaths.has(p.Path))),
+                    selected: staying.filter(p => files.has(p.Path)),
+                    shown: ordered.filter(p => !movingPaths.has(p.Path)),
+                }, 'selected');
+                break;
+            }
+            case 'paid_analysis':
+                void reviewPaidAnalysis(request.folder, request.scope ?? 'missing');
+        }
+    };
+
     const entry = (id: ShootEntry, label: string) =>
         ({ id, label, current: inReview < 0 && shoot.entry === id, count: shoot.count(id), onSelect: () => { closePage(); shoot.select(id); } });
     const entries = [
@@ -1102,6 +1133,7 @@ function App() {
                                 folder={folder.photosDir}
                                 current={inspectedPath}
                                 selected={() => [...selection.selected]}
+                                onReviewRequest={reviewRequest}
                                 onLeave={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }}
                                 waiting={suggestions.open}
                                 reviewing={review?.run}

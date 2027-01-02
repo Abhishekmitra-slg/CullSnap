@@ -122,8 +122,9 @@ type App struct {
 	cloudAI                 cloudAI         // providers with the person's own key, and their paid runs
 	usageNews               usageNotifier   // tells the window what AI has used
 	review                  *review.Service // what assistants have suggested and asked
-	agents                  agentState      // the conversation with an assistant
-	programs                programState    // the person's own programs
+	asked                   askedRequests
+	agents                  agentState   // the conversation with an assistant
+	programs                programState // the person's own programs
 }
 
 // NewApp creates a new App application struct

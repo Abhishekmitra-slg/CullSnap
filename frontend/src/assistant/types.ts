@@ -57,6 +57,11 @@ export interface RequestEvent {
     state: 'open' | 'closed';
     /** What became of it, once closed: "Moved 41 of 43", "Declined". */
     outcome?: string;
+    /** The step that is asked for, and what it is about. */
+    kind: 'rejects' | 'similar' | 'export' | 'paid_analysis';
+    folder: string;
+    files?: readonly string[];
+    scope?: 'missing' | 'picked' | 'all';
 }
 
 /** agent:limit: a limit of 7.5 was reached. */

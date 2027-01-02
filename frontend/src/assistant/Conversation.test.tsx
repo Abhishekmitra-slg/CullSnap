@@ -136,14 +136,14 @@ describe('Conversation', () => {
     it('keeps the requests of a turn in one block, with the reason apart', () => {
         const {actions: a} = show();
         act(() => {
-            receiveRequest({turn: 1, id: 'x', title: 'Claude asks to move 43 rejected photos aside.', reason: 'Blurred\u202E.', state: 'open'});
-            receiveRequest({turn: 1, id: 'y', title: 'Claude asks to export 2 picks.', state: 'open'});
+            receiveRequest({kind: 'rejects', folder: '/p', turn: 1, id: 'x', title: 'Claude asks to move 43 rejected photos aside.', reason: 'Blurred\u202E.', state: 'open'});
+            receiveRequest({kind: 'rejects', folder: '/p', turn: 1, id: 'y', title: 'Claude asks to export 2 picks.', state: 'open'});
         });
         const block = screen.getByRole('region', {name: 'Requests of Claude'});
         expect(within(block).getByText('Claude’s reason: Blurred.')).toBeTruthy();
         fireEvent.click(within(block).getAllByRole('button', {name: 'Review…'})[1]);
-        expect(a.onOpen).toHaveBeenCalledWith('y');
-        act(() => receiveRequest({turn: 1, id: 'y', title: 'Claude asks to export 2 picks.', state: 'closed', outcome: 'Declined'}));
+        expect(a.onOpen).toHaveBeenCalledWith(expect.objectContaining({id: 'y'}));
+        act(() => receiveRequest({kind: 'rejects', folder: '/p', turn: 1, id: 'y', title: 'Claude asks to export 2 picks.', state: 'closed', outcome: 'Declined'}));
         expect(within(block).getAllByRole('button', {name: 'Review…'})).toHaveLength(1);
         expect(within(block).getByText('Declined')).toBeTruthy();
     });

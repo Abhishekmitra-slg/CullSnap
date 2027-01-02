@@ -5,11 +5,11 @@ import {moves} from '../models';
 import {device} from '../models';
 import {model} from '../models';
 import {analysis} from '../models';
+import {assistant} from '../models';
 import {storage} from '../models';
 import {cloudsource} from '../models';
 import {exporting} from '../models';
 import {jobs} from '../models';
-import {assistant} from '../models';
 import {review} from '../models';
 import {ratings} from '../models';
 import {context} from '../models';
@@ -76,6 +76,8 @@ export function ContinueAssistant():Promise<app.AssistantSignIn>;
 
 export function ContinueCloudRun(arg1:string):Promise<void>;
 
+export function DeclineAgentRequest(arg1:string):Promise<void>;
+
 export function DeleteCachedAlbum(arg1:string,arg2:string):Promise<void>;
 
 export function DeleteVLMModel():Promise<void>;
@@ -131,6 +133,8 @@ export function GetAboutInfo():Promise<app.AboutInfo>;
 export function GetAgentAgreement(arg1:string):Promise<app.AgentAgreement>;
 
 export function GetAgentConsent(arg1:string,arg2:string):Promise<app.AgentConsent>;
+
+export function GetAgentRequests():Promise<Array<assistant.RequestEvent>>;
 
 export function GetAgents():Promise<Array<app.AgentInfo>>;
 

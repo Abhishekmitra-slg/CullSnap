@@ -37,6 +37,26 @@ type Desk interface {
 	// the answer up to wait, and returns early when ctx ends. An id it does not
 	// know is an *Error.
 	Request(ctx context.Context, id string, wait time.Duration) (Request, error)
+	// Ask puts a step before the person and returns the id of the request.
+	// Nothing happens unless the person takes the step.
+	Ask(ctx context.Context, folder string, ask Ask) (id string, err error)
+}
+
+// The kinds of step a caller can ask for.
+const (
+	AskRejects = "rejects" // move the rejected photos aside
+	AskSimilar = "similar" // move the similar shots that are not kept
+	AskExport  = "export"
+	AskPaid    = "paid_analysis"
+)
+
+// Ask is a step that a caller asks the person to take.
+type Ask struct {
+	Kind   string
+	Files  []string // what it is about, if it is about files
+	Count  int      // the photos it is about, 0 if that is not known
+	Scope  string   // of a paid analysis
+	Reason string   // in the caller's words
 }
 
 // The flags of a suggested mark.

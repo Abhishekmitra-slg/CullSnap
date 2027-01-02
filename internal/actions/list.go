@@ -15,6 +15,9 @@ var (
 	asks   = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Ask, permission.Ask))
 	marks  = Open(ForAssistants(permission.Ask, permission.Allow), ForConnections(permission.Ask, permission.Allow))
 	onDisk = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Ask, permission.Allow))
+	// Nothing yet shows the person the request of a connected program, so those
+	// get no such tool until the window does.
+	notYetPrograms = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Deny, permission.Deny))
 )
 
 // Default returns CullSnap's list. The tools read from library; without one,
@@ -147,12 +150,18 @@ func open(library Library) []Action {
 			"Stops an analysis or a search that this program started.",
 			"CancelAIAnalysis", "CancelDeduplicate"), r.stopWork),
 
-		planned("rejects.move_request", "Move rejects aside", "Moves the rejected photos into their rejects folder.", Move, permission.Move, AnyFolder, UndoMove, onDisk,
-			"PlanRejects", "MoveRejects"),
-		planned("similar.move_request", "Move similar shots aside", "Moves the similar shots that are not kept into their folder.", Move, permission.Move, AnyFolder, UndoMove, onDisk,
-			"MoveDuplicates"),
-		planned("export.request", "Export photos", "Copies photos to a folder that the person permits.", Export, permission.Export, AnyFolder, UndoNone, onDisk,
-			"ExportPhotos", "EstimateExport"),
+		defined(ready, asking("rejects.move_request", "Ask to move rejects aside",
+			"Asks the person to move the rejected photos into their rejects folder.", Move, permission.Move, notYetPrograms,
+			"PlanRejects", "MoveRejects"), r.askMoveRejects),
+		defined(ready, asking("similar.move_request", "Ask to move similar shots aside",
+			"Asks the person to move the similar shots that are not kept into their folder.", Move, permission.Move, notYetPrograms,
+			"MoveDuplicates"), r.askMoveSimilar),
+		defined(ready, asking("export.request", "Ask to export photos",
+			"Asks the person to export photos. The person chooses where to.", Export, permission.Export, notYetPrograms,
+			"ExportPhotos", "EstimateExport"), r.askExport),
+		defined(ready, asking("cloud_analysis.request", "Ask for a paid analysis",
+			"Asks the person to analyze with their provider. They see the number of photos and the cost before anything is sent.",
+			Spend, permission.Paid, notYetPrograms), r.askPaidAnalysis),
 		planned("folder_open.request", "Open a folder", "Opens a recent folder to go on there.", Bring, permission.Open, NoFolder, UndoNone, onDisk),
 		planned("import.request", "Add photos from a device", "Opens the sheet to add photos from a camera or card.", Bring, permission.Bring, NoFolder, UndoNone, asks,
 			"ImportFromDevice", "GetConnectedDevices"),
@@ -163,6 +172,18 @@ func open(library Library) []Action {
 		planned("install.request", "Install a model", "Asks to open the sheet that installs the local AI models.", Install, permission.Settings, NoFolder, UndoNone, asks,
 			"DownloadAIModels", "DownloadVLMModel"),
 		planned("settings_show.request", "Show Settings", "Asks to open Settings at a section.", View, permission.Settings, NoFolder, UndoNone, asks),
+	}
+}
+
+// asking is the Spec of a tool that asks the person to take a step.
+func asking(id, title, description string, effect Effect, group permission.Group, exposure Exposure, methods ...string) Spec {
+	undo := UndoNone
+	if effect == Move {
+		undo = UndoMove
+	}
+	return Spec{
+		ID: id, Title: title, Description: description + " Answers at once with a request; requests_status says what the person did.",
+		Effect: effect, Group: group, Folder: AnyFolder, Undo: undo, Exposure: exposure, Methods: methods,
 	}
 }
 
@@ -186,6 +207,8 @@ func closed() []Action {
 			"GetStaleVLMStatus", "GetVLMDetailedStatus", "GetVLMStatus"),
 		Closed("engine.control", "The engine takes the computer's memory; analysis starts it when needed",
 			"StartVLMEngine", "StopVLMEngine"),
+		Closed("requests.answer", "The person answers what callers ask",
+			"GetAgentRequests", "DeclineAgentRequest"),
 		Closed("rating_files.check", "Compares the files and can change stars, so it is no read",
 			"CheckRatingFiles"),
 		Closed("jobs.control", "Would stop what the person started",

@@ -126,6 +126,10 @@ export function ContinueCloudRun(arg1) {
   return window['go']['app']['App']['ContinueCloudRun'](arg1);
 }
 
+export function DeclineAgentRequest(arg1) {
+  return window['go']['app']['App']['DeclineAgentRequest'](arg1);
+}
+
 export function DeleteCachedAlbum(arg1, arg2) {
   return window['go']['app']['App']['DeleteCachedAlbum'](arg1, arg2);
 }
@@ -236,6 +240,10 @@ export function GetAgentAgreement(arg1) {
 
 export function GetAgentConsent(arg1, arg2) {
   return window['go']['app']['App']['GetAgentConsent'](arg1, arg2);
+}
+
+export function GetAgentRequests() {
+  return window['go']['app']['App']['GetAgentRequests']();
 }
 
 export function GetAgents() {

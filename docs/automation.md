@@ -176,7 +176,6 @@ These have no tool yet.
 | What | Permission |
 | --- | --- |
 | Add photos from the cloud | Bring photos in. Always asks you. |
-| Export photos | Export. Asks you at first. You can allow it. |
 | Open a folder | Change the folder CullSnap shows. Asks you at first. You can allow it. |
 | Add photos from a device | Bring photos in. Always asks you. |
 | Install a model | Settings and installs. Always asks you. |
@@ -184,13 +183,11 @@ These have no tool yet.
 | Name or hide a person | People. Always asks you. |
 | Settle a rating conflict | Marks. Asks you at first. You can allow it. |
 | List rating conflicts | Lists and scores. Allowed at first. You can switch it off. |
-| Move rejects aside | Move aside. Asks you at first. You can allow it. |
 | Change a setting | Settings and installs. Always asks you. |
 | Read settings | Lists and scores. Allowed at first. You can switch it off. |
 | Show Settings | Settings and installs. Always asks you. |
 | List recent folders | Lists and scores. Allowed at first. You can switch it off. |
 | Choose the shot to keep | Marks. Asks you at first. You can allow it. |
-| Move similar shots aside | Move aside. Asks you at first. You can allow it. |
 
 ## What no program can do
 
@@ -213,6 +210,7 @@ These have no tool yet.
 | record: clear | Deletes the account of who did what, which is how the person checks on the others |
 | record: export | Writes names of folders, files and people to a file the person chooses |
 | record: read | Names what every kind of AI did, the person's providers among them |
+| requests: answer | The person answers what callers ask |
 | settings: own | Changes all settings at once, or text that steers every later analysis |
 | status: read | Says what the computer and the engines can do; shoot_summary tells callers what they need |
 | undo: person | Takes back work that the caller did not do, or writes the person's files |

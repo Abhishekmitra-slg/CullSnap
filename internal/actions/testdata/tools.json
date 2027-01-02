@@ -94,6 +94,67 @@
       }
     },
     {
+      "name": "cloud_analysis_request",
+      "title": "Ask for a paid analysis",
+      "description": "Asks the person to analyze with their provider. They see the number of photos and the cost before anything is sent. Answers at once with a request; requests_status says what the person did.",
+      "effect": "spend",
+      "group": "paid",
+      "folder": "any",
+      "undo": "none",
+      "assistant": {
+        "start": "ask",
+        "most": "ask"
+      },
+      "connection": {
+        "start": "deny",
+        "most": "deny"
+      },
+      "available": true,
+      "hints": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": true
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "reason": {
+            "description": "why, in up to 200 characters, as the person will read it",
+            "type": "string"
+          },
+          "scope": {
+            "description": "missing (without it), picked or all",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "photos": {
+            "type": "integer"
+          },
+          "request": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "request"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "cloud_download_request",
       "title": "Add photos from the cloud",
       "description": "Opens the sheet to add photos at a linked cloud account.",
@@ -119,8 +180,8 @@
     },
     {
       "name": "export_request",
-      "title": "Export photos",
-      "description": "Copies photos to a folder that the person permits.",
+      "title": "Ask to export photos",
+      "description": "Asks the person to export photos. The person chooses where to. Answers at once with a request; requests_status says what the person did.",
       "effect": "export",
       "group": "export",
       "folder": "any",
@@ -130,15 +191,58 @@
         "most": "ask"
       },
       "connection": {
-        "start": "ask",
-        "most": "allow"
+        "start": "deny",
+        "most": "deny"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": false,
         "destructive": false,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "ids": {
+            "description": "ids of up to 500 photos; without them the picked ones",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "reason": {
+            "description": "why, in up to 200 characters, as the person will read it",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "photos": {
+            "type": "integer"
+          },
+          "request": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "request"
+        ],
+        "type": "object"
       }
     },
     {
@@ -1177,8 +1281,8 @@
     },
     {
       "name": "rejects_move_request",
-      "title": "Move rejects aside",
-      "description": "Moves the rejected photos into their rejects folder.",
+      "title": "Ask to move rejects aside",
+      "description": "Asks the person to move the rejected photos into their rejects folder. Answers at once with a request; requests_status says what the person did.",
       "effect": "move",
       "group": "move",
       "folder": "any",
@@ -1188,15 +1292,48 @@
         "most": "ask"
       },
       "connection": {
-        "start": "ask",
-        "most": "allow"
+        "start": "deny",
+        "most": "deny"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": false,
         "destructive": true,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "reason": {
+            "description": "why, in up to 200 characters, as the person will read it",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "photos": {
+            "type": "integer"
+          },
+          "request": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "request"
+        ],
+        "type": "object"
       }
     },
     {
@@ -1621,8 +1758,8 @@
     },
     {
       "name": "similar_move_request",
-      "title": "Move similar shots aside",
-      "description": "Moves the similar shots that are not kept into their folder.",
+      "title": "Ask to move similar shots aside",
+      "description": "Asks the person to move the similar shots that are not kept into their folder. Answers at once with a request; requests_status says what the person did.",
       "effect": "move",
       "group": "move",
       "folder": "any",
@@ -1632,15 +1769,48 @@
         "most": "ask"
       },
       "connection": {
-        "start": "ask",
-        "most": "allow"
+        "start": "deny",
+        "most": "deny"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": false,
         "destructive": true,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "reason": {
+            "description": "why, in up to 200 characters, as the person will read it",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "photos": {
+            "type": "integer"
+          },
+          "request": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "request"
+        ],
+        "type": "object"
       }
     },
     {
