@@ -19,8 +19,6 @@ const REREAD_MS = 300;
 interface Options {
     /** The open folder, '' for none. */
     dir: string;
-    /** Whether an assistant is set up: without one nothing is asked. */
-    enabled: boolean;
     marks: Marks;
     raws: ReadonlyMap<string, string>;
     /** Shows these files and nothing else, and reports whether any is there. */
@@ -40,7 +38,7 @@ interface Applied {
 
 const NONE: ReadonlyMap<number, Proposal> = new Map();
 
-export function useReview({dir, enabled, marks, raws, showPhotos, visible, filterRun, clearRunFilter, undo}: Options) {
+export function useReview({dir, marks, raws, showPhotos, visible, filterRun, clearRunFilter, undo}: Options) {
     const [loaded, setLoaded] = useState<{dir: string; proposals: ReadonlyMap<number, Proposal>}>({dir: '', proposals: NONE});
     const [asked, setAsked] = useState<{run: number; paths: string[]; by: string} | null>(null);
     const applied = useRef(new Map<number, Applied>());
@@ -50,7 +48,7 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
     const dirRef = useRef(dir);
     dirRef.current = dir;
 
-    const proposals = enabled && loaded.dir === dir ? loaded.proposals : NONE;
+    const proposals = loaded.dir === dir ? loaded.proposals : NONE;
     const proposalsRef = useRef(proposals);
     proposalsRef.current = proposals;
 
@@ -78,18 +76,21 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
     }, [keep]);
 
     useEffect(() => {
-        if (!enabled || !dir) return;
-        GetOpenProposals(dir)
+        if (!dir) return;
+        Promise.resolve(GetOpenProposals(dir))
             .then(waiting => Promise.all((waiting ?? []).map(p => read(dir, p.run))))
             .catch(e => reportError('review: list suggestions', e));
-        return EventsOn('agent:proposal', (p: {run: number}) => void read(dir, p.run));
-    }, [dir, enabled, read]);
+        // A conversation tells of its own runs, and the app of every other one.
+        const changed = (p: {run: number}) => void read(dir, p.run);
+        const stops = [EventsOn('agent:proposal', changed), EventsOn('review:changed', changed)];
+        return () => stops.forEach(stop => stop?.());
+    }, [dir, read]);
 
     // What an assistant marked itself is already saved.
     const takeInRef = useRef(marks.takeIn);
     takeInRef.current = marks.takeIn;
     useEffect(() => {
-        if (!enabled || !dir) return;
+        if (!dir) return;
         return EventsOn('agent:marked', (m: {run: number; by: string; folder: string; changes: MarkChange[]}) => {
             marked.current.set(m.run, {folder: m.folder, paths: [...marked.current.get(m.run)?.paths ?? [], ...m.changes.map(c => c.path)]});
             // Another folder's marks are read when it is opened, and are no step
@@ -97,7 +98,7 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
             if (m.folder !== dirRef.current) return;
             void takeInRef.current(m.changes, m.by, m.run);
         });
-    }, [dir, enabled]);
+    }, [dir]);
 
     const takeBack = useCallback(async (run: number) => {
         try {

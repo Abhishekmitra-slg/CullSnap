@@ -183,6 +183,8 @@ func (a *App) rateWritten(changes []suggest.Change) {
 
 // Suggested implements review.Window.
 func (w reviewWindow) Suggested(run int64) {
+	// For what no conversation tells of, as the marks a connected program suggests.
+	w.a.emit("review:changed", map[string]int64{"run": run})
 	if m := w.a.conversationManager(); m != nil {
 		m.Suggested(run)
 	}
@@ -639,7 +641,7 @@ func (a *App) UndoAssistantMarks(run int64) (changes []suggest.Change, err error
 // GetProposal returns what one turn suggested, compared with the photos as they
 // are now.
 func (a *App) GetProposal(run int64) (proposal *review.Proposal, err error) {
-	_, end, err := a.beginAgents("reading suggestions")
+	_, end, err := a.begin("reading suggestions")
 	if err != nil {
 		return nil, err
 	}
@@ -678,7 +680,7 @@ func (a *App) runInOpenFolder(run int64) error {
 // GetOpenProposals sums up the suggestions of a folder that still wait, the
 // newest first.
 func (a *App) GetOpenProposals(dir string) (waiting []assistant.ProposalEvent, err error) {
-	_, end, err := a.beginAgents("listing suggestions")
+	_, end, err := a.begin("listing suggestions")
 	if err != nil {
 		return nil, err
 	}
@@ -711,7 +713,7 @@ func (a *App) GetOpenProposals(dir string) (waiting []assistant.ProposalEvent, e
 // SetProposalChoices keeps what the person has accepted or left out in the review
 // so far.
 func (a *App) SetProposalChoices(run int64, paths []string, choice string) (err error) {
-	_, end, err := a.beginAgents("keeping choices")
+	_, end, err := a.begin("keeping choices")
 	if err != nil {
 		return err
 	}
@@ -725,7 +727,7 @@ func (a *App) SetProposalChoices(run int64, paths []string, choice string) (err 
 // DismissProposal records that the person wants none of what is left of a
 // proposal. Applying one is a change of marks like any other, see SetMarks.
 func (a *App) DismissProposal(run int64) (err error) {
-	_, end, err := a.beginAgents("dismissing suggestions")
+	_, end, err := a.begin("dismissing suggestions")
 	if err != nil {
 		return err
 	}

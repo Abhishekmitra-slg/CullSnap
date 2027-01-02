@@ -38,7 +38,7 @@ const visible = new Set(['/s/a.jpg', '/s/b.jpg', '/s/c.jpg']);
 
 function review() {
     return renderHook(({filterRun}) => useReview({
-        dir: '/s', enabled: true, marks, raws, visible, showPhotos, filterRun, clearRunFilter, undo,
+        dir: '/s', marks, raws, visible, showPhotos, filterRun, clearRunFilter, undo,
     }), {initialProps: {filterRun: NO_FILTERS.run}});
 }
 
