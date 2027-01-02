@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/exporting"
 	"cullsnap/internal/jobs"
 	"cullsnap/internal/model"
@@ -25,7 +26,7 @@ const (
 	jobImportsMove      = "imports-move"
 	jobFFmpeg           = "ffmpeg-download"
 	jobAIModels         = "ai-models-download"
-	jobVLMModel         = "vlm-model-download"
+	jobVLMModel         = analysis.JobVLMModel
 	jobDates            = "dates"
 	jobAssistant        = "assistant"
 	jobAssistantInstall = "assistant-install"

@@ -8,15 +8,23 @@ import (
 	"time"
 )
 
-// AgentInstalled is the source of an assistant that CullSnap installed itself.
-const AgentInstalled = "installed"
+// Where an assistant's program comes from.
+const (
+	AgentInstalled = "installed" // by CullSnap
+	AgentFound     = "found"     // already on the computer
+	AgentCustom    = "custom"    // added by the person with its command
+)
 
 // Agent is an assistant the person has added.
 type Agent struct {
-	ID     string // catalog id, or "custom-<n>"
-	Source string // AgentInstalled, "found" or "custom"
+	ID     string // catalog id, or "custom-" and a number of its own
+	Source string // AgentInstalled, AgentFound or AgentCustom
 	Path   string // of one found or added by its command
 	Args   []string
+	// ProgramSize and ProgramModified are those of Path when it was added, so
+	// that an update can be told.
+	ProgramSize     int64
+	ProgramModified int64
 	// Model is the person's choice, "" for the assistant's own.
 	Model            string
 	AgreementVersion string
@@ -35,23 +43,55 @@ type AgentAction struct {
 	Result   string `json:"result"`
 }
 
+const agentColumns = `id, source, path, args, model, agreement_version, agreement_at, consent_version,
+	program_size, program_modified`
+
+func scanAgent(row interface{ Scan(...any) error }) (agent Agent, err error) {
+	var args string
+	if err := row.Scan(&agent.ID, &agent.Source, &agent.Path, &args, &agent.Model, &agent.AgreementVersion,
+		&agent.AgreementAt, &agent.ConsentVersion, &agent.ProgramSize, &agent.ProgramModified); err != nil {
+		return Agent{}, err
+	}
+	if err := json.Unmarshal([]byte(args), &agent.Args); err != nil {
+		return Agent{}, fmt.Errorf("failed to read an assistant's command: %w", err)
+	}
+	return agent, nil
+}
+
+// Agents returns the added assistants, the first added first.
+func (s *SQLiteStore) Agents() (agents []Agent, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(`SELECT ` + agentColumns + ` FROM agents ORDER BY added_at, id`)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the assistants: %w", err)
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		agent, err := scanAgent(rows)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read an assistant: %w", err)
+		}
+		agents = append(agents, agent)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read the assistants: %w", err)
+	}
+	return agents, nil
+}
+
 // Agent returns an added assistant, and whether there is one of this id.
 func (s *SQLiteStore) Agent(id string) (agent Agent, found bool, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	var args string
-	err = s.db.QueryRow(`SELECT id, source, path, args, model, agreement_version, agreement_at, consent_version
-		FROM agents WHERE id = ?`, id).Scan(&agent.ID, &agent.Source, &agent.Path, &args, &agent.Model,
-		&agent.AgreementVersion, &agent.AgreementAt, &agent.ConsentVersion)
+	agent, err = scanAgent(s.db.QueryRow(`SELECT `+agentColumns+` FROM agents WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Agent{}, false, nil
 	}
 	if err != nil {
 		return Agent{}, false, fmt.Errorf("failed to read an assistant: %w", err)
-	}
-	if err := json.Unmarshal([]byte(args), &agent.Args); err != nil {
-		return Agent{}, false, fmt.Errorf("failed to read an assistant's command: %w", err)
 	}
 	return agent, true, nil
 }
@@ -64,12 +104,13 @@ func (s *SQLiteStore) SaveAgent(agent Agent) error {
 	}
 	err = s.inTransaction(func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO agents (id, source, path, args, model, agreement_version, agreement_at,
-			consent_version, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			consent_version, added_at, program_size, program_modified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET source = excluded.source, path = excluded.path, args = excluded.args,
 			model = excluded.model, agreement_version = excluded.agreement_version,
-			agreement_at = excluded.agreement_at, consent_version = excluded.consent_version`,
+			agreement_at = excluded.agreement_at, consent_version = excluded.consent_version,
+			program_size = excluded.program_size, program_modified = excluded.program_modified`,
 			agent.ID, agent.Source, agent.Path, string(args), agent.Model, agent.AgreementVersion,
-			agent.AgreementAt, agent.ConsentVersion, time.Now().Unix())
+			agent.AgreementAt, agent.ConsentVersion, time.Now().Unix(), agent.ProgramSize, agent.ProgramModified)
 		return err
 	})
 	if err != nil {

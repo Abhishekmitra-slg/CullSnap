@@ -29,6 +29,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "record who did what on a photo", apply: createRecord},
 	{name: "keep what assistants suggest", apply: createAgentTables},
 	{name: "add the programs the person lets in", apply: createConnections},
+	{name: "notice when a found assistant was updated", apply: addAgentProgramState},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -567,6 +568,17 @@ func createAgentTables(tx *sql.Tx) error {
 	for _, query := range queries {
 		if _, err := tx.Exec(query); err != nil {
 			return fmt.Errorf("failed to create the assistant tables: %w", err)
+		}
+	}
+	return nil
+}
+
+// addAgentProgramState keeps the size and date of the program of an assistant the
+// person installed themselves, as it was when they added it.
+func addAgentProgramState(tx *sql.Tx) error {
+	for _, column := range []string{"program_size", "program_modified"} {
+		if err := addColumnIfMissing(tx, "agents", column, "INTEGER NOT NULL DEFAULT 0"); err != nil {
+			return fmt.Errorf("failed to extend the assistant table: %w", err)
 		}
 	}
 	return nil

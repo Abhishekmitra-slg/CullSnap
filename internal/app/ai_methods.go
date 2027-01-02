@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"cullsnap/internal/analysis"
-	"cullsnap/internal/describe"
 	cullImage "cullsnap/internal/image"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/model"
@@ -116,7 +115,7 @@ func (a *App) SetAIScoringEnabled(enabled bool) error {
 // but would get one. It is empty where photos can't be described.
 func (a *App) undescribedPhotos(folderPath string) []string {
 	// With a provider chosen, what is left is told by EstimateCloudRun.
-	if a.waitReady() != nil || !a.canDescribe() || a.cloudActive() {
+	if a.waitReady() != nil || !a.engine.CanDescribe() || a.cloudActive() {
 		return nil
 	}
 	scores, described, err := a.loadDescriptionState(folderPath)
@@ -130,7 +129,7 @@ func (a *App) undescribedPhotos(folderPath string) []string {
 			paths = append(paths, path)
 		}
 	}
-	if !vlm.BuildExecutionPlan(len(paths), a.vlmHWProfile.Tier).VLMEnabled {
+	if !vlm.BuildExecutionPlan(len(paths), a.engine.Tier()).VLMEnabled {
 		return nil
 	}
 	sort.Strings(paths)
@@ -273,7 +272,7 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := a.store.OutdateAIData(by, folderPath, forgetPeople, localDescriptions()); err != nil {
+	if err := a.store.OutdateAIData(by, folderPath, forgetPeople, analysis.LocalDescriptions()); err != nil {
 		logger.Log.Error("app: failed to mark AI data as outdated", "error", err)
 		return fmt.Errorf("clear AI data: %w", err)
 	}
@@ -281,11 +280,6 @@ func (a *App) ClearAIData(folderPath string, forgetPeople bool) (err error) {
 		return err
 	}
 	return a.clearFacePictures()
-}
-
-// localDescriptions is what can be made again without paying.
-func localDescriptions() storage.LocalDescriptions {
-	return storage.LocalDescriptions{Backends: vlm.LocalBackends(), Models: vlm.LocalModelNames()}
 }
 
 // refuseClearingDuringPaidRun keeps data from being deleted under a run that
@@ -579,7 +573,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 
 	// A model that was set up but no longer works must not look like a run
 	// without descriptions; never having chosen one is fine.
-	if issue := a.vlmSetupIssue(); issue != "" && !withCloud {
+	if issue := a.engine.SetupIssue(); issue != "" && !withCloud {
 		a.failAIStep(ctx, "describe", issue)
 	}
 
@@ -594,14 +588,14 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		if len(toScore) == 0 {
 			worked = sent
 		}
-	} else if !withCloud && a.canDescribe() {
+	} else if !withCloud && a.engine.CanDescribe() {
 		// Not only the photos scored now: an earlier run may have been cancelled, or
 		// its engine may have failed, before every photo was described.
 		toDescribe := a.photosToDescribe(folderPath, photos, toScore)
 		if len(toScore) == 0 {
 			worked = toDescribe
 		}
-		plan := vlm.BuildExecutionPlan(len(toDescribe), a.vlmHWProfile.Tier)
+		plan := vlm.BuildExecutionPlan(len(toDescribe), a.engine.Tier())
 
 		// Step 5: VLM Stage 4 — Individual photo scoring.
 		engineOK := true
@@ -613,7 +607,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		// Step 6: VLM Stage 5 — Pairwise ranking. People are ranked across the whole
 		// folder, so its size decides. Skipped after an engine failure, since another
 		// start would block again.
-		folderPlan := vlm.BuildExecutionPlan(total, a.vlmHWProfile.Tier)
+		folderPlan := vlm.BuildExecutionPlan(total, a.engine.Tier())
 		if engineOK && ctx.Err() == nil && folderPlan.Stage5Count > 0 {
 			a.runVLMStage5(ctx, folderPath, &engineUsed, scoring)
 		}
@@ -962,57 +956,6 @@ func (a *App) emitPhotoScored(photoPath string) {
 	})
 }
 
-// forwardVLMEvents relays VLM manager events to the frontend via Wails events.
-func (a *App) forwardVLMEvents(events <-chan vlm.ManagerEvent) {
-	for evt := range events {
-		a.emit("vlm:state-change", evt)
-	}
-}
-
-// GetVLMStatus returns the current VLM engine status.
-func (a *App) GetVLMStatus() VLMStatus {
-	if a.waitReady() != nil || a.vlmManager == nil {
-		return VLMStatus{State: "unavailable"}
-	}
-	s := a.vlmManager.Status()
-	prof := a.vlmHWProfile
-	return a.vlmStatus(s, prof.Tier)
-}
-
-// StartVLMEngine starts the VLM inference engine.
-func (a *App) StartVLMEngine() (err error) {
-	ctx, end, err := a.begin("VLM engine start")
-	if err != nil {
-		return err
-	}
-	defer end(&err)
-	if a.vlmManager == nil {
-		return fmt.Errorf("VLM not initialized")
-	}
-	if err := a.vlmManager.EnsureRunning(ctx); err != nil {
-		a.noteVLMSetupIssue(err)
-		if errors.Is(err, vlm.ErrSetupIncomplete) {
-			return errVLMSetupNeeded // the details are in the log
-		}
-		return err
-	}
-	a.vlmIssue.Store("") // the files passed their check after all
-	return nil
-}
-
-// StopVLMEngine stops the VLM inference engine.
-func (a *App) StopVLMEngine() (err error) {
-	ctx, end, err := a.begin("VLM engine stop")
-	if err != nil {
-		return err
-	}
-	defer end(&err)
-	if a.vlmManager == nil {
-		return nil
-	}
-	return a.vlmManager.Stop(ctx)
-}
-
 // mustMarshalJSON marshals v to JSON, returning "[]" on error.
 func mustMarshalJSON(v interface{}) string {
 	b, err := json.Marshal(v)
@@ -1054,95 +997,6 @@ func float32SliceToBytes(fs []float32) []byte {
 	return buf
 }
 
-// GetVLMDetailedStatus returns VLM engine status with runtime stats.
-func (a *App) GetVLMDetailedStatus() VLMDetailedStatus {
-	if a.waitReady() != nil || a.vlmManager == nil {
-		return VLMDetailedStatus{VLMStatus: VLMStatus{State: "unavailable"}}
-	}
-	s := a.vlmManager.Status()
-	prof := a.vlmHWProfile
-	return VLMDetailedStatus{
-		VLMStatus:    a.vlmStatus(s, prof.Tier),
-		RestartCount: s.RestartCount,
-		InferCount:   s.InferCount,
-		RAMUsageMB:   s.RAMUsageMB,
-	}
-}
-
-// GetAIStorageInfo returns disk usage for AI models, runtime, and scores DB.
-func (a *App) GetAIStorageInfo() AIStorageInfo {
-	layout, err := a.layout()
-	if err != nil {
-		return AIStorageInfo{}
-	}
-	cullsnapDir := layout.Runtime
-
-	modelName, _ := a.store.GetConfig(vlm.ConfigKeyModelName)
-	backend, _ := a.store.GetConfig(vlm.ConfigKeyBackend)
-
-	var modelSize, runtimeSize int64
-	var runtimeName string
-
-	// Scan models directory for total model size.
-	modelsDir := filepath.Join(cullsnapDir, "models")
-	if entries, dirErr := os.ReadDir(modelsDir); dirErr == nil {
-		for _, e := range entries {
-			if info, infoErr := e.Info(); infoErr == nil {
-				modelSize += info.Size()
-			}
-		}
-	}
-
-	// Runtime size: llama-server and its libraries, or the MLX venv.
-	if backend == "mlx" {
-		runtimeName = "MLX venv"
-		runtimeSize = dirSizeBytes(vlm.MLXVenvPath(cullsnapDir))
-	} else {
-		runtimeName = "llama-server"
-		runtimeSize = dirSizeBytes(vlm.LlamaServerDir(cullsnapDir))
-	}
-
-	// DB size.
-	var dbSize int64
-	if info, statErr := os.Stat(layout.Database()); statErr == nil {
-		dbSize = info.Size()
-	}
-
-	return AIStorageInfo{
-		ModelSizeMB:    modelSize / (1024 * 1024),
-		RuntimeSizeMB:  runtimeSize / (1024 * 1024),
-		ScoresDBSizeMB: dbSize / (1024 * 1024),
-		TotalMB:        (modelSize + runtimeSize + dbSize) / (1024 * 1024),
-		ModelName:      modelName,
-		RuntimeName:    runtimeName,
-
-		PaidDescriptions: a.paidDescriptions(),
-	}
-}
-
-// paidDescriptions is 0 when they can't be counted: the dialog that shows it
-// has to open all the same.
-func (a *App) paidDescriptions() int {
-	paid, err := a.store.CountPaidDescriptions(localDescriptions())
-	if err != nil {
-		logger.Log.Warn("app: failed to count paid descriptions", "error", err)
-	}
-	return paid
-}
-
-// dirSizeBytes returns the total size of all files in a directory tree.
-func dirSizeBytes(path string) int64 {
-	var total int64
-	_ = filepath.Walk(path, func(_ string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return nil
-		}
-		total += info.Size()
-		return nil
-	})
-	return total
-}
-
 // ClearVLMData deletes VLM scores and rankings for a specific folder.
 func (a *App) ClearVLMData(folderPath string) error {
 	if err := a.refuseClearingDuringPaidRun(); err != nil {
@@ -1173,56 +1027,85 @@ func (a *App) ClearAllVLMData() error {
 	return nil
 }
 
+// GetVLMStatus returns the current VLM engine status.
+func (a *App) GetVLMStatus() analysis.VLMStatus {
+	if a.waitReady() != nil {
+		return analysis.VLMStatus{State: "unavailable"}
+	}
+	return a.engine.Status()
+}
+
+// GetVLMDetailedStatus returns VLM engine status with runtime stats.
+func (a *App) GetVLMDetailedStatus() analysis.VLMDetailedStatus {
+	if a.waitReady() != nil {
+		return analysis.VLMDetailedStatus{VLMStatus: analysis.VLMStatus{State: "unavailable"}}
+	}
+	return a.engine.DetailedStatus()
+}
+
+// StartVLMEngine starts the VLM inference engine.
+func (a *App) StartVLMEngine() (err error) {
+	ctx, end, err := a.begin("VLM engine start")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	return a.engine.StartEngine(ctx)
+}
+
+// StopVLMEngine stops the VLM inference engine.
+func (a *App) StopVLMEngine() (err error) {
+	ctx, end, err := a.begin("VLM engine stop")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	return a.engine.StopEngine(ctx)
+}
+
+// DownloadVLMModel provisions the VLM runtime and downloads a model.
+func (a *App) DownloadVLMModel(modelName string) (err error) {
+	ctx, end, err := a.begin("VLM model download")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	return a.engine.Download(ctx, modelName)
+}
+
+// DeleteVLMModel stops the engine, removes model files and runtime, and resets config.
+func (a *App) DeleteVLMModel() (err error) {
+	_, end, err := a.begin("VLM model removal")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	return a.engine.Delete()
+}
+
+// GetAIStorageInfo returns disk usage for AI models, runtime, and scores DB.
+func (a *App) GetAIStorageInfo() analysis.AIStorageInfo {
+	return a.engine.StorageInfo()
+}
+
 // GetStaleVLMStatus checks if any folders have outdated VLM scores against
 // the current prompt version OR the current custom-instructions hash.
-func (a *App) GetStaleVLMStatus() VLMStaleStatus {
-	currentHash := vlm.HashCustomInstructions(a.GetVLMCustomInstructions())
-	folders, err := a.store.GetStaleVLMFolders(describe.PromptVersion, currentHash)
-	if err != nil {
-		logger.Log.Warn("app: failed to check stale VLM folders", "error", err)
-		return VLMStaleStatus{CurrentPrompt: describe.PromptVersion}
-	}
-	return VLMStaleStatus{
-		Stale:         len(folders) > 0,
-		StaleFolders:  folders,
-		CurrentPrompt: describe.PromptVersion,
-	}
+func (a *App) GetStaleVLMStatus() analysis.VLMStaleStatus {
+	return a.engine.StaleStatus()
 }
 
 // GetVLMCustomInstructions returns the persisted custom instructions for the
 // VLM system prompt. Empty string when none have been set.
 func (a *App) GetVLMCustomInstructions() string {
-	v, _ := a.store.GetConfig(vlm.ConfigKeyCustomInstructions)
-	return v
+	return a.engine.CustomInstructions()
 }
 
-// SetVLMCustomInstructions sanitizes the raw user input, persists it to the
-// config KV, and pushes the cleaned value into the manager so subsequent
-// inferences pick it up immediately. Returns the sanitized value so the UI can
-// reflect any rejected/truncated content. The next analysis run will detect a
-// hash mismatch on cached scores and re-score affected photos.
+// SetVLMCustomInstructions sanitizes the raw user input, persists it and hands it
+// to the engine. It returns the sanitized value so the UI can reflect any
+// rejected or truncated content.
 func (a *App) SetVLMCustomInstructions(raw string) (string, error) {
 	if err := a.waitReady(); err != nil {
 		return "", err
 	}
-	sanitized := vlm.SanitizeCustomInstructions(raw)
-	earlier, err := a.store.GetConfig(vlm.ConfigKeyCustomInstructions)
-	if err != nil {
-		logger.Log.Warn("app: failed to read the earlier VLM custom instructions", "error", err)
-	}
-	if err := a.store.SetConfig(vlm.ConfigKeyCustomInstructions, sanitized); err != nil {
-		logger.Log.Error("app: failed to persist VLM custom instructions", "error", err)
-		return sanitized, fmt.Errorf("persist custom instructions: %w", err)
-	}
-	if err != nil || sanitized != earlier {
-		a.retryFailedDescriptions()
-	}
-	if a.vlmManager != nil {
-		a.vlmManager.SetCustomInstructions(sanitized)
-	}
-	logger.Log.Info("app: VLM custom instructions updated",
-		"length", len(sanitized),
-		"truncated", len([]rune(raw)) > vlm.MaxCustomInstructionsLen,
-	)
-	return sanitized, nil
+	return a.engine.SetCustomInstructions(raw)
 }

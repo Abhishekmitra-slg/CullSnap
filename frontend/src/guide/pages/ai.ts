@@ -33,11 +33,14 @@ The AI only gives an opinion. It never picks, rejects or moves a photo.
 Sharpness is measured wherever CullSnap’s models work; a photo that only a provider described has none, see [page:describe]. Faces count only where there are some. Look and composition count only for photos that have a description, see [page:describe]. Under [setting:aiWeights] you say how much each part counts. The scores change at once, without a new analysis.
 
 **Re-analyze from scratch** makes all results of the folder again. To delete the descriptions and rankings of all folders, or the model that makes them, use [setting:aiData]. Scores, faces and people stay.
+
+## Save the record
+**Save the record of AI use…**, under [setting:aiData], writes a CSV file with the record of what was done to which photo, by what and when, your own marks among it. Times are in UTC. It holds the names of folders, files and people, so share it with care.
 `,
         settings: ['aiScoringEnabled', 'aiModels', 'aiWeights', 'aiData'],
         methods: [
             'SetAIScoringEnabled', 'GetAIScoringStatus', 'DownloadAIModels', 'RunAIAnalysis', 'CancelAIAnalysis', 'GetAIResults',
-            'GetPhotoAIScore', 'GetPhotoHistory', 'GetAIRuns', 'GetRunPhotos', 'GetAIWeights', 'SetAIWeights', 'ClearAIData', 'ClearVLMData', 'ClearAllVLMData',
+            'GetPhotoAIScore', 'GetPhotoHistory', 'GetAIRuns', 'GetRunPhotos', 'ExportAIRecord', 'GetAIWeights', 'SetAIWeights', 'ClearAIData', 'ClearVLMData', 'ClearAllVLMData',
         ],
         sources: [
             'components/ReanalyzeModal.tsx', 'hooks/useAIRun.ts', 'components/AnalysisCounts.tsx', 'inspector/InfoTab.tsx', 'inspector/reason.ts', 'inspector/AIHistory.tsx', 'inspector/history.ts', 'shell/PastRuns.tsx', 'people/FacesTab.tsx', 'filters/FilterBar.tsx',

@@ -46,7 +46,6 @@ func pairShots(paths []string) map[string]string {
 	return raws
 }
 
-// marks are the marks of one file.
 type marks struct {
 	Picked   bool `json:"picked"`
 	Rejected bool `json:"rejected"`

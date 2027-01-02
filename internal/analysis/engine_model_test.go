@@ -1,15 +1,24 @@
-package app
+package analysis
 
 import (
+	"cullsnap/internal/jobs"
+	"cullsnap/internal/logger"
+	"cullsnap/internal/storage"
 	"cullsnap/internal/vlm"
+	"cullsnap/internal/work"
 	"errors"
 	"image"
 	"image/color"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	cullImage "cullsnap/internal/image"
 
@@ -18,17 +27,26 @@ import (
 
 const testVLMModel = "gemma-4-e2b-it"
 
-func newVLMTestApp(t *testing.T) *App {
+// newTestEngine returns an engine on a real database, with a manager that has no
+// model yet. running is what it is told about analyses.
+func newTestEngine(t *testing.T) (e *Engine, running *atomic.Bool) {
 	t.Helper()
-	store, err := newTestStore(t)
-	if err != nil {
-		t.Fatal(err)
-	}
+	logger.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
+	store, err := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "test.db"))
+	require.NoError(t, err)
 	t.Cleanup(func() { _ = store.Close() })
-	a := NewApp(store)
-	a.work.Start(t.Context(), nil)
-	a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), nil)
-	return a
+	host := &work.Host{}
+	host.Start(t.Context(), nil)
+	running = &atomic.Bool{}
+	e = NewEngine(EngineDeps{
+		Work:            host,
+		Store:           store,
+		Jobs:            &jobs.List{},
+		Thumbs:          func() *cullImage.ThumbCache { return nil },
+		AnalysisRunning: running.Load,
+	})
+	e.Use(vlm.NewManager(vlm.DefaultManagerConfig(), nil), vlm.HardwareProfile{})
+	return e, running
 }
 
 // installTestVLMModel creates sparse files of the size that the registry expects.
@@ -65,7 +83,7 @@ func TestVLMModelSurvivesRestart(t *testing.T) {
 	dir := t.TempDir()
 	entry := installTestVLMModel(t, dir)
 
-	first := newVLMTestApp(t)
+	first, _ := newTestEngine(t)
 	if err := first.useVLMModel(dir, entry.Name, entry.Backend); err != nil {
 		t.Fatal(err)
 	}
@@ -73,13 +91,13 @@ func TestVLMModelSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	restarted := newVLMTestApp(t)
+	restarted, _ := newTestEngine(t)
 	restarted.store = first.store
-	restarted.restoreVLMModel(dir)
-	if !restarted.vlmManager.HasProvider() {
+	restarted.restore(dir)
+	if !restarted.manager.HasProvider() {
 		t.Fatal("the model was forgotten after a restart")
 	}
-	status := restarted.GetVLMStatus()
+	status := restarted.Status()
 	if status.ModelName != testVLMModel || status.SetupIssue != "" {
 		t.Errorf("status after restart = %+v", status)
 	}
@@ -91,16 +109,16 @@ func TestRestoreVLMModelReportsUnusableSetup(t *testing.T) {
 	if err := os.Remove(vlm.ModelDownloadPath(dir, entry.Projector.Filename)); err != nil {
 		t.Fatal(err)
 	}
-	a := newVLMTestApp(t)
+	a, _ := newTestEngine(t)
 	if err := a.saveVLMModelChoice(entry.Name, entry.Variant, entry.Backend, "true"); err != nil {
 		t.Fatal(err)
 	}
 
-	a.restoreVLMModel(dir)
-	if a.vlmManager.HasProvider() {
+	a.restore(dir)
+	if a.manager.HasProvider() {
 		t.Error("an incomplete model must not be used")
 	}
-	if a.GetVLMStatus().SetupIssue == "" || a.GetVLMDetailedStatus().SetupIssue == "" {
+	if a.Status().SetupIssue == "" || a.DetailedStatus().SetupIssue == "" {
 		t.Error("the user is not told that the model needs to be set up again")
 	}
 
@@ -108,7 +126,7 @@ func TestRestoreVLMModelReportsUnusableSetup(t *testing.T) {
 	if err := a.deleteVLMModel(dir); err != nil {
 		t.Fatal(err)
 	}
-	if issue := a.GetVLMStatus().SetupIssue; issue != "" {
+	if issue := a.Status().SetupIssue; issue != "" {
 		t.Errorf("issue after delete = %q, want none", issue)
 	}
 	if _, err := os.Stat(vlm.ModelDownloadPath(dir, entry.Filename)); !errors.Is(err, os.ErrNotExist) {
@@ -120,27 +138,27 @@ func TestRestoreVLMModelReportsUnusableSetup(t *testing.T) {
 }
 
 func TestRestoreVLMModelWithoutSetup(t *testing.T) {
-	a := newVLMTestApp(t)
-	a.restoreVLMModel(t.TempDir())
-	if a.vlmManager.HasProvider() || a.vlmSetupIssue() != "" {
+	a, _ := newTestEngine(t)
+	a.restore(t.TempDir())
+	if a.manager.HasProvider() || a.SetupIssue() != "" {
 		t.Error("an app without a model should have neither a provider nor an issue")
 	}
 }
 
 func TestLockVLMSetup(t *testing.T) {
-	a := newVLMTestApp(t)
-	a.analysesRunning.Add(1)
-	if err := a.lockVLMSetup(); !errors.Is(err, errVLMAnalysisBusy) {
+	a, running := newTestEngine(t)
+	running.Store(true)
+	if err := a.lockSetup(); !errors.Is(err, errVLMAnalysisBusy) {
 		t.Errorf("during an analysis: %v, want errVLMAnalysisBusy", err)
 	}
-	a.analysesRunning.Add(-1)
-	if err := a.lockVLMSetup(); err != nil {
+	running.Store(false)
+	if err := a.lockSetup(); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.deleteVLMModel(t.TempDir()); !errors.Is(err, errVLMSetupBusy) {
 		t.Errorf("delete during a download: %v, want errVLMSetupBusy", err)
 	}
-	a.vlmSetupMu.Unlock()
+	a.setupMu.Unlock()
 }
 
 // TestActivateVLMModelWaitsForAnalysis verifies that a finished download neither
@@ -148,8 +166,8 @@ func TestLockVLMSetup(t *testing.T) {
 func TestActivateVLMModelWaitsForAnalysis(t *testing.T) {
 	dir := t.TempDir()
 	entry := installTestVLMModel(t, dir)
-	a := newVLMTestApp(t)
-	a.analysesRunning.Add(1)
+	a, running := newTestEngine(t)
+	running.Store(true)
 
 	done := make(chan error, 1)
 	go func() { done <- a.activateVLMModel(dir, entry) }()
@@ -162,11 +180,11 @@ func TestActivateVLMModelWaitsForAnalysis(t *testing.T) {
 		t.Errorf("saved model while waiting = %q, want %q", name, entry.Name)
 	}
 
-	a.analysesRunning.Add(-1)
+	running.Store(false)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if !a.vlmManager.HasProvider() {
+	if !a.manager.HasProvider() {
 		t.Error("model not in use after the analysis ended")
 	}
 }
@@ -183,14 +201,14 @@ func TestInstallableVLMModel(t *testing.T) {
 	}
 }
 
-// TestVLMImagePath verifies that the engine gets a small JPEG, not the original.
-func TestVLMImagePath(t *testing.T) {
-	a := newVLMTestApp(t)
+// TestImagePath verifies that the engine gets a small JPEG, not the original.
+func TestImagePath(t *testing.T) {
+	a, _ := newTestEngine(t)
 	photo := filepath.Join(t.TempDir(), "photo.png")
 	if err := imaging.Save(imaging.New(1200, 800, color.White), photo); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.vlmImagePath(photo); err == nil {
+	if _, err := a.ImagePath(photo); err == nil {
 		t.Error("expected an error without a thumbnail cache")
 	}
 
@@ -198,8 +216,8 @@ func TestVLMImagePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.thumbCache = cache
-	path, err := a.vlmImagePath(photo)
+	a.thumbs = func() *cullImage.ThumbCache { return cache }
+	path, err := a.ImagePath(photo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +230,21 @@ func TestVLMImagePath(t *testing.T) {
 	if err != nil || format != "jpeg" || cfg.Width != 300 {
 		t.Errorf("image = %s %dx%d, %v, want a 300px wide JPEG", format, cfg.Width, cfg.Height, err)
 	}
-	if _, err := a.vlmImagePath(photo + ".missing"); err == nil {
+	if _, err := a.ImagePath(photo + ".missing"); err == nil {
 		t.Error("expected an error for a missing photo")
 	}
+}
+
+func TestCloseEndsEngineEvents(t *testing.T) {
+	e, _ := newTestEngine(t)
+	sent := make(chan string, 1)
+	e.work.SetEmitter(func(name string, _ ...any) { sent <- name })
+	events := make(chan vlm.ManagerEvent, 1)
+	e.forward(events)
+
+	events <- vlm.ManagerEvent{}
+	require.Equal(t, "vlm:state-change", <-sent)
+	e.Close(t.Context())
+	_, open := <-events
+	require.False(t, open, "the goroutine would wait for ever")
 }

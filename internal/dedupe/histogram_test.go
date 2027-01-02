@@ -26,7 +26,6 @@ func TestComputeHistogramMetrics_NormalImage(t *testing.T) {
 	if math.Abs(m.MeanLuminance-128) > 1 {
 		t.Errorf("expected mean luminance ~128, got %f", m.MeanLuminance)
 	}
-	// Uniform image should have near-zero contrast
 	if m.RMSContrast > 0.001 {
 		t.Errorf("expected near-zero RMS contrast for uniform image, got %f", m.RMSContrast)
 	}

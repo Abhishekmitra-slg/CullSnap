@@ -606,7 +606,7 @@ func (a *App) SaveAIProvider(in AIProviderInput) (_ string, err error) {
 		return "", err
 	}
 	if saved.Model != old.Model {
-		a.retryFailedDescriptions()
+		a.engine.RetryFailedDescriptions()
 	}
 	return saved.ID, nil
 }
@@ -1125,7 +1125,7 @@ func (a *App) UseAIProvider(id string) (err error) {
 	if previous != localAIProvider {
 		a.stopCloudRuns(previous)
 	}
-	a.retryFailedDescriptions() // another model may manage
+	a.engine.RetryFailedDescriptions() // another model may manage
 	return nil
 }
 

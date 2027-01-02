@@ -4,7 +4,7 @@
 
 | Kind | Packages | Leaves the computer |
 | --- | --- | --- |
-| CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for what they found | Nothing |
+| CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for their setup and what they found | Nothing |
 | A provider, with the person's own key | `internal/llm`, `internal/describe/provider`, `internal/budget`, `internal/secrets`, `internal/outbound` | Copies of photos without metadata, after consent |
 | An assistant, a program CullSnap starts | `internal/agent`, `internal/assistant` | What the person allowed that agent |
 | A connected program, which the person starts | `internal/connect` | What the person allowed that program |
@@ -53,6 +53,7 @@ Suggestions and requests wait in `internal/review` until the person decides. Not
 - `internal/agent` is what the app sees of agents. `internal/agent/acp` is the only code that knows the protocol, and `internal/agent/toolserver` the only one that knows the library for tools.
 - `internal/agent/acp` refuses every permission that is not for a tool of CullSnap. It goes by the agent's metadata, never by a title. `Recognise` names the rule, and a new agent needs one that was tried with the real program.
 - The pins of the known agents are in `internal/agent/catalog/catalog.json`. `heldInstalls` lists the agents CullSnap may not install.
+- `internal/agent/find` looks for assistants the person installed themselves, without starting them. It refuses a program another user could change, and is asked again before each start.
 - An agent is offered on a system only where `internal/agent/conformance` passes. It runs other companies' programs, so run it only on a computer with nothing of worth. The workflow in `.github/workflows/agents.yml` does so for changes of agents and every night.
 - None of this is switched on for users yet: `internal/app/agents.go` connects it to the window, and its methods refuse unless `CULLSNAP_AGENTS=1` is set.
 

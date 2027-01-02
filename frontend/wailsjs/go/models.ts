@@ -36,6 +36,30 @@ export namespace analysis {
 		    return a;
 		}
 	}
+	export class AIStorageInfo {
+	    modelSizeMB: number;
+	    runtimeSizeMB: number;
+	    scoresDBSizeMB: number;
+	    totalMB: number;
+	    modelName: string;
+	    runtimeName: string;
+	    paidDescriptions: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIStorageInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.modelSizeMB = source["modelSizeMB"];
+	        this.runtimeSizeMB = source["runtimeSizeMB"];
+	        this.scoresDBSizeMB = source["scoresDBSizeMB"];
+	        this.totalMB = source["totalMB"];
+	        this.modelName = source["modelName"];
+	        this.runtimeName = source["runtimeName"];
+	        this.paidDescriptions = source["paidDescriptions"];
+	    }
+	}
 	export class PhotoAIScore {
 	    score?: storage.AIScore;
 	    detections: storage.FaceDetection[];
@@ -86,6 +110,76 @@ export namespace analysis {
 	        this.x = source["x"];
 	        this.y = source["y"];
 	        this.eyes = source["eyes"];
+	    }
+	}
+	export class VLMDetailedStatus {
+	    state: string;
+	    modelName: string;
+	    backend: string;
+	    uptime: string;
+	    available: boolean;
+	    hardwareTier: string;
+	    setupIssue: string;
+	    restartCount: number;
+	    inferCount: number;
+	    ramUsageMB: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new VLMDetailedStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.modelName = source["modelName"];
+	        this.backend = source["backend"];
+	        this.uptime = source["uptime"];
+	        this.available = source["available"];
+	        this.hardwareTier = source["hardwareTier"];
+	        this.setupIssue = source["setupIssue"];
+	        this.restartCount = source["restartCount"];
+	        this.inferCount = source["inferCount"];
+	        this.ramUsageMB = source["ramUsageMB"];
+	    }
+	}
+	export class VLMStaleStatus {
+	    stale: boolean;
+	    staleFolders: string[];
+	    currentPrompt: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new VLMStaleStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.stale = source["stale"];
+	        this.staleFolders = source["staleFolders"];
+	        this.currentPrompt = source["currentPrompt"];
+	    }
+	}
+	export class VLMStatus {
+	    state: string;
+	    modelName: string;
+	    backend: string;
+	    uptime: string;
+	    available: boolean;
+	    hardwareTier: string;
+	    setupIssue: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new VLMStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.state = source["state"];
+	        this.modelName = source["modelName"];
+	        this.backend = source["backend"];
+	        this.uptime = source["uptime"];
+	        this.available = source["available"];
+	        this.hardwareTier = source["hardwareTier"];
+	        this.setupIssue = source["setupIssue"];
 	    }
 	}
 
@@ -388,30 +482,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class AIStorageInfo {
-	    modelSizeMB: number;
-	    runtimeSizeMB: number;
-	    scoresDBSizeMB: number;
-	    totalMB: number;
-	    modelName: string;
-	    runtimeName: string;
-	    paidDescriptions: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new AIStorageInfo(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.modelSizeMB = source["modelSizeMB"];
-	        this.runtimeSizeMB = source["runtimeSizeMB"];
-	        this.scoresDBSizeMB = source["scoresDBSizeMB"];
-	        this.totalMB = source["totalMB"];
-	        this.modelName = source["modelName"];
-	        this.runtimeName = source["runtimeName"];
-	        this.paidDescriptions = source["paidDescriptions"];
-	    }
-	}
 	export class AITestResult {
 	    works: boolean;
 	    seconds: number;
@@ -697,6 +767,12 @@ export namespace app {
 	    held: boolean;
 	    offered: boolean;
 	    leftovers: boolean;
+	    path: string;
+	    updated: boolean;
+	    tooOld: boolean;
+	    newerThanTried: boolean;
+	    versionUnknown: boolean;
+	    custom: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AgentInfo(source);
@@ -714,6 +790,12 @@ export namespace app {
 	        this.held = source["held"];
 	        this.offered = source["offered"];
 	        this.leftovers = source["leftovers"];
+	        this.path = source["path"];
+	        this.updated = source["updated"];
+	        this.tooOld = source["tooOld"];
+	        this.newerThanTried = source["newerThanTried"];
+	        this.versionUnknown = source["versionUnknown"];
+	        this.custom = source["custom"];
 	    }
 	}
 	export class SystemProbe {
@@ -1007,6 +1089,32 @@ export namespace app {
 	    }
 	}
 	
+	export class FoundAgent {
+	    id: string;
+	    agent: string;
+	    name: string;
+	    path: string;
+	    version: string;
+	    tooOld: boolean;
+	    newerThanTried: boolean;
+	    versionUnknown: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FoundAgent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.agent = source["agent"];
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.version = source["version"];
+	        this.tooOld = source["tooOld"];
+	        this.newerThanTried = source["newerThanTried"];
+	        this.versionUnknown = source["versionUnknown"];
+	    }
+	}
 	export class HistoryLine {
 	    id: number;
 	    at: number;
@@ -1415,77 +1523,6 @@ export namespace app {
 	        this.costKnown = source["costKnown"];
 	        this.tokens = source["tokens"];
 	        this.countedLater = source["countedLater"];
-	    }
-	}
-	
-	export class VLMDetailedStatus {
-	    state: string;
-	    modelName: string;
-	    backend: string;
-	    uptime: string;
-	    available: boolean;
-	    hardwareTier: string;
-	    setupIssue: string;
-	    restartCount: number;
-	    inferCount: number;
-	    ramUsageMB: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new VLMDetailedStatus(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.state = source["state"];
-	        this.modelName = source["modelName"];
-	        this.backend = source["backend"];
-	        this.uptime = source["uptime"];
-	        this.available = source["available"];
-	        this.hardwareTier = source["hardwareTier"];
-	        this.setupIssue = source["setupIssue"];
-	        this.restartCount = source["restartCount"];
-	        this.inferCount = source["inferCount"];
-	        this.ramUsageMB = source["ramUsageMB"];
-	    }
-	}
-	export class VLMStaleStatus {
-	    stale: boolean;
-	    staleFolders: string[];
-	    currentPrompt: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new VLMStaleStatus(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.stale = source["stale"];
-	        this.staleFolders = source["staleFolders"];
-	        this.currentPrompt = source["currentPrompt"];
-	    }
-	}
-	export class VLMStatus {
-	    state: string;
-	    modelName: string;
-	    backend: string;
-	    uptime: string;
-	    available: boolean;
-	    hardwareTier: string;
-	    setupIssue: string;
-	
-	    static createFrom(source: any = {}) {
-	        return new VLMStatus(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.state = source["state"];
-	        this.modelName = source["modelName"];
-	        this.backend = source["backend"];
-	        this.uptime = source["uptime"];
-	        this.available = source["available"];
-	        this.hardwareTier = source["hardwareTier"];
-	        this.setupIssue = source["setupIssue"];
 	    }
 	}
 
