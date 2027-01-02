@@ -120,8 +120,6 @@ func hashImage(path string) (result *goimagehash.ImageHash, err error) {
 	return hash, nil
 }
 
-// hashImageFromThumbnail tries to compute a dHash from a cached thumbnail first,
-// falling back to the original file on cache miss or decode error.
 func hashImageFromThumbnail(originalPath string, thumbnailDir string) (*goimagehash.ImageHash, error) {
 	if thumbnailDir == "" {
 		return hashImage(originalPath)
@@ -139,7 +137,6 @@ func hashImageFromThumbnail(originalPath string, thumbnailDir string) (*goimageh
 		return hashImage(originalPath)
 	}
 
-	// Cache key matches ThumbCache.cacheKey: MD5 of "path_modTimeUnixNano"
 	thumbPath := filepath.Join(thumbnailDir, cullImage.ThumbName(originalPath, info.ModTime()))
 
 	thumbFile, err := os.Open(thumbPath)
@@ -189,7 +186,6 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 
 	extensions := raw.ImageExtensions()
 
-	// 1. Discover all images
 	err := filepath.WalkDir(dirPath, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return nil // skip errors in walk gracefully
@@ -229,7 +225,6 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 		return nil, err
 	}
 
-	// 2. Hash images concurrently
 	photos, err := groupPhotos(ctx, paths, sidecars, otherFiles)
 	if err != nil {
 		return nil, err
@@ -279,7 +274,6 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 		progressCallback(totalCount, totalCount, "Grouping duplicates...")
 	}
 
-	// 3. Group by perceptual similarity
 	var groups []*DuplicateGroup
 	for _, p := range photos {
 		select {
@@ -289,7 +283,7 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 		}
 
 		if p.Hash == nil {
-			continue // Skip un-hashable images
+			continue
 		}
 
 		matched := false
@@ -298,25 +292,22 @@ func FindDuplicates(ctx context.Context, dirPath string, similarityThreshold int
 				continue
 			}
 
-			// Compare distance with the first image in the group
 			distance, err := p.Hash.Distance(g.Photos[0].Hash)
 			if err == nil && distance <= similarityThreshold {
 				matched = true
-				p.GroupID = g.Photos[0].Path // use first photo path as ID
+				p.GroupID = g.Photos[0].Path
 				g.Photos = append(g.Photos, p)
 				break
 			}
 		}
 
 		if !matched {
-			// New group
 			newGroup := &DuplicateGroup{Photos: []*PhotoInfo{p}}
 			p.GroupID = p.Path
 			groups = append(groups, newGroup)
 		}
 	}
 
-	// Mark Uniques
 	var finalGroups []*DuplicateGroup
 	for _, g := range groups {
 		if len(g.Photos) == 1 {
