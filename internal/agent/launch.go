@@ -70,8 +70,11 @@ type Installed struct {
 	Path string
 	Args []string
 	// Dirs holds the folders of the program's own files, known for an agent that
-	// CullSnap installed. Such an agent is locked in where the system can.
+	// CullSnap installed.
 	Dirs []string
+	// Confine says that the program starts inside the system's lock or not at
+	// all, because the person was told that it is locked in.
+	Confine bool
 }
 
 // Environment is what Prepare takes from the computer.
@@ -127,7 +130,13 @@ func Prepare(ctx context.Context, entry catalog.Agent, program Installed, runtim
 	}
 
 	var rules *lock.Rules
-	if len(program.Dirs) > 0 && lock.Available() {
+	if program.Confine {
+		if len(program.Dirs) == 0 || !lock.Available() {
+			return Launch{}, &EndedError{
+				Reason: entry.Name + " could not be locked in, so it was not started",
+				Err:    errors.New("the system's lock or the program's folders are missing"),
+			}
+		}
 		// The system's folder for temporary files is outside the lock.
 		tmp := filepath.Join(work, "tmp")
 		if err := os.Mkdir(tmp, 0o700); err != nil {

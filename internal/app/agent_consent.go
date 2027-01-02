@@ -5,7 +5,7 @@ import (
 	"cullsnap/internal/agent"
 	"cullsnap/internal/agent/catalog"
 	"cullsnap/internal/agent/find"
-	"cullsnap/internal/agent/lock"
+	"cullsnap/internal/agent/install"
 	"cullsnap/internal/storage"
 	"fmt"
 )
@@ -54,12 +54,6 @@ func (a *App) GetAgentConsent(id, photoPath string) (consent *AgentConsent, err 
 	if err != nil {
 		return nil, fmt.Errorf("failed to list the assistant's tools: %w", err)
 	}
-	// Only what CullSnap installed is locked in, as only its folders are known.
-	added, found, err := a.store.Agent(id)
-	if err != nil {
-		return nil, err
-	}
-	consent.Locked = found && added.Source == storage.AgentInstalled && lock.Available()
 	consent.Version, consent.Sees = agent.ConsentVersion, tools.Seen()
 	if consent.StoredKeys, err = a.hasStoredKeys(); err != nil {
 		return nil, err
@@ -98,11 +92,20 @@ func (a *App) assistantProgram(id string) (*AgentConsent, error) {
 		return nil, err
 	}
 	unchecked := false
+	// Only what CullSnap installs is locked in, as only its folders are known.
+	// One that is not added yet is installed, unless its install is held back.
+	_, held := install.Held(entry.ID)
+	installs := added.Source == storage.AgentInstalled
+	if !found {
+		installs = !held
+	}
 	if found && added.Source == storage.AgentFound {
 		now := described(&entry, find.Program{Version: find.Version(added.Path, packageName(&entry))})
 		unchecked = now.unchecked()
 	}
-	return knownConsent(&entry, unchecked), nil
+	consent := knownConsent(&entry, unchecked)
+	consent.Locked = installs && a.hasLock()
+	return consent, nil
 }
 
 func knownConsent(entry *catalog.Agent, unchecked bool) *AgentConsent {

@@ -4,6 +4,9 @@ package lock
 
 import "errors"
 
+// Supported reports whether this system has a lock.
+func Supported() bool { return false }
+
 // Available reports whether this computer can lock a program in.
 func Available() bool { return false }
 

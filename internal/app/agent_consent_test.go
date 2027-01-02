@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"cullsnap/internal/agent"
 	"cullsnap/internal/image"
 	"cullsnap/internal/outbound"
@@ -117,4 +118,35 @@ func TestTheSheetSaysThatKeysAreStored(t *testing.T) {
 	// Another key until quit leaves the first in the keychain.
 	f.setSessionKey(saved.ID, true)
 	assert.True(t, stored())
+}
+
+// The sheet claims the lock for what CullSnap installs and for nothing else, and
+// what it installed starts only inside it.
+func TestTheLockIsClaimedAndAsked(t *testing.T) {
+	f, _, _ := newFoundApp(t)
+	f.agents.lockSupported = func() bool { return true }
+
+	known, err := f.GetAgentConsent("codex", "")
+	require.NoError(t, err)
+	assert.True(t, known.Locked)
+	held, err := f.GetAgentConsent("claude", "")
+	require.NoError(t, err)
+	assert.False(t, held.Locked)
+}
+
+func TestAnInstalledAssistantStartsLockedIn(t *testing.T) {
+	f := newAssistantApp(t)
+	f.agents.lockSupported = func() bool { return true }
+	added, found, err := f.store.Agent("codex")
+	require.NoError(t, err)
+	require.True(t, found)
+	known, err := f.assistantCatalog()
+	require.NoError(t, err)
+	codex, ok := known.Agent("codex")
+	require.True(t, ok)
+
+	program, _, err := f.App.program(context.Background(), added, codex)
+	require.NoError(t, err)
+	assert.True(t, program.Confine)
+	assert.NotEmpty(t, program.Dirs)
 }

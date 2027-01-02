@@ -7,6 +7,7 @@ import (
 	"cullsnap/internal/agent/bridge"
 	"cullsnap/internal/agent/catalog"
 	"cullsnap/internal/agent/install"
+	"cullsnap/internal/agent/lock"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/provision"
 	"fmt"
@@ -237,7 +238,8 @@ func pinned(ctx context.Context, t *testing.T, list *catalog.Catalog, entry cata
 		if os.Getenv("CULLSNAP_CONFORMANCE_UNLOCKED") == "" {
 			dirs = []string{program.Dir, filepath.Dir(program.Path)}
 		}
-		return agent.Installed{Path: program.Path, Args: program.Args, Dirs: dirs}, func() error {
+		confine := lock.Supported() && len(dirs) > 0
+		return agent.Installed{Path: program.Path, Args: program.Args, Dirs: dirs, Confine: confine}, func() error {
 			_, err := installer.Verify(ctx, entry.ID)
 			return err
 		}

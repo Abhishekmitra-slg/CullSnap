@@ -6,6 +6,10 @@ import "os"
 // by other programs. The conformance job tries it on every new macOS image.
 const sandbox = "/usr/bin/sandbox-exec"
 
+// Supported reports whether this system has a lock, so that a program which
+// has to be locked in is not started when the lock can't be had.
+func Supported() bool { return true }
+
 // Available reports whether this computer can lock a program in.
 func Available() bool {
 	info, err := os.Stat(sandbox)

@@ -48,7 +48,7 @@ func (f *fakeInstaller) Install(ctx context.Context, id, _ string, progress func
 }
 
 func (f *fakeInstaller) Verify(context.Context, string) (install.Program, error) {
-	return install.Program{}, nil
+	return install.Program{Dir: "/installed"}, nil
 }
 
 func (f *fakeInstaller) Remove(id string) error {
