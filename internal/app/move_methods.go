@@ -20,7 +20,7 @@ func (a *App) movesDeps() moves.Deps {
 			return a.thumbCache.CacheDir()
 		},
 		KeeperScores: func() dedupe.AIScoreFunc {
-			if !a.config().AIScoringEnabled || a.registry == nil || !a.registry.Available() {
+			if !a.config().AIScoringEnabled || !a.analyzer.LocalScoring() {
 				return nil
 			}
 			return a.analysis.ComparableScores

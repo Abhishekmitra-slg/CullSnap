@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/describe"
 	"cullsnap/internal/image"
 	"cullsnap/internal/scoring"
@@ -81,22 +82,21 @@ func (d *fakeDescriber) RankPhotos(ctx context.Context, req describe.RankRequest
 
 // newDescribingApp returns an app with a folder of photos, and what its last
 // analysis reported.
-func newDescribingApp(t *testing.T, describer *fakeDescriber, photos int) (a *App, folder string, end *AICompleteEvent, failure *string) {
+func newDescribingApp(t *testing.T, describer *fakeDescriber, photos int) (a *App, folder string, end *analysis.AICompleteEvent, failure *string) {
 	t.Helper()
 	a, _ = newRunningApp(t)
-	end, failure = new(AICompleteEvent), new(string)
+	end, failure = new(analysis.AICompleteEvent), new(string)
 	a.work.SetEmitter(func(name string, data ...any) {
 		switch name {
 		case "ai:step-failed":
 			*failure, _ = data[0].(map[string]interface{})["error"].(string)
 		case "ai:complete":
-			*end = data[0].(AICompleteEvent)
+			*end = data[0].(analysis.AICompleteEvent)
 		}
 	})
 	registry := scoring.NewRegistry()
 	registry.Register(&fakeModel{name: "recognizer", available: true})
-	a.registry = registry
-	a.pipeline = scoring.NewPipeline(registry)
+	useModels(a, registry)
 	a.engine.Use(vlm.NewManager(vlm.DefaultManagerConfig(), nil), vlm.HardwareProfile{})
 	a.engine.Manager().SetProvider(describer)
 	cache, err := image.NewThumbCache(t.TempDir(), false)
@@ -127,8 +127,8 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 		defer cancel()
 		describer.requests, describer.starts, *failure = 0, 0, ""
 		describer.onPhoto = func() error { return onPhoto(cancel) }
-		*end = AICompleteEvent{Scored: -1}
-		a.runAIAnalysisPipeline(ctx, folder)
+		*end = analysis.AICompleteEvent{Scored: -1}
+		a.analyzer.Run(ctx, folder, nil)
 	}
 	check := func(when string, scored, described, undescribed, undescribable int, cancelled bool) {
 		t.Helper()
@@ -249,7 +249,7 @@ func TestAnalysisRanksPeople(t *testing.T) {
 	run := func(when string, wantRequests, wantPhotos int) {
 		t.Helper()
 		describer.requests, describer.ranks, describer.starts, *failure = 0, 0, 0, ""
-		a.runAIAnalysisPipeline(t.Context(), folder)
+		a.analyzer.Run(t.Context(), folder, nil)
 		if describer.ranks != wantRequests {
 			t.Errorf("%s: %d ranking requests, want %d", when, describer.ranks, wantRequests)
 		}
@@ -269,7 +269,7 @@ func TestAnalysisRanksPeople(t *testing.T) {
 	run("without people", 0, 0)
 	for _, name := range []string{"1.png", "2.png"} {
 		if _, err := a.store.SaveFaceDetection(actor(a.store), &storage.FaceDetection{
-			PhotoPath: filepath.Join(folder, name), Embedding: float32SliceToBytes(personVector(0)),
+			PhotoPath: filepath.Join(folder, name), Embedding: embeddingBytes(personVector(0)),
 		}); err != nil {
 			t.Fatal(err)
 		}

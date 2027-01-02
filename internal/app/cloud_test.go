@@ -108,11 +108,11 @@ func newCloudApp(t *testing.T, photos int) *cloudFixture {
 		}
 	})
 	watchJobs(a)
-	a.registry.Register(&failingModel{
+	modelsOf(a).Register(&failingModel{
 		fakeModel: fakeModel{name: "quality", available: true}, category: scoring.CategoryQuality,
 		fail: func() error { return nil },
 	})
-	a.registry.Register(&failingModel{fakeModel: fakeModel{name: "detector", available: true}, category: scoring.CategoryDetection})
+	modelsOf(a).Register(&failingModel{fakeModel: fakeModel{name: "detector", available: true}, category: scoring.CategoryDetection})
 	a.Paths = paths.Layout{Runtime: t.TempDir()}
 	require.NoError(t, os.MkdirAll(filepath.Join(a.Paths.Runtime, "models"), 0o700))
 	require.NoError(t, a.SetAIScoringEnabled(true))
@@ -174,7 +174,7 @@ func (f *cloudFixture) estimate(scope string) CloudRunEstimate {
 
 func (f *cloudFixture) wait() {
 	f.t.Helper()
-	require.Eventually(f.t, func() bool { return f.a.analysesRunning.Load() == 0 }, time.Minute, time.Millisecond)
+	require.Eventually(f.t, func() bool { return !f.a.analyzer.Running() }, time.Minute, time.Millisecond)
 }
 
 func (f *cloudFixture) run(scope string) jobs.Job {
@@ -228,7 +228,7 @@ func (f *cloudFixture) samePerson() {
 	f.wait()
 	for _, name := range []string{"1.png", "2.png"} {
 		_, err := f.a.store.SaveFaceDetection(actor(f.a.store), &storage.FaceDetection{
-			PhotoPath: filepath.Join(f.folder, name), Embedding: float32SliceToBytes(personVector(0)),
+			PhotoPath: filepath.Join(f.folder, name), Embedding: embeddingBytes(personVector(0)),
 		})
 		require.NoError(f.t, err)
 	}
@@ -560,7 +560,7 @@ func TestCloudRunShutdown(t *testing.T) {
 	}, time.Minute, time.Millisecond)
 
 	within(t, 2*time.Second, "shutdown", f.a.Shutdown)
-	assert.Zero(t, f.a.analysesRunning.Load())
+	assert.False(t, f.a.analyzer.Running())
 	month := time.Now().Format("2006-01")
 	rows, err := f.a.store.AIUsageRows(month, month)
 	require.NoError(t, err)
@@ -879,7 +879,7 @@ func TestCloudRunPickedComparesWholePeople(t *testing.T) {
 	f := newCloudApp(t, 3)
 	f.samePerson()
 	third := filepath.Join(f.folder, "3.png")
-	_, err := f.a.store.SaveFaceDetection(actor(f.a.store), &storage.FaceDetection{PhotoPath: third, Embedding: float32SliceToBytes(personVector(0))})
+	_, err := f.a.store.SaveFaceDetection(actor(f.a.store), &storage.FaceDetection{PhotoPath: third, Embedding: embeddingBytes(personVector(0))})
 	require.NoError(t, err)
 	f.a.analysis.ClusterFaces(actor(f.a.store), f.folder)
 	require.NoError(t, f.a.store.SetFlags(actor(f.a.store),
@@ -956,7 +956,7 @@ func TestCloudRunPhotoAddedAfterTheEstimate(t *testing.T) {
 	// Analyzed here already, so that the run keeps the face given to it below.
 	require.NoError(t, f.a.RunAIAnalysis(f.folder))
 	f.wait()
-	_, err = f.a.store.SaveFaceDetection(actor(f.a.store), &storage.FaceDetection{PhotoPath: third, Embedding: float32SliceToBytes(personVector(0))})
+	_, err = f.a.store.SaveFaceDetection(actor(f.a.store), &storage.FaceDetection{PhotoPath: third, Embedding: embeddingBytes(personVector(0))})
 	require.NoError(t, err)
 	f.a.analysis.ClusterFaces(actor(f.a.store), f.folder)
 
@@ -1044,18 +1044,18 @@ func TestPaidRunReportsItsUse(t *testing.T) {
 	f := newCloudApp(t, 3)
 	require.NoError(t, f.a.RunAIAnalysis(f.folder))
 	f.wait()
-	completed := func() AICompleteEvent {
+	completed := func() analysis.AICompleteEvent {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		for i := len(f.events) - 1; i >= 0; i-- {
 			if payload, ok := strings.CutPrefix(f.events[i], "ai:complete "); ok {
-				var got []AICompleteEvent
+				var got []analysis.AICompleteEvent
 				require.NoError(t, json.Unmarshal([]byte(payload), &got))
 				return got[0]
 			}
 		}
 		t.Fatal("no ai:complete event")
-		return AICompleteEvent{}
+		return analysis.AICompleteEvent{}
 	}
 	assert.Nil(t, completed().Paid, "nothing was sent")
 
@@ -1195,7 +1195,7 @@ func TestAKeptRankingIsNotPaidForAgain(t *testing.T) {
 	require.Len(t, rankings, 1)
 
 	// Without the models of this computer the people of the folder stay.
-	f.a.registry = scoring.NewRegistry()
+	useModels(f.a, scoring.NewRegistry())
 	_, err = f.a.SetVLMCustomInstructions("Look at the light")
 	require.NoError(t, err)
 	f.server.Script(llmtest.Answer(goodAnswer), llmtest.Answer(goodAnswer), llmtest.Answer(goodAnswer))
@@ -1222,7 +1222,7 @@ func TestAStoppedRunFromScratchForgetsEarlierFailures(t *testing.T) {
 	f := newCloudApp(t, 6)
 	require.NoError(t, f.a.RunAIAnalysis(f.folder))
 	f.wait()
-	f.a.registry = scoring.NewRegistry()
+	useModels(f.a, scoring.NewRegistry())
 	var files []string
 	for i := 1; i <= 6; i++ {
 		files = append(files, filepath.Join(f.folder, fmt.Sprintf("%d.png", i)))

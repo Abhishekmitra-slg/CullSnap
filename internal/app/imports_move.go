@@ -412,9 +412,9 @@ func (a *App) MoveImports() (err error) {
 	a.importsMove.mu.Unlock()
 	a.importsMove.copying.Store(true)
 	defer a.importsMove.copying.Store(false)
-	// An analysis saves its results under the paths it started with. countAnalysis
+	// An analysis saves its results under the paths it started with. The runner
 	// counts it before it looks at copying, so one of the two always notices.
-	if a.analysesRunning.Load() > 0 {
+	if a.analyzer.Running() {
 		return userError("Photos are being analyzed. Try again when that has finished.")
 	}
 	job := a.jobs.Start(jobImportsMove, "", unitBytes, cancel)

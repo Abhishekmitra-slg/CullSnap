@@ -155,13 +155,6 @@ type cloudRun struct {
 	job *jobs.Handle
 }
 
-type cloudRunKey struct{}
-
-func cloudRunOf(ctx context.Context) *cloudRun {
-	run, _ := ctx.Value(cloudRunKey{}).(*cloudRun)
-	return run
-}
-
 // send makes the job say where photos go, from the first request on. It goes on
 // saying so between requests, until the paid steps end: while the run waits for
 // a provider that does not answer, it must not read as work on this computer.
@@ -172,6 +165,22 @@ func (r *cloudRun) send(delta int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.job.SetDestination(r.ticket.provider.Name, r.ticket.price.Source == llm.PriceLocal)
+}
+
+// paidSteps is a confirmed run as the analysis sees it.
+type paidSteps struct {
+	a   *App
+	run *cloudRun
+}
+
+func (p paidSteps) Register(cancel context.CancelFunc) { p.a.registerCloudRun(p.run, cancel) }
+func (p paidSteps) Prepare() error                     { return p.a.prepareCloudRun(p.run) }
+func (p paidSteps) DescribeOnly() bool                 { return p.run.describeOnly }
+func (p paidSteps) Result() *analysis.AIPaidResult     { return p.run.paidResult() }
+func (p paidSteps) End(job *jobs.Handle)               { p.a.endCloudRun(p.run, job) }
+
+func (p paidSteps) Describe(ctx context.Context, folderPath string, partOf trace.By) (int, analysis.MissingDescriptions, []model.Photo) {
+	return p.a.runCloudSteps(ctx, folderPath, p.run, partOf)
 }
 
 func (a *App) registerCloudRun(run *cloudRun, cancel context.CancelFunc) {
@@ -414,7 +423,7 @@ func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instr
 			c.rejected++
 			continue
 		}
-		if !a.localScoring() {
+		if !a.analyzer.LocalScoring() {
 			stale, err := a.staleShot(shot)
 			if err != nil {
 				return c, err
@@ -575,7 +584,7 @@ func (a *App) countGroups(folder, scope, modelName, instructions string, c *coun
 	if err != nil {
 		return 0, 0, err
 	}
-	if len(scores) == 0 && a.localScoring() {
+	if len(scores) == 0 && a.analyzer.LocalScoring() {
 		return len(c.todo) / photosPerGuessedGroup, min(3, maxGroup), nil
 	}
 	people, err := a.store.GetFaceClusters(folder)
@@ -729,7 +738,7 @@ func (a *App) EstimateCloudRun(folder, scope string, shown []string) (_ CloudRun
 	}
 	est.Photos, est.Groups = len(c.todo), groups
 	est.Rejected, est.Videos, est.Described = c.rejected, c.videos, c.described
-	est.NoModels, est.Stale = !a.localScoring(), c.stale
+	est.NoModels, est.Stale = !a.analyzer.LocalScoring(), c.stale
 	est.OtherModel, est.OtherText = c.otherModel, c.otherText
 	est.MissingPhotos, est.PickedPhotos, est.AllPhotos = c.missing, c.picked, c.all
 	est.ShownPhotos = c.shown
@@ -1037,8 +1046,8 @@ func (a *App) ContinueCloudRun(folder string) (err error) {
 // runTicket starts the analysis of a ticket's folder with a describer that sends.
 // Nothing else builds one. Each part of a run has its own.
 func (a *App) runTicket(ctx context.Context, t *cloudTicket, first bool) (err error) {
-	localReady := a.localScoring()
-	if err := analysisPreflight(a.config().AIScoringEnabled, localReady, a.registry != nil && a.hasModelFiles(), true); err != nil {
+	localReady := a.analyzer.LocalScoring()
+	if err := a.analyzer.Preflight(a.config().AIScoringEnabled, true); err != nil {
 		return userError(err.Error())
 	}
 	if a.thumbCache == nil {
@@ -1096,7 +1105,7 @@ func (a *App) runTicket(ctx context.Context, t *cloudTicket, first bool) (err er
 	a.cloudAI.mu.Lock()
 	delete(a.cloudAI.paused, t.folder) // a new run replaces a paused one
 	a.cloudAI.mu.Unlock()
-	return a.startAnalysis(t.folder, run)
+	return a.analyzer.Begin(t.folder, paidSteps{a, run})
 }
 
 // runLimits is asked before every request: the month's budget as it is now, and
@@ -1153,16 +1162,16 @@ func (a *App) prepareCloudRun(run *cloudRun) error {
 			return nil
 		}
 		a.analysis.RemoveOutdatedRankings(by, t.folder)
-		return a.clearFacePictures()
+		return a.analyzer.ClearFacePictures()
 	}
 	// Without their faces, photos have to be scored again as well.
 	if err := a.store.MarkAIScoresOutdated(t.folder); err != nil {
 		return err
 	}
-	if err := a.forgetMissingPhotos(by, t.folder); err != nil {
+	if err := a.analyzer.ForgetMissing(by, t.folder); err != nil {
 		return err
 	}
-	return a.clearFacePictures()
+	return a.analyzer.ClearFacePictures()
 }
 
 // copyDescription gives the other files of a shot the description of one, which
@@ -1173,7 +1182,7 @@ func (a *App) copyDescription(by trace.By, folderPath string, row storage.VLMSco
 			continue
 		}
 		if describeOnly {
-			if err := a.ensureScoreRow(by, file); err != nil {
+			if err := a.analyzer.EnsureScoreRow(by, file); err != nil {
 				logger.Log.Warn("app: a description is not copied", "path", file, "error", err)
 				continue
 			}
@@ -1223,7 +1232,7 @@ func (a *App) sendable(run *cloudRun) (photos []model.Photo, shotFiles map[strin
 			}
 		}
 		if run.describeOnly {
-			if err := a.ensureScoreRow(upkeep, shot.path); err != nil {
+			if err := a.analyzer.EnsureScoreRow(upkeep, shot.path); err != nil {
 				logger.Log.Warn("app: a photo is not sent", "path", shot.path, "error", err)
 				continue
 			}
@@ -1414,9 +1423,9 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 }
 
 // paidResult is what a part of a paid run used, for the window to say at its end.
-func (r *cloudRun) paidResult() *AIPaidResult {
+func (r *cloudRun) paidResult() *analysis.AIPaidResult {
 	spent := r.budget.Spent()
-	return &AIPaidResult{
+	return &analysis.AIPaidResult{
 		Priced: r.ticket.priced(), SpentUSD: usd(spent.Cost), SpentTokens: spent.InputTokens + spent.OutputTokens,
 		Limit: r.limitReached, Left: len(r.ticket.remaining()),
 	}

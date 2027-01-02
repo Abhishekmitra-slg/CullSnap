@@ -131,7 +131,7 @@ func TestJobsOfAnAnalysis(t *testing.T) {
 			ctx = analysis.WithJob(ctx, job)
 			func() {
 				defer job.Finish(ctx, nil)
-				a.runAIAnalysisPipeline(ctx, folder)
+				a.analyzer.Run(ctx, folder, nil)
 			}()
 
 			got := lastJob(t, a, jobAnalysis)
@@ -150,7 +150,7 @@ func TestJobsOfAnAnalysisThatCannotStart(t *testing.T) {
 	a, folder, _, _ := newDescribingApp(t, describer, 0)
 	job := a.jobs.Start(jobAnalysis, folder, unitPhotos, nil)
 	ctx := analysis.WithJob(t.Context(), job)
-	a.runAIAnalysisPipeline(ctx, folder)
+	a.analyzer.Run(ctx, folder, nil)
 	got := lastJob(t, a, jobAnalysis)
 	assert.Equal(t, jobs.Failed, got.State)
 	assert.Equal(t, "No photos found in this folder", got.Message)
@@ -298,7 +298,7 @@ func TestJobsOfModelDownloadsCutShort(t *testing.T) {
 	a := newVLMTestApp(t)
 	a.Paths = paths.Layout{Runtime: t.TempDir()} // never the real data folders
 	a.work.Start(t.Context(), nil)
-	a.registry = scoring.NewRegistry()
+	useModels(a, scoring.NewRegistry())
 	a.work.Cancel()
 
 	require.Error(t, a.DownloadAIModels())

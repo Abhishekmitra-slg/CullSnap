@@ -3,6 +3,7 @@ package app
 import (
 	"cullsnap/internal/analysis"
 	cullImage "cullsnap/internal/image"
+	"cullsnap/internal/logger"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
 )
@@ -14,7 +15,29 @@ func (a *App) engineDeps() analysis.EngineDeps {
 		Jobs:            &a.jobs,
 		Layout:          a.layout,
 		Thumbs:          func() *cullImage.ThumbCache { return a.thumbCache },
-		AnalysisRunning: func() bool { return a.analysesRunning.Load() > 0 },
+		AnalysisRunning: func() bool { return a.analyzer.Running() },
+	}
+}
+
+func (a *App) runnerDeps() analysis.RunnerDeps {
+	return analysis.RunnerDeps{
+		Work:         &a.work,
+		Store:        a.store,
+		Jobs:         &a.jobs,
+		Layout:       a.layout,
+		Thumbs:       func() *cullImage.ThumbCache { return a.thumbCache },
+		Engine:       a.engine,
+		Results:      a.analysis,
+		Descriptions: a.descriptions,
+		CloudActive:  a.cloudActive,
+		// The move counts the analyses after it says that it copies, see MoveImports.
+		Blocked: func() error {
+			if a.importsMove.copying.Load() {
+				logger.Log.Info("app: AI analysis not started, imported photos are being moved")
+				return errMovingImports
+			}
+			return nil
+		},
 	}
 }
 
@@ -30,13 +53,8 @@ func (a *App) descriptionDeps() analysis.DescriptionDeps {
 
 func (a *App) analysisDeps() analysis.Deps {
 	return analysis.Deps{
-		Store: a.store,
-		Weights: func() scoring.ScoreWeights {
-			if a.pipeline == nil {
-				return scoring.DefaultWeights()
-			}
-			return a.pipeline.Weights()
-		},
+		Store:       a.store,
+		Weights:     func() scoring.ScoreWeights { return a.analyzer.ScoreWeights() },
 		Thumbs:      func() *cullImage.ThumbCache { return a.thumbCache },
 		PathAllowed: func(path string) bool { return a.PathAllowed != nil && a.PathAllowed(path) },
 		FullPicture: func() analysis.PictureSource { return a.FullPicture },

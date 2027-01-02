@@ -1,7 +1,6 @@
-package app
+package analysis
 
 import (
-	"cullsnap/internal/analysis"
 	"math"
 	"strings"
 	"testing"
@@ -51,7 +50,7 @@ func TestFloat32SliceToBytes_RoundTrip(t *testing.T) {
 		t.Fatalf("encoded length = %d, want %d", len(encoded), len(original)*4)
 	}
 
-	decoded := analysis.Embedding(encoded)
+	decoded := Embedding(encoded)
 	if len(decoded) != len(original) {
 		t.Fatalf("decoded length = %d, want %d", len(decoded), len(original))
 	}
@@ -72,21 +71,21 @@ func TestFloat32SliceToBytes_Empty(t *testing.T) {
 
 // TestBytesToFloat32Slice_BadLength verifies nil is returned for non-multiple-of-4 input.
 func TestBytesToFloat32Slice_BadLength(t *testing.T) {
-	if got := analysis.Embedding([]byte{1, 2, 3}); got != nil {
-		t.Errorf("analysis.Embedding(3 bytes) = %v, want nil", got)
+	if got := Embedding([]byte{1, 2, 3}); got != nil {
+		t.Errorf("Embedding(3 bytes) = %v, want nil", got)
 	}
 }
 
 // TestBytesToFloat32Slice_Empty verifies empty bytes produce empty float slice.
 func TestBytesToFloat32Slice_Empty(t *testing.T) {
-	got := analysis.Embedding([]byte{})
+	got := Embedding([]byte{})
 	if len(got) != 0 {
-		t.Errorf("analysis.Embedding(empty) len = %d, want 0", len(got))
+		t.Errorf("Embedding(empty) len = %d, want 0", len(got))
 	}
 }
 
-// TestAnalysisPreflight checks which reason is given when an analysis cannot start.
-func TestAnalysisPreflight(t *testing.T) {
+// TestPreflight checks which reason is given when an analysis cannot start.
+func TestPreflight(t *testing.T) {
 	tests := []struct {
 		name                   string
 		enabled, plugin, files bool
@@ -99,15 +98,15 @@ func TestAnalysisPreflight(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := analysisPreflight(tc.enabled, tc.plugin, tc.files, false)
+			err := preflight(tc.enabled, tc.plugin, tc.files, false)
 			if tc.wantSubstr == "" {
 				if err != nil {
-					t.Fatalf("analysisPreflight() = %v, want nil", err)
+					t.Fatalf("preflight() = %v, want nil", err)
 				}
 				return
 			}
 			if err == nil || !strings.Contains(err.Error(), tc.wantSubstr) {
-				t.Fatalf("analysisPreflight() = %v, want error containing %q", err, tc.wantSubstr)
+				t.Fatalf("preflight() = %v, want error containing %q", err, tc.wantSubstr)
 			}
 		})
 	}
