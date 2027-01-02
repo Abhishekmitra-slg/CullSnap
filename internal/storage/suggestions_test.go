@@ -358,3 +358,16 @@ func TestOnlyARunningTurnOfTheFolderSuggests(t *testing.T) {
 	require.ErrorIs(t, err, suggest.ErrRunOver)
 	assert.Empty(t, rowsOf(t, s, claude))
 }
+
+func TestANewerMarkTakesBackWhatWasAccepted(t *testing.T) {
+	s := newTestStore(t)
+	claude := turn(t, s, "claude")
+	propose(t, s, claude, suggestion(recordPhoto, FlagPick, 4, 1))
+	require.NoError(t, s.ChooseSuggestions(claude.Run(), []string{recordPhoto}, suggest.ChoiceAccepted))
+	require.NoError(t, s.SaveRatings(actor(s), []string{recordPhoto}, 2))
+	assert.Equal(t, suggest.ChoiceNone, rowsOf(t, s, claude)[0].Choice)
+
+	require.NoError(t, s.ChooseSuggestions(claude.Run(), []string{recordPhoto}, suggest.ChoiceLeftOut))
+	require.NoError(t, s.SaveRatings(actor(s), []string{recordPhoto}, 3))
+	assert.Equal(t, suggest.ChoiceLeftOut, rowsOf(t, s, claude)[0].Choice, "what was left out stays so")
+}

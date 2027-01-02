@@ -51,6 +51,7 @@
   "Show what failed",
   "Similar shots",
   "Some files are not shown",
+  "Suggested",
   "Undo",
   "Undo Last Move",
   "Unnamed person",
@@ -1020,7 +1021,8 @@
   "Pick",
   "Reject",
   "Unpick",
-  "Unreject"
+  "Unreject",
+  "suggested by"
  ],
  "hooks/useAIRun.ts": [
   "One analysis runs at a time. Wait for it to end, or stop it in Activity.",

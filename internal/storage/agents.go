@@ -187,6 +187,19 @@ func (s *SQLiteStore) DeleteAgent(id string) error {
 	return nil
 }
 
+// RunName returns the name of the assistant or program of a run, "" for a run
+// there is none of.
+func (s *SQLiteStore) RunName(run int64) (name string, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	err = s.db.QueryRow(`SELECT s.name FROM ai_runs r JOIN ai_sources s ON s.id = r.source_id WHERE r.id = ?`, run).Scan(&name)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("failed to read who did a run: %w", err)
+	}
+	return name, nil
+}
+
 // RunFolder returns the folder of a run, "" for a run there is none of.
 func (s *SQLiteStore) RunFolder(run int64) (dir string, err error) {
 	s.mu.RLock()

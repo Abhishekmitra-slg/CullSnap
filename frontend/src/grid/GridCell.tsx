@@ -7,6 +7,7 @@ import { baseName } from '../paths';
 import { CellMarks } from './CellMarks';
 import styles from './Grid.module.css';
 import { NAME_MIN } from './gridLayout';
+import { cellWords, type CellSuggestion } from '../review/rows';
 import { useLargePicture } from './useLargePicture';
 
 export type ClickKind = 'only' | 'range' | 'add';
@@ -33,6 +34,7 @@ export interface GridCellProps {
     /** Says that the two files of the photo have other stars. */
     starNote?: string;
     score?: number;
+    suggestion?: CellSuggestion;
     /** Set for a photo of a stack of similar shots. */
     stackOpen?: boolean;
     /** On the cell that opens and closes its stack. */
@@ -61,6 +63,7 @@ function cellName(p: GridCellProps): string {
         p.exported && 'exported',
         p.rating > 0 && (p.rating === 1 ? '1 star' : `${p.rating} stars`),
         p.starNote,
+        p.suggestion && cellWords(p.suggestion),
         p.stackOpen === false && `stack of ${p.stackCount} similar shots`,
         p.stackOpen && 'in an open stack of similar shots',
         // The number on the cell, which the name has to contain.
@@ -110,6 +113,7 @@ export const GridCell = memo(function GridCell(props: GridCellProps) {
                     rejected={rejected}
                     exported={props.exported}
                     score={props.score}
+                    suggestion={props.suggestion}
                     rawFormat={props.pairedWith ? `RAW+${props.pairedWith}` : photo.isRAW ? photo.rawFormat : undefined}
                     duration={photo.IsVideo ? photo.Duration : undefined}
                 />
