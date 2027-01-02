@@ -672,6 +672,48 @@ func TestADeadDriveOfAnotherFolderHoldsNothingUp(t *testing.T) {
 	assertCode(t, actions.CodeFolderSlow, err)
 }
 
+// A look that has only just begun is still waited for, so a call must not start
+// on the folders it has no need of.
+func TestACallWaitsForNoOtherFolder(t *testing.T) {
+	f := newScopeFixture(t)
+	dead := t.TempDir()
+	f.recent, f.c.Folders = []string{dead, f.folder}, connection.FoldersOpened
+	scope := f.scope()
+	scope.roots.within = time.Minute
+	scope.roots.byDir = map[string]*look{dead: {started: time.Now(), done: make(chan struct{})}}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	start := time.Now()
+	place, err := scope.PlaceAt(ctx, f.folder)
+	require.NoError(t, err)
+	assert.Equal(t, f.folder, place.Folder)
+	assert.Less(t, time.Since(start), 5*time.Second)
+}
+
+func TestAScopeLimitsItsLooks(t *testing.T) {
+	f := newScopeFixture(t)
+	scope := f.scope()
+	scope.paths.byDir = map[string]*look{}
+	for i := range hangingLooks {
+		scope.paths.byDir[strconv.Itoa(i)] = &look{started: time.Now(), done: make(chan struct{})}
+	}
+	_, err := scope.PlaceAt(t.Context(), f.folder)
+	assertCode(t, actions.CodeFolderSlow, err)
+}
+
+func TestASubfolderInOtherLettersIsNamedAsTheDiskListsIt(t *testing.T) {
+	f := newScopeFixture(t)
+	require.NoError(t, os.Mkdir(filepath.Join(f.folder, "sub"), 0o700))
+	other := filepath.Join(f.folder, "SUB")
+	if _, err := os.Stat(other); err != nil {
+		t.Skip("this disk tells the case of letters apart")
+	}
+	place, err := f.scope().PlaceAt(t.Context(), other)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(f.folder, "sub"), place.Folder)
+}
+
 func TestOnlySoManyLooksWaitOnDisks(t *testing.T) {
 	released := make(chan struct{})
 	defer close(released)

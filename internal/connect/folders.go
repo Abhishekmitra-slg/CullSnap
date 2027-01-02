@@ -41,6 +41,18 @@ func absolute(folders []string) []string {
 	return slices.DeleteFunc(slices.Clone(folders), func(folder string) bool { return !filepath.IsAbs(folder) })
 }
 
+// near returns the folders that dir lies below by name, or all of them if there
+// is none, so that a call does not wait on the drives of other folders.
+func near(folders []string, dir string) []string {
+	some := slices.DeleteFunc(slices.Clone(folders), func(folder string) bool {
+		return !belowByName(filepath.Clean(folder), dir)
+	})
+	if len(some) == 0 {
+		return folders
+	}
+	return some
+}
+
 // followed returns each folder with its links followed, and those whose drive
 // does not answer. They are looked at all at once, each with its own wait: one
 // drive that is off must not hold up the others.
@@ -80,7 +92,7 @@ func (s *Scope) followed(ctx context.Context, folders []string) (resolved map[st
 func (s *Scope) find(ctx context.Context, c *connection.Connection, dir string) (known string, ok bool, err error) {
 	shown := s.cfg.Shown()
 	roots, opened := permitted(c, shown, s.cfg.Recent)
-	resolved, silent := s.followed(ctx, roots)
+	resolved, silent := s.followed(ctx, near(roots, dir))
 	var named, unanswered bool
 	for _, root := range roots {
 		target, answered := resolved[root]
@@ -94,7 +106,7 @@ func (s *Scope) find(ctx context.Context, c *connection.Connection, dir string) 
 	}
 	// The spellings that CullSnap uses, the one it shows first.
 	spelled := absolute(slices.Concat([]string{shown}, opened, roots))
-	spellings, _ := s.followed(ctx, spelled)
+	spellings, _ := s.followed(ctx, near(spelled, dir))
 	known, ok, err = s.paths.at(ctx, dir, func() (string, bool) {
 		// Links are followed on both sides, so that one inside a permitted folder
 		// does not lead out of it.
