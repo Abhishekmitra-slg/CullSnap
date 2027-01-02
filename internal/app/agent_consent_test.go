@@ -3,6 +3,7 @@ package app
 import (
 	"cullsnap/internal/agent"
 	"cullsnap/internal/image"
+	"cullsnap/internal/outbound"
 	"cullsnap/internal/storage"
 	"os"
 	"path/filepath"
@@ -13,13 +14,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// What an assistant sees is what agent.ConsentVersion stands for. Another line
-// here is another sheet: raise the version, so that people are asked again.
+// What an assistant sees is what agent.ConsentVersion stands for. Another line,
+// or pictures that show more, is another sheet: raise that version, so that
+// people are asked again.
 func TestWhatAnAssistantSeesGoesWithTheVersionOfTheYes(t *testing.T) {
 	f, _, _ := newFoundApp(t)
 	consent, err := f.GetAgentConsent("codex", "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, consent.Version)
+	assert.Equal(t, 1, outbound.ContentVersion)
 	assert.Equal(t, []string{"pictures", "people", "exposure", "marks", "ai", "instructions"}, consent.Sees)
 }
 
@@ -46,10 +49,18 @@ func TestTheSheetSaysWhatIsKnownOfTheProgram(t *testing.T) {
 	added, err := f.GetAgentConsent("codex", "")
 	require.NoError(t, err)
 	assert.True(t, added.Unchecked)
-	writeCodexPackage(t, filepath.Dir(codex), "2.18.0")
-	added, err = f.GetAgentConsent("codex", "")
-	require.NoError(t, err)
-	assert.False(t, added.Unchecked)
+	// Each version that was not tried, offered and added.
+	for version, unchecked := range map[string]bool{"0.1.0": true, "999.0.0": true, "2.18.0": false} {
+		writeCodexPackage(t, filepath.Dir(codex), version)
+		added, err = f.GetAgentConsent("codex", "")
+		require.NoError(t, err)
+		assert.Equal(t, unchecked, added.Unchecked, "added %s", version)
+		again, err := f.FindAgents()
+		require.NoError(t, err)
+		offered, err = f.GetAgentConsent(again[0].ID, "")
+		require.NoError(t, err)
+		assert.Equal(t, unchecked, offered.Unchecked, "offered %s", version)
+	}
 
 	own := program(t, t.TempDir(), "mine", "x")
 	f.agents.pick = func() (string, error) { return own, nil }
@@ -87,7 +98,7 @@ func TestTheSheetShowsAPhotoOfAnOpenFolderOnly(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// A key that a program could read is said; one kept only while the app runs is not.
+// A key that a program could read is said; one held only while the app runs is not.
 func TestTheSheetSaysThatKeysAreStored(t *testing.T) {
 	f, _, _ := newFoundApp(t)
 	stored := func() bool {
@@ -96,9 +107,14 @@ func TestTheSheetSaysThatKeysAreStored(t *testing.T) {
 		return consent.StoredKeys
 	}
 	assert.False(t, stored())
+	untilQuit, err := f.store.SaveAIProvider(storage.AIProvider{ID: "held", Name: "Gemini", Profile: "gemini"})
+	require.NoError(t, err)
+	f.setSessionKey(untilQuit.ID, true)
+	assert.False(t, stored())
 	saved, err := f.store.SaveAIProvider(storage.AIProvider{ID: "one", Name: "OpenAI", Profile: "openai", KeyHint: "abcd"})
 	require.NoError(t, err)
 	assert.True(t, stored())
+	// Another key until quit leaves the first in the keychain.
 	f.setSessionKey(saved.ID, true)
-	assert.False(t, stored())
+	assert.True(t, stored())
 }

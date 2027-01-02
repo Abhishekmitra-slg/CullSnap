@@ -75,7 +75,7 @@ func (a *App) assistantProgram(id string) (*AgentConsent, error) {
 		if err != nil {
 			return nil, err
 		}
-		return knownConsent(&entry, offered.NewerThanTried || offered.VersionUnknown), nil
+		return knownConsent(&entry, offered.unchecked()), nil
 	}
 	added, found, err := a.store.Agent(id)
 	if err != nil {
@@ -91,7 +91,7 @@ func (a *App) assistantProgram(id string) (*AgentConsent, error) {
 	unchecked := false
 	if found && added.Source == storage.AgentFound {
 		now := described(&entry, find.Program{Version: find.Version(added.Path, packageName(&entry))})
-		unchecked = now.NewerThanTried || now.VersionUnknown
+		unchecked = now.unchecked()
 	}
 	return knownConsent(&entry, unchecked), nil
 }
@@ -107,14 +107,15 @@ func knownConsent(entry *catalog.Agent, unchecked bool) *AgentConsent {
 	return consent
 }
 
-// hasStoredKeys says whether a key of a provider lies in the keychain.
+// hasStoredKeys says whether a key of a provider lies in the keychain, also one
+// that another key held until quit stands in front of.
 func (a *App) hasStoredKeys() (bool, error) {
 	providers, err := a.store.ListAIProviders()
 	if err != nil {
 		return false, err
 	}
 	for i := range providers {
-		if providers[i].KeyHint != "" && !a.hasSessionKey(providers[i].ID) {
+		if providers[i].KeyHint != "" {
 			return true, nil
 		}
 	}
