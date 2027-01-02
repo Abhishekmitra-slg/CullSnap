@@ -86,6 +86,8 @@ import { baseName } from './paths';
 import type { ShootEntry } from './shootEntries';
 import type { View } from './shell/layout';
 import { Activity, type JobNote } from './shell/Activity';
+import { useProgramRequests } from './connect/requestsStore';
+import { visible } from './assistant/parseMarkdown';
 import { Shell } from './shell/Shell';
 import { SourceList } from './shell/SourceList';
 import { StatusLine } from './shell/StatusLine';
@@ -810,6 +812,19 @@ function App() {
         setInspectorTab('activity');
         showInspector();
     };
+    // One notice for the first request of a connected program; the status line
+    // and Activity show the rest without interrupting.
+    const programRequests = useProgramRequests();
+    const toldOfRequest = useRef(false);
+    const firstRequest = programRequests[0]?.title;
+    const announceRequest = useEffectEvent((title: string) => {
+        toast.show({ title: visible(title), kind: 'info', action: { label: 'Show', onClick: openActivity } });
+    });
+    useEffect(() => {
+        if (!firstRequest || toldOfRequest.current) return;
+        toldOfRequest.current = true;
+        announceRequest(firstRequest);
+    }, [firstRequest]);
     const summary = ai.summary;
     const jobNotes: Record<string, JobNote | undefined> = {
         analysis: {
@@ -875,6 +890,7 @@ function App() {
                         sidebarShown={!layout.hidden.sidebar}
                         onToggleSidebar={toggleSidebar}
                         inspectorShown={aiPanelVisible}
+                        cardsShown={aiPanelVisible && inspectorTab === 'activity'}
                         onToggleInspector={toggleInspector}
                         picked={pickedPhotos.size}
                         exporting={exporting.exporting}
@@ -1199,7 +1215,7 @@ function App() {
                             />
                         ) }] : []),
                         // Only while it is on screen, so that what finishes unseen stays unseen.
-                        { value: 'activity', label: 'Activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} folder={folder.photosDir} onShowPhotos={showRunPhotos} /> },
+                        { value: 'activity', label: 'Activity', dot: programRequests.length > 0 && inspectorTab !== 'activity', content: aiPanelVisible && inspectorTab === 'activity' && <Activity notes={jobNotes} folder={folder.photosDir} onShowPhotos={showRunPhotos} onReview={request => reviewRequest(request, visible(request.from ?? ''))} /> },
                     ]} />
                 )}
             />

@@ -106,8 +106,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -167,8 +167,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -224,8 +224,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -381,8 +381,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -445,8 +445,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -502,8 +502,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -890,8 +890,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -959,8 +959,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -1533,8 +1533,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -1662,8 +1662,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -1776,8 +1776,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -1904,8 +1904,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -2054,7 +2054,7 @@
     {
       "name": "shoots_list",
       "title": "List recent folders",
-      "description": "Recent folders with dates and counts, without names.",
+      "description": "Recent folders with dates and counts. A path only for the folders you may see.",
       "effect": "read",
       "group": "lists",
       "folder": "none",
@@ -2174,8 +2174,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {
@@ -2339,8 +2339,8 @@
         "most": "ask"
       },
       "connection": {
-        "start": "deny",
-        "most": "deny"
+        "start": "ask",
+        "most": "ask"
       },
       "available": true,
       "hints": {

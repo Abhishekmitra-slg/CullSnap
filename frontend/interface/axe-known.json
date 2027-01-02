@@ -154,5 +154,9 @@
   "program-connect-light": {},
   "program-add-light": {},
   "program-list-dark": {},
-  "program-list-light": {}
+  "program-list-light": {},
+  "program-requests-dark": {},
+  "program-requests-light": {},
+  "program-folders-dark": {},
+  "program-folders-light": {}
 }

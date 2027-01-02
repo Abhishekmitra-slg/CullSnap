@@ -1842,6 +1842,9 @@ export namespace assistant {
 	    people?: number[];
 	    value?: string;
 	    name?: string;
+	    from?: string;
+	    made?: string;
+	    ends?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new RequestEvent(source);
@@ -1862,6 +1865,9 @@ export namespace assistant {
 	        this.people = source["people"];
 	        this.value = source["value"];
 	        this.name = source["name"];
+	        this.from = source["from"];
+	        this.made = source["made"];
+	        this.ends = source["ends"];
 	    }
 	}
 

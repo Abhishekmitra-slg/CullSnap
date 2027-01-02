@@ -66,9 +66,12 @@ func (r reader) shoots(ctx context.Context, c *Call, _ noParams) (shootsResult, 
 	}
 	result := shootsResult{Shoots: []shootRow{}}
 	for _, shoot := range shoots[:min(len(shoots), maxShoots)] {
-		result.Shoots = append(result.Shoots, shootRow{
-			ID: c.IDs.Folder(shoot.Path), Path: c.path(shoot.Path), Photos: max(shoot.Photos, 0), Date: shoot.Date,
-		})
+		row := shootRow{ID: c.IDs.Folder(shoot.Path), Photos: max(shoot.Photos, 0), Date: shoot.Date}
+		// A scope that can't say what it may see is given no path at all.
+		if bounded, ok := c.Scope.(Bounded); ok && bounded.Permitted(ctx, shoot.Path) {
+			row.Path = c.path(shoot.Path)
+		}
+		result.Shoots = append(result.Shoots, row)
 	}
 	return result, nil
 }

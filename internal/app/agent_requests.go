@@ -4,6 +4,7 @@ import (
 	"cullsnap/internal/actions"
 	"cullsnap/internal/assistant"
 	"cullsnap/internal/connect/pipe"
+	"cullsnap/internal/connection"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/review"
 	"fmt"
@@ -229,13 +230,13 @@ func (a *App) GetAgentRequests() (requests []assistant.RequestEvent, err error) 
 		return nil, err
 	}
 	defer end(&err)
-	names := map[string]string{}
+	names, folders := map[string]string{}, map[string]string{}
 	connections, err := a.store.Connections()
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the connected programs: %w", err)
 	}
 	for i := range connections {
-		names[connections[i].ID] = connections[i].Name
+		names[connections[i].ID], folders[connections[i].ID] = connections[i].Name, connections[i].Folders
 	}
 	waiting := a.review.Requests().Waiting()
 	requests = []assistant.RequestEvent{}
@@ -245,12 +246,22 @@ func (a *App) GetAgentRequests() (requests []assistant.RequestEvent, err error) 
 		a.asked.mu.Unlock()
 		if !shown {
 			event = requestEvent(&waiting[i])
-			who := strings.TrimSpace(names[waiting[i].Caller])
-			if who == "" {
-				who = "A program"
+			who := "A program"
+			if name, connected := names[waiting[i].Caller]; connected {
+				if name = strings.TrimSpace(name); name != "" {
+					who = name
+				}
+				event.From = who
+				event.Made = waiting[i].Made.UTC().Format(time.RFC3339)
+				event.Ends = waiting[i].Made.Add(review.ProgramRequestLife).UTC().Format(time.RFC3339)
 			}
 			event.Title = requestTitle(who, &waiting[i].Detail, a.peopleNames(&waiting[i].Detail))
 			event.Title += requestEffect(&waiting[i].Detail)
+			// A program that may see the shown folder follows it, so opening
+			// one gives it that folder.
+			if waiting[i].Kind == actions.AskOpen && folders[waiting[i].Caller] == connection.FolderShown {
+				event.Title += " " + who + " can then look at the photos in it."
+			}
 		}
 		requests = append(requests, event)
 	}

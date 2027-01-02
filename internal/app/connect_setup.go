@@ -194,9 +194,10 @@ func permissionName(value permission.Value) string {
 }
 
 // choices are what the person can set for a group. A step that only reads is on
-// or off, and every other one is off or asks. None is offered without asking:
-// review.Desk only suggests marks, whatever was allowed, and nothing counts the
-// files that a connection moves or exports, so that limit could not be kept.
+// or off, and every other one is off or asks. None is offered without asking: a
+// connection never has the setting that lets review.Desk mark at once, and
+// nothing counts the files that it moves or exports, so that limit could not be
+// kept.
 func choices(group permission.Group) []string {
 	switch group {
 	case permission.Lists, permission.Photos, permission.Faces, permission.Analysis:
@@ -206,7 +207,12 @@ func choices(group permission.Group) []string {
 }
 
 // SetConnectionPermission changes one row of one program. The next call goes by it.
-func (a *App) SetConnectionPermission(id, group, value string) error {
+func (a *App) SetConnectionPermission(id, group, value string) (err error) {
+	_, end, err := a.begin("changing what a program may do")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
 	manager, err := a.programManager()
 	if err != nil {
 		return err
@@ -229,6 +235,11 @@ func (a *App) SetConnectionPermission(id, group, value string) error {
 	})
 	if err != nil {
 		return programError("store the permission", err)
+	}
+	if stored == permission.Deny {
+		// What was asked under the permission does not outlive it.
+		a.review.Requests().CloseKinds(id, func(kind string) bool { return actions.AskUnder(kind, permission.Group(group)) })
+		a.emit(requestsChanged)
 	}
 	logger.Log.Info("app: a permission of a connected program changed",
 		slog.String("connection", id), slog.String("group", group), slog.String("value", value))
@@ -264,6 +275,7 @@ func (a *App) GetConnectionConsent() (ProgramConsent, error) {
 		Version: connect.ConsentVersion,
 		Sees:    sees,
 		Notes: []string{
+			"It can also see the dates and photo counts of your other recent folders, without their names.",
 			"People in the photos can be recognised. If these are a client's photos, check that you may share them.",
 			"This lets a program you run yourself use CullSnap. CullSnap can't see what else that program does or where it sends your photos.",
 		},
@@ -271,8 +283,13 @@ func (a *App) GetConnectionConsent() (ProgramConsent, error) {
 }
 
 // AddConnection lets a program in, once the person has agreed to the text.
-func (a *App) AddConnection(name, program string, consent int) (ConnectedProgram, error) {
+func (a *App) AddConnection(name, program string, consent int) (added ConnectedProgram, err error) {
 	var none ConnectedProgram
+	_, end, err := a.begin("adding a program")
+	if err != nil {
+		return none, err
+	}
+	defer end(&err)
 	manager, err := a.programManager()
 	if err != nil {
 		return none, err
@@ -286,7 +303,14 @@ func (a *App) AddConnection(name, program string, consent int) (ConnectedProgram
 
 // PauseConnection ends what a program is doing and refuses it until resumed.
 func (a *App) PauseConnection(id string) error {
-	return a.changeConnection("pause the program", func(m *connect.Manager) error { return m.Pause(id) })
+	return a.changeConnection("pause the program", func(m *connect.Manager) error {
+		// The program is cut off even if that can't be stored, and a program that
+		// is cut off is not to be answered, so its cards go either way.
+		err := m.Pause(id)
+		a.review.Requests().Close(id)
+		a.emit(requestsChanged)
+		return err
+	})
 }
 
 // ResumeConnection lets a paused program in again.
@@ -297,19 +321,24 @@ func (a *App) ResumeConnection(id string) error {
 // RemoveConnection forgets a program, its secret and what it was allowed.
 func (a *App) RemoveConnection(id string) error {
 	return a.changeConnection("remove the program", func(m *connect.Manager) error {
-		if err := m.Remove(id); err != nil {
-			return err
-		}
+		err := m.Remove(id)
 		a.programs.mu.Lock()
-		defer a.programs.mu.Unlock()
 		if a.programs.scopes != nil {
 			a.programs.scopes.Forget(id)
 		}
-		return nil
+		a.programs.mu.Unlock()
+		a.review.Requests().Close(id)
+		a.emit(requestsChanged)
+		return err
 	})
 }
 
-func (a *App) changeConnection(doing string, change func(*connect.Manager) error) error {
+func (a *App) changeConnection(doing string, change func(*connect.Manager) error) (err error) {
+	_, end, err := a.begin(doing)
+	if err != nil {
+		return err
+	}
+	defer end(&err)
 	manager, err := a.programManager()
 	if err != nil {
 		return err
@@ -357,16 +386,39 @@ func (a *App) ChooseConnectionFolder(id string) error {
 	if wholeDisk(dir) || wholeDisk(resolved) {
 		return errWholeDisk
 	}
-	// The list as it is now: the dialog may have stood open for long.
+	return a.changeFolders(id, func(folders []string) []string {
+		if slices.Contains(folders, dir) {
+			return folders
+		}
+		return append(folders, dir)
+	})
+}
+
+// RemoveConnectionFolder takes one folder off a program's picked list. It can
+// only narrow: without its last folder the program may work on none.
+func (a *App) RemoveConnectionFolder(id, folder string) error {
+	return a.changeFolders(id, func(folders []string) []string {
+		return slices.DeleteFunc(folders, func(have string) bool { return have == folder })
+	})
+}
+
+// changeFolders changes the picked list as it is stored now: a dialog may have
+// stood open for long.
+func (a *App) changeFolders(id string, change func([]string) []string) (err error) {
+	_, end, err := a.begin("changing a program's folders")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	manager, err := a.programManager()
+	if err != nil {
+		return err
+	}
 	c, ok := manager.Connection(id)
 	if !ok {
 		return errNoSuchProgram
 	}
-	folders := pickedFolders(c.Folders)
-	if !slices.Contains(folders, dir) {
-		folders = append(folders, dir)
-	}
-	stored, err := json.Marshal(folders)
+	stored, err := json.Marshal(change(pickedFolders(c.Folders)))
 	if err != nil {
 		return fmt.Errorf("failed to write the folders: %w", err)
 	}
@@ -417,11 +469,14 @@ func (a *App) GetConnectionEntry(id string) (ProgramEntry, error) {
 	path := status.Path
 	if !installed {
 		// The app itself answers the same way.
-		executable, err := os.Executable()
+		executable, err := thisExecutable()
 		if err != nil {
 			return none, programError("find CullSnap", err)
 		}
 		path = pipe.Lasting(executable, os.Getenv("APPIMAGE"), os.Getenv("APPDIR"))
+		if install.Temporary(thisSystem, path) {
+			return none, userError(install.ErrTemporary.Error())
+		}
 	}
 	return programEntry(c.Program, path, c.ID, runtime.GOOS)
 }
@@ -454,10 +509,21 @@ func programEntry(program, path, id, system string) (ProgramEntry, error) {
 	return ProgramEntry{Kind: entrySettings, Text: string(data)}, nil
 }
 
+// The system and the file CullSnap runs as, which a test changes.
+var thisSystem, thisExecutable = runtime.GOOS, os.Executable
+
 // quoted writes a path as one word of a command. Windows names hold no double
-// quote; elsewhere single quotes keep everything as it is.
+// quote, but PowerShell reads a "$" or a backquote inside them, so such a path
+// gets PowerShell's single quotes. Elsewhere single quotes keep everything.
 func quoted(path, system string) string {
 	if system == "windows" {
+		// PowerShell takes curly quotes for straight ones.
+		if strings.ContainsAny(path, "$`“”„") {
+			for _, quote := range []string{"'", "‘", "’", "‚", "‛"} {
+				path = strings.ReplaceAll(path, quote, quote+quote)
+			}
+			return "'" + path + "'"
+		}
 		return `"` + path + `"`
 	}
 	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
@@ -502,7 +568,12 @@ func (a *App) RemoveCommand() error {
 	return a.changeCommand("remove the cullsnap command", install.Command.Remove)
 }
 
-func (a *App) changeCommand(doing string, change func(install.Command) error) error {
+func (a *App) changeCommand(doing string, change func(install.Command) error) (err error) {
+	_, end, err := a.begin(doing)
+	if err != nil {
+		return err
+	}
+	defer end(&err)
 	if _, err := a.programManager(); err != nil {
 		return err
 	}

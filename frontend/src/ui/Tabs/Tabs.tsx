@@ -6,6 +6,8 @@ export interface Tab {
     value: string;
     label: string;
     content: ReactNode;
+    /** A small dot beside the label: something in the tab waits. Said elsewhere in words. */
+    dot?: boolean;
 }
 
 interface TabsProps {
@@ -24,7 +26,10 @@ export function Tabs({ label, tabs, value, onChange }: TabsProps) {
     return (
         <Base.Root className={styles.tabs} value={value} onValueChange={next => onChange(next as string)}>
             <Base.List className={styles.list} aria-label={label} activateOnFocus>
-                {tabs.map(tab => <Base.Tab key={tab.value} className={styles.tab} value={tab.value}>{tab.label}</Base.Tab>)}
+                {tabs.map(tab => <Base.Tab key={tab.value} className={styles.tab} value={tab.value}>
+                    {tab.label}
+                    {tab.dot && <span className={styles.dot} aria-hidden="true" />}
+                </Base.Tab>)}
             </Base.List>
             {tabs.map(tab => (
                 <Base.Panel key={tab.value} className={styles.panel} value={tab.value} keepMounted>
