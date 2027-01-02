@@ -9,10 +9,19 @@ import (
 	"io"
 	"net"
 	"os"
+	"syscall"
 	"time"
 )
 
 const every = 2 * time.Second
+
+// aborted is ERROR_OPERATION_ABORTED of Windows, which has also ended a read
+// that was only meant to be given up. Nothing was read then, so it is started
+// again, but not for ever. No other system has an error of this number.
+const (
+	aborted     = syscall.Errno(995)
+	abortsInRow = 10
+)
 
 // Conn returns conn with reads that notice its end. It takes over conn's read
 // deadline, so hand it on only after a greeting that has a limit of its own.
@@ -24,12 +33,17 @@ type rereading struct {
 }
 
 func (r rereading) Read(p []byte) (int, error) {
-	for {
+	for aborts := 0; ; {
 		if err := r.SetReadDeadline(time.Now().Add(r.every)); err != nil {
 			return 0, err // closed on this side
 		}
 		n, err := r.Conn.Read(p)
-		if !errors.Is(err, os.ErrDeadlineExceeded) {
+		switch {
+		case errors.Is(err, os.ErrDeadlineExceeded):
+			aborts = 0
+		case errors.Is(err, aborted) && aborts < abortsInRow:
+			aborts++
+		default:
 			return n, err // io.EOF has to stay as it is
 		}
 		if n > 0 {

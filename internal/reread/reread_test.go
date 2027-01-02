@@ -100,6 +100,29 @@ func TestAMissedEndIsFoundByTheNextRead(t *testing.T) {
 	assert.Equal(t, 2, conn.reads)
 }
 
+// aborts is a read that Windows ends with "aborted" a number of times.
+type aborts struct {
+	net.Conn
+	left int
+}
+
+func (a *aborts) SetReadDeadline(time.Time) error { return nil }
+
+func (a *aborts) Read([]byte) (int, error) {
+	if a.left == 0 {
+		return 0, io.EOF
+	}
+	a.left--
+	return 0, &net.OpError{Op: "read", Err: os.NewSyscallError("wsarecv", aborted)}
+}
+
+func TestAnAbortedReadIsStartedAgain(t *testing.T) {
+	_, err := Conn(&aborts{left: abortsInRow}).Read(make([]byte, 1))
+	assert.Equal(t, io.EOF, err)
+	_, err = Conn(&aborts{left: abortsInRow + 1}).Read(make([]byte, 1))
+	assert.ErrorIs(t, err, aborted)
+}
+
 // Each end of each socket server has to use this, and on Linux or macOS nothing
 // would fail if one stopped.
 func TestBothEndsOfBothSocketServersUseIt(t *testing.T) {
