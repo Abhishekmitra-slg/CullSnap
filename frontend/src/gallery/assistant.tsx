@@ -9,7 +9,7 @@ import {
     addPrompt, receiveCost, receiveLimit, receiveProposal, receiveRequest, receiveState, receiveStep, receiveText, receiveUsage,
 } from '../assistant/assistantStore';
 import {Conversation, type ConversationActions} from '../assistant/Conversation';
-import {sendUpTo} from '../assistant/sentences';
+import {leftToSpend} from '../assistant/sentences';
 
 const nothing = () => {};
 const actions: ConversationActions = {
@@ -93,7 +93,7 @@ export function showAssistant(theme: string, scene: string): void {
             <main style={{width: narrow ? 280 : 340, height: '100%', borderRight: '1px solid var(--color-line)'}}>
                 <h1 style={{position: 'absolute', left: 360, top: 16, fontSize: 'var(--font-15)'}}>Assistant</h1>
                 <Conversation name={name} folder="Harbour" actions={{...actions, onChangeLimit: nothing}}
-                    sendLabel={scene === 'assistant-own-ready' ? sendUpTo(0.5, {spent: 30, limit: 50}) : undefined}
+                    hint={scene === 'assistant-own-ready' ? leftToSpend(0.5, {spent: 30, limit: 50}) : undefined}
                     where={ours ? ownAssistantSendsTo('OpenAI') : assistantSendsTo('Claude', 'Anthropic', false)} />
             </main>
         </StrictMode>,

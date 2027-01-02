@@ -268,4 +268,12 @@ describe('at the limit of money', () => {
         expect(a.onSend).not.toHaveBeenCalled();
         expect(field.value).toBe('And now?');
     });
+
+    it('opens the field again once the limit was raised, also if that is stopped at once', () => {
+        show();
+        act(() => receiveLimit({turn: 1, what: 'budget', more: 50, limit: 50}));
+        act(() => receiveState({state: 'working'}));
+        act(() => receiveState({state: 'ready'}));
+        expect((screen.getByRole('textbox') as HTMLTextAreaElement).placeholder).toBe('Ask Claude');
+    });
 });

@@ -111,7 +111,7 @@ export type Item =
     | {kind: 'steps'; key: string; turn: number; steps: readonly StepEvent[]}
     | {kind: 'proposal'; key: string; proposal: ProposalEvent}
     | {kind: 'requests'; key: string; turn: number; requests: readonly RequestEvent[]}
-    | {kind: 'limit'; key: string; limit: LimitEvent}
+    | {kind: 'limit'; key: string; limit: LimitEvent; passed?: boolean}
     | {kind: 'show'; key: string; turn: number; files: readonly string[]};
 
 /** Whom the conversation is with, and the folder it is about. */
