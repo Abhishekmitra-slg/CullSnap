@@ -45,7 +45,7 @@ const (
 const (
 	errAssistantsOff    = userError("Assistants are not part of this version yet")
 	errNotSetUp         = userError("Set up this assistant in Settings first")
-	errNotStartable     = userError("This version can only start an assistant that CullSnap installed")
+	errNotStartable     = userError("CullSnap no longer knows this assistant. Add it again in Settings")
 	errFolderNotOpen    = userError("Open this folder first")
 	errNoConversation   = userError("Start a conversation first")
 	errSignInFailed     = userError("Signing in did not work. Try again")
@@ -65,6 +65,17 @@ type agentState struct {
 	changing atomic.Bool
 	// install is made on first use, see installer.
 	install assistantInstaller
+	// found holds what FindAgents and ChooseCustomAgent offered, by the ids the
+	// window adds them with: it never names a path itself.
+	found   map[string]foundProgram
+	offered int // numbers those ids
+	// pick and places replace the file dialog and the folders searched in tests.
+	pick   func() (string, error)
+	places []string
+	// searchPath is the login shell's, asked once.
+	searchPath     string
+	searchPathDone bool
+
 	// stopWithin replaces assistantStop in a test of a program that does not end.
 	stopWithin time.Duration
 	// fresh holds the assistants installed since the app started: their first
@@ -211,7 +222,8 @@ func (a *App) assistantCatalog() (*catalog.Catalog, error) {
 	return catalog.Default()
 }
 
-// setUpAssistant returns an assistant that the person has added and agreed to.
+// setUpAssistant returns an assistant that the person has added and agreed to,
+// with what is known of it. Of one added by its command only that is known.
 func (a *App) setUpAssistant(id string) (storage.Agent, catalog.Agent, error) {
 	added, found, err := a.store.Agent(id)
 	if err != nil {
@@ -220,8 +232,8 @@ func (a *App) setUpAssistant(id string) (storage.Agent, catalog.Agent, error) {
 	if !found || added.ConsentVersion != agent.ConsentVersion {
 		return storage.Agent{}, catalog.Agent{}, errNotSetUp
 	}
-	if added.Source != storage.AgentInstalled {
-		return storage.Agent{}, catalog.Agent{}, errNotStartable
+	if added.Source == storage.AgentCustom {
+		return added, customEntry(added), nil
 	}
 	known, err := a.assistantCatalog()
 	if err != nil {
@@ -231,7 +243,8 @@ func (a *App) setUpAssistant(id string) (storage.Agent, catalog.Agent, error) {
 	if !ok {
 		return storage.Agent{}, catalog.Agent{}, errNotStartable
 	}
-	if added.AgreementVersion != entry.Agreement.Version {
+	// Of one the person installed, the maker's terms are between the two.
+	if added.Source == storage.AgentInstalled && added.AgreementVersion != entry.Agreement.Version {
 		return storage.Agent{}, catalog.Agent{}, errAgreementChanged
 	}
 	return added, entry, nil
@@ -248,20 +261,12 @@ func (a *App) prepareAssistant(ctx context.Context, id, authMethod string) (assi
 	if err != nil {
 		return assistant.Prepared{}, err
 	}
-	verify := a.agents.verify
-	if verify == nil {
-		installer, err := a.installer()
-		if err != nil {
-			return assistant.Prepared{}, err
-		}
-		verify = installer.Verify
-	}
-	program, err := verify(ctx, id)
+	program, variables, err := a.program(ctx, added, entry)
 	if err != nil {
-		return assistant.Prepared{}, fmt.Errorf("failed to check the assistant's files: %w", err)
+		return assistant.Prepared{}, err
 	}
-	launch, err := agent.Prepare(ctx, entry, agent.Installed{Path: program.Path, Args: program.Args}, layout.Runtime,
-		agent.Environment{Variables: os.Environ(), Lookup: agent.LoginShellVariable})
+	launch, err := agent.Prepare(ctx, entry, program, layout.Runtime,
+		agent.Environment{Variables: variables, Lookup: agent.LoginShellVariable})
 	if err != nil {
 		return assistant.Prepared{}, fmt.Errorf("failed to prepare the assistant: %w", err)
 	}

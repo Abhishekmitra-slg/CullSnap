@@ -90,7 +90,13 @@ func Prepare(ctx context.Context, entry catalog.Agent, program Installed, runtim
 	if err != nil {
 		return Launch{}, err
 	}
-	fill := func(s string) string { return strings.ReplaceAll(s, catalog.HomeToken, home) }
+	// An assistant added by its command has no home: what its person typed stays.
+	fill := func(s string) string {
+		if home == "" {
+			return s
+		}
+		return strings.ReplaceAll(s, catalog.HomeToken, home)
+	}
 
 	set := make(map[string]string, len(entry.Launch.Env)+1)
 	for name, value := range entry.Launch.Env {

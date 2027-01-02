@@ -16,6 +16,10 @@ import {context} from '../models';
 
 export function AcknowledgeWhatsNew():Promise<void>;
 
+export function AddCustomAgent(arg1:string,arg2:Array<string>,arg3:number):Promise<void>;
+
+export function AddFoundAgent(arg1:string,arg2:number):Promise<void>;
+
 export function AgreeToAIProvider(arg1:string,arg2:number,arg3:string):Promise<void>;
 
 export function AnnouncedRatingFiles():Promise<void>;
@@ -49,6 +53,8 @@ export function CheckForUpdate():Promise<void>;
 export function CheckInstructions(arg1:string):Promise<app.InstructionCheck>;
 
 export function CheckRatingFiles(arg1:string):Promise<void>;
+
+export function ChooseCustomAgent():Promise<app.FoundAgent>;
 
 export function ChooseImportsFolder():Promise<app.ImportsStatus>;
 
@@ -95,6 +101,8 @@ export function EstimateExport(arg1:Array<string>,arg2:model.ExportOptions):Prom
 export function ExportAIRecord():Promise<string>;
 
 export function ExportPhotos(arg1:Array<model.Photo>,arg2:string,arg3:string,arg4:model.ExportOptions):Promise<model.ExportResult>;
+
+export function FindAgents():Promise<Array<app.FoundAgent>>;
 
 export function FindDuplicates(arg1:string,arg2:number):Promise<moves.DedupeResult>;
 
