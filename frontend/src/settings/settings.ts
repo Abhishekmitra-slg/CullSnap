@@ -1,6 +1,6 @@
 import type {AppConfig} from '../backend';
 
-export type SectionId = 'general' | 'appearance' | 'import' | 'export' | 'ai' | 'aiAnalysis' | 'aiProviders' | 'aiUse' | 'storage' | 'diagnostics';
+export type SectionId = 'general' | 'appearance' | 'import' | 'export' | 'ai' | 'aiAnalysis' | 'aiProviders' | 'aiAssistants' | 'aiUse' | 'storage' | 'diagnostics';
 
 /** The sections, each with the page of the guide that F1 opens there. */
 export const SECTIONS: { id: SectionId; title: string; guide: string; parent?: SectionId }[] = [
@@ -11,6 +11,7 @@ export const SECTIONS: { id: SectionId; title: string; guide: string; parent?: S
     { id: 'ai', title: 'AI', guide: 'ai' },
     { id: 'aiAnalysis', title: 'AI analysis', guide: 'ai', parent: 'ai' },
     { id: 'aiProviders', title: 'AI providers', guide: 'providers', parent: 'ai' },
+    { id: 'aiAssistants', title: 'Assistants', guide: 'providers', parent: 'ai' },
     { id: 'aiUse', title: 'Use and cost', guide: 'usage', parent: 'ai' },
     { id: 'storage', title: 'Storage', guide: 'storage' },
     { id: 'diagnostics', title: 'Diagnostics', guide: 'problems' },
@@ -83,6 +84,11 @@ export const SETTINGS = [
     { id: 'aiProviders', section: 'aiProviders', title: 'Your providers',
         help: 'Companies that AI analysis can send small copies of photos to, with your own key. They bill you, and CullSnap counts it against the budget you set.',
         words: 'api key openai gemini openrouter anthropic mistral groq ollama budget agreement withdraw' },
+
+    // Shown, with its page, only where the backend has assistants, see SettingsView.
+    { id: 'assistants', section: 'aiAssistants', title: 'Assistants',
+        help: 'Ask about your photos and get suggested marks. Nothing is marked, moved or exported unless you say so.',
+        words: 'codex gemini claude chat' },
 
     { id: 'aiTokens', section: 'aiUse', title: 'This month', words: 'tokens usage cost money budget', wide: true },
     { id: 'aiRecord', section: 'aiUse', title: 'Record of AI use',

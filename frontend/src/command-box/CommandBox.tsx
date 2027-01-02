@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useAssistants } from '../settings/useAssistants';
 import { GetRecentShoots } from '../../wailsjs/go/app/App';
 import { COMMANDS, type Command, type Need } from '../commands';
 import { PAGES } from '../guide/pages';
@@ -54,6 +55,8 @@ export function CommandBox({ has, run, more, people, onPerson, files, mac, onFil
             .catch((e: unknown) => reportError('command box', e));
     }, []);
 
+    const hasAssistants = useAssistants() !== null;
+
     const commands = prepare([
         ...COMMANDS.filter((c: Command) => run[c.id] && (!c.needs || has[c.needs])).map((c): Entry => ({
             id: c.id, label: c.title, words: `${c.group} ${c.words?.join(' ') ?? ''}`,
@@ -62,7 +65,7 @@ export function CommandBox({ has, run, more, people, onPerson, files, mac, onFil
         ...more.map(m => ({ id: m.id, label: m.title, words: m.words, run: m.run })),
     ]);
     const rest = useMemo(() => prepare<Entry>([
-        ...(SETTINGS as readonly Setting[]).filter(s => mac || !s.macOnly).map(s => ({
+        ...(SETTINGS as readonly Setting[]).filter(s => (mac || !s.macOnly) && (s.id !== 'assistants' || hasAssistants)).map(s => ({
             id: `setting.${s.id}`, label: s.title, words: `setting ${s.words ?? ''} ${s.help ?? ''}`,
             hint: `Settings, ${SECTIONS.find(section => section.id === s.section)?.title}`,
             run: () => onSetting(s.section, s.title),
@@ -74,7 +77,7 @@ export function CommandBox({ has, run, more, people, onPerson, files, mac, onFil
         ...people.map(p => ({ id: `person.${p.id}`, label: p.label, words: 'person show', hint: 'Person', run: () => onPerson(p.id) })),
         ...recent.map(f => ({ id: `folder.${f.path}`, label: f.name, words: 'folder open recent', hint: <span className={styles.path} title={f.path}>{f.path}</span>, run: () => onFolder(f.path) })),
         ...files.map(f => ({ id: `file.${f.path}`, label: f.name, hint: 'Photo', run: () => onFile(f.path) })),
-    ]), [people, recent, files, mac, onSetting, onPerson, onFolder, onGuide, onFile]);
+    ]), [people, recent, files, mac, hasAssistants, onSetting, onPerson, onFolder, onGuide, onFile]);
 
     const found = match(commands, query, LIMIT);
     // With nothing typed the box lists what can be done.

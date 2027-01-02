@@ -3,6 +3,10 @@
 // Nothing else imports wailsjs/go/models.
 import {analysis, app, cloudsource, device, exporting, jobs, model, moves, ratings, storage} from '../wailsjs/go/models';
 
+export type AgentAgreement = app.AgentAgreement;
+export type AgentConsent = app.AgentConsent;
+export type AgentInfo = app.AgentInfo;
+export type FoundAgent = app.FoundAgent;
 export type AIBudget = app.AIBudget;
 export const AIConsentRequest = app.AIConsentRequest;
 export type AIConsentRequest = app.AIConsentRequest;
