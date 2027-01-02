@@ -118,7 +118,7 @@ function programAnswers(scene: string): Answers {
     const row = (group: string, value: string, choices: string[] = ['off', 'ask']) => ({group, value, choices});
     const rows = [
         row('lists', 'allow', ['off', 'allow']), row('photos', 'allow', ['off', 'allow']), row('faces', 'allow', ['off', 'allow']),
-        row('analysis', 'off', ['off', 'allow']), row('marks', 'ask', ['off', 'ask', 'allow']), row('people', 'ask'), row('settings', 'ask'),
+        row('analysis', 'off', ['off', 'allow']), row('marks', 'ask'), row('people', 'ask'), row('settings', 'ask'),
         row('move', 'ask'), row('export', 'ask'), row('open', 'ask'), row('bring', 'ask'), row('paid', 'ask'),
     ];
     const program = {id: 'c4k2p9q', name: 'Claude Code', program: 'claude-code', paused: false, lastUsed: '2026-10-03T09:00:00Z', folders: 'shown', picked: [], rows};

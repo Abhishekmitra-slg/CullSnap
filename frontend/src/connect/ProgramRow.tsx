@@ -7,7 +7,6 @@ import type {ConnectedProgram} from '../backend';
 import {Switch} from '../settings/fields';
 import settings from '../settings/settings.module.css';
 import {Button} from '../ui/Button/Button';
-import {Select} from '../ui/Select/Select';
 import styles from './connect.module.css';
 import {ProgramSetup} from './ProgramSetup';
 import {ALLOW, ASK, OFF, OPENED, PARTS, programLabel, SHOWN, used} from './words';
@@ -33,23 +32,20 @@ export function ProgramRow({program, locked, open, onToggle, change}: ProgramRow
         if (!stored) return null;
         const titleId = `program-${id}-${step.group}`;
         const set = (value: string) => void change(() => SetConnectionPermission(id, step.group, value));
-        const words: Record<string, string> = {off: OFF, ask: step.ask ?? ASK, allow: step.allow ?? ALLOW};
+        // Every row is on or off; what "on" means differs: it reads, or it asks.
+        const on = stored.choices.find(value => value !== 'off') ?? 'off';
+        const word = stored.value === 'off' ? OFF : stored.value === 'ask' ? step.ask ?? ASK : ALLOW;
         return (
             <div key={step.group} className={styles.step}>
                 <div>
                     <div id={titleId}>{step.title}</div>
                     <div id={`${titleId}-help`} className={settings.muted}>{step.help}</div>
                 </div>
-                <div className={styles.choice}>
-                    {stored.choices.length === 2
-                        ? <label>
-                            <span className={settings.muted}>{words[stored.value]}</span>{' '}
-                            <Switch labels={{'aria-labelledby': titleId, 'aria-describedby': `${titleId}-help`}}
-                                checked={stored.value !== 'off'} onChange={on => set(on ? stored.choices[1] : 'off')} />
-                        </label>
-                        : <Select hideLabel label={`What it may do: ${step.title}`} value={stored.value} onChange={set}
-                            options={stored.choices.map(value => ({value, label: words[value]}))} />}
-                </div>
+                <label className={styles.choice}>
+                    <span className={settings.muted}>{word}</span>{' '}
+                    <Switch labels={{'aria-labelledby': titleId, 'aria-describedby': `${titleId}-help`}}
+                        checked={stored.value !== 'off'} onChange={checked => set(checked ? on : 'off')} />
+                </label>
             </div>
         );
     };

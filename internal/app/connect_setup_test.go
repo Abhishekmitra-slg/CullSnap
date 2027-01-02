@@ -60,12 +60,12 @@ func TestAProgramIsAddedAndChanged(t *testing.T) {
 		require.Len(t, all.Programs, 1)
 		return all.Programs[0]
 	}
-	require.NoError(t, a.SetConnectionPermission(added.ID, "marks", "allow"))
+	require.NoError(t, a.SetConnectionPermission(added.ID, "marks", "off"))
 	require.NoError(t, a.SetConnectionPermission(added.ID, "photos", "off"))
-	assert.Equal(t, permissionAllow, rowOf(t, one(), "marks").Value)
+	assert.Equal(t, permissionOff, rowOf(t, one(), "marks").Value)
 	assert.Equal(t, permissionOff, rowOf(t, one(), "photos").Value)
 	assert.Equal(t, permissionOff, rowOf(t, one(), "faces").Value, "faces need the photos")
-	for _, wrong := range [][2]string{{"paid", "allow"}, {"move", "allow"}, {"export", "allow"}, {"open", "allow"}, {"lists", "ask"}, {"keys", "ask"}, {"marks", "yes"}} {
+	for _, wrong := range [][2]string{{"marks", "allow"}, {"paid", "allow"}, {"move", "allow"}, {"export", "allow"}, {"open", "allow"}, {"lists", "ask"}, {"keys", "ask"}, {"marks", "yes"}} {
 		require.ErrorIs(t, a.SetConnectionPermission(added.ID, wrong[0], wrong[1]), errNotOffered, wrong)
 	}
 	require.ErrorIs(t, a.SetConnectionPermission("cnobody", "marks", "ask"), errNoSuchProgram)

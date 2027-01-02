@@ -13,7 +13,7 @@ const program = {
     id: 'c123456', name: 'Nightly', program: 'claude-code', paused: false, lastUsed: '', folders: 'shown', picked: [],
     rows: [
         {group: 'photos', value: 'allow', choices: ['off', 'allow']},
-        {group: 'marks', value: 'ask', choices: ['off', 'ask', 'allow']},
+        {group: 'marks', value: 'ask', choices: ['off', 'ask']},
         {group: 'move', value: 'ask', choices: ['off', 'ask']},
     ],
 } as unknown as ConnectedProgram;
@@ -54,13 +54,13 @@ describe('ConnectedPrograms', () => {
         await screen.findByText('claude mcp add cullsnap');
     });
 
-    it('offers each row only the values the backend gives, and stores a change', async () => {
+    it('stores a change of a row with the value the backend offers', async () => {
         const user = await setUp();
         await user.click(screen.getByRole('checkbox', {name: 'Photos'}));
         expect(backend.SetConnectionPermission).toHaveBeenCalledWith('c123456', 'photos', 'off');
-        await user.click(screen.getByRole('combobox', {name: 'What it may do: Marks and ratings'}));
-        await user.click(await screen.findByRole('option', {name: 'Marks by itself'}));
-        expect(backend.SetConnectionPermission).toHaveBeenCalledWith('c123456', 'marks', 'allow');
+        expect(screen.getByText('Suggests, I review')).toBeTruthy();
+        await user.click(screen.getByRole('checkbox', {name: 'Marks and ratings'}));
+        expect(backend.SetConnectionPermission).toHaveBeenCalledWith('c123456', 'marks', 'off');
     });
 
     it('switches moving between off and asking, and never further', async () => {

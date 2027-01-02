@@ -191,15 +191,13 @@ func permissionName(value permission.Value) string {
 }
 
 // choices are what the person can set for a group. A step that only reads is on
-// or off. Moving aside, exporting and changing the folder are not offered
-// without asking: nothing counts those files for a connection yet, so the limit
-// that has to come with it could not be kept.
+// or off, and every other one is off or asks. None is offered without asking:
+// review.Desk only suggests marks, whatever was allowed, and nothing counts the
+// files that a connection moves or exports, so that limit could not be kept.
 func choices(group permission.Group) []string {
 	switch group {
 	case permission.Lists, permission.Photos, permission.Faces, permission.Analysis:
 		return []string{permissionOff, permissionAllow}
-	case permission.Marks:
-		return []string{permissionOff, permissionAsk, permissionAllow}
 	}
 	return []string{permissionOff, permissionAsk}
 }

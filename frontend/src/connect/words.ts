@@ -21,8 +21,7 @@ interface Step {
     group: string;
     title: string;
     help: string;
-    /** What "allow" and "ask" say, where "Allowed" and "Asks me each time" would not say enough. */
-    allow?: string;
+    /** What "ask" says, where "Asks me each time" would not say enough. */
     ask?: string;
 }
 
@@ -34,7 +33,7 @@ export const PARTS: readonly {title: string; steps: readonly Step[]}[] = [
     ]},
     {title: 'Can change in CullSnap', steps: [
         {group: 'analysis', title: 'Analysis on this computer', help: 'Start the analysis and the search for similar shots.'},
-        {group: 'marks', title: 'Marks and ratings', help: 'Pick, reject and rate photos.', ask: 'Suggests, I review', allow: 'Marks by itself'},
+        {group: 'marks', title: 'Marks and ratings', help: 'Pick, reject and rate photos.', ask: 'Suggests, I review'},
         {group: 'people', title: 'People', help: 'Name and merge people.'},
         {group: 'settings', title: 'Settings and installs', help: 'Change settings of CullSnap and install what it needs.'},
     ]},
