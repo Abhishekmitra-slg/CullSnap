@@ -315,6 +315,14 @@ jobs:
             exit 1
           fi
 
+      # On Linux an installed agent starts the app, as its way to CullSnap's
+      # tools, inside the system's lock: the built one has to start there with
+      # the window's libraries.
+      - name: Check the built app as a locked agent's bridge
+        run: |
+          bash scripts/wails.sh build -tags webkit2_41
+          CULLSNAP_TEST_BRIDGE_APP="$PWD/build/bin/CullSnap" go test -count=1 -v -run TestPackagedBridge ./internal/agent/toolserver
+
   frontend-lint:
     name: Frontend Lint
     runs-on: ubuntu-latest

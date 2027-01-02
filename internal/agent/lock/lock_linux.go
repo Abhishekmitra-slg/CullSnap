@@ -62,7 +62,7 @@ func version() int {
 }
 
 // Supported reports whether this system has a lock. A kernel without one that
-// is enough runs the program unlocked, and nothing says otherwise to the person.
+// is enough runs the program unlocked, and the setup sheet tells the person.
 func Supported() bool { return Available() }
 
 // Available reports whether this computer can lock a program in.

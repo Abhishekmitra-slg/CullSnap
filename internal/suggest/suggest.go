@@ -4,7 +4,10 @@
 // holds what providers have cost, which that code must not reach.
 package suggest
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // What became of a suggestion.
 const (
@@ -28,6 +31,10 @@ const (
 // ErrTooMany refuses suggestions beyond a limit. Nothing of the call was stored
 // then.
 var ErrTooMany = errors.New("the limit of suggestions is reached")
+
+// ErrTooManyToday is ErrTooMany for the limit of a day, which going on does not
+// lift.
+var ErrTooManyToday = fmt.Errorf("%w for today", ErrTooMany)
 
 // ErrRunOver refuses suggestions of a run that may not add any more.
 var ErrRunOver = errors.New("this turn is over")

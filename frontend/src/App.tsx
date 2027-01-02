@@ -91,6 +91,7 @@ import { visible } from './assistant/parseMarkdown';
 import { Shell } from './shell/Shell';
 import { SourceList } from './shell/SourceList';
 import { StatusLine } from './shell/StatusLine';
+import { MarkingNow } from './assistant/MarkingNow';
 import { UsageStatus } from './usage/UsageStatus';
 import { Toolbar } from './shell/Toolbar';
 import { useLayout } from './shell/useLayout';
@@ -859,7 +860,7 @@ function App() {
             onLeaveOut={() => chooseTargets('left')} />
     );
     // The newest that waits, unless the assistant's tab shows its card already.
-    const waiting = suggestions.open[0];
+    const waiting = suggestions.waiting;
     const tabShown = aiPanelVisible && inspectorTab === 'assistant' && assistants.length > 0;
     const waitingHead = !review && !tabShown && !suggestions.putOff && waiting && (
         <WaitingBar proposal={waiting} more={suggestions.open.length - 1} onLater={suggestions.later}
@@ -1223,6 +1224,7 @@ function App() {
             <StatusLine
                 onOpenActivity={openActivity}
                 extras={<>
+                    <MarkingNow assistants={assistants} />
                     <SystemStatus vlmStatus={ai.vlmStatus} onVLMClick={() => openSettings('aiAnalysis')} />
                     <UsageStatus aiEnabled={ai.enabled} onOpenSettings={() => openSettings('aiUse')} />
                 </>}

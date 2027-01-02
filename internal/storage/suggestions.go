@@ -189,7 +189,10 @@ func checkSuggestionLimits(tx *sql.Tx, by trace.By, stored int, limits suggest.L
 		RETURNING suggested`, midnight(now), stored, by.Source()).Scan(&today); err != nil {
 		return fmt.Errorf("failed to count the suggestions of the day: %w", err)
 	}
-	if ofRun > limits.PerRun || today > limits.PerDay {
+	if today > limits.PerDay {
+		return suggest.ErrTooManyToday
+	}
+	if ofRun > limits.PerRun {
 		return suggest.ErrTooMany
 	}
 	return nil

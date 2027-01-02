@@ -352,6 +352,7 @@ func (c *conversation) end(turn *turnState, result agent.Turn, promptErr error) 
 	if err := deps.Review.EndTurn(turn.by.Run()); err != nil {
 		logger.Log.Error("assistant: failed to record the suggestions of a turn", slog.Any("error", err))
 	}
+	c.m.sumUp(turn.by.Run())
 }
 
 // save writes down one call.

@@ -188,6 +188,10 @@ func (d *Desk) Mark(ctx context.Context, folder string, direct bool, marks []act
 	if errors.Is(err, suggest.ErrRunOver) {
 		return actions.Marked{}, actions.Errorf(actions.CodeRefused, "this turn is over")
 	}
+	// A refusal and no limit: offering to go on would only fail again.
+	if errors.Is(err, suggest.ErrTooManyToday) {
+		return actions.Marked{}, actions.Errorf(actions.CodeRefused, "the limit of suggestions for today is reached, tell the person")
+	}
 	if errors.Is(err, suggest.ErrTooMany) {
 		return actions.Marked{}, actions.Errorf(actions.CodeLimit, "the limit of suggestions is reached, tell the person")
 	}

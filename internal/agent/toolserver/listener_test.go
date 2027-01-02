@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"cullsnap/internal/agent/bridge"
+	"cullsnap/internal/agent/lock"
 	"cullsnap/internal/logger"
 	"io"
 	"net"
@@ -23,6 +24,10 @@ import (
 const asBridge = "CULLSNAP_TEST_AS_BRIDGE"
 
 func TestMain(m *testing.M) {
+	// On Linux the test's own program is what locks itself and becomes another.
+	if code, ran := lock.Main(os.Args); ran {
+		os.Exit(code)
+	}
 	if os.Getenv(asBridge) != "" {
 		if code, ran := bridge.Main(os.Args); ran {
 			os.Exit(code)
@@ -329,6 +334,27 @@ func TestPackagedBridge(t *testing.T) {
 	dataDir := filepath.Join(shortDir(t), "data")
 	roundTrip(t, specCommand(l.Spec(program), program, "CULLSNAP_DATA_DIR="+dataDir))
 	assert.NoDirExists(t, dataDir, "the bridge touched the data folder")
+
+	// An installed assistant starts the bridge inside the system's lock, where
+	// the built program has to load the window's libraries all the same.
+	if lock.Available() {
+		reached := l
+		rules := lock.Rules{Read: []string{dir}, Write: []string{shortDir(t)}}
+		if lock.NoLocalSockets {
+			var err error
+			reached, err = ListenLoopback(echo)
+			require.NoError(t, err)
+			t.Cleanup(func() { assert.NoError(t, reached.Close()) })
+		} else {
+			rules.SocketDir = filepath.Dir(l.path)
+		}
+		spec := reached.Spec(program)
+		path, args, err := lock.Command(rules, program, spec.Args)
+		require.NoError(t, err)
+		spec.Args = args
+		roundTrip(t, specCommand(spec, path, "CULLSNAP_DATA_DIR="+dataDir))
+		assert.NoDirExists(t, dataDir, "the locked bridge touched the data folder")
+	}
 
 	spec := l.Spec(program)
 	spec.Env[1].Value = "wrong"
