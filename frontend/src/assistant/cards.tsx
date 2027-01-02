@@ -17,28 +17,29 @@ export function Card({label, children, actions}: {label: string; children: React
 }
 
 export interface ProposalActions {
-    onReview: (run: number) => void;
-    onApplyAll: (run: number) => void;
-    onDismiss: (run: number) => void;
-    onUndo: (run: number) => void;
-    onShow: (run: number) => void;
+    // A button whose action is missing is not there.
+    onReview?: (run: number) => void;
+    onApplyAll?: (run: number) => void;
+    onDismiss?: (run: number) => void;
+    onUndo?: (run: number) => void;
+    onShow?: (run: number) => void;
 }
 
 export function ProposalCard({name, proposal: p, actions}: {name: string; proposal: ProposalEvent; actions: ProposalActions}) {
-    const small = (label: string, run: () => void, kind: 'primary' | 'quiet' = 'quiet') =>
+    const small = (label: string, run: ((run: number) => void) | undefined, kind: 'primary' | 'quiet' = 'quiet') =>
         // Keyed, so that the focus on "Review" does not become focus on "Undo".
-        <Button key={label} size="small" kind={kind} onClick={run}>{label}</Button>;
+        run && <Button key={label} size="small" kind={kind} onClick={() => run(p.run)}>{label}</Button>;
     let buttons: ReactNode = null;
     if (p.state === 'open') {
         buttons = <>
-            {small('Review', () => actions.onReview(p.run), 'primary')}
-            {small('Apply all', () => actions.onApplyAll(p.run))}
-            {small('Dismiss', () => actions.onDismiss(p.run))}
+            {small('Review', actions.onReview, 'primary')}
+            {small('Apply all', actions.onApplyAll)}
+            {small('Dismiss', actions.onDismiss)}
         </>;
     } else if (p.state === 'applied') {
         buttons = <>
-            {small('Undo', () => actions.onUndo(p.run))}
-            {small('Show them', () => actions.onShow(p.run))}
+            {small('Undo', actions.onUndo)}
+            {small('Show them', actions.onShow)}
         </>;
     }
     return (
@@ -54,8 +55,8 @@ export function ProposalCard({name, proposal: p, actions}: {name: string; propos
 
 export interface RequestActions {
     /** Opens the usual dialog or sheet; the person decides there. */
-    onOpen: (id: string) => void;
-    onDecline: (id: string) => void;
+    onOpen?: (id: string) => void;
+    onDecline?: (id: string) => void;
 }
 
 export function RequestsCard({name, requests, actions}: {name: string; requests: readonly RequestEvent[]; actions: RequestActions}) {
@@ -68,8 +69,8 @@ export function RequestsCard({name, requests, actions}: {name: string; requests:
                         {r.reason && <p className={styles.note}>{name}’s reason: {visible(r.reason)}</p>}
                         {r.state === 'open' ? (
                             <div className={styles.actions}>
-                                <Button size="small" onClick={() => actions.onOpen(r.id)}>Review…</Button>
-                                <Button size="small" kind="quiet" onClick={() => actions.onDecline(r.id)}>Decline</Button>
+                                {actions.onOpen && <Button size="small" onClick={() => actions.onOpen!(r.id)}>Review…</Button>}
+                                {actions.onDecline && <Button size="small" kind="quiet" onClick={() => actions.onDecline!(r.id)}>Decline</Button>}
                             </div>
                         ) : <p className={styles.note}>{r.outcome}</p>}
                     </li>

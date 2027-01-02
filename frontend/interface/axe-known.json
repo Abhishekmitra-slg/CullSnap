@@ -134,5 +134,7 @@
   "ai-overview-dark": {},
   "ai-analysis-dark": {},
   "ai-overview-light": {},
-  "ai-analysis-light": {}
+  "ai-analysis-light": {},
+  "assistant-tab-dark": {},
+  "assistant-tab-light": {}
 }
