@@ -5,7 +5,7 @@ title: Privacy Policy
 
 # Privacy Policy
 
-**Last updated:** January 1, 2027
+**Last updated:** January 2, 2027
 
 ## Overview
 
@@ -76,6 +76,32 @@ For requests to a provider, CullSnap takes the system proxy from the environment
 
 You can withdraw your agreement or remove a provider at any time in Settings under AI. Removing a provider deletes its key. The counts of what was used stay on your device. What a provider already received is subject to its terms.
 
+## Assistants (Optional)
+
+An assistant answers questions about the photos of a folder and suggests marks. None is set up when you install CullSnap. Nothing is sent to one until you have added it, agreed to what it sees and asked it something.
+
+**What it gets.** What you write to it; small copies of the photos it looks at; which of them show the same person, without names; the kind, size, capture time and exposure of each file; your picks, rejects, stars and which photos you exported; AI scores, descriptions, groups of similar shots and the number of faces; and your instructions for judging photos. With each question it also gets which photo is on screen and which are selected, as numbers and not names, and the conversation so far can be sent again with it, pictures included. CullSnap does not give it your original files, file or folder names, places or people's names. People can be recognised in the copies.
+
+**An assistant made by another company** (Claude, Codex, Gemini CLI, or a program you add yourself) is that company's program, not part of CullSnap. It uses your own account or key there, and the company's terms decide what it does with what it receives. You sign in through the program's own sign-in. The program also sends its company things of its own. CullSnap switches off the usage reports it can switch off. Codex, when it starts, still asks OpenAI which of its features to use, and sends a random number for the installation, your system and its version, its own version and how you signed in. A program you add yourself may send anything it likes.
+
+**Your other files.** CullSnap starts Claude, Codex and Gemini CLI with their own ways to read files and run commands switched off; Codex keeps one way to change files, which it is told not to use. These are settings that their programs follow. Unless the setup sheet says that your computer keeps the assistant away from your other files, nothing else enforces them. A program you add yourself can read and change any file you can.
+
+**CullSnap's own assistant** on an AI provider runs inside CullSnap and sends all this straight to the provider you added. That provider's terms apply, and it bills your account for your key. It can only use CullSnap's tools. CullSnap asks OpenAI not to keep the conversation; OpenAI's terms on abuse monitoring still apply.
+
+**What stays on your computer.** CullSnap keeps in its local database what each assistant did with your photos: the tools it used, what it suggested and marked. It does not save the text of the conversation. For CullSnap's own assistant it also keeps the provider and model, tokens and cost, and your agreement and limit. The assistant's own program may keep copies of conversations on your computer.
+
+## Connected Programs (Optional)
+
+You can let a program that you run yourself, such as Claude Code or a script, work with CullSnap. Until you add one in CullSnap and agree to what it sees, none can.
+
+**What it gets.** As far as you allow it: small copies of photos and of faces; which photos show the same person, without names; file names and file paths; the kind, size, capture time and exposure of each file; your picks, rejects, stars and which photos you exported; AI scores, descriptions and groups of similar shots; and your instructions for judging photos. It gets this for the folder that CullSnap shows, or for more folders if you choose them. People can be recognised in the copies. Because it learns where your files are, and it runs as you, it can also open the original files itself, including what is stored in them, such as places.
+
+**What it can do.** It suggests marks, which count only once you accept them. Moving or exporting files, changing the folder shown, bringing photos in, naming people, changing settings and spending money each ask you first. It can start the analysis on your computer unless you switch that off. You can switch each kind of step off. This is about what it does through CullSnap. What it does to your files by itself, CullSnap cannot see or stop.
+
+**Where it goes.** The program, and the services it uses, decide what happens with what it receives, and their terms apply. CullSnap sends nothing for it. It talks to CullSnap only on your computer, through a file that other accounts cannot open, and only while you have a program added that is not paused. CullSnap opens no network port.
+
+**What stays on your computer.** CullSnap keeps the name you gave the program, what you allowed it, its folders, and what it did: the steps it used, how many photos, and what it suggested. This record is kept for 90 days. A secret that lets the program in is kept in CullSnap's folder. Removing the program deletes the secret and what you allowed.
+
 ## Network Access
 
 CullSnap makes network requests only for:
@@ -83,6 +109,7 @@ CullSnap makes network requests only for:
 2. **GitHub** — To check for and download application updates (configurable in Settings), and to show the contributors' pictures in the About window
 3. **Downloads of programs and AI models from GitHub and Hugging Face** — FFmpeg for video support, the AI scoring runtime and models, and the photo description engine and its model when you set them up
 4. **AI providers** — Only those that you add with your own key, as described above
+5. **The npm registry and nodejs.org** — When you ask CullSnap to install an assistant. The assistant's own program then connects to its company, as described above
 
 No other network connections are made.
 
