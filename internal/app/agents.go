@@ -282,7 +282,7 @@ func (a *App) setUpAssistant(id string) (storage.Agent, catalog.Agent, error) {
 	if err != nil {
 		return storage.Agent{}, catalog.Agent{}, err
 	}
-	if !found || added.ConsentVersion != agent.ConsentVersion {
+	if !found || !a.consented(added) {
 		return storage.Agent{}, catalog.Agent{}, errNotSetUp
 	}
 	if added.Source == storage.AgentCustom {

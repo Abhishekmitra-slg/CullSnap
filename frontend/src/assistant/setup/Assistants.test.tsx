@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as backend from '../../../wailsjs/go/app/App';
 import type {AgentAgreement, AgentConsent, AgentInfo, FoundAgent} from '../../backend';
 import {Assistants} from './Assistants';
-import {CUSTOM, SEES, locked} from './words';
+import {CUSTOM, SEES, locked, unlockedOnLinux} from './words';
 
 vi.mock('../../../wailsjs/go/app/App');
 vi.mock('../../../wailsjs/runtime/runtime', () => ({BrowserOpenURL: vi.fn(), ClipboardSetText: vi.fn(async () => true)}));
@@ -91,6 +91,17 @@ describe('Assistants', () => {
         const user = show();
         await user.click(await screen.findByRole('button', {name: 'Set up'}));
         expect(await screen.findByText(locked('Codex'))).toBeTruthy();
+    });
+
+    it('says on Linux when nothing but settings holds the program', async () => {
+        vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (X11; Linux x86_64)');
+        vi.mocked(backend.GetAgents).mockResolvedValue([{...codex, state: 'installed'} as AgentInfo]);
+        vi.mocked(backend.GetAgentConsent).mockResolvedValue({...consent, locked: false} as AgentConsent);
+        const user = show();
+        await user.click(await screen.findByRole('button', {name: 'Set up'}));
+        expect(await screen.findByText(unlockedOnLinux('Codex'))).toBeTruthy();
+        expect(screen.queryByText(locked('Codex'))).toBeNull();
+        vi.restoreAllMocks();
     });
 
     it('adds a found program by the id of the search', async () => {

@@ -174,7 +174,7 @@ func (a *App) GetAgents() (agents []AgentInfo, err error) {
 		}
 		info.Leftovers = files && info.State == assistantAvailable
 		info.SetUp = (info.State == assistantInstalled || info.State == assistantFound) &&
-			added.ConsentVersion == agent.ConsentVersion
+			a.consented(added)
 		agents = append(agents, info)
 	}
 	stored, err := a.store.Agents()
@@ -188,7 +188,7 @@ func (a *App) GetAgents() (agents []AgentInfo, err error) {
 		}
 		info := AgentInfo{ID: added.ID, Name: customEntry(added).Name, Custom: true}
 		ownState(&info, added)
-		info.SetUp = info.State == assistantFound && added.ConsentVersion == agent.ConsentVersion
+		info.SetUp = info.State == assistantFound && a.consented(added)
 		agents = append(agents, info)
 	}
 	return agents, nil
@@ -390,6 +390,9 @@ func (a *App) EnableAgent(id string, consent int) (err error) {
 		case assistantMissing:
 			return errProgramGone
 		}
+	}
+	if added.Source == storage.AgentInstalled && a.hasLock() {
+		consent += lockPromised
 	}
 	return a.store.SetAgentConsent(id, consent)
 }

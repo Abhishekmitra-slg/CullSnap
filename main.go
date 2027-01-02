@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"cullsnap/internal/agent/bridge"
+	"cullsnap/internal/agent/lock"
 	"cullsnap/internal/app"
 	"cullsnap/internal/applock"
 	"cullsnap/internal/connect/pipe"
@@ -62,6 +63,11 @@ func main() {
 	// First of all: an agent starts CullSnap as its way to CullSnap's tools, and
 	// that process must not open a window, the data folders or the log.
 	if code, ran := bridge.Main(os.Args); ran {
+		os.Exit(code)
+	}
+
+	// On Linux CullSnap locks itself in and then becomes an agent's program.
+	if code, ran := lock.Main(os.Args); ran {
 		os.Exit(code)
 	}
 

@@ -116,7 +116,27 @@ func TestInstallingIsNotAYesToSendingPhotos(t *testing.T) {
 	added, _, err := f.store.Agent("codex")
 	require.NoError(t, err)
 	assert.Equal(t, "large", added.Model)
-	assert.Equal(t, agent.ConsentVersion, added.ConsentVersion)
+	assert.True(t, f.consented(added))
+}
+
+// A yes to a sheet that spoke of the lock does not hold where the lock is gone.
+func TestALostLockAsksAgain(t *testing.T) {
+	f, _, terms := newSetupApp(t)
+	locks := true
+	f.agents.lockSupported = func() bool { return locks }
+	require.NoError(t, f.InstallAgent("codex", terms))
+	require.NoError(t, f.EnableAgent("codex", agent.ConsentVersion))
+	assert.True(t, infoOf(t, f, "codex").SetUp)
+
+	locks = false
+	assert.False(t, infoOf(t, f, "codex").SetUp)
+	assert.ErrorIs(t, f.StartAssistant("codex", f.dir), errNotSetUp)
+
+	// A yes to the sheet without the lock holds, also once there is one again.
+	require.NoError(t, f.EnableAgent("codex", agent.ConsentVersion))
+	assert.True(t, infoOf(t, f, "codex").SetUp)
+	locks = true
+	assert.True(t, infoOf(t, f, "codex").SetUp)
 }
 
 func TestInstallRefuses(t *testing.T) {

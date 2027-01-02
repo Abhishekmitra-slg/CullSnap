@@ -1,9 +1,11 @@
 package lock
 
 import (
+	"bytes"
 	"context"
 	"cullsnap/internal/hiddenexec"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -198,6 +201,30 @@ func TestWhatTheLockCloses(t *testing.T) {
 			_, err := os.Stat(marker)
 			return err == nil
 		},
+	}
+	ways["another terminal"] = func(t *testing.T, locked bool) bool {
+		master, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = master.Close() })
+		// What is written has to be read, or the writer is held at its end.
+		go func() { _, _ = io.Copy(io.Discard, master) }()
+		var name [128]byte
+		ioctl := func(request, value uintptr) {
+			_, _, errno := unix.Syscall(unix.SYS_IOCTL, master.Fd(), request, value) //nolint:staticcheck // Only this makes a terminal without cgo.
+			require.Zero(t, errno)
+		}
+		ioctl(unix.TIOCPTYGRANT, 0)
+		ioctl(unix.TIOCPTYUNLK, 0)
+		// The address is made in the call itself, so that it can't move before it.
+		_, _, errno := unix.Syscall(unix.SYS_IOCTL, master.Fd(), unix.TIOCPTYGNAME, uintptr(unsafe.Pointer(&name[0]))) //nolint:staticcheck,gosec // The system fills the name.
+		require.Zero(t, errno)
+		terminal := string(name[:bytes.IndexByte(name[:], 0)])
+		// Held open, as the person's terminal is.
+		held, err := os.OpenFile(terminal, os.O_RDWR|unix.O_NOCTTY, 0)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = held.Close() })
+		out := run(locked, "/bin/sh", "-c", `echo x > "$1" && echo reached`, "sh", terminal)
+		return strings.Contains(out, "reached")
 	}
 	// These two touch what a person at this Mac is using, so only CI runs them.
 	if os.Getenv("CI") != "" {

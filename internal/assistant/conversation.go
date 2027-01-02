@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/actions"
 	"cullsnap/internal/agent"
+	"cullsnap/internal/agent/lock"
 	"cullsnap/internal/agent/toolserver"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/permission"
@@ -126,7 +127,7 @@ func (c *conversation) open(ctx context.Context, authMethod string) (agent.Conve
 		release()
 		return nil, nil, fmt.Errorf("failed to make the assistant's tools: %w", err)
 	}
-	listener, err := toolserver.Listen(deps.RuntimeDir, server.Handle)
+	listener, err := listen(deps.RuntimeDir, prepared.Launch, server.Handle)
 	if err != nil {
 		release()
 		return nil, nil, fmt.Errorf("failed to offer the assistant's tools: %w", err)
@@ -147,6 +148,15 @@ func (c *conversation) open(ctx context.Context, authMethod string) (agent.Conve
 	c.running, c.cost = running, 0
 	c.mu.Unlock()
 	return running, closeAll, nil
+}
+
+// listen opens the socket the program reaches its tools on, which has to be one
+// that its lock lets it use.
+func listen(runtimeDir string, launch agent.Launch, handler toolserver.Handler) (*toolserver.Listener, error) {
+	if launch.Lock != nil && lock.NoLocalSockets {
+		return toolserver.ListenLoopback(handler)
+	}
+	return toolserver.Listen(runtimeDir, handler)
 }
 
 // openOwn starts CullSnap's own assistant, which calls the tools itself and so

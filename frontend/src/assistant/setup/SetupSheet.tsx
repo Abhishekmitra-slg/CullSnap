@@ -8,7 +8,7 @@ import {Button} from '../../ui/Button/Button';
 import {Dialog} from '../../ui/Dialog/Dialog';
 import cloud from '../../cloudai/cloudai.module.css';
 import styles from './setup.module.css';
-import {CUSTOM, locked, NOT_SENT, onWindows, SEES, STORED_KEYS, unchecked, WRITTEN} from './words';
+import {CUSTOM, locked, NOT_SENT, onWindows, SEES, STORED_KEYS, unchecked, unlockedOnLinux, WRITTEN} from './words';
 
 export interface SetupSheetProps {
     /** An assistant's id, or that of a program found or chosen and not added yet. */
@@ -29,6 +29,7 @@ export interface SetupSheetProps {
 }
 
 const isWindows = () => navigator.userAgent.includes('Windows');
+const isLinux = () => navigator.userAgent.includes('Linux');
 
 async function load(id: string, photoPath: string): Promise<AgentConsent> {
     try {
@@ -114,6 +115,7 @@ export function SetupSheet({id, photoPath, secondStep = false, installing = fals
                     {consent.custom ? <p>{CUSTOM}</p> : consent.canStill && <p>{consent.canStill}</p>}
                     {!consent.custom && isWindows() && <p>{onWindows(name)}</p>}
                     {consent.locked && <p>{locked(name)}</p>}
+                    {!consent.custom && !consent.locked && isLinux() && <p>{unlockedOnLinux(name)}</p>}
                     {consent.unchecked && <p>{unchecked(name)}</p>}
                     {consent.storedKeys && <p>{STORED_KEYS}</p>}
                     <p>If these are a client’s photos, check that you may share them.</p>

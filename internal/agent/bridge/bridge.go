@@ -15,13 +15,15 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"time"
 )
 
 const (
 	// Flag is the only argument that makes the program act as a bridge.
 	Flag = "--agent-bridge"
-	// SocketEnv names the variable holding the path of the app's socket.
+	// SocketEnv names the variable holding the path of the app's socket, or its
+	// port on the loopback address.
 	SocketEnv = "CULLSNAP_BRIDGE_SOCKET"
 	// SecretEnv names the variable holding the session's secret. It is passed in
 	// the environment because other users can read a program's arguments.
@@ -60,7 +62,13 @@ func run(socket, secret string, in io.Reader, out io.Writer) error {
 	if socket == "" || secret == "" {
 		return errors.New("this mode is for agents started by CullSnap")
 	}
-	conn, err := net.DialTimeout("unix", socket, dialTimeout) // #nosec G704 -- a local socket named by the CullSnap that started this
+	// A locked program on Linux is given a port of this computer in place of a
+	// socket's path. Nothing but the loopback address is taken for one.
+	network := "unix"
+	if strings.HasPrefix(socket, "127.0.0.1:") {
+		network = "tcp4"
+	}
+	conn, err := net.DialTimeout(network, socket, dialTimeout) // #nosec G704 -- a local socket named by the CullSnap that started this
 	if err != nil {
 		return fmt.Errorf("failed to reach CullSnap: %w", err)
 	}

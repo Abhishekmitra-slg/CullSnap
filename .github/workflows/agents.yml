@@ -76,8 +76,8 @@ jobs:
           CULLSNAP_CONFORMANCE_REAL_HOME: ${{ runner.os == 'Windows' && '1' || '' }}
         run: |
           go test -v -count=1 -timeout 40m ./internal/agent/conformance
-          # On macOS the run above is inside the system's lock, which can hide
-          # that an agent's own settings let it out.
-          if [ "$RUNNER_OS" = macOS ]; then
+          # On macOS and Linux the run above is inside the system's lock, which
+          # can hide that an agent's own settings let it out.
+          if [ "$RUNNER_OS" != Windows ]; then
             CULLSNAP_CONFORMANCE_UNLOCKED=1 go test -v -count=1 -timeout 40m ./internal/agent/conformance
           fi
