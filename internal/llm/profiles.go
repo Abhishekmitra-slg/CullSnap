@@ -57,8 +57,11 @@ type Profile struct {
 	Dialect      Dialect `json:"dialect"`
 	// ToolEffort is the effort with which some of the provider's models take
 	// tools, if the test of tools is refused with another. "" for none.
-	ToolEffort  string         `json:"toolEffort,omitempty"`
-	Detail      string         `json:"detail,omitempty"`
+	ToolEffort string `json:"toolEffort,omitempty"`
+	Detail     string `json:"detail,omitempty"`
+	// ChatAPI is "responses" where conversations with tools go over OpenAI's
+	// Responses API instead of Chat Completions.
+	ChatAPI     string         `json:"chatAPI,omitempty"`
 	PictureForm string         `json:"pictureForm"`
 	Body        map[string]any `json:"body,omitempty"` // merged into each request
 	MaxPictures int            `json:"maxPictures"`

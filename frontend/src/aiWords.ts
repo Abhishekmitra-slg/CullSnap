@@ -34,6 +34,11 @@ export function modelStateText(state: string, downloaded: boolean): string {
  * service inside the program, or added it by its command. closeUps says that it
  * gets faces cut out at full detail too.
  */
+export const OWN_ASSISTANT = 'own';
+export const OWN_ASSISTANT_NAME = 'CullSnap’s assistant';
+
+export const ownAssistantSendsTo = (provider: string) => `Small copies go to ${provider}, with your key`;
+
 export function assistantSendsTo(name: string, sendsTo: string, closeUps: boolean): string {
     const what = closeUps ? 'Small copies and close-ups of faces go' : 'Small copies go';
     return sendsTo

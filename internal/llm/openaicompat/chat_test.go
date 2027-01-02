@@ -23,6 +23,7 @@ var tools = []llm.ToolSpec{
 
 func chatter(t *testing.T, s *llmtest.Server, p llm.Profile) llm.Chatter {
 	t.Helper()
+	p.ChatAPI = "" // these are the tests of Chat Completions
 	c, ok := provider(t, s, p).(llm.Chatter)
 	require.True(t, ok)
 	return c
