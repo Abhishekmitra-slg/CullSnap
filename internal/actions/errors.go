@@ -10,6 +10,7 @@ const (
 	CodeInvalid      Code = "invalid_arguments"
 	CodeUnknownID    Code = "unknown_id"
 	CodeFolderNeeded Code = "folder_needed"
+	CodeFolderSlow   Code = "folder_slow" // its drive does not answer
 	CodeRefused      Code = "refused"
 	CodeBusy         Code = "busy"
 	CodeLimit        Code = "limit" // of what may be done in a turn or a day

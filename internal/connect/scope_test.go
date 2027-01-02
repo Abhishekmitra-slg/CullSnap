@@ -4,10 +4,12 @@ import (
 	"context"
 	"cullsnap/internal/actions"
 	"cullsnap/internal/connection"
+	"cullsnap/internal/filemove"
 	"cullsnap/internal/permission"
 	"cullsnap/internal/review"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/trace"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -133,6 +135,21 @@ func (f *scopeFixture) scope() *Scope {
 func (f *scopeFixture) call(tool string) actions.Code {
 	f.t.Helper()
 	_, err := f.list.Invoke(f.t.Context(), f.scope(), tool, nil)
+	if err == nil {
+		return ""
+	}
+	var refused *actions.Error
+	require.ErrorAs(f.t, err, &refused)
+	f.t.Log(refused.Message)
+	return refused.Code
+}
+
+// invoke is call with arguments.
+func (f *scopeFixture) invoke(tool string, arguments map[string]any) actions.Code {
+	f.t.Helper()
+	raw, err := json.Marshal(arguments)
+	require.NoError(f.t, err)
+	_, err = f.list.Invoke(f.t.Context(), f.scope(), tool, raw)
 	if err == nil {
 		return ""
 	}
@@ -480,6 +497,11 @@ func TestNoActionThatNeedsWhatIsMissingIsReadyForConnections(t *testing.T) {
 			continue
 		}
 		ready++
+		// Nothing yet shows the person a connection's request, so what is asked
+		// about at most has to be the marks, which wait as suggestions.
+		if action.Operation(permission.Connection).Range.Most == permission.Ask {
+			assert.Equal(t, permission.Marks, action.Spec().Group, action.ID())
+		}
 		assert.Contains(t, []permission.Group{
 			permission.Lists, permission.Photos, permission.Faces, permission.Analysis, permission.Marks, permission.People,
 		}, action.Spec().Group, action.ID())
@@ -532,4 +554,190 @@ func TestACallThatTakesTooLongIsRecordedAsUnfinished(t *testing.T) {
 	assert.Equal(t, []string{"unfinished"}, f.results())
 	ended(actions.Ended{})
 	assert.Equal(t, []string{"unfinished"}, f.results(), "a late end writes nothing")
+}
+
+func TestACallNamesItsFolder(t *testing.T) {
+	f := newScopeFixture(t)
+	scope := f.scope()
+	other := t.TempDir()
+
+	_, err := scope.PlaceAt(t.Context(), other)
+	assertCode(t, actions.CodeRefused, err)
+	_, err = scope.PlaceAt(t.Context(), "photos")
+	assertCode(t, actions.CodeInvalid, err)
+	_, err = scope.PlaceAt(t.Context(), filepath.Join(f.folder, "one.jpg"))
+	assertCode(t, actions.CodeRefused, err)
+	place, err := scope.PlaceAt(t.Context(), f.folder+string(filepath.Separator))
+	require.NoError(t, err)
+	assert.Equal(t, f.folder, place.Folder)
+
+	f.recent = []string{other}
+	f.c.Folders = connection.FoldersOpened
+	place, err = scope.PlaceAt(t.Context(), other)
+	require.NoError(t, err)
+	assert.Equal(t, other, place.Folder)
+}
+
+func TestACallThroughTheListWorksOnTheNamedFolder(t *testing.T) {
+	f := newScopeFixture(t)
+	other := t.TempDir()
+	f.recent, f.c.Folders = []string{other}, connection.FoldersOpened
+	require.Empty(t, f.invoke("photos_list", map[string]any{actions.FolderParam: other}))
+	require.Len(t, f.runs(), 1)
+	assert.Equal(t, other, f.runs()[0].Dir)
+	assert.Equal(t, actions.CodeInvalid, f.invoke("photos_list", map[string]any{actions.FolderParam: 7}))
+}
+
+func TestAHungDriveHoldsOneCallOnly(t *testing.T) {
+	released := make(chan struct{})
+	defer close(released)
+	l := &looks{within: 50 * time.Millisecond}
+	hang := func() (string, bool) { <-released; return "", false }
+	_, _, err := l.at(t.Context(), "/drive", hang)
+	assertCode(t, actions.CodeFolderSlow, err)
+	l.byDir["/drive"].started = time.Now().Add(-time.Minute)
+	start := time.Now()
+	_, _, err = l.at(t.Context(), "/drive", func() (string, bool) { t.Error("a second look"); return "", false })
+	assertCode(t, actions.CodeFolderSlow, err)
+	assert.Less(t, time.Since(start), 40*time.Millisecond)
+	known, ok, err := l.at(t.Context(), "/other", func() (string, bool) { return "/other", true })
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "/other", known)
+}
+
+func assertCode(t *testing.T, want actions.Code, err error) {
+	t.Helper()
+	var public *actions.Error
+	require.ErrorAs(t, err, &public)
+	assert.Equal(t, want, public.Code)
+}
+
+// A path outside the permitted folders is refused by its name, before the disk
+// is asked what it is: the link here does lead to a permitted folder.
+func TestAFolderIsComparedByNameFirst(t *testing.T) {
+	f := newScopeFixture(t)
+	link := filepath.Join(t.TempDir(), "link")
+	symlink(t, f.folder, link)
+	_, err := f.scope().PlaceAt(t.Context(), link)
+	assertCode(t, actions.CodeRefused, err)
+}
+
+// Marks are filed by path, so a folder must get the same name however a program
+// writes it.
+func TestASubfolderIsNamedAsCullSnapNamesItsFolder(t *testing.T) {
+	f := newScopeFixture(t)
+	// The temporary folder itself can be written in two ways: through a link on
+	// macOS, with a short name on Windows.
+	folder, err := filepath.EvalSymlinks(f.folder)
+	require.NoError(t, err)
+	f.folder = folder
+	require.NoError(t, os.Mkdir(filepath.Join(f.folder, "sub"), 0o700))
+	link := filepath.Join(t.TempDir(), "link")
+	symlink(t, f.folder, link)
+	symlink(t, filepath.Join(f.folder, "sub"), filepath.Join(f.folder, "inner"))
+	f.shown = link
+	want := filepath.Join(link, "sub")
+	for _, named := range []string{
+		want, filepath.Join(link, "inner"), filepath.Join(f.folder, "sub"), filepath.Join(f.folder, "inner"),
+	} {
+		place, err := f.scope().PlaceAt(t.Context(), named)
+		require.NoError(t, err, named)
+		assert.Equal(t, want, place.Folder, named)
+	}
+	place, err := f.scope().PlaceAt(t.Context(), f.folder)
+	require.NoError(t, err)
+	assert.Equal(t, link, place.Folder)
+}
+
+func TestTheFoldersForRejectsAndDuplicatesAreRefused(t *testing.T) {
+	f := newScopeFixture(t)
+	for _, own := range []string{filemove.RejectsFolder, filemove.DuplicatesFolder} {
+		dir := filepath.Join(f.folder, own, "sub")
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+		_, err := f.scope().PlaceAt(t.Context(), dir)
+		assertCode(t, actions.CodeRefused, err)
+		_, err = f.scope().PlaceAt(t.Context(), filepath.Dir(dir))
+		assertCode(t, actions.CodeRefused, err)
+	}
+}
+
+func TestADeadDriveOfAnotherFolderHoldsNothingUp(t *testing.T) {
+	f := newScopeFixture(t)
+	dead := t.TempDir()
+	f.recent, f.c.Folders = []string{dead, f.folder}, connection.FoldersOpened
+	scope := f.scope()
+	// A look at the dead folder that began long ago and never ends.
+	scope.roots.byDir = map[string]*look{dead: {started: time.Now().Add(-time.Hour), done: make(chan struct{})}}
+
+	place, err := scope.PlaceAt(t.Context(), f.folder)
+	require.NoError(t, err)
+	assert.Equal(t, f.folder, place.Folder)
+	_, err = scope.PlaceAt(t.Context(), dead)
+	assertCode(t, actions.CodeFolderSlow, err)
+}
+
+// A look that has only just begun is still waited for, so a call must not start
+// on the folders it has no need of.
+func TestACallWaitsForNoOtherFolder(t *testing.T) {
+	f := newScopeFixture(t)
+	dead := t.TempDir()
+	f.recent, f.c.Folders = []string{dead, f.folder}, connection.FoldersOpened
+	scope := f.scope()
+	scope.roots.within = time.Minute
+	scope.roots.byDir = map[string]*look{dead: {started: time.Now(), done: make(chan struct{})}}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	start := time.Now()
+	place, err := scope.PlaceAt(ctx, f.folder)
+	require.NoError(t, err)
+	assert.Equal(t, f.folder, place.Folder)
+	assert.Less(t, time.Since(start), 5*time.Second)
+}
+
+func TestAScopeLimitsItsLooks(t *testing.T) {
+	f := newScopeFixture(t)
+	scope := f.scope()
+	scope.paths.byDir = map[string]*look{}
+	for i := range hangingLooks {
+		scope.paths.byDir[strconv.Itoa(i)] = &look{started: time.Now(), done: make(chan struct{})}
+	}
+	_, err := scope.PlaceAt(t.Context(), f.folder)
+	assertCode(t, actions.CodeFolderSlow, err)
+}
+
+func TestASubfolderInOtherLettersIsNamedAsTheDiskListsIt(t *testing.T) {
+	f := newScopeFixture(t)
+	require.NoError(t, os.Mkdir(filepath.Join(f.folder, "sub"), 0o700))
+	other := filepath.Join(f.folder, "SUB")
+	if _, err := os.Stat(other); err != nil {
+		t.Skip("this disk tells the case of letters apart")
+	}
+	place, err := f.scope().PlaceAt(t.Context(), other)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(f.folder, "sub"), place.Folder)
+}
+
+func TestOnlySoManyLooksWaitOnDisks(t *testing.T) {
+	released := make(chan struct{})
+	defer close(released)
+	l := &looks{within: time.Millisecond, most: hangingLooks}
+	var started sync.WaitGroup
+	hang := func() (string, bool) { started.Done(); <-released; return "", false }
+	started.Add(hangingLooks)
+	for i := range hangingLooks {
+		_, _, err := l.at(t.Context(), "/drive/"+strconv.Itoa(i), hang)
+		assertCode(t, actions.CodeFolderSlow, err)
+	}
+	started.Wait()
+	_, _, err := l.at(t.Context(), "/drive/more", func() (string, bool) { t.Error("one look too many"); return "", false })
+	assertCode(t, actions.CodeFolderSlow, err)
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("links cannot be made here:", err)
+	}
 }
