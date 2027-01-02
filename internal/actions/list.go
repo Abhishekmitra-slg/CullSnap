@@ -240,7 +240,7 @@ func closed() []Action {
 			"WithdrawOwnAssistantConsent", "SetOwnAssistantLimit"),
 		Closed("connections.setup", "Letting a program in, what it may see and do, and installing its command are the person's decision alone",
 			"GetConnections", "GetConnectionConsent", "AddConnection", "PauseConnection", "ResumeConnection", "RemoveConnection",
-			"SetConnectionFolders", "ChooseConnectionFolder", "SetConnectionPermission", "GetConnectionEntry",
+			"SetConnectionFolders", "ChooseConnectionFolder", "RemoveConnectionFolder", "SetConnectionPermission", "GetConnectionEntry",
 			"GetCommandInstall", "InstallCommand", "RemoveCommand"),
 		Closed("ai.providers", "Keys, permission to send photos and budgets are the person's own",
 			"GetAIProviders", "SaveAIProvider", "SaveAIProviderKey", "ListAIModels", "TestAIProvider", "CancelAITest",

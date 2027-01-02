@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {
-    ChooseConnectionFolder, PauseConnection, RemoveConnection, ResumeConnection, SetConnectionFolders,
+    ChooseConnectionFolder, PauseConnection, RemoveConnection, RemoveConnectionFolder, ResumeConnection, SetConnectionFolders,
     SetConnectionPermission,
 } from '../../wailsjs/go/app/App';
 import type {ConnectedProgram} from '../backend';
@@ -25,6 +25,9 @@ type Step = (typeof PARTS)[number]['steps'][number];
 /** One connected program. Its settings show under it when asked for. */
 export function ProgramRow({program, locked, open, onToggle, change}: ProgramRowProps) {
     const [removing, setRemoving] = useState(false);
+    // The folder choice that is marked but not yet in force. An arrow key on the
+    // radio buttons chooses at once, so a choice alone must not change anything.
+    const [pending, setPending] = useState<string | null>(null);
     const {id, name} = program;
 
     const row = (step: Step) => {
@@ -54,10 +57,11 @@ export function ProgramRow({program, locked, open, onToggle, change}: ProgramRow
 
     const picked = program.folders === 'picked';
     const folders = [
-        {value: 'shown', label: SHOWN, choose: () => SetConnectionFolders(id, 'shown')},
-        {value: 'opened', label: OPENED, choose: () => SetConnectionFolders(id, 'opened')},
-        {value: 'picked', label: PICKED, choose: () => ChooseConnectionFolder(id)},
+        {value: 'shown', label: SHOWN, confirm: 'Use only the folder shown', apply: () => SetConnectionFolders(id, 'shown')},
+        {value: 'opened', label: OPENED, confirm: 'Allow every folder I open', apply: () => SetConnectionFolders(id, 'opened')},
+        {value: 'picked', label: PICKED, confirm: 'Choose a folder…', apply: () => ChooseConnectionFolder(id)},
     ];
+    const chosen = folders.find(folder => folder.value === pending);
     return (
         <div className={`${settings.block} ${styles.row}`}>
             <div className={settings.item}>
@@ -82,13 +86,23 @@ export function ProgramRow({program, locked, open, onToggle, change}: ProgramRow
                         <legend className={settings.group}>Folders</legend>
                         {folders.map(folder => (
                             <label key={folder.value} className={styles.folder}>
-                                <input type="radio" name={`folders-${id}`} checked={program.folders === folder.value}
-                                    onChange={() => void change(folder.choose)} />
+                                <input type="radio" name={`folders-${id}`} checked={(pending ?? program.folders) === folder.value}
+                                    onChange={() => setPending(folder.value === program.folders ? null : folder.value)} />
                                 {folder.label}
                             </label>
                         ))}
-                        {picked && <>
-                            <ul>{program.picked.map(folder => <li key={folder} className={settings.path}>{folder}</li>)}</ul>
+                        {chosen && <div className={settings.buttons}>
+                            <Button kind="primary" onClick={() => { setPending(null); void change(chosen.apply); }}>{chosen.confirm}</Button>
+                            <Button onClick={() => setPending(null)}>Keep as it is</Button>
+                        </div>}
+                        {picked && !chosen && <>
+                            {program.picked.length === 0 && <p>No folder is chosen, so it can’t work on any.</p>}
+                            <ul>{program.picked.map(folder => (
+                                <li key={folder} className={settings.item}>
+                                    <span className={settings.path}>{folder}</span>
+                                    <Button size="small" aria-label={`Take off ${folder}`} onClick={() => void change(() => RemoveConnectionFolder(id, folder))}>Take off</Button>
+                                </li>
+                            ))}</ul>
                             <div className={settings.buttons}>
                                 <Button onClick={() => void change(() => ChooseConnectionFolder(id))}>Add a folder…</Button>
                             </div>

@@ -299,6 +299,8 @@ export function RemoveCommand():Promise<void>;
 
 export function RemoveConnection(arg1:string):Promise<void>;
 
+export function RemoveConnectionFolder(arg1:string,arg2:string):Promise<void>;
+
 export function RemoveRecentFolder(arg1:string):Promise<void>;
 
 export function RenameFaceCluster(arg1:number,arg2:string):Promise<void>;

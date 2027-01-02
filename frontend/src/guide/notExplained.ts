@@ -14,7 +14,7 @@ export const METHODS_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
     // The change that switches connecting on takes these away with the page it adds.
     'connected programs, not yet switched on': [
         'GetConnections', 'GetConnectionConsent', 'AddConnection', 'PauseConnection', 'ResumeConnection', 'RemoveConnection',
-        'SetConnectionFolders', 'ChooseConnectionFolder', 'SetConnectionPermission', 'GetConnectionEntry',
+        'SetConnectionFolders', 'ChooseConnectionFolder', 'RemoveConnectionFolder', 'SetConnectionPermission', 'GetConnectionEntry',
         'GetCommandInstall', 'InstallCommand', 'RemoveCommand',
     ],
     // Hidden until it has been tried with a real key.
