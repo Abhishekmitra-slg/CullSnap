@@ -135,11 +135,11 @@ The analysis with the models below runs on your computer.
 | **AuraFace v1** | Face identity embeddings (512D) for grouping photos by person | ~260 MB | [fal](https://huggingface.co/fal/AuraFace-v1) (Apache 2.0) |
 | **MediaPipe Face Mesh v2 + Blendshapes** | Says when eyes may be closed. Never changes a score. Misses on real photos are not measured. Part of the app, not downloaded | ~4 MB | [Google](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (Apache 2.0) |
 
-YuNet and AuraFace are downloaded when you click **Download models** in Settings → AI. The eye models come with CullSnap.
+YuNet and AuraFace are downloaded when you click **Download models** in Settings → AI → AI analysis. The eye models come with CullSnap.
 
 ### Quick Start
 
-1. Open **Settings** → **AI**, and switch on **Turn on AI scoring**
+1. Open **Settings** → **AI** → **AI analysis**, and switch on **Turn on AI analysis**
 2. Click **Download models** (~270 MB download)
 3. Open a photo folder, click **Analyze with AI** in the sidebar
 4. Follow it in the status line or in Activity, and keep culling meanwhile
@@ -158,7 +158,7 @@ Tune how different factors contribute to the overall score:
 
 The overall score is a weighted average of only what was measured for each photo: sharpness is always measured, and face quality counts only when a face was found. Aesthetic and composition come from the optional photo description model (Gemma 4, set up in Settings) and count only for photos it has described, so described and undescribed photos in one folder are not fully comparable. The search for similar shots only uses these two when every scored photo in a group was described.
 
-Adjust in **Settings** → **AI** → **Score weights**. Changing the weights updates existing scores at once, without analyzing again.
+Adjust in **Settings** → **AI** → **AI analysis** → **Score weights**. Changing the weights updates existing scores at once, without analyzing again.
 
 ## 🎮 Usage Guide
 

@@ -144,7 +144,7 @@ export const scenes: Scene[] = [
         await page.mouse.move(0, 0);
     }},
     {name: 'ai-providers-off', backend: 'ai-off', folder: true, open: async page => {
-        await providerList(page);
+        await aiPage(page, 'AI providers');
         await expect(page.getByRole('button', {name: 'Withdraw agreement for OpenAI'})).toBeVisible();
     }},
     // A low window: the sheets scroll inside and their buttons stay in view.

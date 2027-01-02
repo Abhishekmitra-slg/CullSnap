@@ -142,7 +142,7 @@ A small copy of each photo you confirm, and your instructions. **Show the text t
 ## Money
 CullSnap stops at your budget. It counts for itself and can be a little off, so also set a limit at the provider. Anthropic bills a tenth more for an account set to process in the US, and CullSnap counts that higher price unless the answer says otherwise. See [page:usage] for what you have used.
 
-Your key is stored in the keychain of your system. **Withdraw agreement** stops any sending. **Remove provider…** also deletes the key.
+Your key is stored in the keychain of your system. **Withdraw agreement** stops any sending. **Remove provider…** also deletes the key. While AI analysis is off, the page of providers only offers to withdraw an agreement.
 
 How to start a run: [page:paid].
 `,

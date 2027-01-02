@@ -84,7 +84,7 @@ export const SETTINGS = [
         help: 'Companies that AI analysis can send small copies of photos to, with your own key. They bill you, and CullSnap counts it against the budget you set.',
         words: 'api key openai gemini openrouter anthropic mistral groq ollama budget agreement withdraw' },
 
-    { id: 'aiTokens', section: 'aiUse', title: 'This month', words: 'tokens usage cost money budget', needsAI: true, wide: true },
+    { id: 'aiTokens', section: 'aiUse', title: 'This month', words: 'tokens usage cost money budget', wide: true },
     { id: 'aiRecord', section: 'aiUse', title: 'Record of AI use',
         help: 'A CSV file that lists what was done to which photo, and by what. It holds names of folders, files and people.',
         words: 'export csv history audit who did what' },

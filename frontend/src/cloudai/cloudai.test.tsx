@@ -132,6 +132,8 @@ describe('the providers', () => {
         await user.click(await screen.findByRole('button', {name: 'Withdraw agreement for OpenAI'}));
 
         expect(backend.WithdrawAIConsent).toHaveBeenCalledWith('openai-1');
+        expect(screen.queryByRole('button', {name: 'Add a provider…'})).toBeNull();
+        expect(screen.queryByRole('button', {name: 'Edit OpenAI'})).toBeNull();
     });
 });
 

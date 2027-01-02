@@ -272,7 +272,8 @@
   "no key",
   "no key needed",
   "no model chosen",
-  "not downloaded"
+  "not downloaded",
+  "still has your agreement to receive photos."
  ],
  "cloudai/PromptDialog.tsx": [
   "Close",

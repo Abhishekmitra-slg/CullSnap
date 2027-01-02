@@ -184,7 +184,8 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
     ),
     aiOverview: ({ config, providers, version, goTo }) =>
         <AIOverview key={version} enabled={config.aiScoringEnabled} providers={providers.data} goTo={goTo} />,
-    aiProviders: ({ providers, photoPath }) => <ProviderList providers={providers} photoPath={photoPath} />,
+    aiProviders: ({ config, providers, photoPath }) =>
+        <ProviderList providers={providers} photoPath={photoPath} scoring={config.aiScoringEnabled} />,
     aiRecord: () => <AIRecordExport />,
     aiModels: () => <ModelDownload />,
     aiEngine: ({ setupAIOpen, onSetUpAI }) => <Engine setupOpen={setupAIOpen} onSetUp={onSetUpAI} />,

@@ -65,7 +65,14 @@ export function DescribeWith({providers: {data, problem, reload}, labels, scorin
         await reload();
     };
 
-    if (!scoring) return <p className={settings.help}>Turn on AI analysis to use this.</p>;
+    if (!scoring) {
+        return (
+            <div className={styles.block}>
+                <p className={settings.help}>Turn on AI analysis to use this.</p>
+                <div><Button size="small" onClick={onManage}>Providers and keys</Button></div>
+            </div>
+        );
+    }
 
     const radio = (id: string, checked: boolean, disabled: boolean, name: string, model: string, second: ReactNode) => (
         <label className={styles.choice}>
@@ -110,10 +117,12 @@ interface ProviderListProps {
     providers: Providers;
     /** The open photo, shown as the sample before the agreement. '' for none. */
     photoPath: string;
+    /** Whether AI analysis is on. Without it only an agreement can be taken back. */
+    scoring: boolean;
 }
 
 /** The providers with their keys, budgets and agreements: the one place to change them. */
-export function ProviderList({providers: {data, problem, reload}, photoPath}: ProviderListProps) {
+export function ProviderList({providers: {data, problem, reload}, photoPath, scoring}: ProviderListProps) {
     // The id of the provider whose sheet is open, '' to add one.
     const [editing, setEditing] = useState<string | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
@@ -129,6 +138,28 @@ export function ProviderList({providers: {data, problem, reload}, photoPath}: Pr
         }
         await reload();
     };
+
+    const failure = (failed ?? problem) && <div role="alert" className={styles.failed}>{failed ?? problem}</div>;
+    const withdrawButton = (p: AIProviderInfo) => (
+        <Button size="small" kind="quiet" aria-label={`Withdraw agreement for ${p.name}`} onClick={() => void withdraw(p.id)}>
+            Withdraw agreement
+        </Button>
+    );
+
+    if (!scoring) {
+        return (
+            <div className={styles.block}>
+                <p className={settings.help}>Turn on AI analysis to use this.</p>
+                {data?.providers.filter(p => p.consented).map(p => (
+                    <div key={p.id} className={styles.row}>
+                        <span>{p.name} still has your agreement to receive photos.</span>
+                        {withdrawButton(p)}
+                    </div>
+                ))}
+                {failure}
+            </div>
+        );
+    }
 
     return (
         <div className={styles.block}>
@@ -149,11 +180,7 @@ export function ProviderList({providers: {data, problem, reload}, photoPath}: Pr
                                         </Button>
                                     )}
                                     <Button size="small" kind="quiet" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p.id)}>Edit</Button>
-                                    {p.consented && (
-                                        <Button size="small" kind="quiet" aria-label={`Withdraw agreement for ${p.name}`} onClick={() => void withdraw(p.id)}>
-                                            Withdraw agreement
-                                        </Button>
-                                    )}
+                                    {p.consented && withdrawButton(p)}
                                 </div>
                             </li>
                         );
@@ -161,7 +188,7 @@ export function ProviderList({providers: {data, problem, reload}, photoPath}: Pr
                 </ul>
             )}
             {data && <div><Button size="small" onClick={() => setEditing('')}>Add a provider…</Button></div>}
-            {(failed ?? problem) && <div role="alert" className={styles.failed}>{failed ?? problem}</div>}
+            {failure}
             {data && editing !== null && (
                 <ProviderSheet
                     profiles={data.profiles}

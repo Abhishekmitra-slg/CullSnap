@@ -370,6 +370,8 @@ describe('the AI overview', () => {
         await user.click(screen.getByRole('button', {name: /^AI providers.*OpenAI/}));
 
         expect(await screen.findByRole('button', {name: 'Add a provider…'})).toBeTruthy();
+        // The line that was used is gone, so focus is on the page it led to.
+        expect(document.activeElement).toBe(screen.getByRole('button', {name: 'AI providers'}));
     });
 
     it('names a program on this computer as staying here', async () => {
