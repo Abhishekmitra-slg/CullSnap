@@ -30,6 +30,7 @@ type Store interface {
 	AddConnection(c *connection.Connection) error
 	Connections() ([]connection.Connection, error)
 	SetConnectionEnabled(id string, enabled bool) error
+	SetConnectionFolders(id, folders string) error
 	TouchConnection(id string, at time.Time) error
 	RemoveConnection(id string) error
 }
@@ -277,6 +278,27 @@ func (m *Manager) Pause(id string) error { return m.setEnabled(id, false) }
 
 // Resume lets a paused connection in again.
 func (m *Manager) Resume(id string) error { return m.setEnabled(id, true) }
+
+// SetFolders changes which folders a connection may work on: folders is
+// connection.FolderShown, connection.FoldersOpened or a JSON list that the
+// person picked. The next call goes by it.
+func (m *Manager) SetFolders(id, folders string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.own(); err != nil {
+		return err
+	}
+	c, ok := m.entries[id]
+	if !ok {
+		return ErrNoConnection
+	}
+	if err := m.store.SetConnectionFolders(id, folders); err != nil {
+		return fmt.Errorf("failed to store that: %w", err)
+	}
+	c.Folders = folders
+	m.entries[id] = c
+	return nil
+}
 
 func (m *Manager) setEnabled(id string, enabled bool) error {
 	m.mu.Lock()

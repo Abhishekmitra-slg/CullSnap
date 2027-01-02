@@ -6,6 +6,7 @@ import type { ThemeChoice } from '../theme';
 import { IconButton } from '../ui/IconButton/IconButton';
 import { CONTROLS, type Context } from './controls';
 import { useAssistants } from './useAssistants';
+import { useProgramsOffered } from '../connect/useProgramsOffered';
 import { search, SECTIONS, SETTINGS, type SectionId, type Setting, type SettingId } from './settings';
 import { useSaveStates, useSettings } from './useSettings';
 import styles from './settings.module.css';
@@ -53,6 +54,7 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
     const navButtons = useRef<Partial<Record<SectionId, HTMLButtonElement | null>>>({});
     const providers = useProviders(version);
     const hasAssistants = useAssistants() !== null;
+    const hasPrograms = useProgramsOffered() !== null;
 
     useEffect(() => {
         const before = document.activeElement;
@@ -82,7 +84,8 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
     const searching = query.trim() !== '';
     const offered = (SETTINGS as readonly Setting[])
         .filter(setting => !setting.macOnly || config?.probe.OS === 'darwin')
-        .filter(setting => setting.id !== 'assistants' || hasAssistants);
+        .filter(setting => setting.id !== 'assistants' || hasAssistants)
+        .filter(setting => setting.id !== 'connectedPrograms' || hasPrograms);
     const shown = searching ? search(offered, query) : offered.filter(setting => setting.section === section);
 
     const row = (setting: Setting) => {
@@ -131,7 +134,7 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
             </header>
             <div className={styles.body}>
                 <nav className={styles.nav} aria-label="Sections of the settings">
-                    {SECTIONS.filter(({ id }) => id !== 'aiAssistants' || hasAssistants).map(({ id, title, parent }) => (
+                    {SECTIONS.filter(({ id }) => (id !== 'aiAssistants' || hasAssistants) && (id !== 'aiPrograms' || hasPrograms)).map(({ id, title, parent }) => (
                         <button key={id} type="button" ref={button => { navButtons.current[id] = button; }} className={parent ? styles.child : undefined} aria-current={!searching && id === section ? 'page' : undefined}
                             onClick={() => { setSection(id); setQuery(''); }}>
                             {title}

@@ -21,6 +21,7 @@
 | `frontend/src/usage` | AI use in the status line, its panel and the settings |
 | `frontend/src/assistant` | The assistant's conversation, not in the app yet. Its Markdown is drawn without HTML |
 | `frontend/src/review` | Suggestions of an assistant: their marks in the grid, and the review and applying of them. Not in the app yet |
+| `frontend/src/connect` | Settings for the person's own programs, shown only where the backend lets them connect |
 | `frontend/src/guide` | The guide in the app. `pages` holds the text, `notExplained.ts` what needs no page and why |
 | `frontend/src/components` | Older dialogs and notices, and the licence texts |
 | `frontend/src/ui` | The only code that uses the component library: buttons, dialogs, menus, toasts, the logo |

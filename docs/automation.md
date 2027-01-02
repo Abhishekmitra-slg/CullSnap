@@ -213,6 +213,7 @@ These have no tool yet.
 | assistant: window | Is the person's side of a conversation with an assistant, which must not start, ask or answer itself |
 | cloud: accounts | Signing in belongs to the person and the provider |
 | cloud: read | Lists the person's accounts and downloaded albums, with their names |
+| connections: setup | Letting a program in, what it may see and do, and installing its command are the person's decision alone |
 | data: clear | Lost work can take hours to compute again |
 | engine: control | The engine takes the computer's memory; analysis starts it when needed |
 | imports: folder | The folder that holds the person's originals is theirs to choose |
