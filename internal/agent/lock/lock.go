@@ -62,7 +62,7 @@ func profile(rules Rules, resolve func(string) (string, error)) (text string, pa
 	for _, operation := range []string{"signal", "process-info*"} {
 		b.WriteString("(deny " + operation + ") (allow " + operation + " (target self)) (allow " + operation + " (target same-sandbox))\n")
 	}
-	b.WriteString("(deny sysctl-read (sysctl-name-prefix \"kern.procargs2\"))\n")
+	b.WriteString("(deny sysctl-read (sysctl-name-prefix \"kern.procargs\"))\n")
 	// Names and sizes of the folders above are needed to resolve a path.
 	b.WriteString("(allow file-read-metadata)\n(allow file-read* (literal \"/\")")
 	for _, folder := range systemFolders {

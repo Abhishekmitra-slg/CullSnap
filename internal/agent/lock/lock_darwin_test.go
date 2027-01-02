@@ -28,12 +28,15 @@ func TestMain(m *testing.M) {
 			time.Sleep(10 * time.Minute)
 		case "environment":
 			pid, err := strconv.Atoi(os.Args[3])
-			if err == nil {
-				var variables []byte
-				variables, err = unix.SysctlRaw("kern.procargs2", pid)
-				fmt.Println("has the secret:", strings.Contains(string(variables), "LOCKTESTSECRET"))
+			if err != nil {
+				fmt.Println(err)
+				break
 			}
-			fmt.Println(err)
+			// The same data has two names.
+			for _, name := range []string{"kern.procargs2", "kern.procargs"} {
+				variables, err := unix.SysctlRaw(name, pid)
+				fmt.Println(name+" has the secret:", strings.Contains(string(variables), "LOCKTESTSECRET"), err)
+			}
 		}
 		os.Exit(0)
 	}
@@ -147,9 +150,13 @@ func TestWhatTheLockCloses(t *testing.T) {
 				return false
 			}
 		},
-		"another program's variables": func(_ *testing.T, locked bool) bool {
+		"another program's variables": func(t *testing.T, locked bool) bool {
 			pid, _ := sleeper()
-			return strings.Contains(run(locked, self, helper, "environment", pid), "has the secret: true")
+			out := run(locked, self, helper, "environment", pid)
+			if !locked && !strings.Contains(out, "kern.procargs has the secret: true") {
+				t.Log("the older name gives nothing without the lock either; its rule stays")
+			}
+			return strings.Contains(out, "has the secret: true")
 		},
 		"a socket of another program": func(t *testing.T, locked bool) bool {
 			// Short, because a socket's path is bounded.
