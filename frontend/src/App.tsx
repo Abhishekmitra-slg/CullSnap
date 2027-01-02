@@ -774,9 +774,9 @@ function App() {
     // The newest that waits, unless the assistant's tab shows its card already.
     const waiting = suggestions.open[0];
     const tabShown = aiPanelVisible && inspectorTab === 'assistant' && assistants.length > 0;
-    const waitingHead = !review && !tabShown && waiting && (
-        <WaitingBar proposal={waiting} onReview={() => void suggestions.start(waiting.run)}
-            onDismiss={() => void suggestions.dismiss(waiting.run)} />
+    const waitingHead = !review && !tabShown && !suggestions.putOff && waiting && (
+        <WaitingBar proposal={waiting} more={suggestions.open.length - 1} onLater={suggestions.later}
+            onReview={() => void suggestions.start(waiting.run)} />
     );
     const reviewFoot = review && (
         <ReviewFoot accepted={suggestions.acceptedInReview}

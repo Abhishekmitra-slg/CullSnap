@@ -41,6 +41,8 @@ const NONE: ReadonlyMap<number, Proposal> = new Map();
 export function useReview({dir, marks, raws, showPhotos, visible, filterRun, clearRunFilter, undo}: Options) {
     const [loaded, setLoaded] = useState<{dir: string; proposals: ReadonlyMap<number, Proposal>}>({dir: '', proposals: NONE});
     const [asked, setAsked] = useState<{run: number; paths: string[]; by: string} | null>(null);
+    // "Later" on the bar of what waits: until more arrives or the folder changes.
+    const [putOff, setPutOff] = useState(false);
     const applied = useRef(new Map<number, Applied>());
     // What an assistant marked itself, by run, to show it and to say how much of
     // it a take back left.
@@ -76,12 +78,16 @@ export function useReview({dir, marks, raws, showPhotos, visible, filterRun, cle
     }, [keep]);
 
     useEffect(() => {
+        setPutOff(false);
         if (!dir) return;
         Promise.resolve(GetOpenProposals(dir))
             .then(waiting => Promise.all((waiting ?? []).map(p => read(dir, p.run))))
             .catch(e => reportError('review: list suggestions', e));
         // A conversation tells of its own runs, and the app of every other one.
-        const changed = (p: {run: number}) => void read(dir, p.run);
+        const changed = (p: {run: number}) => {
+            setPutOff(false);
+            void read(dir, p.run);
+        };
         const stops = [EventsOn('agent:proposal', changed), EventsOn('review:changed', changed)];
         return () => stops.forEach(stop => stop?.());
     }, [dir, read]);
@@ -270,6 +276,7 @@ export function useReview({dir, marks, raws, showPhotos, visible, filterRun, cle
     }, [asked, done, read]);
 
     return {
+        putOff, later: useCallback(() => setPutOff(true), []),
         review, rowsAt, byFile, open, waitingInReview: inReview.length, acceptedInReview: accepted.length,
         start, done, choose, apply, undoRun, showApplied, dismiss, takeBack,
     };

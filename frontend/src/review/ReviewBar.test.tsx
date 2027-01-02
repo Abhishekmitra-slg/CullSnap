@@ -23,14 +23,15 @@ describe('the bars of a review', () => {
     });
 });
 
-it('says who suggests, and offers to review or dismiss', async () => {
+it('says who suggests and how many more wait, and offers to review or put it off', async () => {
     const onReview = vi.fn();
-    const onDismiss = vi.fn();
-    render(<WaitingBar onReview={onReview} onDismiss={onDismiss}
+    const onLater = vi.fn();
+    render(<WaitingBar onReview={onReview} onLater={onLater} more={2}
         proposal={{turn: 0, run: 3, by: 'Nightly script', picks: 12, rejects: 0, ratings: 0, yours: 0, changed: 0, state: 'open'}} />);
-    expect(screen.getByText('Nightly script suggests 12 picks.')).toBeTruthy();
+    expect(screen.getByText(/^Nightly script/).textContent).toBe('Nightly script suggests 12 picks. 2 more sets are waiting.');
+    expect(screen.queryByRole('button', {name: 'Dismiss'})).toBeNull();
     await userEvent.click(screen.getByRole('button', {name: 'Review'}));
-    await userEvent.click(screen.getByRole('button', {name: 'Dismiss'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Later'}));
     expect(onReview).toHaveBeenCalled();
-    expect(onDismiss).toHaveBeenCalled();
+    expect(onLater).toHaveBeenCalled();
 });

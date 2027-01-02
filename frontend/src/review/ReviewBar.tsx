@@ -36,14 +36,18 @@ export function ReviewHead({by, count, onLeaveOut, onDone}: {by: string; count: 
 }
 
 /** Says that suggestions wait, where no card of a conversation is on screen. */
-export function WaitingBar({proposal, onReview, onDismiss}: {
-    proposal: ProposalEvent & {by: string}; onReview: () => void; onDismiss: () => void;
+export function WaitingBar({proposal, more, onReview, onLater}: {
+    proposal: ProposalEvent & {by: string}; more: number; onReview: () => void; onLater: () => void;
 }) {
     return (
         <div className={styles.head} role="region" aria-label="Suggestions">
-            <p className={styles.title} role="status">{suggests(proposal.by, proposal)}</p>
-            <Button size="small" kind="primary" onClick={onReview}>Review</Button>
-            <Button size="small" kind="quiet" onClick={onDismiss}>Dismiss</Button>
+            <p className={styles.title} role="status">
+                {suggests(proposal.by, proposal)}
+                {more > 0 && ` ${more.toLocaleString('en-US')} more ${more === 1 ? 'set is' : 'sets are'} waiting.`}
+            </p>
+            <Button size="small" onClick={onReview}>Review</Button>
+            {/* No "Dismiss" here: a whole set is not thrown away from a bar nobody opened. */}
+            <Button size="small" kind="quiet" onClick={onLater}>Later</Button>
         </div>
     );
 }

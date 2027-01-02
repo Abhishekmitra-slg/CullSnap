@@ -65,6 +65,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('useReview', () => {
+    it('puts the bar off until more suggestions arrive', async () => {
+        const hook = review();
+        await waitFor(() => expect(hook.result.current.open).toHaveLength(1));
+        act(() => hook.result.current.later());
+        expect(hook.result.current.putOff).toBe(true);
+        await act(async () => events.get('review:changed')?.({run: 7}));
+        expect(hook.result.current.putOff).toBe(false);
+    });
+
     it('shows what an assistant marked itself and says how much a take back left', async () => {
         const hook = review();
         await waitFor(() => expect(events.has('agent:marked')).toBe(true));
