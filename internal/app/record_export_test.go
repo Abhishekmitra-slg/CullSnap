@@ -78,3 +78,24 @@ func TestWriteAIRecord(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, entries, 1)
 }
+
+func TestClearAIRecordKeepsTheResults(t *testing.T) {
+	f := newCloudApp(t, 2)
+	f.samePerson()
+	before, err := f.a.store.RecordRows(0, exportPage)
+	require.NoError(t, err)
+	require.NotEmpty(t, before)
+	scores, err := f.a.GetAIResults(f.folder)
+	require.NoError(t, err)
+
+	require.NoError(t, f.a.ClearAIRecord())
+
+	rows, err := f.a.store.RecordRows(0, exportPage)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, string(trace.ActionRecordCleared), rows[0].Action)
+	assert.Equal(t, trace.KindPerson, rows[0].By.Kind)
+	after, err := f.a.GetAIResults(f.folder)
+	require.NoError(t, err)
+	assert.Equal(t, scores, after)
+}

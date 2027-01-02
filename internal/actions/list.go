@@ -198,6 +198,8 @@ func closed() []Action {
 			"GetPhotoHistory", "GetAIRuns", "GetRunPhotos", "GetMarkMakers"),
 		Closed("record.export", "Writes names of folders, files and people to a file the person chooses",
 			"ExportAIRecord"),
+		Closed("record.clear", "Deletes the account of who did what, which is how the person checks on the others",
+			"ClearAIRecord"),
 		Closed("settings.own", "Changes all settings at once, or text that steers every later analysis",
 			"SaveAppConfig", "ResetAppConfig", "SetVLMCustomInstructions", "CheckInstructions", "GetPromptPreview"),
 		Closed("imports.folder", "The folder that holds the person's originals is theirs to choose",
