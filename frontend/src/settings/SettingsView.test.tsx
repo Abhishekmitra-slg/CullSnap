@@ -281,6 +281,28 @@ describe('SettingsView', () => {
         expect((await screen.findByRole('alert')).textContent).toContain('ends in .csv');
     });
 
+    it('clears the record only after asking', async () => {
+        const { user } = show('aiUse');
+
+        await user.click(await screen.findByRole('button', { name: 'Clear the record…' }));
+        const dialog = await screen.findByRole('alertdialog', { name: 'Clear the record of AI use?' });
+        expect(backend.ClearAIRecord).not.toHaveBeenCalled();
+        await user.click(within(dialog).getByRole('button', { name: 'Clear' }));
+
+        expect(backend.ClearAIRecord).toHaveBeenCalledOnce();
+        expect((await screen.findByText('The record is cleared')).getAttribute('role')).toBe('status');
+    });
+
+    it('says why the record was not cleared', async () => {
+        vi.mocked(backend.ClearAIRecord).mockRejectedValue('The database is busy');
+        const { user } = show('aiUse');
+
+        await user.click(await screen.findByRole('button', { name: 'Clear the record…' }));
+        await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Clear' }));
+
+        expect((await screen.findByRole('alert')).textContent).toContain('could not be cleared');
+    });
+
     it('says what clearing costs when a provider made descriptions', async () => {
         vi.mocked(backend.GetAIStorageInfo).mockResolvedValue({ paidDescriptions: 12 } as never);
         const { user } = show('aiAnalysis');

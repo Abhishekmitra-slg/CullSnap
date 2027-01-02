@@ -1328,7 +1328,7 @@
  ],
  "setting aiRecord": [
   "Record of AI use",
-  "A CSV file that lists what was done to which photo, and by what. It holds names of folders, files and people."
+  "What was done to which photo, and by what. Save it as a CSV file, which holds names of folders, files and people, or clear it to delete it."
  ],
  "setting aiScoringEnabled": [
   "AI analysis",
@@ -1515,6 +1515,8 @@
   "Clear",
   "Clear AI data",
   "Clear the AI data?",
+  "Clear the record of AI use?",
+  "Clear the record…",
   "Composition (AI)",
   "Delete",
   "Delete model",
@@ -1541,8 +1543,11 @@
   "The description model could not stop",
   "The download failed:",
   "The downloaded files of the description model are deleted. They can be downloaded again. Your photos are not touched.",
+  "The list of what was done to which photo, and by what, is deleted and can’t be brought back. Your photos, marks, scores and descriptions stay. Runs that count towards use stay under Earlier AI work, without their folder or photos, and suggestions still waiting for your answer stay too.",
   "The model",
+  "The record could not be cleared:",
   "The record could not be saved:",
+  "The record is cleared",
   "Your photos are not touched.",
   "again costs money. What you spent stays counted.",
   "could not be deleted:",
