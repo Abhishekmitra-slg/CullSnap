@@ -4,7 +4,7 @@
 
 | Kind | Packages | Leaves the computer |
 | --- | --- | --- |
-| CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for what they found | Nothing |
+| CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for their setup and what they found | Nothing |
 | A provider, with the person's own key | `internal/llm`, `internal/describe/provider`, `internal/budget`, `internal/secrets`, `internal/outbound` | Copies of photos without metadata, after consent |
 | An assistant, a program CullSnap starts | `internal/agent`, `internal/assistant` | What the person allowed that agent |
 | A connected program, which the person starts | `internal/connect` | What the person allowed that program |

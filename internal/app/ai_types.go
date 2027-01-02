@@ -1,9 +1,6 @@
 package app
 
-import (
-	"cullsnap/internal/scoring"
-	"cullsnap/internal/vlm"
-)
+import "cullsnap/internal/scoring"
 
 // AIScoringStatus contains the current state of AI scoring.
 type AIScoringStatus struct {
@@ -66,54 +63,4 @@ type VLMPhotoResult struct {
 	Composition float64 `json:"composition"`
 	SceneType   string  `json:"sceneType"`
 	Explanation string  `json:"explanation"`
-}
-
-// VLMStatus reports the VLM engine state to the frontend.
-type VLMStatus struct {
-	State        string `json:"state"`
-	ModelName    string `json:"modelName"`
-	Backend      string `json:"backend"`
-	Uptime       string `json:"uptime"`
-	Available    bool   `json:"available"`
-	HardwareTier string `json:"hardwareTier"`
-	SetupIssue   string `json:"setupIssue"` // why a chosen model cannot be used, or empty
-}
-
-// vlmStatusFromManager converts a vlm.ManagerStatus + hardware probe into a VLMStatus.
-func vlmStatusFromManager(s vlm.ManagerStatus, tier vlm.HardwareTier) VLMStatus {
-	return VLMStatus{
-		State:        s.State,
-		ModelName:    s.ModelName,
-		Backend:      s.Backend,
-		Uptime:       s.Uptime,
-		Available:    tier != vlm.TierLegacy && vlm.EngineSupported(),
-		HardwareTier: tier.String(),
-	}
-}
-
-// VLMDetailedStatus extends VLMStatus with runtime stats for the engine status panel.
-type VLMDetailedStatus struct {
-	VLMStatus
-	RestartCount int   `json:"restartCount"`
-	InferCount   int   `json:"inferCount"`
-	RAMUsageMB   int64 `json:"ramUsageMB"`
-}
-
-// AIStorageInfo reports disk usage for AI-related data.
-type AIStorageInfo struct {
-	ModelSizeMB    int64  `json:"modelSizeMB"`
-	RuntimeSizeMB  int64  `json:"runtimeSizeMB"`
-	ScoresDBSizeMB int64  `json:"scoresDBSizeMB"`
-	TotalMB        int64  `json:"totalMB"`
-	ModelName      string `json:"modelName"`
-	RuntimeName    string `json:"runtimeName"`
-	// PaidDescriptions is how many descriptions came from an AI provider.
-	PaidDescriptions int `json:"paidDescriptions"`
-}
-
-// VLMStaleStatus reports whether VLM scores for a folder are outdated.
-type VLMStaleStatus struct {
-	Stale         bool     `json:"stale"`
-	StaleFolders  []string `json:"staleFolders"`
-	CurrentPrompt int      `json:"currentPrompt"`
 }

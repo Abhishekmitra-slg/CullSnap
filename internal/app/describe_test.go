@@ -97,8 +97,8 @@ func newDescribingApp(t *testing.T, describer *fakeDescriber, photos int) (a *Ap
 	registry.Register(&fakeModel{name: "recognizer", available: true})
 	a.registry = registry
 	a.pipeline = scoring.NewPipeline(registry)
-	a.vlmManager = vlm.NewManager(vlm.DefaultManagerConfig(), nil)
-	a.vlmManager.SetProvider(describer)
+	a.engine.Use(vlm.NewManager(vlm.DefaultManagerConfig(), nil), vlm.HardwareProfile{})
+	a.engine.Manager().SetProvider(describer)
 	cache, err := image.NewThumbCache(t.TempDir(), false)
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func newDescribingApp(t *testing.T, describer *fakeDescriber, photos int) (a *Ap
 func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 	describer := &fakeDescriber{}
 	a, folder, end, failure := newDescribingApp(t, describer, 4)
-	a.vlmHWProfile.Tier = vlm.TierBasic
+	a.engine.Use(a.engine.Manager(), vlm.HardwareProfile{Tier: vlm.TierBasic})
 	run := func(onPhoto func(cancel context.CancelFunc) error) {
 		t.Helper()
 		ctx, cancel := context.WithCancel(t.Context())
@@ -206,7 +206,7 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 			if describer.requests < 2 {
 				return nil
 			}
-			if err := a.vlmManager.Stop(t.Context()); err != nil {
+			if err := a.engine.Manager().Stop(t.Context()); err != nil {
 				t.Error(err)
 			}
 			return answer
@@ -235,7 +235,7 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 		run(func(context.CancelFunc) error {
 			return fmt.Errorf("%w: %w", vlm.ErrEngineUnavailable, vlm.ErrSetupIncomplete)
 		})
-		if describer.requests != want || *failure != vlmSetupIssueMessage {
+		if describer.requests != want || *failure == "" || *failure != a.engine.SetupIssue() {
 			t.Errorf("damaged model: %d requests, want %d, message %q", describer.requests, want, *failure)
 		}
 	}
@@ -245,7 +245,7 @@ func TestAnalysisDescribesWhatIsMissing(t *testing.T) {
 func TestAnalysisRanksPeople(t *testing.T) {
 	describer := &fakeDescriber{onPhoto: func() error { return nil }}
 	a, folder, _, failure := newDescribingApp(t, describer, 5)
-	a.vlmHWProfile.Tier = vlm.TierPower
+	a.engine.Use(a.engine.Manager(), vlm.HardwareProfile{Tier: vlm.TierPower})
 	run := func(when string, wantRequests, wantPhotos int) {
 		t.Helper()
 		describer.requests, describer.ranks, describer.starts, *failure = 0, 0, 0, ""
@@ -303,7 +303,7 @@ func TestAnalysisRanksPeople(t *testing.T) {
 	}
 	describer.onPhoto = func() error {
 		if describer.requests == 5 {
-			return a.vlmManager.Stop(t.Context())
+			return a.engine.Manager().Stop(t.Context())
 		}
 		return nil
 	}

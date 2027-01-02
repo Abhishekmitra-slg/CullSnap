@@ -178,6 +178,6 @@ func (l agentLibrary) CanAnalyze(context.Context) actions.Analyses {
 	return actions.Analyses{
 		Scores: l.a.config().AIScoringEnabled && l.a.registry != nil && l.a.registry.Available(),
 		// As the window decides it: the engine exists on every system, but does not run on all.
-		Descriptions: (l.a.vlmManager != nil && l.a.vlmStatus(l.a.vlmManager.Status(), l.a.vlmHWProfile.Tier).Available) || l.a.cloudActive(),
+		Descriptions: l.a.engine.Supported() || l.a.cloudActive(),
 	}
 }
