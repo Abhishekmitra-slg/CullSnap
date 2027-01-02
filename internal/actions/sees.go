@@ -49,5 +49,5 @@ func (l *List) Seen() []string {
 			walk(a.ResultType())
 		}
 	}
-	return slices.DeleteFunc(SetupLines(), func(line string) bool { return line == SeesNothing || !found[line] })
+	return slices.DeleteFunc(SetupLines(), func(line string) bool { return line == SeesNothing || line == SeesNames || !found[line] })
 }
