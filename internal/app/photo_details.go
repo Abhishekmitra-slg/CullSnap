@@ -230,8 +230,8 @@ func resultMaker(source trace.Source, at int64) *ResultMaker {
 	return &ResultMaker{Kind: string(source.Kind), Name: source.Name, Model: source.Model, At: at}
 }
 
-// describedAt reads the time of a description, which is UTC, as Unix
-// milliseconds. It is 0 for an older row that holds none.
+// describedAt reads the UTC time of a description as Unix milliseconds. It is 0
+// for an older row that holds none.
 func describedAt(stored string) int64 {
 	for _, layout := range []string{time.RFC3339, time.DateTime} {
 		if at, err := time.Parse(layout, stored); err == nil {

@@ -8,7 +8,6 @@ import (
 	"slices"
 )
 
-// movesDeps is what the service that moves photos aside gets from the app.
 func (a *App) movesDeps() moves.Deps {
 	return moves.Deps{
 		Store:   a.store,

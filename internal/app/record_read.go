@@ -75,7 +75,6 @@ type RunLine struct {
 	CountedLater bool `json:"countedLater"`
 }
 
-// runPage is how many runs one call returns.
 const runPage = 50
 
 // GetAIRuns returns the work that AI did, newest first. before is 0 for the

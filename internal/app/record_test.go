@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// column returns the first column of a query of the app's database.
 func column(t *testing.T, a *App, query string) []string {
 	t.Helper()
 	path, ok := testDBPaths.Load(a.store)
@@ -121,8 +120,7 @@ func TestAStoppedRunAndARunAtItsLimitSaySo(t *testing.T) {
 	})
 }
 
-// change runs a statement on the app's database, to make it look as an older
-// version left it.
+// change makes the app's database look as an older version left it.
 func change(t *testing.T, a *App, statement string, args ...any) {
 	t.Helper()
 	path, ok := testDBPaths.Load(a.store)

@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newDuplicatesFolder creates three identical throwaway photos.
 func newDuplicatesFolder(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

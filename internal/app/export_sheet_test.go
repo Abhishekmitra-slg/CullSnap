@@ -45,7 +45,6 @@ func TestAnExportRemembersItsDestination(t *testing.T) {
 	assert.True(t, place.FolderExists)
 }
 
-// testExportOptions are the switches as they are at first.
 var testExportOptions = model.ExportOptions{Sidecars: true, LiveVideo: true}
 
 // An unplugged drive must not be replaced by a new folder of the same path.

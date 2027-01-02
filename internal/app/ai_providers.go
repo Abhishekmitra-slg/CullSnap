@@ -52,7 +52,6 @@ var (
 	errNotReadyProvider = userError("Test the connection and agree to sending photos first")
 )
 
-// cloudAI is the state of the providers with the person's own key.
 type cloudAI struct {
 	edit sync.Mutex // held while a provider or its key is changed
 
@@ -66,7 +65,7 @@ type cloudAI struct {
 	paused  map[string]*cloudTicket // by folder
 	running map[*cloudRun]struct{}
 
-	// Replaced by tests only.
+	// Replaced only by tests.
 	newProvider func(llm.Endpoint) (llm.Provider, error)
 	newGate     func(workers int) *llm.Gate
 	runsHere    func(context.Context, llm.Endpoint, string) error
@@ -108,7 +107,6 @@ func randomID() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// profileOf is the profile of a provider as it is set up.
 func profileOf(p *storage.AIProvider) (llm.Profile, error) {
 	profile, ok := llm.ProfileByID(p.Profile)
 	if !ok {
@@ -152,7 +150,6 @@ func priceOf(p *storage.AIProvider, profile llm.Profile) llm.Price {
 	return price
 }
 
-// dollarsPerMillion writes a price per token as dollars per million tokens.
 func dollarsPerMillion(perToken budget.Money) string {
 	return strconv.FormatFloat(float64(perToken)/1000, 'f', -1, 64)
 }
@@ -224,13 +221,11 @@ func (a *App) activeProvider() (storage.AIProvider, bool) {
 	return p, true
 }
 
-// cloudActive reports whether a provider is chosen to describe photos.
 func (a *App) cloudActive() bool {
 	_, ok := a.activeProvider()
 	return ok
 }
 
-// setActiveProvider records who describes photos.
 func (a *App) setActiveProvider(id string) error {
 	a.settings.mu.Lock()
 	defer a.settings.mu.Unlock()
@@ -244,7 +239,6 @@ func (a *App) setActiveProvider(id string) error {
 	return nil
 }
 
-// endpoint is where a provider's requests go, with its key.
 func (a *App) endpoint(ctx context.Context, p *storage.AIProvider) (llm.Endpoint, error) {
 	profile, err := profileOf(p)
 	if err != nil {
@@ -420,7 +414,6 @@ type AIProviderInput struct {
 	LimitTokens *int64   `json:"limitTokens,omitempty"`
 }
 
-// checkedInput is an AIProviderInput that can be stored.
 type checkedInput struct {
 	AIProviderInput
 	profile llm.Profile
@@ -686,7 +679,6 @@ type AIModel struct {
 	PriceSource string `json:"priceSource"`
 }
 
-// providerProblem says in words what a failed request of set-up means.
 func providerProblem(name string, err error) string {
 	var failed *llm.Error
 	if !errors.As(err, &failed) {
@@ -710,7 +702,6 @@ func providerProblem(name string, err error) string {
 	}
 }
 
-// errRunsElsewhere is llm.ErrRunsElsewhere in words.
 var errRunsElsewhere = userError("This model does not run on this computer: it passes photos on to another one, as Ollama’s cloud models do. Choose a model that runs here")
 
 // checkRunsHere refuses a model that only seems to run on the person's computer.
@@ -807,7 +798,6 @@ type AITestResult struct {
 	Quote string `json:"quote"`
 }
 
-// testHold is one reservation of the connection test.
 type testHold struct {
 	hold  *budget.Hold
 	price budget.Price
@@ -960,7 +950,6 @@ func (a *App) failedTest(p *storage.AIProvider, err error) AITestResult {
 	return result
 }
 
-// partToChange is the Kind of a test that a provider's answer failed.
 func partToChange(kind llm.Kind) string {
 	switch kind {
 	case llm.Auth, llm.NoCredit:

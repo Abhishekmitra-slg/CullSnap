@@ -35,9 +35,9 @@ func (d faceEverywhere) Process(ctx context.Context, img image.Image) (scoring.P
 	return result, err
 }
 
-// TestRealModelsAreLoadedAgain downloads the real models and runs whole analyses, some
-// of them cancelled while photos are scored and started again at once. The models are
-// freed and loaded again each time in native code, where a mistake would end the app.
+// TestRealModelsAreLoadedAgain runs whole analyses with the real models, some cancelled
+// and restarted at once. Each time the models are freed and loaded again in native
+// code, where a mistake would end the app.
 func TestRealModelsAreLoadedAgain(t *testing.T) {
 	if os.Getenv("CULLSNAP_TEST_MODELS") == "" {
 		t.Skip("set CULLSNAP_TEST_MODELS=1 to download and run the real models (270 MB)")
@@ -128,7 +128,6 @@ func TestRealModelsAreLoadedAgain(t *testing.T) {
 	require.Less(t, residentMB(t), baseline+300, "memory must not grow with every analysis")
 }
 
-// savePattern writes a photo with random blocks, which differ for every seed.
 func savePattern(t *testing.T, path string, seed uint64) {
 	t.Helper()
 	random := rand.New(rand.NewPCG(seed, 1))
@@ -141,7 +140,6 @@ func savePattern(t *testing.T, path string, seed uint64) {
 	require.NoError(t, imaging.Save(imaging.Resize(small, 2400, 1600, imaging.Linear), path))
 }
 
-// residentMB returns the memory that this process holds.
 func residentMB(t *testing.T) int {
 	t.Helper()
 	self, err := process.NewProcess(int32(os.Getpid()))

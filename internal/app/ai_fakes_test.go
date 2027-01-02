@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// testModels leads from a test app to the models it scores with.
 var testModels sync.Map
 
 func useModels(a *App, registry *scoring.Registry) *scoring.Pipeline {
@@ -31,7 +30,6 @@ func modelsOf(a *App) *scoring.Registry {
 	return registry.(*scoring.Registry)
 }
 
-// heldRun keeps an analysis running until release is closed.
 type heldRun struct {
 	analysis.PaidRun
 	release chan struct{}
@@ -44,7 +42,6 @@ func (h heldRun) Prepare() error {
 	return errors.New("the held analysis ends here")
 }
 
-// holdAnalysis starts an analysis that does nothing until release is called.
 func holdAnalysis(t *testing.T, a *App) (release func()) {
 	t.Helper()
 	held := heldRun{release: make(chan struct{})}
@@ -57,14 +54,12 @@ func holdAnalysis(t *testing.T, a *App) (release func()) {
 	return release
 }
 
-// personVector returns the embedding of a face of one of several people.
 func personVector(person int) []float32 {
 	v := make([]float32, 8)
 	v[person] = 1
 	return v
 }
 
-// embeddingBytes is a face embedding as the database keeps it.
 func embeddingBytes(fs []float32) []byte {
 	buf := make([]byte, len(fs)*4)
 	for i, f := range fs {
@@ -88,7 +83,6 @@ func (m *fakeModel) Process(context.Context, image.Image) (scoring.PluginResult,
 	return scoring.PluginResult{}, nil
 }
 
-// failingModel finds one face, or recognises it, until fail is set.
 type failingModel struct {
 	fakeModel
 	category scoring.PluginCategory

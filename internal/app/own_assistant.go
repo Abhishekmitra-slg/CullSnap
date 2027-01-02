@@ -47,7 +47,6 @@ var (
 	errOwnConsentChanged = userError("The text has changed. Read it again")
 )
 
-// ownRecord is what is stored about CullSnap's own assistant.
 type ownRecord struct {
 	Provider string         `json:"provider"`
 	Model    string         `json:"model"`
@@ -56,7 +55,6 @@ type ownRecord struct {
 	Limit    budget.Money   `json:"limit"`
 }
 
-// ownMoney is the money of the running conversation.
 type ownMoney struct {
 	mu sync.Mutex
 	// run names the conversation in the ledger, so that its limit also holds
@@ -546,7 +544,6 @@ func (a *App) ownLimits(providerID, host string, changes int, price llm.Price) f
 	}
 }
 
-// prepareOwn makes what runs CullSnap's own assistant.
 func (a *App) prepareOwn(ctx context.Context) (assistant.Prepared, error) {
 	// Read before the provider, the address and the key, so that a change in
 	// between counts.

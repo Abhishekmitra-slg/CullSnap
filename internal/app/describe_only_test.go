@@ -14,8 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// withoutModels takes away the models of this computer, as where they were never
-// downloaded. The returned function brings them back.
 func (f *cloudFixture) withoutModels() (restore func()) {
 	registry := modelsOf(f.a)
 	useModels(f.a, scoring.NewRegistry())

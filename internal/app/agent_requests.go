@@ -29,14 +29,13 @@ const requestsChanged = "requests:changed"
 // afterFunc is a variable so that a test need not wait for a request to run out.
 var afterFunc = time.AfterFunc
 
-// askedRequests are the requests the window was shown, as they were shown.
 type askedRequests struct {
 	mu   sync.Mutex
 	byID map[string]assistant.RequestEvent
 }
 
-// showRequest puts a new request before the person: in the conversation it was
-// made in, or else among those of connected programs.
+// showRequest puts a new request in the conversation it was made in, or else
+// among those of connected programs.
 func (a *App) showRequest(id string, run int64) {
 	waiting := a.review.Requests().Waiting()
 	at := slices.IndexFunc(waiting, func(w review.Waiting) bool { return w.ID == id })
@@ -56,7 +55,7 @@ func (a *App) showRequest(id string, run int64) {
 			a.asked.byID[id] = shown
 			a.asked.mu.Unlock()
 			a.emit(assistant.EventRequest, shown)
-			// A request runs out without anything happening, so look again then.
+			// A request expires without any event, so look again then.
 			afterFunc(review.AssistantRequestLife+time.Second, a.closeEndedRequests)
 			return
 		}

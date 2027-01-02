@@ -61,7 +61,6 @@ func TestDeriveDefaults_HighCPU(t *testing.T) {
 	}
 }
 
-// testLayout returns data folders below a temporary directory.
 func testLayout(t *testing.T) paths.Layout {
 	t.Helper()
 	return paths.Layout{Cache: t.TempDir()}

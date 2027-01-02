@@ -47,7 +47,6 @@ type AppConfig struct {
 func DeriveDefaults(probe SystemProbe, layout paths.Layout) AppConfig {
 	cfg := AppConfig{Probe: probe}
 
-	// MaxConnections: CPUs×4, capped at 50 and fd_limit/4, floor 10
 	maxConn := probe.CPUs * 4
 	if probe.FDSoftLimit > 0 {
 		fdCap := int(probe.FDSoftLimit / 4)
@@ -63,7 +62,6 @@ func DeriveDefaults(probe SystemProbe, layout paths.Layout) AppConfig {
 	}
 	cfg.MaxConnections = maxConn
 
-	// Thumbnail workers: clamp to range [2, 8] based on CPU count
 	tw := probe.CPUs
 	if tw < 2 {
 		tw = 2
@@ -73,7 +71,6 @@ func DeriveDefaults(probe SystemProbe, layout paths.Layout) AppConfig {
 	}
 	cfg.ThumbnailWorkers = tw
 
-	// Scanner workers: clamp to range [1, 4] based on half the CPU count
 	sw := probe.CPUs / 2
 	if sw < 1 {
 		sw = 1
@@ -83,14 +80,12 @@ func DeriveDefaults(probe SystemProbe, layout paths.Layout) AppConfig {
 	}
 	cfg.ScannerWorkers = sw
 
-	// IdleTimeout: 30s Unix, 60s Windows
 	if probe.OS == "windows" {
 		cfg.ServerIdleTimeoutSec = 60
 	} else {
 		cfg.ServerIdleTimeoutSec = 30
 	}
 
-	// CacheDir: OS-appropriate location
 	cfg.CacheDir = layout.Thumbs()
 
 	cfg.AutoUpdate = "notify"
@@ -105,7 +100,6 @@ func DeriveDefaults(probe SystemProbe, layout paths.Layout) AppConfig {
 	return cfg
 }
 
-// detectStorageHint returns "SSD", "HDD", or "unknown" for the boot/home volume.
 func detectStorageHint() string {
 	switch runtime.GOOS {
 	case "darwin":
@@ -123,8 +117,7 @@ func detectStorageHint() string {
 		}
 		return "unknown"
 	case "linux":
-		// Read rotational flag for the root device.
-		// /sys/block/<dev>/queue/rotational: 0 = SSD, 1 = HDD
+		// ROTA: 0 = SSD, 1 = HDD.
 		out, err := exec.Command("lsblk", "-no", "ROTA", "/").Output()
 		if err != nil {
 			return "unknown"

@@ -12,7 +12,6 @@ import (
 // under that name for everyone.
 const ratingsInXMPKey = "saveRatingsInXMP"
 
-// ratingsDeps is what the service of the rating files gets from the app.
 func (a *App) ratingsDeps() ratings.Deps {
 	return ratings.Deps{
 		Store: a.store,

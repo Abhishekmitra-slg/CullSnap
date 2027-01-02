@@ -36,7 +36,6 @@ func TestRunSystemProbe(t *testing.T) {
 }
 
 func TestRunSystemProbe_WithValidFFmpeg(t *testing.T) {
-	// Create a fake ffmpeg binary to test FFmpegReady=true
 	tmpDir := t.TempDir()
 	fakePath := filepath.Join(tmpDir, "ffmpeg")
 	f, err := os.Create(fakePath)
@@ -103,7 +102,6 @@ func TestDetectStorageHint(t *testing.T) {
 }
 
 func TestDeriveDefaults_FDLimitCapping(t *testing.T) {
-	// When FD limit is very low, MaxConnections should be capped
 	probe := SystemProbe{
 		OS:          "linux",
 		CPUs:        16,
@@ -161,7 +159,6 @@ func TestLoadOrInitConfig_ExistingConfig(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 
-	// Pre-populate config in store
 	_ = store.SetConfig("maxConnections", "25")
 	_ = store.SetConfig("thumbnailWorkers", "6")
 	_ = store.SetConfig("scannerWorkers", "3")
@@ -206,7 +203,6 @@ func TestLoadOrInitConfig_FloorEnforcement(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 
-	// Store below-floor values
 	_ = store.SetConfig("maxConnections", "3")
 	_ = store.SetConfig("thumbnailWorkers", "0")
 	_ = store.SetConfig("scannerWorkers", "0")
@@ -251,7 +247,6 @@ func TestCancelDeduplicate_WithActiveCancel(t *testing.T) {
 
 	select {
 	case <-ctx.Done():
-		// Expected
 	default:
 		t.Error("expected context to be cancelled")
 	}
@@ -291,7 +286,6 @@ func TestSaveAppConfig(t *testing.T) {
 		t.Fatalf("SaveAppConfig failed: %v", err)
 	}
 
-	// Verify probe was preserved from original config
 	if a.config().Probe.CPUs != 10 {
 		t.Errorf("expected probe CPUs=10 preserved, got %d", a.config().Probe.CPUs)
 	}
@@ -299,7 +293,6 @@ func TestSaveAppConfig(t *testing.T) {
 		t.Errorf("expected probe OS='darwin' preserved, got %q", a.config().Probe.OS)
 	}
 
-	// Verify new values were applied
 	if a.config().MaxConnections != 35 {
 		t.Errorf("expected MaxConnections=35, got %d", a.config().MaxConnections)
 	}
@@ -307,7 +300,6 @@ func TestSaveAppConfig(t *testing.T) {
 		t.Errorf("expected CacheDir='/new/cache', got %q", a.config().CacheDir)
 	}
 
-	// Verify persisted to store
 	val, _ := store.GetConfig("maxConnections")
 	if val != "35" {
 		t.Errorf("expected persisted maxConnections='35', got %q", val)
@@ -323,7 +315,6 @@ func TestResetAppConfig(t *testing.T) {
 
 	a := NewApp(store)
 
-	// Pre-populate store with custom config
 	_ = store.SetConfig("maxConnections", "99")
 	_ = store.SetConfig("thumbnailWorkers", "99")
 
@@ -335,7 +326,6 @@ func TestResetAppConfig(t *testing.T) {
 		t.Fatal("ResetAppConfig returned nil")
 	}
 
-	// After reset, values should be derived defaults, not 99
 	if cfg.MaxConnections > 50 {
 		t.Errorf("expected MaxConnections <= 50 after reset, got %d", cfg.MaxConnections)
 	}
@@ -373,7 +363,6 @@ func TestPersistConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Verify all values persisted to store
 	val, _ := store.GetConfig("maxConnections")
 	if val != "22" {
 		t.Errorf("expected maxConnections='22', got %q", val)
@@ -433,7 +422,7 @@ func TestAutoUpdateConfigDefault(t *testing.T) {
 		t.Errorf("expected default AutoUpdate 'notify', got %q", cfg.AutoUpdate)
 	}
 
-	_ = a // suppress unused variable warning
+	_ = a
 }
 
 // TestKeepAIEngineRunning verifies that the setting is saved, reaches the engine at once,

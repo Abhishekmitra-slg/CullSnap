@@ -185,11 +185,9 @@ func TestGetSQLiteVersion(t *testing.T) {
 	if ver == "" {
 		t.Error("expected non-empty SQLite version")
 	}
-	// SQLite version format: "3.x.y"
 	if len(ver) < 3 || ver[0] != '3' {
 		t.Errorf("unexpected SQLite version format: %q", ver)
 	}
 }
 
-// newTestStore helper is unused warning suppressor
 var _ = os.Remove

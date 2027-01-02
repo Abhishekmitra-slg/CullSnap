@@ -58,7 +58,6 @@ func (a *App) readTheme() (map[string]string, error) {
 	return saved, nil
 }
 
-// writeTheme puts back what readTheme returned.
 func (a *App) writeTheme(saved map[string]string) error {
 	for key, value := range saved {
 		if err := a.store.SetConfig(key, value); err != nil {

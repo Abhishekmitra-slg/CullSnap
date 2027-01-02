@@ -34,21 +34,18 @@ const (
 	errOtherCommand      = userError("There is already another program called cullsnap there, and CullSnap does not replace it")
 )
 
-// The choices of a row of permissions.
 const (
 	permissionOff   = "off"
 	permissionAsk   = "ask"
 	permissionAllow = "allow"
 )
 
-// The kinds of a ProgramEntry.
 const (
 	entryCommand  = "command"
 	entrySettings = "settings"
 	entryScript   = "script"
 )
 
-// Which folders a connection may work on, as Settings shows it.
 const (
 	foldersShown  = "shown"
 	foldersOpened = "opened"

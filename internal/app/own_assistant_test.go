@@ -119,14 +119,12 @@ func TestOwnAssistantIsHiddenWithoutItsSwitch(t *testing.T) {
 	require.ErrorIs(t, f.a.StartAssistant(ownAssistantID, f.folder), errOwnAssistantOff)
 }
 
-// limits are the limit events that the window was sent.
 func (f *cloudFixture) limits() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.DeleteFunc(slices.Clone(f.events), func(e string) bool { return !strings.HasPrefix(e, "agent:limit ") })
 }
 
-// refused says that the next message sends nothing.
 func (f *cloudFixture) refused(t *testing.T) {
 	t.Helper()
 	before := len(f.server.Requests())
@@ -213,7 +211,6 @@ func TestOwnLimitIsRaisedOnlyAfterItPaused(t *testing.T) {
 	assert.Equal(t, 2*ownDefaultLimit, f.a.own.limit)
 }
 
-// addOwnServer adds a server of the person's own and passes its connection test.
 func (f *cloudFixture) addOwnServer(t *testing.T, address string) string {
 	t.Helper()
 	id, err := f.a.SaveAIProvider(AIProviderInput{Profile: "custom", Name: "Own server", BaseURL: address, Model: "m"})
@@ -226,7 +223,6 @@ func (f *cloudFixture) addOwnServer(t *testing.T, address string) string {
 	return id
 }
 
-// useOwnServer sets CullSnap's assistant up with a server of addOwnServer.
 func (f *cloudFixture) useOwnServer(t *testing.T, id string) {
 	t.Helper()
 	f.server.Script(

@@ -9,7 +9,6 @@ import (
 
 const quickRestartThreshold = 30 * time.Second
 
-// isQuickRestart returns true if the app restarted within the threshold.
 func isQuickRestart(lastStart, now time.Time) bool {
 	if lastStart.IsZero() {
 		return false
@@ -17,7 +16,6 @@ func isQuickRestart(lastStart, now time.Time) bool {
 	return now.Sub(lastStart) < quickRestartThreshold
 }
 
-// logStartupContext logs diagnostic information about the application startup.
 func logStartupContext(store *storage.SQLiteStore, version string) {
 	lastStartStr, _ := store.GetConfig("last_startup_time")
 	now := time.Now()
@@ -41,12 +39,10 @@ func logStartupContext(store *storage.SQLiteStore, version string) {
 		logger.Log.Info("startup: first run (no previous startup recorded)")
 	}
 
-	// Record this startup
 	if err := store.SetConfig("last_startup_time", now.Format(time.RFC3339)); err != nil {
 		logger.Log.Warn("startup: failed to persist last_startup_time — crash-loop detection disabled", "error", err)
 	}
 
-	// Log whether this is a dev build
 	if version == "dev" || version == "" || strings.Contains(version, "-dev") {
 		logger.Log.Info("startup: development build detected (hot-reloads expected)")
 	}

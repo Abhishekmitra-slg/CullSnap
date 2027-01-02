@@ -15,10 +15,8 @@ import (
 const (
 	// photoInfoReaders is low, so that reading a USB drive does not slow down viewing.
 	photoInfoReaders = 2
-	// photoInfoBatch is how many results are saved together.
-	photoInfoBatch = 50
-	// photoInfoEvent tells the window that GetPhotoInfo knows more.
-	photoInfoEvent = "photo-info-ready"
+	photoInfoBatch   = 50
+	photoInfoEvent   = "photo-info-ready"
 )
 
 // PhotoInfo says when a photo was taken and how large it is.

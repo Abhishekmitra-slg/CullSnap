@@ -125,7 +125,6 @@ func (a *App) startConnections() {
 	}, nil)
 }
 
-// serveProgram answers one connection until it or the app ends.
 func (a *App) serveProgram(ctx context.Context, list *actions.List, scopes *connect.Scopes, conn io.ReadWriteCloser, hello *pipe.Hello) {
 	scope, err := scopes.For(hello.Connection)
 	if err != nil {
