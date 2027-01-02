@@ -624,7 +624,7 @@ function App() {
                 return;
         }
         if (request.folder !== folder.photosDir) {
-            toast.show({ title: 'Open the folder of this request first', kind: 'info' });
+            toast.show({ title: `Open the folder “${baseName(request.folder)}” first`, kind: 'info' });
             return;
         }
         switch (request.kind) {

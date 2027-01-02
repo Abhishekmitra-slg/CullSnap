@@ -72,7 +72,11 @@ func requestTitle(who string, d *review.Detail, people []string) string {
 	case actions.AskRejects:
 		return fmt.Sprintf("%s asks to move %s you rejected aside.", who, photos)
 	case actions.AskSimilar:
-		return fmt.Sprintf("%s asks to move %s of similar shots aside.", who, photos)
+		shots := fmt.Sprintf("%d similar shots", d.Count)
+		if d.Count == 1 {
+			shots = "1 similar shot"
+		}
+		return fmt.Sprintf("%s asks to move %s aside.", who, shots)
 	case actions.AskExport:
 		return fmt.Sprintf("%s asks to export %s.", who, photos)
 	case actions.AskKeep:
@@ -92,7 +96,7 @@ func requestTitle(who string, d *review.Detail, people []string) string {
 	case actions.AskCloud:
 		return fmt.Sprintf("%s asks you to add photos from a cloud account.", who)
 	case actions.AskInstall:
-		return fmt.Sprintf("%s asks you to install the local AI models.", who)
+		return fmt.Sprintf("%s asks you to download CullSnap's models.", who)
 	case actions.AskShow:
 		return fmt.Sprintf("%s asks you to open Settings, %s.", who, sectionNames[d.Name])
 	case actions.AskSetting:
