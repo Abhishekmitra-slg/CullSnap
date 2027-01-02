@@ -1,6 +1,7 @@
 package buildconfig
 
 import (
+	"cmp"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,10 +20,15 @@ const projectFile = `{
 `
 
 // fakeGo stands in for the go command: it reports a Wails version for "go list"
-// and records what "go run" was asked to do and what wails.json held then.
+// records what "go run" was asked to do and what wails.json held then, and what
+// "go build" was asked to make.
 const fakeGo = `#!/bin/sh
 if [ "$1" = "list" ]; then
   echo v2.0.0-test
+  exit 0
+fi
+if [ "$1" = "build" ]; then
+  echo "$GOOS/$GOARCH $*" > program.txt
   exit 0
 fi
 echo "$@" > ran.txt
@@ -52,6 +58,9 @@ func TestWailsScript(t *testing.T) {
 		wantNoRun   bool
 		webKit41    bool   // WebKitGTK 4.1 is installed
 		wantTags    string // what the script adds to the Wails command
+		platform    string // passed with -platform
+		uname       string // Linux if empty
+		wantProgram string // the system the cullsnap command was built for
 	}{
 		{name: "release tag", version: "v1.2.3", command: "build", wantVersion: "1.2.3"},
 		{name: "no v prefix", version: "1.2.3", command: "build", wantVersion: "1.2.3"},
@@ -62,6 +71,11 @@ func TestWailsScript(t *testing.T) {
 		{name: "failed build still restores", version: "v1.2.3", command: "build", exitCode: "1", wantVersion: "1.2.3", wantErr: true},
 		{name: "build with WebKitGTK 4.1", command: "build", webKit41: true, wantVersion: "0.0.0", wantTags: " -tags webkit2_41"},
 		{name: "dev with WebKitGTK 4.1", command: "dev", webKit41: true, wantVersion: "0.0.0", wantTags: " -tags webkit2_41"},
+		{
+			name: "a Windows build carries the command", version: "v1.2.3", command: "build", platform: "windows/arm64",
+			wantVersion: "1.2.3", wantProgram: "windows/arm64",
+		},
+		{name: "other builds do not", command: "build", platform: "darwin/universal", wantVersion: "0.0.0"},
 		{name: "malformed version", version: "v1.2", command: "build", wantErr: true, wantNoRun: true},
 		{name: "version with sed characters", version: "v1.2.3/e", command: "build", wantErr: true, wantNoRun: true},
 	}
@@ -79,10 +93,14 @@ func TestWailsScript(t *testing.T) {
 			if tt.webKit41 {
 				pkgConfig = "0"
 			}
-			require.NoError(t, os.WriteFile(filepath.Join(bin, "uname"), fakeTool("Linux", "0"), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(bin, "uname"), fakeTool(cmp.Or(tt.uname, "Linux"), "0"), 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(bin, "pkg-config"), fakeTool("", pkgConfig), 0o755))
 
-			cmd := exec.Command("bash", filepath.Join(root, "scripts", "wails.sh"), tt.command)
+			args := []string{filepath.Join(root, "scripts", "wails.sh"), tt.command}
+			if tt.platform != "" {
+				args = append(args, "-platform", tt.platform)
+			}
+			cmd := exec.Command("bash", args...)
 			cmd.Env = append(os.Environ(),
 				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"VERSION="+tt.version,
@@ -105,7 +123,21 @@ func TestWailsScript(t *testing.T) {
 			}
 			ran, err := os.ReadFile(filepath.Join(root, "ran.txt"))
 			require.NoError(t, err)
-			assert.Equal(t, "run github.com/wailsapp/wails/v2/cmd/wails@v2.0.0-test "+tt.command+tt.wantTags+"\n", string(ran))
+			passed := tt.command
+			if tt.platform != "" {
+				passed += " -platform " + tt.platform
+			}
+			assert.Equal(t, "run github.com/wailsapp/wails/v2/cmd/wails@v2.0.0-test "+passed+tt.wantTags+"\n", string(ran))
+
+			if tt.wantProgram == "" {
+				assert.NoFileExists(t, filepath.Join(root, "program.txt"))
+			} else {
+				program, err := os.ReadFile(filepath.Join(root, "program.txt"))
+				require.NoError(t, err)
+				assert.Contains(t, string(program), tt.wantProgram+" build ")
+				assert.Contains(t, string(program), "-X main.version="+tt.version)
+				assert.Contains(t, string(program), "./tools/cullsnap-pipe")
+			}
 
 			seen, err := os.ReadFile(filepath.Join(root, "seen.json"))
 			require.NoError(t, err)

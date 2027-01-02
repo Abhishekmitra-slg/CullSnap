@@ -54,7 +54,7 @@ func TestNothingIsLostBetweenReads(t *testing.T) {
 		_ = client.Close()
 	}()
 	var got bytes.Buffer
-	_, err = io.Copy(&got, rereading{server, time.Millisecond})
+	_, err = io.Copy(&got, rereading{server, time.Millisecond, patience})
 	require.NoError(t, err)
 	assert.True(t, bytes.Equal(sent, got.Bytes()), "got %d bytes of %d", got.Len(), len(sent))
 }
@@ -63,7 +63,7 @@ func TestClosingThisSideEndsARead(t *testing.T) {
 	server, _ := pair(t)
 	done := make(chan error, 1)
 	go func() {
-		_, err := rereading{server, time.Millisecond}.Read(make([]byte, 1))
+		_, err := rereading{server, time.Millisecond, patience}.Read(make([]byte, 1))
 		done <- err
 	}()
 	time.Sleep(20 * time.Millisecond)
@@ -116,10 +116,17 @@ func (a *aborts) Read([]byte) (int, error) {
 	return 0, &net.OpError{Op: "read", Err: os.NewSyscallError("wsarecv", aborted)}
 }
 
+// Many aborts can follow each other within moments on a busy computer.
 func TestAnAbortedReadIsStartedAgain(t *testing.T) {
-	_, err := Conn(&aborts{left: abortsInRow}).Read(make([]byte, 1))
+	conn := &aborts{left: 100}
+	_, err := Conn(conn).Read(make([]byte, 1))
 	assert.Equal(t, io.EOF, err)
-	_, err = Conn(&aborts{left: abortsInRow + 1}).Read(make([]byte, 1))
+	assert.Zero(t, conn.left)
+}
+
+func TestReadsThatStayAbortedEndWithTheError(t *testing.T) {
+	conn := &aborts{left: 1 << 30}
+	_, err := rereading{conn, every, 20 * time.Millisecond}.Read(make([]byte, 1))
 	assert.ErrorIs(t, err, aborted)
 }
 

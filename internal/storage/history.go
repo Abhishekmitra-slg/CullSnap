@@ -97,3 +97,12 @@ func (s *SQLiteStore) pruneRecord() error {
 	}
 	return nil
 }
+
+// ClearRecord deletes the record of who did what and notes that by did so. What
+// stays is decided by trace.Clear.
+func (s *SQLiteStore) ClearRecord(by trace.By) error {
+	if err := s.record(by, func(tx *sql.Tx) error { return trace.Clear(tx, by) }); err != nil {
+		return fmt.Errorf("failed to clear the record of AI: %w", err)
+	}
+	return nil
+}

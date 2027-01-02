@@ -92,8 +92,8 @@ export const SETTINGS = [
 
     { id: 'aiTokens', section: 'aiUse', title: 'This month', words: 'tokens usage cost money budget', wide: true },
     { id: 'aiRecord', section: 'aiUse', title: 'Record of AI use',
-        help: 'A CSV file that lists what was done to which photo, and by what. It holds names of folders, files and people.',
-        words: 'export csv history audit who did what' },
+        help: 'What was done to which photo, and by what. Save it as a CSV file, which holds names of folders, files and people, or clear it to delete it.',
+        words: 'export csv history audit who did what clear delete remove' },
 
     { id: 'maxCloudCacheMB', section: 'storage', key: 'maxCloudCacheMB', title: 'Cloud cache limit', words: 'google drive icloud size gb' },
     { id: 'cloudAlbums', section: 'storage', title: 'Cached cloud albums', words: 'google drive icloud clear' },

@@ -157,6 +157,7 @@ These have no tool yet.
 | imports: folder | The folder that holds the person's originals is theirs to choose |
 | jobs: control | Would stop what the person started |
 | rating files: check | Compares the files and can change stars, so it is no read |
+| record: clear | Deletes the account of who did what, which is how the person checks on the others |
 | record: export | Writes names of folders, files and people to a file the person chooses |
 | record: read | Names what every kind of AI did, the person's providers among them |
 | settings: own | Changes all settings at once, or text that steers every later analysis |
