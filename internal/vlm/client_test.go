@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// validResponse builds a minimal chatResponse JSON payload.
 func validResponse(content string, totalTokens int) []byte {
 	resp := chatResponse{}
 	resp.Choices = []struct {
@@ -31,8 +30,6 @@ func validResponse(content string, totalTokens int) []byte {
 	return data
 }
 
-// TestClientScorePhoto verifies auth header forwarding, model field presence,
-// and that valid content + token count are returned.
 func TestClientScorePhoto(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/chat/completions" {
@@ -40,14 +37,12 @@ func TestClientScorePhoto(t *testing.T) {
 			return
 		}
 
-		// Verify auth header.
 		auth := r.Header.Get("Authorization")
 		if auth != "Bearer test-token" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 
-		// Decode body and verify model field.
 		var req chatRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "bad request", http.StatusBadRequest)
@@ -82,17 +77,15 @@ func TestClientScorePhoto(t *testing.T) {
 	}
 }
 
-// TestClientChatCompletionWithImage verifies that a multimodal request body
-// contains exactly two content parts: text + image_url.
+// A request with a picture has exactly two content parts: text and image_url.
 func TestClientChatCompletionWithImage(t *testing.T) {
-	// Create a real temp file so imageToDataURI can read it.
 	tmp, err := os.CreateTemp(t.TempDir(), "test-*.jpg")
 	if err != nil {
 		t.Fatalf("create temp file: %v", err)
 	}
 	defer os.Remove(tmp.Name())
 
-	// Write a few bytes of content (not a real JPEG, but enough for base64 encoding).
+	// Not a real JPEG, which the encoding does not need.
 	if _, err = tmp.Write([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10}); err != nil {
 		t.Fatalf("write temp file: %v", err)
 	}
@@ -112,7 +105,6 @@ func TestClientChatCompletionWithImage(t *testing.T) {
 			return
 		}
 
-		// Find the user message and capture its content parts.
 		for _, msg := range req.Messages {
 			if msg.Role == "user" {
 				var parts []json.RawMessage
@@ -139,12 +131,10 @@ func TestClientChatCompletionWithImage(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Expect exactly 2 parts: text + image_url.
 	if len(capturedParts) != 2 {
 		t.Fatalf("expected 2 content parts, got %d", len(capturedParts))
 	}
 
-	// First part must have type "text".
 	var textPart contentPart
 	if err = json.Unmarshal(capturedParts[0], &textPart); err != nil {
 		t.Fatalf("decode text part: %v", err)
@@ -153,7 +143,6 @@ func TestClientChatCompletionWithImage(t *testing.T) {
 		t.Errorf("expected first part type=text, got %q", textPart.Type)
 	}
 
-	// Second part must have type "image_url" and a non-empty data URI.
 	var imgPart contentPart
 	if err = json.Unmarshal(capturedParts[1], &imgPart); err != nil {
 		t.Fatalf("decode image part: %v", err)
@@ -166,7 +155,6 @@ func TestClientChatCompletionWithImage(t *testing.T) {
 	}
 }
 
-// TestClientServerError verifies that a 500 response returns a non-nil error.
 func TestClientServerError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
@@ -189,18 +177,15 @@ func TestClientServerError(t *testing.T) {
 	}
 }
 
-// TestClientContextCancelled verifies that a cancelled context causes an error.
 func TestClientContextCancelled(t *testing.T) {
-	// Server that blocks long enough for cancel to fire.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Wait for request context to be cancelled (client cancels before we respond).
 		<-r.Context().Done()
 		http.Error(w, "cancelled", http.StatusServiceUnavailable)
 	}))
 	defer srv.Close()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // Cancel immediately before sending.
+	cancel()
 
 	client := NewClient(srv.URL, "tok", "model")
 	_, _, err := client.ChatCompletion(ctx, "sys", "user", nil, 50)

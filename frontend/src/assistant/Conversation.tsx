@@ -40,8 +40,8 @@ export interface ConversationProps {
     instead?: ReactNode;
     /** Suggestions that still wait. Those the conversation has a card for are left out. */
     waiting?: readonly (ProposalEvent & {by: string})[];
-    /** What the send button reads, where sending costs money. */
-    sendLabel?: string;
+    /** What sending may still cost, where it costs money. */
+    hint?: string;
     /** The run that is being reviewed in the grid. */
     reviewing?: number;
     actions: ConversationActions;
@@ -82,12 +82,12 @@ function running(items: readonly Item[]) {
     return last?.kind === 'steps' ? [...last.steps].reverse().find(step => !step.done) : undefined;
 }
 
-export function Conversation({name, where, folder, model, notice, instead, waiting = [], reviewing, sendLabel, actions}: ConversationProps) {
+export function Conversation({name, where, folder, model, notice, instead, waiting = [], reviewing, hint, actions}: ConversationProps) {
     const conversation = useConversation();
     const {state, reason, items, usage, cost, clipped, direct, subject} = conversation;
     const busy = state === 'starting' || state === 'working' || state === 'stopping';
     const last = items[items.length - 1];
-    const atLimit = !busy && last?.kind === 'limit' && last.limit.what === 'budget';
+    const atLimit = !busy && last?.kind === 'limit' && last.limit.what === 'budget' && !last.passed;
     const suggested = items.some(item => item.kind === 'proposal');
     const earlier = waiting.filter(p => !items.some(item => item.kind === 'proposal' && item.proposal.run === p.run));
     const stop = <Button size="small" onClick={actions.onStop} busy={state === 'stopping'}>Stop</Button>;
@@ -178,7 +178,7 @@ export function Conversation({name, where, folder, model, notice, instead, waiti
             <div className={styles.hidden} role="log" aria-label={`${name} says`}>
                 {finished(conversation).map(p => <p key={p.at}>{p.text}</p>)}
             </div>
-            {instead ?? <Composer name={name} busy={busy} sendLabel={sendLabel} blocked={atLimit ? 'Raise the limit to send' : undefined} onSend={actions.onSend} onLeave={actions.onLeave} />}
+            {instead ?? <Composer name={name} busy={busy} hint={hint} blocked={atLimit ? 'Raise the limit to send' : undefined} onSend={actions.onSend} onLeave={actions.onLeave} />}
         </div>
     );
 }

@@ -17,7 +17,6 @@ import (
 	"time"
 )
 
-// callLimit is how long one command may take.
 const callLimit = 2 * time.Minute
 
 const requestsTool = "requests_status"
@@ -25,7 +24,6 @@ const requestsTool = "requests_status"
 // askEvery is how often `requests wait` asks. A test shortens it.
 var askEvery = 20 * time.Second
 
-// answer is what a command sends back.
 type answer struct {
 	out, errors string
 	files       []file
@@ -45,7 +43,6 @@ func Serve(ctx context.Context, conn io.ReadWriter, hello *pipe.Hello, list *act
 	})
 }
 
-// invoker runs one tool for the connection.
 type invoker func(ctx context.Context, tool string, raw []byte) (actions.Reply, error)
 
 func serve(ctx context.Context, conn io.ReadWriter, hello *pipe.Hello, invoke invoker) {
@@ -122,7 +119,6 @@ func send(conn io.Writer, got answer) error {
 	return pipe.WriteFrame(conn, pipe.FrameExit, []byte{byte(got.code)})
 }
 
-// failed is the answer to a call that could not be made.
 func failed(err error) answer {
 	code := pipe.ExitFailed
 	var known *actions.Error
@@ -278,7 +274,14 @@ func help(c *command.Command) string {
 	}
 	b.WriteString("\n")
 	for _, f := range slices.Concat(c.Flags, c.Each) {
-		_, _ = fmt.Fprintf(&b, "  --%-12s %s\n", f.Name, f.Help)
+		var how string
+		if f.Required {
+			how = " (needed)"
+		}
+		if f.Many {
+			how += " (repeat the flag for more than one)"
+		}
+		_, _ = fmt.Fprintf(&b, "  --%-12s %s%s\n", f.Name, f.Help, how)
 	}
 	b.WriteString("  --folder       the folder to work on, instead of the one CullSnap shows\n" +
 		"  --json         the answer as JSON\n" +

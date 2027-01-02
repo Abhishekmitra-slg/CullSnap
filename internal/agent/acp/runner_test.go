@@ -59,7 +59,6 @@ type echo struct {
 	Text string `json:"text"`
 }
 
-// recorder is a Sink that keeps what it is told.
 type recorder struct {
 	mu      sync.Mutex
 	text    strings.Builder
@@ -107,7 +106,6 @@ func (r *recorder) said() string {
 	return r.text.String()
 }
 
-// setup is one stand-in agent with a tool server of its own.
 type setup struct {
 	launch agent.Launch
 	tools  agent.Tools
@@ -208,7 +206,6 @@ func TestCodexListingResourcesGoesOn(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// The whole way, as each of the three adapters goes about CullSnap's tools.
 func TestOurToolsAreUsed(t *testing.T) {
 	for _, rule := range []agent.Recognise{agent.RecogniseClaude, agent.RecogniseGemini, agent.RecogniseCodex} {
 		t.Run(string(rule), func(t *testing.T) {
@@ -495,7 +492,6 @@ func TestManyConversations(t *testing.T) {
 	}
 	assert.Eventually(t, func() bool { return runtime.NumGoroutine() <= before+5 }, 30*time.Second, 100*time.Millisecond,
 		"goroutines before %d", before)
-	// The records of running programs are gone with them.
 	left, err := filepath.Glob(filepath.Join(s.launch.RuntimeDir, "*", "*.json"))
 	require.NoError(t, err)
 	assert.Empty(t, left)

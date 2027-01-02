@@ -60,7 +60,6 @@ func (r *Runner) SetWeights(weights AIWeightsConfig) error {
 		r.pipeline.SetWeights(sw)
 	}
 
-	// Persist individual weights.
 	for _, weight := range []struct {
 		key   string
 		value float64

@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// TestPipeline_Execute_MultipleFaces verifies BestFaceIdx is selected for the
-// sharpest face.
 func TestPipeline_Execute_MultipleFaces(t *testing.T) {
 	reg := NewRegistry()
 
@@ -35,8 +33,7 @@ func TestPipeline_Execute_MultipleFaces(t *testing.T) {
 	}
 }
 
-// TestPipeline_Execute_UnknownQualityMetric verifies that an unrecognised quality
-// metric name does not cause a crash and doesn't overwrite known scores.
+// An unrecognised quality metric neither crashes nor overwrites known scores.
 func TestPipeline_Execute_UnknownQualityMetric(t *testing.T) {
 	reg := NewRegistry()
 	reg.Register(newMockDetector("mock-detector", true, nil))
@@ -53,11 +50,6 @@ func TestPipeline_Execute_UnknownQualityMetric(t *testing.T) {
 	}
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
-// constructors.go — NewFaceDetectorPlugin, NewFaceEmbedderPlugin
-// ──────────────────────────────────────────────────────────────────────────────
-
-// TestNewFaceDetectorPlugin_Valid verifies plugin is created and models are registered.
 func TestNewFaceDetectorPlugin_Valid(t *testing.T) {
 	tmp := t.TempDir()
 	p, err := NewFaceDetectorPlugin(tmp)
@@ -73,14 +65,12 @@ func TestNewFaceDetectorPlugin_Valid(t *testing.T) {
 	if p.modelManager == nil {
 		t.Error("modelManager should be set")
 	}
-	// Models should be registered.
 	models := p.modelManager.RegisteredModels()
 	if len(models) == 0 {
 		t.Error("no models registered after NewFaceDetectorPlugin")
 	}
 }
 
-// TestNewFaceDetectorPlugin_BadDir verifies error returned for unwritable path.
 func TestNewFaceDetectorPlugin_BadDir(t *testing.T) {
 	// Use a file as cacheDir so MkdirAll fails.
 	tmp := t.TempDir()
@@ -95,7 +85,6 @@ func TestNewFaceDetectorPlugin_BadDir(t *testing.T) {
 	}
 }
 
-// TestNewFaceEmbedderPlugin_Valid verifies plugin is created with models registered.
 func TestNewFaceEmbedderPlugin_Valid(t *testing.T) {
 	tmp := t.TempDir()
 	p, err := NewFaceEmbedderPlugin(tmp)
@@ -110,7 +99,6 @@ func TestNewFaceEmbedderPlugin_Valid(t *testing.T) {
 	}
 }
 
-// TestNewFaceEmbedderPlugin_BadDir verifies error for unwritable path.
 func TestNewFaceEmbedderPlugin_BadDir(t *testing.T) {
 	tmp := t.TempDir()
 	badPath := filepath.Join(tmp, "notadir")
@@ -123,11 +111,6 @@ func TestNewFaceEmbedderPlugin_BadDir(t *testing.T) {
 	}
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
-// model_manager.go — DownloadAll with empty-URL skip and already-downloaded skip
-// ──────────────────────────────────────────────────────────────────────────────
-
-// TestModelManager_DownloadAll_EmptyURL verifies that a model with no URL is skipped.
 func TestModelManager_DownloadAll_EmptyURL(t *testing.T) {
 	tmp := t.TempDir()
 	mm, err := NewModelManager(tmp)
@@ -142,13 +125,11 @@ func TestModelManager_DownloadAll_EmptyURL(t *testing.T) {
 		SHA256:   "abc",
 	})
 
-	// Should not return an error — the model is silently skipped.
 	if err := mm.DownloadAll(context.Background(), nil); err != nil {
 		t.Errorf("DownloadAll(empty URL) error = %v, want nil", err)
 	}
 }
 
-// TestModelManager_DownloadAll_AlreadyDownloaded verifies that present models are skipped.
 func TestModelManager_DownloadAll_AlreadyDownloaded(t *testing.T) {
 	tmp := t.TempDir()
 	mm, err := NewModelManager(tmp)
@@ -163,19 +144,15 @@ func TestModelManager_DownloadAll_AlreadyDownloaded(t *testing.T) {
 		SHA256:   "3a6eb0790f39ac87c94f3856b2dd2c5d110e6811602261a9a923d3bb23adc8b7",
 	})
 
-	// Create the file so IsDownloaded returns true.
 	if err := os.WriteFile(filepath.Join(mm.modelsDir, "present.onnx"), []byte("data"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	// DownloadAll should skip the download entirely — no network call.
 	if err := mm.DownloadAll(context.Background(), nil); err != nil {
 		t.Errorf("DownloadAll(already downloaded) error = %v, want nil", err)
 	}
 }
 
-// TestModelManager_DownloadAll_ProgressCallback verifies progressFn is called for
-// a model that is already present (skipped model does not call progressFn).
 func TestModelManager_DownloadAll_ProgressCallback(t *testing.T) {
 	tmp := t.TempDir()
 	mm, err := NewModelManager(tmp)
@@ -183,7 +160,6 @@ func TestModelManager_DownloadAll_ProgressCallback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Register two models: one present (skip), one with empty URL (also skip).
 	mm.Register(ModelSpec{
 		Name:     "present",
 		Filename: "present.onnx",
@@ -208,7 +184,6 @@ func TestModelManager_DownloadAll_ProgressCallback(t *testing.T) {
 		t.Errorf("DownloadAll error = %v, want nil", err)
 	}
 
-	// Neither model should trigger a download — progressFn should not be called.
 	if calls != 0 {
 		t.Errorf("progressFn called %d times, want 0 (both models skipped)", calls)
 	}
@@ -219,7 +194,6 @@ func TestRegistry_InitAll_RecognitionSkipped(t *testing.T) {
 	r.Register(newDetector("det", true))
 	r.Register(newQuality("qual", true))
 	r.Register(newRecognition("rec", true))
-	// InitAll should not fail even though recognition plugin has no real runtime
-	// Recognition failures are non-fatal (logged and skipped)
+	// Failures of recognition plugins are only logged.
 	_ = r.InitAll("")
 }

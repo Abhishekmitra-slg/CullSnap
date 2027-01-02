@@ -33,8 +33,6 @@ func (r *importRun) start(serial string) (string, error) {
 	return r.app.ImportFromDevice(serial)
 }
 
-// fakeImport replaces the import from a device with do, which returns how many
-// photos were imported.
 func fakeImport(t *testing.T, do func(ctx context.Context) (int, error)) {
 	t.Helper()
 	previous := importDevice

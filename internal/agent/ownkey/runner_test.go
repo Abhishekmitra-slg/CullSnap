@@ -33,7 +33,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// step is one answer of the fake model.
 type step struct {
 	response llm.ChatResponse
 	err      error

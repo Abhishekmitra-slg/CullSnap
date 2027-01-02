@@ -21,7 +21,6 @@ func photoInfoApp(t *testing.T) *App {
 	return NewApp(store)
 }
 
-// fakeReader replaces the reading of files, and counts the reads.
 func fakeReader(t *testing.T, read func(path string) (photoinfo.Info, error)) *atomic.Int32 {
 	t.Helper()
 	var reads atomic.Int32

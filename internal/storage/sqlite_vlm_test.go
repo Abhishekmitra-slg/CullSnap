@@ -121,7 +121,6 @@ func TestGetVLMScoresForFolder(t *testing.T) {
 		}
 	}
 
-	// Also save one in a different folder — should not appear.
 	if err := store.SaveVLMScore(actor(store), VLMScoreRow{
 		PhotoPath:  "/photos/other/x.jpg",
 		FolderPath: "/photos/other",
@@ -151,8 +150,8 @@ func TestGetVLMScoreNotFound(t *testing.T) {
 	}
 }
 
-// "Analyze again" removes what the local engine made (#116: its descriptions
-// used to survive) and keeps what a provider was paid for, marked as outdated.
+// "Analyze again" removes what the local engine made and keeps what a provider
+// was paid for, marked as outdated.
 func TestOutdateAIData(t *testing.T) {
 	const folder, other = "/photos/vacation", "/photos/other"
 	local := LocalDescriptions{Backends: []string{"llamacpp"}, Models: []string{"local-model"}}
@@ -213,7 +212,6 @@ func TestOutdateAIData(t *testing.T) {
 			require.NoError(t, err)
 			assert.Len(t, faces, want)
 
-			// The other folder is untouched.
 			score, err = store.GetAIScore(other + "/a.jpg")
 			require.NoError(t, err)
 			assert.Equal(t, "onnx", score.Provider)
@@ -263,7 +261,6 @@ func TestDeleteVLMDataForFolder(t *testing.T) {
 func TestGetStaleVLMFolders(t *testing.T) {
 	store := newTestStore(t)
 
-	// Folder with prompt_version=1 (stale relative to version 2).
 	if err := store.SaveVLMScore(actor(store), VLMScoreRow{
 		PhotoPath:     "/photos/old/photo.jpg",
 		FolderPath:    "/photos/old",
@@ -273,7 +270,6 @@ func TestGetStaleVLMFolders(t *testing.T) {
 		t.Fatalf("SaveVLMScore(old) failed: %v", err)
 	}
 
-	// Folder with prompt_version=2 (current) AND empty hash — fresh.
 	if err := store.SaveVLMScore(actor(store), VLMScoreRow{
 		PhotoPath:     "/photos/new/photo.jpg",
 		FolderPath:    "/photos/new",
@@ -283,7 +279,6 @@ func TestGetStaleVLMFolders(t *testing.T) {
 		t.Fatalf("SaveVLMScore(new) failed: %v", err)
 	}
 
-	// Folder with current prompt_version but mismatched custom-instructions hash.
 	if err := store.SaveVLMScore(actor(store), VLMScoreRow{
 		PhotoPath:              "/photos/customised/photo.jpg",
 		FolderPath:             "/photos/customised",
@@ -294,7 +289,6 @@ func TestGetStaleVLMFolders(t *testing.T) {
 		t.Fatalf("SaveVLMScore(customised) failed: %v", err)
 	}
 
-	// Current hash is empty — folders with mismatching hash OR older version are stale.
 	stale, err := store.GetStaleVLMFolders(2, "")
 	if err != nil {
 		t.Fatalf("GetStaleVLMFolders failed: %v", err)
@@ -366,18 +360,14 @@ func TestSaveAndGetVLMRanking(t *testing.T) {
 	}
 }
 
-// TestGetVLMRankingsForFolderMultipleGroups asserts that several ranking
-// groups with different photo counts and rank orderings round-trip through
-// the rewritten LEFT JOIN query. Previously each group was fetched in its
-// own follow-up query — this test is the contract that the aggregator
-// behind the single JOIN produces the same shape.
+// TestGetVLMRankingsForFolderMultipleGroups checks that each group keeps its
+// own photos and rank order through the single LEFT JOIN.
 func TestGetVLMRankingsForFolderMultipleGroups(t *testing.T) {
 	store := newTestStore(t)
 
 	folder := "/photos/event"
 
-	// Group 1: three ranked photos, out-of-insertion order to exercise
-	// the ORDER BY r.rank clause.
+	// Out of order, so that ORDER BY r.rank is tested.
 	group1 := VLMRankingGroupRow{
 		FolderPath: folder, GroupLabel: "cluster-A", PhotoCount: 3,
 		Explanation: "primary cluster", ModelName: "gemma-4", PromptVersion: 1,
@@ -387,7 +377,6 @@ func TestGetVLMRankingsForFolderMultipleGroups(t *testing.T) {
 			{PhotoPath: folder + "/a2.jpg", Rank: 2, RelativeScore: 0.75, TokensUsed: 45},
 		},
 	}
-	// Group 2: two ranked photos in a different cluster, same folder.
 	group2 := VLMRankingGroupRow{
 		FolderPath: folder, GroupLabel: "cluster-B", PhotoCount: 2,
 		Explanation: "secondary cluster", ModelName: "gemma-4", PromptVersion: 1,
@@ -396,7 +385,6 @@ func TestGetVLMRankingsForFolderMultipleGroups(t *testing.T) {
 			{PhotoPath: folder + "/b2.jpg", Rank: 2, RelativeScore: 0.70, TokensUsed: 40},
 		},
 	}
-	// Group in a different folder — must not appear in results.
 	other := VLMRankingGroupRow{
 		FolderPath: "/photos/other", GroupLabel: "cluster-X", PhotoCount: 1,
 		Explanation: "noise", ModelName: "gemma-4", PromptVersion: 1,
@@ -448,16 +436,13 @@ func TestGetVLMRankingsForFolderMultipleGroups(t *testing.T) {
 	}
 }
 
-// TestGetVLMRankingsForFolderEmptyGroup covers the LEFT JOIN edge case: a
-// group row with no matching ranking rows produces one tuple with NULL
-// ranking columns. The aggregator must leave Rankings nil rather than
-// appending a phantom zero-valued VLMRankingRow.
+// TestGetVLMRankingsForFolderEmptyGroup checks that a group without rankings,
+// a row of NULLs from the LEFT JOIN, has nil Rankings.
 func TestGetVLMRankingsForFolderEmptyGroup(t *testing.T) {
 	store := newTestStore(t)
 
 	folder := "/photos/empty-group"
-	// Insert the group row directly without any ranking rows so the
-	// LEFT JOIN has to synthesize NULLs on the right side.
+	// Inserted directly, as a group without a single ranking row.
 	store.mu.Lock()
 	_, err := store.db.Exec(
 		`INSERT INTO vlm_ranking_groups (folder_path, group_label, photo_count, explanation, model_name, prompt_version)
@@ -482,8 +467,8 @@ func TestGetVLMRankingsForFolderEmptyGroup(t *testing.T) {
 	}
 }
 
-// TestGetVLMRankingsForFolderNoGroups asserts an empty result for a folder
-// with no ranking groups at all — not an error, just a zero-length slice.
+// TestGetVLMRankingsForFolderNoGroups checks that a folder without groups is
+// not an error.
 func TestGetVLMRankingsForFolderNoGroups(t *testing.T) {
 	store := newTestStore(t)
 

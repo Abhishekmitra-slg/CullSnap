@@ -69,7 +69,6 @@ func (p *mockProvider) ModelInfo() describe.ModelInfo {
 	return describe.ModelInfo{Name: "mock-model", Backend: "mock"}
 }
 
-// TestManagerInitialState verifies that a newly created manager starts in StateOff.
 func TestManagerInitialState(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	m := NewManager(cfg, nil)
@@ -78,8 +77,6 @@ func TestManagerInitialState(t *testing.T) {
 	}
 }
 
-// TestManagerStartStop verifies EnsureRunning transitions to StateReady and
-// Stop transitions back to StateOff.
 func TestManagerStartStop(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	cfg.KeepAlive = true // prevent idle timer from interfering
@@ -117,8 +114,6 @@ func TestManagerStartStop(t *testing.T) {
 	}
 }
 
-// TestManagerIdleTimeout verifies that the manager stops after IdleTimeout
-// when KeepAlive is false.
 func TestManagerIdleTimeout(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	cfg.KeepAlive = false
@@ -132,7 +127,6 @@ func TestManagerIdleTimeout(t *testing.T) {
 		t.Fatalf("EnsureRunning error: %v", err)
 	}
 
-	// Wait long enough for the idle timer to fire.
 	time.Sleep(200 * time.Millisecond)
 
 	if got := m.State(); got != StateOff {
@@ -140,8 +134,7 @@ func TestManagerIdleTimeout(t *testing.T) {
 	}
 }
 
-// TestManagerKeepAliveIgnoresIdleTimeout verifies that when KeepAlive is true
-// the idle timeout does NOT stop the manager.
+// KeepAlive overrides the idle timeout.
 func TestManagerKeepAliveIgnoresIdleTimeout(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	cfg.KeepAlive = true
@@ -155,7 +148,6 @@ func TestManagerKeepAliveIgnoresIdleTimeout(t *testing.T) {
 		t.Fatalf("EnsureRunning error: %v", err)
 	}
 
-	// Wait past what would be the idle timeout.
 	time.Sleep(200 * time.Millisecond)
 
 	if got := m.State(); got == StateOff {
@@ -165,8 +157,6 @@ func TestManagerKeepAliveIgnoresIdleTimeout(t *testing.T) {
 	_ = m.Stop(context.Background())
 }
 
-// TestManagerEnsureRunningIdempotent verifies that calling EnsureRunning
-// multiple times on an already-running manager is a no-op.
 func TestManagerEnsureRunningIdempotent(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	cfg.KeepAlive = true
@@ -190,7 +180,6 @@ func TestManagerEnsureRunningIdempotent(t *testing.T) {
 	_ = m.Stop(ctx)
 }
 
-// TestManagerConfigUpdate verifies Config returns current config and UpdateConfig changes it.
 func TestManagerConfigUpdate(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	cfg.KeepAlive = false
@@ -208,7 +197,6 @@ func TestManagerConfigUpdate(t *testing.T) {
 	}
 }
 
-// TestManagerStatusOff verifies Status on an un-started manager returns StateOff info.
 func TestManagerStatusOff(t *testing.T) {
 	m := NewManager(DefaultManagerConfig(), nil)
 	s := m.Status()
@@ -220,7 +208,6 @@ func TestManagerStatusOff(t *testing.T) {
 	}
 }
 
-// TestManagerStatusRunning verifies Status reports model info when provider is set and running.
 func TestManagerStatusRunning(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	cfg.KeepAlive = true
@@ -241,7 +228,6 @@ func TestManagerStatusRunning(t *testing.T) {
 	}
 }
 
-// TestManagerProviderModelInfoNil verifies ProviderModelInfo returns empty info with no provider.
 func TestManagerProviderModelInfoNil(t *testing.T) {
 	m := NewManager(DefaultManagerConfig(), nil)
 	info := m.ProviderModelInfo()
@@ -250,7 +236,6 @@ func TestManagerProviderModelInfoNil(t *testing.T) {
 	}
 }
 
-// TestManagerProviderModelInfoSet verifies ProviderModelInfo delegates to the set provider.
 func TestManagerProviderModelInfoSet(t *testing.T) {
 	m := NewManager(DefaultManagerConfig(), nil)
 	m.SetProvider(&mockProvider{})
@@ -260,13 +245,10 @@ func TestManagerProviderModelInfoSet(t *testing.T) {
 	}
 }
 
-// TestManagerResetIdleTimer verifies ResetIdleTimer is safe to call even when no timer is set.
 func TestManagerResetIdleTimer(t *testing.T) {
 	m := NewManager(DefaultManagerConfig(), nil)
-	// Should be safe to call before any timer is set — exercises the cancelLocked no-op branch.
 	m.ResetIdleTimer()
 
-	// Reset while running exercises the AfterFunc branch.
 	cfg := DefaultManagerConfig()
 	cfg.IdleTimeout = 10 * time.Minute
 	m2 := NewManager(cfg, nil)
@@ -278,9 +260,9 @@ func TestManagerResetIdleTimer(t *testing.T) {
 	m2.ResetIdleTimer()
 }
 
-// TestManager_EngineFailureIsDistinguishable guards the batch loops in
-// internal/app: they stop when the engine cannot start (each attempt may block
-// for minutes) but carry on after a failure on a single photo.
+// The batch loops in internal/analysis stop when the engine cannot start
+// (each attempt may block for minutes) but carry on after a failure on a single
+// photo.
 func TestManager_EngineFailureIsDistinguishable(t *testing.T) {
 	startErr := errors.New("binary missing")
 	photoErr := errors.New("bad photo")
@@ -326,8 +308,7 @@ func TestManager_EngineFailureIsDistinguishable(t *testing.T) {
 	}
 }
 
-// TestManager_ShuttingDownIsNotUnavailable keeps a transient idle shutdown from
-// cancelling the rest of a batch.
+// A transient idle shutdown must not cancel the rest of a batch.
 func TestManager_ShuttingDownIsNotUnavailable(t *testing.T) {
 	m := NewManager(DefaultManagerConfig(), nil)
 	m.SetProvider(&mockProvider{})
@@ -339,8 +320,8 @@ func TestManager_ShuttingDownIsNotUnavailable(t *testing.T) {
 	}
 }
 
-// TestManagerReplaceProvider verifies that switching or removing a model never
-// leaves the previous engine running unattended.
+// Switching or removing a model never leaves the previous engine running
+// unattended.
 func TestManagerReplaceProvider(t *testing.T) {
 	oldEngine, newEngine := &mockProvider{}, &mockProvider{}
 	m := NewManager(DefaultManagerConfig(), nil)

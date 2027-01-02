@@ -56,7 +56,6 @@ func newRunningApp(t *testing.T) (a *App, events func() []string) {
 	}
 }
 
-// within fails the test if fn does not return in time.
 func within(t *testing.T, limit time.Duration, what string, fn func()) {
 	t.Helper()
 	done := make(chan struct{})

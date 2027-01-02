@@ -13,7 +13,6 @@ import (
 // sends anything: the window opens the same dialog the person would, and the
 // person decides there.
 
-// maxExported is how many photos one export.request can name.
 const maxExported = 500
 
 type askParams struct {
@@ -33,10 +32,9 @@ type paidParams struct {
 type askResult struct {
 	Status  string `json:"status" sees:"-"` // "waiting" for the person
 	Request string `json:"request" sees:"-"`
-	Photos  int    `json:"photos,omitempty" sees:"-"` // how many it is about
+	Photos  int    `json:"photos,omitempty" sees:"-"`
 }
 
-// ask puts the step before the person.
 func ask(ctx context.Context, c *Call, step Ask) (askResult, error) {
 	if utf8.RuneCountInString(step.Reason) > maxReasonRunes {
 		return askResult{}, Errorf(CodeInvalid, "the reason has at most %d characters", maxReasonRunes)
@@ -172,7 +170,6 @@ func (r conflictsResult) RowCount() int { return len(r.Photos) }
 // FirstRows implements Rows.
 func (r conflictsResult) FirstRows(n int) any { r.Photos = r.Photos[:n]; return r }
 
-// conflicted returns the photos whose stars differ from their file.
 func (r reader) conflicted(ctx context.Context, c *Call) ([]*Photo, error) {
 	files, err := r.library.RatingConflicts(ctx, c.Folder)
 	if err != nil {
@@ -251,7 +248,6 @@ func (r reader) person(ctx context.Context, c *Call, id string) (int, error) {
 	return 0, Errorf(CodeUnknownID, "%s is not among the people any more", id)
 }
 
-// maxNameRunes is the longest name that can be asked for.
 const maxNameRunes = 100
 
 func (r reader) askPerson(ctx context.Context, c *Call, p personParams) (askResult, error) {

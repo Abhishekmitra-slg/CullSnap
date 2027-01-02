@@ -156,16 +156,13 @@ func (r *Runner) Download(ctx context.Context) (err error) {
 	}
 	cullsnapDir := layout.Runtime
 
-	// Step 1: Provision ONNX Runtime shared library.
 	libPath, err := scoring.ProvisionONNXRuntime(ctx, cullsnapDir)
 	if err != nil {
 		return fmt.Errorf("provision ONNX Runtime: %w", err)
 	}
 	logger.Log.Info("analysis: ONNX Runtime provisioned", "path", libPath)
 
-	// Step 2: Download all model files via a shared ModelManager.
-	// This manager uses the same directory (~/.cullsnap/models/) that each plugin's
-	// own ModelManager references, so InitAll below will find the files correctly.
+	// The plugins use the same folder (models/), so InitAll finds the files.
 	mm, mmErr := scoring.NewModelManager(cullsnapDir)
 	if mmErr != nil {
 		return fmt.Errorf("create model manager: %w", mmErr)
@@ -178,7 +175,6 @@ func (r *Runner) Download(ctx context.Context) (err error) {
 		return fmt.Errorf("download models: %w", dlErr)
 	}
 
-	// Verify every model file exists before proceeding to init.
 	modelsDir := filepath.Join(cullsnapDir, "models")
 	for _, m := range allModels {
 		p := filepath.Join(modelsDir, m.Filename)
@@ -188,7 +184,6 @@ func (r *Runner) Download(ctx context.Context) (err error) {
 	}
 	logger.Log.Info("analysis: all models downloaded and verified", "count", len(allModels))
 
-	// Step 3: Initialise all plugins with the provisioned runtime.
 	if initErr := r.registry.InitAll(libPath); initErr != nil {
 		return fmt.Errorf("init plugins: %w", initErr)
 	}

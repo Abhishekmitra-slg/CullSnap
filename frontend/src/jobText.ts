@@ -1,4 +1,3 @@
-// How the window names and orders background work.
 import { sendingTo } from './aiWords';
 import { formatCount } from './numbers';
 
@@ -35,7 +34,7 @@ export function jobRank(kind: string): number {
     return rank < 0 ? ORDER.length : rank;
 }
 
-// The steps of an analysis. Other jobs name files or nothing as their step.
+// Only an analysis has named steps; other jobs name files or nothing.
 const STEPS: Record<string, string> = {
     scanning: 'Scanning photos',
     filtering: 'Filtering candidates',

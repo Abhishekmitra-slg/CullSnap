@@ -31,7 +31,6 @@ func (v Value) rank() int {
 	return 0
 }
 
-// atMost returns v, or limit where v is more open than limit.
 func (v Value) atMost(limit Value) Value {
 	if v.rank() > limit.rank() {
 		v = limit
@@ -69,11 +68,11 @@ const (
 	Analysis Group = "analysis" // local analysis and the search for similar shots
 	Marks    Group = "marks"
 	People   Group = "people"
-	Move     Group = "move"   // move rejects or similar shots aside
-	Export   Group = "export" //
-	Open     Group = "open"   // change the folder that is shown
-	Paid     Group = "paid"   // analysis with the person's own key
-	Bring    Group = "bring"  // bring photos in
+	Move     Group = "move" // move rejects or similar shots aside
+	Export   Group = "export"
+	Open     Group = "open"  // change the folder that is shown
+	Paid     Group = "paid"  // analysis with the person's own key
+	Bring    Group = "bring" // bring photos in
 	Settings Group = "settings"
 )
 

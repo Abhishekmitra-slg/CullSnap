@@ -30,7 +30,6 @@ import (
 // are the only ways from a ticket to runTicket, which alone builds a describer
 // that sends.
 
-// The scopes of a run.
 const (
 	scopeMissing = "missing" // photos without a description
 	scopePicked  = "picked"  // picked ones of those
@@ -167,7 +166,6 @@ func (r *cloudRun) send(delta int) {
 	r.job.SetDestination(r.ticket.provider.Name, r.ticket.price.Source == llm.PriceLocal)
 }
 
-// paidSteps is a confirmed run as the analysis sees it.
 type paidSteps struct {
 	a   *App
 	run *cloudRun
@@ -193,7 +191,6 @@ func (a *App) registerCloudRun(run *cloudRun, cancel context.CancelFunc) {
 	a.cloudAI.running[run] = struct{}{}
 }
 
-// pausing reports whether a run is ending because the person paused it.
 func (a *App) pausing(run *cloudRun) bool {
 	if a.appContext().Err() != nil {
 		return false // quitting
@@ -226,7 +223,6 @@ func (a *App) endCloudRun(run *cloudRun, job *jobs.Handle) {
 	logger.Log.Debug("app: a paid run can be continued", "folder", run.ticket.folder)
 }
 
-// runningPaidRuns returns the ids of the runs that are under way.
 func (a *App) runningPaidRuns() []string {
 	a.cloudAI.mu.Lock()
 	defer a.cloudAI.mu.Unlock()
@@ -237,7 +233,6 @@ func (a *App) runningPaidRuns() []string {
 	return ids
 }
 
-// paidRunGoing reports whether a run to a provider is under way.
 func (a *App) paidRunGoing() bool {
 	a.cloudAI.mu.Lock()
 	defer a.cloudAI.mu.Unlock()
@@ -655,7 +650,6 @@ func promptBytes(instructions string, n int) (description, rank int64) {
 	return description, rank
 }
 
-// monthUse is what counts against the month's budget of a provider.
 func (a *App) monthUse(providerID string) (budget.Usage, error) {
 	return a.store.AIUsageOfMonth(providerID, time.Now().Format("2006-01"))
 }
@@ -953,7 +947,6 @@ func (a *App) runLeft(t *cloudTicket) (cost budget.Money, tokens int64, err erro
 	return max(cost, 0), max(tokens, 0), nil
 }
 
-// canContinue says whether a paused run can go on as confirmed.
 func (a *App) canContinue(t *cloudTicket) (cost budget.Money, tokens int64, err error) {
 	if err := a.unchanged(t); err != nil {
 		return 0, 0, err
@@ -1427,7 +1420,6 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 	return out.Described, compared, missing, photos
 }
 
-// paidResult is what a part of a paid run used, for the window to say at its end.
 func (r *cloudRun) paidResult() *analysis.AIPaidResult {
 	spent := r.budget.Spent()
 	return &analysis.AIPaidResult{

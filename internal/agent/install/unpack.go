@@ -16,7 +16,6 @@ import (
 	"strings"
 )
 
-// limits bounds what one agent may unpack to.
 type limits struct {
 	files int
 	bytes int64
@@ -174,7 +173,6 @@ func (u *unpacker) target(name, folder string, strip bool) (string, error) {
 	return path.Join(folder, clean), nil
 }
 
-// claim notes a path and the folders above it.
 func (u *unpacker) claim(rel string, folder bool) error {
 	for name, isFolder := rel, folder; name != "."; name, isFolder = path.Dir(name), true {
 		key := strings.ToLower(name)

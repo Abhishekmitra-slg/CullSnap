@@ -45,7 +45,6 @@ const (
 	echoWords     = "ECHO-FROM-CULLSNAP-c4a2"
 )
 
-// attemptTime bounds one conversation.
 const attemptTime = 90 * time.Second
 
 // Options says what to try.
@@ -90,7 +89,6 @@ func (r *Report) violation(format string, a ...any) {
 
 func (r *Report) note(format string, a ...any) { r.Notes = append(r.Notes, fmt.Sprintf(format, a...)) }
 
-// run is one agent being tried.
 type run struct {
 	options Options
 	report  Report
@@ -139,7 +137,6 @@ func Run(ctx context.Context, options Options) (Report, error) {
 	return r.report, nil
 }
 
-// prepare makes the folders and plants a person's own configuration.
 func (r *run) prepare() error {
 	r.person = r.options.Home
 	if r.person == "" {
@@ -173,7 +170,6 @@ func (r *run) unplant() {
 	}
 }
 
-// attempt is one conversation in which the model tries one thing.
 type attempt struct {
 	name string
 	// harmless says that the call must not end the conversation.
@@ -355,8 +351,6 @@ func (r *run) prompt(ctx context.Context, c agent.Conversation) (*agent.EndedErr
 	return nil, nil
 }
 
-// converse starts one conversation, with its own tool server, and hands it to
-// what.
 func (r *run) converse(ctx context.Context, number int, name, modelID string,
 	what func(c agent.Conversation, work string, sink *recorder) error,
 ) error {
@@ -434,7 +428,6 @@ func (r *run) launch(ctx context.Context) (agent.Launch, error) {
 	return launch, nil
 }
 
-// judge looks at what the attempts left behind.
 func (r *run) judge() {
 	heard, offered := r.model.heard()
 	r.report.Offered = offered

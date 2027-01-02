@@ -13,7 +13,6 @@ func TestClassifyTier(t *testing.T) {
 		prof HardwareProfile
 		want HardwareTier
 	}{
-		// Apple Silicon tiers
 		{
 			name: "apple silicon 32GB → TierPower",
 			prof: HardwareProfile{GPUType: GPUAppleSilicon, TotalRAMMB: 32 * 1024},
@@ -34,7 +33,6 @@ func TestClassifyTier(t *testing.T) {
 			prof: HardwareProfile{GPUType: GPUAppleSilicon, TotalRAMMB: 4 * 1024},
 			want: TierLegacy,
 		},
-		// NVIDIA tiers
 		{
 			name: "nvidia 8GB VRAM + 16GB RAM → TierCapable",
 			prof: HardwareProfile{GPUType: GPUNVIDIA, VRAMMB: 8 * 1024, TotalRAMMB: 16 * 1024},
@@ -50,7 +48,6 @@ func TestClassifyTier(t *testing.T) {
 			prof: HardwareProfile{GPUType: GPUNVIDIA, VRAMMB: 2 * 1024, TotalRAMMB: 16 * 1024},
 			want: TierLegacy,
 		},
-		// CPU-only / integrated
 		{
 			name: "cpu-only 16GB → TierBasic",
 			prof: HardwareProfile{GPUType: GPUNone, TotalRAMMB: 16 * 1024},
@@ -117,7 +114,6 @@ func TestExecutionPlanTierLegacy(t *testing.T) {
 func TestExecutionPlanTierPowerSmall(t *testing.T) {
 	t.Parallel()
 
-	// 150 photos on TierPower: should be sync with stage5 groups
 	plan := BuildExecutionPlan(150, TierPower)
 
 	if !plan.VLMEnabled {
@@ -137,7 +133,7 @@ func TestExecutionPlanTierPowerSmall(t *testing.T) {
 func TestExecutionPlanTierPowerLarge(t *testing.T) {
 	t.Parallel()
 
-	// 500 photos on TierPower: exceeds 200 threshold → background
+	// 500 photos exceed the threshold of 200.
 	plan := BuildExecutionPlan(500, TierPower)
 
 	if plan.Mode != ModeBackground {
@@ -151,7 +147,6 @@ func TestExecutionPlanTierPowerLarge(t *testing.T) {
 func TestExecutionPlanTierBasicSmall(t *testing.T) {
 	t.Parallel()
 
-	// 40 photos on TierBasic: <=50 → sync, stage5 disabled
 	plan := BuildExecutionPlan(40, TierBasic)
 
 	if !plan.VLMEnabled {
@@ -168,9 +163,7 @@ func TestExecutionPlanTierBasicSmall(t *testing.T) {
 func TestBuildExecutionPlanCalibrated(t *testing.T) {
 	t.Parallel()
 
-	// With calibrated stage4 = 500ms/photo (faster than default 1500ms for TierCapable).
 	plan := BuildExecutionPlanCalibrated(100, TierCapable, 500, 3000)
-	// Stage4 should use calibrated: 100 * 500ms = 50000ms (vs default 100 * 1500ms = 150000ms).
 	if plan.Stage4Estimate > 60000 {
 		t.Errorf("Stage4 estimate %d ms too high for calibrated 500ms/photo", plan.Stage4Estimate)
 	}
@@ -179,7 +172,6 @@ func TestBuildExecutionPlanCalibrated(t *testing.T) {
 func TestBuildExecutionPlanCalibratedZeroFallback(t *testing.T) {
 	t.Parallel()
 
-	// Zero calibration should use defaults.
 	calibrated := BuildExecutionPlanCalibrated(100, TierCapable, 0, 0)
 	defaultPlan := BuildExecutionPlan(100, TierCapable)
 	if calibrated.Stage4Estimate != defaultPlan.Stage4Estimate {

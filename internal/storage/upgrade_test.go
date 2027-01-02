@@ -40,7 +40,6 @@ func makeOldDatabase(t *testing.T, path string) {
 	require.NoError(t, db.Close())
 }
 
-// backupFiles returns every file in the folder of dbPath that belongs to a backup.
 func backupFiles(t *testing.T, dbPath string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Dir(dbPath))
@@ -61,7 +60,6 @@ func queryString(t *testing.T, db *sql.DB, query string) string {
 	return got
 }
 
-// assertUntouched checks that an old database has its old schema, data and version.
 func assertUntouched(t *testing.T, db *sql.DB) {
 	t.Helper()
 	assert.Equal(t, "0", queryString(t, db, "PRAGMA user_version"))
@@ -76,7 +74,6 @@ func sqlStep(name, query string) upgradeStep {
 	}}
 }
 
-// changingStep changes both the schema and the data.
 var changingStep = upgradeStep{name: "change", apply: func(tx *sql.Tx) error {
 	if _, err := tx.Exec("CREATE TABLE added (n INTEGER)"); err != nil {
 		return err

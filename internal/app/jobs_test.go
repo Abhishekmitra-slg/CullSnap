@@ -20,7 +20,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// lastJob returns the newest job of a kind, which must have ended.
 func lastJob(t *testing.T, a *App, kind string) jobs.Job {
 	t.Helper()
 	list := a.GetJobs()

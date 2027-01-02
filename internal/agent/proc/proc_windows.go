@@ -88,7 +88,6 @@ func newJob() (windows.Handle, error) {
 	return job, nil
 }
 
-// adopt puts the suspended process into the job and lets it run.
 func adopt(job windows.Handle, pid uint32) error {
 	process, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, pid)
 	if err != nil {
@@ -139,7 +138,6 @@ func resume(pid uint32) error {
 // children is empty on Windows: the job knows them all.
 func (t tree) children() []processID { return nil }
 
-// kill ends every process in the job.
 func (t tree) kill() {
 	// Fails only for a handle that is closed, whose processes have ended with it.
 	_ = windows.TerminateJobObject(t.job, 1)

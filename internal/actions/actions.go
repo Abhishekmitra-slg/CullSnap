@@ -140,9 +140,9 @@ type Spec struct {
 // Action is one thing that can be done with CullSnap.
 type Action struct {
 	spec    Spec
-	why     string // why a closed action is closed
+	why     string
 	in, out *jsonschema.Schema
-	result  reflect.Type // of what the handler answers
+	result  reflect.Type
 	input   *jsonschema.Resolved
 	run     runner
 	err     error // why Define could not make it; NewList reports it
@@ -251,7 +251,6 @@ func (a *Action) Operation(origin permission.Origin) permission.Operation {
 
 var idPattern = regexp.MustCompile(`^[a-z]+(_[a-z]+)*(\.[a-z]+(_[a-z]+)*)+$`)
 
-// check says everything that is wrong with one action.
 func (a *Action) check() error {
 	if a.err != nil {
 		return a.err

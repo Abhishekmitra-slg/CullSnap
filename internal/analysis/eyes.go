@@ -2,9 +2,9 @@ package analysis
 
 import "cullsnap/internal/storage"
 
-// What the window says about the eyes of a face. It is the AI's opinion only:
-// nothing is scored, ranked or rejected by it, because laughing and looking down
-// read as closed eyes and are often the photos worth keeping.
+// What the window says about the eyes of a face. It is the AI's opinion
+// only: nothing is scored, ranked or rejected by it, because laughing and looking
+// down read as closed eyes and are often worth keeping.
 const (
 	EyesMayBeClosed = "closed"
 	EyesUnsure      = "unsure"

@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// ---- CosineSim tests ----
-
 func TestCosineSim_Identical(t *testing.T) {
 	t.Parallel()
 	a := []float32{1, 0, 0}
@@ -54,12 +52,10 @@ func TestCosineSim_DifferentLengths(t *testing.T) {
 	}
 }
 
-// ---- ClusterFacesAgglomerative tests ----
-
 func TestClusterFacesAgglomerative_TwoPeople(t *testing.T) {
 	t.Parallel()
-	// Two distinct pairs: pair A ~ [1,0,0], pair B ~ [0,1,0].
-	// Within each pair the embeddings are nearly identical; between pairs they are orthogonal.
+	// Within each pair the embeddings are nearly identical; between pairs they
+	// are orthogonal.
 	a1 := []float32{1.0, 0.0, 0.0}
 	a2 := []float32{0.99, 0.01, 0.0}
 	b1 := []float32{0.0, 1.0, 0.0}
@@ -107,7 +103,6 @@ func TestClusterFacesAgglomerative_Empty(t *testing.T) {
 
 func TestClusterFacesAgglomerative_AllDifferent(t *testing.T) {
 	t.Parallel()
-	// Three mutually orthogonal embeddings → three separate clusters.
 	faces := []FaceEmbedding{
 		{PhotoPath: "p1.jpg", DetectionID: 1, Embedding: []float32{1, 0, 0}},
 		{PhotoPath: "p2.jpg", DetectionID: 2, Embedding: []float32{0, 1, 0}},
@@ -118,8 +113,6 @@ func TestClusterFacesAgglomerative_AllDifferent(t *testing.T) {
 		t.Fatalf("expected 3 clusters, got %d", len(clusters))
 	}
 }
-
-// ---- averageEmbeddings tests ----
 
 func TestAverageEmbeddings(t *testing.T) {
 	t.Parallel()
@@ -136,9 +129,8 @@ func TestAverageEmbeddings(t *testing.T) {
 	}
 }
 
-// TestClusterFacesAgglomerative_MeanSimilarity verifies that a group is judged by
-// all of its faces. The average of varied faces looks alike to everyone, so
-// comparing averages made large groups swallow other people.
+// A group is judged by all of its faces. The average of varied faces looks
+// alike to everyone, so comparing averages made large groups swallow other people.
 func TestClusterFacesAgglomerative_MeanSimilarity(t *testing.T) {
 	// Every face shares 0.3 of its look with every other, and people nothing more.
 	common := math.Sqrt(0.3)

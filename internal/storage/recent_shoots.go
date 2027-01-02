@@ -28,7 +28,6 @@ func (s *SQLiteStore) SaveShootSummary(dir string, summary ShootSummary) error {
 		dir, summary.Photos, summary.FirstTaken, summary.CoverPath, summary.CoverModified); err != nil {
 		return fmt.Errorf("failed to save the summary of %s: %w", dir, err)
 	}
-	// Folders that have dropped off the list of recent folders are forgotten.
 	if _, err := s.db.Exec("DELETE FROM recent_shoots WHERE path NOT IN (SELECT path FROM recents)"); err != nil {
 		return fmt.Errorf("failed to tidy the folder summaries: %w", err)
 	}

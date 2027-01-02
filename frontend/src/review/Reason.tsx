@@ -1,5 +1,4 @@
-// Why a photo is suggested, below it and never over it. Several suggestions are
-// listed with their names, the newest first.
+// Shown below the photo and never over it.
 import {visible} from '../assistant/parseMarkdown';
 import {caution, suggestedPhrase, type Row} from './rows';
 import styles from './review.module.css';

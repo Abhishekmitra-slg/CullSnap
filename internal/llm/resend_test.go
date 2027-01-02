@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The frames of HTTP/2 that the server below needs.
 const (
 	frameData         = 0x0
 	frameRSTStream    = 0x3

@@ -70,6 +70,10 @@ export interface RequestEvent {
     name?: string;
     /** What a setting should become. */
     value?: string;
+    /** Of a connected program only: its name, when it asked and when the request ends. */
+    from?: string;
+    made?: string;
+    ends?: string;
 }
 
 /** agent:limit: a limit of 7.5 was reached. */
@@ -111,7 +115,7 @@ export type Item =
     | {kind: 'steps'; key: string; turn: number; steps: readonly StepEvent[]}
     | {kind: 'proposal'; key: string; proposal: ProposalEvent}
     | {kind: 'requests'; key: string; turn: number; requests: readonly RequestEvent[]}
-    | {kind: 'limit'; key: string; limit: LimitEvent}
+    | {kind: 'limit'; key: string; limit: LimitEvent; passed?: boolean}
     | {kind: 'show'; key: string; turn: number; files: readonly string[]};
 
 /** Whom the conversation is with, and the folder it is about. */

@@ -14,7 +14,6 @@ import (
 
 var _ llm.Chatter = (*Provider)(nil)
 
-// chatBlock is a block of a message of a conversation.
 type chatBlock struct {
 	Type      string          `json:"type"`
 	Text      string          `json:"text,omitempty"`
@@ -33,8 +32,7 @@ type chatMessage struct {
 	Content []json.RawMessage `json:"content"`
 }
 
-// picturesAndText returns the blocks of a message's pictures and words. The API
-// refuses an empty block of text.
+// The API refuses an empty block of text.
 func picturesAndText(pictures [][]byte, text string) []block {
 	var out []block
 	for _, picture := range pictures {

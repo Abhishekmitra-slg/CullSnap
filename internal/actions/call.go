@@ -89,6 +89,12 @@ type Named interface {
 	Names() bool
 }
 
+// Bounded is a Scope that may see only some folders. A list of folders gives the
+// path of those alone: a folder's name often says whose photos it holds.
+type Bounded interface {
+	Permitted(ctx context.Context, folder string) bool
+}
+
 // Ended is how a call ended.
 type Ended struct {
 	Verdict  permission.Verdict // empty when it ended before the gate was asked
@@ -198,7 +204,6 @@ func (l *List) Invoke(ctx context.Context, scope Scope, tool string, raw []byte)
 	return Reply{}, Errorf(CodeFailed, "CullSnap could not do this")
 }
 
-// typedRunner is the part of a call that needs the parameters' type.
 func typedRunner[P, R any](id string, input validator, handler func(context.Context, *Call, P) (R, error)) runner {
 	return func(ctx context.Context, c *Call, op permission.Operation, raw []byte) (Reply, error) {
 		params, err := decode[P](input, raw)
@@ -249,7 +254,6 @@ func wrongArguments(err error) *Error {
 	return Errorf(CodeInvalid, "wrong arguments: %s", truncate(err.Error(), maxReason))
 }
 
-// decide asks the gate and puts its answer in the call.
 func (c *Call) decide(ctx context.Context, op permission.Operation, params any) error {
 	rules, err := c.Scope.Rules(ctx)
 	if err != nil {

@@ -35,14 +35,12 @@ func TestAIUsage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, budget.Usage{Requests: 1, Photos: 1, InputTokens: 7 + 15, OutputTokens: 3, Cost: 140}, got)
 
-	// Another provider and another month are counted apart.
 	for _, key := range [][2]string{{"q", "2026-12"}, {"p", "2027-01"}} {
 		got, err = store.AIUsageOfMonth(key[0], key[1])
 		require.NoError(t, err)
 		assert.Zero(t, got)
 	}
 
-	// Removing the provider and clearing the descriptions keep the record.
 	require.NoError(t, store.DeleteAIProvider("p"))
 	require.NoError(t, store.ClearAllVLMData(actor(store)))
 	got, err = store.AIUsageOfMonth("p", "2026-12")
@@ -70,7 +68,6 @@ func TestAIUsageRows(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, ok)
 	}
-	// One row with a settled request and an open hold.
 	ok, err := store.ReserveAIUsage(entries[5], hold, budget.Limits{})
 	require.NoError(t, err)
 	require.True(t, ok)

@@ -31,7 +31,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// scope is a caller with no session behind it.
 type scope struct {
 	kind   actions.Kind
 	rules  []permission.Rule

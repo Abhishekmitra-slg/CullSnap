@@ -21,7 +21,6 @@ const split = (n: number, line: AIUsageLine) =>
 
 type Row = AIUsageLine & {key: string; label: string; source2?: string};
 
-// A run has its date first, and what it went to beside it.
 function Table({caption, first, second, rows}: {caption: string; first: string; second?: string; rows: Row[]}) {
     return (
         <table className={styles.table}>

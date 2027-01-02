@@ -16,7 +16,6 @@ const (
 	shownNote    = "A picture was shown here."
 )
 
-// window is the input that a conversation has to stay within.
 func (c *conversation) window() int64 {
 	if c.config.Price.MaxInput > 0 {
 		return c.config.Price.MaxInput

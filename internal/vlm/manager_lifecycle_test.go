@@ -464,9 +464,8 @@ func TestManagerCancelDuringRestart(t *testing.T) {
 	within(t, "ScorePhoto", func() { <-scored })
 }
 
-// TestManagerKeepAliveAppliesToRunningEngine verifies that the setting works on an engine
-// that is already running: turned on, the pending stop is cancelled, and turned off, the
-// engine stops after the timeout.
+// The setting works on a running engine: turned on, the pending stop is
+// cancelled, and turned off, the engine stops after the timeout.
 func TestManagerKeepAliveAppliesToRunningEngine(t *testing.T) {
 	m := testManager(t, &mockProvider{}, func(c *ManagerConfig) { c.IdleTimeout = 100 * time.Millisecond })
 	if err := m.EnsureRunning(context.Background()); err != nil {

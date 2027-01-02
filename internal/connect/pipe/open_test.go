@@ -44,8 +44,8 @@ func TestOpen(t *testing.T) {
 	// An app that comes up without taking connections, as with none switched on.
 	app := func(string, []string) error {
 		started.Add(1)
-		// A real app takes a moment before it holds the lock. Without one, two
-		// that did not wait for each other would not be noticed.
+		// A real app takes a moment before it holds the lock; without one, two that
+		// did not wait for each other would go unnoticed.
 		time.Sleep(50 * time.Millisecond)
 		release, err := applock.Hold(filepath.Join(config, applock.Name))
 		if err == nil {

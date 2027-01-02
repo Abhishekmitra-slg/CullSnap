@@ -241,7 +241,6 @@ func (r *Runner) Run(ctx context.Context, folderPath string, paid PaidRun) {
 	// scored or grouped, and what is stored of both stays.
 	describeOnly := paid != nil && paid.DescribeOnly()
 
-	// Step 1: Scan directory for photos.
 	r.progress.Step(ctx, "ai:step-started", AIStepEvent{Step: "scanning", Total: 0})
 	photos, err := scanner.ScanDirectory(folderPath)
 	if err != nil {
@@ -258,7 +257,6 @@ func (r *Runner) Run(ctx context.Context, folderPath string, paid PaidRun) {
 	r.progress.Step(ctx, "ai:step-completed", AIStepEvent{Step: "scanning", Total: total})
 	logger.Log.Info("analysis: AI analysis scanning complete", "photos", total)
 
-	// Step 2: Filter already-scored photos.
 	r.progress.Step(ctx, "ai:step-started", AIStepEvent{Step: "filtering", Total: total})
 	var toScore []model.Photo
 	for i := range photos {
@@ -304,7 +302,6 @@ func (r *Runner) Run(ctx context.Context, folderPath string, paid PaidRun) {
 			}
 		}
 
-		// Step 4: Cluster faces.
 		clusterCount = r.groupFaces(ctx, scoring, folderPath)
 		outcome = trace.OutcomeDone
 		if scored < len(toScore) {
@@ -343,16 +340,14 @@ func (r *Runner) Run(ctx context.Context, folderPath string, paid PaidRun) {
 		}
 		plan := vlm.BuildExecutionPlan(len(toDescribe), r.engine.Tier())
 
-		// Step 5: VLM Stage 4 — Individual photo scoring.
 		engineOK := true
 		engineUsed := false // by either step, see inferForAnalysis
 		if plan.VLMEnabled && len(toDescribe) > 0 {
 			described, engineOK = r.descriptions.DescribeHere(ctx, folderPath, toDescribe, plan, &engineUsed, scoring)
 		}
 
-		// Step 6: VLM Stage 5 — Pairwise ranking. People are ranked across the whole
-		// folder, so its size decides. Skipped after an engine failure, since another
-		// start would block again.
+		// People are ranked across the whole folder, so its size decides. Skipped
+		// after an engine failure, since another start would block again.
 		folderPlan := vlm.BuildExecutionPlan(total, r.engine.Tier())
 		if engineOK && ctx.Err() == nil && folderPlan.Stage5Count > 0 {
 			compared = r.descriptions.RankHere(ctx, folderPath, &engineUsed, scoring)
@@ -416,7 +411,6 @@ func (r *Runner) groupFaces(ctx context.Context, by trace.By, folderPath string)
 // had a score. ok is false if the run ended here, which the frontend knows by then;
 // the counts then say what was saved before it ended.
 func (r *Runner) scorePhotos(ctx context.Context, by trace.By, toScore []model.Photo, skipped int) (photoCount, faceCount int, ok bool) {
-	// Step 3: Score photos with worker pool.
 	r.progress.Step(ctx, "ai:step-started", AIStepEvent{Step: "scoring", Current: skipped, Total: skipped + len(toScore)})
 
 	numWorkers := workerCount()

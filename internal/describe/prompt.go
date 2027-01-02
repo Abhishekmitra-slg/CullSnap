@@ -5,11 +5,10 @@ import (
 	"strings"
 )
 
-// PromptVersion is incremented whenever prompts change materially.
-// Stored alongside cached VLM results so stale scores can be invalidated.
+// PromptVersion is raised when the prompts change materially, which marks
+// cached results as stale.
 const PromptVersion = 1
 
-// systemPromptBase is the base system prompt for CullSnap's photo analysis engine.
 const systemPromptBase = `You are CullSnap's photo analysis engine. Your job is to evaluate photographs for quality and help photographers identify their best shots.
 
 Rules:
@@ -19,8 +18,8 @@ Rules:
 - Always respond with valid JSON matching the schema provided. Do not include markdown code fences or extra text.
 - Differentiate quality decisively — do not cluster all scores near 0.7.`
 
-// SystemPrompt returns the system prompt for the VLM.
-// If customInstructions is non-empty, they are appended with a labelled prefix.
+// SystemPrompt returns the system prompt, with customInstructions appended
+// under a label.
 func SystemPrompt(customInstructions string) string {
 	if customInstructions == "" {
 		return systemPromptBase

@@ -83,7 +83,8 @@ it('says on the first send what CullSnap’s assistant may cost', async () => {
     const user = userEvent.setup();
     render(<AssistantTab assistants={[own]} folder="/shoots/harbour" current="" selected={() => []} onLeave={() => {}} onReviewRequest={() => {}} />);
     await user.type(screen.getByRole('textbox'), 'Which is sharpest?');
-    await user.click(screen.getByRole('button', {name: 'Send · up to $0.50'}));
+    expect(screen.getByText('Up to $0.50 left in this conversation')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Send'}));
     act(() => receiveCost({spent: 30, limit: 50}));
-    expect(screen.getByRole('button', {name: 'Send · up to $0.20'})).toBeTruthy();
+    expect(screen.getByText('Up to $0.20 left in this conversation')).toBeTruthy();
 });

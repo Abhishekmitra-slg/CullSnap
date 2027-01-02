@@ -19,16 +19,14 @@ type repo struct {
 	root string
 	// files are all paths from the root, with slashes.
 	files map[string]bool
-	// dirs are the folders that hold them.
-	dirs map[string]bool
+	dirs  map[string]bool
 	// names are the base names of the files.
 	names map[string]bool
 	// words are the identifiers in the source.
 	words map[string]bool
 	// packages are the Go packages by their folder.
 	packages map[string]*goPackage
-	// imports are the import paths of the Go files.
-	imports map[string]bool
+	imports  map[string]bool
 }
 
 type goPackage struct {

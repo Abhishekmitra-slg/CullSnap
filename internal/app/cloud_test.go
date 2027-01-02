@@ -146,7 +146,6 @@ func (f *cloudFixture) addProvider(profile, model, key string) string {
 	return id
 }
 
-// agree agrees as a person who read the text now.
 func (f *cloudFixture) agree(id string) error {
 	f.t.Helper()
 	asked, err := f.a.GetAIConsent(id, "")
@@ -154,7 +153,6 @@ func (f *cloudFixture) agree(id string) error {
 	return f.a.AgreeToAIProvider(id, consentVersion, asked.Host)
 }
 
-// sent is how many questions the provider got since the set-up.
 func (f *cloudFixture) sent() int {
 	n := 0
 	for _, r := range f.server.Requests() {
@@ -221,7 +219,6 @@ func (f *cloudFixture) usage() []string {
 	return runs
 }
 
-// samePerson makes the first two photos show one person.
 func (f *cloudFixture) samePerson() {
 	f.t.Helper()
 	require.NoError(f.t, f.a.RunAIAnalysis(f.folder))

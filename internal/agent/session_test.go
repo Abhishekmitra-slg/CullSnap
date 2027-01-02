@@ -26,7 +26,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// talk is a Conversation of the tests.
 type talk struct {
 	prompt func(context.Context) (Turn, error)
 	reason *EndedError // set before the conversation ends
@@ -64,7 +63,6 @@ func (t *talk) Close(context.Context) error {
 }
 func (t *talk) end() { t.once.Do(func() { close(t.done) }) }
 
-// opener hands out the conversations of a test and counts what was released.
 type opener struct {
 	mu       sync.Mutex
 	opened   []*talk

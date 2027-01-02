@@ -88,11 +88,9 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
     const [progress, setProgress] = useState<DownloadProgress | null>(null);
     const unsubRef = useRef<(() => void) | null>(null);
 
-    // Fetch hardware status on open
     useEffect(() => {
         if (!visible) return;
 
-        // Reset modal state whenever it opens
         setStatus(null);
         setStatusError(null);
         setDownloading(false);
@@ -121,7 +119,6 @@ export function AIOnboardingModal({ visible, onClose }: Props) {
         });
     }, [visible]);
 
-    // Subscribe to download progress events
     useEffect(() => {
         if (!visible || !downloading) return;
 

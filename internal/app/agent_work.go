@@ -18,8 +18,6 @@ import (
 	"github.com/disintegration/imaging"
 )
 
-// What the tools read of faces and rankings, and the work they start.
-
 // similarThreshold is how alike shots have to be, as the window searches.
 const similarThreshold = 8
 
@@ -180,7 +178,7 @@ func (l agentLibrary) FindSimilar(ctx context.Context, dir string) (func() bool,
 	}, nil)
 	if !started {
 		stop()
-		// To give back the search's turn.
+		// Gives back the search's turn.
 		_ = run()
 		return nil, actions.Errorf(actions.CodeRefused, "CullSnap is closing")
 	}

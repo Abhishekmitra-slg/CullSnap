@@ -8,7 +8,6 @@ import (
 // The tools that start work on this computer. None of them stops work that it
 // did not start.
 
-// The kinds of work a caller starts.
 const (
 	workAnalysis = "analysis"
 	workSearch   = "search"
@@ -22,7 +21,6 @@ type stopResult struct {
 	Stopped bool `json:"stopped" sees:"-"` // false if nothing of this caller was running
 }
 
-// work keeps how to stop what each caller started.
 type work struct {
 	mu    sync.Mutex
 	stops map[string]map[string]func() bool // by caller id and kind
@@ -41,7 +39,6 @@ func (w *work) keep(caller, kind string, stop func() bool) {
 	w.stops[caller][kind] = stop
 }
 
-// stop ends all work of a caller and reports whether any of it still ran.
 func (w *work) stop(caller string) (stopped bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()

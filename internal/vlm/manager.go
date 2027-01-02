@@ -201,9 +201,9 @@ func (m *Manager) Config() ManagerConfig {
 	return m.config
 }
 
-// UpdateConfig changes the current config with change, which must not call the manager.
-// Taking a function keeps two callers that change different values from undoing each
-// other. A running engine follows the new idle settings at once.
+// UpdateConfig changes the config with change, which must not call the
+// manager. Taking a function keeps two callers that change different values from
+// undoing each other. A running engine follows the new idle settings at once.
 func (m *Manager) UpdateConfig(change func(cfg *ManagerConfig)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -218,10 +218,9 @@ func (m *Manager) UpdateConfig(change func(cfg *ManagerConfig)) {
 	}
 }
 
-// SetCustomInstructions caches the sanitized custom-instruction suffix that
-// backends append to the system prompt on every inference. The caller must
-// pass an already-sanitized string; the manager does NOT re-sanitize so the
-// cached hash stays stable across sanitizer rule changes.
+// SetCustomInstructions sets what every request carries. The manager does
+// not sanitize it, so that the cached hash stays stable when the sanitizer rules
+// change: the caller must pass a sanitized string.
 func (m *Manager) SetCustomInstructions(sanitized string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -233,9 +232,8 @@ func (m *Manager) SetCustomInstructions(sanitized string) {
 	}
 }
 
-// CustomInstructions returns the currently cached suffix. Backends call this
-// once per inference rather than reading from storage to keep the hot path
-// off the SQLite mutex.
+// CustomInstructions returns that suffix. It is read for each request
+// from here, which keeps the hot path off the SQLite mutex.
 func (m *Manager) CustomInstructions() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -325,7 +323,6 @@ func (m *Manager) startLocked(attempt *startAttempt) error {
 		)
 	}
 
-	// Release lock during blocking Start.
 	m.mu.Unlock()
 	err := p.Start(attempt.ctx)
 	m.mu.Lock()
@@ -705,9 +702,8 @@ func (m *Manager) Status() ManagerStatus {
 	return status
 }
 
-// ScorePhoto ensures the provider is running and delegates to provider.ScorePhoto.
-// The cached custom-instruction suffix is stamped onto the request so backends
-// don't need access to app config.
+// ScorePhoto starts the engine if needed and describes a photo, with the
+// person's instructions added to the request.
 func (m *Manager) ScorePhoto(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error) {
 	return infer(ctx, m, func(p VLMProvider, instructions string) (*describe.VLMScore, error) {
 		if req.CustomInstructions == "" {
@@ -717,9 +713,7 @@ func (m *Manager) ScorePhoto(ctx context.Context, req describe.ScoreRequest) (*d
 	})
 }
 
-// RankPhotos ensures the provider is running and delegates to provider.RankPhotos.
-// The cached custom-instruction suffix is stamped onto the request so backends
-// don't need access to app config.
+// RankPhotos is ScorePhoto for a ranking.
 func (m *Manager) RankPhotos(ctx context.Context, req describe.RankRequest) (*describe.RankingResult, error) {
 	return infer(ctx, m, func(p VLMProvider, instructions string) (*describe.RankingResult, error) {
 		if req.CustomInstructions == "" {

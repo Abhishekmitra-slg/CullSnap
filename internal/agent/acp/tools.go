@@ -18,7 +18,6 @@ type seen struct {
 	rawInput json.RawMessage
 }
 
-// call is what is known about one tool call of the agent's.
 type call struct {
 	title, kind, status string
 	ours                bool
@@ -27,7 +26,7 @@ type call struct {
 	reported            bool // the tripwire has looked at its end
 }
 
-// note takes what a call's update says. A call once recognised stays so.
+// A call once recognised stays so.
 func (c *call) note(rule agent.Recognise, ownTools []string, s seen) {
 	switch rule {
 	case agent.RecogniseClaude:

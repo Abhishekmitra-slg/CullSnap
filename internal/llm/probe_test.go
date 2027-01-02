@@ -38,7 +38,6 @@ func probe(t *testing.T, s *llmtest.Server, start llm.Dialect) (llm.Probe, []str
 	return got, ended, err
 }
 
-// asked lists the dialect of every question the server got.
 func asked(t *testing.T, s *llmtest.Server) []string {
 	t.Helper()
 	var out []string

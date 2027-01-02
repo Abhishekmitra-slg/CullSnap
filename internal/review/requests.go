@@ -95,7 +95,7 @@ func (q *request) life() time.Duration {
 	return assistantLife
 }
 
-// expire ends a request that has waited too long. r.mu must be held.
+// r.mu must be held.
 func (r *Requests) expire(q *request) {
 	if q.state == actions.RequestWaiting && r.now().Sub(q.made) >= q.life() {
 		q.state = actions.RequestExpired
@@ -214,6 +214,18 @@ var next = map[string][]string{
 	actions.RequestRunning: {actions.RequestDone, actions.RequestFailed},
 }
 
+// State returns what became of a request, or "" if it is forgotten.
+func (r *Requests) State(id string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	q, ok := r.byID[id]
+	if !ok {
+		return ""
+	}
+	r.expire(q)
+	return q.state
+}
+
 // Answer records what became of a request. outcome is CullSnap's own words and
 // names no file, folder or person. It reports whether the request could still be
 // answered so: an answer that comes late or twice changes nothing.
@@ -246,6 +258,19 @@ func (r *Requests) Close(caller string) {
 		}
 		q.over = true
 		if q.state == actions.RequestWaiting {
+			q.state = actions.RequestClosed
+		}
+	}
+	r.changed()
+}
+
+// CloseKinds ends the waiting requests of a caller whose kind the person has
+// switched off. The caller can go on, so nothing else of it ends.
+func (r *Requests) CloseKinds(caller string, off func(kind string) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, q := range r.byID {
+		if q.Caller == caller && q.state == actions.RequestWaiting && off(q.Kind) {
 			q.state = actions.RequestClosed
 		}
 	}
@@ -285,6 +310,10 @@ func (r *Requests) Wait(ctx context.Context, caller, id string, wait time.Durati
 		}
 	}
 }
+
+// ProgramRequestLife is how long a request of a connected program can be
+// answered, which its card says.
+const ProgramRequestLife = programLife
 
 // AssistantRequestLife is how long a request of an assistant can be answered.
 const AssistantRequestLife = assistantLife

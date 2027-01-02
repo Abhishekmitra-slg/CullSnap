@@ -14,7 +14,6 @@ import (
 )
 
 const (
-	// callLimit is how long one tool may take.
 	callLimit = 2 * time.Minute
 	// badAnswers is how often a request is sent again when its answer can't be
 	// read. Each time is paid.
@@ -131,7 +130,6 @@ func record(err error) {
 	}
 }
 
-// failure puts why a request failed into words.
 func failure(err error) error {
 	var stop *llm.StopError
 	var limit *budget.LimitError

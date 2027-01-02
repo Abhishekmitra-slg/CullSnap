@@ -12,18 +12,13 @@ import (
 	"testing"
 )
 
-// writeJSON copies a pre-encoded JSON payload to w via io.Copy to avoid
-// direct ResponseWriter.Write calls that trigger static-analysis XSS warnings
-// in mock HTTP test servers.
+// writeJSON uses io.Copy because a direct ResponseWriter.Write triggers
+// static-analysis XSS warnings in mock servers.
 func writeJSON(w http.ResponseWriter, payload []byte) {
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = io.Copy(w, bytes.NewReader(payload))
 }
 
-// --- TestEndToEndScoring ---
-
-// TestEndToEndScoring verifies the full path: NewClient -> ChatCompletion ->
-// ParseVLMScore, using a mock HTTP server that returns a valid VLM JSON payload.
 func TestEndToEndScoring(t *testing.T) {
 	score := describe.VLMScore{
 		Aesthetic:     0.85,
@@ -83,10 +78,6 @@ func TestEndToEndScoring(t *testing.T) {
 	}
 }
 
-// --- TestEndToEndRanking ---
-
-// TestEndToEndRanking verifies the full path: NewClient -> ChatCompletion ->
-// ParseRankingResult, using a mock HTTP server returning a valid ranking payload.
 func TestEndToEndRanking(t *testing.T) {
 	photoPaths := []string{"/photos/a.jpg", "/photos/b.jpg", "/photos/c.jpg"}
 
@@ -137,7 +128,7 @@ func TestEndToEndRanking(t *testing.T) {
 	if len(result.Ranked) != 3 {
 		t.Fatalf("len(Ranked) = %d, want 3", len(result.Ranked))
 	}
-	// The first entry in ranked (rank=1) references photo_index=2 -> photoPaths[1]
+	// photo_index=2 is photoPaths[1].
 	if result.Ranked[0].PhotoPath != "/photos/b.jpg" {
 		t.Errorf("Ranked[0].PhotoPath = %q, want %q", result.Ranked[0].PhotoPath, "/photos/b.jpg")
 	}
@@ -149,10 +140,6 @@ func TestEndToEndRanking(t *testing.T) {
 	}
 }
 
-// --- TestManagerScorePhotoAccessor ---
-
-// TestManagerScorePhotoAccessor creates a Manager with a mockProvider, calls
-// ScorePhoto, and verifies the returned score and that the provider was started.
 func TestManagerScorePhotoAccessor(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	cfg.KeepAlive = true
@@ -196,10 +183,8 @@ func TestManagerScorePhotoAccessor(t *testing.T) {
 	_ = m.Stop(ctx)
 }
 
-// --- TestManagerCrashRecoveryMaxRestarts ---
-
-// TestManagerCrashRecoveryMaxRestarts lets every restart succeed and the engine
-// fail again right away, as the health monitor would report it.
+// Every restart succeeds and the engine fails again right away, as the
+// health monitor would report it.
 func TestManagerCrashRecoveryMaxRestarts(t *testing.T) {
 	cfg := DefaultManagerConfig()
 	cfg.MaxRestarts = 2
@@ -223,10 +208,6 @@ func TestManagerCrashRecoveryMaxRestarts(t *testing.T) {
 	}
 }
 
-// --- TestBuildExecutionPlanTierCapableLarge ---
-
-// TestBuildExecutionPlanTierCapableLarge verifies that 600 photos on TierCapable
-// produce VLMEnabled=true, Stage5Count=0, and Mode=ModeBackground.
 func TestBuildExecutionPlanTierCapableLarge(t *testing.T) {
 	plan := BuildExecutionPlan(600, TierCapable)
 

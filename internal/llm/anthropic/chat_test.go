@@ -38,7 +38,6 @@ func answered(stop, content string) string {
 		content, stop)
 }
 
-// sent returns the messages of the last request.
 func sent(t *testing.T, f *fake) string {
 	t.Helper()
 	var body struct {

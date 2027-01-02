@@ -93,7 +93,6 @@ func TestEnsureScoreRow(t *testing.T) {
 	assert.True(t, r.needsAnalysis(path))
 }
 
-// scoringFixture is a runner with fake models and a folder of photos.
 func scoringFixture(t *testing.T, photos int) (r *runnerFixture, folder string, sent *sentEvents) {
 	t.Helper()
 	r = newRunnerFixture(t)

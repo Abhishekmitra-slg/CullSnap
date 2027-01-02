@@ -159,7 +159,6 @@ func (c *conversation) Prompt(ctx context.Context, blocks []agent.Block) (agent.
 	return c.turn(ctx, message(blocks))
 }
 
-// message joins the blocks of a prompt into one message of the person.
 func message(blocks []agent.Block) llm.Message {
 	m := llm.Message{Role: llm.RoleUser}
 	var texts []string
@@ -274,7 +273,6 @@ func (c *conversation) hasCall(id string) bool {
 	})
 }
 
-// report says what the conversation has cost so far.
 func (c *conversation) report() {
 	if !c.config.Price.Known {
 		return

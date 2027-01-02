@@ -52,7 +52,7 @@ func (m *stubModel) RankPhotos(_ context.Context, req describe.RankRequest) (*de
 	return result, nil
 }
 
-// describingFixture is two scored photos of one person, and the model that describes them.
+// describingFixture is two scored photos of one person, and their model.
 type describingFixture struct {
 	*Descriptions
 	model  *stubModel
@@ -138,7 +138,6 @@ func TestAStoppedEngineEndsTheStep(t *testing.T) {
 	assert.Equal(t, MissingDescriptions{Retry: 2}, f.CountMissing(f.folder, f.photos), "the photos are not to blame")
 }
 
-// runRecorder keeps the runs that were started.
 type runRecorder struct {
 	DescriptionStore
 	runs []trace.NewRun

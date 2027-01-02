@@ -104,7 +104,6 @@ func (f *fake) NewSession(ctx context.Context, r sdk.NewSessionRequest) (sdk.New
 	}}}, nil
 }
 
-// connect starts the tool server the session names and lists its tools.
 func (f *fake) connect(ctx context.Context, server *sdk.McpServerStdio) error {
 	command := exec.Command(server.Command, server.Args...)
 	command.Env = os.Environ()
@@ -156,7 +155,6 @@ func (f *fake) sendAs(ctx context.Context, session sdk.SessionId, update sdk.Ses
 	_ = f.conn.SessionUpdate(ctx, sdk.SessionNotification{SessionId: session, Update: update})
 }
 
-// foreignCall is a finished tool of the agent's own.
 func foreignCall() sdk.SessionUpdate {
 	return sdk.SessionUpdate{ToolCall: &sdk.SessionUpdateToolCall{
 		ToolCallId: "f1", Title: "rm", Kind: sdk.ToolKindExecute, Status: sdk.ToolCallStatusCompleted,
@@ -183,7 +181,6 @@ func (f *fake) finish(ctx context.Context, t tool, status sdk.ToolCallStatus) {
 	f.send(ctx, sdk.UpdateToolCall(sdk.ToolCallId(t.id), sdk.WithUpdateStatus(status)))
 }
 
-// ask asks for permission and returns the option chosen.
 func (f *fake) ask(ctx context.Context, t tool, meta, requestMeta map[string]any) string {
 	toolMeta, _ := sdk.NewMeta(meta)
 	outer, _ := sdk.NewMeta(requestMeta)

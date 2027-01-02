@@ -39,10 +39,8 @@ func (r *Runner) loadPhotoForScoring(ctx context.Context, photoPath string) (img
 	return img, img, nil
 }
 
-// openThumbnailOrPhoto opens a photo file for scoring, preferring the cached thumbnail.
 func (r *Runner) openThumbnailOrPhoto(photoPath string) (*os.File, error) {
-	// Try the thumbnail cache first — it's a 300px JPEG that's fast to decode
-	// and already handles RAW/HEIC conversion.
+	// The cached thumbnail is quick to decode and already converts RAW and HEIC.
 	if r.thumbs() != nil {
 		info, err := os.Stat(photoPath)
 		if err == nil {
@@ -57,7 +55,6 @@ func (r *Runner) openThumbnailOrPhoto(photoPath string) (*os.File, error) {
 		}
 	}
 
-	// Fallback: read the original file.
 	f, err := os.Open(photoPath) //nolint:gosec // trusted internal path
 	if err != nil {
 		return nil, err

@@ -77,7 +77,6 @@ func clean(text string, most int, lines bool) string {
 	return b.String()
 }
 
-// encode writes a result, cutting a list that is too long.
 func encode(result any) (Reply, error) {
 	var reply Reply
 	if pictured, ok := result.(Pictured); ok {

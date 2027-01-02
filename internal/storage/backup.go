@@ -20,7 +20,6 @@ import (
 )
 
 const (
-	// backupsToKeep is how many backups stay after a successful upgrade.
 	backupsToKeep = 3
 	// backupTimeLayout is the UTC time in a backup name.
 	backupTimeLayout = "20060102T150405Z"
@@ -30,7 +29,6 @@ const (
 	backupTempSuffix = ".backup.tmp"
 )
 
-// sqliteBackuper is the driver connection's access to SQLite's backup function.
 type sqliteBackuper interface {
 	NewBackup(dstURI string) (*sqlite.Backup, error)
 }

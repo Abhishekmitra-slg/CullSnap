@@ -22,7 +22,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newConnectedApp has one folder open with one photo.
 func newConnectedApp(t *testing.T) (a *App, config string) {
 	t.Helper()
 	return newConnectedAppWith(t, func(*App) {})

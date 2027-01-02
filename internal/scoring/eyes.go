@@ -111,7 +111,6 @@ func (p *EyeStatePlugin) ProcessRegions(ctx context.Context, img image.Image, fa
 	return PluginResult{EyeBlink: scores}, nil
 }
 
-// runModel feeds one input to session and returns the named outputs.
 func runModel(ctx context.Context, rt *onnxruntime.Runtime, session *onnxruntime.Session,
 	input string, data []float32, shape []int64, outputs ...string,
 ) ([][]float32, error) {

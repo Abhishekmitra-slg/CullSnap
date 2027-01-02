@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cullsnap/internal/connect/command"
 	"encoding/json"
 	"path/filepath"
 	"testing"
@@ -124,4 +125,33 @@ func TestAnAnswerAsATable(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "id   stars  people\np1   3\np22         person1, person2\ntotal: 2\n", written)
 	assert.Equal(t, "id …\n", cut("id   stars\n", 4))
+}
+
+func TestSeveralIdsInOneWordAreThatMany(t *testing.T) {
+	c, err := read([]string{"export", "request", "--ids", "p7,p8", "--ids", "p9"}, "/shoot", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []any{"p7", "p8", "p9"}, c.params["ids"])
+
+	// A file name may hold a comma.
+	name := filepath.Join(t.TempDir(), "a,b.jpg")
+	c, err = read([]string{"export", "request", "--ids", name}, t.TempDir(), nil)
+	require.NoError(t, err)
+	assert.Equal(t, []any{name}, c.params["ids"])
+}
+
+func TestAMissingFlagIsNamed(t *testing.T) {
+	_, err := read([]string{"marks", "set", "p1", "--flag", "picked"}, "/shoot", nil)
+	require.ErrorContains(t, err, "--reason is needed: why")
+	_, err = read([]string{"setting-change", "request", "--setting", "exportRAW"}, "/shoot", nil)
+	require.ErrorContains(t, err, "--value is needed")
+	assert.Contains(t, help(commandOf(t, "marks", "set")), "as the person will read it (needed)")
+	assert.Contains(t, help(commandOf(t, "export", "request")), "(repeat the flag for more than one)")
+}
+
+func commandOf(t *testing.T, words ...string) *command.Command {
+	t.Helper()
+	c, err := read(append(words, "--help"), "", nil)
+	require.NoError(t, err)
+	require.NotNil(t, c.command)
+	return c.command
 }

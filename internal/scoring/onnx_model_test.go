@@ -18,8 +18,7 @@ func loadedModel() *onnxModel {
 	return &onnxModel{usable: true, session: &onnxruntime.Session{}}
 }
 
-// TestOnnxModel_UnloadWaitsForUsers verifies that a model is never freed under a call
-// that uses it, which would crash the app.
+// A model is never freed under a call that uses it, which would crash the app.
 func TestOnnxModel_UnloadWaitsForUsers(t *testing.T) {
 	m := loadedModel()
 	for range 2 {
@@ -37,8 +36,8 @@ func TestOnnxModel_UnloadWaitsForUsers(t *testing.T) {
 	require.True(t, m.available(), "an unloaded model can be loaded again")
 }
 
-// TestOnnxModel_NewWorkKeepsModel verifies that an analysis that starts while another
-// one ends does not have to load the model again for every photo.
+// An analysis that starts while another ends does not load the model again
+// for every photo.
 func TestOnnxModel_NewWorkKeepsModel(t *testing.T) {
 	m := loadedModel()
 	_, _, err := m.acquire(nil, "test")
@@ -60,9 +59,9 @@ func TestOnnxModel_NotUsable(t *testing.T) {
 	require.False(t, m.available())
 }
 
-// TestOnnxModel_DamagedFile verifies that the file is checked at every load, because it
-// can change while the model is not in memory. All photos of the analysis must fail, and
-// only then is the model unavailable, which makes the app ask for a new download.
+// The file is checked at every load, because it can change while the model
+// is not in memory. All photos of the analysis must fail, and only then is the
+// model unavailable, which makes the app ask for a new download.
 func TestOnnxModel_DamagedFile(t *testing.T) {
 	for name, tt := range map[string]struct {
 		write bool
@@ -92,8 +91,8 @@ func TestOnnxModel_DamagedFile(t *testing.T) {
 	}
 }
 
-// TestOnnxModel_PassingFailure verifies that a model whose file is fine is tried again in
-// the next analysis, for example after memory ran out.
+// A model whose file is fine is tried again in the next analysis, for
+// example after memory ran out.
 func TestOnnxModel_PassingFailure(t *testing.T) {
 	m := &onnxModel{usable: true, loadErr: errors.New("out of memory")}
 	_, _, err := m.acquire(nil, "test")

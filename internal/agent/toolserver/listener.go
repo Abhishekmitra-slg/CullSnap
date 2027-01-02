@@ -29,7 +29,6 @@ import (
 )
 
 const (
-	// socketDir is the folder below the runtime folder that holds the sockets.
 	socketDir = "run"
 	// maxSocketPath is the longest socket path that is used. macOS takes 103
 	// bytes, Linux and Windows 107.
@@ -235,7 +234,6 @@ func (l *Listener) accept() {
 	}
 }
 
-// track notes a new connection, unless the listener is closed or busy.
 func (l *Listener) track(conn net.Conn) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

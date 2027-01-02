@@ -16,8 +16,7 @@ import (
 )
 
 // agentLibrary is what the tools of internal/actions read of the app. It is not
-// App itself, so that none of it becomes a method the window can call. Nothing
-// uses it in a run yet: the agent sessions will.
+// App itself, so that none of it becomes a method the window can call.
 //
 // The folder and files it is asked about are the caller's own, which the tools
 // take from the folder's list and never from the caller.
@@ -44,8 +43,7 @@ func (l agentLibrary) Photos(ctx context.Context, dir string) (actions.Listing, 
 	return folder, nil
 }
 
-// pairs is the window's choice, which it keeps with its layout; without one the
-// window shows pairs.
+// pairs is the window's saved choice; without one the window shows pairs.
 func (l agentLibrary) pairs() bool {
 	stored, err := l.a.store.GetConfig(layoutKey)
 	if err != nil {

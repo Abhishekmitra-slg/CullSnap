@@ -39,14 +39,12 @@ func TestConfigKVKeys(t *testing.T) {
 		ConfigKeySetupComplete,
 	}
 
-	// All keys must be non-empty.
 	for _, k := range keys {
 		if k == "" {
 			t.Errorf("config key must not be empty")
 		}
 	}
 
-	// All keys must be distinct.
 	seen := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		if seen[k] {
@@ -141,13 +139,11 @@ func TestSanitizeCustomInstructionsMaxLength(t *testing.T) {
 }
 
 func TestHashCustomInstructions(t *testing.T) {
-	// Empty input returns empty sentinel so the cache key matches legacy rows
-	// where no custom instructions were ever set.
+	// The empty sentinel matches legacy rows from before custom instructions.
 	if got := HashCustomInstructions(""); got != "" {
 		t.Errorf("expected empty sentinel for empty input, got %q", got)
 	}
 
-	// Deterministic: same input yields same hash across calls.
 	a := HashCustomInstructions("focus on sharp eyes")
 	b := HashCustomInstructions("focus on sharp eyes")
 	if a != b {
@@ -157,14 +153,11 @@ func TestHashCustomInstructions(t *testing.T) {
 		t.Errorf("non-empty input must not return empty sentinel")
 	}
 
-	// Distinct inputs produce distinct hashes (sanity — collisions possible but
-	// vanishingly unlikely for two fixed strings at 64 bits).
 	c := HashCustomInstructions("prefer portraits")
 	if a == c {
 		t.Errorf("different inputs produced identical hash %q", a)
 	}
 
-	// Hash length matches our 8-byte hex prefix (16 chars).
 	if len(a) != 16 {
 		t.Errorf("expected 16-char hex hash, got %d chars: %q", len(a), a)
 	}

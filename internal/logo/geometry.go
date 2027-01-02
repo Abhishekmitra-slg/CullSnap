@@ -31,7 +31,6 @@ type segment struct {
 	to     point
 }
 
-// outline is a closed shape.
 type outline struct {
 	start    point
 	segments []segment
@@ -56,7 +55,6 @@ func (o *outline) corner(at, to point) {
 	o.cubic(lerp(o.last(), at, pull), lerp(to, at, pull), to)
 }
 
-// placed returns the shape scaled and then moved.
 func (o outline) placed(scale float64, move point) outline {
 	put := func(p point) point { return p.scale(scale).add(move) }
 	placed := outline{start: put(o.start), segments: make([]segment, len(o.segments))}

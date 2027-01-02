@@ -177,12 +177,11 @@ func (a *App) Startup(ctx context.Context) {
 		return nil
 	})
 	a.work.Started(err)
-	// The window can load before this point.
+	// The window can load before Startup is over.
 	a.emit("app-ready")
 }
 
 func (a *App) startup() {
-	// Log startup diagnostics: time since last run, quick-restart warning, dev build detection.
 	logStartupContext(a.store, a.Version)
 
 	// Repair bundle signature if the auto-updater replaced the binary
@@ -222,7 +221,6 @@ func (a *App) startup() {
 	a.updater = updater.NewUpdater(a.appContext(), a.Version, a.UpdatePublicKey, cfg.AutoUpdate)
 	a.updater.Start()
 
-	// Initialize cloud source infrastructure
 	cloudDir := filepath.Join(cfg.CacheDir, "cloud")
 	a.tokenStore = cloudsource.NewTokenStore(a.tokenDir(cloudDir))
 	a.cloudRegistry = cloudsource.NewRegistry()
@@ -230,7 +228,6 @@ func (a *App) startup() {
 	a.mirrorCancels = make(map[string]context.CancelFunc)
 	logger.Log.Info("Cloud source infrastructure initialized", "cloudDir", cloudDir)
 
-	// Register Google Drive provider (credentials from ldflags or env vars)
 	gdProvider := googledrive.New(a.tokenStore, a.GoogleDriveClientID, a.GoogleDriveClientSecret)
 	a.cloudRegistry.Register(gdProvider)
 	if a.GoogleDriveClientID != "" {
@@ -239,12 +236,10 @@ func (a *App) startup() {
 		logger.Log.Warn("Google Drive credentials not configured — cloud feature disabled")
 	}
 
-	// Register iCloud Photos provider (macOS only; stub on other platforms)
 	icloudProvider := icloud.New(a.tokenStore)
 	a.cloudRegistry.Register(icloudProvider)
 	logger.Log.Info("Cloud provider registered", "provider", icloudProvider.ID())
 
-	// Initialize device detector (all platforms — stub on non-macOS)
 	a.deviceDetector = device.NewDetector()
 	a.deviceDetector.OnConnect(func(d device.Device) {
 		a.emit("device-connected", d)
@@ -325,7 +320,6 @@ func (a *App) loadOrInitConfig(ffmpegPath string) *AppConfig {
 	if useNativeSipsVal == "false" {
 		cfg.UseNativeSips = false
 	} else {
-		// Default: true on darwin, false elsewhere
 		cfg.UseNativeSips = stdruntime.GOOS == "darwin"
 	}
 	val, _ = a.store.GetConfig("maxCloudCacheMB")
@@ -479,7 +473,6 @@ func (a *App) getSQLiteVersion() string {
 	return ver
 }
 
-// parseContributors parses the simple YAML list format from CONTRIBUTORS.yml.
 func parseContributors(raw string) []Contributor {
 	var contributors []Contributor
 	var current *Contributor
@@ -657,8 +650,6 @@ func (a *App) installFFmpeg(ctx context.Context, cullsnapDir string) {
 	}
 }
 
-// startEnrichment cancels any running enrichment, then starts a new one.
-// Safe to call multiple times (e.g. when user switches folders).
 func (a *App) startEnrichment(videoPaths []string) {
 	a.enrichMu.Lock()
 	if a.enrichCancel != nil {
@@ -675,10 +666,8 @@ func (a *App) startEnrichment(videoPaths []string) {
 	}, nil)
 }
 
-// enrichVideoDurations runs a worker pool of cfg.ScannerWorkers goroutines.
-// Each worker calls ffprobe on one video at a time.
-// Results are pushed to the frontend via "video-duration-ready" events.
-// Emits "video-duration-complete" when all workers finish.
+// enrichVideoDurations runs ffprobe on the videos with cfg.ScannerWorkers workers and
+// sends each result as "video-duration-ready", then "video-duration-complete".
 func (a *App) enrichVideoDurations(ctx context.Context, videoPaths []string) {
 	if len(videoPaths) == 0 {
 		a.emit("video-duration-complete")
@@ -781,7 +770,6 @@ func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error
 
 	logger.Log.Info("PreloadThumbnails starting", "path", dirPath)
 	if a.thumbCache == nil {
-		// No cache available — return photos without thumbnail paths
 		return scanner.ScanDirectory(dirPath)
 	}
 
@@ -790,7 +778,6 @@ func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error
 		return nil, err
 	}
 
-	// Build item list with mod times
 	items := make([]struct {
 		Path    string
 		ModTime time.Time
@@ -803,10 +790,8 @@ func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error
 		}{Path: photos[i].Path, ModTime: photos[i].TakenAt}
 	}
 
-	// Parallel thumbnail generation with progress — use config value
 	numWorkers := a.config().ThumbnailWorkers
 
-	// Count HEIC files in the batch so the UI can show decoder info
 	heicCount := 0
 	for _, item := range items {
 		ext := strings.ToLower(filepath.Ext(item.Path))
@@ -839,7 +824,6 @@ func (a *App) PreloadThumbnails(dirPath string) (photos []model.Photo, err error
 
 	a.limitPictureCopies()
 
-	// Populate ThumbnailPath on photos
 	for i := range photos {
 		if tp, ok := thumbnailMap[photos[i].Path]; ok {
 			photos[i].ThumbnailPath = tp
@@ -918,7 +902,6 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) (_ []model.Photo,
 		logger.Log.Debug("HEIC files in batch", "heicCount", heicCount, "decoder", heicDecoder)
 	}
 
-	// Convert to GenerateBatch's expected type
 	items := make([]struct {
 		Path    string
 		ModTime time.Time
@@ -948,7 +931,7 @@ func (a *App) PreloadThumbnailsForPhotos(photos []model.Photo) (_ []model.Photo,
 	applyThumbnailPaths(photos, thumbnailMap)
 	a.limitPictureCopies()
 
-	// NO startEnrichment here — already done by ScanDirectory
+	// Video enrichment was already started by ScanDirectory.
 	return photos, nil
 }
 
@@ -964,7 +947,7 @@ func (a *App) OpenLog() {
 		return
 	}
 	logPath := layout.Log()
-	// Fallback to exec.Command as BrowserOpenURL can struggle with file:// on mac
+	// BrowserOpenURL can struggle with file:// on a Mac.
 	switch stdruntime.GOOS {
 	case "darwin":
 		_ = exec.Command("open", logPath).Start()

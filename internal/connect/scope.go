@@ -118,8 +118,8 @@ func (s *Scopes) EndOld() {
 	}
 }
 
-// Close ends every scope and its runs, after waiting until ctx ends for the
-// calls that still run: a caller is answered before such a call is over. Those
+// Close ends every scope and its runs, then waits until ctx ends for the calls
+// that still run, because a caller is answered before its call is over. Those
 // left are recorded as unfinished and write nothing later. Call it after the
 // Manager was closed and before the database is.
 func (s *Scopes) Close(ctx context.Context) {
@@ -194,6 +194,7 @@ var (
 	_ actions.Desk    = (*Scope)(nil)
 	_ actions.Placer  = (*Scope)(nil)
 	_ actions.Named   = (*Scope)(nil)
+	_ actions.Bounded = (*Scope)(nil)
 	_ actions.Watcher = (*Scope)(nil)
 	_ review.Turn     = (*Scope)(nil)
 )
@@ -252,6 +253,13 @@ func (s *Scope) allowed(ctx context.Context, dir string) (known string, ok bool,
 		return "", false, err
 	}
 	return s.find(ctx, &c, dir)
+}
+
+// Permitted implements actions.Bounded. A folder that cannot be looked at now
+// counts as not permitted.
+func (s *Scope) Permitted(ctx context.Context, dir string) bool {
+	_, ok, err := s.allowed(ctx, filepath.Clean(dir))
+	return err == nil && ok
 }
 
 // Place implements actions.Scope.
@@ -340,7 +348,7 @@ func (s *Scope) Began(ctx context.Context, spec actions.Spec, dir string) (conte
 	}, nil
 }
 
-// save writes down one call. s.mu is held.
+// s.mu is held.
 func (s *Scope) save(r *run, action, decision string, pictures int, result string) {
 	if err := s.cfg.Store.SaveAgentAction(r.by.Run(), action, decision, pictures, result); err != nil {
 		logger.Log.Warn("connect: a call was not recorded", slog.String("connection", s.id), slog.Any("error", err))
@@ -393,7 +401,7 @@ func (s *Scope) admit(c *connection.Connection, spec actions.Spec, dir string, n
 	return r, s.lastCall, reserved, used, nil
 }
 
-// runFor returns the run that calls on dir belong to now. s.mu is held.
+// s.mu is held.
 func (s *Scope) runFor(c *connection.Connection, dir string, now time.Time) (*run, error) {
 	s.retire(now)
 	if r := s.runs[dir]; r != nil {
@@ -411,7 +419,7 @@ func (s *Scope) runFor(c *connection.Connection, dir string, now time.Time) (*ru
 	return r, nil
 }
 
-// retire ends the runs that have had their hour. s.mu is held.
+// s.mu is held.
 func (s *Scope) retire(now time.Time) {
 	for key, r := range s.runs {
 		if now.Sub(r.started) >= runLength {

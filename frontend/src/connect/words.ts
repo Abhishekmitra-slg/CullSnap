@@ -1,5 +1,3 @@
-// The words of Settings for the person's own programs.
-
 export const PROGRAMS = [
     {value: 'claude-code', label: 'Claude Code'},
     {value: 'codex', label: 'Codex'},

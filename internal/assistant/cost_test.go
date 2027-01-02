@@ -32,6 +32,16 @@ func TestTheCostOfAConversationIsTold(t *testing.T) {
 	assert.Equal(t, []CostEvent{{Spent: 11, Limit: 50}, {Spent: 12, Limit: 50}, {Spent: 17, Limit: 50}}, told)
 
 	told = nil
+	report(of(50), 0.07) // 0.07*100 is a little more than 7
+	assert.Equal(t, []CostEvent{{Spent: 7, Limit: 50}}, told)
+
+	told = nil
+	raised := of(100)
+	raised.total = 0.5
+	raised.grant() // stopped at once, so no request tells the new limit
+	assert.Equal(t, []CostEvent{{Spent: 50, Limit: 100}}, told)
+
+	told = nil
 	report(of(0), 0.1) // counted in tokens
 	assert.Empty(t, told)
 }

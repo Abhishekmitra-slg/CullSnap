@@ -191,9 +191,9 @@ func createBaseline(tx *sql.Tx) error {
 		{"ai_scores", "best_face_sharpness", "REAL NOT NULL DEFAULT 0"},
 		{"ai_scores", "eye_openness", "REAL NOT NULL DEFAULT 0"},
 		{"face_clusters", "centroid", "BLOB"},
-		// custom_instructions_hash columns for VLM cache invalidation (#114).
-		// Default '' matches the sentinel returned by vlm.HashCustomInstructions("")
-		// so legacy rows remain valid when the user has no custom instructions set.
+		// custom_instructions_hash invalidates cached VLM results when the custom
+		// instructions change. The default '' is vlm.HashCustomInstructions(""), so
+		// old rows stay valid for a user without instructions.
 		{"vlm_scores", "custom_instructions_hash", "TEXT NOT NULL DEFAULT ''"},
 		{"vlm_rankings", "custom_instructions_hash", "TEXT NOT NULL DEFAULT ''"},
 		{"vlm_ranking_groups", "custom_instructions_hash", "TEXT NOT NULL DEFAULT ''"},
@@ -206,7 +206,6 @@ func createBaseline(tx *sql.Tx) error {
 		}
 	}
 
-	// Create scoring_plugins table for per-plugin score provenance.
 	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS scoring_plugins (
 		photo_path TEXT NOT NULL,
 		plugin_name TEXT NOT NULL,
@@ -267,7 +266,6 @@ func addMoveKind(tx *sql.Tx) error {
 	return addColumnIfMissing(tx, "duplicate_moves", "kind", "TEXT NOT NULL DEFAULT 'duplicate'")
 }
 
-// createPhotoInfo creates the table of what was read from photo files.
 func createPhotoInfo(tx *sql.Tx) error {
 	_, err := tx.Exec(`CREATE TABLE IF NOT EXISTS photo_info (
 		photo_path TEXT PRIMARY KEY,
@@ -498,7 +496,7 @@ func createRecord(tx *sql.Tx) error {
 }
 
 // createAgentTables adds what is stored about assistants (design-agents.md,
-// section 12). Nothing writes agents, agent_turns or agent_actions yet.
+// section 12).
 func createAgentTables(tx *sql.Tx) error {
 	queries := []string{
 		`CREATE TABLE IF NOT EXISTS agents (

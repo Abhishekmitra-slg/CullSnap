@@ -155,7 +155,6 @@ func TestMergeFaceClusters(t *testing.T) {
 		FolderPath: "/photos", Label: "Person 2", PhotoCount: 2,
 	})
 
-	// Add detections to both clusters
 	_, _ = store.SaveFaceDetection(actor(store), &FaceDetection{
 		PhotoPath: "/photos/a.jpg", ClusterID: &id1,
 		BboxX: 10, BboxY: 10, BboxW: 50, BboxH: 50, Confidence: 0.9,
@@ -178,7 +177,6 @@ func TestMergeFaceClusters(t *testing.T) {
 		t.Errorf("merged PhotoCount = %d, want 5", clusters[0].PhotoCount)
 	}
 
-	// Check detections were reassigned
 	dets, _ := store.GetFaceDetections("/photos/b.jpg")
 	if len(dets) != 1 || *dets[0].ClusterID != id1 {
 		t.Error("detection not reassigned to target cluster")
@@ -253,8 +251,6 @@ func TestHideFaceCluster(t *testing.T) {
 	}
 }
 
-// newTestStore creates a temporary in-memory store for testing.
-// Reuse the pattern from existing tests.
 func newTestStore(t *testing.T) *SQLiteStore {
 	t.Helper()
 	store, err := NewSQLiteStore(":memory:")

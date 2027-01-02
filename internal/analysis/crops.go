@@ -29,9 +29,9 @@ type PhotoFace struct {
 	Eyes string `json:"eyes"`
 }
 
-// FaceCrops returns the faces of one photo at its real pixels, the largest first,
-// to judge whether the eyes are sharp. A newer call ends the one before, so that only
-// the photo that is looked at is decoded.
+// FaceCrops returns the faces of one photo at its real pixels, the largest
+// first, to judge whether the eyes are sharp. A newer call ends the one before,
+// so that only the photo that is looked at is decoded.
 func (s *Service) FaceCrops(ctx context.Context, path string) (faces []PhotoFace, err error) {
 	// Also before the cache is looked at: faces of a closed folder are not handed out.
 	if !s.pathAllowed(path) {
@@ -131,7 +131,6 @@ func (s *Service) currentFaces(path string) (found storedFaces, err error) {
 	return found, nil
 }
 
-// replaceFaceRead ends the cutting of faces before, and remembers how to end this one.
 func (s *Service) replaceFaceRead(cancel context.CancelFunc) {
 	s.faceMu.Lock()
 	defer s.faceMu.Unlock()

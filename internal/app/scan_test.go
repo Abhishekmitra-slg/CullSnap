@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// scanFolder creates a folder holding count photos and one video.
 func scanFolder(t *testing.T, count int) string {
 	t.Helper()
 	dir := t.TempDir()

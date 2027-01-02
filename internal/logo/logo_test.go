@@ -119,7 +119,6 @@ func assertSameBytes(t *testing.T, want, got []byte, message string) {
 	}
 }
 
-// icoPictures returns the pictures in an .ico file by their width.
 func icoPictures(t *testing.T, data []byte) map[int][]byte {
 	t.Helper()
 	require.Greater(t, len(data), 6)

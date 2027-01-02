@@ -63,6 +63,11 @@ export function addPrompt(text: string): void {
 }
 
 export function receiveState({state, reason}: StateEvent): void {
+    // Work goes on after a limit of money only once it was raised.
+    const last = next.items[next.items.length - 1];
+    if (state === 'working' && last?.kind === 'limit' && last.limit.what === 'budget') {
+        replace(next.items.length - 1, {...last, passed: true});
+    }
     change({state, reason: reason ?? ''});
 }
 

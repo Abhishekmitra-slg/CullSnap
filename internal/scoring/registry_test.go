@@ -27,8 +27,6 @@ func (m *mockPlugin) Process(_ context.Context, _ image.Image) (PluginResult, er
 	return PluginResult{}, nil
 }
 
-// helpers
-
 func newDetector(name string, avail bool) *mockPlugin {
 	return &mockPlugin{name: name, category: CategoryDetection, available: avail}
 }
@@ -40,8 +38,6 @@ func newQuality(name string, avail bool) *mockPlugin {
 func newRecognition(name string, avail bool) *mockPlugin {
 	return &mockPlugin{name: name, category: CategoryRecognition, available: avail}
 }
-
-// tests
 
 func TestRegistry_RegisterAndGet(t *testing.T) {
 	r := NewRegistry()
@@ -89,18 +85,15 @@ func TestRegistry_GetByCategory_MultipleDetectors(t *testing.T) {
 func TestRegistry_Available_RequiresBothDetectionAndQuality(t *testing.T) {
 	r := NewRegistry()
 
-	// No plugins → not available.
 	if r.Available() {
 		t.Error("Available() = true with no plugins, want false")
 	}
 
-	// Only a detector.
 	r.Register(newDetector("D", true))
 	if r.Available() {
 		t.Error("Available() = true with only detector, want false")
 	}
 
-	// Add a quality plugin → now available.
 	r.Register(newQuality("Q", true))
 	if !r.Available() {
 		t.Error("Available() = false with both detector and quality, want true")
@@ -109,7 +102,7 @@ func TestRegistry_Available_RequiresBothDetectionAndQuality(t *testing.T) {
 
 func TestRegistry_Available_UnavailablePluginsDontCount(t *testing.T) {
 	r := NewRegistry()
-	r.Register(newDetector("D", false)) // not available
+	r.Register(newDetector("D", false))
 	r.Register(newQuality("Q", true))
 
 	if r.Available() {
@@ -157,8 +150,7 @@ func TestRegistry_InitAll_CriticalError(t *testing.T) {
 	}
 }
 
-// TestRegistry_InitAll_ContinuesAfterError verifies that a damaged model does not
-// keep the other models from loading.
+// A damaged model does not keep the other models from loading.
 func TestRegistry_InitAll_ContinuesAfterError(t *testing.T) {
 	r := NewRegistry()
 	first, second := errors.New("first is damaged"), errors.New("second is damaged")
@@ -231,8 +223,8 @@ func TestRegistry_CloseAll_LogsErrors(t *testing.T) {
 	r.CloseAll()
 }
 
-// TestRegistryDownloadableModels verifies that a model nobody can download yet
-// does not count as missing, which made every new setup end in an error.
+// A model nobody can download yet once counted as missing, which made
+// every new setup end in an error.
 func TestRegistryDownloadableModels(t *testing.T) {
 	r := NewRegistry()
 	r.Register(&FaceDetectorPlugin{})
@@ -264,8 +256,7 @@ type unloadablePlugin struct {
 
 func (p *unloadablePlugin) Unload() { p.unloads++ }
 
-// TestRegistry_Unload verifies that models are freed and that plugins without models
-// are left alone.
+// Models are freed and plugins without models are left alone.
 func TestRegistry_Unload(t *testing.T) {
 	r := NewRegistry()
 	withModel := &unloadablePlugin{mockPlugin: mockPlugin{name: "model", category: CategoryDetection, available: true}}

@@ -81,20 +81,14 @@ func (p *Pipeline) Weights() ScoreWeights {
 	return p.weights
 }
 
-// Execute runs the full three-stage scoring pipeline on img.
+// Execute scores img in three stages. Detection and Quality plugins run
+// concurrently; a Quality failure is only logged. Recognition plugins then read
+// the faces found, followed by Expression plugins, whose failure is only logged.
+// The last stage merges the results. Cancelling ctx stops the pipeline.
 //
-// Stage 1 (parallel): Detection and Quality plugins run concurrently via
-// errgroup. A Quality failure is non-fatal — it is logged and execution
-// continues. Context cancellation stops the pipeline immediately.
-//
-// Stage 2 (sequential): If at least one face was detected, Recognition plugins
-// (those implementing RecognitionPlugin) are called with ProcessRegions.
-//
-// A Detection or Recognition failure, or a detector that is not available, fails the
-// whole photo. A result without the faces would look like a photo without people, and
-// saving it would lose them.
-//
-// Stage 3: Results are merged into a CompositeScore.
+// A Detection or Recognition failure, or a detector that is not available, fails
+// the whole photo. A result without the faces would look like a photo without
+// people, and saving it would lose them.
 func (p *Pipeline) Execute(ctx context.Context, img image.Image) (*CompositeScore, error) {
 	return p.ExecuteWithDetail(ctx, img, img)
 }
@@ -118,10 +112,6 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 		"recognition", len(recognitionPlugins),
 	)
 
-	// ── Stage 1 ─────────────────────────────────────────────────────────────
-	// Run Detection and Quality plugins concurrently. A failed Quality plugin is
-	// logged and its contribution is simply omitted.
-
 	var (
 		facesMu        sync.Mutex
 		faces          []FaceRegion
@@ -131,13 +121,12 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 
 	eg, egCtx := errgroup.WithContext(ctx)
 
-	// Detection plugins.
 	for _, det := range detectors {
 		if !det.Available() {
 			// Its model can become damaged while photos are scored.
 			return nil, fmt.Errorf("scoring: detector %s is not available", det.Name())
 		}
-		det := det // capture
+		det := det
 		eg.Go(func() error {
 			result, err := det.Process(egCtx, detail)
 			if err != nil {
@@ -157,13 +146,12 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 		})
 	}
 
-	// Quality plugins.
 	for _, q := range qualityPlugins {
 		if !q.Available() {
 			logger.Log.Debug("scoring: pipeline: skipping unavailable quality plugin", "name", q.Name())
 			continue
 		}
-		q := q // capture
+		q := q
 		eg.Go(func() error {
 			result, err := q.Process(egCtx, img)
 			if err != nil {
@@ -192,13 +180,9 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 		return nil, err
 	}
 
-	// Check outer context after stage 1.
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-
-	// ── Stage 2 ─────────────────────────────────────────────────────────────
-	// If any faces were detected, run Recognition plugins sequentially.
 
 	var embeddings []FaceEmbedding
 	recognition := slices.ContainsFunc(recognitionPlugins, func(rp ScoringPlugin) bool { return rp.Available() })
@@ -253,7 +237,6 @@ func (p *Pipeline) ExecuteWithDetail(ctx context.Context, img, detail image.Imag
 		}
 	}
 
-	// ── Stage 3 ─────────────────────────────────────────────────────────────
 	cs := p.mergeResults(scaleFaces(faces, detail.Bounds(), img.Bounds()), embeddings, qualityResults, img)
 	cs.Provider = provider
 	if len(eyes) == len(faces) {
@@ -317,7 +300,6 @@ func (p *Pipeline) mergeResults(
 		ScoredAt:  time.Now(),
 	}
 
-	// Flatten embeddings from FaceEmbedding slice into [][]float32.
 	if len(embeddings) > 0 {
 		// Faces can be without an embedding, so match by face and not by order.
 		embVecs := make([][]float32, len(faces))
@@ -331,7 +313,6 @@ func (p *Pipeline) mergeResults(
 		cs.Embeddings = embVecs
 	}
 
-	// Extract named quality scores.
 	for _, qr := range qualityResults {
 		if qr.Quality == nil {
 			continue
@@ -348,7 +329,6 @@ func (p *Pipeline) mergeResults(
 		}
 	}
 
-	// Compute per-face eye-region sharpness; track the best face.
 	if len(faces) > 0 {
 		gray := toGray(img)
 		bestIdx := 0

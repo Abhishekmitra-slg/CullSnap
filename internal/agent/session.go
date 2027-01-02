@@ -84,7 +84,7 @@ func (s *Session) Conversation() Conversation {
 	return s.current
 }
 
-// set changes the state. s.mu must be held.
+// s.mu must be held.
 func (s *Session) set(state State, reason string) {
 	if s.state == state {
 		return
@@ -229,7 +229,6 @@ func endReason(conversation Conversation) string {
 	return "The assistant stopped"
 }
 
-// start opens a conversation and watches for its end.
 func (s *Session) start(ctx context.Context, authMethod string) (Conversation, error) {
 	s.mu.Lock()
 	s.set(StateStarting, "")
@@ -276,7 +275,6 @@ func (s *Session) watch(conversation Conversation) {
 	s.discard(StateEnded, endReason(conversation))
 }
 
-// drop takes a conversation that is over out of the session.
 func (s *Session) drop(conversation Conversation, state State, reason string) {
 	s.mu.Lock()
 	if s.current != conversation || s.closed {
@@ -297,7 +295,7 @@ func (s *Session) discard(state State, reason string) {
 	_ = closeConversation(context.Background(), conversation, release) // logged there
 }
 
-// take removes the current conversation and returns what frees it. s.mu is held.
+// s.mu is held.
 func (s *Session) take(state State, reason string) (release func()) {
 	release = s.release
 	s.current, s.release = nil, nil
@@ -305,7 +303,6 @@ func (s *Session) take(state State, reason string) (release func()) {
 	return release
 }
 
-// rest ends an agent that was not used for a while.
 func (s *Session) rest(generation int) {
 	s.mu.Lock()
 	// Checked and taken out in one step, so that a prompt that begins now starts

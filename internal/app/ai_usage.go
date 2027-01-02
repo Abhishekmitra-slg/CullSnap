@@ -75,8 +75,8 @@ type AIUsage struct {
 	LastRun *AIUsageLine  `json:"lastRun,omitempty"`
 }
 
-// usageSource is one thing that counts what AI uses. A new kind of AI adds one
-// and changes nothing that shows the counts.
+// usageSource counts what one kind of AI uses. A new kind adds one and changes
+// nothing that shows the counts.
 type usageSource interface {
 	usage(month string) ([]AIUsageLine, error)
 	months() ([]string, error)
@@ -86,7 +86,6 @@ func (a *App) usageSources() []usageSource {
 	return []usageSource{ledgerUsage{a.store, a.runningPaidRuns}, localUsage{a.store}}
 }
 
-// ledgerUsage counts what providers with the person's own key were asked.
 type ledgerUsage struct {
 	store   *storage.SQLiteStore
 	running func() []string // the ids of the paid runs at work
@@ -113,7 +112,6 @@ func (u ledgerUsage) months() ([]string, error) {
 	return months, nil
 }
 
-// localUsage counts what the engine on this computer was asked.
 type localUsage struct{ store *storage.SQLiteStore }
 
 func (u localUsage) usage(month string) ([]AIUsageLine, error) {
@@ -145,17 +143,16 @@ func (u localUsage) usage(month string) ([]AIUsageLine, error) {
 
 func (u localUsage) months() ([]string, error) { return u.store.TokenUsageMonths() }
 
-// countHeld adds what is still held for runs that are over: requests that were
-// cut off, by a stop or a crash, and may have been billed. The budget counts
-// them as spent, so the use shown must not be less. A run at work keeps them
-// apart, because they are the worst case of requests that are still out.
+// countHeld adds what is still held for runs that are over: requests cut off by a stop
+// or crash may have been billed, and the budget counts them as spent, so the use shown
+// must not be less. A run at work keeps them apart, as the worst case of requests still
+// out.
 //
-// A run that was paused and continued keeps its ledger id, so what the pause
-// cut off is left out again until the run ends. The ledger does not tell those
-// holds from the ones of requests in flight. The budget counts both all along.
+// A continued run keeps its ledger id, and the ledger does not tell cut-off holds from
+// those of requests in flight, so what a pause cut off is left out until the run ends.
+// The budget counts both all along.
 //
-// The held tokens are not split into input and output, so they are added to the
-// total alone.
+// Held tokens are not split into input and output, so they are added to the total only.
 func countHeld(rows []budget.UsageRow, running []string) {
 	for i := range rows {
 		if slices.Contains(running, rows[i].RunID) {
@@ -164,7 +161,6 @@ func countHeld(rows []budget.UsageRow, running []string) {
 	}
 }
 
-// sumRows adds up the rows that have the same key, in the order of the first.
 func sumRows(rows []budget.UsageRow, key func(*budget.UsageRow) string) []AIUsageLine {
 	at := map[string]int{}
 	var lines []AIUsageLine
@@ -194,7 +190,6 @@ func sumRows(rows []budget.UsageRow, key func(*budget.UsageRow) string) []AIUsag
 	return lines
 }
 
-// runsOf lists the runs among rows, newest first.
 func runsOf(rows []budget.UsageRow) (runs []AIUsageRun, ids []string) {
 	byRun := map[string][]budget.UsageRow{}
 	ended := map[string]int64{}
@@ -288,7 +283,6 @@ func (a *App) GetAIUsage(month string) (AIUsage, error) {
 	return out, nil
 }
 
-// freeProviders returns the ids of the providers that cost nothing.
 func (a *App) freeProviders() (map[string]bool, error) {
 	providers, err := a.store.ListAIProviders()
 	if err != nil {

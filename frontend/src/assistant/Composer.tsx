@@ -7,8 +7,8 @@ export interface ComposerProps {
     /** While the assistant works, the next question can be written but not sent. */
     busy: boolean;
     onSend: (text: string) => void;
-    /** What the send button reads, where that is more than "Send". */
-    sendLabel?: string;
+    /** A line under the field, such as what sending may still cost. */
+    hint?: string;
     /** Why nothing can be sent now, in place of the field's hint. */
     blocked?: string;
     /** Escape: gives the focus back to the grid or the photo. */
@@ -16,7 +16,7 @@ export interface ComposerProps {
 }
 
 /** The text field. It grows to six lines, then scrolls. */
-export function Composer({name, busy, sendLabel = 'Send', blocked, onSend, onLeave}: ComposerProps) {
+export function Composer({name, busy, hint, blocked, onSend, onLeave}: ComposerProps) {
     const [text, setText] = useState('');
     const field = useRef<HTMLTextAreaElement>(null);
 
@@ -49,10 +49,13 @@ export function Composer({name, busy, sendLabel = 'Send', blocked, onSend, onLea
         }
     };
     return (
+        <div className={styles.composerArea}>
         <div className={styles.composer}>
             <textarea ref={field} rows={1} value={text} aria-label={`Ask ${name}`} placeholder={blocked ?? `Ask ${name}`}
                 onChange={e => setText(e.target.value)} onKeyDown={keyDown} />
-            <Button size="small" onClick={send} aria-disabled={busy || !!blocked || !text.trim()}>{sendLabel}</Button>
+            <Button size="small" onClick={send} aria-disabled={busy || !!blocked || !text.trim()}>Send</Button>
+        </div>
+        {hint && <p className={styles.note}>{hint}</p>}
         </div>
     );
 }

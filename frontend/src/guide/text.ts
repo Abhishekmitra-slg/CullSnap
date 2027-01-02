@@ -1,5 +1,5 @@
 // Reads the text of a page: "## " starts a heading, "1. " and "- " a list, and
-// everything else is a paragraph. Pure, and read by Node, see page.ts.
+// everything else is a paragraph. Read by Node, see page.ts.
 
 export type Inline =
     | { kind: 'text' | 'name'; text: string }
