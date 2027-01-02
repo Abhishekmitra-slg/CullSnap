@@ -17,32 +17,43 @@ const every = 2 * time.Second
 
 // aborted is ERROR_OPERATION_ABORTED of Windows, which has also ended a read
 // that was only meant to be given up. Nothing was read then, so it is started
-// again, but not for ever. No other system has an error of this number.
+// again. No other system has an error of this number.
+const aborted = syscall.Errno(995)
+
+// How long reads may be aborted one after another, and the pause between them.
+// A time and not a count: many can come within a few milliseconds, and the
+// connection still works.
 const (
-	aborted     = syscall.Errno(995)
-	abortsInRow = 10
+	patience = 10 * time.Second
+	pause    = time.Millisecond
 )
 
 // Conn returns conn with reads that notice its end. It takes over conn's read
 // deadline, so hand it on only after a greeting that has a limit of its own.
-func Conn(conn net.Conn) io.ReadWriteCloser { return rereading{conn, every} }
+func Conn(conn net.Conn) io.ReadWriteCloser { return rereading{conn, every, patience} }
 
 type rereading struct {
 	net.Conn
-	every time.Duration
+	every, patience time.Duration
 }
 
 func (r rereading) Read(p []byte) (int, error) {
-	for aborts := 0; ; {
+	var abortedSince time.Time
+	for {
 		if err := r.SetReadDeadline(time.Now().Add(r.every)); err != nil {
 			return 0, err // closed on this side
 		}
 		n, err := r.Conn.Read(p)
 		switch {
 		case errors.Is(err, os.ErrDeadlineExceeded):
-			aborts = 0
-		case errors.Is(err, aborted) && aborts < abortsInRow:
-			aborts++
+			abortedSince = time.Time{}
+		case errors.Is(err, aborted):
+			if abortedSince.IsZero() {
+				abortedSince = time.Now()
+			} else if time.Since(abortedSince) > r.patience {
+				return n, err
+			}
+			time.Sleep(pause)
 		default:
 			return n, err // io.EOF has to stay as it is
 		}
