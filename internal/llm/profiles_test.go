@@ -19,7 +19,7 @@ func TestProfilesFile(t *testing.T) {
 	require.NoError(t, err)
 
 	// Every field is required except these.
-	optional := []string{"body", "detail", "notes", "costInUsage", "modelPrefix", "toolEffort", "surchargePercent"}
+	optional := []string{"body", "detail", "notes", "costInUsage", "modelPrefix", "toolEffort", "surchargePercent", "chatAPI"}
 	var raw []map[string]any
 	require.NoError(t, json.Unmarshal(llm.ProfilesJSON, &raw))
 	required := []string{

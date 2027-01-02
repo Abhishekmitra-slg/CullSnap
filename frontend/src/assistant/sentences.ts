@@ -55,7 +55,7 @@ export function limitReached(name: string, {what}: LimitEvent): string {
 export function continueWith({what, more}: LimitEvent): string {
     const n = more.toLocaleString('en-US');
     switch (what) {
-        case 'budget': return 'Allow the same amount again';
+        case 'budget': return more > 0 ? `Allow $${(more / 100).toFixed(2)} more` : 'Allow the same amount again';
         case 'calls': return `Continue with ${n} more steps`;
         case 'pictures': return `Continue with ${n} more pictures`;
         case 'suggestions': return `Continue with ${n} more suggestions`;

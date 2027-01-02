@@ -53,6 +53,7 @@ func TestProbeTools(t *testing.T) {
 			require.NoError(t, err)
 			profile, ok := llm.ProfileByID("openai")
 			require.True(t, ok)
+			profile.ChatAPI = "" // these answers are those of Chat Completions
 			p, err := providers.New(s.Endpoint(profile, secret))
 			require.NoError(t, err)
 			c, ok := p.(llm.Chatter)
@@ -93,6 +94,7 @@ func TestProbeToolsEffort(t *testing.T) {
 	require.NoError(t, err)
 	profile, ok := llm.ProfileByID("openai")
 	require.True(t, ok)
+	profile.ChatAPI = "" // these answers are those of Chat Completions
 	p, err := providers.New(s.Endpoint(profile, secret))
 	require.NoError(t, err)
 	c, ok := p.(llm.Chatter)
@@ -119,6 +121,7 @@ func TestProbeToolsNeedsMoney(t *testing.T) {
 	require.NoError(t, err)
 	profile, ok := llm.ProfileByID("openai")
 	require.True(t, ok)
+	profile.ChatAPI = "" // these answers are those of Chat Completions
 	p, err := providers.New(s.Endpoint(profile, secret))
 	require.NoError(t, err)
 	c, ok := p.(llm.Chatter)

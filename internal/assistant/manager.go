@@ -34,6 +34,9 @@ type Assistant struct {
 	Model, SendsTo string
 	// Builtin is CullSnap's own assistant.
 	Builtin bool
+	// MoreCents is what "go on" allows after the money of CullSnap's own
+	// assistant is used up, 0 where it is counted in tokens.
+	MoreCents int
 }
 
 // Prepared is an assistant that is checked and ready to start.

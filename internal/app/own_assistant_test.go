@@ -3,7 +3,11 @@ package app
 import (
 	"context"
 	"cullsnap/internal/llm/llmtest"
+	"encoding/json"
+	"net/http"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,9 +25,10 @@ func newOwnApp(t *testing.T) *cloudFixture {
 	f.a.agents.shown.Store(filepath.Clean(f.folder))
 	t.Cleanup(func() { f.a.closeAssistant(context.Background()) })
 
+	// OpenAI's conversations go over the Responses API.
 	f.server.Script(
-		llmtest.Complete(llmtest.Completion{Calls: []llmtest.ToolCall{{ID: "call_1", Name: "show_picture", Arguments: "{}"}}}),
-		llmtest.Answer(probeAnswer))
+		responsesAnswer(`{"type":"function_call","call_id":"call_1","name":"show_picture","arguments":"{}"}`),
+		responsesText(probeAnswer))
 	result, err := f.a.TestOwnAssistant(f.id, "")
 	require.NoError(t, err)
 	require.True(t, result.Works, result.Problem)
@@ -32,6 +37,16 @@ func newOwnApp(t *testing.T) *cloudFixture {
 	require.Contains(t, asked.Sent, "conversation")
 	require.NoError(t, f.a.AgreeToOwnAssistant(asked.Version, asked.Host))
 	return f
+}
+
+func responsesAnswer(item string) llmtest.Step {
+	return llmtest.Raw(http.StatusOK, "application/json",
+		`{"status":"completed","usage":{"input_tokens":100,"output_tokens":10},"output":[`+item+`]}`)
+}
+
+func responsesText(text string) llmtest.Step {
+	content, _ := json.Marshal(text)
+	return responsesAnswer(`{"type":"message","content":[{"type":"output_text","text":` + string(content) + `}]}`)
 }
 
 func (f *cloudFixture) talk(t *testing.T, text string) error {
@@ -50,7 +65,7 @@ func TestOwnAssistantAnswers(t *testing.T) {
 
 	before := len(f.server.Requests())
 	require.NoError(t, f.a.StartAssistant(ownAssistantID, f.folder))
-	f.server.Script(llmtest.Answer("Two photos."))
+	f.server.Script(responsesText("Two photos."))
 	require.NoError(t, f.talk(t, "How many photos?"))
 	require.Len(t, f.server.Requests(), before+1)
 	assert.Contains(t, string(f.server.Requests()[before].Body), "How many photos?")
@@ -63,6 +78,7 @@ func TestOwnAssistantStopsAtItsLimit(t *testing.T) {
 	before := len(f.server.Requests())
 	require.NoError(t, f.talk(t, "Go"))
 	assert.Len(t, f.server.Requests(), before, "nothing is sent beyond the limit")
+	require.Contains(t, strings.Join(f.limits(), " "), `"what":"budget"`)
 }
 
 func TestOwnAssistantNeedsTheAgreement(t *testing.T) {
@@ -85,4 +101,11 @@ func TestOwnAssistantIsHiddenWithoutItsSwitch(t *testing.T) {
 	_, err := f.a.GetOwnAssistant()
 	require.ErrorIs(t, err, errOwnAssistantOff)
 	require.ErrorIs(t, f.a.StartAssistant(ownAssistantID, f.folder), errOwnAssistantOff)
+}
+
+// limits are the limit events that the window was sent.
+func (f *cloudFixture) limits() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(f.events), func(e string) bool { return !strings.HasPrefix(e, "agent:limit ") })
 }

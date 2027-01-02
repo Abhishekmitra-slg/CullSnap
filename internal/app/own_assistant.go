@@ -255,14 +255,21 @@ func (a *App) TestOwnAssistant(providerID, modelName string) (_ AITestResult, er
 	if err != nil {
 		return AITestResult{}, err
 	}
-	tools, err := llm.TestTools(ctx, chatter, p.Model, probe.Dialect, endpoint.Profile.ToolEffort,
-		func(ctx context.Context, in, out int64) (llm.Reservation, error) {
-			hold, err := run.Reserve(ctx, "test", in, out)
-			if err != nil {
-				return nil, err
-			}
-			return testHold{hold: hold, price: price.Price}, nil
-		})
+	reserve := func(ctx context.Context, in, out int64) (llm.Reservation, error) {
+		hold, err := run.Reserve(ctx, "test", in, out)
+		if err != nil {
+			return nil, err
+		}
+		return testHold{hold: hold, price: price.Price}, nil
+	}
+	tools, err := llm.TestTools(ctx, chatter, p.Model, probe.Dialect, endpoint.Profile.ToolEffort, reserve)
+	// The effort that the provider's test found is that of another API, and
+	// some models take none of it there.
+	if errors.Is(err, llm.ErrNoTools) && endpoint.Profile.ChatAPI != "" && probe.Dialect.Effort != "" {
+		d := probe.Dialect
+		d.Effort = ""
+		tools, err = llm.TestTools(ctx, chatter, p.Model, d, "", reserve)
+	}
 	if err != nil {
 		logger.Log.Info("app: the assistant's model test failed", "provider", providerID, "error", err)
 		if errors.Is(err, llm.ErrNoTools) {
@@ -432,11 +439,19 @@ func (a *App) ownWho() (assistant.Assistant, error) {
 	if err != nil {
 		return assistant.Assistant{}, err
 	}
+	profile, err := profileOf(&p)
+	if err != nil {
+		return assistant.Assistant{}, err
+	}
+	more := 0
+	if price := priceOf(&p, profile); price.Known && price.Source != llm.PriceLocal {
+		more = int(r.Limit / (budget.USD / 100))
+	}
 	a.own.mu.Lock()
 	defer a.own.mu.Unlock()
 	a.own.run, a.own.limit, a.own.step, a.own.tokens, a.own.atLimit = runID, r.Limit, r.Limit, ownTokens, false
 	return assistant.Assistant{
-		ID: ownAssistantID, Name: ownAssistantName, Model: p.Model, SendsTo: p.Name, Builtin: true,
+		ID: ownAssistantID, Name: ownAssistantName, Model: p.Model, SendsTo: p.Name, Builtin: true, MoreCents: more,
 	}, nil
 }
 

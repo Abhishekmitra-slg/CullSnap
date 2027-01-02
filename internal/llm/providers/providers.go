@@ -24,6 +24,9 @@ func New(e llm.Endpoint) (llm.Provider, error) {
 		if err != nil {
 			return nil, err // not p, which would be a Provider that is not nil
 		}
+		if e.Profile.ChatAPI == openaicompat.ChatResponses {
+			return openaicompat.Responses{Provider: p}, nil
+		}
 		return p, nil
 	case anthropic.Adapter:
 		p, err := anthropic.New(e)
