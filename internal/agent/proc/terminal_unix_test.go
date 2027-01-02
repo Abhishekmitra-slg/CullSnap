@@ -5,6 +5,7 @@ package proc
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"syscall"
 	"testing"
@@ -44,6 +45,9 @@ func TestAProgramHasNoTerminalToTypeInto(t *testing.T) {
 	master, terminal := openTerminal(t)
 	defer func() { _ = master.Close() }()
 	defer func() { _ = terminal.Close() }()
+	// What is written has to be read: macOS holds a program that ends until the
+	// terminal has taken all of it.
+	go func() { _, _ = io.Copy(io.Discard, master) }()
 	self, err := os.Executable()
 	require.NoError(t, err)
 

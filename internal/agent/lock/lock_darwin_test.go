@@ -5,6 +5,7 @@ import (
 	"context"
 	"cullsnap/internal/hiddenexec"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -205,6 +206,8 @@ func TestWhatTheLockCloses(t *testing.T) {
 		master, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = master.Close() })
+		// What is written has to be read, or the writer is held at its end.
+		go func() { _, _ = io.Copy(io.Discard, master) }()
 		var name [128]byte
 		ioctl := func(request, value uintptr) {
 			_, _, errno := unix.Syscall(unix.SYS_IOCTL, master.Fd(), request, value) //nolint:staticcheck // Only this makes a terminal without cgo.
