@@ -92,7 +92,9 @@ export function SetupSheet({id, photoPath, secondStep = false, installing = fals
                         {consent.sees.map(line => <li key={line}>{SEES[line] ?? line}</li>)}
                         <li>{WRITTEN}</li>
                     </ul>
-                    <p><strong>Not sent:</strong> {NOT_SENT}</p>
+                    <p><strong>Not sent by CullSnap:</strong> {NOT_SENT}</p>
+                    {/* Beside the line above, which is only about CullSnap: the program sends things of its own. */}
+                    {consent.stillSends && <p>{consent.stillSends}</p>}
                     {sample && (
                         <figure className={cloud.sample}>
                             <img src={sample.src} width={sample.width} height={sample.height} alt={`The copy that ${company} would get`} />
@@ -112,7 +114,6 @@ export function SetupSheet({id, photoPath, secondStep = false, installing = fals
                     {consent.custom ? <p>{CUSTOM}</p> : consent.canStill && <p>{consent.canStill}</p>}
                     {!consent.custom && isWindows() && <p>{onWindows(name)}</p>}
                     {consent.unchecked && <p>{unchecked(name)}</p>}
-                    {consent.stillSends && <p>{consent.stillSends}</p>}
                     {consent.storedKeys && <p>{STORED_KEYS}</p>}
                     <p>If these are a client’s photos, check that you may share them.</p>
                     <p className={cloud.hint}>You can remove {name} in Settings under AI at any time.</p>
