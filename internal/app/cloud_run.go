@@ -457,7 +457,7 @@ func (a *App) countCloudRun(ctx context.Context, folder, scope, modelName, instr
 			if err != nil {
 				return c, err
 			}
-			wanted = score == nil || score.DescribeFailures < maxDescribeAttempts
+			wanted = score == nil || score.DescribeFailures < analysis.MaxDescribeAttempts
 		}
 		if wanted {
 			c.missing++
@@ -1184,7 +1184,7 @@ func (a *App) copyDescription(by trace.By, folderPath string, row storage.VLMSco
 			logger.Log.Warn("app: failed to copy a description", "path", file, "error", err)
 			continue
 		}
-		a.emitDescribed(copied)
+		a.descriptions.EmitDescribed(copied)
 	}
 }
 
@@ -1240,7 +1240,7 @@ func (a *App) sendable(run *cloudRun) (photos []model.Photo, shotFiles map[strin
 
 // cloudDescribing describes with the run's provider: several photos at once,
 // from the originals.
-func (a *App) cloudDescribing(ctx context.Context, run *cloudRun, photos []model.Photo, shotFiles map[string][]string) *describing {
+func (a *App) cloudDescribing(ctx context.Context, run *cloudRun, photos []model.Photo, shotFiles map[string][]string) *analysis.Describing {
 	t := run.ticket
 	profile, _ := profileOf(&t.provider) // runTicket has built from it
 	comparable := map[string]string{}
@@ -1270,68 +1270,72 @@ func (a *App) cloudDescribing(ctx context.Context, run *cloudRun, photos []model
 		logger.Log.Warn("app: the folder can't be read, so no photos are compared", "error", err)
 		comparable = nil
 	}
-	return &describing{
-		by:           run.remote,
-		source:       providerMaker(t, profile),
-		ledgerRun:    t.id,
-		photos:       photos,
-		workers:      max(profile.Workers, 1),
-		maxGroup:     profile.MaxPictures,
-		instructions: t.instructions,
-		picture:      func(path string) (string, error) { return path, nil },
-		inferScore:   run.remote.ScorePhoto,
-		inferRank:    run.remote.RankPhotos,
-		classify:     classifyRemote,
-		saved: func(by trace.By, folderPath string, row storage.VLMScoreRow) {
+	return &analysis.Describing{
+		By:           run.remote,
+		Source:       providerMaker(t, profile),
+		LedgerRun:    t.id,
+		Photos:       photos,
+		Workers:      max(profile.Workers, 1),
+		MaxGroup:     profile.MaxPictures,
+		Instructions: t.instructions,
+		Picture:      func(path string) (string, error) { return path, nil },
+		InferScore:   run.remote.ScorePhoto,
+		InferRank:    run.remote.RankPhotos,
+		Classify:     classifyRemote,
+		Saved: func(by trace.By, folderPath string, row storage.VLMScoreRow) {
 			a.copyDescription(by, folderPath, row, shotFiles[row.PhotoPath], run.describeOnly)
 			t.done(row.PhotoPath)
 		},
-		group: func(_ storage.FaceCluster, photos []string) ([]string, bool) {
+		Group: func(_ storage.FaceCluster, photos []string) ([]string, bool) {
 			group := shotsOfPerson(photos, comparable)
 			return group, len(group) >= 2 && len(group) <= profile.MaxPictures && !anyOf(photos, outside)
 		},
-		cached: t.scope != scopeAll,
-		ranked: func(label string) {
+		Cached: t.scope != scopeAll,
+		Ranked: func(label string) {
 			t.mu.Lock()
 			defer t.mu.Unlock()
 			t.ranked[label] = true
 		},
-		skipRank: func(label string) bool {
+		SkipRank: func(label string) bool {
 			t.mu.Lock()
 			defer t.mu.Unlock()
 			return t.ranked[label]
+		},
+		Refused: func(err error) bool {
+			var stop *describeprovider.StopError
+			return errors.As(err, &stop) && stop.Reason == describeprovider.StopReason(llm.StopRefused)
 		},
 	}
 }
 
 // classifyRemote says what a failed request to a provider means. A network, key,
 // credit or limit problem says nothing about the photo.
-func classifyRemote(err error) failureKind {
+func classifyRemote(err error) analysis.FailureKind {
 	var stop *describeprovider.StopError
 	if errors.As(err, &stop) {
-		return failStop
+		return analysis.FailStop
 	}
 	if errors.Is(err, describeprovider.ErrRefused) || errors.Is(err, describeprovider.ErrUnreadable) {
-		return failPhoto
+		return analysis.FailPhoto
 	}
 	var failed *llm.Error
 	if errors.As(err, &failed) {
 		switch failed.Kind {
 		case llm.TooLarge:
-			return failPhoto
+			return analysis.FailPhoto
 		case llm.BadRequest:
-			return failSuspect
+			return analysis.FailSuspect
 		}
 	}
-	return failSkip
+	return analysis.FailSkip
 }
 
 // runCloudSteps describes and ranks the photos of a confirmed run. It returns how
 // many got a description, what is left and the photos that were to be described.
-func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRun, partOf trace.By) (described int, missing missingDescriptions, photos []model.Photo) {
+func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRun, partOf trace.By) (described int, missing analysis.MissingDescriptions, photos []model.Photo) {
 	t := run.ticket
 	run.mu.Lock()
-	run.job = analysisJob(ctx)
+	run.job = analysis.JobOf(ctx)
 	run.mu.Unlock()
 	defer run.job.SetDestination("", false)
 
@@ -1353,41 +1357,41 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 
 	photos, shotFiles := a.sendable(run)
 	d := a.cloudDescribing(ctx, run, photos, shotFiles)
-	d.partOf = partOf
-	var out describeOutcome
+	d.PartOf = partOf
+	var out analysis.DescribeOutcome
 	if len(photos) > 0 && ctx.Err() == nil {
-		a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "describe", Total: len(photos)})
-		out = a.describePhotos(ctx, folderPath, d)
-		a.recordDescribeFailures(out.failed)
+		a.progress().Step(ctx, "ai:step-started", analysis.AIStepEvent{Step: "describe", Total: len(photos)})
+		out = a.descriptions.Describe(ctx, folderPath, d)
+		a.descriptions.RecordFailures(out.Failed)
 		switch {
 		case ctx.Err() != nil:
-		case out.stop != nil:
-			a.stopCloudStep(ctx, "describe", run, out.stop)
-		case out.unsaved > 0:
-			a.failAIStep(ctx, "describe", fmt.Sprintf("%s could not describe %d of %d photos. The log has the details",
-				t.provider.Name, out.unsaved, len(photos)))
+		case out.Stop != nil:
+			a.stopCloudStep(ctx, "describe", run, out.Stop)
+		case out.Unsaved > 0:
+			a.progress().StepFailed(ctx, "describe", fmt.Sprintf("%s could not describe %d of %d photos. The log has the details",
+				t.provider.Name, out.Unsaved, len(photos)))
 		default:
-			a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "describe", Total: len(photos)})
+			a.progress().Step(ctx, "ai:step-completed", analysis.AIStepEvent{Step: "describe", Total: len(photos)})
 		}
 	}
 
-	if out.stop == nil && ctx.Err() == nil {
+	if out.Stop == nil && ctx.Err() == nil {
 		clusters, err := a.store.GetFaceClusters(folderPath)
 		if err != nil {
 			logger.Log.Warn("app: failed to load people to compare", "error", err)
 		}
 		if len(clusters) > 0 {
-			a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "rank", Total: len(clusters)})
-			ranked := a.rankPeople(ctx, folderPath, clusters, d)
+			a.progress().Step(ctx, "ai:step-started", analysis.AIStepEvent{Step: "rank", Total: len(clusters)})
+			ranked := a.descriptions.Rank(ctx, folderPath, clusters, d)
 			switch {
 			case ctx.Err() != nil:
-			case ranked.stop != nil:
-				a.stopCloudStep(ctx, "rank", run, ranked.stop)
-			case ranked.failed > 0:
-				a.failAIStep(ctx, "rank", fmt.Sprintf("%s could not compare the photos of %d people. The log has the details",
-					t.provider.Name, ranked.failed))
+			case ranked.Stop != nil:
+				a.stopCloudStep(ctx, "rank", run, ranked.Stop)
+			case ranked.Failed > 0:
+				a.progress().StepFailed(ctx, "rank", fmt.Sprintf("%s could not compare the photos of %d people. The log has the details",
+					t.provider.Name, ranked.Failed))
 			default:
-				a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "rank", Total: len(clusters)})
+				a.progress().Step(ctx, "ai:step-completed", analysis.AIStepEvent{Step: "rank", Total: len(clusters)})
 			}
 		}
 	}
@@ -1396,17 +1400,17 @@ func (a *App) runCloudSteps(ctx context.Context, folderPath string, run *cloudRu
 		score, err := a.store.GetAIScore(shot.path)
 		switch {
 		case err != nil || score == nil:
-		case score.DescribeFailures < maxDescribeAttempts:
-			missing.retry++
+		case score.DescribeFailures < analysis.MaxDescribeAttempts:
+			missing.Retry++
 		default:
-			missing.givenUp++
+			missing.GivenUp++
 		}
 	}
 	spent := run.budget.Spent()
-	logger.Log.Info("app: paid steps ended", "provider", t.provider.ID, "described", out.described,
-		"left", missing.retry, "inputTokens", spent.InputTokens, "outputTokens", spent.OutputTokens,
+	logger.Log.Info("app: paid steps ended", "provider", t.provider.ID, "described", out.Described,
+		"left", missing.Retry, "inputTokens", spent.InputTokens, "outputTokens", spent.OutputTokens,
 		"cost", int64(spent.Cost))
-	return out.described, missing, photos
+	return out.Described, missing, photos
 }
 
 // paidResult is what a part of a paid run used, for the window to say at its end.
@@ -1433,7 +1437,7 @@ func (a *App) stopCloudStep(ctx context.Context, step string, run *cloudRun, err
 	a.cloudAI.mu.Lock()
 	run.resumable = resumable
 	a.cloudAI.mu.Unlock()
-	a.failAIStep(ctx, step, message)
+	a.progress().StepFailed(ctx, step, message)
 }
 
 // stopMessage words why a run stopped. It holds nothing that the provider said.

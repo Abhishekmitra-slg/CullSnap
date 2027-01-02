@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/trace"
 	"image"
@@ -209,7 +210,7 @@ func TestGetPhotoDetailsNamesTheMakers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			a := detailsApp(t)
 			path := detailsJPEG(t, "a.jpg")
-			by, err := a.store.StartRun(trace.NewRun{Source: ownMaker("models"), Kind: trace.RunScore, Dir: filepath.Dir(path)})
+			by, err := a.store.StartRun(trace.NewRun{Source: analysis.OwnMaker("models"), Kind: trace.RunScore, Dir: filepath.Dir(path)})
 			require.NoError(t, err)
 			require.NoError(t, a.store.SaveAIScore(by, &storage.AIScore{PhotoPath: path, SharpnessScore: tt.sharpness}))
 			tt.described.PhotoPath, tt.described.FolderPath = path, filepath.Dir(path)
@@ -257,7 +258,7 @@ func TestGetPhotoHistory(t *testing.T) {
 func TestGetAIRuns(t *testing.T) {
 	a := detailsApp(t)
 	path := detailsJPEG(t, "a.jpg")
-	by, err := a.store.StartRun(trace.NewRun{Source: ownMaker("models"), Kind: trace.RunScore, Dir: filepath.Dir(path)})
+	by, err := a.store.StartRun(trace.NewRun{Source: analysis.OwnMaker("models"), Kind: trace.RunScore, Dir: filepath.Dir(path)})
 	require.NoError(t, err)
 	require.NoError(t, a.store.SaveAIScore(by, &storage.AIScore{PhotoPath: path, SharpnessScore: 0.5}))
 	require.NoError(t, a.store.EndRun(by, trace.OutcomeDone, 1))
