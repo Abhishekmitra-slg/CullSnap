@@ -7,10 +7,12 @@ import (
 	"cullsnap/internal/agent/acp"
 	"cullsnap/internal/agent/catalog"
 	"cullsnap/internal/agent/install"
+	"cullsnap/internal/agent/ownkey"
 	"cullsnap/internal/assistant"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/review"
 	"cullsnap/internal/storage"
+	"cullsnap/internal/suggest"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -150,6 +152,38 @@ func (w reviewWindow) Offered(run int64, _ string, files []string) {
 // Asked implements review.Window.
 func (w reviewWindow) Asked(id string, run int64) { w.a.showRequest(id, run) }
 
+// Marked implements review.Window: the stars go into the files as any others,
+// and the window takes the marks in.
+func (w reviewWindow) Marked(run int64, folder string, changes []suggest.Change) {
+	w.a.rateWritten(changes)
+	by, err := w.a.store.RunName(run)
+	if err != nil {
+		logger.Log.Warn("app: could not name who marked", "error", err)
+	}
+	w.a.emit("agent:marked", agentMarked{Run: run, By: by, Folder: folder, Changes: changes})
+}
+
+// agentMarked tells the window of marks that no key press of its own made.
+type agentMarked struct {
+	Run int64  `json:"run"`
+	By  string `json:"by"`
+	// Folder is the one the marks are in, which may not be the one shown.
+	Folder  string           `json:"folder"`
+	Changes []suggest.Change `json:"changes"`
+}
+
+// rateWritten queues the .xmp files of the photos whose stars changed. It
+// answers no question about which stars count, as the person was shown none.
+func (a *App) rateWritten(changes []suggest.Change) {
+	var rated []string
+	for i := range changes {
+		if changes[i].SetStars {
+			rated = append(rated, changes[i].Path)
+		}
+	}
+	a.ratings.RatedByUndo(rated)
+}
+
 // Suggested implements review.Window.
 func (w reviewWindow) Suggested(run int64) {
 	if m := w.a.conversationManager(); m != nil {
@@ -256,6 +290,9 @@ func (a *App) setUpAssistant(id string) (storage.Agent, catalog.Agent, error) {
 // prepareAssistant checks an assistant right before it starts: that the person
 // still agrees, and that its files are the pinned ones.
 func (a *App) prepareAssistant(ctx context.Context, id, authMethod string) (assistant.Prepared, error) {
+	if id == ownAssistantID {
+		return a.prepareOwn(ctx)
+	}
 	added, entry, err := a.setUpAssistant(id)
 	if err != nil {
 		return assistant.Prepared{}, err
@@ -323,7 +360,7 @@ func (a *App) StartAssistant(agentID, dir string) (err error) {
 	if !a.folderIsOpen(dir) {
 		return errFolderNotOpen
 	}
-	added, entry, err := a.setUpAssistant(agentID)
+	who, err := a.who(agentID)
 	if err != nil {
 		return err
 	}
@@ -333,11 +370,22 @@ func (a *App) StartAssistant(agentID, dir string) (err error) {
 	}
 	stop, cancel := endingContext(ctx)
 	defer cancel()
-	who := assistant.Assistant{ID: entry.ID, Name: entry.Name, Model: added.Model, SendsTo: entry.SendsTo}
 	if err := manager.Start(stop, who, filepath.Clean(dir)); err != nil {
 		return fmt.Errorf("failed to start the conversation: %w", err)
 	}
 	return nil
+}
+
+// who is the assistant behind an id, if it is set up.
+func (a *App) who(id string) (assistant.Assistant, error) {
+	if id == ownAssistantID {
+		return a.ownWho()
+	}
+	added, entry, err := a.setUpAssistant(id)
+	if err != nil {
+		return assistant.Assistant{}, err
+	}
+	return assistant.Assistant{ID: entry.ID, Name: entry.Name, Model: added.Model, SendsTo: entry.SendsTo}, nil
 }
 
 // StopAssistant ends the conversation. Its suggestions stay.
@@ -388,6 +436,9 @@ func (a *App) ContinueAssistant() (signIn *AssistantSignIn, err error) {
 	if manager == nil || manager.Folder() == "" {
 		return nil, errNoConversation
 	}
+	if manager.AssistantID() == ownAssistantID {
+		a.raiseOwnLimit()
+	}
 	return a.assistantTurn(ctx, manager, func() (agent.Turn, error) { return manager.Continue(ctx) })
 }
 
@@ -409,7 +460,10 @@ func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, tur
 	defer a.agents.asking.CompareAndSwap(number, 0)
 	job := a.jobs.Start(jobAssistant, manager.Folder(), "", manager.Cancel)
 	defer job.Finish(ctx, &err)
-	_, err = turn()
+	done, err := turn()
+	if id == ownAssistantID {
+		a.noteOwnStop(done.Stop)
+	}
 	if err == nil {
 		a.agents.fresh.Delete(id)
 	}
@@ -417,6 +471,7 @@ func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, tur
 	var needsSignIn *agent.SignInError
 	var ended *agent.EndedError
 	var key *agent.KeyMissingError
+	var own *ownkey.Failure
 	var public userError
 	switch {
 	case err == nil, errors.Is(err, context.Canceled), errors.Is(err, agent.ErrClosed):
@@ -433,6 +488,9 @@ func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, tur
 		return nil, errNoConversation
 	case errors.As(err, &public):
 		return nil, public
+	case errors.As(err, &own):
+		logger.Log.Info("app: the assistant could not answer", slog.Any("error", own.Err))
+		return nil, userError(own.Reason)
 	case errors.As(err, &key):
 		return nil, userError(key.Error())
 	case errors.As(err, &ended):
@@ -547,6 +605,39 @@ func (a *App) SetAssistantModel(agentID, model string) (err error) {
 		return err
 	}
 	return a.store.SetAgentModel(agentID, model)
+}
+
+// SetAssistantMarksDirectly turns on or off that the assistant in the
+// conversation marks, by itself, photos that have no mark yet.
+func (a *App) SetAssistantMarksDirectly(on bool) (err error) {
+	_, end, err := a.beginAgents("letting the assistant mark")
+	if err != nil {
+		return err
+	}
+	defer end(&err)
+	manager := a.conversationManager()
+	if manager == nil || manager.SetDirect(on) != nil {
+		return errNoConversation
+	}
+	return nil
+}
+
+// UndoAssistantMarks takes back the marks that the assistant set itself in one
+// turn, where nobody has changed them since, and returns what changed.
+func (a *App) UndoAssistantMarks(run int64) (changes []suggest.Change, err error) {
+	_, end, err := a.beginAgents("undoing marks")
+	if err != nil {
+		return nil, err
+	}
+	defer end(&err)
+	if err := a.runInOpenFolder(run); err != nil {
+		return nil, err
+	}
+	if changes, err = a.review.TakeBackRun(run); err != nil {
+		return nil, err
+	}
+	a.rateWritten(changes)
+	return changes, nil
 }
 
 // GetProposal returns what one turn suggested, compared with the photos as they

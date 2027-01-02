@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/agent/bridge"
 	"cullsnap/internal/app"
+	"cullsnap/internal/applock"
 	"cullsnap/internal/connect/pipe"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/macmenu"
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"mime"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 
@@ -97,6 +99,15 @@ func main() {
 		"runtime", layout.Runtime, "pictures", layout.Pictures)
 	if dir := os.Getenv(paths.DataDirEnv); dir != "" {
 		logger.Log.Info("Data folders redirected", "variable", paths.DataDirEnv, "dir", dir)
+	}
+
+	// `cullsnap open` must never start a second CullSnap: moves and exports are
+	// kept apart inside one process only. The system lets go when we end.
+	running, err := applock.Hold(filepath.Join(layout.Config, applock.Name))
+	if err != nil {
+		logger.Log.Warn("Failed to mark CullSnap as running", "error", err)
+	} else {
+		defer running() //nolint:errcheck // best-effort cleanup on exit
 	}
 
 	// Startup downloads missing tools once the window is open.

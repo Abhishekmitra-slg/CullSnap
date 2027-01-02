@@ -2,10 +2,11 @@
 // backend keeps them; this reads them again whenever a run or a mark changes,
 // as each row is compared with the photo as it is at that moment.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {DismissProposal, GetOpenProposals, GetProposal, SetProposalChoices} from '../../wailsjs/go/app/App';
+import {DismissProposal, GetOpenProposals, GetProposal, SetProposalChoices, UndoAssistantMarks} from '../../wailsjs/go/app/App';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
-import type {Proposal} from '../backend';
+import type {MarkChange, Proposal} from '../backend';
 import {reportError} from '../errorLog';
+import {messageOf} from '../settings/useSettings';
 import type {Step} from '../history';
 import type {Marks} from '../hooks/useMarks';
 import {filesOf} from '../shots';
@@ -43,6 +44,9 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
     const [loaded, setLoaded] = useState<{dir: string; proposals: ReadonlyMap<number, Proposal>}>({dir: '', proposals: NONE});
     const [asked, setAsked] = useState<{run: number; paths: string[]; by: string} | null>(null);
     const applied = useRef(new Map<number, Applied>());
+    // What an assistant marked itself, by run, to show it and to say how much of
+    // it a take back left.
+    const marked = useRef(new Map<number, {folder: string; paths: string[]}>());
     const dirRef = useRef(dir);
     dirRef.current = dir;
 
@@ -80,6 +84,40 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
             .catch(e => reportError('review: list suggestions', e));
         return EventsOn('agent:proposal', (p: {run: number}) => void read(dir, p.run));
     }, [dir, enabled, read]);
+
+    // What an assistant marked itself is already saved.
+    const takeInRef = useRef(marks.takeIn);
+    takeInRef.current = marks.takeIn;
+    useEffect(() => {
+        if (!enabled || !dir) return;
+        return EventsOn('agent:marked', (m: {run: number; by: string; folder: string; changes: MarkChange[]}) => {
+            marked.current.set(m.run, {folder: m.folder, paths: [...marked.current.get(m.run)?.paths ?? [], ...m.changes.map(c => c.path)]});
+            // Another folder's marks are read when it is opened, and are no step
+            // of this one's history.
+            if (m.folder !== dirRef.current) return;
+            void takeInRef.current(m.changes, m.by, m.run);
+        });
+    }, [dir, enabled]);
+
+    const takeBack = useCallback(async (run: number) => {
+        try {
+            const changes = await UndoAssistantMarks(run) ?? [];
+            const own = marked.current.get(run);
+            if (!own || own.folder === dirRef.current) await takeInRef.current(changes);
+            const left = (own?.paths.length ?? 0) - changes.length;
+            marked.current.delete(run);
+            toast.show(changes.length > 0
+                ? {
+                    title: `Took back ${changes.length === 1 ? '1 mark' : `${changes.length.toLocaleString('en-US')} marks`}`,
+                    detail: left > 0 ? `${left.toLocaleString('en-US')} ${left === 1 ? 'was changed since and stays' : 'were changed since and stay'}.` : undefined,
+                    about: 'history',
+                }
+                : {title: 'Nothing to take back', detail: 'The marks were changed since.', about: 'history'});
+        } catch (e) {
+            reportError('review: take back marks', e);
+            toast.show({title: 'Not taken back', detail: messageOf(e), kind: 'error'});
+        }
+    }, []);
 
     // A mark changes how each row stands.
     const {picked, rejected, ratings} = marks;
@@ -207,8 +245,8 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
     }, []);
 
     const showApplied = useCallback((run: number) => {
-        const paths = applied.current.get(run)?.paths;
-        if (paths) showPhotos(paths);
+        const paths = [...new Set([...applied.current.get(run)?.paths ?? [], ...marked.current.get(run)?.paths ?? []])];
+        if (paths.length > 0) showPhotos(paths);
     }, [showPhotos]);
 
     const dismiss = useCallback(async (run: number) => {
@@ -217,7 +255,7 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
             await DismissProposal(run);
         } catch (e) {
             reportError('review: dismiss', e);
-            toast.show({title: 'Not dismissed', detail: String(e), kind: 'error'});
+            toast.show({title: 'Not dismissed', detail: messageOf(e), kind: 'error'});
             return;
         }
         if (asked?.run === run) done();
@@ -226,6 +264,6 @@ export function useReview({dir, enabled, marks, raws, showPhotos, visible, filte
 
     return {
         review, rowsAt, byFile, open, waitingInReview: inReview.length, acceptedInReview: accepted.length,
-        start, done, choose, apply, undoRun, showApplied, dismiss,
+        start, done, choose, apply, undoRun, showApplied, dismiss, takeBack,
     };
 }

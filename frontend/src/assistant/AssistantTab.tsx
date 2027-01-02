@@ -3,16 +3,16 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
     AskAssistant, CancelAssistantTurn, ContinueAssistant, DeclineAgentRequest, DismissProposal, GetAssistantModels,
-    SetAssistantModel, SignInAgent, StartAssistant,
+    SetAssistantMarksDirectly, SetAssistantModel, SignInAgent, StartAssistant,
 } from '../../wailsjs/go/app/App';
-import {assistantSendsTo} from '../aiWords';
+import {assistantSendsTo, OWN_ASSISTANT, ownAssistantSendsTo} from '../aiWords';
 import type {AgentInfo, AssistantModels, AssistantSignIn} from '../backend';
 import {reportError} from '../errorLog';
 import {baseName} from '../paths';
 import {messageOf} from '../settings/useSettings';
 import {Button} from '../ui/Button/Button';
 import {Select} from '../ui/Select/Select';
-import {addPrompt, clearConversation, useConversation} from './assistantStore';
+import {addPrompt, clearConversation, setDirect, useConversation} from './assistantStore';
 import {Conversation, type ConversationActions, type ConversationProps} from './Conversation';
 import styles from './assistant.module.css';
 import type {RequestEvent} from './types';
@@ -29,7 +29,7 @@ export interface AssistantTabProps {
     /** Opens the usual dialog for a step that the assistant asks for. */
     onReviewRequest: (request: RequestEvent) => void;
     /** What the cards can do with suggestions and offered photos. */
-    suggestions?: Pick<ConversationActions, 'onReview' | 'onApplyAll' | 'onUndo' | 'onShow' | 'onShowFiles' | 'onDismiss'>;
+    suggestions?: Pick<ConversationActions, 'onReview' | 'onApplyAll' | 'onUndo' | 'onShow' | 'onShowFiles' | 'onDismiss' | 'onTakeBack'>;
     /** Suggestions of this folder that still wait, also from before a restart. */
     waiting?: ConversationProps['waiting'];
     reviewing?: number;
@@ -118,6 +118,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, on
         },
         onStartNew: () => void start(),
         onLeave,
+        onDirect: on => void SetAssistantMarksDirectly(on).then(() => setDirect(on)).catch(e => fail('marking directly', e)),
         onDismiss: run => void DismissProposal(run).catch(e => fail('dismiss', e)),
         onOpen: onReviewRequest,
         onDecline: id => void DeclineAgentRequest(id).catch(e => fail('decline', e)),
@@ -139,6 +140,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, on
         onTryAgain: () => latest.current.onTryAgain(),
         onStartNew: () => latest.current.onStartNew(),
         onLeave: () => latest.current.onLeave(),
+        onDirect: on => latest.current.onDirect?.(on),
         onDismiss: run => latest.current.onDismiss?.(run),
         onOpen: request => latest.current.onOpen?.(request),
         onDecline: id => latest.current.onDecline?.(id),
@@ -148,6 +150,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, on
             onUndo: (run: number) => latest.current.onUndo?.(run),
             onShow: (run: number) => latest.current.onShow?.(run),
             onShowFiles: (files: readonly string[]) => latest.current.onShowFiles?.(files),
+            onTakeBack: (run: number) => latest.current.onTakeBack?.(run),
         }),
     }), [canSignIn, canReview]);
 
@@ -173,7 +176,9 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, on
             name={assistant.name}
             waiting={waiting}
             reviewing={reviewing}
-            where={assistantSendsTo(assistant.name, assistant.sendsTo, false)}
+            where={assistant.id === OWN_ASSISTANT
+                ? ownAssistantSendsTo(assistant.sendsTo)
+                : assistantSendsTo(assistant.name, assistant.sendsTo, false)}
             folder={baseName(subject?.folder ?? folder)}
             actions={actions}
             instead={instead}

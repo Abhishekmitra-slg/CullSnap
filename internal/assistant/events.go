@@ -40,6 +40,7 @@ const (
 	StepLook    = "look"
 	StepRead    = "read"
 	StepSuggest = "suggest"
+	StepMark    = "mark"
 	StepOther   = "other"
 )
 
@@ -54,6 +55,8 @@ type ProposalEvent struct {
 	Changed int    `json:"changed"`
 	State   string `json:"state"`
 	Applied int    `json:"applied,omitempty"`
+	// Marked counts the marks the assistant set itself that can be taken back.
+	Marked int `json:"marked,omitempty"`
 }
 
 // LimitEvent says that a limit was reached.
@@ -61,6 +64,10 @@ type LimitEvent struct {
 	Turn int    `json:"turn"`
 	What string `json:"what"`
 	More int    `json:"more"`
+	// Limit is the amount in cents that a conversation has used up, and Provider
+	// whose budget for the month is used up.
+	Limit    int    `json:"limit,omitempty"`
+	Provider string `json:"provider,omitempty"`
 }
 
 // The limits.
@@ -69,6 +76,10 @@ const (
 	LimitPictures    = "pictures"
 	LimitSuggestions = "suggestions"
 	LimitTime        = "time"
+	// LimitBudget is the money of CullSnap's own assistant.
+	LimitBudget = "budget"
+	// LimitMonth is its provider's budget for the month.
+	LimitMonth = "month"
 )
 
 // UsageEvent says how far the limits are used.

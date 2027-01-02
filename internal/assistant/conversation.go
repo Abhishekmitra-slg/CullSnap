@@ -46,6 +46,9 @@ type conversation struct {
 	maxSeen int
 	said    []string // what the person wrote, for Quoted
 	cost    float64  // as the running program last reported it
+	// direct is the person's switch "let it mark photos itself". It is off at
+	// the start of every conversation and kept nowhere.
+	direct bool
 }
 
 type turnState struct {
@@ -113,6 +116,9 @@ func (c *conversation) open(ctx context.Context, authMethod string) (agent.Conve
 			prepared.Release()
 		}
 	}
+	if prepared.Own != nil {
+		return c.openOwn(ctx, prepared, release)
+	}
 	server, err := toolserver.NewServer(ctx, deps.Tools, c, deps.Version)
 	if err != nil {
 		release()
@@ -139,6 +145,25 @@ func (c *conversation) open(ctx context.Context, authMethod string) (agent.Conve
 	c.running, c.cost = running, 0
 	c.mu.Unlock()
 	return running, closeAll, nil
+}
+
+// openOwn starts CullSnap's own assistant, which calls the tools itself and so
+// needs no server for them.
+func (c *conversation) openOwn(ctx context.Context, prepared Prepared, release func()) (agent.Conversation, func(), error) {
+	runner, err := prepared.Own(c)
+	if err != nil {
+		release()
+		return nil, nil, fmt.Errorf("failed to start the assistant: %w", err)
+	}
+	running, err := runner.Start(ctx, prepared.Launch, agent.Tools{}, c)
+	if err != nil {
+		release()
+		return nil, nil, fmt.Errorf("failed to start the assistant: %w", err)
+	}
+	c.mu.Lock()
+	c.running, c.cost = running, 0
+	c.mu.Unlock()
+	return running, release, nil
 }
 
 // ask runs one turn and writes it down.
@@ -291,6 +316,16 @@ func (c *conversation) end(turn *turnState, result agent.Turn, promptErr error) 
 		c.m.deps.Emit(EventLimit, LimitEvent{Turn: turn.number, What: LimitTime, More: int(agent.TurnLimit.Minutes())})
 	case stopped, result.Stop == agent.StopCancelled:
 		outcome = trace.OutcomeStopped
+	case result.Stop == agent.StopBudget:
+		outcome = trace.OutcomeLimit
+		event := LimitEvent{Turn: turn.number, What: LimitBudget}
+		if c.who.Money != nil {
+			event.Limit, event.More = c.who.Money()
+		}
+		c.m.deps.Emit(EventLimit, event)
+	case result.Stop == agent.StopMonthBudget:
+		outcome = trace.OutcomeLimit
+		c.m.deps.Emit(EventLimit, LimitEvent{Turn: turn.number, What: LimitMonth, Provider: c.who.SendsTo})
 	case result.Stop == agent.StopMaxTokens, result.Stop == agent.StopMaxTurns:
 		outcome = trace.OutcomePartial
 	}
@@ -344,7 +379,11 @@ func (c *conversation) limit(what string, more int) error {
 
 // Caller implements actions.Scope.
 func (c *conversation) Caller() actions.Caller {
-	return actions.Caller{ID: c.who.ID, Kind: actions.Session, Name: c.who.Name}
+	kind := actions.Session
+	if c.who.Builtin {
+		kind = actions.Builtin
+	}
+	return actions.Caller{ID: c.who.ID, Kind: kind, Name: c.who.Name}
 }
 
 // Check implements actions.Scope. It counts the call.
@@ -367,10 +406,32 @@ func (c *conversation) Check(context.Context) error {
 
 // Rules implements actions.Scope.
 func (c *conversation) Rules(ctx context.Context) ([]permission.Rule, error) {
-	if c.m.deps.Rules == nil {
-		return nil, nil
+	var rules []permission.Rule
+	if c.m.deps.Rules != nil {
+		var err error
+		if rules, err = c.m.deps.Rules(ctx); err != nil {
+			return nil, err
+		}
 	}
-	return c.m.deps.Rules(ctx)
+	if !c.marksDirectly() {
+		return rules, nil
+	}
+	// The switch allows what would ask, and never what is switched off: the
+	// first rule for a group counts, so a stored Deny stays in front.
+	for i := range rules {
+		r := &rules[i]
+		if r.Origin == permission.Assistant && r.CallerID == c.who.ID && r.Group == permission.Marks && r.Value == permission.Deny {
+			return rules, nil
+		}
+	}
+	allow := permission.Rule{Origin: permission.Assistant, CallerID: c.who.ID, Group: permission.Marks, Value: permission.Allow}
+	return append([]permission.Rule{allow}, rules...), nil
+}
+
+func (c *conversation) marksDirectly() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.direct
 }
 
 // Place implements actions.Scope.
@@ -394,7 +455,7 @@ func (c *conversation) Now(ctx context.Context) (review.Acting, error) {
 	if err != nil || ctx.Value(turnKey{}) != turn || ctx.Err() != nil {
 		return review.Acting{}, actions.Errorf(actions.CodeRefused, "this turn is over")
 	}
-	return review.Acting{By: turn.by, Kind: trace.KindAssistant, Ref: c.who.ID, Folder: c.dir}, nil
+	return review.Acting{By: turn.by, Kind: trace.KindAssistant, Ref: c.who.ID, Folder: c.dir, Direct: c.direct}, nil
 }
 
 // Mark is the desk's, and tells the window of a limit it reaches.
@@ -435,6 +496,8 @@ func (c *conversation) Began(ctx context.Context, spec actions.Spec, _ string) (
 	switch {
 	case spec.Pictures > 0:
 		step.Action = StepLook
+	case spec.ID == markTool && c.direct:
+		step.Action = StepMark
 	case spec.ID == markTool:
 		step.Action = StepSuggest
 	case spec.Effect == actions.Read:

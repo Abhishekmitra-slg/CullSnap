@@ -8,8 +8,13 @@ export const METHODS_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
     // The change that switches assistants on takes this away with the page it adds.
     'the assistant, not yet in the app': [
         'StartAssistant', 'StopAssistant', 'AskAssistant', 'CancelAssistantTurn', 'ContinueAssistant', 'SignInAgent',
-        'GetAssistantModels', 'SetAssistantModel', 'GetProposal', 'GetOpenProposals', 'SetProposalChoices',
+        'GetAssistantModels', 'SetAssistantModel', 'SetAssistantMarksDirectly', 'UndoAssistantMarks', 'GetProposal', 'GetOpenProposals', 'SetProposalChoices',
         'DismissProposal', 'GetAgentRequests', 'DeclineAgentRequest', 'AcknowledgeAgentRequest', 'GetAssistantRecord', 'GetAgents', 'GetAgentAgreement', 'InstallAgent', 'RemoveAgent', 'EnableAgent', 'FindAgents', 'AddFoundAgent', 'ChooseCustomAgent', 'AddCustomAgent', 'GetAgentConsent',
+    ],
+    // Hidden until it has been tried with a real key.
+    'CullSnap’s own assistant, not yet offered': [
+        'GetOwnAssistant', 'TestOwnAssistant', 'GetOwnAssistantConsent', 'AgreeToOwnAssistant',
+        'WithdrawOwnAssistantConsent', 'SetOwnAssistantLimit',
     ],
 };
 

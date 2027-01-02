@@ -29,6 +29,10 @@ type Desk interface {
 	// Suggestions returns what this caller has suggested for the folder, the
 	// newest first, and what became of it.
 	Suggestions(ctx context.Context, folder string) ([]Suggestion, error)
+	// TakeBack takes away the marks that this caller set by itself on these
+	// files, or on all of the folder without files, where nobody has changed them
+	// since. It returns how many files it changed.
+	TakeBack(ctx context.Context, folder string, files []string) (int, error)
 	// Offer shows the person a line that shows these files when clicked. It never
 	// changes what the window shows by itself: the next key press would mark a
 	// photo the person did not mean.

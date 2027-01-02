@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 )
 
 // State says what is at the place of the command.
@@ -45,6 +46,10 @@ type Command interface {
 
 // ErrForeign means that another program called cullsnap is where ours would go.
 var ErrForeign = errors.New("there is already a program called cullsnap there, and it is not replaced")
+
+// changing is held while the command is installed, removed or brought up to
+// date: the last happens at a start of the app, while the person may click.
+var changing sync.Mutex
 
 // record is what CullSnap remembers of its own install, to know it again.
 type record struct {
@@ -82,7 +87,9 @@ func (f recordFile) read() (record, error) {
 	return r, nil
 }
 
-func (f recordFile) write(r record) error {
+// write replaces the record whole: one cut short by a crash would make our own
+// program look like somebody else's.
+func (f recordFile) write(r record) (err error) {
 	data, err := json.Marshal(r)
 	if err != nil {
 		return fmt.Errorf("failed to note what was installed: %w", err)
@@ -90,7 +97,20 @@ func (f recordFile) write(r record) error {
 	if err := os.MkdirAll(filepath.Dir(string(f)), 0o700); err != nil {
 		return fmt.Errorf("failed to note what was installed: %w", err)
 	}
-	if err := os.WriteFile(string(f), data, 0o600); err != nil {
+	file, err := os.CreateTemp(filepath.Dir(string(f)), "install-*.new")
+	if err != nil {
+		return fmt.Errorf("failed to note what was installed: %w", err)
+	}
+	defer func() {
+		if removeErr := os.Remove(file.Name()); removeErr != nil && !errors.Is(removeErr, fs.ErrNotExist) {
+			err = errors.Join(err, removeErr)
+		}
+	}()
+	_, err = file.Write(data)
+	if err := errors.Join(err, file.Sync(), file.Close()); err != nil {
+		return fmt.Errorf("failed to note what was installed: %w", err)
+	}
+	if err := os.Rename(file.Name(), string(f)); err != nil {
 		return fmt.Errorf("failed to note what was installed: %w", err)
 	}
 	return nil

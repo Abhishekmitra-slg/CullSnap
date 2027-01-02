@@ -40,6 +40,8 @@ func (d *desk) Mark(_ context.Context, folder string, direct bool, marks []actio
 	return actions.Marked{Suggested: len(marks)}, nil
 }
 
+func (d *desk) TakeBack(context.Context, string, []string) (int, error) { return 0, nil }
+
 func (d *desk) Suggestions(context.Context, string) ([]actions.Suggestion, error) {
 	return d.suggestions, nil
 }

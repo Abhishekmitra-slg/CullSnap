@@ -2,8 +2,8 @@ import {Profiler} from 'react';
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
-    addPrompt, HOLD_MS, MAX_ITEMS, MAX_TEXT, receiveLimit, receiveProposal, receiveRequest, receiveState, receiveStep,
-    receiveText, receiveUsage, resetAssistant, useConversation, useSessionState,
+    addPrompt, clearConversation, HOLD_MS, MAX_ITEMS, MAX_TEXT, receiveLimit, receiveProposal, receiveRequest, receiveState, receiveStep,
+    receiveText, receiveUsage, resetAssistant, setDirect, useConversation, useSessionState,
 } from './assistantStore';
 import {Conversation, type ConversationActions} from './Conversation';
 
@@ -13,7 +13,7 @@ vi.mock('../../wailsjs/runtime/runtime', () => ({BrowserOpenURL: (address: strin
 const actions = (): Required<ConversationActions> => ({
     onSend: vi.fn(), onStop: vi.fn(), onContinue: vi.fn(), onSignIn: vi.fn(), onTryAgain: vi.fn(), onStartNew: vi.fn(),
     onLeave: vi.fn(), onReview: vi.fn(), onApplyAll: vi.fn(), onDismiss: vi.fn(), onUndo: vi.fn(), onShow: vi.fn(),
-    onOpen: vi.fn(), onShowFiles: vi.fn(), onDecline: vi.fn(),
+    onOpen: vi.fn(), onShowFiles: vi.fn(), onDecline: vi.fn(), onDirect: vi.fn(), onTakeBack: vi.fn(),
 });
 const show = (a = actions()) => {
     const view = render(<Conversation name="Claude" folder="Harbour" where="Small copies go to Anthropic" actions={a} />);
@@ -37,6 +37,38 @@ describe('Conversation', () => {
         const {actions: a} = show();
         fireEvent.click(button('Which of these is sharpest?'));
         expect(a.onSend).toHaveBeenCalledWith('Which of these is sharpest?');
+    });
+
+    it('offers to mark by itself only in a conversation, and off', () => {
+        const {actions: a} = show();
+        expect(screen.queryByRole('checkbox')).toBeNull();
+        act(() => {
+            clearConversation({agent: 'claude', folder: '/p'});
+            receiveState({state: 'ready'});
+        });
+        const box = screen.getByRole('checkbox', {name: 'Let Claude mark photos that have no mark'});
+        expect(box).toHaveProperty('checked', false);
+        fireEvent.click(box);
+        expect(a.onDirect).toHaveBeenCalledWith(true);
+        act(() => setDirect(true));
+        expect(box).toHaveProperty('checked', true);
+        act(() => clearConversation({agent: 'claude', folder: '/p'}));
+        expect(screen.getByRole('checkbox')).toHaveProperty('checked', false);
+    });
+
+    it('says what the assistant marked itself and takes it back', () => {
+        const {actions: a} = show();
+        const proposal = {turn: 1, run: 7, picks: 0, rejects: 0, ratings: 0, yours: 0, changed: 0};
+        act(() => receiveProposal({...proposal, state: 'marked', marked: 2}));
+        expect(screen.getByText('Claude marked 2 photos itself.')).toBeTruthy();
+        expect(screen.queryByRole('button', {name: 'Review'})).toBeNull();
+        fireEvent.click(button('Show them'));
+        expect(a.onShow).toHaveBeenCalledWith(7);
+        fireEvent.click(button('Undo these marks'));
+        expect(a.onTakeBack).toHaveBeenCalledWith(7);
+        act(() => receiveProposal({...proposal, state: 'taken_back'}));
+        expect(screen.getByText('The marks Claude set were taken back.')).toBeTruthy();
+        expect(screen.queryByRole('button', {name: 'Undo these marks'})).toBeNull();
     });
 
     it('sends with Enter, breaks a line with Shift+Enter and leaves with Escape', () => {

@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cullsnap/internal/connect/pipe"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -24,15 +25,7 @@ type link struct {
 // newLink makes the command for the app that runs as executable. appImage and
 // appDir are the AppImage's variables.
 func newLink(dir, executable, appImage, appDir, search, recordPath string, others []string) *link {
-	target := executable
-	// An AppImage runs from a folder that is gone once it ends, so the link has
-	// to lead to the file. Every program started from an AppImage, a terminal
-	// for one, hands these variables on: they count only if we run from there.
-	if appImage != "" && appDir != "" {
-		if rel, err := filepath.Rel(appDir, executable); err == nil && filepath.IsLocal(rel) {
-			target = appImage
-		}
-	}
+	target := pipe.Lasting(executable, appImage, appDir)
 	return &link{
 		path:   filepath.Join(dir, "cullsnap"),
 		target: target,
@@ -85,6 +78,8 @@ func (l *link) onPath(path string) bool {
 
 // Install implements Command.
 func (l *link) Install() error {
+	changing.Lock()
+	defer changing.Unlock()
 	// macOS runs a downloaded app from a made up folder until it has been moved,
 	// and a disk image goes away: a link there would soon lead nowhere.
 	if l.goos == "darwin" && (strings.Contains(l.target, "/AppTranslocation/") || strings.HasPrefix(l.target, "/Volumes/")) {
@@ -126,6 +121,8 @@ func (l *link) Install() error {
 
 // Remove implements Command.
 func (l *link) Remove() error {
+	changing.Lock()
+	defer changing.Unlock()
 	status, err := l.Status()
 	if err != nil {
 		return err

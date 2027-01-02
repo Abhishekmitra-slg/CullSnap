@@ -32,6 +32,12 @@ type Assistant struct {
 	ID, Name string
 	// Model and SendsTo are for the record, as far as they are known.
 	Model, SendsTo string
+	// Builtin is CullSnap's own assistant.
+	Builtin bool
+	// Money says what a conversation with CullSnap's own assistant may cost now
+	// and what "go on" adds to it, in cents. Both are 0 where it is counted in
+	// tokens. It is nil for other assistants.
+	Money func() (limit, more int)
 }
 
 // Prepared is an assistant that is checked and ready to start.
@@ -40,6 +46,9 @@ type Prepared struct {
 	Launch agent.Launch
 	// Release frees what was made for the conversation. It may be nil.
 	Release func()
+	// Own makes the runner of CullSnap's own assistant, which is given what the
+	// conversation may do. Runner and Launch are then not used.
+	Own func(actions.Scope) (agent.Runner, error)
 }
 
 // Record is where turns and tool calls are written down.
@@ -258,6 +267,20 @@ func (m *Manager) take() (*conversation, error) {
 	}
 	m.work.Add(1)
 	return m.current, nil
+}
+
+// SetDirect turns on or off that the assistant of this conversation marks, by
+// itself, photos that have no mark.
+func (m *Manager) SetDirect(on bool) error {
+	c := m.conversation()
+	if c == nil {
+		return ErrNoSession
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.direct = on
+	logger.Log.Debug("assistant: marking by itself", slog.Bool("on", on))
+	return nil
 }
 
 // Continue grants the same amount again after a limit and lets the assistant go

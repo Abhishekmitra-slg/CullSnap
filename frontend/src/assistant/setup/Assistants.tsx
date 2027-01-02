@@ -10,6 +10,7 @@ import {Button} from '../../ui/Button/Button';
 import {toast} from '../../ui/Toast/toast';
 import settings from '../../settings/settings.module.css';
 import {InstallDialog} from './InstallDialog';
+import {OwnAssistant} from './OwnAssistant';
 import {SetupSheet} from './SetupSheet';
 import styles from './setup.module.css';
 
@@ -122,6 +123,7 @@ export function Assistants({photoPath}: {photoPath: string}) {
     const usable = (id: string) => found.find(one => one.agent === id && !one.tooOld);
     return (
         <div className={settings.block}>
+            <OwnAssistant photoPath={photoPath} />
             <p className={settings.muted}>
                 Made by other companies. They use your own account or key with that company, not the keys of your AI providers.
                 CullSnap switches off what it can and can’t limit what they cost.

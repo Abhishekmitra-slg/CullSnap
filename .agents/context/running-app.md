@@ -15,6 +15,8 @@
 
 An agent starts CullSnap itself with `--agent-bridge` to reach its tools. `main()` checks for that first, before it opens any folder, log or database, and `internal/agent/bridge` does the rest. It imports only the standard library and `internal/reread`.
 
+Every running app holds a shared lock (`internal/applock`), which `cullsnap open` looks at so that it never starts a second one.
+
 A program of the person's own comes in the same way through `cullsnap mcp`, which `main()` also checks for early and `internal/connect/pipe` runs. So do the commands, when the program is started with arguments through a link named `cullsnap`. A Windows terminal neither waits for the app nor shows its output, so there `cullsnap` is a console program of its own (`tools/cullsnap-pipe`), which `scripts/wails.sh` builds before a Windows build and the app carries.
 
 Both ends of these sockets read through `internal/reread` after the greeting, because Windows can miss that the other side closed.

@@ -6,6 +6,7 @@ import (
 	"cullsnap/internal/connect"
 	"cullsnap/internal/connect/cli"
 	"cullsnap/internal/connect/pipe"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/jpeg"
@@ -96,6 +97,7 @@ func TestACommandAnswersAsItsToolDoes(t *testing.T) {
 			line: []string{"one.jpg", "--flag", "picked", "--reason", "sharp"},
 			args: map[string]any{"photos": []map[string]any{{"id": photo, "flag": "picked", "reason": "sharp"}}},
 		},
+		"marks_undo":       {},
 		"suggestions_list": {},
 		"window_show":      {line: []string{"one.jpg"}, args: map[string]any{"ids": []string{photo}}},
 		"requests_status":  {line: []string{"r9"}, args: map[string]any{"request": "r9"}},
@@ -165,6 +167,11 @@ func TestCommandsThroughThePipe(t *testing.T) {
 	files, err := os.ReadDir(to)
 	require.NoError(t, err)
 	require.Len(t, files, 1)
+	// With --json standard output holds the answer and nothing else.
+	out, said, code = s.run("", "photo", "view", "one.jpg", "--json", "--to", t.TempDir())
+	require.Equal(t, pipe.ExitDone, code, said)
+	assert.True(t, json.Valid([]byte(out)), out)
+	assert.Contains(t, said, ".jpg")
 	_, said, code = s.run("", "photo", "view", "one.jpg", "--to", to)
 	assert.Equal(t, pipe.ExitFailed, code)
 	assert.Contains(t, said, "not replaced")

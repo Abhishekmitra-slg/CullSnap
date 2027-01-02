@@ -1183,6 +1183,7 @@ function App() {
                                     onDismiss: run => void suggestions.dismiss(run),
                                     onUndo: suggestions.undoRun,
                                     onShow: suggestions.showApplied,
+                                    onTakeBack: run => void suggestions.takeBack(run),
                                     onShowFiles: files => void showRunPhotos([...files]),
                                 }}
                             />

@@ -123,8 +123,10 @@ type App struct {
 	usageNews               usageNotifier   // tells the window what AI has used
 	review                  *review.Service // what assistants have suggested and asked
 	asked                   askedRequests
-	agents                  agentState   // the conversation with an assistant
-	programs                programState // the person's own programs
+	agents                  agentState // the conversation with an assistant
+	// own is the money of CullSnap's own assistant.
+	own      ownMoney
+	programs programState // the person's own programs
 }
 
 // NewApp creates a new App application struct
