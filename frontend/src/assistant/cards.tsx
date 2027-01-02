@@ -2,7 +2,7 @@
 // focus by itself, and none can open or answer a dialog on its own.
 import type {ReactNode} from 'react';
 import {Button} from '../ui/Button/Button';
-import {cautions, continueWith, limitReached, suggests} from './sentences';
+import {cautions, continueWith, limitReached, markedItself, suggests} from './sentences';
 import {visible} from './parseMarkdown';
 import type {LimitEvent, ProposalEvent, RequestEvent} from './types';
 import styles from './assistant.module.css';
@@ -23,6 +23,8 @@ export interface ProposalActions {
     onDismiss?: (run: number) => void;
     onUndo?: (run: number) => void;
     onShow?: (run: number) => void;
+    /** Takes back what the assistant marked itself. */
+    onTakeBack?: (run: number) => void;
 }
 
 export function ProposalCard({name, proposal: p, actions, reviewing}: {
@@ -46,9 +48,21 @@ export function ProposalCard({name, proposal: p, actions, reviewing}: {
             {small('Show them', actions.onShow)}
         </>;
     }
+    const marked = p.marked ?? 0;
+    // A card of nothing but the assistant's own marks suggests nothing.
+    const own = p.state === 'marked' || p.state === 'taken_back';
+    if (marked > 0) {
+        buttons = <>
+            {buttons}
+            {p.state !== 'applied' && small('Show them', actions.onShow)}
+            {small('Undo these marks', actions.onTakeBack)}
+        </>;
+    }
     return (
-        <Card label="Suggestions" actions={buttons}>
-            <p className={styles.suggestion}>{suggests(name, p)}</p>
+        <Card label={own ? 'Marks' : 'Suggestions'} actions={buttons}>
+            {!own && <p className={styles.suggestion}>{suggests(name, p)}</p>}
+            {marked > 0 && <p className={own ? styles.suggestion : styles.note}>{markedItself(name, marked)}</p>}
+            {p.state === 'taken_back' && <p className={styles.suggestion}>The marks {name} set were taken back.</p>}
             {p.state === 'open' && cautions(p).map(line => <p key={line} className={styles.note}>{line}</p>)}
             {p.state === 'applied' && <p className={styles.note}>Applied {(p.applied ?? 0).toLocaleString('en-US')}</p>}
             {p.state === 'dismissed' && <p className={styles.note}>Dismissed</p>}

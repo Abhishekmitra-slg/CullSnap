@@ -19,6 +19,8 @@ export interface ConversationActions extends ProposalActions, RequestActions {
     onStartNew: () => void;
     onLeave: () => void;
     onShowFiles?: (files: readonly string[]) => void;
+    /** Turns "let it mark photos itself" on or off. Missing hides the switch. */
+    onDirect?: (on: boolean) => void;
 }
 
 export interface ConversationProps {
@@ -77,7 +79,7 @@ function running(items: readonly Item[]) {
 
 export function Conversation({name, where, folder, model, notice, instead, waiting = [], reviewing, actions}: ConversationProps) {
     const conversation = useConversation();
-    const {state, reason, items, usage, clipped} = conversation;
+    const {state, reason, items, usage, clipped, direct, subject} = conversation;
     const busy = state === 'starting' || state === 'working' || state === 'stopping';
     const suggested = items.some(item => item.kind === 'proposal');
     const earlier = waiting.filter(p => !items.some(item => item.kind === 'proposal' && item.proposal.run === p.run));
@@ -101,6 +103,16 @@ export function Conversation({name, where, folder, model, notice, instead, waiti
                     {busy && stop}
                 </div>
                 <p className={styles.note}>{where}</p>
+                {actions.onDirect && subject && (state === 'ready' || state === 'working') && (
+                    <div>
+                        <label className={styles.direct}>
+                            <input type="checkbox" checked={direct} aria-describedby="direct-note"
+                                onChange={e => actions.onDirect?.(e.target.checked)} />
+                            Let {name} mark photos that have no mark
+                        </label>
+                        <p id="direct-note" className={styles.note}>Photos you marked are never changed. Off again in a new conversation.</p>
+                    </div>
+                )}
                 {usage && <p className={styles.note}>{limitsUsed(usage)}</p>}
             </header>
             {/* It scrolls, so the keyboard must reach it. */}
