@@ -55,17 +55,19 @@ func TestRealModelsAreLoadedAgain(t *testing.T) {
 	require.NoError(t, err)
 	embedder, err := scoring.NewFaceEmbedderPlugin(a.Paths.Runtime)
 	require.NoError(t, err)
-	a.registry = scoring.NewRegistry()
-	a.registry.Register(faceEverywhere{detector})
-	a.registry.Register(embedder)
+	registry := scoring.NewRegistry()
+	registry.Register(faceEverywhere{detector})
+	registry.Register(embedder)
 	eyes, err := scoring.NewEyeStatePlugin(a.Paths.Runtime)
 	require.NoError(t, err)
-	a.registry.Register(eyes)
-	a.registry.Register(&scoring.SharpnessPlugin{})
-	a.pipeline = scoring.NewPipeline(a.registry)
-	t.Cleanup(a.registry.CloseAll)
+	registry.Register(eyes)
+	registry.Register(&scoring.SharpnessPlugin{})
+	pipeline := useModels(a, registry)
+	t.Cleanup(registry.CloseAll)
 	require.NoError(t, a.DownloadAIModels())
-	require.False(t, a.recognitionDamaged(), "the recognition model must load")
+	for _, plugin := range registry.GetByCategory(scoring.CategoryRecognition) {
+		require.True(t, plugin.Available(), "the recognition model must load")
+	}
 	afterStart := residentMB(t)
 	t.Logf("after start: %d MB", afterStart)
 
@@ -81,7 +83,7 @@ func TestRealModelsAreLoadedAgain(t *testing.T) {
 		t.Helper()
 		require.Eventually(t, done, 2*time.Minute, time.Millisecond, what)
 	}
-	idle := func() bool { return a.analysesRunning.Load() == 0 }
+	idle := func() bool { return !a.analyzer.Running() }
 
 	const rounds = 8
 	var first []byte
@@ -103,7 +105,7 @@ func TestRealModelsAreLoadedAgain(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, scores, photoCount)
 		for i := range scores {
-			require.Equal(t, a.pipeline.Provider(), scores[i].Provider, "every photo is analyzed again")
+			require.Equal(t, pipeline.Provider(), scores[i].Provider, "every photo is analyzed again")
 		}
 		faces, err := a.store.GetFaceDetections(filepath.Join(folder, "photo00.jpg"))
 		require.NoError(t, err)

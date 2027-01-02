@@ -2,7 +2,6 @@ package app
 
 import (
 	"cullsnap/internal/logger"
-	"cullsnap/internal/scoring"
 	"cullsnap/internal/vlm"
 	"fmt"
 	"io/fs"
@@ -129,9 +128,7 @@ func (a *App) SetSetting(key, value string) (err error) {
 // forgetAIPreferences brings the score weights and the custom instructions that are in
 // use back to their defaults, after a reset has deleted the saved ones.
 func (a *App) forgetAIPreferences() {
-	if a.pipeline != nil {
-		a.pipeline.SetWeights(scoring.DefaultWeights())
-	}
+	a.analyzer.ResetWeights()
 	a.engine.ForgetInstructions()
 }
 
