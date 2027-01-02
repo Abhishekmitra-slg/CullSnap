@@ -7,6 +7,7 @@ import (
 	"cullsnap/internal/agent/bridge"
 	"cullsnap/internal/agent/catalog"
 	"cullsnap/internal/agent/install"
+	"cullsnap/internal/agent/lock"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/provision"
 	"fmt"
@@ -203,10 +204,19 @@ func try(ctx context.Context, t *testing.T, entry catalog.Agent, program agent.I
 		home, err = os.UserHomeDir()
 		require.NoError(t, err)
 	}
+	change := weaken
+	if change != nil {
+		// A part of the agent's own settings is what is tried here: the
+		// system's lock would stand in for it.
+		change = func(l *agent.Launch, person string) {
+			l.Lock = nil
+			weaken(l, person)
+		}
+	}
 	report, err := Run(ctx, Options{
 		Home:  home,
 		Agent: entry, Program: program, Root: root, Bridge: bridgeProgram,
-		Variables: os.Environ(), Weaken: weaken, EveryModel: weaken == nil,
+		Variables: os.Environ(), Weaken: change, EveryModel: weaken == nil,
 	})
 	require.NoError(t, err)
 	return report
@@ -221,7 +231,15 @@ func pinned(ctx context.Context, t *testing.T, list *catalog.Catalog, entry cata
 		require.NoError(t, installer.Install(ctx, entry.ID, entry.Agreement.Version, nil))
 		program, err := installer.Verify(ctx, entry.ID)
 		require.NoError(t, err)
-		return agent.Installed{Path: program.Path, Args: program.Args}, func() error {
+		// With the folders, the run is inside the system's lock where there is one,
+		// which can hide that an agent's own settings let it out: a second run
+		// without tries those.
+		var dirs []string
+		if os.Getenv("CULLSNAP_CONFORMANCE_UNLOCKED") == "" {
+			dirs = []string{program.Dir, filepath.Dir(program.Path)}
+		}
+		confine := lock.Supported() && len(dirs) > 0
+		return agent.Installed{Path: program.Path, Args: program.Args, Dirs: dirs, Confine: confine}, func() error {
 			_, err := installer.Verify(ctx, entry.ID)
 			return err
 		}

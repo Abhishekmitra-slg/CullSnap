@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as backend from '../../../wailsjs/go/app/App';
 import type {AgentAgreement, AgentConsent, AgentInfo, FoundAgent} from '../../backend';
 import {Assistants} from './Assistants';
-import {CUSTOM, SEES} from './words';
+import {CUSTOM, SEES, locked} from './words';
 
 vi.mock('../../../wailsjs/go/app/App');
 vi.mock('../../../wailsjs/runtime/runtime', () => ({BrowserOpenURL: vi.fn(), ClipboardSetText: vi.fn(async () => true)}));
@@ -83,6 +83,14 @@ describe('Assistants', () => {
         await user.type(screen.getByRole('textbox'), '--acp{Enter}--quiet');
         await user.click(screen.getByRole('button', {name: 'Add mine'}));
         expect(backend.AddCustomAgent).toHaveBeenCalledWith('p1', ['--acp', '--quiet'], 1);
+    });
+
+    it('claims the lock only where the program is locked in', async () => {
+        vi.mocked(backend.GetAgents).mockResolvedValue([{...codex, state: 'installed'} as AgentInfo]);
+        vi.mocked(backend.GetAgentConsent).mockResolvedValue({...consent, locked: true} as AgentConsent);
+        const user = show();
+        await user.click(await screen.findByRole('button', {name: 'Set up'}));
+        expect(await screen.findByText(locked('Codex'))).toBeTruthy();
     });
 
     it('adds a found program by the id of the search', async () => {

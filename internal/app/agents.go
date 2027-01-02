@@ -92,6 +92,8 @@ type agentState struct {
 	runner  agent.Runner
 	catalog *catalog.Catalog
 	verify  func(ctx context.Context, id string) (install.Program, error)
+	// lockSupported stands in for lock.Supported in tests.
+	lockSupported func() bool
 }
 
 // assistantInstaller is what App needs of install.Installer.

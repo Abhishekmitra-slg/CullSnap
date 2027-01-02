@@ -108,7 +108,7 @@ func newAssistantApp(t *testing.T) *assistantApp {
 	f.agents.shown.Store(f.dir)
 	f.agents.runner = f.program
 	f.agents.verify = func(context.Context, string) (install.Program, error) {
-		return install.Program{Path: filepath.Join(data, "codex")}, nil
+		return install.Program{Path: filepath.Join(data, "codex"), Dir: data}, nil
 	}
 	known, err := f.assistantCatalog()
 	require.NoError(t, err)

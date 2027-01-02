@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"cullsnap/internal/agent/catalog"
+	"cullsnap/internal/agent/lock"
 	"errors"
 	"os"
 	"path/filepath"
@@ -223,4 +224,26 @@ func TestLoginShellVariable(t *testing.T) {
 	_, err = LoginShellVariable(context.Background(), "x; touch "+ran)
 	assert.Error(t, err)
 	assert.NoFileExists(t, ran)
+}
+
+// An agent that has to be locked in starts locked or not at all.
+func TestPrepareNeverDropsTheLock(t *testing.T) {
+	own := t.TempDir()
+	prepare := func(dirs []string) (Launch, error) {
+		return Prepare(context.Background(), entry(), Installed{Path: "/x/node", Dirs: dirs, Confine: true},
+			t.TempDir(), Environment{Variables: []string{"STAND_IN_KEY=k"}})
+	}
+
+	_, err := prepare(nil)
+	var ended *EndedError
+	require.ErrorAs(t, err, &ended)
+
+	launch, err := prepare([]string{own})
+	if !lock.Available() {
+		require.ErrorAs(t, err, &ended)
+		return
+	}
+	require.NoError(t, err)
+	require.NotNil(t, launch.Lock)
+	assert.Contains(t, launch.Lock.Read, own)
 }

@@ -5,6 +5,7 @@ import (
 	"cullsnap/internal/agent"
 	"cullsnap/internal/agent/catalog"
 	"cullsnap/internal/agent/find"
+	"cullsnap/internal/agent/lock"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/paths"
 	"cullsnap/internal/storage"
@@ -136,7 +137,14 @@ func (a *App) program(ctx context.Context, added storage.Agent, entry catalog.Ag
 		if err != nil {
 			return agent.Installed{}, nil, fmt.Errorf("failed to check the assistant's files: %w", err)
 		}
-		return agent.Installed{Path: program.Path, Args: program.Args}, os.Environ(), nil
+		// The folder of the program too: for an agent from npm that is Node.
+		var dirs []string
+		if program.Dir != "" {
+			dirs = []string{program.Dir, filepath.Dir(program.Path)}
+		}
+		return agent.Installed{
+			Path: program.Path, Args: program.Args, Dirs: dirs, Confine: a.hasLock(),
+		}, os.Environ(), nil
 	}
 	program, err := find.Check(added.Path)
 	switch {
@@ -151,6 +159,14 @@ func (a *App) program(ctx context.Context, added storage.Agent, entry catalog.Ag
 		args = added.Args
 	}
 	return agent.Installed{Path: added.Path, Args: slices.Clone(args)}, a.withSearchPath(ctx, os.Environ()), nil
+}
+
+// hasLock reports whether what CullSnap installed is locked in on this system.
+func (a *App) hasLock() bool {
+	if a.agents.lockSupported != nil {
+		return a.agents.lockSupported()
+	}
+	return lock.Supported()
 }
 
 // loginSearchPath is the PATH of the person's login shell, asked once.

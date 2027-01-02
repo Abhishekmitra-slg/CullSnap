@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"cullsnap/internal/agent/catalog"
+	"cullsnap/internal/agent/lock"
 	"cullsnap/internal/agent/proc"
 	"cullsnap/internal/logger"
 	"errors"
@@ -52,6 +53,9 @@ type Launch struct {
 	AuthMethod  string
 	Model       string // the person's choice; empty keeps the agent's default
 	FirstStart  bool
+	// Lock is what the program may reach of the person's files; nil runs it
+	// without a lock of the system. The Runner adds what its tools need.
+	Lock *lock.Rules
 }
 
 // KeyMissingError says that an agent which signs in with a key has none.
@@ -65,6 +69,12 @@ func (e *KeyMissingError) Error() string {
 type Installed struct {
 	Path string
 	Args []string
+	// Dirs holds the folders of the program's own files, known for an agent that
+	// CullSnap installed.
+	Dirs []string
+	// Confine says that the program starts inside the system's lock or not at
+	// all, because the person was told that it is locked in.
+	Confine bool
 }
 
 // Environment is what Prepare takes from the computer.
@@ -119,6 +129,26 @@ func Prepare(ctx context.Context, entry catalog.Agent, program Installed, runtim
 		return Launch{}, fmt.Errorf("failed to create the conversation's folder: %w", err)
 	}
 
+	var rules *lock.Rules
+	if program.Confine {
+		if len(program.Dirs) == 0 || !lock.Available() {
+			return Launch{}, &EndedError{
+				Reason: entry.Name + " could not be locked in, so it was not started",
+				Err:    errors.New("the system's lock or the program's folders are missing"),
+			}
+		}
+		// The system's folder for temporary files is outside the lock.
+		tmp := filepath.Join(work, "tmp")
+		if err := os.Mkdir(tmp, 0o700); err != nil {
+			return Launch{}, fmt.Errorf("failed to create the folder for temporary files: %w", err)
+		}
+		set["TMPDIR"] = tmp
+		rules = &lock.Rules{Read: slices.Clone(program.Dirs), Write: []string{work}}
+		if home != "" {
+			rules.Write = append(rules.Write, home)
+		}
+	}
+
 	args := slices.Clone(program.Args)
 	for i := range args {
 		args[i] = fill(args[i])
@@ -135,6 +165,7 @@ func Prepare(ctx context.Context, entry catalog.Agent, program Installed, runtim
 		Mode:        entry.Lockdown.Mode,
 		SessionMeta: maps.Clone(entry.Lockdown.SessionMeta),
 		AuthMethods: slices.Clone(entry.SignIn.AuthMethods),
+		Lock:        rules,
 	}, nil
 }
 

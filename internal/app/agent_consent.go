@@ -5,6 +5,7 @@ import (
 	"cullsnap/internal/agent"
 	"cullsnap/internal/agent/catalog"
 	"cullsnap/internal/agent/find"
+	"cullsnap/internal/agent/install"
 	"cullsnap/internal/storage"
 	"fmt"
 )
@@ -23,6 +24,8 @@ type AgentConsent struct {
 	// CanStill and StillSends are about the assistant's own program.
 	CanStill   string `json:"canStill"`
 	StillSends string `json:"stillSends"`
+	// Locked says that the system keeps the program from the person's files.
+	Locked bool `json:"locked"`
 	// Custom was added by its command, so nothing of it is switched off.
 	Custom bool `json:"custom"`
 	// Unchecked is a version that the switching off was not tried with.
@@ -89,11 +92,20 @@ func (a *App) assistantProgram(id string) (*AgentConsent, error) {
 		return nil, err
 	}
 	unchecked := false
+	// Only what CullSnap installs is locked in, as only its folders are known.
+	// One that is not added yet is installed, unless its install is held back.
+	_, held := install.Held(entry.ID)
+	installs := added.Source == storage.AgentInstalled
+	if !found {
+		installs = !held
+	}
 	if found && added.Source == storage.AgentFound {
 		now := described(&entry, find.Program{Version: find.Version(added.Path, packageName(&entry))})
 		unchecked = now.unchecked()
 	}
-	return knownConsent(&entry, unchecked), nil
+	consent := knownConsent(&entry, unchecked)
+	consent.Locked = installs && a.hasLock()
+	return consent, nil
 }
 
 func knownConsent(entry *catalog.Agent, unchecked bool) *AgentConsent {
