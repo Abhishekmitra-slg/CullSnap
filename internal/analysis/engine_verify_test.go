@@ -12,8 +12,8 @@ import (
 	"testing"
 )
 
-// TestNoteVLMSetupIssue verifies that only damaged files ask for a new setup, and
-// not an engine that is short of memory, for example.
+// Only damaged files ask for a new setup, not an engine that is short of
+// memory, for example.
 func TestNoteVLMSetupIssue(t *testing.T) {
 	logger.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	a := &Engine{}
@@ -44,9 +44,8 @@ func (e *damagedEngine) Stop(context.Context) error    { return nil }
 func (e *damagedEngine) Health(context.Context) error  { return nil }
 func (e *damagedEngine) ModelInfo() describe.ModelInfo { return describe.ModelInfo{Name: "damaged"} }
 
-// TestDamagedModelIsCheckedOnce verifies that an analysis does not read a damaged
-// model of several gigabytes again, that Settings says what to do about it, and that
-// a start there can end the problem.
+// An analysis does not read a damaged model of several gigabytes again,
+// Settings says what to do about it, and a start there can end the problem.
 func TestDamagedModelIsCheckedOnce(t *testing.T) {
 	a, _ := newTestEngine(t)
 	engine := &damagedEngine{}

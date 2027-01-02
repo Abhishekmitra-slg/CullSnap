@@ -30,7 +30,6 @@ func startTree(cmd *exec.Cmd) (tree, error) {
 // children returns everything the program started that can be found now.
 func (t tree) children() []processID { return descendants(t.pid) }
 
-// kill ends the process group.
 func (t tree) kill() { signalGroup(t.pid, syscall.SIGKILL) }
 
 // end ends the group, and the children listed earlier or now that left it. Once

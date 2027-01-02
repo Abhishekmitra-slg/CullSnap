@@ -11,7 +11,6 @@ func approxEqual(a, b, tol float64) bool {
 	return math.Abs(a-b) <= tol
 }
 
-// TestDefaultWeights verifies that the default weights sum to exactly 1.0.
 func TestDefaultWeights(t *testing.T) {
 	w := DefaultWeights()
 	sum := w.Aesthetic + w.Sharpness + w.Face + w.Composition
@@ -20,8 +19,6 @@ func TestDefaultWeights(t *testing.T) {
 	}
 }
 
-// TestScoreWeights_Normalize_ArbitraryValues checks that Normalize scales
-// arbitrary positive values to sum to 1.0 while preserving ratios.
 func TestScoreWeights_Normalize_ArbitraryValues(t *testing.T) {
 	w := ScoreWeights{Aesthetic: 2, Sharpness: 3, Face: 1, Composition: 4}
 	n := w.Normalize()
@@ -29,15 +26,13 @@ func TestScoreWeights_Normalize_ArbitraryValues(t *testing.T) {
 	if !approxEqual(sum, 1.0, floatTol) {
 		t.Errorf("Normalize sum = %v, want 1.0", sum)
 	}
-	// Ratios must be preserved: Aesthetic/Sharpness should equal 2/3.
 	ratio := n.Aesthetic / n.Sharpness
 	if !approxEqual(ratio, 2.0/3.0, floatTol) {
 		t.Errorf("Normalize ratio Aesthetic/Sharpness = %v, want %v", ratio, 2.0/3.0)
 	}
 }
 
-// TestScoreWeights_Normalize_AllZero checks the degenerate case where all
-// weights are zero — result must be equal weights (0.25 each of 4 fields).
+// All zero gives equal weights, 0.25 each.
 func TestScoreWeights_Normalize_AllZero(t *testing.T) {
 	w := ScoreWeights{}
 	n := w.Normalize()
@@ -85,7 +80,6 @@ func TestScoreWeights_Apply(t *testing.T) {
 	}
 }
 
-// TestClamp01 checks boundary and interior values.
 func TestClamp01(t *testing.T) {
 	cases := []struct {
 		in   float64

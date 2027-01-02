@@ -8,15 +8,14 @@ import "fmt"
 
 // ScoreRequest describes a single photo to be scored by the VLM.
 type ScoreRequest struct {
-	PhotoPath   string            // Absolute path to thumbnail (300px cached)
+	PhotoPath   string            // the thumbnail, or the original for a provider
 	Context     string            // Optional: "portrait session", "landscape", "event"
 	TokenBudget int               // Tokens per image (70-1120), set by hardware tier
 	Metadata    map[string]string // EXIF hints: focal length, ISO, etc.
 	FaceCount   int               // From ONNX Stage 1 — injected as context
 	Sharpness   float64           // From ONNX Stage 1 — injected as context
-	// CustomInstructions is the sanitized user-supplied prompt suffix appended
-	// to the system prompt. Pipelines populate this from the manager so backends
-	// stay decoupled from app config.
+	// CustomInstructions is sanitized. It travels with the request so that
+	// backends stay decoupled from app config.
 	CustomInstructions string
 }
 
@@ -58,7 +57,7 @@ func (s VLMScore) Validate() error {
 
 // RankRequest describes a batch of photos to compare.
 type RankRequest struct {
-	PhotoPaths  []string // 3-5 photos to compare (thumbnails)
+	PhotoPaths  []string // 2-5 photos: thumbnails, or originals for a provider
 	UseCase     string   // "linkedin profile", "wedding album", "portfolio"
 	TokenBudget int      // Higher budget for comparison (560-1120 tokens/image)
 	// Per-photo ONNX context injected by pipeline.

@@ -92,8 +92,8 @@ func FilterCustomInstructions(input string) (kept string, dropped []string) {
 	return kept, dropped
 }
 
-// LocalInstructions returns the part of the instructions that the engine on this
-// computer gets: the start, cut between characters at MaxLocalInstructionsBytes.
+// LocalInstructions returns the start of the instructions, cut between
+// characters at MaxLocalInstructionsBytes, for the engine on this computer.
 func LocalInstructions(sanitized string) string {
 	if len(sanitized) <= MaxLocalInstructionsBytes {
 		return sanitized
@@ -105,14 +105,10 @@ func LocalInstructions(sanitized string) string {
 	return sanitized[:end]
 }
 
-// HashCustomInstructions returns a short deterministic hash used to key cached
-// VLM results against the user's current custom instructions. Empty input
-// returns an empty string sentinel ("no custom instructions").
-//
-// The hash is a hex prefix of SHA-256; 16 characters (64 bits) is plenty to
-// avoid collisions across a single user's edits while staying compact in DB.
-// Callers must pass ALREADY-SANITIZED input so the hash never depends on
-// later sanitizer rule changes rewriting what the user typed.
+// HashCustomInstructions keys cached VLM results to the instructions; ""
+// means none. 64 bits of SHA-256 are enough for one person's edits and stay small
+// in the database. Callers must pass already sanitized input, so that later
+// changes of the sanitizer rules do not change the hash of what was typed.
 func HashCustomInstructions(sanitized string) string {
 	if sanitized == "" {
 		return ""

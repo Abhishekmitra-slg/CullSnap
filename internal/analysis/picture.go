@@ -10,8 +10,7 @@ import (
 	"slices"
 )
 
-// maxPictureTries limits how many photos are read for one picture, in case a whole
-// folder cannot be read.
+// maxPictureTries limits the reads in case a whole folder can't be read.
 const maxPictureTries = 3
 
 // PersonPicture returns the path of a picture that shows only the face of a

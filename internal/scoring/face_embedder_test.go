@@ -9,12 +9,10 @@ import (
 	"golang.org/x/image/draw"
 )
 
-// TestFaceEmbedderPlugin_Interface verifies FaceEmbedderPlugin implements RecognitionPlugin.
 func TestFaceEmbedderPlugin_Interface(t *testing.T) {
 	var _ RecognitionPlugin = (*FaceEmbedderPlugin)(nil)
 }
 
-// TestFaceEmbedderPlugin_Metadata verifies name, category, and models count.
 func TestFaceEmbedderPlugin_Metadata(t *testing.T) {
 	p := &FaceEmbedderPlugin{}
 
@@ -38,7 +36,6 @@ func TestFaceEmbedderPlugin_Metadata(t *testing.T) {
 	}
 }
 
-// TestL2Normalize verifies that [3, 4] is normalized to [0.6, 0.8].
 func TestL2Normalize(t *testing.T) {
 	v := []float32{3, 4}
 	got := l2Normalize(v)
@@ -54,7 +51,6 @@ func TestL2Normalize(t *testing.T) {
 	}
 }
 
-// TestL2Normalize_ZeroVector verifies that a zero vector is returned unchanged.
 func TestL2Normalize_ZeroVector(t *testing.T) {
 	v := []float32{0, 0, 0}
 	got := l2Normalize(v)
@@ -66,8 +62,8 @@ func TestL2Normalize_ZeroVector(t *testing.T) {
 	}
 }
 
-// TestAlignFace verifies that a tilted face ends up straight, with its points on
-// the template the recognition model was trained with.
+// A tilted face ends up straight, with its points on the template the
+// recognition model was trained with.
 func TestAlignFace(t *testing.T) {
 	colors := [5]color.RGBA{
 		{R: 255, A: 255}, {G: 255, A: 255}, {B: 255, A: 255}, {R: 255, G: 255, A: 255}, {G: 255, B: 255, A: 255},

@@ -146,9 +146,8 @@ func (a *App) HideFaceCluster(clusterID int, hidden bool) error {
 	return nil
 }
 
-// GetVLMRankingsForFolder returns all VLM ranking groups for a folder.
-//
-// Rankings of people who were hidden or merged into someone else are left out.
+// GetVLMRankingsForFolder returns all VLM ranking groups for a folder, without
+// those of people who were hidden or merged into someone else.
 func (a *App) GetVLMRankingsForFolder(folderPath string) ([]storage.VLMRankingGroupRow, error) {
 	return a.analysis.Rankings(folderPath)
 }

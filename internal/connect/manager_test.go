@@ -82,7 +82,6 @@ func (f *fixture) secret(id string) string {
 	return string(data)
 }
 
-// send connects, writes a line and returns the connection with the answer.
 func (f *fixture) send(line string) (net.Conn, string) {
 	f.t.Helper()
 	conn, err := net.Dial("unix", f.address())

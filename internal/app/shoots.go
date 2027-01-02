@@ -69,7 +69,6 @@ func (a *App) GetRecentShoots() (shoots []RecentShoot, err error) {
 	return shoots, nil
 }
 
-// shootSummary collects what the welcome view shows of a folder while it is read.
 type shootSummary struct {
 	storage.ShootSummary
 	coverIsVideo bool

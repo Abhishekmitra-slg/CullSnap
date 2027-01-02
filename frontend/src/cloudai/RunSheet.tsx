@@ -16,8 +16,7 @@ import {closeRunSheet, runLocally, useRunSheetRequest, type RunSheetRequest, typ
 import {loadConsent} from './useConsent';
 import styles from './cloudai.module.css';
 
-// What the backend says when the numbers on screen no longer hold (errOldEstimate
-// and errChanged). A new estimate is then made.
+// The backend's errOldEstimate and errChanged: a new estimate is then made.
 const OUT_OF_DATE = ['The estimate is out of date. Look at the new one', 'The settings have changed. Look at the new estimate'];
 
 /** Why nothing can be sent that only Settings can mend. */

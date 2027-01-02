@@ -8,10 +8,6 @@ import (
 	"slices"
 )
 
-// The tools about recent folders and settings, and those that ask the person to
-// bring photos in or to change how CullSnap works.
-
-// maxShoots is how many recent folders a caller is told of.
 const maxShoots = 30
 
 type shootRow struct {
@@ -56,7 +52,6 @@ type showSettingsParams struct {
 	Reason  string `json:"reason,omitempty" jsonschema:"why, in up to 200 characters, as the person will read it"`
 }
 
-// settingsSections are the sections that can be asked for.
 var settingsSections = []string{"general", "appearance", "import", "export", "ai", "aiAnalysis", "aiProviders", "aiUse", "storage"}
 
 func (r reader) shoots(ctx context.Context, c *Call, _ noParams) (shootsResult, error) {

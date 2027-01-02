@@ -27,7 +27,6 @@ const (
 	recordFolder = "/shoot"
 )
 
-// resultTables hold what the record is about.
 var resultTables = []string{
 	"ai_scores", "face_detections", "face_clusters", "vlm_scores", "vlm_rankings",
 	"vlm_ranking_groups", "selections", "rejected", "ratings", "exported", "similar_groups",
@@ -274,7 +273,6 @@ func TestNoWriteWithoutTheRecord(t *testing.T) {
 	}
 }
 
-// snapshot is everything the result tables hold.
 func snapshot(t *testing.T, s *SQLiteStore) map[string][]string {
 	t.Helper()
 	all := map[string][]string{}
@@ -304,7 +302,6 @@ type line struct {
 	Kind, WasKind            string
 }
 
-// history returns the lines after the one with id after, oldest first.
 func history(t *testing.T, s *SQLiteStore, after int64) []line {
 	t.Helper()
 	rows, err := s.db.Query(`SELECT COALESCE(p.path, ''), h.action, h.value, h.was, a.kind, COALESCE(w.kind, '')

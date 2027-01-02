@@ -137,7 +137,6 @@ func (l *listener) stop() error {
 	return errors.Join(errs...)
 }
 
-// join counts a greeted connection in, unless too many are open.
 func (l *listener) join(conn net.Conn, id string, cancel context.CancelFunc) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

@@ -31,7 +31,6 @@ const (
 )
 
 const (
-	// keepFinished is how many finished jobs stay in the list.
 	keepFinished = 20
 	// sendInterval keeps the list from being sent more than four times a second.
 	sendInterval = 250 * time.Millisecond
@@ -44,7 +43,6 @@ var errPanicked = errors.New("the work stopped because of an unexpected error")
 // userMessage is implemented by errors that are written to be shown as they are.
 type userMessage interface{ UserMessage() string }
 
-// itemFailure is a message of ReportFailures.
 type itemFailure string
 
 func (e itemFailure) Error() string { return string(e) }

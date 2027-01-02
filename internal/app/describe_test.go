@@ -80,8 +80,6 @@ func (d *fakeDescriber) RankPhotos(ctx context.Context, req describe.RankRequest
 	return result, nil
 }
 
-// newDescribingApp returns an app with a folder of photos, and what its last
-// analysis reported.
 func newDescribingApp(t *testing.T, describer *fakeDescriber, photos int) (a *App, folder string, end *analysis.AICompleteEvent, failure *string) {
 	t.Helper()
 	a, _ = newRunningApp(t)

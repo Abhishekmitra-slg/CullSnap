@@ -96,11 +96,10 @@ func (p *FaceEmbedderPlugin) Process(_ context.Context, _ image.Image) (PluginRe
 	return PluginResult{}, fmt.Errorf("face-embedder: use ProcessRegions to embed detected faces")
 }
 
-// ProcessRegions iterates over each detected face in faces, crops and aligns it
-// from img, runs AuraFace inference, and returns L2-normalized 512-dimensional
-// embeddings in PluginResult.Embeddings. Faces that are too small or have no usable
-// landmarks are left out. Any other face without an embedding is an error, because
-// the caller could not tell it from a face that cannot be recognised.
+// ProcessRegions returns an L2-normalized 512-value embedding for each face.
+// Faces that are too small or have no usable landmarks are left out. Any other
+// face without an embedding is an error, because the caller could not tell it
+// from a face that cannot be recognised.
 func (p *FaceEmbedderPlugin) ProcessRegions(ctx context.Context, img image.Image, faces []FaceRegion) (PluginResult, error) {
 	rt, session, err := p.model.acquire(p.modelManager, aurafaceModelName)
 	if err != nil {
@@ -115,7 +114,6 @@ func (p *FaceEmbedderPlugin) ProcessRegions(ctx context.Context, img image.Image
 	embeddings := make([]FaceEmbedding, 0, len(faces))
 
 	for i, face := range faces {
-		// Check for context cancellation between faces.
 		select {
 		case <-ctx.Done():
 			return PluginResult{}, ctx.Err()

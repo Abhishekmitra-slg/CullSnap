@@ -15,8 +15,8 @@ func (m *modelWithFile) Models() []scoring.ModelSpec {
 	return []scoring.ModelSpec{{Name: m.name, Filename: "model.onnx"}}
 }
 
-// TestRecognitionDamaged verifies that a model that was never downloaded is not
-// reported as damaged, because recognising people is optional.
+// A model that was never downloaded is not reported as damaged, because
+// recognising people is optional.
 func TestRecognitionDamaged(t *testing.T) {
 	runtime := t.TempDir()
 	model := &modelWithFile{fakeModel{name: "recognizer"}}

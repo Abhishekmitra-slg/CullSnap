@@ -56,7 +56,7 @@ func TestGetAppConfig_NilConfig(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
-	// cfg is nil by default (no Startup called)
+	// No Startup was called.
 	cfg, err := a.GetAppConfig()
 	if err == nil {
 		t.Fatal("expected error when cfg is nil")
@@ -147,7 +147,6 @@ func TestGetRatingsForDirectory(t *testing.T) {
 
 	dir := filepath.FromSlash("/photos/vacation")
 
-	// Save some ratings
 	if err := a.SetPhotoRating(filepath.Join(dir, "img1.jpg"), 3); err != nil {
 		t.Fatalf("failed to set rating: %v", err)
 	}
@@ -221,7 +220,6 @@ func TestToggleSelection(t *testing.T) {
 	a := NewApp(store)
 	sessionID := "session-toggle"
 
-	// Select a photo
 	if err := a.ToggleSelection("/photos/a.jpg", sessionID, true); err != nil {
 		t.Fatalf("ToggleSelection failed: %v", err)
 	}
@@ -234,7 +232,6 @@ func TestToggleSelection(t *testing.T) {
 		t.Error("expected /photos/a.jpg to be selected")
 	}
 
-	// Deselect the photo
 	if err := a.ToggleSelection("/photos/a.jpg", sessionID, false); err != nil {
 		t.Fatalf("ToggleSelection deselect failed: %v", err)
 	}
@@ -347,14 +344,12 @@ func TestCheckDedupStatus_WithDuplicateFiles(t *testing.T) {
 		t.Fatalf("failed to create duplicates dir: %v", err)
 	}
 
-	// Create test image files
 	testFiles := []string{"photo1.jpg", "photo2.png", "photo3.jpeg"}
 	for _, name := range testFiles {
 		f, err := os.Create(filepath.Join(dupeDir, name))
 		if err != nil {
 			t.Fatalf("failed to create test file %s: %v", name, err)
 		}
-		// Write some bytes so size > 0
 		_, _ = f.WriteString("fake image data")
 		f.Close()
 	}
@@ -432,7 +427,6 @@ func TestCancelDeduplicate_NoPanic(t *testing.T) {
 	// Calling CancelDeduplicate when no dedup is running should not panic
 	a.CancelDeduplicate()
 
-	// Call it again to ensure idempotency
 	a.CancelDeduplicate()
 }
 
@@ -543,12 +537,10 @@ func TestSetPhotoRating_UpdateExisting(t *testing.T) {
 
 	path := filepath.FromSlash("/photos/update.jpg")
 
-	// Set initial rating
 	if err := a.SetPhotoRating(path, 3); err != nil {
 		t.Fatalf("failed to set initial rating: %v", err)
 	}
 
-	// Update the rating
 	if err := a.SetPhotoRating(path, 5); err != nil {
 		t.Fatalf("failed to update rating: %v", err)
 	}
@@ -602,7 +594,6 @@ func TestCheckDedupStatus_DuplicatesDirIsFile(t *testing.T) {
 	a := NewApp(store)
 
 	tmpDir := t.TempDir()
-	// Create "duplicates" as a regular file, not a directory
 	dupePath := filepath.Join(tmpDir, "duplicates")
 	f, err := os.Create(dupePath)
 	if err != nil {
@@ -627,7 +618,7 @@ func TestPreloadThumbnailsForPhotos_NilCache(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	a := NewApp(store)
-	// thumbCache is nil by default (no Startup called)
+	// thumbCache is nil, as Startup was not called.
 	photos := []model.Photo{
 		{Path: "/photos/a.jpg"},
 		{Path: "/photos/b.png"},

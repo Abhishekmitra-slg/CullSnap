@@ -67,10 +67,10 @@ type message struct {
 	Content []block `json:"content"`
 }
 
-// body builds the JSON of a request. It sends no temperature or other sampling
-// field, which this version of the API refuses, and no thinking field: the effort
-// is the control. It names no second model for a refusal either, because the
-// person agreed to one model and its price.
+// body sends no temperature or other sampling field, which this version of the
+// API refuses, and no thinking field: the effort is the control. It names no
+// second model for a refusal either, because the person agreed to one model and
+// its price.
 //
 // The dialect's output limit field is not looked at: the API has one name for it.
 func (p *Provider) body(req llm.Request) ([]byte, error) {

@@ -5,8 +5,7 @@ import (
 	"math"
 )
 
-// 3x3 Laplacian kernel for edge detection.
-// This is the standard discrete Laplacian operator.
+// The standard discrete Laplacian, for edge detection.
 var laplacianKernel = [3][3]float64{
 	{0, 1, 0},
 	{1, -4, 1},
@@ -17,18 +16,15 @@ var laplacianKernel = [3][3]float64{
 // Higher values indicate sharper/more in-focus areas. Returns 0 for regions
 // smaller than the 3x3 kernel.
 func LaplacianVariance(gray *image.Gray, region image.Rectangle) float64 {
-	// Need at least 3x3 for the kernel.
 	if region.Dx() < 3 || region.Dy() < 3 {
 		return 0
 	}
 
-	// Clamp region to image bounds.
 	region = region.Intersect(gray.Bounds())
 	if region.Empty() {
 		return 0
 	}
 
-	// Convolution produces output for pixels with full kernel coverage.
 	outW := region.Dx() - 2
 	outH := region.Dy() - 2
 	if outW <= 0 || outH <= 0 {
@@ -40,7 +36,6 @@ func LaplacianVariance(gray *image.Gray, region image.Rectangle) float64 {
 
 	for y := range outH {
 		for x := range outW {
-			// Apply 3x3 Laplacian kernel centered at (region.Min.X+x+1, region.Min.Y+y+1).
 			var val float64
 			for ky := range 3 {
 				for kx := range 3 {
@@ -54,7 +49,6 @@ func LaplacianVariance(gray *image.Gray, region image.Rectangle) float64 {
 		}
 	}
 
-	// Variance = E[X²] - E[X]²
 	mean := sum / float64(n)
 	variance := sumSq/float64(n) - mean*mean
 
@@ -75,7 +69,6 @@ func NormalizeLaplacian(rawVariance float64) float64 {
 func EyeSharpnessFromFace(gray *image.Gray, face FaceRegion) float64 {
 	bb := face.BoundingBox
 
-	// Eye region: top 40% of face height.
 	eyeHeight := bb.Dy() * 40 / 100
 	eyeRegion := image.Rect(
 		bb.Min.X,

@@ -38,9 +38,9 @@ func (e *Engine) SetupIssue() string {
 	return issue
 }
 
-// CanDescribe reports whether an analysis may use the photo description model. With
-// a known problem it may not, because each try would read gigabytes to find it again.
-// A new setup, or a start in Settings that works, clears the problem.
+// CanDescribe reports whether an analysis may use the description model.
+// With a known problem it may not, because each try would read gigabytes to find
+// it again. A new setup, or a start in Settings that works, clears the problem.
 func (e *Engine) CanDescribe() bool {
 	return e.manager != nil && e.manager.HasProvider() && e.SetupIssue() == ""
 }
@@ -63,8 +63,8 @@ func (e *Engine) status(s vlm.ManagerStatus) VLMStatus {
 }
 
 // restore gives the manager the model chosen in an earlier session. The
-// choice is saved but the provider only lives in memory, so without this every
-// restart would silently turn photo descriptions off.
+// provider only lives in memory, so without this every restart would silently
+// turn photo descriptions off.
 func (e *Engine) restore(cullsnapDir string) {
 	name, err := e.store.GetConfig(vlm.ConfigKeyModelName)
 	if err != nil {

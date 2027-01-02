@@ -117,7 +117,6 @@ func cell(v any) string {
 	}
 }
 
-// rows returns v as the rows of a table, if it is a list of objects.
 func rows(v any) ([][]field, bool) {
 	list, ok := v.([]any)
 	if !ok || len(list) == 0 {
@@ -185,7 +184,6 @@ func table(b *strings.Builder, all [][]field) {
 	}
 }
 
-// cut shortens every line to the terminal's width.
 func cut(all string, width int) string {
 	if width <= 0 {
 		return all

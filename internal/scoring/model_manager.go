@@ -139,7 +139,7 @@ func (m *ModelManager) download(ctx context.Context, name string, report func(re
 		return fmt.Errorf("download model %s: HTTP %d", name, resp.StatusCode)
 	}
 
-	// Write to temp file in the same directory (atomic rename).
+	// In the same folder, so that the rename is atomic.
 	tmpFile, err := os.CreateTemp(m.modelsDir, spec.Filename+".tmp.*")
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
@@ -161,7 +161,6 @@ func (m *ModelManager) download(ctx context.Context, name string, report func(re
 		return fmt.Errorf("model %s hash mismatch: %w", name, err)
 	}
 
-	// Atomic rename.
 	if err := os.Chmod(tmpPath, modelFilePerm); err != nil {
 		return fmt.Errorf("chmod model file: %w", err)
 	}

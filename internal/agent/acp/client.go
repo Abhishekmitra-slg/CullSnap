@@ -84,7 +84,6 @@ func (c *conversation) handle(n sdk.SessionNotification) {
 	case u.ConfigOptionUpdate != nil:
 		c.takeOptions(u.ConfigOptionUpdate.ConfigOptions)
 	}
-	// Kinds that are not known are ignored.
 }
 
 // foreign looks at an update of a session that CullSnap did not open. Adapters
@@ -106,7 +105,7 @@ func (c *conversation) foreign(u sdk.SessionUpdate) {
 	}
 }
 
-// state returns what is known about a call, new for one not seen. c.mu is held.
+// c.mu is held.
 func (c *conversation) state(id sdk.ToolCallId) *call {
 	state, ok := c.calls[id]
 	if !ok {
@@ -119,8 +118,8 @@ func (c *conversation) state(id sdk.ToolCallId) *call {
 	return state
 }
 
-// toolCall takes a new tool call. An id that was used before starts anew, so
-// that a second call can't ride on an earlier one's permission.
+// An id used before starts anew, so that a second call can't ride on an
+// earlier one's permission.
 func (c *conversation) toolCall(t *sdk.SessionUpdateToolCall) {
 	c.mu.Lock()
 	delete(c.calls, t.ToolCallId)
@@ -151,8 +150,7 @@ func (c *conversation) toolCallUpdate(t *sdk.SessionToolCallUpdate) {
 	c.report(t.ToolCallId, state)
 }
 
-// report tells the window about a call and lets the tripwire look at it. c.mu is
-// held on entry and released here.
+// c.mu is held on entry and released here.
 func (c *conversation) report(id sdk.ToolCallId, state *call) {
 	tripped := !state.reported && trips(c.launch.Recognise, state)
 	state.reported = state.reported || tripped

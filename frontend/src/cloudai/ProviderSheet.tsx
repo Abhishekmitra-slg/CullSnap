@@ -231,7 +231,6 @@ export function ProviderSheet({profiles, providers, providerID, reload, onConsen
             return;
         }
         setModels(found);
-        // The lowest-cost suggestion is chosen at first.
         const first = found.find(m => m.why === 'cheapest' && m.pictures !== 'no');
         if (!provider.model && first) await change('model', {model: first.id});
     };

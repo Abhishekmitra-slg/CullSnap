@@ -24,7 +24,6 @@ func TestSQLiteStore(t *testing.T) {
 	path1 := "/path/to/photo1.jpg"
 	path2 := "/path/to/photo2.jpg"
 
-	// Test SaveSelection (Select)
 	if err := store.SaveSelection(actor(store), path1, sessionID, true); err != nil {
 		t.Fatalf("Failed to save selection: %v", err)
 	}
@@ -32,7 +31,6 @@ func TestSQLiteStore(t *testing.T) {
 		t.Fatalf("Failed to save selection: %v", err)
 	}
 
-	// Test GetSelections
 	selections, err := store.GetSelections(sessionID)
 	if err != nil {
 		t.Fatalf("Failed to get selections: %v", err)
@@ -45,7 +43,6 @@ func TestSQLiteStore(t *testing.T) {
 		t.Errorf("Selections map is missing expected paths")
 	}
 
-	// Test SaveSelection (Deselect)
 	if err := store.SaveSelection(actor(store), path1, sessionID, false); err != nil {
 		t.Fatalf("Failed to deselect: %v", err)
 	}
@@ -89,7 +86,6 @@ func TestRecents(t *testing.T) {
 	if len(recents) != 2 {
 		t.Errorf("Expected 2 recents, got %d", len(recents))
 	}
-	// /foo/baz was added last, should be first
 	if recents[0] != "/foo/baz" {
 		t.Errorf("Expected most recent to be /foo/baz")
 	}

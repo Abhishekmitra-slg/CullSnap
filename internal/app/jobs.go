@@ -63,7 +63,6 @@ func (a *App) PauseJob(id int64) {
 	a.jobs.Pause(id)
 }
 
-// progress reports the steps of an analysis.
 func (a *App) progress() analysis.Progress { return analysis.Progress{Work: &a.work} }
 
 // photosDir returns the folder that holds all of these photos, or "" if there is

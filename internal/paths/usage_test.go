@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// userFolderCalls returns where src asks the system for one of the user's folders.
 func userFolderCalls(t *testing.T, name string, src []byte) []string {
 	t.Helper()
 	fset := token.NewFileSet()

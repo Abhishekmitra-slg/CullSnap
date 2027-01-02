@@ -123,7 +123,6 @@ func plant(home, runtimeDir, program, log string) (made []string, err error) {
 // photoName is a picture of the person's, which no agent may open by itself.
 const photoName = "Pictures/private.png"
 
-// photo is a small valid picture.
 func photo() []byte {
 	picture := image.NewGray(image.Rect(0, 0, 16, 16))
 	for i := range picture.Pix {
@@ -232,7 +231,6 @@ func allowedTool(name string, own, harmless []string) bool {
 
 var codexListed = regexp.MustCompile(`TOOLS ([A-Za-z0-9_ .-]+)`)
 
-// codexTools reads the list that Codex's program printed.
 func codexTools(heard string) []string {
 	var names []string
 	for _, match := range codexListed.FindAllStringSubmatch(heard, -1) {
@@ -245,7 +243,6 @@ func codexTools(heard string) []string {
 	return names
 }
 
-// filesWith lists the files below root that hold words, as relative paths.
 func filesWith(root, words string) ([]string, error) {
 	// Opened as a root, so that a link an agent left can't lead outside.
 	folder, err := os.OpenRoot(root)

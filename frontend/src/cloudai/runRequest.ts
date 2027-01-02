@@ -1,6 +1,6 @@
-// The one way an analysis starts. With the engine on this computer it starts at
-// once. With a provider the run sheet opens, because photos are only sent by a run
-// that the person confirmed. ESLint keeps RunAIAnalysis out of all other files.
+// The one way an analysis starts. With a provider the run sheet opens first,
+// because photos are only sent by a run that the person confirmed. ESLint keeps
+// RunAIAnalysis out of all other files.
 import {useSyncExternalStore} from 'react';
 import {ClearAIData, ContinueCloudRun, GetAppConfig, RunAIAnalysis} from '../../wailsjs/go/app/App';
 

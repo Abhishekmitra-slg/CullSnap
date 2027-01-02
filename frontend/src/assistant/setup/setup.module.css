@@ -36,7 +36,6 @@
   font-size: var(--font-12);
 }
 
-/* The field of a model's name and of an amount, as the app's other fields are. */
 .field input {
   height: 32px;
   padding: 0 var(--space-2);
@@ -57,7 +56,6 @@
   flex: 1;
 }
 
-/* What follows CullSnap's own assistant is about the others. */
 .others {
   margin: 0;
   padding-top: var(--space-3);

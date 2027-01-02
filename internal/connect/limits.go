@@ -50,7 +50,6 @@ func (h *lastHour) giveBack(at time.Time, n int) {
 	}
 }
 
-// add counts n in the minute of now.
 func (h *lastHour) add(now time.Time, n int) {
 	minute := now.Unix() / 60
 	slot := &h.slots[minute%int64(len(h.slots))]

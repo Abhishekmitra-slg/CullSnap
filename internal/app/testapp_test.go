@@ -7,7 +7,6 @@ import (
 
 const testVLMModel = "gemma-4-e2b-it"
 
-// newVLMTestApp is an app with a description engine that has no model yet.
 func newVLMTestApp(t *testing.T) *App {
 	t.Helper()
 	store, err := newTestStore(t)

@@ -60,9 +60,8 @@ const (
 	nodeDir       = "node"
 	partialMarker = ".partial-"
 	parallel      = 6
-	// maxDownload bounds one package or archive.
-	maxDownload = 600 << 20
-	megabyte    = 1 << 20
+	maxDownload   = 600 << 20
+	megabyte      = 1 << 20
 	// packageTimeout lets a large agent arrive over a slow line. A download that
 	// stops receiving is ended far sooner, and the person can stop the install.
 	packageTimeout = time.Hour
@@ -168,7 +167,6 @@ func (in *Installer) Install(ctx context.Context, id, agreement string, progress
 	return replace(staging, target)
 }
 
-// fill downloads and unpacks the packages into staging.
 func (in *Installer) fill(ctx context.Context, staging string, kind catalog.Kind, pinned catalog.Platform, progress func(done, total int64)) error {
 	// The downloads go beside the folder, so that they are not part of its hash.
 	downloads, err := newStaging(staging + "-downloads")
@@ -339,7 +337,6 @@ func (in *Installer) versionDir(agent catalog.Agent) string {
 	return filepath.Join(in.agentDir(agent.ID), agent.Install.Version)
 }
 
-// node returns where the pinned Node program of the version is kept.
 func (in *Installer) node(version string) (string, catalog.File, error) {
 	file, ok := in.catalog.Nodes[version][in.platform]
 	if !ok {

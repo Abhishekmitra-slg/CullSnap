@@ -67,8 +67,6 @@ func quoted(t *testing.T, value string) string {
 	return string(data)
 }
 
-// start runs the installed agent with its lockdown's files and environment, and
-// returns a function that sends one request and reads the answer to it.
 func start(t *testing.T, agent *catalog.Agent, program Program) func(string) map[string]any {
 	t.Helper()
 	home := t.TempDir()

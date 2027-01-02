@@ -1,5 +1,5 @@
-// What a suggestion is to the window, apart from React, so that every rule is a
-// row of a test table (design-agents.md 10.1 and 13.2, point 5).
+// Kept apart from React so that every rule is a row of a test table
+// (design-agents.md 10.1 and 13.2, point 5).
 import type {MarkChange, Proposal, ProposalRow} from '../backend';
 import type {ProposalEvent} from '../assistant/types';
 import type {FileChange} from '../history';

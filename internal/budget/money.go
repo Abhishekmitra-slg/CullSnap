@@ -43,7 +43,6 @@ func (p Price) Of(input, output int64) Amount {
 	return a
 }
 
-// bounded keeps n between 0 and maxAmount.
 func bounded(n int64) int64 {
 	return min(max(n, 0), maxAmount)
 }
@@ -59,7 +58,6 @@ func times(count, price int64) int64 {
 	return count * price
 }
 
-// bounded keeps every part of a between 0 and maxAmount.
 func (a Amount) bounded() Amount {
 	return Amount{
 		InputTokens:  bounded(a.InputTokens),

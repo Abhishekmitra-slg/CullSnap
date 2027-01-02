@@ -44,7 +44,6 @@ type rangeEntry struct {
 	Most  string `json:"most"`
 }
 
-// denied is how a closed range reads in the file.
 const denied = "deny"
 
 func entryRange(r permission.Range) rangeEntry {
@@ -117,7 +116,6 @@ func sortedKeys(v any) (any, error) {
 // whoever adds the first such keyword has taught those three.
 var knownKeywords = []string{"type", "properties", "required", "items", "additionalProperties", "description", "enum"}
 
-// known checks a schema and every schema inside it.
 func known(schema any) error {
 	m, ok := schema.(map[string]any)
 	if !ok {

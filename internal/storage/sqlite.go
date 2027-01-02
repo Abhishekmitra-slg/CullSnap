@@ -147,14 +147,12 @@ func (s *SQLiteStore) AddRecent(path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Add or update timestamp
 	query := `INSERT OR REPLACE INTO recents (path, accessed_at) VALUES (?, ?)`
 	_, err := s.db.Exec(query, path, time.Now().UTC())
 	if err != nil {
 		return err
 	}
 
-	// Keep only top 30
 	cleanup := `DELETE FROM recents WHERE path NOT IN (
 		SELECT path FROM recents ORDER BY accessed_at DESC, rowid DESC LIMIT 30
 	)`
@@ -710,7 +708,6 @@ func (s *SQLiteStore) SaveFaceDetection(by trace.By, det *FaceDetection) (id int
 	return id, nil
 }
 
-// insertFaceDetection inserts a face through a database or a transaction.
 func insertFaceDetection(db interface {
 	Exec(query string, args ...any) (sql.Result, error)
 }, det *FaceDetection,
@@ -905,8 +902,7 @@ func (s *SQLiteStore) RenameFaceCluster(by trace.By, clusterID int64, label stri
 	})
 }
 
-// MergeFaceClusters merges sourceID into targetID: reassigns detections, sums counts, deletes source.
-// All three mutations are wrapped in a single transaction for atomicity.
+// MergeFaceClusters merges sourceID into targetID in one transaction.
 func (s *SQLiteStore) MergeFaceClusters(by trace.By, sourceID, targetID int64) error {
 	if err := by.Check(); err != nil {
 		return err
@@ -947,19 +943,16 @@ func (s *SQLiteStore) MergeFaceClusters(by trace.By, sourceID, targetID int64) e
 		return err
 	}
 
-	// Reassign all detections from source to target.
 	_, err = tx.Exec(`UPDATE face_detections SET cluster_id = ? WHERE cluster_id = ?`, targetID, sourceID)
 	if err != nil {
 		return fmt.Errorf("failed to reassign detections: %w", err)
 	}
 
-	// Update target photo count.
 	_, err = tx.Exec(`UPDATE face_clusters SET photo_count = photo_count + (SELECT photo_count FROM face_clusters WHERE id = ?) WHERE id = ?`, sourceID, targetID)
 	if err != nil {
 		return fmt.Errorf("failed to update photo count: %w", err)
 	}
 
-	// Delete source cluster.
 	_, err = tx.Exec(`DELETE FROM face_clusters WHERE id = ?`, sourceID)
 	if err != nil {
 		return fmt.Errorf("failed to delete source cluster: %w", err)
@@ -993,7 +986,6 @@ func (s *SQLiteStore) HideFaceCluster(by trace.By, clusterID int64, hidden bool)
 	return nil
 }
 
-// recordPeople writes the line of a folder about the people in it.
 func recordPeople(tx *sql.Tx, by trace.By, folderPath, value, was string) error {
 	run, err := trace.Within(tx, by, trace.RunPeople, folderPath)
 	if err != nil {
@@ -1411,11 +1403,8 @@ func (s *SQLiteStore) ClearAllVLMData(by trace.By) error {
 	})
 }
 
-// GetStaleVLMFolders returns distinct folder paths that hold VLM scores which
-// are stale against the current prompt version or the current custom-instructions
-// hash. A folder is stale when ANY of its cached scores used an older
-// prompt_version OR a different custom_instructions_hash. Callers display this
-// to prompt a re-run.
+// GetStaleVLMFolders returns the folders that hold a VLM score made with an
+// older prompt version or with other custom instructions.
 func (s *SQLiteStore) GetStaleVLMFolders(currentPromptVersion int, currentHash string) ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1540,7 +1529,6 @@ func (s *SQLiteStore) DeleteVLMRanking(by trace.By, folderPath, groupLabel strin
 	})
 }
 
-// deleteVLMRankingTx removes one ranking on an existing transaction.
 func deleteVLMRankingTx(tx *sql.Tx, folderPath, groupLabel string) error {
 	if _, err := tx.Exec(
 		`DELETE FROM vlm_rankings WHERE folder_path = ? AND group_label = ?`, folderPath, groupLabel,
@@ -1614,18 +1602,8 @@ func (s *SQLiteStore) GetVLMRankingsForFolder(folderPath string) ([]VLMRankingGr
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	// Single LEFT JOIN instead of the previous 1+N query pattern. The old
-	// shape issued one "list groups" query followed by a "list rankings"
-	// query per group, all while holding s.mu.RLock — with one write
-	// transaction blocked for the whole fan-out. This version fetches the
-	// flattened group×ranking tuple set once and aggregates in-memory.
-	//
-	// ORDER BY group_label keeps rows for a given group contiguous so the
-	// map-less aggregator below can preserve insertion order without a
-	// second pass. Within a group, ORDER BY rank ASC matches the previous
-	// per-group sort. SQLite orders NULLs first by default, which places
-	// the synthetic NULL row for an empty group (zero rankings) at the
-	// top of its group block — we skip it via photoPath.Valid.
+	// One query, not one per group, which would hold s.mu for the whole fan-out.
+	// The order keeps the rows of a group together, sorted by rank.
 	rows, err := s.db.Query(
 		`SELECT g.folder_path, g.group_label, g.photo_count, g.explanation, g.model_name, g.prompt_version,
 		        g.custom_instructions_hash,
@@ -1642,9 +1620,6 @@ func (s *SQLiteStore) GetVLMRankingsForFolder(folderPath string) ([]VLMRankingGr
 	}
 	defer func() { _ = rows.Close() }()
 
-	// groupIndex maps group_label -> index in groups so we can append new
-	// ranking rows without a second lookup pass. Contiguous-by-group
-	// ordering means the map never grows beyond the distinct group count.
 	groupIndex := make(map[string]int)
 	var groups []VLMRankingGroupRow
 
@@ -1671,9 +1646,8 @@ func (s *SQLiteStore) GetVLMRankingsForFolder(folderPath string) ([]VLMRankingGr
 			groupIndex[g.GroupLabel] = idx
 			groups = append(groups, g)
 		}
-		// A group with zero rankings still produces one row (NULL ranking
-		// columns) from the LEFT JOIN. Skip those so empty groups end up
-		// with a nil Rankings slice instead of a phantom zero-value row.
+		// A group without rankings still gives one row, of NULLs. Skipping it
+		// leaves Rankings nil.
 		if photoPath.Valid {
 			groups[idx].Rankings = append(groups[idx].Rankings, VLMRankingRow{
 				PhotoPath:     photoPath.String,

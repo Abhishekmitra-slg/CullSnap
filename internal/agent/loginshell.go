@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// shellTimeout bounds the question to the person's login shell.
 const shellTimeout = 5 * time.Second
 
 // marker stands around the answer, because a shell's start files may print.

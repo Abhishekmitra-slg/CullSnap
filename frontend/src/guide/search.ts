@@ -1,4 +1,3 @@
-// Finds pages of the guide. Pure.
 import { COMMANDS, type Command } from '../commands';
 import { match, prepare } from '../command-box/match';
 import { shortcutLabel } from '../platform';

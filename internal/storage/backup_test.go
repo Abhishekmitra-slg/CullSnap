@@ -62,7 +62,6 @@ func TestLeftoverTemporaryBackupIsReplaced(t *testing.T) {
 	assertUntouched(t, openRaw(t, backups[0]))
 }
 
-// damageTable overwrites the first page of a table with bytes that are not a page.
 func damageTable(t *testing.T, path, table string) {
 	t.Helper()
 	db, err := sql.Open("sqlite", path)

@@ -77,8 +77,8 @@ func installTestVLMModel(t *testing.T, cullsnapDir string) vlm.ModelEntry {
 	return entry
 }
 
-// TestVLMModelSurvivesRestart is the regression test for photo descriptions
-// silently turning off after the app was closed and opened again.
+// Photo descriptions once turned off silently after the app was closed and
+// opened again.
 func TestVLMModelSurvivesRestart(t *testing.T) {
 	dir := t.TempDir()
 	entry := installTestVLMModel(t, dir)
@@ -161,8 +161,8 @@ func TestLockVLMSetup(t *testing.T) {
 	a.setupMu.Unlock()
 }
 
-// TestActivateVLMModelWaitsForAnalysis verifies that a finished download neither
-// cuts off a running analysis nor loses the choice while it waits.
+// A finished download neither cuts off a running analysis nor loses the
+// choice while it waits.
 func TestActivateVLMModelWaitsForAnalysis(t *testing.T) {
 	dir := t.TempDir()
 	entry := installTestVLMModel(t, dir)
@@ -201,7 +201,6 @@ func TestInstallableVLMModel(t *testing.T) {
 	}
 }
 
-// TestImagePath verifies that the engine gets a small JPEG, not the original.
 func TestImagePath(t *testing.T) {
 	a, _ := newTestEngine(t)
 	photo := filepath.Join(t.TempDir(), "photo.png")

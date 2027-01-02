@@ -88,7 +88,6 @@ func (a *App) scanDirectory(path, scanID string, emit func(name string, data any
 	var shoot shootSummary
 
 	summary, err := scanner.ScanDirectoryStreamSummary(ctx, path, scanBatchSize, func(batch []model.Photo, done bool) {
-		// Collect video paths for enrichment
 		for i := range batch {
 			photoPaths = append(photoPaths, batch[i].Path)
 			if batch[i].IsVideo {

@@ -1,6 +1,5 @@
-// The requests of connected programs that wait for the person. Activity, the
-// status line, the inspector button and one toast all show them, so they are
-// kept once, outside React state.
+// Activity, the status line, the inspector button and a toast all show these
+// requests, so they are kept once, outside React state.
 import {useSyncExternalStore} from 'react';
 import {GetAgentRequests} from '../../wailsjs/go/app/App';
 import {EventsOn} from '../../wailsjs/runtime/runtime';

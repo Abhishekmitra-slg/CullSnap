@@ -25,7 +25,6 @@ func (e userError) Error() string { return string(e) }
 // UserMessage makes a failed job show the error as it stands.
 func (e userError) UserMessage() string { return string(e) }
 
-// countedPhotos is "1 photo" or "n photos".
 func countedPhotos(n int) string {
 	if n == 1 {
 		return "1 photo"
@@ -82,7 +81,6 @@ func (a *App) earlierImportsDirs() ([]string, error) {
 	return dirs, nil
 }
 
-// prepareImportsDir returns the imports folder, ready for an import from serial.
 func (a *App) prepareImportsDir(serial string) (string, error) {
 	dir, isDefault, err := a.importsDir()
 	if err != nil {
@@ -95,7 +93,6 @@ func (a *App) prepareImportsDir(serial string) (string, error) {
 	return readyImportsDir(dir, isDefault)
 }
 
-// usableImportsDir returns the imports folder, ready to take files.
 func (a *App) usableImportsDir() (string, error) {
 	dir, isDefault, err := a.importsDir()
 	if err != nil {
@@ -146,8 +143,8 @@ func (a *App) ChooseImportsFolder() (ImportsStatus, error) {
 	return a.useImportsFolder(dir)
 }
 
-// useImportsFolder is the part of ChooseImportsFolder after the dialog. An empty
-// dir means that the dialog was cancelled.
+// useImportsFolder is ChooseImportsFolder after the dialog. An empty dir means
+// that the dialog was cancelled.
 func (a *App) useImportsFolder(dir string) (ImportsStatus, error) {
 	if dir == "" {
 		return a.GetImportsStatus()

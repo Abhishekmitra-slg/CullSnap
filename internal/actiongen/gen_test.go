@@ -45,7 +45,6 @@ type fixedLength struct {
 	Sides [2]int `json:"sides"`
 }
 
-// listOf makes a list of one action that takes P.
 func listOf[P any](t *testing.T, id, main string) *actions.List {
 	t.Helper()
 	list, err := actions.NewList(actions.Define(actions.Spec{

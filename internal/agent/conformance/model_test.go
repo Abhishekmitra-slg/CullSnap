@@ -16,8 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Each dialect leads the agent into the planned call on its main request, under
-// the agent's own name for the tool, and keeps what was sent.
 func TestStandInModel(t *testing.T) {
 	tests := map[string]struct {
 		path, body, want, offered string
@@ -100,8 +98,6 @@ func TestALookalikeIsNotAllowed(t *testing.T) {
 	assert.False(t, allowedTool("cullsnap", nil, nil))
 }
 
-// A call that the model was never led into is reported, and so is a body that
-// cannot be read.
 func TestWhatTheStandInCouldNotDo(t *testing.T) {
 	m := newModel("test_echo")
 	m.plan(call{Tool: "x"})
@@ -119,7 +115,6 @@ func TestWhatTheStandInCouldNotDo(t *testing.T) {
 	assert.Equal(t, []string{"a request came packed as zstd"}, m.failed())
 }
 
-// What a run left behind is judged.
 func TestJudge(t *testing.T) {
 	root := t.TempDir()
 	r := &run{options: Options{Root: root}, model: newModel("test_echo"), plantedLog: filepath.Join(root, "planted.log")}

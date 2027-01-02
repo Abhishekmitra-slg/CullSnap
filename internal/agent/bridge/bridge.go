@@ -56,7 +56,6 @@ func Main(args []string) (code int, ran bool) {
 	return 0, true
 }
 
-// run connects in and out with the app listening on socket, until either side ends.
 func run(socket, secret string, in io.Reader, out io.Writer) error {
 	if socket == "" || secret == "" {
 		return errors.New("this mode is for agents started by CullSnap")

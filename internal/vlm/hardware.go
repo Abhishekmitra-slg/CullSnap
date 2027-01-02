@@ -65,7 +65,6 @@ func ProbeHardware() HardwareProfile {
 		Arch: runtime.GOARCH,
 	}
 
-	// CPU info
 	if infos, err := cpu.Info(); err != nil {
 		if logger.Log != nil {
 			logger.Log.Warn("vlm: failed to query CPU info", "err", err)
@@ -78,7 +77,6 @@ func ProbeHardware() HardwareProfile {
 		}
 	}
 
-	// RAM info
 	if vm, err := mem.VirtualMemory(); err != nil {
 		if logger.Log != nil {
 			logger.Log.Warn("vlm: failed to query memory", "err", err)
@@ -91,7 +89,7 @@ func ProbeHardware() HardwareProfile {
 		}
 	}
 
-	// GPU detection — Apple Silicon identified by OS + arch
+	// Apple Silicon is identified by OS and architecture.
 	if runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
 		prof.GPUType = GPUAppleSilicon
 		prof.MLXCapable = true
@@ -206,7 +204,6 @@ func BuildExecutionPlan(photoCount int, tier HardwareTier) ExecutionPlan {
 	}
 	plan.Stage5Count = groupCount
 
-	// Time estimates per tier
 	var msPerPhotoStage4, msPerGroupStage5 int64
 	switch tier {
 	case TierPower:
@@ -224,7 +221,6 @@ func BuildExecutionPlan(photoCount int, tier HardwareTier) ExecutionPlan {
 	plan.Stage5Estimate = int64(plan.Stage5Count) * msPerGroupStage5
 	plan.TotalEstimate = plan.ONNXEstimate + plan.Stage4Estimate + plan.Stage5Estimate
 
-	// Scheduling mode
 	switch tier {
 	case TierPower:
 		if photoCount <= 200 {
@@ -278,7 +274,6 @@ func BuildExecutionPlanCalibrated(photoCount int, tier HardwareTier, calibratedS
 		return plan
 	}
 
-	// Override estimates with calibrated values if available.
 	if calibratedStage4Ms > 0 {
 		plan.Stage4Estimate = int64(photoCount) * int64(calibratedStage4Ms)
 	}
@@ -287,7 +282,6 @@ func BuildExecutionPlanCalibrated(photoCount int, tier HardwareTier, calibratedS
 	}
 	plan.TotalEstimate = plan.ONNXEstimate + plan.Stage4Estimate + plan.Stage5Estimate
 
-	// Update user message with calibrated timing.
 	totalSec := int(plan.TotalEstimate / 1000)
 	if plan.Mode == ModeSync {
 		plan.UserMessage = fmt.Sprintf("Analyzing %d photos — ~%d min", photoCount, max(totalSec/60, 1))

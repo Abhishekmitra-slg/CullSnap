@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// TestMaxInt verifies maxInt returns the larger of two ints.
 func TestMaxInt(t *testing.T) {
 	if got := maxInt(3, 7); got != 7 {
 		t.Errorf("maxInt(3,7) = %d, want 7", got)
@@ -19,7 +18,6 @@ func TestMaxInt(t *testing.T) {
 	}
 }
 
-// TestMinInt verifies minInt returns the smaller of two ints.
 func TestMinInt(t *testing.T) {
 	if got := minInt(3, 7); got != 3 {
 		t.Errorf("minInt(3,7) = %d, want 3", got)
@@ -32,7 +30,6 @@ func TestMinInt(t *testing.T) {
 	}
 }
 
-// TestWorkerCount verifies workerCount returns a value in [1, 8].
 func TestWorkerCount(t *testing.T) {
 	n := workerCount()
 	if n < 1 || n > 8 {
@@ -40,8 +37,6 @@ func TestWorkerCount(t *testing.T) {
 	}
 }
 
-// TestFloat32SliceToBytes_RoundTrip verifies that encoding then decoding returns
-// the original slice.
 func TestFloat32SliceToBytes_RoundTrip(t *testing.T) {
 	original := []float32{0.0, 1.0, -1.0, 3.14, math.MaxFloat32}
 
@@ -62,21 +57,18 @@ func TestFloat32SliceToBytes_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestFloat32SliceToBytes_Empty verifies empty slice produces empty byte slice.
 func TestFloat32SliceToBytes_Empty(t *testing.T) {
 	if got := float32SliceToBytes(nil); len(got) != 0 {
 		t.Errorf("float32SliceToBytes(nil) len = %d, want 0", len(got))
 	}
 }
 
-// TestBytesToFloat32Slice_BadLength verifies nil is returned for non-multiple-of-4 input.
 func TestBytesToFloat32Slice_BadLength(t *testing.T) {
 	if got := Embedding([]byte{1, 2, 3}); got != nil {
 		t.Errorf("Embedding(3 bytes) = %v, want nil", got)
 	}
 }
 
-// TestBytesToFloat32Slice_Empty verifies empty bytes produce empty float slice.
 func TestBytesToFloat32Slice_Empty(t *testing.T) {
 	got := Embedding([]byte{})
 	if len(got) != 0 {
@@ -84,7 +76,6 @@ func TestBytesToFloat32Slice_Empty(t *testing.T) {
 	}
 }
 
-// TestPreflight checks which reason is given when an analysis cannot start.
 func TestPreflight(t *testing.T) {
 	tests := []struct {
 		name                   string

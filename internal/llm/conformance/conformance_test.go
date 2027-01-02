@@ -36,7 +36,7 @@ var (
 		`"properties":{"order":{"type":"array","items":{"type":"integer"},"description":"picture numbers, best first"}}}`)
 )
 
-// picture draws one of the test's pictures. They are drawings, not photos.
+// Drawings, not photos.
 func picture(t *testing.T, n int) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 1024, 683))

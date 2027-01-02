@@ -10,10 +10,8 @@ import (
 	"strings"
 )
 
-// ensureBundleSigned verifies the app bundle signature and repairs it if needed.
-// The auto-updater replaces the binary without re-signing the bundle, which
-// breaks TCC attribution (macOS can't identify the app for Automation
-// permissions). This function detects that state and re-signs the bundle.
+// ensureBundleSigned re-signs the app bundle if needed. The auto-updater replaces the binary
+// without re-signing, and macOS then can't identify the app for Automation permissions.
 func ensureBundleSigned() {
 	bundlePath := findAppBundle()
 	if bundlePath == "" {
@@ -40,9 +38,8 @@ func ensureBundleSigned() {
 	logger.Log.Info("codesign: bundle re-signed successfully")
 }
 
-// ensureAppleEventsUsageDescription adds NSAppleEventsUsageDescription to
-// Info.plist if missing. This key is required for macOS to show the Automation
-// permission dialog when the app sends Apple Events to Photos.app.
+// ensureAppleEventsUsageDescription adds NSAppleEventsUsageDescription to Info.plist
+// if missing. macOS needs it to ask to let the app send Apple Events to Photos.app.
 func ensureAppleEventsUsageDescription(plistPath string) {
 	data, err := os.ReadFile(plistPath)
 	if err != nil {
@@ -67,7 +64,6 @@ func ensureAppleEventsUsageDescription(plistPath string) {
 	}
 }
 
-// findAppBundle locates the .app bundle path from the running executable.
 func findAppBundle() string {
 	exe, err := os.Executable()
 	if err != nil {

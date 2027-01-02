@@ -95,7 +95,6 @@ func TestAskingForAChangeToPeopleAndMarks(t *testing.T) {
 	assert.Equal(t, actions.AskRatings, d.asked.Kind)
 }
 
-// quoting is a caller that the person has written to.
 type quoting struct {
 	*desk
 	said string

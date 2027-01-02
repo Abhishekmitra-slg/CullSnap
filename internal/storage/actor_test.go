@@ -22,7 +22,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// actor is who the tests' own writes are by.
 func actor(store interface{ Person() (trace.By, error) }) trace.By {
 	by, err := store.Person()
 	if err != nil {

@@ -48,7 +48,6 @@ func (a *App) CheckInstructions(text string) (InstructionCheck, error) {
 	return check, nil
 }
 
-// The steps that a preview of the prompt can be asked for.
 const (
 	previewDescribe = "describe"
 	previewCompare  = "compare"

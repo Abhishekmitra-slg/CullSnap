@@ -120,8 +120,8 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (dir stri
 		})
 	}
 
-	// Build album struct from parameters — avoids redundant ListAlbums call
-	// which is expensive for AppleScript-based providers like iCloud (~30-40s)
+	// Built from the parameters: ListAlbums is slow for AppleScript providers such as
+	// iCloud (~30-40s).
 	album := cloudsource.Album{
 		ID:    albumID,
 		Title: albumTitle,
@@ -129,7 +129,6 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (dir stri
 
 	emitStatus("Reading album contents...")
 
-	// Create cancellable context
 	ctx, cancel := context.WithCancel(appCtx)
 	defer cancel()
 	job := a.jobs.Start(jobCloudDownload, "", unitPhotos, cancel)
@@ -145,7 +144,6 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (dir stri
 		a.mirrorMu.Unlock()
 	}()
 
-	// Start mirror with progress events
 	result, err := a.mirrorManager.MirrorAlbum(ctx, source, album, func(downloaded, total int, currentFile string) {
 		logger.Log.Debug("cloud: mirror progress", "providerID", providerID, "albumID", albumID,
 			"downloaded", downloaded, "total", total, "file", currentFile)
@@ -159,20 +157,19 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (dir stri
 		})
 	})
 
-	// Notify frontend of evictions regardless of error
+	// Report evictions also when the mirror failed.
 	if len(result.Evicted) > 0 {
 		a.emit("cloud-cache-evicted", result.Evicted)
 	}
 
 	if err != nil {
-		// Total failure — listing crash, Photos.app not running, dir creation failure
 		logger.Log.Error("cloud: mirror failed (total)", "providerID", providerID, "albumID", albumID, "error", err)
 		a.emit("cloud-download-error", map[string]string{
 			"provider": providerID,
 			"albumID":  albumID,
 			"error":    err.Error(),
 		})
-		// Still register mirrorDir — partial content may be usable
+		// Partial content may be usable.
 		if result.Dir != "" {
 			a.OnAllowDir(result.Dir)
 		}
@@ -183,10 +180,8 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (dir stri
 		job.ReportFailures(ctx, result.Succeeded+result.Skipped, countedPhotos(result.Failed)+" could not be downloaded.")
 	}
 
-	// Register mirror dir with media server
 	a.OnAllowDir(result.Dir)
 
-	// Build error list for frontend
 	type downloadErrorJSON struct {
 		Filename string `json:"filename"`
 		MediaID  string `json:"mediaID"`
@@ -201,7 +196,6 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (dir stri
 		})
 	}
 
-	// Emit structured result event for 3-state frontend UX
 	a.emit("cloud-download-result", map[string]interface{}{
 		"provider":   providerID,
 		"albumID":    albumID,
@@ -226,7 +220,7 @@ func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (dir stri
 			"succeeded", result.Succeeded, "skipped", result.Skipped, "failed", result.Failed)
 	}
 
-	// Also emit legacy cloud-download-complete with result counts for backward compat
+	// The older event is still sent, for backward compatibility.
 	a.emit("cloud-download-complete", map[string]interface{}{
 		"provider":  providerID,
 		"albumID":   albumID,

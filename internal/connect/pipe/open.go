@@ -66,7 +66,6 @@ func running(configDir string) (bool, error) {
 	return true, nil
 }
 
-// waitFor asks until is says yes, for openWait at most.
 func waitFor(is func() (bool, error)) (bool, error) {
 	for end := time.Now().Add(openWait); ; time.Sleep(100 * time.Millisecond) {
 		yes, err := is()
@@ -126,7 +125,6 @@ func open(configDir string, rest []string, out io.Writer) (int, error) {
 	return ExitDone, nil
 }
 
-// appCommand is what opens the app on goos.
 func appCommand(goos, app string, env func(string) string) (name string, args []string) {
 	bundle, _, inBundle := strings.Cut(app, ".app/Contents/MacOS/")
 	if goos != "darwin" || !inBundle {

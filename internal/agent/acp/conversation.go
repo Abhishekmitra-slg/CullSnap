@@ -24,7 +24,6 @@ const (
 	maxEarly = 1000
 )
 
-// conversation is one program and one session in it.
 type conversation struct {
 	launch  agent.Launch
 	process *proc.Process
@@ -69,7 +68,6 @@ func newConversation(launch agent.Launch, process *proc.Process, stderr *ring, s
 	return c
 }
 
-// watch ends the conversation when the program or the connection is gone.
 func (c *conversation) watch() {
 	select {
 	case <-c.ending:
@@ -86,8 +84,7 @@ func (c *conversation) watch() {
 	c.end(c.launch.Name+" stopped unexpectedly", c.process.Err())
 }
 
-// end ends the program. The first reason counts. It does not wait: Done says
-// when the program is gone.
+// The first reason counts. It does not wait: Done says when the program is gone.
 func (c *conversation) end(reason string, cause error) {
 	c.endOnce.Do(func() {
 		c.mu.Lock()
@@ -211,7 +208,6 @@ func (c *conversation) notifyCancel(ctx context.Context) {
 	}()
 }
 
-// finish turns the agent's answer to a prompt into a Turn.
 func (c *conversation) finish(a answer) (agent.Turn, error) {
 	// A call of the agent's own that never reported its end counts at the end of
 	// the turn.
@@ -300,7 +296,6 @@ func (c *conversation) SetModel(ctx context.Context, id string) error {
 	return nil
 }
 
-// takeOptions reads the list of models from the agent's options.
 func (c *conversation) takeOptions(options []sdk.SessionConfigOption) {
 	for _, option := range options {
 		s := option.Select

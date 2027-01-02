@@ -149,7 +149,7 @@ func (m *Manager) own() error {
 	return nil
 }
 
-// read takes the connections from the database. m.mu is held.
+// m.mu is held.
 func (m *Manager) read() error {
 	all, err := m.store.Connections()
 	if err != nil {

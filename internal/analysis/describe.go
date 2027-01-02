@@ -20,16 +20,16 @@ import (
 	"time"
 )
 
-// Response limits. A typical description needs about 120 tokens and a ranking
-// of five photos about 260; a reply that is cut off is not valid JSON and loses
-// the whole result, so both leave ample room.
+// A typical description needs about 120 tokens and a ranking of five photos
+// about 260. A cut-off reply is not valid JSON and loses the whole result, so
+// both leave ample room.
 const (
 	vlmDescribeTokens = 512
 	vlmRankTokens     = 1024
 )
 
-// MaxDescribeAttempts is how often a photo that the model cannot describe is tried.
-// Analysing the photo again starts over.
+// MaxDescribeAttempts is how often a photo that the model cannot describe
+// is tried. Analysing the photo again starts over.
 const MaxDescribeAttempts = 3
 
 // DescriptionStore is what describing and ranking need of the database.
@@ -91,14 +91,14 @@ type Describing struct {
 	Photos    []model.Photo // to describe
 	Workers   int           // 1 for the local engine
 	MaxGroup  int           // most photos in one ranking
-	// Cached skips what was made with today's prompt and instructions. A paid run
-	// decided with its estimate what to send, and sends all of that.
+	// Cached skips what was made with today's prompt and instructions. A paid
+	// run sends all that its estimate covered.
 	Cached       bool
 	Instructions string // the person's own, the same for the whole run
 	// Picture returns the path to hand over for a photo.
 	Picture func(path string) (string, error)
-	// InferScore and InferRank run one request: for the local engine it notices that the person
-	// stopped it in between.
+	// InferScore and InferRank run one request: for the local engine they
+	// notice that the person stopped it in between.
 	InferScore func(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error)
 	InferRank  func(ctx context.Context, req describe.RankRequest) (*describe.RankingResult, error)
 	// Classify says what a failed request means.
@@ -179,8 +179,8 @@ func (w *Descriptions) Describe(ctx context.Context, folderPath string, d *Descr
 		}
 		out.Unsaved++
 		mu.Unlock()
-		// A request that never got through, as when a program is not running, says
-		// nothing about the photo, so the count the person watches stays put.
+		// A request that never got through, as when a program is not running,
+		// says nothing about the photo, so the count the person watches stays put.
 		if kind != FailSkip {
 			progress(path)
 		}
@@ -208,9 +208,8 @@ func (w *Descriptions) Describe(ctx context.Context, folderPath string, d *Descr
 	defer func() { EndRun(ctx, w.store, by, stepOutcome(out.Stop, out.Unsaved), out.Described) }()
 
 	one := func(photo *model.Photo) {
-		// Cache hit: previous score with matching prompt version AND custom
-		// instructions hash means the LLM would produce the same result —
-		// skip the call to save tokens.
+		// A score with the same prompt version and instructions would come out
+		// the same, so the call is skipped to save tokens.
 		if d.Cached {
 			if cached, _ := w.store.GetVLMScore(photo.Path); cached != nil &&
 				cached.PromptVersion == describe.PromptVersion &&
@@ -223,7 +222,6 @@ func (w *Descriptions) Describe(ctx context.Context, folderPath string, d *Descr
 			}
 		}
 
-		// Get ONNX scores for context injection.
 		aiScore, _ := w.store.GetAIScore(photo.Path)
 		var faceCount int
 		var sharpness float64
@@ -482,9 +480,8 @@ func (w *Descriptions) local(photos []model.Photo, engineUsed *bool) *Describing
 		Workers:  1,
 		MaxGroup: 5,
 		Cached:   true,
-		// Snapshot custom instructions once per run so the cache key, the LLM
-		// input, and the saved row all agree even if the user edits the suffix
-		// mid-analysis.
+		// Read once per run, so that the cache key, the request and the saved
+		// row agree even if the person edits the instructions meanwhile.
 		Instructions: m.CustomInstructions(),
 		Picture:      w.engine.ImagePath,
 		InferScore: func(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error) {
@@ -510,10 +507,10 @@ func (w *Descriptions) local(photos []model.Photo, engineUsed *bool) *Describing
 	}
 }
 
-// DescribeHere scores individual photos via the VLM, selecting top-N by ONNX score.
-// It returns false when the engine could not start, so later stages can be skipped.
+// DescribeHere describes with the local engine the photos that the ONNX
+// scores put first. It returns false when the engine could not start, so that
+// later stages can be skipped.
 func (w *Descriptions) DescribeHere(ctx context.Context, folderPath string, photos []model.Photo, plan vlm.ExecutionPlan, engineUsed *bool, partOf trace.By) (described int, engineOK bool) {
-	// Adaptive threshold: only send top N photos to VLM based on ONNX scores.
 	vlmPhotos := photos
 	if plan.Stage4Count > 0 && plan.Stage4Count < len(photos) {
 		type scoredPhoto struct {
@@ -580,7 +577,6 @@ func (w *Descriptions) DescribeHere(ctx context.Context, folderPath string, phot
 		"elapsed", stage4Elapsed,
 	)
 
-	// Persist calibration data for future time estimates.
 	if out.Described > 0 {
 		msPerPhoto := int(stage4Elapsed.Milliseconds()) / len(vlmPhotos)
 		key := vlm.CalibrationKey(plan.HardwareTier, modelInfo.Backend, modelInfo.Name)
@@ -627,7 +623,6 @@ func (w *Descriptions) EmitScored(photoPath string) {
 	})
 }
 
-// mustMarshalJSON marshals v to JSON, returning "[]" on error.
 func mustMarshalJSON(v interface{}) string {
 	b, err := json.Marshal(v)
 	if err != nil {

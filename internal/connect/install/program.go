@@ -39,7 +39,7 @@ func hashOf(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// look returns the state and the hash of what is at the path.
+// look returns the state of what is at the path, and the record.
 func (p *program) look() (State, record, error) {
 	known, err := p.record.read()
 	if err != nil {

@@ -136,7 +136,7 @@ func mcpArguments(args []string) (id string, asked bool) {
 
 // Run connects in and out with the app as the connection id, until either side
 // ends. configDir is CullSnap's configuration folder. It returns the exit code
-// and writes what is wrong to errOut, as in belongs to the protocol.
+// and writes what is wrong to errOut, as out belongs to the protocol.
 func Run(configDir, id string, in io.Reader, out, errOut io.Writer) int {
 	err := run(configDir, id, in, out)
 	if err == nil {
@@ -180,7 +180,7 @@ func run(configDir, id string, in io.Reader, out io.Writer) error {
 		}
 		sent <- err
 	}()
-	go func() { // the app to the program
+	go func() {
 		_, err := io.Copy(io.MultiWriter(out, &lines{note: func(line []byte) { calls.note(line, false) }}), reader)
 		received <- err
 	}()

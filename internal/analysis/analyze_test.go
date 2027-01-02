@@ -17,7 +17,6 @@ import (
 	"github.com/disintegration/imaging"
 )
 
-// personVector returns the embedding of a face of one of several people.
 func personVector(person int) []float32 {
 	v := make([]float32, 8)
 	v[person] = 1
@@ -114,8 +113,6 @@ func TestRunFaceClustering(t *testing.T) {
 	}
 }
 
-// TestAnalyseAgainWithNewModels covers folders that were analysed before face
-// recognition was available.
 func TestAnalyseAgainWithNewModels(t *testing.T) {
 	a := newRunnerFixture(t)
 	registry := scoring.NewRegistry()
@@ -149,7 +146,7 @@ func TestAnalyseAgainWithNewModels(t *testing.T) {
 	if !a.needsAnalysis(photo) {
 		t.Error("a photo analysed without face recognition is skipped")
 	}
-	analyse() // finds no face that can be recognised
+	analyse()
 	if a.needsAnalysis(photo) {
 		t.Error("a photo without a recognised face is analysed on every run")
 	}
@@ -204,8 +201,8 @@ func (m *failingModel) ProcessRegions(context.Context, image.Image, []scoring.Fa
 	return scoring.PluginResult{Embeddings: []scoring.FaceEmbedding{{Embedding: look}}}, nil
 }
 
-// TestFailedAnalysisKeepsPeople verifies that a photo stays as it was, and is tried
-// again, when finding or recognising faces fails or the user cancels.
+// A photo stays as it was, and is tried again, when finding or recognising
+// faces fails or the user cancels.
 func TestFailedAnalysisKeepsPeople(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -262,8 +259,8 @@ func TestFailedAnalysisKeepsPeople(t *testing.T) {
 	}
 }
 
-// TestSaveFaces_KeepsPeople verifies that names, merges and hidden people survive
-// when all photos are analysed again and the boxes and embeddings are new.
+// Names, merges and hidden people survive when all photos are analysed
+// again and the boxes and embeddings are new.
 func TestSaveFaces_KeepsPeople(t *testing.T) {
 	a := newRunnerFixture(t)
 	const folder = "/photos"
@@ -357,8 +354,8 @@ func TestSaveFaces_KeepsPeople(t *testing.T) {
 	}
 }
 
-// TestRankingsFollowPeople verifies that a person is ranked under their current
-// name only, and that a ranking goes once it is about other photos.
+// A person is ranked under their current name only, and a ranking goes
+// once it is about other photos.
 func TestRankingsFollowPeople(t *testing.T) {
 	a := newRunnerFixture(t)
 	const folder = "/photos"
@@ -464,9 +461,9 @@ func TestRankingsFollowPeople(t *testing.T) {
 	analyse(1)
 }
 
-// TestClearAIData verifies that analysing from scratch processes every photo again
-// and keeps the people, also those in a photo that fails, unless the user asks to
-// forget them. Photos that were deleted no longer count.
+// Analysing from scratch processes every photo again and keeps the people,
+// also those in a photo that fails, unless the user asks to forget them. Photos
+// that were deleted no longer count.
 func TestClearAIData(t *testing.T) {
 	for name, tt := range map[string]struct {
 		forget, fail, remove bool
@@ -601,8 +598,8 @@ func TestClearAIData(t *testing.T) {
 	}
 }
 
-// TestPeopleInReplacedPhoto verifies that a changed photo keeps the name of a person
-// who is still in it, and does not give that name to someone else at the same place.
+// A changed photo keeps the name of a person who is still in it, and does
+// not give that name to someone else at the same place.
 func TestPeopleInReplacedPhoto(t *testing.T) {
 	for name, tt := range map[string]struct {
 		look          []float32
@@ -665,7 +662,6 @@ func TestPeopleInReplacedPhoto(t *testing.T) {
 	}
 }
 
-// TestReplacedPhoto covers another photo that was copied over an analysed one.
 func TestReplacedPhoto(t *testing.T) {
 	a := newRunnerFixture(t)
 	registry := scoring.NewRegistry()

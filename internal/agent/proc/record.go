@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	// recordDir is the folder below the runtime folder that holds the records.
 	recordDir    = "run"
 	recordPrefix = "agent-"
 	recordSuffix = ".json"
@@ -61,7 +60,6 @@ func (id processID) isRunning() bool {
 	return -startTimeTolerance <= difference && difference <= startTimeTolerance
 }
 
-// descendants lists the children of pid, their children and so on.
 func descendants(pid int) []processID {
 	all, err := process.Processes()
 	if err != nil {
@@ -114,7 +112,6 @@ func endProcesses(ids []processID) {
 	}
 }
 
-// record notes a running program and returns a function that removes the note.
 func record(runtimeDir string, pid int, path string) (remove func(), err error) {
 	program, err := identify(pid)
 	if err != nil {

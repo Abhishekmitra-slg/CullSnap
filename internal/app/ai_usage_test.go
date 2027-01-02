@@ -94,7 +94,7 @@ func TestAIUsageIsReportedAfterTheLastRequest(t *testing.T) {
 		}
 		return n
 	}
-	// Waits for the report of what was done, and gives the next one its turn.
+	// next waits for the report of what was done, and gives the next one its turn.
 	next := func(since int) int {
 		require.Eventually(t, func() bool { return reported() > since }, time.Minute, time.Millisecond)
 		time.Sleep(usageEvery)

@@ -91,7 +91,6 @@ export function useAIResults(dir: string, activePath: string, keepPeople: (ids: 
         return () => { stale = true; };
     }, [dir, version, keepPeople]);
 
-    // Load face detections when the active photo or the people change
     useEffect(() => {
         if (!activePath) {
             setDetections([]);

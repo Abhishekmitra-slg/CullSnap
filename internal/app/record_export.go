@@ -19,7 +19,6 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// exportPage is how many lines of the record are read at a time.
 const exportPage = 5000
 
 // ExportAIRecord asks where to, and writes the record of who did what as a CSV

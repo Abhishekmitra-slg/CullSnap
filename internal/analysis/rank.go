@@ -37,8 +37,7 @@ func (w *Descriptions) Rank(ctx context.Context, folderPath string, clusters []s
 		logger.Log.Warn("analysis: VLM Stage 5 — failed to load the photos of people", "error", err)
 	}
 
-	// Pre-load existing rankings into a label->row map so the per-cluster cache
-	// check is a hash lookup, not an extra query each iteration.
+	// Read once, not once for each person.
 	cachedRankings := make(map[string]storage.VLMRankingGroupRow)
 	if existing, errLoad := w.store.GetVLMRankingsForFolder(folderPath); errLoad == nil {
 		for _, g := range existing {
@@ -85,9 +84,9 @@ func (w *Descriptions) Rank(ctx context.Context, folderPath string, clusters []s
 			return
 		}
 
-		// Cache hit: the same photos were already ranked under the current prompt
-		// version and custom-instructions hash — skip the LLM call.
-		// A ranking without photos is a failed try, which another model may do better.
+		// The same photos ranked with this prompt version and these instructions
+		// are not sent again. A ranking without photos is a failed try, which another
+		// model may do better.
 		cached, found := cachedRankings[cluster.Label]
 		matches := found && RankingMatches(&cached, &cluster, photosOf[cluster.ID])
 		usable := matches && len(cached.Rankings) > 0
@@ -167,7 +166,6 @@ func (w *Descriptions) Rank(ctx context.Context, folderPath string, clusters []s
 		out.Groups++
 		mu.Unlock()
 
-		// Save ranking.
 		rankings := make([]storage.VLMRankingRow, len(result.Ranked))
 		for j, r := range result.Ranked {
 			rankings[j] = storage.VLMRankingRow{
@@ -225,7 +223,6 @@ func (w *Descriptions) rankInput(cluster storage.FaceCluster, group []string, d 
 		wanted[path] = true
 	}
 
-	// Collect unique photo paths from detections (a photo can have multiple faces).
 	seen := make(map[string]bool)
 	photoByImage = make(map[string]string, d.MaxGroup)
 	for _, det := range detections {

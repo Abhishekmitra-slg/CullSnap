@@ -14,8 +14,8 @@ import (
 // which is the only way to undo a merge.
 func (r *Runner) Clear(folderPath string, forgetPeople bool) error {
 	logger.Log.Info("analysis: clearing AI data", "folder", folderPath, "forgetPeople", forgetPeople)
-	// Before anything is deleted: a drive that is not connected has not lost its
-	// photos, and they could not be analysed again. Its folder can still be there, empty.
+	// Before anything is deleted: the photos of a drive that is not connected
+	// could not be analysed again. Its folder can still be there, empty.
 	entries, err := os.ReadDir(folderPath)
 	if err != nil {
 		logger.Log.Error("analysis: AI data not cleared, folder cannot be read", "folder", folderPath, "error", err)

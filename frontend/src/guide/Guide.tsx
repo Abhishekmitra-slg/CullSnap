@@ -19,8 +19,7 @@ const CHANGES_TITLE = 'What changed';
 
 const KEY_GROUPS: readonly CommandGroup[] = ['Photo', 'Go', 'View', 'Shoot', 'App'];
 
-// Where the reader was. The guide covers the photos, so it is closed to do a step
-// and opened again for the next one.
+// Kept across closing: the guide covers the photos, so it is closed to do a step.
 const last = { page: PAGES[0].id, scroll: 0 };
 
 export interface GuideProps {

@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// launched notes how the program was to be started.
 type launched struct {
 	*standIn
 	launch agent.Launch
@@ -26,7 +25,6 @@ func (p *launched) Start(ctx context.Context, l agent.Launch, tools agent.Tools,
 	return p.standIn.Start(ctx, l, tools, sink)
 }
 
-// program writes a file that passes for one.
 func program(t *testing.T, dir, name, content string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -36,7 +34,6 @@ func program(t *testing.T, dir, name, content string) string {
 	return path
 }
 
-// newFoundApp has no assistant added and one folder to find Codex in.
 func newFoundApp(t *testing.T) (f *assistantApp, runner *launched, codex string) {
 	t.Helper()
 	f, installer, _ := newSetupApp(t)
@@ -86,7 +83,7 @@ func TestAFoundAssistantIsStartedAsItWasAdded(t *testing.T) {
 	assert.Equal(t, codex, runner.launch.Path)
 	assert.Equal(t, agent.RecogniseCodex, runner.launch.Recognise, "the catalog's lockdown holds for it too")
 
-	// It updates itself: said, and started all the same.
+	// It updates itself: reported, and started all the same.
 	require.NoError(t, os.WriteFile(codex, []byte("codex, a newer one"), 0o755))
 	assert.True(t, infoOf(t, f, "codex").Updated)
 	require.NoError(t, talk(t, f, "codex"))
@@ -209,7 +206,6 @@ func TestAKnownAssistantChosenInTheDialogIsThatOne(t *testing.T) {
 	}
 }
 
-// writeCodexPackage writes the package.json of Codex's package into a folder.
 func writeCodexPackage(t *testing.T, dir, version string) {
 	t.Helper()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"),

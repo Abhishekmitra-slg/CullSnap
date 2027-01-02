@@ -27,14 +27,12 @@ const (
 	maxIssues   = 10  // of one photo: a model can answer with any number
 )
 
-// The values of a photo's flag.
 const (
 	flagPicked    = "picked"
 	flagRejected  = "rejected"
 	flagUnflagged = "unflagged" // a filter only
 )
 
-// The orders of photos_list.
 const (
 	orderTime  = "time"
 	orderScore = "score"
@@ -177,11 +175,10 @@ type instructionsResult struct {
 	Instructions string `json:"instructions" sees:"instructions"`
 }
 
-// reader holds what the tools read from, and which callers wait for a request.
 type reader struct {
 	library Library
 	waiting *sync.Map // by caller id
-	work    *work     // what callers started
+	work    *work
 }
 
 func flagOf(photo *Photo) string {
@@ -257,8 +254,6 @@ func (r reader) summary(ctx context.Context, c *Call, _ noParams) (summaryResult
 	return result, nil
 }
 
-// wanted checks the parameters of photos_list and returns the place its answer
-// starts at.
 func (p *listParams) wanted() (start int, err error) {
 	if !slices.Contains([]string{"", flagPicked, flagRejected, flagUnflagged}, p.Flag) {
 		return 0, Errorf(CodeInvalid, "flag is picked, rejected or unflagged")
@@ -276,7 +271,6 @@ func (p *listParams) wanted() (start int, err error) {
 	return cursorStart(p.Cursor)
 }
 
-// cursorStart returns the row a cursor stands for.
 func cursorStart(cursor string) (int, error) {
 	if cursor == "" {
 		return 0, nil
@@ -410,7 +404,6 @@ func (r reader) list(ctx context.Context, c *Call, p listParams) (listResult, er
 	return result, nil
 }
 
-// photoIDForm is how a list writes the id of a photo.
 var photoIDForm = regexp.MustCompile(`^p[0-9]+$`)
 
 // named returns the photos of the folder that have the ids, in their order. A
@@ -491,7 +484,6 @@ func (r reader) details(ctx context.Context, c *Call, p detailsParams) (detailsR
 	return result, nil
 }
 
-// opinion returns what the AI says of a photo, or nil.
 func (r reader) opinion(ctx context.Context, photo *Photo, faces bool) (*detailsAI, error) {
 	for _, file := range photo.Files {
 		o, err := r.library.Opinion(ctx, file)
@@ -561,7 +553,6 @@ func (r reader) jobs(_ context.Context, c *Call, _ noParams) (jobsResult, error)
 	return result, nil
 }
 
-// below reports whether a job's folder is the caller's or one inside it.
 func below(dir, folder string) bool {
 	if dir == "" {
 		return false

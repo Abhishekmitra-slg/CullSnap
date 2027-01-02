@@ -61,7 +61,6 @@ type imageURL struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// body builds the JSON of a request.
 func (p *Provider) body(req llm.Request) ([]byte, error) {
 	profile := p.client.Endpoint().Profile
 	d := req.Dialect
