@@ -214,6 +214,18 @@ var next = map[string][]string{
 	actions.RequestRunning: {actions.RequestDone, actions.RequestFailed},
 }
 
+// State returns what became of a request, or "" if it is forgotten.
+func (r *Requests) State(id string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	q, ok := r.byID[id]
+	if !ok {
+		return ""
+	}
+	r.expire(q)
+	return q.state
+}
+
 // Answer records what became of a request. outcome is CullSnap's own words and
 // names no file, folder or person. It reports whether the request could still be
 // answered so: an answer that comes late or twice changes nothing.
