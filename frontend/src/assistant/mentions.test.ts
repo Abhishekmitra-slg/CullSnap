@@ -23,7 +23,7 @@ describe('mentionedPhotos', () => {
     it.each([
         ['compare IMG_1.jpg, please.', ['/shoot/0/IMG_1.jpg']],
         ['IMG_1.jpg.xmp and xIMG_1.jpg', []],
-        ['same.jpg', []],
+        ['same.jpg', ['/shoot/3/same.jpg', '/shoot/4/same.jpg']],
         ['nothing named', []],
     ])('%s', (text, want) => expect(mentionedPhotos(text, photos, none)).toEqual(want));
 

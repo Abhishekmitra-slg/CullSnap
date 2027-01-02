@@ -16,7 +16,7 @@ import {changesOf, rowsOf, stateOf, stepOf, STORED, suggested, summaryOf, type R
 // The backend names a folder without a separator at its end, which the window's
 // own name of it can have.
 const sameFolder = (a: string, b: string) => trimmed(a) === trimmed(b);
-const trimmed = (folder: string) => folder.replace(/(?<=[^\\/:])[\\/]+$/, '');
+const trimmed = (folder: string) => folder.replace(/([^\\/:])[\\/]+$/, '$1');
 
 /** What arrives together is read once. */
 const SOON_MS = 100;

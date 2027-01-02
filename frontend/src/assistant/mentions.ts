@@ -1,5 +1,6 @@
 // Photos named in a question: "@" lists the folder's photos, and a file name
-// typed in full counts too when only one photo has it.
+// typed in full counts too. A name that several photos have means all of them,
+// unless one was taken from the list.
 
 export interface NamedPhoto {
     name: string;
@@ -46,13 +47,13 @@ function stands(text: string, name: string): boolean {
 /** The paths of the photos that the text names. chosen holds the ones taken
  * from the list, which also tells apart two photos of one name. */
 export function mentionedPhotos(text: string, photos: readonly NamedPhoto[], chosen: ReadonlyMap<string, string>): string[] {
-    const paths = new Map<string, string | null>();
-    for (const {name, path} of photos) paths.set(name, paths.has(name) ? null : path);
-    for (const [name, path] of chosen) paths.set(name, path);
+    const paths = new Map<string, string[]>();
+    for (const {name, path} of photos) paths.set(name, [...paths.get(name) ?? [], path]);
+    for (const [name, path] of chosen) paths.set(name, [path]);
     const out: string[] = [];
-    for (const [name, path] of paths) {
-        if (path !== null && text.includes(name) && stands(text, name)) out.push(path);
-        if (out.length === MAX_MENTIONED) break;
+    for (const [name, of] of paths) {
+        if (text.includes(name) && stands(text, name)) out.push(...of);
     }
-    return out;
+    // A name is kept from the assistant only for a photo in this list.
+    return out.slice(0, MAX_MENTIONED);
 }

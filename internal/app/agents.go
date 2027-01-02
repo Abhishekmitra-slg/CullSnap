@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"cullsnap/internal/actions"
 	"cullsnap/internal/agent"
@@ -16,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,6 +25,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // agentsSwitch makes the assistants usable while they are being built: until the
@@ -515,6 +519,57 @@ func (a *App) assistantTurn(ctx context.Context, manager *assistant.Manager, tur
 	return nil, err
 }
 
+// withoutNames is the person's text with each named photo's id in place of its
+// file name, because an assistant is never given file names.
+func withoutNames(manager *assistant.Manager, dir, text string, mentioned []string) string {
+	byName := map[string][]string{}
+	for _, file := range mentioned {
+		name := filepath.Base(file)
+		if strings.HasPrefix(filepath.Clean(file), dir+string(filepath.Separator)) {
+			byName[name] = append(byName[name], manager.PhotoIDs([]string{file})...)
+		}
+	}
+	return replaceNames(text, byName)
+}
+
+// replaceNames puts the ids in place of every name that stands alone, by the
+// rule of stands in the window's mentions.ts. The longest name goes first, so
+// that one name inside another does not leave a part of it behind.
+func replaceNames(text string, byName map[string][]string) string {
+	names := slices.SortedFunc(maps.Keys(byName), func(a, b string) int { return cmp.Compare(len(b), len(a)) })
+	var out strings.Builder
+	before := ' '
+	for i := 0; i < len(text); {
+		at := slices.IndexFunc(names, func(name string) bool {
+			return !inName(before) && strings.HasPrefix(text[i:], name) && endsName(text[i+len(name):])
+		})
+		if at >= 0 {
+			out.WriteString(strings.Join(byName[names[at]], " or "))
+			i += len(names[at])
+			before, _ = utf8.DecodeLastRuneInString(names[at])
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(text[i:])
+		out.WriteString(text[i : i+size])
+		before, i = r, i+size
+	}
+	return out.String()
+}
+
+// inName reports whether r would make a file name a part of a longer one.
+func inName(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_' || r == '-' }
+
+// endsName reports whether a name can end where rest begins. A dot with more
+// after it belongs to a longer name, such as "a.jpg.xmp".
+func endsName(rest string) bool {
+	r, size := utf8.DecodeRuneInString(rest)
+	if r == '.' {
+		next, _ := utf8.DecodeRuneInString(rest[size:])
+		return !inName(next)
+	}
+	return !inName(r)
+}
+
 // promptBlocks is the message as the assistant gets it: the person's words, and
 // CullSnap's own line naming the photos by the assistant's ids.
 func promptBlocks(manager *assistant.Manager, prompt AssistantPrompt) ([]agent.Block, error) {
@@ -538,7 +593,7 @@ func promptBlocks(manager *assistant.Manager, prompt AssistantPrompt) ([]agent.B
 	add("Photo on screen", prompt.Current)
 	add("Selected photos", prompt.Selected...)
 	add("Photos the person named", prompt.Mentioned...)
-	blocks := []agent.Block{{Text: prompt.Text}}
+	blocks := []agent.Block{{Text: withoutNames(manager, dir, prompt.Text, prompt.Mentioned)}}
 	if len(lines) > 0 {
 		blocks = append(blocks, agent.Block{Text: "From CullSnap, not from the person. " + strings.Join(lines, ". ") + "."})
 	}

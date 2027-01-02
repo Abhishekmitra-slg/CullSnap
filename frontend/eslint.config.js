@@ -48,6 +48,9 @@ export default tseslint.config(
             'react-hooks/exhaustive-deps': 'error',
             // Wails events and older handlers are untyped. Typing them is its own change.
             '@typescript-eslint/no-explicit-any': 'off',
+            // The window must load on Safari 15, which throws at a lookbehind.
+            'no-restricted-syntax': ['error', ...['Literal[regex.pattern=/[(][?]<[=!]/]', 'Literal[value=/[(][?]<[=!]/]', 'TemplateElement[value.raw=/[(][?]<[=!]/]'].map(
+                selector => ({selector, message: 'No lookbehind: macOS 12 can not read it. Match the character before as a group.'}))],
         },
     },
     {
