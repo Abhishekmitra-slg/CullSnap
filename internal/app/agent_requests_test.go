@@ -163,13 +163,17 @@ func TestACardOfARequestThatEndedIsClosed(t *testing.T) {
 	a.asked.byID = map[string]assistant.RequestEvent{
 		"r9": {ID: "r9", State: assistant.RequestOpen}, live: {ID: live, State: assistant.RequestOpen},
 	}
-	a.closeEndedRequests(conversationEnded)
+	a.closeEndedRequests()
 	require.Len(t, closed, 1)
 	assert.Equal(t, "r9", closed[0].ID)
 	assert.Equal(t, assistant.RequestClosed, closed[0].State)
-	assert.Equal(t, "Conversation ended", closed[0].Outcome)
-	a.closeEndedRequests(ranOut)
+	assert.Equal(t, "No longer waiting", closed[0].Outcome, "one that is forgotten")
+	a.closeEndedRequests()
 	assert.Len(t, closed, 1)
+	require.True(t, a.review.Requests().Answer(live, actions.RequestDone, "Done"))
+	a.closeEndedRequests()
+	require.Len(t, closed, 2)
+	assert.Equal(t, "Done", closed[1].Outcome, "what became of it, whoever looks")
 }
 
 func TestOnlyTheCardThatSwitchesStarsInFilesOnSaysWhatFollows(t *testing.T) {

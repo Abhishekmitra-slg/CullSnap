@@ -10,7 +10,8 @@ import styles from './connect.module.css';
 export function PathHint({path}: {path: string}) {
     const [copied, setCopied] = useState(false);
     // Windows takes the folder up from the person's settings when a terminal starts.
-    const line = path.startsWith('/') ? `export PATH='${path.slice(0, path.lastIndexOf('/'))}':"$PATH"` : '';
+    const folder = path.slice(0, path.lastIndexOf('/')).replaceAll("'", `'\\''`);
+    const line = path.startsWith('/') ? `export PATH='${folder}':"$PATH"` : '';
     const copy = () => {
         ClipboardSetText(line).then(() => setCopied(true)).catch(e => reportError('connect: copy', e));
     };

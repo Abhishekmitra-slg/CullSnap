@@ -194,6 +194,7 @@ var (
 	_ actions.Desk    = (*Scope)(nil)
 	_ actions.Placer  = (*Scope)(nil)
 	_ actions.Named   = (*Scope)(nil)
+	_ actions.Bounded = (*Scope)(nil)
 	_ actions.Watcher = (*Scope)(nil)
 	_ review.Turn     = (*Scope)(nil)
 )
@@ -252,6 +253,13 @@ func (s *Scope) allowed(ctx context.Context, dir string) (known string, ok bool,
 		return "", false, err
 	}
 	return s.find(ctx, &c, dir)
+}
+
+// Permitted implements actions.Bounded. A folder that cannot be looked at now
+// counts as not permitted.
+func (s *Scope) Permitted(ctx context.Context, dir string) bool {
+	_, ok, err := s.allowed(ctx, filepath.Clean(dir))
+	return err == nil && ok
 }
 
 // Place implements actions.Scope.

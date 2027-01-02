@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -165,13 +166,18 @@ func TestEveryKindOfProgramGetsWhatItReads(t *testing.T) {
 	for _, tc := range []struct{ program, system, kind, want string }{
 		{"codex", "linux", entryCommand, `codex mcp add cullsnap -- '/home/sam/My Apps/it'\''s/cullsnap' mcp --connection c123456`},
 		{"copilot", "windows", entryCommand, `copilot mcp add cullsnap -- "/home/sam/My Apps/it's/cullsnap" mcp --connection c123456`},
+		{"codex", "windows", entryCommand, `-- '/home/sam/My Apps/it''s/$x' mcp`},
 		{"gemini", "linux", entrySettings, `"mcpServers"`},
 		{"claude-desktop", "darwin", entrySettings, `"mcpServers"`},
 		{"cursor", "linux", entrySettings, `"mcpServers"`},
 		{"vscode", "linux", entrySettings, `"servers"`},
 	} {
 		t.Run(tc.program, func(t *testing.T) {
-			entry, err := programEntry(tc.program, path, "c123456", tc.system)
+			target := path
+			if strings.Contains(tc.want, "$x") {
+				target = strings.Replace(path, "cullsnap", "$x", 1)
+			}
+			entry, err := programEntry(tc.program, target, "c123456", tc.system)
 			require.NoError(t, err)
 			assert.Equal(t, tc.kind, entry.Kind)
 			assert.Contains(t, entry.Text, tc.want)
@@ -212,6 +218,15 @@ func TestPickedFoldersAddUpAndAreStored(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 	assert.Equal(t, []string{first, second}, pickedFolders(stored[0].Folders))
+
+	require.NoError(t, a.RemoveConnectionFolder(added.ID, first))
+	require.NoError(t, a.RemoveConnectionFolder(added.ID, "/never/picked"))
+	require.NoError(t, a.RemoveConnectionFolder(added.ID, second))
+	all, err := a.GetConnections()
+	require.NoError(t, err)
+	// With none left it stays a picked list: going back to "shown" would widen it.
+	assert.Equal(t, foldersPicked, all.Programs[0].Folders)
+	assert.Empty(t, all.Programs[0].Picked)
 }
 
 func TestAnotherWindowChangesNoPermission(t *testing.T) {

@@ -69,3 +69,8 @@
   padding-left: var(--space-4);
   list-style: disc;
 }
+
+/* As much air above as the parts below have. */
+.plain.folders {
+  margin-top: var(--space-4);
+}

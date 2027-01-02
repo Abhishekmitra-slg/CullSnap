@@ -73,8 +73,23 @@ describe('ConnectedPrograms', () => {
     it('marks the folder choice in force and asks for a folder when folders are chosen', async () => {
         const user = await setUp();
         expect((screen.getByRole('radio', {name: 'The folder that CullSnap shows'}) as HTMLInputElement).checked).toBe(true);
+        // A choice alone, as an arrow key makes it, changes nothing.
+        await user.click(screen.getByRole('radio', {name: /Every folder I have opened/}));
         await user.click(screen.getByRole('radio', {name: 'Only folders I choose'}));
+        expect(backend.SetConnectionFolders).not.toHaveBeenCalled();
+        expect(backend.ChooseConnectionFolder).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', {name: 'Choose a folder…'}));
         expect(backend.ChooseConnectionFolder).toHaveBeenCalledWith('c123456');
+    });
+
+    it('widens to every folder only on its own press, and takes one folder off', async () => {
+        vi.mocked(backend.GetConnections).mockResolvedValue(all([{...program, folders: 'picked', picked: ['/a', '/b']} as unknown as ConnectedProgram]));
+        const user = await setUp();
+        await user.click(screen.getByRole('button', {name: 'Remove /a'}));
+        expect(backend.RemoveConnectionFolder).toHaveBeenCalledWith('c123456', '/a');
+        await user.click(screen.getByRole('radio', {name: /Every folder I have opened/}));
+        await user.click(screen.getByRole('button', {name: 'Allow every folder I open'}));
+        expect(backend.SetConnectionFolders).toHaveBeenCalledWith('c123456', 'opened');
     });
 
     it('turns faces off with the photos, and says why', async () => {
@@ -96,6 +111,13 @@ describe('ConnectedPrograms', () => {
         const user = show();
         await user.click(await screen.findByRole('button', {name: 'Copy the line'}));
         expect(ClipboardSetText).toHaveBeenCalledWith(`export PATH='/home/sam/.local/bin':"$PATH"`);
+    });
+
+    it('keeps a quote in the home folder inside the PATH line', async () => {
+        vi.mocked(backend.GetCommandInstall).mockResolvedValue({state: 'installed', path: "/home/o'brien/bin/cullsnap", removable: true, onPath: false} as CommandInstall);
+        const user = show();
+        await user.click(await screen.findByRole('button', {name: 'Copy the line'}));
+        expect(ClipboardSetText).toHaveBeenCalledWith(`export PATH='/home/o'\\''brien/bin':"$PATH"`);
     });
 
     it('says when a change is refused', async () => {

@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"cullsnap/internal/permission"
 	"time"
 )
 
@@ -138,4 +139,21 @@ const (
 type Request struct {
 	State   string
 	Outcome string // CullSnap's own words, such as "moved 41 of 43"; empty while it is open
+}
+
+// askGroups says which permission each kind of request falls under.
+var askGroups = map[string]permission.Group{
+	AskRejects: permission.Move, AskSimilar: permission.Move, AskExport: permission.Export,
+	AskPaid: permission.Paid, AskKeep: permission.Marks, AskRatings: permission.Marks,
+	AskName: permission.People, AskHide: permission.People, AskMerge: permission.People,
+	AskOpen: permission.Open, AskImport: permission.Bring, AskCloud: permission.Bring,
+	AskSetting: permission.Settings, AskInstall: permission.Settings, AskShow: permission.Settings,
+}
+
+// AskUnder reports whether a request of this kind can be made only while group
+// is on. Naming and merging people also need their faces to be seen, which
+// photos that are switched off take with them.
+func AskUnder(kind string, group permission.Group) bool {
+	return askGroups[kind] == group ||
+		(group == permission.Faces || group == permission.Photos) && askGroups[kind] == permission.People
 }

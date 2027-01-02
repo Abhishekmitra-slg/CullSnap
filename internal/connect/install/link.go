@@ -76,14 +76,22 @@ func (l *link) onPath(path string) bool {
 	return slices.Contains(filepath.SplitList(l.search), filepath.Dir(path))
 }
 
+// ErrTemporary is written for the person.
+var ErrTemporary = errors.New("move CullSnap to your Applications folder first")
+
+// Temporary reports whether the app runs from a place that will go away, so
+// that nothing may point there: macOS runs a downloaded app from a made up
+// folder until it has been moved, and a disk image gets ejected.
+func Temporary(goos, path string) bool {
+	return goos == "darwin" && (strings.Contains(path, "/AppTranslocation/") || strings.HasPrefix(path, "/Volumes/"))
+}
+
 // Install implements Command.
 func (l *link) Install() error {
 	changing.Lock()
 	defer changing.Unlock()
-	// macOS runs a downloaded app from a made up folder until it has been moved,
-	// and a disk image goes away: a link there would soon lead nowhere.
-	if l.goos == "darwin" && (strings.Contains(l.target, "/AppTranslocation/") || strings.HasPrefix(l.target, "/Volumes/")) {
-		return errors.New("move CullSnap to your Applications folder first")
+	if Temporary(l.goos, l.target) {
+		return ErrTemporary
 	}
 	status, err := l.Status()
 	if err != nil {
