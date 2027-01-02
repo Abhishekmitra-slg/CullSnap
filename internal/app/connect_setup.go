@@ -238,7 +238,7 @@ func (a *App) GetConnectionConsent() (ProgramConsent, error) {
 	if _, err := a.programManager(); err != nil {
 		return ProgramConsent{}, err
 	}
-	return ProgramConsent{Version: connect.ConsentVersion, Text: "The program can see the photos, file names and file paths, marks and AI results of the folder that CullSnap shows. " +
+	return ProgramConsent{Version: connect.ConsentVersion, Text: "The program can see the photos, close-ups of faces at full detail, file names and file paths, marks and AI results of the folder that CullSnap shows. " +
 		"People in the photos can be recognised. If these are a client's photos, check that you may share them. " +
 		"This lets a program you run yourself use CullSnap. CullSnap can't see what else that program does or where it sends your photos."}, nil
 }

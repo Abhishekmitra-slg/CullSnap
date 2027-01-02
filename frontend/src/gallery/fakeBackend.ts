@@ -127,7 +127,7 @@ function programAnswers(scene: string): Answers {
             program,
             {...program, id: 'c7m3x2a', name: 'Nightly backup', program: 'script', paused: true, folders: 'picked', picked: ['/Users/sam/Pictures/2026']},
         ]}),
-        GetConnectionConsent: () => ({version: 1, text: 'The program can see the photos, file names and file paths, marks and AI results of the folder that CullSnap shows. People in the photos can be recognised. If these are a client\'s photos, check that you may share them. This lets a program you run yourself use CullSnap. CullSnap can\'t see what else that program does or where it sends your photos.'}),
+        GetConnectionConsent: () => ({version: 1, text: 'The program can see the photos, close-ups of faces at full detail, file names and file paths, marks and AI results of the folder that CullSnap shows. People in the photos can be recognised. If these are a client\'s photos, check that you may share them. This lets a program you run yourself use CullSnap. CullSnap can\'t see what else that program does or where it sends your photos.'}),
         GetConnectionEntry: () => ({kind: 'command', text: "claude mcp add --scope user cullsnap -- '/Users/sam/.local/bin/cullsnap' mcp --connection c4k2p9q"}),
         GetCommandInstall: () => ({state: 'installed', path: '/Users/sam/.local/bin/cullsnap', removable: true, onPath: false}),
     };
