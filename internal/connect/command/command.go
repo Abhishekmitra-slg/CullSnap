@@ -37,6 +37,8 @@ type Args struct {
 	Required bool
 	Help     string
 	Values   []string
+	// Paths is set where an argument is the id of a photo or else its path.
+	Paths bool
 }
 
 // Command is one line that a person or a script can run.

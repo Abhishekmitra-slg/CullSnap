@@ -106,6 +106,7 @@ func argsOf(name string, property *jsonschema.Schema, required bool) (*command.A
 	if item == nil || typeOf(item) != "object" {
 		kind, values, err := kindOf(name, item)
 		args.Kind, args.Values = kind, values
+		args.Paths = name == "ids"
 		return args, nil, err
 	}
 	id := item.Properties["id"]
@@ -128,6 +129,7 @@ func argsOf(name string, property *jsonschema.Schema, required bool) (*command.A
 		}
 		each = append(each, flag)
 	}
+	args.Paths = true
 	return args, each, nil
 }
 
@@ -249,6 +251,9 @@ func commandsFile(commands []command.Command) ([]byte, error) {
 				b.WriteString(", Required: true")
 			}
 			values(&b, a.Values)
+			if a.Paths {
+				b.WriteString(", Paths: true")
+			}
 			fmt.Fprintf(&b, ", Help: %q},\n", a.Help)
 		}
 		flags("Flags", c.Flags)
