@@ -71,6 +71,8 @@ func TestOwnAssistantAnswers(t *testing.T) {
 	f.server.Script(responsesText("Two photos."))
 	require.NoError(t, f.talk(t, "How many photos?"))
 	require.Len(t, f.server.Requests(), before+1)
+	// What it cost stands beside what it may cost, rounded up to a cent.
+	assert.Contains(t, f.events, `agent:cost [{"spent":1,"limit":50}]`)
 	assert.Contains(t, string(f.server.Requests()[before].Body), "How many photos?")
 }
 
@@ -181,7 +183,7 @@ func TestOwnLimitsRefuseAnotherSetup(t *testing.T) {
 	f := newOwnApp(t)
 	p, err := f.a.provider(f.id)
 	require.NoError(t, err)
-	host, changes := hostOf(&p), f.a.ownChanges(f.id)
+	host, changes := hostOf(&p), f.a.ownChanges()
 
 	_, err = f.a.ownLimits(f.id, host, changes, llm.Price{})()
 	require.NoError(t, err)
@@ -209,4 +211,68 @@ func TestOwnLimitIsRaisedOnlyAfterItPaused(t *testing.T) {
 	f.a.noteOwnStop(agent.StopMonthBudget)
 	f.a.raiseOwnLimit()
 	assert.Equal(t, 2*ownDefaultLimit, f.a.own.limit)
+}
+
+// addOwnServer adds a server of the person's own and passes its connection test.
+func (f *cloudFixture) addOwnServer(t *testing.T, address string) string {
+	t.Helper()
+	id, err := f.a.SaveAIProvider(AIProviderInput{Profile: "custom", Name: "Own server", BaseURL: address, Model: "m"})
+	require.NoError(t, err)
+	require.NoError(t, f.a.SaveAIProviderKey(id, testKey, false))
+	f.server.Script(llmtest.Answer(probeAnswer))
+	result, err := f.a.TestAIProvider(id)
+	require.NoError(t, err)
+	require.True(t, result.Works, result.Problem)
+	return id
+}
+
+// useOwnServer sets CullSnap's assistant up with a server of addOwnServer.
+func (f *cloudFixture) useOwnServer(t *testing.T, id string) {
+	t.Helper()
+	f.server.Script(
+		llmtest.Complete(llmtest.Completion{Calls: []llmtest.ToolCall{{ID: "c1", Name: "show_picture", Arguments: "{}"}}}),
+		llmtest.Answer(probeAnswer))
+	result, err := f.a.TestOwnAssistant(id, "")
+	require.NoError(t, err)
+	require.True(t, result.Works, result.Problem)
+}
+
+func (f *cloudFixture) agreeOwn(t *testing.T) {
+	t.Helper()
+	asked, err := f.a.GetOwnAssistantConsent("")
+	require.NoError(t, err)
+	require.NoError(t, f.a.AgreeToOwnAssistant(asked.Version, asked.Host))
+}
+
+func TestOwnAgreementIsForOneProvider(t *testing.T) {
+	f := newOwnApp(t)
+	first := f.addOwnServer(t, "https://ai.example.com/v1")
+	second := f.addOwnServer(t, "https://ai.example.com/v1")
+	f.useOwnServer(t, first)
+	f.agreeOwn(t)
+
+	// The same address, but another account with terms of its own.
+	f.useOwnServer(t, second)
+	setup, err := f.a.GetOwnAssistant()
+	require.NoError(t, err)
+	assert.False(t, setup.Agreed)
+}
+
+func TestOwnAssistantSendsNothingAfterAnotherWayOfSigningIn(t *testing.T) {
+	f := newOwnApp(t)
+	id := f.addOwnServer(t, "https://ai.example.com/v1")
+	f.useOwnServer(t, id)
+	f.agreeOwn(t)
+	require.NoError(t, f.a.StartAssistant(ownAssistantID, f.folder))
+	f.server.Script(llmtest.Answer("Two photos."))
+	require.NoError(t, f.talk(t, "How many?"))
+
+	_, err := f.a.SaveAIProvider(AIProviderInput{
+		ID: id, Profile: "custom", Name: "Own server", BaseURL: "https://ai.example.com/v1", Auth: llm.AuthAPIKey, Model: "m",
+	})
+	require.NoError(t, err)
+	setup, err := f.a.GetOwnAssistant()
+	require.NoError(t, err)
+	require.True(t, setup.Agreed, "the agreement is for the address, which is the same")
+	f.refused(t)
 }

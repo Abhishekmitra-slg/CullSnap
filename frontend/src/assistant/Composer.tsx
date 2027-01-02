@@ -7,12 +7,14 @@ export interface ComposerProps {
     /** While the assistant works, the next question can be written but not sent. */
     busy: boolean;
     onSend: (text: string) => void;
+    /** What the send button reads, where that is more than "Send". */
+    sendLabel?: string;
     /** Escape: gives the focus back to the grid or the photo. */
     onLeave: () => void;
 }
 
 /** The text field. It grows to six lines, then scrolls. */
-export function Composer({name, busy, onSend, onLeave}: ComposerProps) {
+export function Composer({name, busy, sendLabel = 'Send', onSend, onLeave}: ComposerProps) {
     const [text, setText] = useState('');
     const field = useRef<HTMLTextAreaElement>(null);
 
@@ -48,7 +50,7 @@ export function Composer({name, busy, onSend, onLeave}: ComposerProps) {
         <div className={styles.composer}>
             <textarea ref={field} rows={1} value={text} aria-label={`Ask ${name}`} placeholder={`Ask ${name}`}
                 onChange={e => setText(e.target.value)} onKeyDown={keyDown} />
-            <Button size="small" onClick={send} aria-disabled={busy || !text.trim()}>Send</Button>
+            <Button size="small" onClick={send} aria-disabled={busy || !text.trim()}>{sendLabel}</Button>
         </div>
     );
 }

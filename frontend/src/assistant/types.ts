@@ -84,6 +84,12 @@ export interface LimitEvent {
     provider?: string;
 }
 
+/** agent:cost: what a conversation with CullSnap's own assistant has cost and may cost, in cents. */
+export interface Cost {
+    spent: number;
+    limit: number;
+}
+
 /** agent:show: photos the assistant offers to show. Nothing changes until the person asks. */
 export interface ShowEvent {
     turn: number;
@@ -120,6 +126,7 @@ export interface Snapshot {
     reason: string;
     items: readonly Item[];
     usage: Usage | null;
+    cost: Cost | null;
     /** Whether old entries were dropped to bound memory. */
     clipped: boolean;
     /** Whether the assistant marks photos itself; off in every new conversation. */
