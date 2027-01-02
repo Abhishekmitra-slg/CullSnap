@@ -30,6 +30,7 @@ var upgradeSteps = []upgradeStep{
 	{name: "keep what assistants suggest", apply: createAgentTables},
 	{name: "add the programs the person lets in", apply: createConnections},
 	{name: "notice when a found assistant was updated", apply: addAgentProgramState},
+	{name: "remember merges of people so they can be undone", apply: createFaceMerges},
 }
 
 // createBaseline creates the layout that existed before upgrades were numbered.
@@ -580,6 +581,26 @@ func addAgentProgramState(tx *sql.Tx) error {
 		if err := addColumnIfMissing(tx, "agents", column, "INTEGER NOT NULL DEFAULT 0"); err != nil {
 			return fmt.Errorf("failed to extend the assistant table: %w", err)
 		}
+	}
+	return nil
+}
+
+// createFaceMerges keeps what a merge of two people deleted. The faces are the
+// ids of the ones that moved, as a JSON list.
+func createFaceMerges(tx *sql.Tx) error {
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS face_merges (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		folder_path TEXT NOT NULL,
+		target_id INTEGER NOT NULL,
+		source_id INTEGER NOT NULL,
+		label TEXT NOT NULL,
+		hidden INTEGER NOT NULL,
+		representative_path TEXT,
+		photo_count INTEGER NOT NULL,
+		source_run INTEGER NOT NULL,
+		faces TEXT NOT NULL
+	)`); err != nil {
+		return fmt.Errorf("failed to create the table of merges: %w", err)
 	}
 	return nil
 }

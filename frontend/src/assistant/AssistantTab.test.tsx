@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function tab(folder: string) {
-    return <AssistantTab assistants={[codex]} folder={folder} current={`${folder}/a.jpg`} selected={() => [`${folder}/b.jpg`]} onLeave={() => {}} />;
+    return <AssistantTab assistants={[codex]} folder={folder} current={`${folder}/a.jpg`} selected={() => [`${folder}/b.jpg`]} onLeave={() => {}} onReviewRequest={() => {}} />;
 }
 
 async function ask(user: ReturnType<typeof userEvent.setup>, text: string) {
@@ -81,7 +81,7 @@ describe('AssistantTab', () => {
 it('says on the first send what CullSnap’s assistant may cost', async () => {
     const own = {id: 'own', name: 'CullSnap’s assistant', sendsTo: 'OpenAI', setUp: true, limitUSD: 0.5} as AssistantChoice;
     const user = userEvent.setup();
-    render(<AssistantTab assistants={[own]} folder="/shoots/harbour" current="" selected={() => []} onLeave={() => {}} />);
+    render(<AssistantTab assistants={[own]} folder="/shoots/harbour" current="" selected={() => []} onLeave={() => {}} onReviewRequest={() => {}} />);
     await user.type(screen.getByRole('textbox'), 'Which is sharpest?');
     await user.click(screen.getByRole('button', {name: 'Send · up to $0.50'}));
     expect(screen.getByRole('button', {name: 'Send'})).toBeTruthy();

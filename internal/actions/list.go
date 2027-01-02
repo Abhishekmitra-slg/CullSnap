@@ -11,10 +11,11 @@ import (
 // The ranges that occur. They are the columns of design-external-tools.md,
 // section 3; permission.Limits holds what a group allows at most.
 var (
-	reads  = Open(ForAssistants(permission.Allow, permission.Allow), ForConnections(permission.Allow, permission.Allow))
-	asks   = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Ask, permission.Ask))
-	marks  = Open(ForAssistants(permission.Ask, permission.Allow), ForConnections(permission.Ask, permission.Allow))
-	onDisk = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Ask, permission.Allow))
+	reads = Open(ForAssistants(permission.Allow, permission.Allow), ForConnections(permission.Allow, permission.Allow))
+	marks = Open(ForAssistants(permission.Ask, permission.Allow), ForConnections(permission.Ask, permission.Allow))
+	// Nothing yet shows the person the request of a connected program, so those
+	// get no such tool until the window does.
+	notYetPrograms = Open(ForAssistants(permission.Ask, permission.Ask), ForConnections(permission.Deny, permission.Deny))
 )
 
 // Default returns CullSnap's list. The tools read from library; without one,
@@ -32,21 +33,9 @@ func defined[P, R any](ready bool, spec Spec, handler func(context.Context, *Cal
 	return Define(spec, handler)
 }
 
-// open lists what callers may be allowed to do. An entry is Planned until a
-// later change gives it its handler with Define.
+// open lists what callers may be allowed to do. Without a library the entries
+// have no handlers, which is enough to describe them.
 func open(library Library) []Action {
-	read := func(id, title, description string, group permission.Group, folder Folder, methods ...string) Action {
-		return Planned(Spec{
-			ID: id, Title: title, Description: description, Effect: Read, Group: group,
-			Folder: folder, Undo: UndoNone, Methods: methods, Exposure: reads,
-		})
-	}
-	planned := func(id, title, description string, effect Effect, group permission.Group, folder Folder, undo Undo, exposure Exposure, methods ...string) Action {
-		return Planned(Spec{
-			ID: id, Title: title, Description: description, Effect: effect, Group: group,
-			Folder: folder, Undo: undo, Methods: methods, Exposure: exposure,
-		})
-	}
 	r := reader{library: library, waiting: &sync.Map{}, work: &work{}}
 	ready := library != nil
 	// byID takes the ids of photos as a command's plain arguments.
@@ -98,8 +87,9 @@ func open(library Library) []Action {
 			"GetVLMRankingsForFolder"), r.rankings),
 		defined(ready, reading("jobs.list", "List jobs", "What runs in the folder now.", permission.Lists, AnyFolder,
 			"GetJobs"), r.jobs),
-		read("rating_conflicts.list", "List rating conflicts", "Photos whose stars differ between CullSnap and their .xmp file.", permission.Lists, AnyFolder,
-			"GetRatingFiles"),
+		defined(ready, reading("rating_conflicts.list", "List rating conflicts",
+			"Photos whose stars differ between CullSnap and their .xmp file, with CullSnap's stars.", permission.Lists, AnyFolder,
+			"GetRatingFiles"), r.ratingConflicts),
 		defined(ready, reading("instructions.read", "Read the person's instructions", "The person's own text about how they judge photos.", permission.Lists, NoFolder,
 			"GetVLMCustomInstructions"), r.instructions),
 		defined(ready, reading("suggestions.list", "List suggestions",
@@ -116,10 +106,10 @@ func open(library Library) []Action {
 			Effect:      View, Group: permission.Lists, Folder: ShownFolder, Undo: UndoNone, Exposure: reads,
 			Main: "ids",
 		}, r.show),
-		read("shoots.list", "List recent folders", "Recent folders with dates and counts, without names.", permission.Lists, NoFolder,
-			"GetRecentFolders", "GetRecentShoots"),
-		read("settings.list", "Read settings", "The settings that may be asked for, with their values.", permission.Lists, NoFolder,
-			"GetAppConfig", "GetTheme", "GetAIWeights"),
+		defined(ready, reading("shoots.list", "List recent folders", "Recent folders with dates and counts, without names.", permission.Lists, NoFolder,
+			"GetRecentFolders", "GetRecentShoots"), r.shoots),
+		defined(ready, reading("settings.list", "Read settings", "The settings that may be asked for, with their values.", permission.Lists, NoFolder,
+			"GetAppConfig", "GetTheme", "GetAIWeights"), r.settings),
 
 		defined(ready, Spec{
 			ID: "marks.set", Title: "Set marks",
@@ -135,15 +125,19 @@ func open(library Library) []Action {
 			Methods: []string{"UndoAssistantMarks"},
 			Main:    "ids",
 		}, r.unmark),
-		planned("similar.keep_set", "Choose the shot to keep", "Chooses which shot of a group of similar shots stays.", Mark, permission.Marks, AnyFolder, UndoHistory, marks,
-			"SetSimilarKeep"),
-		planned("rating_conflict.set", "Settle a rating conflict", "Says which of two differing star ratings to keep.", Mark, permission.Marks, AnyFolder, UndoHistory, marks,
-			"ResolveRatings"),
-		planned("people.set", "Name or hide a person", "Names a person with a name that the person wrote, or hides one.", Mark, permission.People, AnyFolder, UndoHistory, asks,
-			"RenameFaceCluster", "HideFaceCluster"),
-		planned("people.merge", "Merge two people", "Says that two people are the same.", Mark, permission.People, AnyFolder, UndoHistory, asks,
-			"MergeFaceClusters"),
 
+		defined(ready, asking("similar.keep_set", "Ask to keep another shot",
+			"Asks the person to keep this shot of a group of similar shots too.", Mark, permission.Marks, notYetPrograms,
+			"SetSimilarKeep"), r.askKeep),
+		defined(ready, asking("rating_conflict.set", "Ask to settle rating conflicts",
+			"Asks the person to say whether CullSnap's stars or the files' count where they differ.", Mark, permission.Marks, notYetPrograms,
+			"ResolveRatings"), r.askRatings),
+		defined(ready, asking("people.set", "Ask to name or hide a person",
+			"Asks the person to name someone, with a name that the person wrote to you, or to hide them.", Mark, permission.People, notYetPrograms,
+			"RenameFaceCluster", "HideFaceCluster"), r.askPerson),
+		defined(ready, asking("people.merge", "Ask to merge two people",
+			"Asks the person to merge two people who are the same. Look at their faces first.", Mark, permission.People, notYetPrograms,
+			"MergeFaceClusters"), r.askMerge),
 		defined(ready, working("similar.find", "Find similar shots",
 			"Searches the folder for similar shots, as a job. Refused if the person has chosen which shots of an earlier search stay.",
 			"FindDuplicates"), r.findSimilar),
@@ -154,22 +148,49 @@ func open(library Library) []Action {
 			"Stops an analysis or a search that this program started.",
 			"CancelAIAnalysis", "CancelDeduplicate"), r.stopWork),
 
-		planned("rejects.move_request", "Move rejects aside", "Moves the rejected photos into their rejects folder.", Move, permission.Move, AnyFolder, UndoMove, onDisk,
-			"PlanRejects", "MoveRejects"),
-		planned("similar.move_request", "Move similar shots aside", "Moves the similar shots that are not kept into their folder.", Move, permission.Move, AnyFolder, UndoMove, onDisk,
-			"MoveDuplicates"),
-		planned("export.request", "Export photos", "Copies photos to a folder that the person permits.", Export, permission.Export, AnyFolder, UndoNone, onDisk,
-			"ExportPhotos", "EstimateExport"),
-		planned("folder_open.request", "Open a folder", "Opens a recent folder to go on there.", Bring, permission.Open, NoFolder, UndoNone, onDisk),
-		planned("import.request", "Add photos from a device", "Opens the sheet to add photos from a camera or card.", Bring, permission.Bring, NoFolder, UndoNone, asks,
-			"ImportFromDevice", "GetConnectedDevices"),
-		planned("cloud_download.request", "Add photos from the cloud", "Opens the sheet to add photos at a linked cloud account.", Bring, permission.Bring, NoFolder, UndoNone, asks,
-			"MirrorCloudAlbum"),
-		planned("setting_change.request", "Change a setting", "Asks to change one setting of a fixed list.", Setting, permission.Settings, NoFolder, UndoNone, asks,
-			"SetSetting", "SaveTheme", "SetAIWeights", "SetAIScoringEnabled"),
-		planned("install.request", "Install a model", "Asks to open the sheet that installs the local AI models.", Install, permission.Settings, NoFolder, UndoNone, asks,
-			"DownloadAIModels", "DownloadVLMModel"),
-		planned("settings_show.request", "Show Settings", "Asks to open Settings at a section.", View, permission.Settings, NoFolder, UndoNone, asks),
+		defined(ready, asking("rejects.move_request", "Ask to move rejects aside",
+			"Asks the person to move the rejected photos into their rejects folder.", Move, permission.Move, notYetPrograms,
+			"PlanRejects", "MoveRejects"), r.askMoveRejects),
+		defined(ready, asking("similar.move_request", "Ask to move similar shots aside",
+			"Asks the person to move the similar shots that are not kept into their folder.", Move, permission.Move, notYetPrograms,
+			"MoveDuplicates"), r.askMoveSimilar),
+		defined(ready, asking("export.request", "Ask to export photos",
+			"Asks the person to export photos. The person chooses where to.", Export, permission.Export, notYetPrograms,
+			"ExportPhotos", "EstimateExport"), r.askExport),
+		defined(ready, asking("cloud_analysis.request", "Ask for a paid analysis",
+			"Asks the person to analyze with their provider. They see the number of photos and the cost before anything is sent.",
+			Spend, permission.Paid, notYetPrograms), r.askPaidAnalysis),
+		defined(ready, asking("folder_open.request", "Ask to open a folder",
+			"Asks the person to open one of the folders of shoots_list.", Bring, permission.Open, notYetPrograms), r.askOpen),
+		defined(ready, asking("import.request", "Ask to add photos from a device",
+			"Asks the person to add photos from a camera or card.", Bring, permission.Bring, notYetPrograms,
+			"ImportFromDevice", "GetConnectedDevices"), r.askImport),
+		defined(ready, asking("cloud_download.request", "Ask to add photos from the cloud",
+			"Asks the person to add photos from a linked cloud account. The person picks the album.", Bring, permission.Bring, notYetPrograms,
+			"MirrorCloudAlbum"), r.askCloud),
+		defined(ready, asking("setting_change.request", "Ask to change a setting",
+			"Asks the person to change one of the settings of settings_list.", Setting, permission.Settings, notYetPrograms,
+			"SetSetting", "SaveTheme", "SetAIWeights", "SetAIScoringEnabled"), r.askSetting),
+		defined(ready, asking("install.request", "Ask to install the local models",
+			"Asks the person to open where the local AI models are installed.", Install, permission.Settings, notYetPrograms,
+			"DownloadAIModels", "DownloadVLMModel"), r.askInstall),
+		defined(ready, asking("settings_show.request", "Ask to show Settings",
+			"Asks the person to open Settings at a section, for what only they can do.", View, permission.Settings, notYetPrograms), r.askShow),
+	}
+}
+
+// asking is the Spec of a tool that asks the person to take a step.
+func asking(id, title, description string, effect Effect, group permission.Group, exposure Exposure, methods ...string) Spec {
+	undo := UndoNone
+	switch effect {
+	case Move:
+		undo = UndoMove
+	case Mark:
+		undo = UndoHistory
+	}
+	return Spec{
+		ID: id, Title: title, Description: description + " Answers at once with a request; requests_status says what the person did.",
+		Effect: effect, Group: group, Folder: AnyFolder, Undo: undo, Exposure: exposure, Methods: methods,
 	}
 }
 
@@ -193,12 +214,14 @@ func closed() []Action {
 			"GetStaleVLMStatus", "GetVLMDetailedStatus", "GetVLMStatus"),
 		Closed("engine.control", "The engine takes the computer's memory; analysis starts it when needed",
 			"StartVLMEngine", "StopVLMEngine"),
+		Closed("requests.answer", "The person answers what callers ask",
+			"GetAgentRequests", "DeclineAgentRequest", "AcknowledgeAgentRequest"),
 		Closed("rating_files.check", "Compares the files and can change stars, so it is no read",
 			"CheckRatingFiles"),
 		Closed("jobs.control", "Would stop what the person started",
 			"PauseJob", "StopJob", "CancelImport", "CancelMirror", "CancelRejects"),
 		Closed("undo.person", "Takes back work that the caller did not do, or writes the person's files",
-			"UndoDuplicateMove", "UndoRejectMove", "GetRejectUndoCount", "SaveOlderRatings"),
+			"UndoDuplicateMove", "UndoRejectMove", "UndoFaceMerge", "GetRejectUndoCount", "SaveOlderRatings"),
 		Closed("cloud.accounts", "Signing in belongs to the person and the provider",
 			"AuthenticateCloudSource", "DisconnectCloudSource"),
 		Closed("cloud.read", "Lists the person's accounts and downloaded albums, with their names",
@@ -215,6 +238,10 @@ func closed() []Action {
 			"FindAgents", "AddFoundAgent", "ChooseCustomAgent", "AddCustomAgent", "GetAgentConsent",
 			"GetOwnAssistant", "TestOwnAssistant", "GetOwnAssistantConsent", "AgreeToOwnAssistant",
 			"WithdrawOwnAssistantConsent", "SetOwnAssistantLimit"),
+		Closed("connections.setup", "Letting a program in, what it may see and do, and installing its command are the person's decision alone",
+			"GetConnections", "GetConnectionConsent", "AddConnection", "PauseConnection", "ResumeConnection", "RemoveConnection",
+			"SetConnectionFolders", "ChooseConnectionFolder", "SetConnectionPermission", "GetConnectionEntry",
+			"GetCommandInstall", "InstallCommand", "RemoveCommand"),
 		Closed("ai.providers", "Keys, permission to send photos and budgets are the person's own",
 			"GetAIProviders", "SaveAIProvider", "SaveAIProviderKey", "ListAIModels", "TestAIProvider", "CancelAITest",
 			"GetAIConsent", "AgreeToAIProvider", "WithdrawAIConsent", "UseAIProvider", "RemoveAIProvider"),

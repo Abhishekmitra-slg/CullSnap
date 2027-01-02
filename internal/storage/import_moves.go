@@ -35,6 +35,8 @@ var movedPathColumns = []struct{ table, column string }{
 	{"scoring_plugins", "photo_path"},
 	{"face_clusters", "folder_path"},
 	{"face_clusters", "representative_path"},
+	{"face_merges", "folder_path"},
+	{"face_merges", "representative_path"},
 	{"face_detections", "photo_path"},
 	{"vlm_scores", "folder_path"},
 	{"vlm_scores", "photo_path"},

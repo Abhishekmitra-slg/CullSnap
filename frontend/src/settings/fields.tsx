@@ -7,8 +7,8 @@ export interface Labels {
     'aria-describedby': string | undefined;
 }
 
-export function Switch({ checked, onChange, labels }: { checked: boolean; onChange: (checked: boolean) => void; labels: Labels }) {
-    return <input {...labels} className={styles.switch} type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />;
+export function Switch({ checked, onChange, labels, disabled }: { checked: boolean; onChange: (checked: boolean) => void; labels: Labels; disabled?: boolean }) {
+    return <input {...labels} className={styles.switch} type="checkbox" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />;
 }
 
 interface SliderProps {

@@ -56,3 +56,14 @@ func TestAPreparedSearchKeepsWhatThePersonDid(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, recent, now, "only the person's own search notes the folder")
 }
+
+func TestAPreparedSearchDoesNotNoteTheFolder(t *testing.T) {
+	a, store := newDuplicatesApp(t)
+	run, _, err := a.PrepareSearch(context.Background(), newDuplicatesFolder(t), 8)
+	require.NoError(t, err)
+	require.NoError(t, run())
+
+	recent, err := store.GetRecents()
+	require.NoError(t, err)
+	assert.Empty(t, recent)
+}

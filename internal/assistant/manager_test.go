@@ -130,6 +130,7 @@ type window struct{ f *fixture }
 func (w window) ShownFolder() string                         { return w.f.folder }
 func (w window) Offered(run int64, _ string, files []string) { w.f.m.Offered(run, files) }
 func (w window) Suggested(run int64)                         { w.f.m.Suggested(run) }
+func (w window) Asked(string, int64)                         {}
 func (w window) Marked(int64, string, []suggest.Change)      {}
 
 func setup(t *testing.T) *fixture {
@@ -356,7 +357,7 @@ func TestStopDuringATurn(t *testing.T) {
 		over <- turn
 	}()
 	<-working
-	id, err := f.m.deps.Review.Requests().Add("claude", "move")
+	id, err := f.m.deps.Review.Requests().Add(review.NewRequest{Caller: "claude", Detail: review.Detail{Kind: "move"}})
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

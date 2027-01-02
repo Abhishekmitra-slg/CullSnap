@@ -44,6 +44,9 @@ func TestOpen(t *testing.T) {
 	// An app that comes up without taking connections, as with none switched on.
 	app := func(string, []string) error {
 		started.Add(1)
+		// A real app takes a moment before it holds the lock. Without one, two
+		// that did not wait for each other would not be noticed.
+		time.Sleep(50 * time.Millisecond)
 		release, err := applock.Hold(filepath.Join(config, applock.Name))
 		if err == nil {
 			t.Cleanup(func() { require.NoError(t, release()) })
@@ -98,6 +101,12 @@ func TestWhatOpensTheApp(t *testing.T) {
 	name, args := appCommand("darwin", "/Applications/CullSnap.app/Contents/MacOS/CullSnap", env)
 	assert.Equal(t, "/usr/bin/open", name)
 	assert.Equal(t, []string{"--env", Switch + "=1", "/Applications/CullSnap.app"}, args)
+
+	// A test or a script that set its own data folder must not open the app on
+	// the real one.
+	dataDir := func(key string) string { return map[string]string{"CULLSNAP_DATA_DIR": "/tmp/data"}[key] }
+	_, args = appCommand("darwin", "/Applications/CullSnap.app/Contents/MacOS/CullSnap", dataDir)
+	assert.Equal(t, []string{"--env", "CULLSNAP_DATA_DIR=/tmp/data", "/Applications/CullSnap.app"}, args)
 
 	name, args = appCommand("linux", "/opt/CullSnap", env)
 	assert.Equal(t, "/opt/CullSnap", name)

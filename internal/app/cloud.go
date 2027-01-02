@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/actions"
 	"cullsnap/internal/cloudsource"
 	"cullsnap/internal/logger"
 	"fmt"
@@ -94,12 +95,17 @@ func (a *App) ListCloudAlbums(providerID string) (_ []cloudsource.Album, err err
 // Partial success (some photos failed) returns the mirror path without error;
 // the frontend receives a cloud-download-result event with failure details.
 // Total failure (listing crash, dir creation failure) returns an error.
-func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (_ string, err error) {
+func (a *App) MirrorCloudAlbum(providerID, albumID, albumTitle string) (dir string, err error) {
 	appCtx, end, err := a.begin("cloud album download")
 	if err != nil {
 		return "", err
 	}
 	defer end(&err)
+	defer func() {
+		if err == nil && dir != "" {
+			a.broughtForRequest(actions.AskCloud)
+		}
+	}()
 	logger.Log.Info("cloud: starting album mirror", "providerID", providerID, "albumID", albumID, "title", albumTitle)
 	source, ok := a.cloudRegistry.Get(providerID)
 	if !ok {

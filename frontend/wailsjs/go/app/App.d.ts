@@ -5,17 +5,21 @@ import {moves} from '../models';
 import {device} from '../models';
 import {model} from '../models';
 import {analysis} from '../models';
+import {assistant} from '../models';
 import {storage} from '../models';
 import {cloudsource} from '../models';
 import {exporting} from '../models';
 import {jobs} from '../models';
-import {assistant} from '../models';
 import {review} from '../models';
 import {ratings} from '../models';
 import {context} from '../models';
 import {suggest} from '../models';
 
+export function AcknowledgeAgentRequest(arg1:string):Promise<void>;
+
 export function AcknowledgeWhatsNew():Promise<void>;
+
+export function AddConnection(arg1:string,arg2:string,arg3:number):Promise<app.ConnectedProgram>;
 
 export function AddCustomAgent(arg1:string,arg2:Array<string>,arg3:number):Promise<void>;
 
@@ -57,6 +61,8 @@ export function CheckInstructions(arg1:string):Promise<app.InstructionCheck>;
 
 export function CheckRatingFiles(arg1:string):Promise<void>;
 
+export function ChooseConnectionFolder(arg1:string):Promise<void>;
+
 export function ChooseCustomAgent():Promise<app.FoundAgent>;
 
 export function ChooseImportsFolder():Promise<app.ImportsStatus>;
@@ -78,6 +84,8 @@ export function CloseKeysHint():Promise<void>;
 export function ContinueAssistant():Promise<app.AssistantSignIn>;
 
 export function ContinueCloudRun(arg1:string):Promise<void>;
+
+export function DeclineAgentRequest(arg1:string):Promise<void>;
 
 export function DeleteCachedAlbum(arg1:string,arg2:string):Promise<void>;
 
@@ -135,6 +143,8 @@ export function GetAgentAgreement(arg1:string):Promise<app.AgentAgreement>;
 
 export function GetAgentConsent(arg1:string,arg2:string):Promise<app.AgentConsent>;
 
+export function GetAgentRequests():Promise<Array<assistant.RequestEvent>>;
+
 export function GetAgents():Promise<Array<app.AgentInfo>>;
 
 export function GetAppConfig():Promise<app.AppConfig>;
@@ -153,7 +163,15 @@ export function GetChangelogForCurrentVersion():Promise<string>;
 
 export function GetCloudSources():Promise<Array<cloudsource.CloudSourceStatus>>;
 
+export function GetCommandInstall():Promise<app.CommandInstall>;
+
 export function GetConnectedDevices():Promise<Array<device.Device>>;
+
+export function GetConnectionConsent():Promise<app.ProgramConsent>;
+
+export function GetConnectionEntry(arg1:string):Promise<app.ProgramEntry>;
+
+export function GetConnections():Promise<app.ConnectedPrograms>;
 
 export function GetExportPlace(arg1:string,arg2:string):Promise<exporting.Place>;
 
@@ -233,6 +251,8 @@ export function ImportFromDevice(arg1:string):Promise<string>;
 
 export function InstallAgent(arg1:string,arg2:string):Promise<void>;
 
+export function InstallCommand():Promise<void>;
+
 export function ListAIModels(arg1:string):Promise<Array<app.AIModel>>;
 
 export function ListCachedAlbums():Promise<Array<cloudsource.CachedAlbum>>;
@@ -257,6 +277,8 @@ export function OpenImageCapture(arg1:string):Promise<void>;
 
 export function OpenLog():Promise<void>;
 
+export function PauseConnection(arg1:string):Promise<void>;
+
 export function PauseJob(arg1:number):Promise<void>;
 
 export function PausedCloudRun(arg1:string):Promise<app.PausedCloudRun>;
@@ -273,6 +295,10 @@ export function RemoveAIProvider(arg1:string):Promise<void>;
 
 export function RemoveAgent(arg1:string):Promise<void>;
 
+export function RemoveCommand():Promise<void>;
+
+export function RemoveConnection(arg1:string):Promise<void>;
+
 export function RemoveRecentFolder(arg1:string):Promise<void>;
 
 export function RenameFaceCluster(arg1:number,arg2:string):Promise<void>;
@@ -282,6 +308,8 @@ export function ResetAppConfig():Promise<app.AppConfig>;
 export function ResolveRatings(arg1:string,arg2:boolean):Promise<void>;
 
 export function RestartForUpdate():Promise<void>;
+
+export function ResumeConnection(arg1:string):Promise<void>;
 
 export function RunAIAnalysis(arg1:string):Promise<void>;
 
@@ -310,6 +338,10 @@ export function SetAIWeights(arg1:analysis.AIWeightsConfig):Promise<void>;
 export function SetAssistantMarksDirectly(arg1:boolean):Promise<void>;
 
 export function SetAssistantModel(arg1:string,arg2:string):Promise<void>;
+
+export function SetConnectionFolders(arg1:string,arg2:string):Promise<void>;
+
+export function SetConnectionPermission(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function SetMarks(arg1:string,arg2:Array<storage.MarkChange>):Promise<Array<string>>;
 
@@ -362,6 +394,8 @@ export function ToggleSelection(arg1:string,arg2:string,arg3:boolean):Promise<vo
 export function UndoAssistantMarks(arg1:number):Promise<Array<suggest.Change>>;
 
 export function UndoDuplicateMove(arg1:string):Promise<moves.UndoDuplicatesResult>;
+
+export function UndoFaceMerge(arg1:number):Promise<void>;
 
 export function UndoRejectMove(arg1:string):Promise<moves.UndoDuplicatesResult>;
 

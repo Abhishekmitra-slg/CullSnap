@@ -109,6 +109,7 @@ func (a *App) SetSetting(key, value string) (err error) {
 	}
 	a.settings.current.Store(&cfg)
 	logger.Log.Debug("app: setting saved", "key", key, "value", setting.get(&cfg))
+	a.settingForRequest(key, setting.get(&cfg))
 
 	switch key {
 	case "keepAIEngineRunning":

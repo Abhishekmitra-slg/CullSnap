@@ -63,3 +63,8 @@ export async function requestAnalysis(dir: string, request: AnalysisRequest, {on
     }
     await runLocally(dir);
 }
+
+/** Opens the run sheet for a caller's request. It never starts a run by itself. */
+export async function reviewPaidAnalysis(dir: string, scope: Scope): Promise<void> {
+    if (await cloudChosen()) show({dir, scope, forgetPeople: false});
+}

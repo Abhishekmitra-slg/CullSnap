@@ -123,6 +123,13 @@ The order that the AI on this computer or a provider gave each person's photos.
 | `--cursor` | text | next_cursor of the answer before |
 | `--limit` | integer | rows to answer with, 1 to 50, 20 without |
 
+### List rating conflicts
+
+Photos whose stars differ between CullSnap and their .xmp file, with CullSnap's stars.
+
+- Tool `rating_conflicts_list`, command `cullsnap rating-conflicts list`
+- Permission: Lists and scores. Allowed at first. You can switch it off.
+
 ### Check a request
 
 Whether the person has answered a request. Waits up to 20 seconds.
@@ -131,11 +138,25 @@ Whether the person has answered a request. Waits up to 20 seconds.
 - Permission: Lists and scores. Allowed at first. You can switch it off.
 - Arguments: id of the request, as the tool that made it answered
 
+### Read settings
+
+The settings that may be asked for, with their values.
+
+- Tool `settings_list`, command `cullsnap settings list`
+- Permission: Lists and scores. Allowed at first. You can switch it off.
+
 ### Summarize the shoot
 
 Counts the photos, videos and marks of the folder and says what can be analyzed.
 
 - Tool `shoot_summary`, command `cullsnap shoot summary`
+- Permission: Lists and scores. Allowed at first. You can switch it off.
+
+### List recent folders
+
+Recent folders with dates and counts, without names.
+
+- Tool `shoots_list`, command `cullsnap shoots list`
 - Permission: Lists and scores. Allowed at first. You can switch it off.
 
 ### Find similar shots
@@ -177,29 +198,6 @@ Offers to show one photo, or up to 500 as a filter. Nothing changes until the pe
 - Permission: Lists and scores. Allowed at first. You can switch it off.
 - Arguments: ids of 1 to 500 photos; a connected program may give their paths instead
 
-## Planned
-
-These have no tool yet.
-
-| What | Permission |
-| --- | --- |
-| Add photos from the cloud | Bring photos in. Always asks you. |
-| Export photos | Export. Asks you at first. You can allow it. |
-| Open a folder | Change the folder CullSnap shows. Asks you at first. You can allow it. |
-| Add photos from a device | Bring photos in. Always asks you. |
-| Install a model | Settings and installs. Always asks you. |
-| Merge two people | People. Always asks you. |
-| Name or hide a person | People. Always asks you. |
-| Settle a rating conflict | Marks. Asks you at first. You can allow it. |
-| List rating conflicts | Lists and scores. Allowed at first. You can switch it off. |
-| Move rejects aside | Move aside. Asks you at first. You can allow it. |
-| Change a setting | Settings and installs. Always asks you. |
-| Read settings | Lists and scores. Allowed at first. You can switch it off. |
-| Show Settings | Settings and installs. Always asks you. |
-| List recent folders | Lists and scores. Allowed at first. You can switch it off. |
-| Choose the shot to keep | Marks. Asks you at first. You can allow it. |
-| Move similar shots aside | Move aside. Asks you at first. You can allow it. |
-
 ## What no program can do
 
 | Area | Why |
@@ -213,6 +211,7 @@ These have no tool yet.
 | assistant: window | Is the person's side of a conversation with an assistant, which must not start, ask or answer itself |
 | cloud: accounts | Signing in belongs to the person and the provider |
 | cloud: read | Lists the person's accounts and downloaded albums, with their names |
+| connections: setup | Letting a program in, what it may see and do, and installing its command are the person's decision alone |
 | data: clear | Lost work can take hours to compute again |
 | engine: control | The engine takes the computer's memory; analysis starts it when needed |
 | imports: folder | The folder that holds the person's originals is theirs to choose |
@@ -221,6 +220,7 @@ These have no tool yet.
 | record: clear | Deletes the account of who did what, which is how the person checks on the others |
 | record: export | Writes names of folders, files and people to a file the person chooses |
 | record: read | Names what every kind of AI did, the person's providers among them |
+| requests: answer | The person answers what callers ask |
 | settings: own | Changes all settings at once, or text that steers every later analysis |
 | status: read | Says what the computer and the engines can do; shoot_summary tells callers what they need |
 | undo: person | Takes back work that the caller did not do, or writes the person's files |

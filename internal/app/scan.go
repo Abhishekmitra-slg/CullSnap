@@ -48,7 +48,12 @@ func (a *App) ScanDirectory(path, scanID string) (firstBatch []model.Photo, err 
 
 	logger.Log.Info("Scanning directory", "path", path, "scanID", scanID)
 	shows := a.folderShows(path)
-	defer func() { shows(err) }()
+	defer func() {
+		shows(err)
+		if err == nil {
+			a.openedForRequest(path)
+		}
+	}()
 	_ = a.store.AddRecent(path)
 	if a.OnAllowDir != nil {
 		a.OnAllowDir(path)

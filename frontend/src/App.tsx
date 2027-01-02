@@ -12,7 +12,7 @@ import type { ClickKind } from './grid/PhotoGrid';
 import actionBarStyles from './loupe/ActionBar.module.css';
 import { SettingsView } from './settings/SettingsView';
 import { RunSheetHost } from './cloudai/RunSheet';
-import type { SectionId } from './settings/settings';
+import { SETTINGS, type SectionId } from './settings/settings';
 import { AddSheet, type AddRequest, type AddTab } from './add/AddSheet';
 import { CloudResultDialog } from './add/CloudResultDialog';
 import { useImports } from './add/useImports';
@@ -31,7 +31,7 @@ import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
 import { InfoTab } from './inspector/InfoTab';
 import { FacesTab } from './people/FacesTab';
-import { PeopleView } from './people/PeopleView';
+import { PeopleView, type PeopleAsk } from './people/PeopleView';
 import type { FaceRequest } from './loupe/Viewer';
 import { DeviceToast } from './components/DeviceToast';
 import { toast } from './ui/Toast/toast';
@@ -47,6 +47,8 @@ import { useAIResults } from './hooks/useAIResults';
 import { useAIRun } from './hooks/useAIRun';
 import { useBackendEvent } from './hooks/useBackendEvent';
 import { AssistantTab } from './assistant/AssistantTab';
+import type { RequestEvent } from './assistant/types';
+import { reviewPaidAnalysis } from './cloudai/runRequest';
 import { listenToAssistant } from './assistant/assistantStore';
 import { useAssistants } from './settings/useAssistants';
 import { useReview } from './review/useReview';
@@ -56,7 +58,7 @@ import { Reason } from './review/Reason';
 import { useDialogs } from './hooks/useDialogs';
 import { useHistory } from './hooks/useHistory';
 import { useEditMenu } from './hooks/useEditMenu';
-import { OpenLog } from '../wailsjs/go/app/App';
+import { AcknowledgeAgentRequest, OpenLog } from '../wailsjs/go/app/App';
 import { ExportSheet } from './export/ExportSheet';
 import { useExportSheet } from './export/useExportSheet';
 import { usePairs } from './hooks/usePairs';
@@ -424,7 +426,9 @@ function App() {
         ai.refreshStatus();
         results.reload();
     };
+    const [peopleAsk, setPeopleAsk] = useState<PeopleAsk | null>(null);
     const openPeople = () => {
+        setPeopleAsk(null);
         closePage();
         showDialog('people');
     };
@@ -590,6 +594,72 @@ function App() {
         // With those in closed stacks: they are as much part of what is shown.
         shown: ordered.filter(p => !movingPaths.has(p.Path)),
     });
+
+    // A step that the assistant asks for opens as if the person had asked for
+    // it. Nothing happens until they confirm it there.
+    const reviewRequest = (request: RequestEvent) => {
+        switch (request.kind) {
+            // These are not about the photos of one folder.
+            case 'open':
+                closePage();
+                if (request.files?.[0]) void openFolder(request.files[0]);
+                return;
+            case 'import':
+                addPhotos('device');
+                return;
+            case 'cloud':
+                addPhotos('cloud');
+                return;
+            case 'setting': {
+                const setting = SETTINGS.find(s => 'key' in s && s.key === request.name);
+                openSettings(setting?.section, setting?.title);
+                return;
+            }
+            case 'install':
+                openSettings('aiAnalysis');
+                return;
+            case 'show':
+                openSettings(request.name as SectionId);
+                void AcknowledgeAgentRequest(request.id).catch(e => console.error('[assistant] failed to close the request:', e));
+                return;
+        }
+        if (request.folder !== folder.photosDir) {
+            toast.show({ title: `Open the folder “${baseName(request.folder)}” first`, kind: 'info' });
+            return;
+        }
+        switch (request.kind) {
+            case 'rejects':
+                rejects.ask();
+                break;
+            case 'similar':
+                if (movePlan.plan.length > 0) duplicates.ask(movePlan.plan);
+                else toast.show({ title: 'There are no similar shots to move', kind: 'info' });
+                break;
+            case 'export': {
+                const files = new Set(request.files);
+                void exporting.open({
+                    picked: pairs.picks(photos.filter(p => !movingPaths.has(p.Path))),
+                    selected: staying.filter(p => files.has(p.Path)),
+                    shown: ordered.filter(p => !movingPaths.has(p.Path)),
+                }, 'selected');
+                break;
+            }
+            case 'paid_analysis':
+                void reviewPaidAnalysis(request.folder, request.scope ?? 'missing');
+                break;
+            case 'keep':
+                openReview(request.files?.[0]);
+                break;
+            case 'ratings':
+                ratingFiles.askAgain();
+                break;
+            case 'name':
+            case 'hide':
+            case 'merge':
+                openPeople();
+                setPeopleAsk({ kind: request.kind, people: request.people ?? [], name: request.name });
+        }
+    };
 
     const entry = (id: ShootEntry, label: string) =>
         ({ id, label, current: inReview < 0 && shoot.entry === id, count: shoot.count(id), onSelect: () => { closePage(); shoot.select(id); } });
@@ -1036,6 +1106,7 @@ function App() {
                         onShowPhoto={showPersonPhoto}
                         pictureOf={pictureOf}
                         onPeopleChanged={results.reload}
+                        asked={peopleAsk}
                         onClose={closePage}
                     />
                 ) : dialogs.isOpen('settings') && (
@@ -1103,6 +1174,7 @@ function App() {
                                 folder={folder.photosDir}
                                 current={inspectedPath}
                                 selected={() => [...selection.selected]}
+                                onReviewRequest={reviewRequest}
                                 onLeave={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }}
                                 waiting={suggestions.open}
                                 reviewing={review?.run}

@@ -22,6 +22,7 @@ import { ImportsFolder } from './ImportsFolder';
 import type { ConfigKey, SectionId, SettingId } from './settings';
 import { messageOf } from './useSettings';
 import styles from './settings.module.css';
+import { ConnectedPrograms } from '../connect/ConnectedPrograms';
 
 export interface Context {
     config: AppConfig;
@@ -194,6 +195,7 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
     aiWeights: ({ report }) => <Weights report={report} />,
     aiInstructions: ({ report, labels }) => <Instructions report={report} labels={labels} />,
     aiTokens: ({ version }) => <TokenUse key={version} />,
+    connectedPrograms: () => <ConnectedPrograms />,
     assistants: ({ photoPath }) => <Assistants photoPath={photoPath} />,
     aiData: ({ refresh }) => <AIData onDeleted={refresh} />,
     maxCloudCacheMB: ({ config, labels, save }) =>

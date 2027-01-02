@@ -45,6 +45,16 @@ type Library interface {
 	// yet. While any analysis runs it is an *Error with CodeBusy, as a new one
 	// would stop that. stop ends this one and reports whether it still ran.
 	StartAnalysis(ctx context.Context, dir string) (stop func() bool, err error)
+	// PaidAnalysisReady reports whether the person has set up a provider that
+	// a paid analysis would use.
+	PaidAnalysisReady(ctx context.Context) (bool, error)
+	// RatingConflicts returns the files whose stars differ from their .xmp
+	// file and wait for the person to say which count.
+	RatingConflicts(ctx context.Context, dir string) ([]string, error)
+	// Shoots returns the recent folders, the newest first.
+	Shoots(ctx context.Context) ([]Shoot, error)
+	// Settings returns the settings that may be asked for, with their values.
+	Settings(ctx context.Context) (map[string]string, error)
 	// FindSimilar searches a folder for similar shots. It is an *Error while
 	// another search or move runs, and where the person has chosen which shots
 	// of an earlier search stay. stop is as for StartAnalysis.
@@ -120,4 +130,11 @@ type Taken struct {
 type Analyses struct {
 	Scores       bool `json:"scores_and_faces" sees:"-"`
 	Descriptions bool `json:"descriptions" sees:"-"`
+}
+
+// Shoot is a folder that the person has opened before.
+type Shoot struct {
+	Path   string
+	Photos int    // -1 if that was not recorded
+	Date   string // of its oldest file, as RFC 3339, or empty
 }

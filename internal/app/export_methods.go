@@ -24,7 +24,9 @@ func (a *App) ExportPhotos(photos []model.Photo, destDir string, folderName stri
 		return model.ExportResult{}, err
 	}
 	defer end(&err)
-	return a.exports.Export(appCtx, photos, destDir, folderName, options)
+	result, err = a.exports.Export(appCtx, photos, destDir, folderName, options)
+	a.exportedForRequest(result.Exported)
+	return result, err
 }
 
 // EstimateExport returns how many files of each kind, and how many bytes, an export of

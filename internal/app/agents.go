@@ -149,6 +149,9 @@ func (w reviewWindow) Offered(run int64, _ string, files []string) {
 	}
 }
 
+// Asked implements review.Window.
+func (w reviewWindow) Asked(id string, run int64) { w.a.showRequest(id, run) }
+
 // Marked implements review.Window: the stars go into the files as any others,
 // and the window takes the marks in.
 func (w reviewWindow) Marked(run int64, folder string, changes []suggest.Change) {
@@ -417,6 +420,7 @@ func (a *App) AskAssistant(prompt AssistantPrompt) (signIn *AssistantSignIn, err
 	if err != nil {
 		return nil, err
 	}
+	manager.Heard(prompt.Text)
 	return a.assistantTurn(ctx, manager, func() (agent.Turn, error) { return manager.Ask(ctx, blocks) })
 }
 

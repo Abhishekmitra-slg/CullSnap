@@ -1,8 +1,11 @@
 package app
 
 import (
+	"cullsnap/internal/actions"
 	"cullsnap/internal/dedupe"
 	"cullsnap/internal/moves"
+	"cullsnap/internal/review"
+	"slices"
 )
 
 // movesDeps is what the service that moves photos aside gets from the app.
@@ -66,7 +69,11 @@ func (a *App) MoveDuplicates(dirPath string, paths []string) (_ *moves.MoveDupli
 		return nil, err
 	}
 	defer end(&err)
-	return a.moves.MoveDuplicates(ctx, dirPath, paths)
+	result, err := a.moves.MoveDuplicates(ctx, dirPath, paths)
+	if result != nil && len(result.Moved) > 0 {
+		a.movedForRequest(actions.AskSimilar, dirPath, len(result.Moved))
+	}
+	return result, err
 }
 
 // UndoDuplicateMove puts the most recently moved batch for dirPath back where it
@@ -99,7 +106,13 @@ func (a *App) SetSimilarKeep(dirPath, photoPath string, keep bool) (err error) {
 		return err
 	}
 	defer end(&err)
-	return a.moves.SetSimilarKeep(ctx, dirPath, photoPath, keep)
+	if err := a.moves.SetSimilarKeep(ctx, dirPath, photoPath, keep); err != nil {
+		return err
+	}
+	if keep {
+		a.changedForRequest(actions.AskKeep, func(d review.Detail) bool { return slices.Contains(d.Files, photoPath) })
+	}
+	return nil
 }
 
 // GetRejectUndoCount returns how many files UndoRejectMove would put back. Unlike
@@ -135,7 +148,11 @@ func (a *App) MoveRejects(dirPath, planID string) (_ *moves.MoveRejectsResult, e
 		return nil, err
 	}
 	defer end(&err)
-	return a.moves.MoveRejects(ctx, dirPath, planID)
+	result, err := a.moves.MoveRejects(ctx, dirPath, planID)
+	if result != nil && len(result.Moved) > 0 {
+		a.movedForRequest(actions.AskRejects, dirPath, len(result.Moved))
+	}
+	return result, err
 }
 
 // UndoRejectMove puts the most recently moved rejects of dirPath back where they
