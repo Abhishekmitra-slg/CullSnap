@@ -1,6 +1,6 @@
 // Package lock has the system keep an agent's program away from the person's
-// files, whatever the program's own settings say (design-agents.md 8.4). Only
-// macOS has it so far.
+// files, whatever the program's own settings say (design-agents.md 8.4). macOS
+// and Linux have one; Windows has none.
 package lock
 
 import (

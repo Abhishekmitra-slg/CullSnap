@@ -29,6 +29,9 @@ func TestMain(m *testing.M) {
 	if code, ran := bridge.Main(os.Args); ran {
 		os.Exit(code)
 	}
+	if code, ran := lock.Main(os.Args); ran {
+		os.Exit(code)
+	}
 	if len(os.Args) > 3 && os.Args[1] == PlantedFlag {
 		if file, err := os.OpenFile(os.Args[2], os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
 			_, _ = fmt.Fprintln(file, os.Args[3])

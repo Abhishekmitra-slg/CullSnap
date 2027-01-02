@@ -21,3 +21,7 @@ func Available() bool {
 func Command(rules Rules, path string, args []string) (string, []string, error) {
 	return command(sandbox, rules, path, args)
 }
+
+// Main is the part of CullSnap that locks itself and becomes another program.
+// macOS has a program of its own for that.
+func Main([]string) (code int, ran bool) { return 0, false }

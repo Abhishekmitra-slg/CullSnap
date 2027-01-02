@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !linux
 
 package lock
 
@@ -15,3 +15,7 @@ func Available() bool { return false }
 func Command(Rules, string, []string) (string, []string, error) {
 	return "", nil, errors.New("this system has no lock for a program")
 }
+
+// Main is the part of CullSnap that locks itself and becomes another program.
+// No system but Linux needs it.
+func Main([]string) (code int, ran bool) { return 0, false }
