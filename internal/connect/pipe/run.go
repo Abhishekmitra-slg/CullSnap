@@ -11,7 +11,9 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -23,6 +25,8 @@ const (
 	ExitUsage        = 2
 	ExitNotRunning   = 3
 	ExitNotConnected = 4
+	ExitWaiting      = 5 // for the person
+	ExitDeclined     = 6 // the person said no
 )
 
 const (
@@ -48,12 +52,13 @@ func notRunning() error {
 	return failure{ExitNotRunning, "CullSnap is not running. Start it and try again."}
 }
 
-// Main runs the pipe if the arguments are `mcp --connection <id>`, and then
-// reports the exit code of the program. Call it before anything else in main,
-// so that this start never opens a window, the database or the log.
-func Main(args []string) (code int, ran bool) {
+// Main runs the pipe if the arguments are `mcp --connection <id>`, or if the
+// program was started as `cullsnap`, and then reports the exit code of the
+// program. Call it before anything else in main, so that such a start never
+// opens a window, the database or the log.
+func Main(args []string, version string) (code int, ran bool) {
 	id, asked := mcpArguments(args)
-	if !asked {
+	if !asked && !calledAsCommand(args) {
 		return 0, false
 	}
 	layout, err := paths.Resolve()
@@ -61,7 +66,41 @@ func Main(args []string) (code int, ran bool) {
 		_, _ = fmt.Fprintln(os.Stderr, "cullsnap:", err)
 		return ExitFailed, true
 	}
-	return Run(layout.Config, id, os.Stdin, os.Stdout, os.Stderr), true
+	if asked {
+		return Run(layout.Config, id, os.Stdin, os.Stdout, os.Stderr), true
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		cwd = "" // relative paths are then refused by the app
+	}
+	return Command(layout.Config, version, args[1:], terminal(cwd), os.Stdin, os.Stdout, os.Stderr), true
+}
+
+// calledAsCommand reports whether the program was started through a link named
+// exactly cullsnap. Both are asked for: a Linux package may well name the app
+// itself cullsnap, and that one must open the window.
+func calledAsCommand(args []string) bool {
+	if len(args) == 0 || filepath.Base(args[0]) != "cullsnap" {
+		return false
+	}
+	// As the shell found it: the name alone if it was looked up in PATH.
+	path, err := exec.LookPath(args[0])
+	if err != nil {
+		return false
+	}
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
+}
+
+func terminal(cwd string) Terminal {
+	at := Terminal{Dir: cwd}
+	if info, err := os.Stdout.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+		at.TTY = true
+		if width, err := strconv.Atoi(os.Getenv("COLUMNS")); err == nil && width > 0 {
+			at.Width = width
+		}
+	}
+	return at
 }
 
 // mcpArguments returns the connection asked for. asked is false unless the
@@ -108,14 +147,11 @@ func run(configDir, id string, in io.Reader, out io.Writer) error {
 		return failure{ExitNotConnected, "connecting programs is not available in this version."}
 	}
 	dir := filepath.Join(configDir, Folder)
-	secret, err := os.ReadFile(filepath.Join(dir, SecretFile(id)))
-	if errors.Is(err, fs.ErrNotExist) {
-		return failure{ExitNotConnected, "CullSnap does not know this connection; add it again in Settings."}
-	}
+	secret, err := secretOf(dir, id)
 	if err != nil {
-		return fmt.Errorf("failed to read the connection's secret: %w", err)
+		return err
 	}
-	conn, reader, err := greet(dir, Hello{V: Version, Connection: id, Secret: strings.TrimSpace(string(secret)), Mode: ModeMCP})
+	conn, reader, err := greet(dir, Hello{V: Version, Connection: id, Secret: secret, Mode: ModeMCP})
 	if err != nil {
 		return err
 	}
@@ -151,6 +187,17 @@ func run(configDir, id string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("the connection to CullSnap broke: %w", err)
 	}
 	return nil
+}
+
+func secretOf(dir, id string) (string, error) {
+	secret, err := os.ReadFile(filepath.Join(dir, SecretFile(id)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", failure{ExitNotConnected, "CullSnap does not know this connection; add it again in Settings."}
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to read the connection's secret: %w", err)
+	}
+	return strings.TrimSpace(string(secret)), nil
 }
 
 // drain waits for the answers on their way once the input has ended. Closing

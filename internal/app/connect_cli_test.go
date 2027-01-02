@@ -1,0 +1,155 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"cullsnap/internal/connect"
+	"cullsnap/internal/connect/cli"
+	"cullsnap/internal/connect/pipe"
+	"image"
+	"image/jpeg"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	cullImage "cullsnap/internal/image"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type shell struct {
+	t           *testing.T
+	config, id  string
+	dir, folder string
+}
+
+func (s shell) run(input string, line ...string) (out, said string, code int) {
+	s.t.Helper()
+	var o, e bytes.Buffer
+	code = pipe.Command(s.config, "v1", append(line, "--connection", s.id), pipe.Terminal{Dir: s.dir},
+		strings.NewReader(input), &o, &e)
+	return o.String(), e.String(), code
+}
+
+func newShell(t *testing.T) (*App, shell) {
+	t.Helper()
+	a, config := newConnectedApp(t)
+	c, err := a.programs.manager.Create("Test", connect.Programs()[0], connect.ConsentVersion)
+	require.NoError(t, err)
+	folder, _ := a.agents.shown.Load().(string)
+	// A picture that can be looked at; the fixture's photo holds details only.
+	var picture bytes.Buffer
+	require.NoError(t, jpeg.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil))
+	require.NoError(t, os.WriteFile(filepath.Join(folder, "one.jpg"), picture.Bytes(), 0o600))
+	thumbs, err := cullImage.NewThumbCache(t.TempDir(), false)
+	require.NoError(t, err)
+	a.thumbCache = thumbs
+	return a, shell{t: t, config: config, id: c.ID, dir: folder, folder: folder}
+}
+
+// A command and the tool of the same name are one thing, however they are asked.
+func TestACommandAnswersAsItsToolDoes(t *testing.T) {
+	_, s := newShell(t)
+	toPipe, programOut := io.Pipe()
+	programIn, fromPipe := io.Pipe()
+	go func() {
+		pipe.Run(s.config, s.id, toPipe, fromPipe, io.Discard)
+		_ = fromPipe.Close()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	session, err := client.Connect(ctx, &mcp.IOTransport{Reader: programIn, Writer: programOut}, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = session.Close() })
+
+	photo := filepath.Join(s.folder, "one.jpg")
+	// A command without a line here fails the test.
+	examples := map[string]struct {
+		line []string
+		args map[string]any
+	}{
+		"instructions_read": {},
+		"jobs_list":         {},
+		"shoot_summary":     {},
+		"photos_list":       {line: []string{"--limit", "5"}, args: map[string]any{"limit": 5}},
+		"photo_details":     {line: []string{"one.jpg"}, args: map[string]any{"ids": []string{photo}}},
+		"photo_view":        {line: []string{"one.jpg", "--to", t.TempDir()}, args: map[string]any{"ids": []string{photo}}},
+		"marks_set": {
+			line: []string{"one.jpg", "--flag", "picked", "--reason", "sharp"},
+			args: map[string]any{"photos": []map[string]any{{"id": photo, "flag": "picked", "reason": "sharp"}}},
+		},
+		"suggestions_list": {},
+		"window_show":      {line: []string{"one.jpg"}, args: map[string]any{"ids": []string{photo}}},
+		"requests_status":  {line: []string{"r9"}, args: map[string]any{"request": "r9"}},
+	}
+	for _, command := range cli.Commands() {
+		example, ok := examples[command.Tool]
+		require.True(t, ok, "no example for %s", command.Tool)
+		params := &mcp.CallToolParams{Name: command.Tool}
+		if example.args != nil {
+			params.Arguments = example.args
+		}
+		result, err := session.CallTool(ctx, params)
+		require.NoError(t, err, command.Tool)
+		text, ok := result.Content[0].(*mcp.TextContent)
+		require.True(t, ok)
+		out, said, code := s.run("", append(append(append([]string{}, command.Words...), example.line...), "--json")...)
+		if result.IsError {
+			assert.Equal(t, "cullsnap: "+text.Text+"\n", said, command.Tool)
+			assert.NotEqual(t, pipe.ExitDone, code, command.Tool)
+			continue
+		}
+		require.Equal(t, pipe.ExitDone, code, "%s: %s", command.Tool, said)
+		first, _, _ := strings.Cut(out, "\n")
+		assert.JSONEq(t, text.Text, first, command.Tool)
+	}
+}
+
+func TestCommandsThroughThePipe(t *testing.T) {
+	a, s := newShell(t)
+
+	out, _, code := s.run("", "help")
+	require.Equal(t, pipe.ExitDone, code)
+	assert.Contains(t, out, "photos list")
+	out, _, code = s.run("", "marks", "set", "--help")
+	require.Equal(t, pipe.ExitDone, code)
+	assert.Contains(t, out, "--reason")
+
+	out, said, code := s.run("", "photos", "list")
+	require.Equal(t, pipe.ExitDone, code, said)
+	assert.Contains(t, out, filepath.Join(s.folder, "one.jpg"))
+
+	out, said, code = s.run("one.jpg\n", "photo", "details", "-")
+	require.Equal(t, pipe.ExitDone, code, said)
+	assert.Contains(t, out, "one.jpg")
+
+	_, said, code = s.run("", "photos", "list", "--nothing")
+	assert.Equal(t, pipe.ExitUsage, code)
+	assert.Contains(t, said, "--nothing")
+	_, _, code = s.run("", "photos", "list", "--folder", t.TempDir())
+	assert.Equal(t, pipe.ExitNotConnected, code, "a folder it may not see")
+
+	to := t.TempDir()
+	out, said, code = s.run("", "photo", "view", "one.jpg", "--to", to)
+	require.Equal(t, pipe.ExitDone, code, said)
+	assert.Contains(t, out, ".jpg")
+	files, err := os.ReadDir(to)
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	_, said, code = s.run("", "photo", "view", "one.jpg", "--to", to)
+	assert.Equal(t, pipe.ExitFailed, code)
+	assert.Contains(t, said, "not replaced")
+	_, said, code = s.run("", "photo", "view", "one.jpg")
+	assert.Equal(t, pipe.ExitUsage, code)
+	assert.Contains(t, said, "--to")
+
+	require.NoError(t, a.programs.manager.Pause(s.id))
+	_, _, code = s.run("", "photos", "list")
+	assert.Equal(t, pipe.ExitNotRunning, code, "with no connection on, nothing listens")
+}
