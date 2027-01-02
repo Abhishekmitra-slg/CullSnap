@@ -12,7 +12,8 @@ export interface AnalysisRequest {
     forgetPeople: boolean;
 }
 
-export type RunSheetRequest = AnalysisRequest & {dir: string};
+/** askedBy is the assistant whose request opened the sheet. */
+export type RunSheetRequest = AnalysisRequest & {dir: string; askedBy?: string};
 
 let sheet: RunSheetRequest | null = null;
 const listeners = new Set<() => void>();
@@ -65,6 +66,6 @@ export async function requestAnalysis(dir: string, request: AnalysisRequest, {on
 }
 
 /** Opens the run sheet for a caller's request. It never starts a run by itself. */
-export async function reviewPaidAnalysis(dir: string, scope: Scope): Promise<void> {
-    if (await cloudChosen()) show({dir, scope, forgetPeople: false});
+export async function reviewPaidAnalysis(dir: string, scope: Scope, askedBy?: string): Promise<void> {
+    if (await cloudChosen()) show({dir, scope, forgetPeople: false, askedBy});
 }

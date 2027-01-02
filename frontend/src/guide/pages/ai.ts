@@ -68,7 +68,7 @@ People appear after an analysis, see [page:ai]. Faces are compared on this compu
 ## Put them in order
 Click the three dots beside a person, or right-click the face:
 
-- **Merge with...** when one person is there twice. **Undo** above the people takes the latest merge back while the view stays open.
+- **Merge with...** when one person is there twice. **Undo** above the people takes the latest merge back, until the next analysis.
 - **Hide from filter** for people who don’t matter. They are kept under **Hidden people** and can be shown again.
 
 **Best first** ranks the photos of one person. It is there once the photos have descriptions, see [page:describe].
@@ -79,7 +79,7 @@ The tab **People** of the inspector shows each face of the current photo at 100%
 Names stay when you analyze the folder again, unless you choose to forget the people.
 `,
         methods: [
-            'RenameFaceCluster', 'MergeFaceClusters', 'UndoFaceMerge', 'HideFaceCluster', 'GetPersonPicture', 'GetFaceCrops', 'GetVLMRankingsForFolder',
+            'RenameFaceCluster', 'MergeFaceClusters', 'UndoFaceMerge', 'GetLatestFaceMerge', 'HideFaceCluster', 'GetPersonPicture', 'GetFaceCrops', 'GetVLMRankingsForFolder',
         ],
         sources: ['people/'],
     },

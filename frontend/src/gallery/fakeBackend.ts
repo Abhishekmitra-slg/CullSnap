@@ -163,9 +163,28 @@ function suggestedRows() {
     ];
 }
 
+// CullSnap's own assistant on a provider whose model passed the check, before
+// the person agreed.
+function ownAssistantAnswers(): Answers {
+    return {
+        GetAgents: () => [],
+        FindAgents: () => [],
+        GetOwnAssistant: () => ({
+            providers: [{id: 'openai', name: 'OpenAI', model: 'gpt-6-luna', tested: true}], providerID: 'openai',
+            model: 'gpt-6-luna', sendsTo: 'api.openai.com', tested: true, agreed: false, limitUSD: 0.5, priced: true,
+        }),
+        GetOwnAssistantConsent: () => ({
+            version: 1, name: 'OpenAI', host: 'api.openai.com', local: false, privacyPage: 'https://openai.com/policies/',
+            sent: ['pictures', 'faces', 'people', 'exposure', 'marks', 'ai', 'instructions', 'conversation'],
+            notSent: ['original'], notes: [], sample: {src: mediaURL(photos[0].Path), width: 1024, height: 683, bytes: 178_000},
+        }),
+    };
+}
+
 function agentAnswers(scene: string): Answers {
     // CullSnap's own assistant is hidden until it has been tried with a real key.
     const own = {GetOwnAssistant: () => Promise.reject(new Error('not offered yet'))};
+    if (scene === 'assistants-own') return ownAssistantAnswers();
     if (!scene.startsWith('assistants')) return {...own, GetAgents: () => Promise.reject(new Error('assistants are off'))};
     const agent = (changes: object) => ({
         id: 'codex', name: 'Codex', publisher: 'OpenAI', sendsTo: 'OpenAI', version: '0.128.0', state: 'available',
@@ -350,6 +369,7 @@ function answers(scene: string): Answers {
         GetMarkMakers: () => [],
         GetStaleVLMStatus: () => ({stale: false, staleFolders: [], currentPrompt: 1}),
         GetVLMRankingsForFolder: () => [],
+        GetLatestFaceMerge: () => ({into: 0, name: ''}),
         SelectExportDirectory: () => '/Users/sam/Desktop',
         GetExportPlace: () => ({destination: '/Users/sam/Desktop', folderExists: false, missing: false, freeBytes: 214_000_000_000}),
         EstimateExport: (paths, options) => ({

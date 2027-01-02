@@ -502,3 +502,40 @@ func TestAnAssistantCanAskForANameThatThePersonWrote(t *testing.T) {
 	require.NoError(t, f.RenameFaceCluster(int(person), "Mimi"))
 	assert.Empty(t, f.review.Requests().Waiting())
 }
+
+// A card loses its buttons when its request runs out and when the conversation
+// ends, without anyone pressing anything.
+func TestTheCardOfAnAssistantsRequestCloses(t *testing.T) {
+	var later []func()
+	afterFunc = func(_ time.Duration, fn func()) *time.Timer {
+		later = append(later, fn)
+		return nil
+	}
+	t.Cleanup(func() { afterFunc = time.AfterFunc })
+	f := newAssistantApp(t)
+	f.program.script = func(sink agent.Sink, _ []agent.Block) error {
+		f.call(t, sink, "import_request", `{}`)
+		return nil
+	}
+	require.NoError(t, f.StartAssistant("codex", f.dir))
+	_, err := f.AskAssistant(AssistantPrompt{Text: "Add my photos."})
+	require.NoError(t, err)
+	last := func() assistant.RequestEvent {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		events := f.events[assistant.EventRequest]
+		if len(events) == 0 {
+			return assistant.RequestEvent{}
+		}
+		event, _ := events[len(events)-1].(assistant.RequestEvent)
+		return event
+	}
+	require.Eventually(t, func() bool { return last().State == assistant.RequestOpen }, 10*time.Second, 10*time.Millisecond)
+	require.Len(t, later, 1, "it is looked at again when it runs out")
+	later[0]()
+	assert.Equal(t, assistant.RequestOpen, last().State, "it has not run out yet")
+
+	require.NoError(t, f.StopAssistant())
+	require.Eventually(t, func() bool { return last().State == assistant.RequestClosed }, 10*time.Second, 10*time.Millisecond)
+	assert.Equal(t, conversationEnded, last().Outcome)
+}

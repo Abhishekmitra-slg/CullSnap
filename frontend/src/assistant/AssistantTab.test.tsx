@@ -5,6 +5,7 @@ import * as backend from '../../wailsjs/go/app/App';
 import type {AgentInfo, AssistantModels, AssistantSignIn} from '../backend';
 import {AssistantTab} from './AssistantTab';
 import {receiveProposal, receiveState, resetAssistant} from './assistantStore';
+import type {AssistantChoice} from '../settings/useAssistants';
 
 vi.mock('../../wailsjs/go/app/App');
 vi.mock('../../wailsjs/runtime/runtime', () => ({BrowserOpenURL: vi.fn(), EventsOn: () => () => {}}));
@@ -75,4 +76,13 @@ describe('AssistantTab', () => {
         await user.click(screen.getByRole('button', {name: 'Dismiss'}));
         expect(backend.DismissProposal).toHaveBeenCalledWith(7);
     });
+});
+
+it('says on the first send what CullSnap’s assistant may cost', async () => {
+    const own = {id: 'own', name: 'CullSnap’s assistant', sendsTo: 'OpenAI', setUp: true, limitUSD: 0.5} as AssistantChoice;
+    const user = userEvent.setup();
+    render(<AssistantTab assistants={[own]} folder="/shoots/harbour" current="" selected={() => []} onLeave={() => {}} onReviewRequest={() => {}} />);
+    await user.type(screen.getByRole('textbox'), 'Which is sharpest?');
+    await user.click(screen.getByRole('button', {name: 'Send · up to $0.50'}));
+    expect(screen.getByRole('button', {name: 'Send'})).toBeTruthy();
 });

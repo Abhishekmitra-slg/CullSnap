@@ -20,6 +20,8 @@ interface AlertDialogProps {
     moreChoices?: {label: string; onConfirm: () => void}[];
     /** Shown below the description, such as an option of the action. */
     children?: ReactNode;
+    /** The assistant whose request opened this dialog. */
+    askedBy?: string;
     onClose: () => void;
 }
 
@@ -27,7 +29,7 @@ interface AlertDialogProps {
  * A question before something is done. Escape cancels, a click outside does nothing,
  * and Cancel has the focus, so that Enter alone never confirms.
  */
-export function AlertDialog({title, description, confirmLabel, danger, confirmDisabled, onConfirm, moreChoices = [], children, onClose}: AlertDialogProps) {
+export function AlertDialog({title, description, confirmLabel, danger, confirmDisabled, onConfirm, moreChoices = [], children, askedBy, onClose}: AlertDialogProps) {
     const cancel = useRef<HTMLButtonElement>(null);
     const [opener] = useState(clickedWithoutFocus);
     return (
@@ -36,6 +38,7 @@ export function AlertDialog({title, description, confirmLabel, danger, confirmDi
                 <Base.Backdrop className={styles.backdrop} />
                 <Base.Popup className={`${styles.popup} ${styles.small}`} aria-modal="true" initialFocus={cancel} {...(opener && {finalFocus: () => (opener.isConnected ? opener : true)})}>
                     <Base.Title className={styles.title}>{title}</Base.Title>
+                    {askedBy && <p className={styles.askedBy}>{askedBy} asked for this.</p>}
                     <Base.Description>{description}</Base.Description>
                     {children}
                     <div className={styles.footer}>

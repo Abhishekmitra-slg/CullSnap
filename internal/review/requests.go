@@ -285,3 +285,6 @@ func (r *Requests) Wait(ctx context.Context, caller, id string, wait time.Durati
 		}
 	}
 }
+
+// AssistantRequestLife is how long a request of an assistant can be answered.
+const AssistantRequestLife = assistantLife

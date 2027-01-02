@@ -221,7 +221,7 @@ func closed() []Action {
 		Closed("jobs.control", "Would stop what the person started",
 			"PauseJob", "StopJob", "CancelImport", "CancelMirror", "CancelRejects"),
 		Closed("undo.person", "Takes back work that the caller did not do, or writes the person's files",
-			"UndoDuplicateMove", "UndoRejectMove", "UndoFaceMerge", "GetRejectUndoCount", "SaveOlderRatings"),
+			"UndoDuplicateMove", "UndoRejectMove", "UndoFaceMerge", "GetLatestFaceMerge", "GetRejectUndoCount", "SaveOlderRatings"),
 		Closed("cloud.accounts", "Signing in belongs to the person and the provider",
 			"AuthenticateCloudSource", "DisconnectCloudSource"),
 		Closed("cloud.read", "Lists the person's accounts and downloaded albums, with their names",

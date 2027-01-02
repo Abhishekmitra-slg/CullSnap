@@ -6,9 +6,10 @@ import {
     SetAssistantMarksDirectly, SetAssistantModel, SignInAgent, StartAssistant,
 } from '../../wailsjs/go/app/App';
 import {assistantSendsTo, OWN_ASSISTANT, ownAssistantSendsTo} from '../aiWords';
-import type {AgentInfo, AssistantModels, AssistantSignIn} from '../backend';
+import type {AssistantModels, AssistantSignIn} from '../backend';
 import {reportError} from '../errorLog';
 import {baseName} from '../paths';
+import type {AssistantChoice} from '../settings/useAssistants';
 import {messageOf} from '../settings/useSettings';
 import {Button} from '../ui/Button/Button';
 import {Select} from '../ui/Select/Select';
@@ -19,7 +20,7 @@ import type {RequestEvent} from './types';
 
 export interface AssistantTabProps {
     /** The assistants that have been added, at least one. */
-    assistants: readonly AgentInfo[];
+    assistants: readonly AssistantChoice[];
     /** The open folder, '' for none. */
     folder: string;
     /** The photo on screen and the selected ones, named to the assistant with each question. */
@@ -27,17 +28,20 @@ export interface AssistantTabProps {
     selected: () => string[];
     onLeave: () => void;
     /** Opens the usual dialog for a step that the assistant asks for. */
-    onReviewRequest: (request: RequestEvent) => void;
+    onReviewRequest: (request: RequestEvent, askedBy: string) => void;
     /** What the cards can do with suggestions and offered photos. */
     suggestions?: Pick<ConversationActions, 'onReview' | 'onApplyAll' | 'onUndo' | 'onShow' | 'onShowFiles' | 'onDismiss' | 'onTakeBack'>;
     /** Suggestions of this folder that still wait, also from before a restart. */
     waiting?: ConversationProps['waiting'];
     reviewing?: number;
+    onChangeLimit?: () => void;
 }
 
 const NO_MODELS: AssistantModels['models'] = [];
 
-export function AssistantTab({assistants, folder, current, selected, onLeave, onReviewRequest, suggestions, waiting, reviewing}: AssistantTabProps) {
+export function AssistantTab({
+    assistants, folder, current, selected, onLeave, onReviewRequest, suggestions, waiting, reviewing, onChangeLimit,
+}: AssistantTabProps) {
     const {subject, state} = useConversation();
     const [chosen, setChosen] = useState('');
     const [problem, setProblem] = useState('');
@@ -120,9 +124,10 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, on
         onLeave,
         onDirect: on => void SetAssistantMarksDirectly(on).then(() => setDirect(on)).catch(e => fail('marking directly', e)),
         onDismiss: run => void DismissProposal(run).catch(e => fail('dismiss', e)),
-        onOpen: onReviewRequest,
+        onOpen: request => onReviewRequest(request, assistant.name),
         onDecline: id => void DeclineAgentRequest(id).catch(e => fail('decline', e)),
         ...suggestions,
+        onChangeLimit: assistant.id === OWN_ASSISTANT ? onChangeLimit : undefined,
     };
     // The same functions at every render, so that an entry of the conversation
     // draws again only when it changes itself.
@@ -132,6 +137,7 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, on
     });
     const canSignIn = !!method;
     const canReview = !!suggestions;
+    const canChangeLimit = !!built.onChangeLimit;
     const actions = useMemo<ConversationActions>(() => ({
         onSend: text => latest.current.onSend(text),
         onStop: () => latest.current.onStop(),
@@ -152,7 +158,8 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, on
             onShowFiles: (files: readonly string[]) => latest.current.onShowFiles?.(files),
             onTakeBack: (run: number) => latest.current.onTakeBack?.(run),
         }),
-    }), [canSignIn, canReview]);
+        onChangeLimit: canChangeLimit ? () => latest.current.onChangeLimit?.() : undefined,
+    }), [canSignIn, canReview, canChangeLimit]);
 
     const offered = models?.models ?? NO_MODELS;
     const note = assistant.tooOld
@@ -176,6 +183,8 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, on
             name={assistant.name}
             waiting={waiting}
             reviewing={reviewing}
+            // The first send of a conversation says what it may cost at most.
+            sendLabel={!subject && assistant.limitUSD ? `Send · up to $${assistant.limitUSD.toFixed(2)}` : undefined}
             where={assistant.id === OWN_ASSISTANT
                 ? ownAssistantSendsTo(assistant.sendsTo)
                 : assistantSendsTo(assistant.name, assistant.sendsTo, false)}

@@ -148,3 +148,35 @@ func TestEveryAskableSettingHasAValueAndAName(t *testing.T) {
 		assert.Equal(t, askable, settingNames[key] != "", key)
 	}
 }
+
+func TestACardOfARequestThatEndedIsClosed(t *testing.T) {
+	t.Setenv(agentsSwitch, "1")
+	a := photoInfoApp(t)
+	var closed []assistant.RequestEvent
+	a.work.SetEmitter(func(name string, data ...any) {
+		if event, ok := data[0].(assistant.RequestEvent); ok && name == assistant.EventRequest {
+			closed = append(closed, event)
+		}
+	})
+	live, err := a.review.Requests().Add(review.NewRequest{Caller: "c1", Detail: review.Detail{Kind: actions.AskImport}})
+	require.NoError(t, err)
+	a.asked.byID = map[string]assistant.RequestEvent{
+		"r9": {ID: "r9", State: assistant.RequestOpen}, live: {ID: live, State: assistant.RequestOpen},
+	}
+	a.closeEndedRequests(conversationEnded)
+	require.Len(t, closed, 1)
+	assert.Equal(t, "r9", closed[0].ID)
+	assert.Equal(t, assistant.RequestClosed, closed[0].State)
+	assert.Equal(t, "Conversation ended", closed[0].Outcome)
+	a.closeEndedRequests(ranOut)
+	assert.Len(t, closed, 1)
+}
+
+func TestOnlyTheCardThatSwitchesStarsInFilesOnSaysWhatFollows(t *testing.T) {
+	d := review.Detail{Kind: actions.AskSetting, Name: "ratingsInXMP", Value: "true"}
+	assert.Contains(t, requestEffect(&d), "asks before it makes files")
+	d.Value = "false"
+	assert.Empty(t, requestEffect(&d))
+	d.Name, d.Value = "exportRAW", "true"
+	assert.Empty(t, requestEffect(&d))
+}

@@ -1,4 +1,5 @@
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as backend from '../../../wailsjs/go/app/App';
 import {OwnAssistant} from './OwnAssistant';
@@ -55,5 +56,36 @@ describe('the limit of a conversation', () => {
         fireEvent.blur(field);
         expect((await screen.findByRole('alert')).textContent).toContain('$0.01 to $100');
         expect(backend.SetOwnAssistantLimit).not.toHaveBeenCalled();
+    });
+});
+
+describe('the menu of models', () => {
+    const model = (id: string, why = '', pictures = 'yes') => ({id, name: id, why, pictures});
+
+    it('offers the suggested ones first and none that takes no picture', async () => {
+        answer(setup());
+        vi.mocked(backend.ListAIModels).mockResolvedValue(
+            [model('gpt-old'), model('gpt-6.1-terra', 'stronger'), model('embed', '', 'no'), model('gpt-6-luna')] as never);
+        vi.mocked(backend.TestOwnAssistant).mockResolvedValue({works: true} as never);
+        render(<OwnAssistant photoPath="" />);
+        // Nothing goes to the provider before the person asks for its list.
+        const choose = await screen.findByRole('button', {name: 'Choose from a list'});
+        expect(backend.ListAIModels).not.toHaveBeenCalled();
+        fireEvent.click(choose);
+        await userEvent.click(await screen.findByRole('combobox', {name: 'Model'}));
+        expect((await screen.findAllByRole('option')).map(option => option.textContent))
+            .toEqual(['gpt-6-luna', 'gpt-6.1-terra (stronger)', 'gpt-old']);
+        await userEvent.click(screen.getByRole('option', {name: 'gpt-6.1-terra (stronger)'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Check this model'}));
+        await waitFor(() => expect(backend.TestOwnAssistant).toHaveBeenCalledWith('p1', 'gpt-6.1-terra'));
+    });
+
+    it('keeps the text field where a provider has no list', async () => {
+        answer(setup());
+        vi.mocked(backend.ListAIModels).mockResolvedValue([] as never);
+        render(<OwnAssistant photoPath="" />);
+        fireEvent.click(await screen.findByRole('button', {name: 'Choose from a list'}));
+        expect((await screen.findByRole('alert')).textContent).toContain('no list of models');
+        expect(screen.getByRole('textbox', {name: 'Model'})).toBeTruthy();
     });
 });

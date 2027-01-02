@@ -29,6 +29,7 @@ type Store interface {
 	RenameFaceCluster(by trace.By, clusterID int64, label string) error
 	MergeFaceClusters(by trace.By, sourceID, targetID int64) error
 	UndoFaceMerge(by trace.By, targetID int64) (folderPath string, err error)
+	LatestFaceMerge(folderPath string) (into int64, label string, err error)
 	HideFaceCluster(by trace.By, clusterID int64, hidden bool) error
 	GetVLMRankingsForFolder(folderPath string) ([]storage.VLMRankingGroupRow, error)
 	DeleteVLMRanking(by trace.By, folderPath, groupLabel string) error

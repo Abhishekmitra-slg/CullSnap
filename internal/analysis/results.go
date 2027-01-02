@@ -110,6 +110,11 @@ func (s *Service) MergePeople(sourceID, targetID int) error {
 	return s.store.MergeFaceClusters(by, int64(sourceID), int64(targetID))
 }
 
+// LatestMerge returns the merge of a folder that UndoMerge would take back.
+func (s *Service) LatestMerge(folderPath string) (into int64, label string, err error) {
+	return s.store.LatestFaceMerge(folderPath)
+}
+
 // UndoMerge takes back the latest merge into a person.
 func (s *Service) UndoMerge(targetID int) error {
 	by, err := s.store.Person()

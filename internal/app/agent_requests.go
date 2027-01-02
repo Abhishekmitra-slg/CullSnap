@@ -8,11 +8,13 @@ import (
 	"cullsnap/internal/review"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Requests: what a caller asks the person to do. The person does it with the
@@ -22,6 +24,9 @@ import (
 // requestsChanged tells the window to read the waiting requests of connected
 // programs again.
 const requestsChanged = "requests:changed"
+
+// afterFunc is a variable so that a test need not wait for a request to run out.
+var afterFunc = time.AfterFunc
 
 // askedRequests are the requests the window was shown, as they were shown.
 type askedRequests struct {
@@ -42,6 +47,7 @@ func (a *App) showRequest(id string, run int64) {
 	if m != nil {
 		if shown, name, ours := m.Asked(run, event); ours {
 			shown.Title = requestTitle(name, &waiting[at].Detail, a.peopleNames(&waiting[at].Detail))
+			shown.Title += requestEffect(&waiting[at].Detail)
 			a.asked.mu.Lock()
 			if a.asked.byID == nil {
 				a.asked.byID = map[string]assistant.RequestEvent{}
@@ -49,6 +55,8 @@ func (a *App) showRequest(id string, run int64) {
 			a.asked.byID[id] = shown
 			a.asked.mu.Unlock()
 			a.emit(assistant.EventRequest, shown)
+			// A request runs out without anything happening, so look again then.
+			afterFunc(review.AssistantRequestLife+time.Second, func() { a.closeEndedRequests(ranOut) })
 			return
 		}
 	}
@@ -242,6 +250,7 @@ func (a *App) GetAgentRequests() (requests []assistant.RequestEvent, err error) 
 				who = "A program"
 			}
 			event.Title = requestTitle(who, &waiting[i].Detail, a.peopleNames(&waiting[i].Detail))
+			event.Title += requestEffect(&waiting[i].Detail)
 		}
 		requests = append(requests, event)
 	}
@@ -320,4 +329,41 @@ func (a *App) namedForRequest(clusterID int, label string) {
 	}
 	a.settle("Done", asked(true))
 	a.settle("The person chose another name", asked(false))
+}
+
+// requestEffect adds to a card what the step does beyond what its sentence says.
+func requestEffect(d *review.Detail) string {
+	if d.Kind != actions.AskSetting || d.Name != "ratingsInXMP" || d.Value != "true" {
+		return ""
+	}
+	return " From then on CullSnap keeps the stars in small .xmp files beside the photos, " +
+		"and reads the stars from .xmp files that are already there. It asks before it makes files for stars you gave earlier."
+}
+
+// Why a card lost its buttons.
+const (
+	ranOut            = "Ran out, ask again"
+	conversationEnded = "Conversation ended"
+)
+
+// closeEndedRequests shows as closed the cards of requests that can no longer be
+// answered, and why: their conversation is over, or they ran out.
+func (a *App) closeEndedRequests(why string) {
+	_, end, err := a.begin("closing old requests")
+	if err != nil {
+		return // the app is closing
+	}
+	defer end(&err)
+	// The cards first: a request that is added and shown from here on is not
+	// among them, so it can't be taken for one that ended.
+	a.asked.mu.Lock()
+	ended := slices.Collect(maps.Keys(a.asked.byID))
+	a.asked.mu.Unlock()
+	open := a.review.Requests().Waiting()
+	for i := range open {
+		ended = slices.DeleteFunc(ended, func(id string) bool { return id == open[i].ID })
+	}
+	for _, id := range ended {
+		a.closeRequest(id, why)
+	}
 }
