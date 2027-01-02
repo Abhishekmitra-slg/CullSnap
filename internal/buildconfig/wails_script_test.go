@@ -31,6 +31,10 @@ if [ "$1" = "build" ]; then
   echo "$GOOS/$GOARCH $*" > program.txt
   exit 0
 fi
+if [ "$1" = "env" ]; then
+  echo amd64
+  exit 0
+fi
 echo "$@" > ran.txt
 cp wails.json seen.json
 exit "${FAKE_GO_EXIT:-0}"
@@ -75,6 +79,7 @@ func TestWailsScript(t *testing.T) {
 			name: "a Windows build carries the command", version: "v1.2.3", command: "build", platform: "windows/arm64",
 			wantVersion: "1.2.3", wantProgram: "windows/arm64",
 		},
+		{name: "a build on Windows without -platform", command: "build", uname: "MINGW64_NT", wantVersion: "0.0.0", wantProgram: "windows/amd64"},
 		{name: "other builds do not", command: "build", platform: "darwin/universal", wantVersion: "0.0.0"},
 		{name: "malformed version", version: "v1.2", command: "build", wantErr: true, wantNoRun: true},
 		{name: "version with sed characters", version: "v1.2.3/e", command: "build", wantErr: true, wantNoRun: true},

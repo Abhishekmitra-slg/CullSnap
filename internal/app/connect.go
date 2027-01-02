@@ -90,6 +90,12 @@ func (a *App) startConnections() {
 	})
 	close(ready)
 	a.programs.manager, a.programs.scopes = manager, scopes
+	// `cullsnap open` on Windows has no other way to find the app.
+	if executable, err := os.Executable(); err == nil {
+		if err := pipe.NoteApp(layout.Config, executable); err != nil {
+			logger.Log.Debug("app: `cullsnap open` will not find the app", slog.Any("error", err))
+		}
+	}
 	// An installed command follows the version of the app.
 	a.runInBackground("update of the cullsnap command", func(context.Context) {
 		command, err := install.New(filepath.Join(layout.Config, pipe.Folder, "install.json"))

@@ -96,3 +96,56 @@ func TestAProgramThatLeavesEndsItsCall(t *testing.T) {
 		t.Fatal("the call goes on")
 	}
 }
+
+func TestRequestsWaitAsksUntilThePersonHasAnswered(t *testing.T) {
+	old := askEvery
+	t.Cleanup(func() { askEvery = old })
+	askEvery = 10 * time.Millisecond
+
+	answered := func(after int, status string) (invoker, *int) {
+		asked := new(int)
+		return func(_ context.Context, tool string, raw []byte) (actions.Reply, error) {
+			*asked++
+			assert.Equal(t, requestsTool, tool)
+			assert.JSONEq(t, `{"request":"r1"}`, string(raw))
+			if *asked < after {
+				return actions.Reply{JSON: []byte(`{"status":"waiting"}`)}, nil
+			}
+			return actions.Reply{JSON: []byte(`{"status":"` + status + `"}`)}, nil
+		}, asked
+	}
+	line := func(args ...string) pipe.Hello {
+		return pipe.Hello{Args: append([]string{"requests", "wait", "r1"}, args...)}
+	}
+
+	invoke, asked := answered(3, actions.RequestDeclined)
+	_, said, code := served(t, line(), invoke)
+	assert.Equal(t, pipe.ExitDeclined, code, said)
+	assert.Equal(t, 3, *asked)
+
+	invoke, asked = answered(1000, "")
+	start := time.Now()
+	_, said, code = served(t, line("--timeout", "100ms"), invoke)
+	assert.Equal(t, pipe.ExitWaiting, code, said)
+	assert.GreaterOrEqual(t, time.Since(start), 100*time.Millisecond)
+	assert.Less(t, *asked, 20, "it paused between asking")
+
+	// `requests status` asks once and knows no --timeout.
+	invoke, asked = answered(1000, "")
+	_, _, code = served(t, pipe.Hello{Args: []string{"requests", "status", "r1"}}, invoke)
+	assert.Equal(t, pipe.ExitWaiting, code)
+	assert.Equal(t, 1, *asked)
+	for _, wrong := range [][]string{
+		{"requests", "status", "r1", "--timeout", "1m"},
+		{"requests", "wait", "r1", "--timeout", "soon"},
+		{"requests", "wait", "r1", "--timeout", "48h"},
+		{"requests", "wait", "r1", "--timeout=-1s"},
+	} {
+		_, _, code = served(t, pipe.Hello{Args: wrong}, invoke)
+		assert.Equal(t, pipe.ExitUsage, code, wrong)
+	}
+
+	out, _, code := served(t, pipe.Hello{Args: []string{"requests", "wait", "--help"}}, invoke)
+	assert.Equal(t, pipe.ExitDone, code)
+	assert.Contains(t, out, "--timeout")
+}

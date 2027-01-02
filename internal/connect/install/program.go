@@ -94,6 +94,8 @@ func (p *program) isFolder(entry string) bool {
 
 // Install implements Command.
 func (p *program) Install() error {
+	changing.Lock()
+	defer changing.Unlock()
 	if p.content == nil {
 		return errNoProgram
 	}
@@ -183,6 +185,8 @@ func (p *program) addToPath(known record) error {
 
 // Remove implements Command.
 func (p *program) Remove() error {
+	changing.Lock()
+	defer changing.Unlock()
 	state, known, err := p.look()
 	if err != nil {
 		return err
@@ -222,6 +226,8 @@ func (p *program) removeFromPath(added string) error {
 
 // Refresh implements Command.
 func (p *program) Refresh() error {
+	changing.Lock()
+	defer changing.Unlock()
 	if p.content == nil {
 		return nil
 	}

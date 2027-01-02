@@ -22,6 +22,9 @@ const callLimit = 2 * time.Minute
 
 const requestsTool = "requests_status"
 
+// askEvery is how often `requests wait` asks. A test shortens it.
+var askEvery = 20 * time.Second
+
 // answer is what a command sends back.
 type answer struct {
 	out, errors string
@@ -51,7 +54,12 @@ func serve(ctx context.Context, conn io.ReadWriter, hello *pipe.Hello, invoke in
 		logger.Log.Debug("cli: the command's input did not arrive", slog.Any("error", err))
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, callLimit)
+	line, lineErr := read(hello.Args, hello.Dir, input)
+	limit := callLimit
+	if lineErr == nil {
+		limit += line.wait
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	// Nothing more is sent, so a read that ends means the program has left.
 	go func() {
@@ -61,7 +69,13 @@ func serve(ctx context.Context, conn io.ReadWriter, hello *pipe.Hello, invoke in
 	done := make(chan answer, 1)
 	// Invoke turns a panic of a handler into an error. A handler that does not
 	// heed ctx is left behind.
-	go func() { done <- run(ctx, hello, input, invoke) }()
+	go func() {
+		if lineErr != nil {
+			done <- failed(lineErr)
+			return
+		}
+		done <- run(ctx, hello, line, invoke)
+	}()
 	var got answer
 	select {
 	case got = <-done:
@@ -123,22 +137,21 @@ func failed(err error) answer {
 	return answer{errors: "cullsnap: " + safe(err.Error()) + "\n", code: code}
 }
 
-func run(ctx context.Context, hello *pipe.Hello, input []byte, invoke invoker) answer {
-	c, err := read(hello.Args, hello.Dir, input)
-	if err != nil {
-		return failed(err)
-	}
+func run(ctx context.Context, hello *pipe.Hello, c call, invoke invoker) answer {
 	if c.command == nil {
 		return answer{out: overview()}
 	}
 	if c.help {
+		if c.wait > 0 {
+			return answer{out: waitHelp}
+		}
 		return answer{out: help(c.command)}
 	}
 	raw, err := json.Marshal(c.params)
 	if err != nil {
 		return failed(fmt.Errorf("failed to write the parameters: %w", err))
 	}
-	reply, err := invoke(ctx, c.command.Tool, raw)
+	reply, err := ask(ctx, c, raw, invoke)
 	if err != nil {
 		return failed(err)
 	}
@@ -166,6 +179,31 @@ func run(ctx context.Context, hello *pipe.Hello, input []byte, invoke invoker) a
 	}
 	return got
 }
+
+// ask runs the tool, and for `requests wait` again and again until the person
+// has answered or the time is up. The app answers a second waiting call at
+// once, so the pause is kept here.
+func ask(ctx context.Context, c call, raw []byte, invoke invoker) (actions.Reply, error) {
+	end := time.Now().Add(c.wait)
+	for {
+		asked := time.Now()
+		reply, err := invoke(ctx, c.command.Tool, raw)
+		if err != nil || c.wait == 0 || outcome(reply.JSON) != pipe.ExitWaiting || !time.Now().Before(end) {
+			return reply, err
+		}
+		select {
+		case <-ctx.Done():
+			return reply, nil
+		case <-time.After(min(askEvery-time.Since(asked), time.Until(end))):
+		}
+	}
+}
+
+const waitHelp = "cullsnap requests wait [request...]\n\n" +
+	"Waits until the person has answered a request. Ends with 0 if it is done, 5 if\n" +
+	"it still waits when the time is up and 6 if the person said no.\n\n" +
+	"  --timeout      how long to wait, 10m without; asking once takes up to 20s\n" +
+	"  --json         the answer as JSON\n"
 
 // outcome is the exit code for the state of a request.
 func outcome(data []byte) int {
@@ -215,6 +253,7 @@ func overview() string {
 	for i := range all {
 		_, _ = fmt.Fprintf(&b, "  %-*s  %s\n", longest, strings.Join(all[i].Words, " "), all[i].Title)
 	}
+	_, _ = fmt.Fprintf(&b, "  %-*s  %s\n", longest, strings.Join(waitWords, " "), "Wait until the person has answered")
 	b.WriteString("\n`cullsnap <command> --help` says what a command takes.\n")
 	return b.String()
 }

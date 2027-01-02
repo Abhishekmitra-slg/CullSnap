@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // call is a command line, read.
@@ -19,7 +20,17 @@ type call struct {
 	json    bool
 	help    bool
 	to      string // the folder for pictures, which the program writes itself
+	// wait is how long `requests wait` asks again; 0 for every other command.
+	wait time.Duration
 }
+
+// `requests wait` is `requests status` asked until the person has answered.
+var waitWords = []string{"requests", "wait"}
+
+const (
+	defaultWait = 10 * time.Minute
+	longestWait = 24 * time.Hour // no request lives longer
+)
 
 // An id of a photo; anything else named as a photo is a path.
 var photoID = regexp.MustCompile(`^p[0-9]+$`)
@@ -37,6 +48,9 @@ func read(args []string, dir string, input []byte) (call, error) {
 	var c call
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		return c, nil
+	}
+	if len(args) >= len(waitWords) && slices.Equal(args[:len(waitWords)], waitWords) {
+		c.wait, args = defaultWait, append([]string{"requests", "status"}, args[len(waitWords):]...)
 	}
 	for i := range commands {
 		words := commands[i].Words
@@ -100,7 +114,7 @@ func (c *call) fill(args []string, dir string, input []byte) error {
 		switch name {
 		case "json":
 			c.json = true
-		case "folder", "to", "input":
+		case "folder", "to", "input", "timeout":
 			if err := next(); err != nil {
 				return err
 			}
@@ -111,6 +125,15 @@ func (c *call) fill(args []string, dir string, input []byte) error {
 			switch name {
 			case "folder":
 				folder = value
+			case "timeout":
+				if c.wait == 0 {
+					return wrong("there is no flag --timeout")
+				}
+				wait, err := time.ParseDuration(value)
+				if err != nil || wait <= 0 || wait > longestWait {
+					return wrong("--timeout takes a time up to 24h, such as 90s or 15m")
+				}
+				c.wait = wait
 			case "to":
 				if c.command.Tool != picturesTool {
 					return wrong("there is no flag --to")
