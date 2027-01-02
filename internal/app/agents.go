@@ -372,6 +372,7 @@ func (a *App) AskAssistant(prompt AssistantPrompt) (signIn *AssistantSignIn, err
 	if err != nil {
 		return nil, err
 	}
+	manager.Heard(prompt.Text)
 	return a.assistantTurn(ctx, manager, func() (agent.Turn, error) { return manager.Ask(ctx, blocks) })
 }
 

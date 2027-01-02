@@ -35,6 +35,15 @@ interface PeopleViewProps {
      *  because the list shown is then likely out of date. */
     onPeopleChanged: () => void;
     onClose: () => void;
+    /** A change that an assistant asks for, put before the person here. */
+    asked?: PeopleAsk | null;
+}
+
+/** What an assistant asks to do to people. */
+export interface PeopleAsk {
+    kind: 'name' | 'hide' | 'merge';
+    people: readonly number[];
+    name?: string;
 }
 
 /**
@@ -73,6 +82,24 @@ export function PeopleView(props: PeopleViewProps) {
     const rankingOf = (person: Person) => rankings.find(r => r.groupLabel === person.label && r.rankings?.length > 0);
 
     // A new analysis can remove either person while the user is choosing.
+    // Taken up once, as if the person had started it: they still finish it.
+    const [taken, setTaken] = useState<PeopleAsk | null>(null);
+    const [hiding, setHiding] = useState<number | null>(null);
+    if (props.asked && props.asked !== taken && people.length > 0) {
+        setTaken(props.asked);
+        const [first, second] = props.asked.people;
+        if (props.asked.kind === 'name') {
+            setEditing(first);
+            setEditValue(props.asked.name ?? '');
+        } else if (props.asked.kind === 'merge') {
+            setMergeSource(first);
+            setMergeWith(second);
+        } else {
+            setHiding(first);
+        }
+    }
+    const toHide = people.find(p => p.id === hiding);
+
     const mergePerson = people.find(p => p.id === mergeSource);
     const mergePartner = mergePerson && people.find(p => p.id === mergeWith);
     const merging = mergePerson !== undefined;
@@ -199,7 +226,14 @@ export function PeopleView(props: PeopleViewProps) {
                                 <Button kind="quiet" size="small" onClick={() => endMerge(mergePerson.id)}>Cancel</Button>
                             </>
                         )}
-                        {!mergePerson && merged && (
+                        {!mergePerson && toHide && (
+                            <>
+                                <span role="status">Hide {toHide.label}?</span>
+                                <Button kind="quiet" size="small" onClick={() => { hide(toHide.id, true); setHiding(null); }}>Hide</Button>
+                                <Button kind="quiet" size="small" onClick={() => setHiding(null)}>Keep</Button>
+                            </>
+                        )}
+                        {!mergePerson && !toHide && merged && (
                             <>
                                 <span role="status">{merged.problem ?? `Merged ${merged.name}`}</span>
                                 {!merged.problem && <Button kind="quiet" size="small" onClick={() => undoMerge(merged)}>Undo</Button>}

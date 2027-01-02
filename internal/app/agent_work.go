@@ -137,6 +137,21 @@ func (l agentLibrary) PaidAnalysisReady(context.Context) (bool, error) {
 	return l.a.cloudActive(), nil
 }
 
+// RatingConflicts implements actions.Library.
+func (l agentLibrary) RatingConflicts(_ context.Context, dir string) ([]string, error) {
+	state, err := l.a.ratings.State(dir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the rating files: %w", err)
+	}
+	var conflicts []string
+	for photo, problem := range state.Photos {
+		if problem == storage.SidecarConflict {
+			conflicts = append(conflicts, photo)
+		}
+	}
+	return conflicts, nil
+}
+
 // FindSimilar implements actions.Library.
 func (l agentLibrary) FindSimilar(ctx context.Context, dir string) (func() bool, error) {
 	chosen, err := l.a.moves.KeepChosen(ctx, dir)

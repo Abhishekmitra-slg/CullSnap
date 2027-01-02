@@ -4,6 +4,8 @@ import (
 	"cullsnap/internal/actions"
 	"cullsnap/internal/dedupe"
 	"cullsnap/internal/moves"
+	"cullsnap/internal/review"
+	"slices"
 )
 
 // movesDeps is what the service that moves photos aside gets from the app.
@@ -104,7 +106,13 @@ func (a *App) SetSimilarKeep(dirPath, photoPath string, keep bool) (err error) {
 		return err
 	}
 	defer end(&err)
-	return a.moves.SetSimilarKeep(ctx, dirPath, photoPath, keep)
+	if err := a.moves.SetSimilarKeep(ctx, dirPath, photoPath, keep); err != nil {
+		return err
+	}
+	if keep {
+		a.changedForRequest(actions.AskKeep, func(d review.Detail) bool { return slices.Contains(d.Files, photoPath) })
+	}
+	return nil
 }
 
 // GetRejectUndoCount returns how many files UndoRejectMove would put back. Unlike

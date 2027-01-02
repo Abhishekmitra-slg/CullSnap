@@ -57,6 +57,8 @@ type Detail struct {
 	Count  int      // the photos it is about, 0 if that is not known
 	Scope  string   // of a paid analysis
 	Reason string   // the caller's words, never CullSnap's
+	People []int    // the numbers of the people it is about
+	Name   string   // one that the person wrote
 }
 
 // Waiting is a request that the person has not answered.
@@ -168,7 +170,7 @@ func declined(q *request, n NewRequest, now time.Time) bool {
 	if q.over || q.Kind != n.Kind {
 		return false
 	}
-	return q.Turn == n.Turn || (q.Folder == n.Folder && q.Scope == n.Scope && slices.Equal(q.Files, n.Files))
+	return q.Turn == n.Turn || (q.Folder == n.Folder && q.Scope == n.Scope && slices.Equal(q.Files, n.Files) && slices.Equal(q.People, n.People) && q.Name == n.Name)
 }
 
 // Waiting returns the requests that the person can still answer, the oldest

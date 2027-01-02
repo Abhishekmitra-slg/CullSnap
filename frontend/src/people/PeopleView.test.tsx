@@ -23,23 +23,14 @@ async function openPeople(clusters = [person(1, 'Mia'), person(2, 'Person 2')]) 
     const onShow = vi.fn();
     const onClose = vi.fn();
     const onShowPhoto = vi.fn();
-    const { container } = render(
-        <PeopleView
-            people={clusters}
-            hiddenPeople={[person(3, 'Stranger')]}
-            currentDir="/photos"
-            isAnalyzing={false}
-            scores={{}}
-            filtered={[]}
-            onShow={onShow}
-            onShowPhoto={onShowPhoto}
-            pictureOf={path => path}
-            onPeopleChanged={onPeopleChanged}
-            onClose={onClose}
-        />,
-    );
+    const props = {
+        people: clusters, hiddenPeople: [person(3, 'Stranger')], currentDir: '/photos', isAnalyzing: false, scores: {}, filtered: [],
+        onShow, onShowPhoto, pictureOf: (path: string) => path, onPeopleChanged, onClose,
+    };
+    const { container, rerender: again } = render(<PeopleView {...props} />);
+    const rerender = (next: Parameters<typeof PeopleView>[0]) => again(<PeopleView {...next} />);
     const user = userEvent.setup();
-    return { user, container, onPeopleChanged, onShow, onShowPhoto, onClose };
+    return { user, container, rerender, props, onPeopleChanged, onShow, onShowPhoto, onClose };
 }
 
 const menuButton = (label: string) => screen.getByRole('button', { name: `Rename, merge or hide ${label}` });
@@ -104,6 +95,23 @@ describe('the People view', () => {
         expect(App.UndoFaceMerge).toHaveBeenCalledExactlyOnceWith(2);
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull());
         expect(onPeopleChanged).toHaveBeenCalledTimes(2);
+    });
+
+    it('starts what an assistant asks for and leaves the person to finish it', async () => {
+        const people = [person(1, 'Person 1'), person(2, 'Noah')];
+        const { user, rerender, props } = await openPeople(people);
+        rerender({ ...props, asked: { kind: 'name', people: [1], name: 'Mia' } });
+        expect(screen.getByDisplayValue('Mia')).toBeTruthy();
+        expect(App.RenameFaceCluster).not.toHaveBeenCalled();
+
+        rerender({ ...props, asked: { kind: 'hide', people: [2] } });
+        expect(App.HideFaceCluster).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Hide' }));
+        expect(App.HideFaceCluster).toHaveBeenCalledExactlyOnceWith(2, true);
+
+        rerender({ ...props, asked: { kind: 'merge', people: [1, 2] } });
+        expect(screen.getByRole('alertdialog').textContent).toContain('Noah');
+        expect(App.MergeFaceClusters).not.toHaveBeenCalled();
     });
 
     it('merges with the keyboard', async () => {

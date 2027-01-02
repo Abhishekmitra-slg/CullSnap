@@ -115,6 +115,13 @@ The order that the AI on this computer or a provider gave each person's photos.
 | `--cursor` | text | next_cursor of the answer before |
 | `--limit` | integer | rows to answer with, 1 to 50, 20 without |
 
+### List rating conflicts
+
+Photos whose stars differ between CullSnap and their .xmp file, with CullSnap's stars.
+
+- Tool `rating_conflicts_list`, command `cullsnap rating-conflicts list`
+- Permission: Lists and scores. Allowed at first. You can switch it off.
+
 ### Check a request
 
 Whether the person has answered a request. Waits up to 20 seconds.
@@ -179,15 +186,10 @@ These have no tool yet.
 | Open a folder | Change the folder CullSnap shows. Asks you at first. You can allow it. |
 | Add photos from a device | Bring photos in. Always asks you. |
 | Install a model | Settings and installs. Always asks you. |
-| Merge two people | People. Always asks you. |
-| Name or hide a person | People. Always asks you. |
-| Settle a rating conflict | Marks. Asks you at first. You can allow it. |
-| List rating conflicts | Lists and scores. Allowed at first. You can switch it off. |
 | Change a setting | Settings and installs. Always asks you. |
 | Read settings | Lists and scores. Allowed at first. You can switch it off. |
 | Show Settings | Settings and installs. Always asks you. |
 | List recent folders | Lists and scores. Allowed at first. You can switch it off. |
-| Choose the shot to keep | Marks. Asks you at first. You can allow it. |
 
 ## What no program can do
 

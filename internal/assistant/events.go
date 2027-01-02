@@ -104,6 +104,8 @@ type RequestEvent struct {
 	Folder  string   `json:"folder"`
 	Files   []string `json:"files,omitempty"`
 	Scope   string   `json:"scope,omitempty"` // of a paid analysis
+	People  []int    `json:"people,omitempty"`
+	Name    string   `json:"name,omitempty"`
 }
 
 // TurnEvent names only a turn.

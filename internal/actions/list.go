@@ -101,8 +101,9 @@ func open(library Library) []Action {
 			"GetVLMRankingsForFolder"), r.rankings),
 		defined(ready, reading("jobs.list", "List jobs", "What runs in the folder now.", permission.Lists, AnyFolder,
 			"GetJobs"), r.jobs),
-		read("rating_conflicts.list", "List rating conflicts", "Photos whose stars differ between CullSnap and their .xmp file.", permission.Lists, AnyFolder,
-			"GetRatingFiles"),
+		defined(ready, reading("rating_conflicts.list", "List rating conflicts",
+			"Photos whose stars differ between CullSnap and their .xmp file, with CullSnap's stars.", permission.Lists, AnyFolder,
+			"GetRatingFiles"), r.ratingConflicts),
 		defined(ready, reading("instructions.read", "Read the person's instructions", "The person's own text about how they judge photos.", permission.Lists, NoFolder,
 			"GetVLMCustomInstructions"), r.instructions),
 		defined(ready, reading("suggestions.list", "List suggestions",
@@ -131,15 +132,19 @@ func open(library Library) []Action {
 			Methods: []string{"SetMarks", "SetPhotoFlags", "SetPhotoRating", "SetPhotoRatings", "ToggleSelection"},
 			Main:    "photos",
 		}, r.mark),
-		planned("similar.keep_set", "Choose the shot to keep", "Chooses which shot of a group of similar shots stays.", Mark, permission.Marks, AnyFolder, UndoHistory, marks,
-			"SetSimilarKeep"),
-		planned("rating_conflict.set", "Settle a rating conflict", "Says which of two differing star ratings to keep.", Mark, permission.Marks, AnyFolder, UndoHistory, marks,
-			"ResolveRatings"),
-		planned("people.set", "Name or hide a person", "Names a person with a name that the person wrote, or hides one.", Mark, permission.People, AnyFolder, UndoHistory, asks,
-			"RenameFaceCluster", "HideFaceCluster"),
-		planned("people.merge", "Merge two people", "Says that two people are the same.", Mark, permission.People, AnyFolder, UndoHistory, asks,
-			"MergeFaceClusters"),
 
+		defined(ready, asking("similar.keep_set", "Ask to keep another shot",
+			"Asks the person to keep this shot of a group of similar shots too.", Mark, permission.Marks, notYetPrograms,
+			"SetSimilarKeep"), r.askKeep),
+		defined(ready, asking("rating_conflict.set", "Ask to settle rating conflicts",
+			"Asks the person to say whether CullSnap's stars or the files' count where they differ.", Mark, permission.Marks, notYetPrograms,
+			"ResolveRatings"), r.askRatings),
+		defined(ready, asking("people.set", "Ask to name or hide a person",
+			"Asks the person to name someone, with a name that the person wrote to you, or to hide them.", Mark, permission.People, notYetPrograms,
+			"RenameFaceCluster", "HideFaceCluster"), r.askPerson),
+		defined(ready, asking("people.merge", "Ask to merge two people",
+			"Asks the person to merge two people who are the same. Look at their faces first.", Mark, permission.People, notYetPrograms,
+			"MergeFaceClusters"), r.askMerge),
 		defined(ready, working("similar.find", "Find similar shots",
 			"Searches the folder for similar shots, as a job. Refused if the person has chosen which shots of an earlier search stay.",
 			"FindDuplicates"), r.findSimilar),
@@ -178,8 +183,11 @@ func open(library Library) []Action {
 // asking is the Spec of a tool that asks the person to take a step.
 func asking(id, title, description string, effect Effect, group permission.Group, exposure Exposure, methods ...string) Spec {
 	undo := UndoNone
-	if effect == Move {
+	switch effect {
+	case Move:
 		undo = UndoMove
+	case Mark:
+		undo = UndoHistory
 	}
 	return Spec{
 		ID: id, Title: title, Description: description + " Answers at once with a request; requests_status says what the person did.",

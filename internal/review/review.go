@@ -242,7 +242,7 @@ func (d *Desk) Ask(ctx context.Context, folder string, ask actions.Ask) (string,
 	}
 	id, err := d.service.requests.Add(NewRequest{
 		Caller: d.caller, Outside: now.Kind == trace.KindConnection, Turn: now.By.Run(),
-		Detail: Detail{Kind: ask.Kind, Folder: folder, Files: ask.Files, Count: ask.Count, Scope: ask.Scope, Reason: ask.Reason},
+		Detail: Detail{Kind: ask.Kind, Folder: folder, Files: ask.Files, Count: ask.Count, Scope: ask.Scope, Reason: ask.Reason, People: ask.People, Name: ask.Name},
 	})
 	if err != nil {
 		return "", err

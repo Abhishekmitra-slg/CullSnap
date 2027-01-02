@@ -75,13 +75,14 @@ func TestACommandAnswersAsItsToolDoes(t *testing.T) {
 		line []string
 		args map[string]any
 	}{
-		"instructions_read": {},
-		"jobs_list":         {},
-		"shoot_summary":     {},
-		"faces_view":        {line: []string{"one.jpg", "--to", t.TempDir()}, args: map[string]any{"id": photo}},
-		"people_list":       {},
-		"similar_list":      {},
-		"rankings_list":     {},
+		"instructions_read":     {},
+		"jobs_list":             {},
+		"shoot_summary":         {},
+		"faces_view":            {line: []string{"one.jpg", "--to", t.TempDir()}, args: map[string]any{"id": photo}},
+		"people_list":           {},
+		"similar_list":          {},
+		"rankings_list":         {},
+		"rating_conflicts_list": {},
 		// The analysis is stopped first, so that it does not run into the search.
 		"analysis_stop":  {},
 		"analysis_start": {},

@@ -41,7 +41,7 @@ func (a *App) showRequest(id string, run int64) {
 	m := a.conversationManager()
 	if m != nil {
 		if shown, name, ours := m.Asked(run, event); ours {
-			shown.Title = requestTitle(name, &waiting[at].Detail)
+			shown.Title = requestTitle(name, &waiting[at].Detail, a.peopleNames(&waiting[at].Detail))
 			a.asked.mu.Lock()
 			if a.asked.byID == nil {
 				a.asked.byID = map[string]assistant.RequestEvent{}
@@ -58,12 +58,12 @@ func (a *App) showRequest(id string, run int64) {
 func requestEvent(w *review.Waiting) assistant.RequestEvent {
 	return assistant.RequestEvent{
 		ID: w.ID, State: assistant.RequestOpen, Reason: w.Reason,
-		Kind: w.Kind, Folder: w.Folder, Files: w.Files, Scope: w.Scope,
+		Kind: w.Kind, Folder: w.Folder, Files: w.Files, Scope: w.Scope, People: w.People, Name: w.Name,
 	}
 }
 
 // requestTitle is CullSnap's own sentence about a request.
-func requestTitle(who string, d *review.Detail) string {
+func requestTitle(who string, d *review.Detail, people []string) string {
 	photos := fmt.Sprintf("%d photos", d.Count)
 	if d.Count == 1 {
 		photos = "1 photo"
@@ -75,12 +75,44 @@ func requestTitle(who string, d *review.Detail) string {
 		return fmt.Sprintf("%s asks to move %s of similar shots aside.", who, photos)
 	case actions.AskExport:
 		return fmt.Sprintf("%s asks to export %s.", who, photos)
+	case actions.AskKeep:
+		return fmt.Sprintf("%s asks to keep one more of a group of similar shots.", who)
+	case actions.AskRatings:
+		return fmt.Sprintf("%s asks you to settle the stars that differ on %s.", who, photos)
+	case actions.AskName:
+		return fmt.Sprintf("%s asks to name %s “%s”.", who, people[0], d.Name)
+	case actions.AskHide:
+		return fmt.Sprintf("%s asks to hide %s.", who, people[0])
+	case actions.AskMerge:
+		return fmt.Sprintf("%s asks to merge %s into %s.", who, people[0], people[1])
 	}
 	which := map[string]string{"picked": "your picked photos", "all": "all photos"}[d.Scope]
 	if which == "" {
 		which = "the photos not analyzed yet"
 	}
 	return fmt.Sprintf("%s asks to analyze %s with your AI provider.", who, which)
+}
+
+// peopleNames returns what the person calls the people of a request. They are
+// for the window only and never go to a caller.
+func (a *App) peopleNames(d *review.Detail) []string {
+	if len(d.People) == 0 {
+		return nil
+	}
+	clusters, err := a.store.GetAllFaceClusters(d.Folder)
+	if err != nil {
+		logger.Log.Warn("app: the people of a request could not be read", slog.Any("error", err))
+	}
+	names := make([]string, len(d.People))
+	for i, number := range d.People {
+		names[i] = "someone"
+		for j := range clusters {
+			if clusters[j].ID == int64(number) {
+				names[i] = clusters[j].Label
+			}
+		}
+	}
+	return names
 }
 
 // closeRequest shows a request of a conversation as answered.
@@ -167,7 +199,7 @@ func (a *App) GetAgentRequests() (requests []assistant.RequestEvent, err error) 
 			if who == "" {
 				who = "A program"
 			}
-			event.Title = requestTitle(who, &waiting[i].Detail)
+			event.Title = requestTitle(who, &waiting[i].Detail, a.peopleNames(&waiting[i].Detail))
 		}
 		requests = append(requests, event)
 	}
@@ -191,4 +223,10 @@ func (a *App) DeclineAgentRequest(id string) (err error) {
 	}
 	a.closeRequest(id, "Declined")
 	return nil
+}
+
+// changedForRequest answers the requests for a change that the person has made
+// in a folder. about says whether one is about what was changed.
+func (a *App) changedForRequest(kind string, about func(review.Detail) bool) {
+	a.settle("Done", func(d review.Detail) bool { return d.Kind == kind && about(d) })
 }

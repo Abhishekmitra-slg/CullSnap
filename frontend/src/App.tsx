@@ -31,7 +31,7 @@ import { WhatsNewModal } from './components/WhatsNewModal';
 import { AIOnboardingModal } from './components/AIOnboardingModal';
 import { InfoTab } from './inspector/InfoTab';
 import { FacesTab } from './people/FacesTab';
-import { PeopleView } from './people/PeopleView';
+import { PeopleView, type PeopleAsk } from './people/PeopleView';
 import type { FaceRequest } from './loupe/Viewer';
 import { DeviceToast } from './components/DeviceToast';
 import { toast } from './ui/Toast/toast';
@@ -426,7 +426,9 @@ function App() {
         ai.refreshStatus();
         results.reload();
     };
+    const [peopleAsk, setPeopleAsk] = useState<PeopleAsk | null>(null);
     const openPeople = () => {
+        setPeopleAsk(null);
         closePage();
         showDialog('people');
     };
@@ -619,6 +621,18 @@ function App() {
             }
             case 'paid_analysis':
                 void reviewPaidAnalysis(request.folder, request.scope ?? 'missing');
+                break;
+            case 'keep':
+                openReview(request.files?.[0]);
+                break;
+            case 'ratings':
+                ratingFiles.askAgain();
+                break;
+            case 'name':
+            case 'hide':
+            case 'merge':
+                openPeople();
+                setPeopleAsk({ kind: request.kind, people: request.people ?? [], name: request.name });
         }
     };
 
@@ -1067,6 +1081,7 @@ function App() {
                         onShowPhoto={showPersonPhoto}
                         pictureOf={pictureOf}
                         onPeopleChanged={results.reload}
+                        asked={peopleAsk}
                         onClose={closePage}
                     />
                 ) : dialogs.isOpen('settings') && (

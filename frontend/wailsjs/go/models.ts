@@ -1619,6 +1619,8 @@ export namespace assistant {
 	    folder: string;
 	    files?: string[];
 	    scope?: string;
+	    people?: number[];
+	    name?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new RequestEvent(source);
@@ -1636,6 +1638,8 @@ export namespace assistant {
 	        this.folder = source["folder"];
 	        this.files = source["files"];
 	        this.scope = source["scope"];
+	        this.people = source["people"];
+	        this.name = source["name"];
 	    }
 	}
 

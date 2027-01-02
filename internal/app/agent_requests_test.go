@@ -4,6 +4,7 @@ import (
 	"cullsnap/internal/actions"
 	"cullsnap/internal/assistant"
 	"cullsnap/internal/review"
+	"cullsnap/internal/storage"
 	"path/filepath"
 	"testing"
 
@@ -67,4 +68,40 @@ func TestRequestsAreClosedWithBothSwitchedOff(t *testing.T) {
 	_, err := a.GetAgentRequests()
 	require.ErrorIs(t, err, errAssistantsOff)
 	require.ErrorIs(t, a.DeclineAgentRequest("r1"), errAssistantsOff)
+}
+
+func TestAChangeThePersonMakesAnswersItsRequest(t *testing.T) {
+	t.Setenv(agentsSwitch, "1")
+	a := photoInfoApp(t)
+	dir := t.TempDir()
+	first, err := a.store.SaveFaceCluster(actor(a.store), &storage.FaceCluster{FolderPath: dir, Label: "Unnamed 1"})
+	require.NoError(t, err)
+	second, err := a.store.SaveFaceCluster(actor(a.store), &storage.FaceCluster{FolderPath: dir, Label: "Ada"})
+	require.NoError(t, err)
+	add := func(kind, name string, people ...int) {
+		t.Helper()
+		_, err := a.review.Requests().Add(review.NewRequest{Caller: "c1", Detail: review.Detail{Kind: kind, Folder: dir, People: people, Name: name}})
+		require.NoError(t, err)
+	}
+	add(actions.AskMerge, "", int(first), int(second))
+	add(actions.AskName, "Bo", int(first))
+	add(actions.AskHide, "", int(second))
+
+	requests, err := a.GetAgentRequests()
+	require.NoError(t, err)
+	require.Len(t, requests, 3)
+	assert.Equal(t, "A program asks to merge Unnamed 1 into Ada.", requests[0].Title)
+	assert.Equal(t, "A program asks to name Unnamed 1 “Bo”.", requests[1].Title)
+	assert.Equal(t, "A program asks to hide Ada.", requests[2].Title)
+
+	require.NoError(t, a.RenameFaceCluster(int(first), "Bo"))
+	require.NoError(t, a.HideFaceCluster(int(second), false))
+	requests, err = a.GetAgentRequests()
+	require.NoError(t, err)
+	require.Len(t, requests, 2, "showing someone hides nobody")
+	require.NoError(t, a.HideFaceCluster(int(second), true))
+	require.NoError(t, a.MergeFaceClusters(int(second), int(first)))
+	requests, err = a.GetAgentRequests()
+	require.NoError(t, err)
+	assert.Empty(t, requests)
 }

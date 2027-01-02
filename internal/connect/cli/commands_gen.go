@@ -99,6 +99,12 @@ var commands = []command.Command{
 		},
 	},
 	{
+		Words: []string{"rating-conflicts", "list"},
+		Tool:  "rating_conflicts_list",
+		Title: "List rating conflicts",
+		Help:  "Photos whose stars differ between CullSnap and their .xmp file, with CullSnap's stars.",
+	},
+	{
 		Words: []string{"requests", "status"},
 		Tool:  "requests_status",
 		Title: "Check a request",

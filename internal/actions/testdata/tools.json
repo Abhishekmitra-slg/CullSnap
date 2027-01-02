@@ -683,8 +683,8 @@
     },
     {
       "name": "people_merge",
-      "title": "Merge two people",
-      "description": "Says that two people are the same.",
+      "title": "Ask to merge two people",
+      "description": "Asks the person to merge two people who are the same. Look at their faces first. Answers at once with a request; requests_status says what the person did.",
       "effect": "mark",
       "group": "people",
       "folder": "any",
@@ -694,21 +694,66 @@
         "most": "ask"
       },
       "connection": {
-        "start": "ask",
-        "most": "ask"
+        "start": "deny",
+        "most": "deny"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": false,
         "destructive": false,
         "idempotent": true,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "into": {
+            "description": "id of the one to merge them into",
+            "type": "string"
+          },
+          "person": {
+            "description": "id of the person who is there twice",
+            "type": "string"
+          },
+          "reason": {
+            "description": "why, in up to 200 characters, as the person will read it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "into"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "photos": {
+            "type": "integer"
+          },
+          "request": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "request"
+        ],
+        "type": "object"
       }
     },
     {
       "name": "people_set",
-      "title": "Name or hide a person",
-      "description": "Names a person with a name that the person wrote, or hides one.",
+      "title": "Ask to name or hide a person",
+      "description": "Asks the person to name someone, with a name that the person wrote to you, or to hide them. Answers at once with a request; requests_status says what the person did.",
       "effect": "mark",
       "group": "people",
       "folder": "any",
@@ -718,15 +763,63 @@
         "most": "ask"
       },
       "connection": {
-        "start": "ask",
-        "most": "ask"
+        "start": "deny",
+        "most": "deny"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": false,
         "destructive": false,
         "idempotent": true,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "hide": {
+            "description": "hide them instead",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "their name, exactly as the person wrote it to you",
+            "type": "string"
+          },
+          "person": {
+            "description": "id of the person",
+            "type": "string"
+          },
+          "reason": {
+            "description": "why, in up to 200 characters, as the person will read it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "photos": {
+            "type": "integer"
+          },
+          "request": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "request"
+        ],
+        "type": "object"
       }
     },
     {
@@ -1233,32 +1326,65 @@
     },
     {
       "name": "rating_conflict_set",
-      "title": "Settle a rating conflict",
-      "description": "Says which of two differing star ratings to keep.",
+      "title": "Ask to settle rating conflicts",
+      "description": "Asks the person to say whether CullSnap's stars or the files' count where they differ. Answers at once with a request; requests_status says what the person did.",
       "effect": "mark",
       "group": "marks",
       "folder": "any",
       "undo": "history",
       "assistant": {
         "start": "ask",
-        "most": "allow"
+        "most": "ask"
       },
       "connection": {
-        "start": "ask",
-        "most": "allow"
+        "start": "deny",
+        "most": "deny"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": false,
         "destructive": false,
         "idempotent": true,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "reason": {
+            "description": "why, in up to 200 characters, as the person will read it",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "photos": {
+            "type": "integer"
+          },
+          "request": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "request"
+        ],
+        "type": "object"
       }
     },
     {
       "name": "rating_conflicts_list",
       "title": "List rating conflicts",
-      "description": "Photos whose stars differ between CullSnap and their .xmp file.",
+      "description": "Photos whose stars differ between CullSnap and their .xmp file, with CullSnap's stars.",
       "effect": "read",
       "group": "lists",
       "folder": "any",
@@ -1271,12 +1397,60 @@
         "start": "allow",
         "most": "allow"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": true,
         "destructive": false,
         "idempotent": false,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "photos": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "stars": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "stars"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "photos",
+          "total"
+        ],
+        "type": "object"
       }
     },
     {
@@ -1633,26 +1807,66 @@
     },
     {
       "name": "similar_keep_set",
-      "title": "Choose the shot to keep",
-      "description": "Chooses which shot of a group of similar shots stays.",
+      "title": "Ask to keep another shot",
+      "description": "Asks the person to keep this shot of a group of similar shots too. Answers at once with a request; requests_status says what the person did.",
       "effect": "mark",
       "group": "marks",
       "folder": "any",
       "undo": "history",
       "assistant": {
         "start": "ask",
-        "most": "allow"
+        "most": "ask"
       },
       "connection": {
-        "start": "ask",
-        "most": "allow"
+        "start": "deny",
+        "most": "deny"
       },
-      "available": false,
+      "available": true,
       "hints": {
         "read_only": false,
         "destructive": false,
         "idempotent": true,
         "open_world": false
+      },
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
+          "id": {
+            "description": "id of the photo that should stay",
+            "type": "string"
+          },
+          "reason": {
+            "description": "why, in up to 200 characters, as the person will read it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "additionalProperties": false,
+        "properties": {
+          "photos": {
+            "type": "integer"
+          },
+          "request": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "request"
+        ],
+        "type": "object"
       }
     },
     {

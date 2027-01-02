@@ -377,3 +377,13 @@ func (m *Manager) Asked(run int64, event RequestEvent) (shown RequestEvent, name
 	event.Turn = turn
 	return event, c.who.Name, ours
 }
+
+// Heard keeps what the person wrote in this conversation, which is where a name
+// that the assistant gives someone has to come from.
+func (m *Manager) Heard(text string) {
+	if c := m.conversation(); c != nil {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.said = append(c.said, text)
+	}
+}

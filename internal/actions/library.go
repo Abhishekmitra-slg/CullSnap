@@ -48,6 +48,9 @@ type Library interface {
 	// PaidAnalysisReady reports whether the person has set up a provider that
 	// a paid analysis would use.
 	PaidAnalysisReady(ctx context.Context) (bool, error)
+	// RatingConflicts returns the files whose stars differ from their .xmp
+	// file and wait for the person to say which count.
+	RatingConflicts(ctx context.Context, dir string) ([]string, error)
 	// FindSimilar searches a folder for similar shots. It is an *Error while
 	// another search or move runs, and where the person has chosen which shots
 	// of an earlier search stay. stop is as for StartAnalysis.
