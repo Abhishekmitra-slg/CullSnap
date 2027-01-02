@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
-import {RecentShoot} from '../backend';
+import {ConnectedPrograms, RecentShoot} from '../backend';
 import { CommandBox, type CommandBoxProps } from './CommandBox';
 
 vi.mock('../../wailsjs/go/app/App');
@@ -10,6 +10,7 @@ vi.mock('../../wailsjs/go/app/App');
 beforeEach(() => {
     Element.prototype.scrollIntoView = () => {};
     vi.mocked(backend.GetAgents).mockRejectedValue(new Error('assistants are off'));
+    vi.mocked(backend.GetConnections).mockRejectedValue(new Error('connecting is off'));
     vi.mocked(backend.GetRecentShoots).mockResolvedValue(
         [RecentShoot.createFrom({ path: '/shoots/wedding', photos: 3, date: '', cover: '' })]);
 });
@@ -86,6 +87,17 @@ describe('CommandBox', () => {
         const on = await open();
         await on.user.type(on.input, 'codex');
         expect(await screen.findByRole('option', {name: /^Assistants/})).toBeTruthy();
+    });
+
+    it('leads to the connected programs only where the backend lets them connect', async () => {
+        const off = await open();
+        await off.user.type(off.input, 'cullsnap');
+        expect(screen.queryByRole('option', {name: /^Connected programs/})).toBeNull();
+        cleanup();
+        vi.mocked(backend.GetConnections).mockResolvedValue({programs: []} as unknown as ConnectedPrograms);
+        const on = await open();
+        await on.user.type(on.input, 'cullsnap');
+        expect(await screen.findByRole('option', {name: /^Connected programs/})).toBeTruthy();
     });
 
     it('says when nothing matches', async () => {
