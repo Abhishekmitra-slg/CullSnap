@@ -18,6 +18,16 @@ func (a *App) engineDeps() analysis.EngineDeps {
 	}
 }
 
+func (a *App) descriptionDeps() analysis.DescriptionDeps {
+	return analysis.DescriptionDeps{
+		Work:         &a.work,
+		Store:        a.store,
+		Engine:       a.engine,
+		Results:      a.analysis,
+		UsageChanged: a.usageChanged,
+	}
+}
+
 func (a *App) analysisDeps() analysis.Deps {
 	return analysis.Deps{
 		Store: a.store,
@@ -30,7 +40,13 @@ func (a *App) analysisDeps() analysis.Deps {
 		Thumbs:      func() *cullImage.ThumbCache { return a.thumbCache },
 		PathAllowed: func(path string) bool { return a.PathAllowed != nil && a.PathAllowed(path) },
 		FullPicture: func() analysis.PictureSource { return a.FullPicture },
-		Undescribed: a.undescribedPhotos,
+		Undescribed: func(folderPath string) []string {
+			// With a provider chosen, what is left is told by EstimateCloudRun.
+			if a.waitReady() != nil || a.cloudActive() {
+				return nil
+			}
+			return a.descriptions.Undescribed(folderPath)
+		},
 	}
 }
 

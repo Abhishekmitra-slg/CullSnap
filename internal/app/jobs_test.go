@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/analysis"
 	"cullsnap/internal/cloudsource"
 	"cullsnap/internal/export"
 	"cullsnap/internal/jobs"
@@ -127,7 +128,7 @@ func TestJobsOfAnAnalysis(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			job := a.jobs.Start(jobAnalysis, folder, unitPhotos, cancel)
-			ctx = context.WithValue(ctx, analysisJobKey{}, job)
+			ctx = analysis.WithJob(ctx, job)
 			func() {
 				defer job.Finish(ctx, nil)
 				a.runAIAnalysisPipeline(ctx, folder)
@@ -148,7 +149,7 @@ func TestJobsOfAnAnalysisThatCannotStart(t *testing.T) {
 	describer := &fakeDescriber{}
 	a, folder, _, _ := newDescribingApp(t, describer, 0)
 	job := a.jobs.Start(jobAnalysis, folder, unitPhotos, nil)
-	ctx := context.WithValue(t.Context(), analysisJobKey{}, job)
+	ctx := analysis.WithJob(t.Context(), job)
 	a.runAIAnalysisPipeline(ctx, folder)
 	got := lastJob(t, a, jobAnalysis)
 	assert.Equal(t, jobs.Failed, got.State)

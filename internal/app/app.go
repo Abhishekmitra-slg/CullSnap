@@ -122,6 +122,7 @@ type App struct {
 	analysisMu              sync.Mutex
 	analysisCancel          context.CancelFunc
 	engine                  *analysis.Engine
+	descriptions            *analysis.Descriptions
 	analysesRunning         atomic.Int32    // includes cancelled runs that are still winding down
 	jobs                    jobs.List       // background work, as the window shows it
 	cloudAI                 cloudAI         // providers with the person's own key, and their paid runs
@@ -140,6 +141,7 @@ func NewApp(store *storage.SQLiteStore) *App {
 	a.exports = exporting.New(a.exportingDeps())
 	a.analysis = analysis.New(a.analysisDeps())
 	a.engine = analysis.NewEngine(a.engineDeps())
+	a.descriptions = analysis.NewDescriptions(a.descriptionDeps())
 	return a
 }
 
