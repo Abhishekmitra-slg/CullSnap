@@ -297,6 +297,7 @@ func (w *Descriptions) Describe(ctx context.Context, folderPath string, d *Descr
 		if err := w.store.SaveVLMScore(by, row); err != nil {
 			logger.Log.Warn("analysis: failed to save photo description", "path", photo.Path, "error", err)
 			without(photo.Path, FailSkip)
+			progress(photo.Path) // the request was answered, so the photo is finished with
 			return
 		}
 		mu.Lock()

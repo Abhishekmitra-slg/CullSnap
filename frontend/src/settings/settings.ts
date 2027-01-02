@@ -82,8 +82,8 @@ export const SETTINGS = [
     { id: 'aiData', section: 'aiAnalysis', title: 'AI descriptions and model', help: 'Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay.', words: 'clear delete remove' },
 
     { id: 'aiProviders', section: 'aiProviders', title: 'Your providers',
-        help: 'Companies and programs that AI analysis can send small copies of photos to. A company bills you for your own key, and CullSnap counts that against the budget you set. A program of your own costs nothing.',
-        words: 'api key openai gemini openrouter anthropic mistral groq ollama budget agreement withdraw' },
+        help: 'Companies and programs that AI analysis can send small copies of photos to. A company bills you for your own key, and CullSnap counts that against the budget you set. A program on this computer is counted as free.',
+        words: 'api key openai gemini openrouter anthropic mistral groq ollama lm studio budget agreement withdraw' },
 
     // Shown, with its page, only where the backend has assistants, see SettingsView.
     { id: 'assistants', section: 'aiAssistants', title: 'Assistants',

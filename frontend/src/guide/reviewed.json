@@ -1326,7 +1326,7 @@
  ],
  "setting aiProviders": [
   "Your providers",
-  "Companies and programs that AI analysis can send small copies of photos to. A company bills you for your own key, and CullSnap counts that against the budget you set. A program of your own costs nothing."
+  "Companies and programs that AI analysis can send small copies of photos to. A company bills you for your own key, and CullSnap counts that against the budget you set. A program on this computer is counted as free."
  ],
  "setting aiRecord": [
   "Record of AI use",
