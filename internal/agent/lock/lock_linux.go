@@ -53,6 +53,10 @@ func version() int {
 	return int(v)
 }
 
+// Supported reports whether this system has a lock. A kernel without one that
+// is enough runs the program unlocked, and nothing says otherwise to the person.
+func Supported() bool { return Available() }
+
 // Available reports whether this computer can lock a program in.
 func Available() bool { return version() >= neededVersion }
 
@@ -91,7 +95,11 @@ func Main(args []string) (code int, ran bool) {
 	return 126, true
 }
 
-// restrict locks this thread to the rules, for good.
+// restrict locks this thread to the rules, for good. It closes files, and with
+// them what another program was started with (/proc/<pid>/environ; not for a
+// CullSnap run as root). From Landlock 6 it also closes signals and sockets
+// without a file. A socket of a file stays open: no Landlock before 9 can stop
+// that, which is why the person is told it can talk to programs that run.
 func restrict(rules Rules) error {
 	abi := version()
 	if abi < neededVersion {

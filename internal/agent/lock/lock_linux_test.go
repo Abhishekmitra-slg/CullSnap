@@ -3,9 +3,12 @@ package lock
 import (
 	"context"
 	"cullsnap/internal/hiddenexec"
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,10 +16,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// helper makes the test's own program do what no program of the system can do.
+const helper = "-lock-test-helper"
+
 // The test's own program is CullSnap here: it locks itself and becomes another.
 func TestMain(m *testing.M) {
 	if code, ran := Main(os.Args); ran {
 		os.Exit(code)
+	}
+	if len(os.Args) > 2 && os.Args[1] == helper {
+		switch os.Args[2] {
+		case "sleep":
+			time.Sleep(10 * time.Minute)
+		case "connect":
+			var dialer net.Dialer
+			c, err := dialer.DialContext(context.Background(), "unix", os.Args[3])
+			if err == nil {
+				_ = c.Close()
+				fmt.Println("connected")
+			}
+			fmt.Println(err)
+		}
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
@@ -89,4 +110,78 @@ func TestAMissingFolderStartsNothingUnderTheLock(t *testing.T) {
 	out, err := hiddenexec.CommandContext(ctx, path, args...).CombinedOutput()
 	require.Error(t, err)
 	assert.NotContains(t, string(out), "ran\n")
+}
+
+// Each way out is taken without the lock first: one that fails there too would
+// prove nothing about the lock.
+func TestWhatTheLockCloses(t *testing.T) {
+	if !Available() {
+		t.Skip("this kernel has no lock that is enough")
+	}
+	self, err := os.Executable()
+	require.NoError(t, err)
+	rules := Rules{Read: []string{filepath.Dir(self)}, Write: []string{t.TempDir()}}
+	run := func(locked bool, name string, args ...string) string {
+		if locked {
+			var err error
+			name, args, err = Command(rules, name, args)
+			require.NoError(t, err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		out, err := hiddenexec.CommandContext(ctx, name, args...).CombinedOutput()
+		t.Logf("locked=%v %s: %v %.300s", locked, filepath.Base(name), err, out)
+		return string(out)
+	}
+	// sleeper starts a program outside the lock; ended is closed when it is gone.
+	sleeper := func() (pid string, ended chan struct{}) {
+		cmd := hiddenexec.CommandContext(context.Background(), self, helper, "sleep")
+		cmd.Env = []string{"API_TOKEN=LOCKTESTSECRET"}
+		require.NoError(t, cmd.Start())
+		ended = make(chan struct{})
+		go func() { _ = cmd.Wait(); close(ended) }()
+		t.Cleanup(func() { _ = cmd.Process.Kill() })
+		time.Sleep(time.Second)
+		return strconv.Itoa(cmd.Process.Pid), ended
+	}
+
+	ways := map[string]func(locked bool) (gotOut bool){}
+	// Root reads it all the same on new kernels.
+	if os.Geteuid() != 0 {
+		ways["another program's variables"] = func(locked bool) bool {
+			pid, _ := sleeper()
+			out := run(locked, "/bin/sh", "-c", `grep -c LOCKTESTSECRET "/proc/$1/environ"`, "sh", pid)
+			return strings.TrimSpace(out) == "1"
+		}
+	}
+	if version() >= 6 {
+		ways["a signal"] = func(locked bool) bool {
+			pid, ended := sleeper()
+			run(locked, "/bin/sh", "-c", `kill -TERM "$1"`, "sh", pid)
+			select {
+			case <-ended:
+				return true
+			case <-time.After(3 * time.Second):
+				return false
+			}
+		}
+		ways["a socket without a file"] = func(locked bool) bool {
+			name := "@cullsnap-locktest-" + strconv.Itoa(os.Getpid())
+			if locked {
+				name += "-locked"
+			}
+			var listening net.ListenConfig
+			listener, err := listening.Listen(context.Background(), "unix", name)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = listener.Close() })
+			return strings.Contains(run(locked, self, helper, "connect", name), "connected")
+		}
+	}
+
+	for name, way := range ways {
+		t.Run(name, func(t *testing.T) {
+			require.True(t, way(false), "it fails without the lock too")
+			assert.False(t, way(true), "the lock leaves it open")
+		})
+	}
 }
