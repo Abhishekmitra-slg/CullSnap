@@ -65,7 +65,7 @@ func TestOwnAssistantAnswers(t *testing.T) {
 	assert.True(t, setup.Tested && setup.Agreed)
 	assert.Equal(t, "gpt-6-luna", setup.Model)
 	assert.InDelta(t, 0.5, setup.LimitUSD, 1e-9)
-	assert.True(t, setup.Free, "the stand-in provider is on this computer")
+	assert.False(t, setup.Free, "OpenAI is paid")
 
 	before := len(f.server.Requests())
 	require.NoError(t, f.a.StartAssistant(ownAssistantID, f.folder))
