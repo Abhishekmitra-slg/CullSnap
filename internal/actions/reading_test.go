@@ -410,6 +410,9 @@ func TestAProgramOfThePersonsOwnWorksWithPaths(t *testing.T) {
 		details, err := c.named("photo_details", map[string]any{"ids": []string{given}})
 		require.NoError(t, err, given)
 		assert.Contains(t, details, `"id":"p1","path":`+beach, given)
+		view, err := c.named("photo_view", map[string]any{"ids": []string{given}})
+		require.NoError(t, err, given)
+		assert.Contains(t, view, `"id":"p1","path":`+beach, given)
 	}
 
 	for _, outside := range []string{
@@ -423,7 +426,7 @@ func TestAProgramOfThePersonsOwnWorksWithPaths(t *testing.T) {
 		require.ErrorAs(t, err, &public, outside)
 		assert.Equal(t, actions.CodeUnknownID, public.Code, outside)
 	}
-	assert.Empty(t, c.lib.loaded)
+	assert.Len(t, c.lib.loaded, 4, "no picture of what was refused")
 }
 
 // Only a program of the person's own is given names, whatever a scope says.
