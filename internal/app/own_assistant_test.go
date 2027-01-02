@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/agent"
+	"cullsnap/internal/budget"
+	"cullsnap/internal/llm"
 	"cullsnap/internal/llm/llmtest"
 	"encoding/json"
 	"net/http"
@@ -119,4 +122,91 @@ func (f *cloudFixture) limits() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.DeleteFunc(slices.Clone(f.events), func(e string) bool { return !strings.HasPrefix(e, "agent:limit ") })
+}
+
+// refused says that the next message sends nothing.
+func (f *cloudFixture) refused(t *testing.T) {
+	t.Helper()
+	before := len(f.server.Requests())
+	f.server.Default(responsesText("must not be asked"))
+	require.Error(t, f.talk(t, "Go"))
+	assert.Len(t, f.server.Requests(), before)
+}
+
+func TestOwnAssistantSendsNothingAfterANewKey(t *testing.T) {
+	f := newOwnApp(t)
+	require.NoError(t, f.a.StartAssistant(ownAssistantID, f.folder))
+	f.server.Script(responsesText("Two photos."))
+	require.NoError(t, f.talk(t, "How many?"))
+
+	require.NoError(t, f.a.SaveAIProviderKey(f.id, testKey, false))
+	f.refused(t)
+}
+
+func TestOwnAssistantIsSetUpAgainAfterANewAddress(t *testing.T) {
+	f := newOwnApp(t)
+	id, err := f.a.SaveAIProvider(AIProviderInput{Profile: "custom", Name: "Own server", BaseURL: "https://ai.example.com/v1", Model: "m"})
+	require.NoError(t, err)
+	require.NoError(t, f.a.SaveAIProviderKey(id, testKey, false))
+	f.server.Script(llmtest.Answer(probeAnswer))
+	result, err := f.a.TestAIProvider(id)
+	require.NoError(t, err)
+	require.True(t, result.Works, result.Problem)
+	f.server.Script(
+		llmtest.Complete(llmtest.Completion{Calls: []llmtest.ToolCall{{ID: "c1", Name: "show_picture", Arguments: "{}"}}}),
+		llmtest.Answer(probeAnswer))
+	result, err = f.a.TestOwnAssistant(id, "")
+	require.NoError(t, err)
+	require.True(t, result.Works, result.Problem)
+
+	setup, err := f.a.GetOwnAssistant()
+	require.NoError(t, err)
+	require.False(t, setup.Agreed, "an agreement is for one provider")
+	asked, err := f.a.GetOwnAssistantConsent("")
+	require.NoError(t, err)
+	require.Error(t, f.a.AgreeToOwnAssistant(asked.Version, "elsewhere.example.com"))
+	require.NoError(t, f.a.AgreeToOwnAssistant(asked.Version, asked.Host))
+	require.NoError(t, f.a.StartAssistant(ownAssistantID, f.folder))
+
+	_, err = f.a.SaveAIProvider(AIProviderInput{ID: id, Profile: "custom", Name: "Own server", BaseURL: "https://ai.example.com/v2", Model: "m"})
+	require.NoError(t, err)
+	setup, err = f.a.GetOwnAssistant()
+	require.NoError(t, err)
+	assert.False(t, setup.Agreed)
+	assert.False(t, setup.Tested)
+	f.refused(t)
+}
+
+func TestOwnLimitsRefuseAnotherSetup(t *testing.T) {
+	f := newOwnApp(t)
+	p, err := f.a.provider(f.id)
+	require.NoError(t, err)
+	host, changes := hostOf(&p), f.a.ownChanges(f.id)
+
+	_, err = f.a.ownLimits(f.id, host, changes, llm.Price{})()
+	require.NoError(t, err)
+	for name, limits := range map[string]func() (budget.Limits, error){
+		"another provider": f.a.ownLimits("other", host, changes, llm.Price{}),
+		"another host":     f.a.ownLimits(f.id, "elsewhere.example.com", changes, llm.Price{}),
+		"changed since":    f.a.ownLimits(f.id, host, changes-1, llm.Price{}),
+	} {
+		_, err := limits()
+		assert.Error(t, err, name)
+	}
+}
+
+func TestOwnLimitIsRaisedOnlyAfterItPaused(t *testing.T) {
+	f := newOwnApp(t)
+	require.NoError(t, f.a.StartAssistant(ownAssistantID, f.folder))
+	f.a.raiseOwnLimit()
+	assert.Equal(t, ownDefaultLimit, f.a.own.limit)
+
+	f.a.noteOwnStop(agent.StopBudget)
+	f.a.raiseOwnLimit()
+	f.a.raiseOwnLimit()
+	assert.Equal(t, 2*ownDefaultLimit, f.a.own.limit)
+
+	f.a.noteOwnStop(agent.StopMonthBudget)
+	f.a.raiseOwnLimit()
+	assert.Equal(t, 2*ownDefaultLimit, f.a.own.limit)
 }

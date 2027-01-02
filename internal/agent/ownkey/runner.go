@@ -102,6 +102,8 @@ type conversation struct {
 	// messages that covers. 0 when the earlier part has changed since.
 	billed  int64
 	counted int
+	// renamed counts the calls whose id had to be replaced.
+	renamed int
 }
 
 // Models implements agent.Conversation. The model is chosen in Settings.
@@ -195,6 +197,11 @@ func (c *conversation) turn(ctx context.Context, prompt llm.Message) (agent.Turn
 			return ended(agent.StopMonthBudget)
 		case errors.As(err, &limit):
 			return ended(agent.StopBudget)
+		case refusedAsItIs(err):
+			// What was sent would be refused again, so the conversation goes back
+			// to where it was last answered.
+			c.rewind()
+			return agent.Turn{Usage: usage}, err
 		case err != nil:
 			// A message that got no answer at all is not kept, so that sending it
 			// again does not say it twice.
@@ -208,6 +215,14 @@ func (c *conversation) turn(ctx context.Context, prompt llm.Message) (agent.Turn
 			c.sink.Text(response.Text)
 		}
 		calls, extra := response.Calls, response.Extra
+		// An id that the conversation has already, as one that CullSnap gave after
+		// shortening can be, would join the wrong call and result.
+		for i := range calls {
+			if c.hasCall(calls[i].ID) {
+				c.renamed++
+				calls[i].ID, extra = fmt.Sprintf("call_again_%d", c.renamed), nil
+			}
+		}
 		// The calls of an answer that was cut off or refused are never run, and
 		// what came sealed with them can't go back without them.
 		if response.Finish != llm.FinishTools && len(calls) > 0 {
@@ -236,6 +251,27 @@ func (c *conversation) turn(ctx context.Context, prompt llm.Message) (agent.Turn
 		}
 	}
 	return ended(agent.StopMaxTurns)
+}
+
+// refusedAsItIs says that the provider would refuse the same conversation again.
+func refusedAsItIs(err error) bool {
+	var failed *llm.Error
+	return errors.As(err, &failed) && (failed.Kind == llm.BadRequest || failed.Kind == llm.TooLarge)
+}
+
+// rewind drops everything after the last answer that asked for nothing.
+func (c *conversation) rewind() {
+	end := len(c.messages)
+	for end > 0 && (c.messages[end-1].Role != llm.RoleAssistant || len(c.messages[end-1].Calls) > 0) {
+		end--
+	}
+	c.messages, c.billed, c.counted = c.messages[:end], 0, 0
+}
+
+func (c *conversation) hasCall(id string) bool {
+	return slices.ContainsFunc(c.messages, func(m llm.Message) bool {
+		return slices.ContainsFunc(m.Calls, func(call llm.ToolCall) bool { return call.ID == id })
+	})
 }
 
 // report says what the conversation has cost so far.

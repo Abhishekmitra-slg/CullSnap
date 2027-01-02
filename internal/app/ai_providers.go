@@ -581,7 +581,13 @@ func (a *App) SaveAIProvider(in AIProviderInput) (_ string, err error) {
 	if moved || old.Model != checked.Model || old.Auth != checked.Auth {
 		a.stopCloudRuns(old.ID)
 	}
+	if moved || old.Auth != checked.Auth {
+		a.ownProviderChanged(old.ID)
+	}
 	if moved {
+		if err := a.forgetOwnSetup(old.ID); err != nil {
+			return "", err
+		}
 		// The key goes first. A row that never had one in the keychain has nothing to
 		// leave behind, also where there is no keychain.
 		if err := a.keyStore().Delete(ctx, keyID(&old)); err != nil && old.KeyHint != "" {
@@ -652,6 +658,7 @@ func (a *App) SaveAIProviderKey(id, key string, untilQuit bool) (err error) {
 		return userError("The key could not be saved")
 	}
 	a.setSessionKey(id, untilQuit)
+	a.ownProviderChanged(id)
 	_, err = a.changeProvider(id, func(p *storage.AIProvider) error {
 		// KeyHint says that the keychain holds a key, so that it is not forgotten
 		// there when the provider goes. A key until quit leaves that one in place.

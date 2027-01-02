@@ -221,7 +221,7 @@ func (r Responses) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespo
 	}
 	out.Text = reply.Scrub(strings.Join(texts, ""))
 
-	reason := ""
+	reason, replaced := "", false
 	if a.Incomplete != nil {
 		reason = a.Incomplete.Reason
 	}
@@ -233,13 +233,22 @@ func (r Responses) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatRespo
 		out.Finish = llm.FinishLength
 	case len(found) > 0:
 		out.Finish = llm.FinishTools
+		given := make([]string, len(found))
+		for i := range found {
+			given[i] = found[i].ID
+		}
 		if out.Calls, err = llm.CheckCalls(found, req.Tools, len(req.Messages)); err != nil {
 			return bad(nil)
+		}
+		for i := range out.Calls {
+			replaced = replaced || out.Calls[i].ID != given[i]
 		}
 	default:
 		out.Finish = llm.FinishDone
 	}
-	if out.Finish == llm.FinishTools || out.Finish == llm.FinishDone {
+	// What came names the calls by the ids it came with. With one replaced, the
+	// answer is written again from its words and calls.
+	if !replaced && (out.Finish == llm.FinishTools || out.Finish == llm.FinishDone) {
 		data, err := json.Marshal(a.Output)
 		switch {
 		case err == nil && len(data) <= llm.MaxExtra && !reply.HoldsKey(data):

@@ -321,3 +321,84 @@ func TestBoundCountsFromWhatWasBilled(t *testing.T) {
 	assert.Equal(t, int64(50+4+messageBytes+pictureTokens+pictureTokens/4), c.bound(nil))
 	assert.Greater(t, all, int64(len(instructions)))
 }
+
+func TestWhatTheModelIsToldOfACallNotRun(t *testing.T) {
+	refused := calls("photo_view")
+	refused.response.Calls[0].Refused = "The arguments can't be used."
+	for want, first := range map[string]step{
+		"There is no such tool.":       calls("photo_delete"),
+		"The arguments can't be used.": refused,
+	} {
+		f := setup(t, budget.USD, first, says("ok"))
+		_, err := f.ask(t, "go")
+		require.NoError(t, err)
+		assert.Zero(t, f.ran)
+		assert.Equal(t, want, f.model.asked[1].Messages[2].Text)
+	}
+}
+
+func TestARefusedConversationGoesBack(t *testing.T) {
+	for _, kind := range []llm.Kind{llm.BadRequest, llm.TooLarge} {
+		bad := step{err: &llm.Error{Kind: kind, Billed: llm.BilledNo}}
+		steps := []step{says("hello"), calls("photo_view"), bad}
+		if kind == llm.TooLarge {
+			steps = append(steps, bad) // shortened and tried once more
+		}
+		f := setup(t, budget.USD, steps...)
+		_, err := f.ask(t, "first")
+		require.NoError(t, err)
+		_, err = f.ask(t, "second")
+		var failure *Failure
+		require.ErrorAs(t, err, &failure)
+		assert.Empty(t, f.model.steps, "every step was asked for")
+
+		f.model.steps = []step{says("fine")}
+		_, err = f.ask(t, "third")
+		require.NoError(t, err)
+		sent := f.model.asked[len(f.model.asked)-1].Messages
+		require.Len(t, sent, 3, "the first turn and the new message")
+		assert.Equal(t, "third", sent[2].Text)
+	}
+}
+
+func TestTooLargeIsShortenedOnce(t *testing.T) {
+	f := setup(t, budget.USD, step{err: &llm.Error{Kind: llm.TooLarge, Billed: llm.BilledNo}}, says("fine"))
+	_, err := f.ask(t, "go")
+	require.NoError(t, err)
+	assert.Len(t, f.model.asked, 2)
+}
+
+func TestTheCostThatTheProviderTellsCounts(t *testing.T) {
+	told := says("ok")
+	told.response.Usage.Cost, told.response.Usage.HasCost = budget.USD/10, true
+	f := setup(t, budget.USD, told)
+	_, err := f.ask(t, "go")
+	require.NoError(t, err)
+	assert.Equal(t, budget.USD/10, f.talk.config.Run.Spent().Cost)
+}
+
+func TestACallIDIsNotUsedTwice(t *testing.T) {
+	f := setup(t, budget.USD, calls("photo_view"), calls("photo_view"), says("ok"))
+	_, err := f.ask(t, "go")
+	require.NoError(t, err)
+	sent := f.model.asked[2].Messages
+	require.Len(t, sent, 5)
+	assert.NotEqual(t, sent[1].Calls[0].ID, sent[3].Calls[0].ID)
+	assert.Equal(t, sent[3].Calls[0].ID, sent[4].CallID)
+	assert.Empty(t, sent[3].Extra)
+	assert.NotEmpty(t, sent[1].Extra)
+}
+
+func TestShorteningNeverPartsACallFromItsResult(t *testing.T) {
+	c := setup(t, budget.USD).talk
+	c.messages = []llm.Message{{Role: llm.RoleUser, Text: "go"}}
+	for i := range 5 {
+		a, b := string(rune('a'+i)), string(rune('A'+i))
+		c.messages = append(c.messages,
+			llm.Message{Role: llm.RoleAssistant, Calls: []llm.ToolCall{{ID: a, Name: "photo_view"}, {ID: b, Name: "photo_view"}}},
+			llm.Message{Role: llm.RoleTool, CallID: a}, llm.Message{Role: llm.RoleTool, CallID: b})
+	}
+	c.messages = append(c.messages, llm.Message{Role: llm.RoleUser, Text: "and"})
+	c.shorten(nil, 0)
+	require.NoError(t, llm.ChatRequest{Model: "m", MaxOutput: 1, Messages: c.messages}.Check())
+}

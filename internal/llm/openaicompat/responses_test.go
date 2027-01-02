@@ -18,7 +18,7 @@ func responsesFor(t *testing.T, server *llmtest.Server) openaicompat.Responses {
 	profile, ok := llm.ProfileByID("openai")
 	require.True(t, ok)
 	require.Equal(t, openaicompat.ChatResponses, profile.ChatAPI)
-	key, err := secrets.NewKey("sk-test-1234567890abcdef")
+	key, err := secrets.NewKey(marker)
 	require.NoError(t, err)
 	p, err := openaicompat.New(server.Endpoint(profile, key))
 	require.NoError(t, err)
@@ -121,4 +121,45 @@ func TestResponsesAnswers(t *testing.T) {
 			assert.Empty(t, got.Calls)
 		})
 	}
+}
+
+func TestResponsesKeepTheKeyOut(t *testing.T) {
+	text := `{"type":"message","content":[{"type":"output_text","text":"it is ` + marker + `"}]}`
+	call := `{"type":"function_call","call_id":"call_1","name":"photo_view","arguments":"{\"a\":\"` + marker + `\"}"}`
+	sealed := `{"type":"reasoning","encrypted_content":"` + marker + `"}`
+	plain := `{"type":"function_call","call_id":"call_1","name":"photo_view","arguments":"{}"}`
+	ask := func(output string) (llm.ChatResponse, error) {
+		server := llmtest.New(t)
+		server.Script(answerWith(`{"status":"completed",` + usage + `,"output":[` + output + `]}`))
+		return responsesFor(t, server).Chat(t.Context(), llm.ChatRequest{
+			Model: "gpt-6-luna", Tools: []llm.ToolSpec{tool}, MaxOutput: 100,
+			Messages: []llm.Message{{Role: llm.RoleUser, Text: "Look"}},
+		})
+	}
+
+	got, err := ask(text)
+	require.NoError(t, err)
+	assert.NotContains(t, got.Text, marker)
+	assert.Empty(t, got.Extra)
+
+	got, err = ask(call)
+	require.Error(t, err, "what came holds the key, so it can't go back")
+	assert.Empty(t, got.Calls)
+
+	_, err = ask(sealed + "," + plain)
+	require.Error(t, err)
+}
+
+func TestResponsesWithoutAnIDIsWrittenAgain(t *testing.T) {
+	server := llmtest.New(t)
+	server.Script(answerWith(`{"status":"completed",` + usage +
+		`,"output":[{"type":"function_call","call_id":"","name":"photo_view","arguments":"{}"}]}`))
+	got, err := responsesFor(t, server).Chat(t.Context(), llm.ChatRequest{
+		Model: "gpt-6-luna", Tools: []llm.ToolSpec{tool}, MaxOutput: 100,
+		Messages: []llm.Message{{Role: llm.RoleUser, Text: "Look"}},
+	})
+	require.NoError(t, err)
+	require.Len(t, got.Calls, 1)
+	assert.NotEmpty(t, got.Calls[0].ID)
+	assert.Empty(t, got.Extra)
 }
