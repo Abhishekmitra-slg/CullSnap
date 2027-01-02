@@ -280,7 +280,9 @@ func TestCardsGoWithWhatAllowedThem(t *testing.T) {
 	ask()
 	require.NoError(t, a.SetConnectionPermission(s.id, "export", "off"))
 	assert.Len(t, waiting(), 1, "another permission")
+	before := told.Load()
 	require.NoError(t, a.SetConnectionPermission(s.id, "settings", "off"))
+	assert.Greater(t, told.Load(), before)
 	assert.Empty(t, waiting())
 	require.NoError(t, a.SetConnectionPermission(s.id, "settings", "ask"))
 
@@ -335,4 +337,28 @@ func TestNoEntryNamesAnAppThatWillNotStay(t *testing.T) {
 
 	_, err := a.GetConnectionEntry(s.id)
 	require.ErrorContains(t, err, install.ErrTemporary.Error())
+}
+
+// A program that sees the shown folder is told of others without their paths,
+// which often name a client.
+func TestTheListOfFoldersNamesThePermittedOnesOnly(t *testing.T) {
+	a, s := newShell(t)
+	other := t.TempDir()
+	require.NoError(t, a.store.AddRecent(other))
+	require.NoError(t, a.store.AddRecent(s.folder))
+
+	out, said, code := s.run("", "shoots", "list", "--json")
+	require.Equal(t, pipe.ExitDone, code, said)
+	var listed struct {
+		Shoots []struct{ ID, Path string }
+	}
+	first, _, _ := strings.Cut(out, "\n")
+	require.NoError(t, json.Unmarshal([]byte(first), &listed))
+	require.Len(t, listed.Shoots, 2)
+	var paths []string
+	for _, shoot := range listed.Shoots {
+		paths = append(paths, shoot.Path)
+	}
+	assert.ElementsMatch(t, []string{"", s.folder}, paths)
+	assert.NotContains(t, out, filepath.Base(other)+`"`)
 }

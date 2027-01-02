@@ -82,7 +82,7 @@ export function ProgramRow({program, locked, open, onToggle, change}: ProgramRow
                             {part.steps.map(row)}
                         </div>
                     ))}
-                    <fieldset className={`${settings.block} ${styles.plain}`}>
+                    <fieldset className={`${settings.block} ${styles.plain} ${styles.folders}`}>
                         <legend className={settings.group}>Folders</legend>
                         {folders.map(folder => (
                             <label key={folder.value} className={styles.folder}>

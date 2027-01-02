@@ -151,7 +151,9 @@ var askGroups = map[string]permission.Group{
 }
 
 // AskUnder reports whether a request of this kind can be made only while group
-// is on. Naming and merging people also need their faces to be seen.
+// is on. Naming and merging people also need their faces to be seen, which
+// photos that are switched off take with them.
 func AskUnder(kind string, group permission.Group) bool {
-	return askGroups[kind] == group || group == permission.Faces && askGroups[kind] == permission.People
+	return askGroups[kind] == group ||
+		(group == permission.Faces || group == permission.Photos) && askGroups[kind] == permission.People
 }
