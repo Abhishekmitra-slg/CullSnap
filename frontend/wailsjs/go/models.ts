@@ -756,6 +756,56 @@ export namespace app {
 		    return a;
 		}
 	}
+	export class AgentConsent {
+	    version: number;
+	    name: string;
+	    publisher: string;
+	    sendsTo: string;
+	    sees: string[];
+	    canStill: string;
+	    stillSends: string;
+	    custom: boolean;
+	    unchecked: boolean;
+	    storedKeys: boolean;
+	    sample?: AIConsentSample;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentConsent(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.name = source["name"];
+	        this.publisher = source["publisher"];
+	        this.sendsTo = source["sendsTo"];
+	        this.sees = source["sees"];
+	        this.canStill = source["canStill"];
+	        this.stillSends = source["stillSends"];
+	        this.custom = source["custom"];
+	        this.unchecked = source["unchecked"];
+	        this.storedKeys = source["storedKeys"];
+	        this.sample = this.convertValues(source["sample"], AIConsentSample);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class AgentInfo {
 	    id: string;
 	    name: string;

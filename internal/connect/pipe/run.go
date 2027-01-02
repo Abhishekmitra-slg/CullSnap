@@ -28,14 +28,14 @@ const (
 const (
 	// answerLimit is how long the app has to answer the greeting.
 	answerLimit = 10 * time.Second
-	// Once the input has ended, answers are waited for until none has come for
-	// quiet, and for lastAnswers at most.
-	quiet       = time.Second
-	lastAnswers = 5 * time.Second
 )
 
-// A test replaces it.
-var samePeer = SamePeer
+// Tests replace these.
+var (
+	samePeer = SamePeer
+	// lastAnswers is how long answers are waited for once the input has ended.
+	lastAnswers = 10 * time.Second
+)
 
 type failure struct {
 	code int
@@ -122,19 +122,25 @@ func run(configDir, id string, in io.Reader, out io.Writer) error {
 	defer func() { _ = conn.Close() }()
 
 	sent, received := make(chan error, 1), make(chan error, 1)
-	arrived := make(chan struct{}, 1)
+	calls := newPending()
 	go func() { // the program to the app: the end of standard input ends the pipe
-		_, err := io.Copy(conn, in)
+		written := &lines{note: func(line []byte) { calls.note(line, true) }}
+		_, err := io.Copy(conn, io.TeeReader(in, written))
+		// A last call without a line end is a call all the same.
+		if err == nil && len(written.rest) > 0 {
+			calls.note(written.rest, true)
+			_, err = conn.Write([]byte("\n"))
+		}
 		sent <- err
 	}()
 	go func() { // the app to the program
-		_, err := io.Copy(signal{out, arrived}, reader)
+		_, err := io.Copy(io.MultiWriter(out, &lines{note: func(line []byte) { calls.note(line, false) }}), reader)
 		received <- err
 	}()
 	select {
 	case err = <-sent:
 		if err == nil {
-			err = drain(arrived, received)
+			return drain(calls, received)
 		}
 	case err = <-received:
 		if err == nil {
@@ -147,36 +153,24 @@ func run(configDir, id string, in io.Reader, out io.Writer) error {
 	return nil
 }
 
-// drain waits for the answers on their way once the input has ended: a script
-// writes its calls and closes its end. Closing only the sending half would not
-// do, as the app's side drops what it has not answered when its input ends.
-func drain(arrived <-chan struct{}, received <-chan error) error {
+// drain waits for the answers on their way once the input has ended. Closing
+// only the sending half would not do, as the app's side drops what it has not
+// answered when its input ends.
+func drain(calls *pending, received <-chan error) error {
 	limit := time.After(lastAnswers)
-	for {
+	for calls.count() > 0 {
 		select {
-		case <-arrived:
-		case <-time.After(quiet):
-			return nil
+		case <-calls.changed:
 		case <-limit:
-			return nil
+			return fmt.Errorf("%d calls got no answer in time: keep the input open until they do", calls.count())
 		case err := <-received:
+			if err == nil && calls.count() > 0 {
+				err = errors.New("CullSnap ended the connection before every call was answered")
+			}
 			return err
 		}
 	}
-}
-
-// signal says that something was written, without ever waiting to say it.
-type signal struct {
-	io.Writer
-	arrived chan<- struct{}
-}
-
-func (s signal) Write(p []byte) (int, error) {
-	select {
-	case s.arrived <- struct{}{}:
-	default:
-	}
-	return s.Writer.Write(p)
+	return nil
 }
 
 // greet reaches the app and proves which connection this is. What follows the

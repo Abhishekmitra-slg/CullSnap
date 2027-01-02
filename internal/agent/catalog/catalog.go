@@ -164,6 +164,9 @@ type Lockdown struct {
 	// OwnTools are the agent's tools that stay on and are known to be harmless.
 	OwnTools    []string `json:"ownTools,omitempty"`
 	CheckedUpTo string   `json:"checkedUpTo,omitempty"`
+	// CanStill says what the agent's program can do although its own tools are
+	// switched off. The setup sheet shows it.
+	CanStill string `json:"canStill,omitempty"`
 	// StillSends is what the agent sends its maker although CullSnap switched
 	// its reports off. The setup screen shows it, because the person decides
 	// whether to use the agent.

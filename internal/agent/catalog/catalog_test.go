@@ -104,3 +104,15 @@ func TestParseRefusesUnknownAndTrailingData(t *testing.T) {
 	_, err = Parse([]byte(`{"agents":[]}{}`))
 	assert.ErrorContains(t, err, "after its end")
 }
+
+// The setup sheet says what a program can still do. Without the sentence it
+// would promise more than the switching off holds.
+func TestEveryLockedDownAgentSaysWhatItCanStillDo(t *testing.T) {
+	c, err := Default()
+	require.NoError(t, err)
+	for i := range c.Agents {
+		if c.Agents[i].Lockdown.Recognise != "" {
+			assert.NotEmpty(t, c.Agents[i].Lockdown.CanStill, c.Agents[i].ID)
+		}
+	}
+}
