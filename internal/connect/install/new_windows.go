@@ -3,11 +3,11 @@
 package install
 
 import (
+	"cullsnap/internal/paths"
 	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"unsafe"
 
@@ -24,20 +24,23 @@ var carried embed.FS
 // New returns the command of this system. recordPath is the file in which
 // CullSnap keeps what it installed.
 func New(recordPath string) (Command, error) {
-	local := os.Getenv("LOCALAPPDATA")
-	if !filepath.IsAbs(local) {
-		return nil, errors.New("failed to find the folder for programs: LOCALAPPDATA is not set")
+	place, err := paths.Command()
+	if err != nil {
+		return nil, fmt.Errorf("failed to find the folder for the command: %w", err)
 	}
 	content, err := carried.ReadFile("pipe/cullsnap.exe")
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("failed to read the command the app carries: %w", err)
 	}
-	return &program{
-		path:    filepath.Join(local, "CullSnap", "bin", "cullsnap.exe"),
+	command := &program{
+		path:    filepath.Join(place.Dir, "cullsnap.exe"),
 		content: content,
-		userDir: registryPath{key: "Environment", changed: tellPrograms},
 		record:  recordFile(recordPath),
-	}, nil
+	}
+	if !place.Redirected {
+		command.userDir = registryPath{key: "Environment", changed: tellPrograms}
+	}
+	return command, nil
 }
 
 // registryPath is the person's own Path value.

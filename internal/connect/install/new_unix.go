@@ -3,6 +3,7 @@
 package install
 
 import (
+	"cullsnap/internal/paths"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,9 +12,9 @@ import (
 // New returns the command of this system. recordPath is the file in which
 // CullSnap keeps what it installed.
 func New(recordPath string) (Command, error) {
-	home, err := os.UserHomeDir()
+	place, err := paths.Command()
 	if err != nil {
-		return nil, fmt.Errorf("failed to find the home folder: %w", err)
+		return nil, fmt.Errorf("failed to find the folder for the command: %w", err)
 	}
 	executable, err := os.Executable()
 	if err != nil {
@@ -24,5 +25,13 @@ func New(recordPath string) (Command, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to find the app: %w", err)
 	}
-	return newLink(home, executable, os.Getenv("APPIMAGE"), os.Getenv("PATH"), recordPath), nil
+	var others []string
+	if !place.Redirected {
+		others = []string{"/opt/homebrew/bin/cullsnap", "/usr/local/bin/cullsnap"}
+	}
+	appDir := os.Getenv("APPDIR")
+	if resolved, err := filepath.EvalSymlinks(appDir); err == nil && appDir != "" {
+		appDir = resolved
+	}
+	return newLink(place.Dir, executable, os.Getenv("APPIMAGE"), appDir, os.Getenv("PATH"), recordPath, others), nil
 }

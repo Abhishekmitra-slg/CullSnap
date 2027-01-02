@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // State says what is at the place of the command.
@@ -47,9 +48,20 @@ var ErrForeign = errors.New("there is already a program called cullsnap there, a
 
 // record is what CullSnap remembers of its own install, to know it again.
 type record struct {
-	Target    string `json:"target,omitempty"`    // of the link
-	SHA256    string `json:"sha256,omitempty"`    // of the written program
+	// Both hold the old and the new one while a change is under way, so that
+	// what a stopped or refused change leaves is still known as ours.
+	Targets []string `json:"targets,omitempty"` // of the link
+	Hashes  []string `json:"hashes,omitempty"`  // of the written program
+
 	AddedPath string `json:"addedPath,omitempty"` // what was put at the end of Path
+}
+
+// with returns list with value in it once.
+func with(list []string, value string) []string {
+	if slices.Contains(list, value) {
+		return list
+	}
+	return append(slices.Clone(list), value)
 }
 
 type recordFile string

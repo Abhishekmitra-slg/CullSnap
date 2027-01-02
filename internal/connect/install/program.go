@@ -23,9 +23,13 @@ type userPath interface {
 // program is the command of Windows.
 type program struct {
 	path    string
-	content []byte // nil in a build without the command
-	userDir userPath
+	content []byte   // nil in a build without the command
+	userDir userPath // nil where the person's PATH is left alone
 	record  recordFile
+
+	// Set by tests, for a program that runs and a virus scanner.
+	rename   func(from, to string) error
+	readBack func(name string) ([]byte, error)
 }
 
 var errNoProgram = errors.New("this build has no command line tool")
@@ -58,7 +62,7 @@ func (p *program) look() (State, record, error) {
 	switch hash := hashOf(data); {
 	case p.content != nil && hash == hashOf(p.content):
 		return Installed, known, nil
-	case hash == known.SHA256:
+	case slices.Contains(known.Hashes, hash):
 		return NeedsRepair, known, nil
 	}
 	return Foreign, known, nil
@@ -73,6 +77,9 @@ func (p *program) Status() (Status, error) {
 	}
 	status.State = state
 	status.Removable = state == Installed || state == NeedsRepair
+	if p.userDir == nil {
+		return status, nil
+	}
 	value, _, err := p.userDir.Read()
 	if err != nil {
 		return status, err
@@ -97,20 +104,20 @@ func (p *program) Install() error {
 	if state == Foreign {
 		return fmt.Errorf("failed to install at %s: %w", p.path, ErrForeign)
 	}
-	// Noted before writing, so that what a stopped run leaves is still ours.
-	known.SHA256 = hashOf(p.content)
-	if state != Installed {
-		if err := p.write(known); err != nil {
-			return err
-		}
-	} else if err := p.record.write(known); err != nil {
+	if state == Installed {
+		known.Hashes = []string{hashOf(p.content)}
+		err = p.record.write(known)
+	} else {
+		err = p.write(&known)
+	}
+	if err != nil {
 		return err
 	}
 	return p.addToPath(known)
 }
 
 // write puts the program in place, whole or not at all.
-func (p *program) write(known record) (err error) {
+func (p *program) write(known *record) (err error) {
 	dir := filepath.Dir(p.path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("failed to make the folder of the command: %w", err)
@@ -129,20 +136,33 @@ func (p *program) write(known record) (err error) {
 		return fmt.Errorf("failed to write the command: %w", err)
 	}
 	// A virus scanner may have changed or taken the file.
-	written, err := os.ReadFile(file.Name())
+	readBack, rename := p.readBack, p.rename
+	if readBack == nil {
+		readBack = os.ReadFile
+	}
+	if rename == nil {
+		rename = os.Rename
+	}
+	written, err := readBack(file.Name())
 	if err != nil || hashOf(written) != hashOf(p.content) {
 		return errors.Join(errors.New("the command could not be written as it is; a virus scanner may have stopped it"), err)
 	}
-	if err := p.record.write(known); err != nil {
+	// With the old hash kept: Windows refuses the rename while the command runs.
+	known.Hashes = with(known.Hashes, hashOf(p.content))
+	if err := p.record.write(*known); err != nil {
 		return err
 	}
-	if err := os.Rename(file.Name(), p.path); err != nil {
+	if err := rename(file.Name(), p.path); err != nil {
 		return fmt.Errorf("failed to put the command in place, which fails while it runs: %w", err)
 	}
-	return nil
+	known.Hashes = []string{hashOf(p.content)}
+	return p.record.write(*known)
 }
 
 func (p *program) addToPath(known record) error {
+	if p.userDir == nil {
+		return nil
+	}
 	value, expand, err := p.userDir.Read()
 	if err != nil {
 		return err
@@ -175,7 +195,7 @@ func (p *program) Remove() error {
 			return fmt.Errorf("failed to remove the command, which fails while it runs: %w", err)
 		}
 	}
-	if known.AddedPath != "" {
+	if known.AddedPath != "" && p.userDir != nil {
 		if err := p.removeFromPath(known.AddedPath); err != nil {
 			return err
 		}
@@ -209,6 +229,5 @@ func (p *program) Refresh() error {
 	if err != nil || state != NeedsRepair {
 		return err
 	}
-	known.SHA256 = hashOf(p.content)
-	return p.write(known)
+	return p.write(&known)
 }

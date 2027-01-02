@@ -21,16 +21,22 @@ type link struct {
 	goos   string
 }
 
-func newLink(home, executable, appImage, search, recordPath string) *link {
+// newLink makes the command for the app that runs as executable. appImage and
+// appDir are the AppImage's variables.
+func newLink(dir, executable, appImage, appDir, search, recordPath string, others []string) *link {
 	target := executable
-	// An AppImage runs from a folder that is gone once it ends.
-	if appImage != "" {
-		target = appImage
+	// An AppImage runs from a folder that is gone once it ends, so the link has
+	// to lead to the file. Every program started from an AppImage, a terminal
+	// for one, hands these variables on: they count only if we run from there.
+	if appImage != "" && appDir != "" {
+		if rel, err := filepath.Rel(appDir, executable); err == nil && filepath.IsLocal(rel) {
+			target = appImage
+		}
 	}
 	return &link{
-		path:   filepath.Join(home, ".local", "bin", "cullsnap"),
+		path:   filepath.Join(dir, "cullsnap"),
 		target: target,
-		others: []string{"/opt/homebrew/bin/cullsnap", "/usr/local/bin/cullsnap"},
+		others: others,
 		search: search,
 		record: recordFile(recordPath),
 		goos:   runtime.GOOS,
@@ -65,7 +71,7 @@ func (l *link) Status() (Status, error) {
 	case dest == l.target:
 		status.State, status.Removable = Installed, true
 	// An app that was moved or renamed by an update keeps CullSnap in its name.
-	case dest == known.Target || strings.HasPrefix(filepath.Base(dest), "CullSnap"):
+	case slices.Contains(known.Targets, dest) || strings.HasPrefix(filepath.Base(dest), "CullSnap"):
 		status.State, status.Removable = NeedsRepair, true
 	default:
 		status.State = Foreign
@@ -93,23 +99,29 @@ func (l *link) Install() error {
 		return nil
 	case Foreign:
 		return fmt.Errorf("failed to install at %s: %w", l.path, ErrForeign)
-	case NeedsRepair:
+	}
+	// Noted before anything is removed, with the old link's target kept.
+	known, err := l.record.read()
+	if err != nil {
+		return err
+	}
+	known.Targets = with(known.Targets, l.target)
+	if err := l.record.write(known); err != nil {
+		return err
+	}
+	if status.State == NeedsRepair {
 		if err := os.Remove(l.path); err != nil {
 			return fmt.Errorf("failed to remove the old link: %w", err)
 		}
-	case Missing:
-		if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil { // #nosec G301 -- a folder of programs
-			return fmt.Errorf("failed to make the folder of the command: %w", err)
-		}
-	}
-	if err := l.record.write(record{Target: l.target}); err != nil {
-		return err
+	} else if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil { // #nosec G301 -- a folder of programs
+		return fmt.Errorf("failed to make the folder of the command: %w", err)
 	}
 	// Symlink never replaces what has appeared meanwhile.
 	if err := os.Symlink(l.target, l.path); err != nil {
 		return fmt.Errorf("failed to make the link %s: %w", l.path, err)
 	}
-	return nil
+	known.Targets = []string{l.target}
+	return l.record.write(known)
 }
 
 // Remove implements Command.

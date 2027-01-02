@@ -1,9 +1,12 @@
 package install
 
 import (
+	"cullsnap/internal/paths"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,9 +15,9 @@ import (
 
 func linkIn(t *testing.T, home, target string) *link {
 	t.Helper()
-	l := newLink(home, target, "", filepath.Join(home, ".local", "bin"), filepath.Join(home, "record", "install.json"))
-	l.others = []string{filepath.Join(home, "brew", "cullsnap")}
-	return l
+	dir := filepath.Join(home, ".local", "bin")
+	return newLink(dir, target, "", "", dir, filepath.Join(home, "record", "install.json"),
+		[]string{filepath.Join(home, "brew", "cullsnap")})
 }
 
 func stateOf(t *testing.T, c Command) State {
@@ -111,8 +114,121 @@ func TestNoLinkIntoAFolderThatGoesAway(t *testing.T) {
 }
 
 func TestAnAppImageIsLinkedWhereItLies(t *testing.T) {
-	l := newLink("/home/a", "/tmp/.mount_x/usr/bin/CullSnap", "/home/a/CullSnap.AppImage", "", "r")
-	assert.Equal(t, "/home/a/CullSnap.AppImage", l.target)
+	mount := filepath.Join(t.TempDir(), ".mount_x")
+	running := filepath.Join(mount, "usr", "bin", "CullSnap")
+	own := newLink("bin", running, "CullSnap.AppImage", mount, "", "r", nil)
+	assert.Equal(t, "CullSnap.AppImage", own.target)
+
+	// A terminal that is an AppImage hands its variables on.
+	installed := filepath.Join(t.TempDir(), "CullSnap")
+	foreign := newLink("bin", installed, "Terminal.AppImage", mount, "", "r", nil)
+	assert.Equal(t, installed, foreign.target)
+	assert.Equal(t, installed, newLink("bin", installed, "Terminal.AppImage", "", "", "r", nil).target)
+}
+
+// Each way of knowing a link as ours, alone.
+func TestALinkIsKnownByTheRecordOrByItsName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows gets a program of its own, not a link")
+	}
+	home := t.TempDir()
+	require.NoError(t, linkIn(t, home, filepath.Join(home, "app.bin")).Install())
+	moved := linkIn(t, home, filepath.Join(home, "new.bin"))
+	assert.Equal(t, NeedsRepair, stateOf(t, moved), "by the record")
+
+	require.NoError(t, moved.record.remove())
+	assert.Equal(t, Foreign, stateOf(t, moved))
+	require.NoError(t, os.Remove(moved.path))
+	require.NoError(t, os.Symlink(filepath.Join(home, "old", "CullSnap-linux-amd64"), moved.path))
+	assert.Equal(t, NeedsRepair, stateOf(t, moved), "by its name")
+}
+
+func TestARepairThatCannotBeNotedKeepsTheOldLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows gets a program of its own, not a link")
+	}
+	home := t.TempDir()
+	require.NoError(t, linkIn(t, home, filepath.Join(home, "CullSnap")).Install())
+	moved := linkIn(t, home, filepath.Join(home, "CullSnap-new"))
+	require.NoError(t, os.WriteFile(filepath.Join(home, "file"), nil, 0o600))
+	moved.record = recordFile(filepath.Join(home, "file", "install.json"))
+	require.Error(t, moved.Install())
+	dest, err := os.Readlink(moved.path)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(home, "CullSnap"), dest)
+}
+
+// A harness keeps `cullsnap mcp` open, and Windows then refuses the rename.
+func TestAnUpdateWhileTheCommandRuns(t *testing.T) {
+	dir := t.TempDir()
+	path := &fakePath{value: "a"}
+	require.NoError(t, programIn(dir, "one", path).Install())
+
+	busy := func(string, string) error { return errors.New("in use") }
+	for _, content := range []string{"two", "three"} {
+		newer := programIn(dir, content, path)
+		newer.rename = busy
+		require.Error(t, newer.Refresh())
+		assert.Equal(t, NeedsRepair, stateOf(t, newer), content)
+		require.Error(t, newer.Install())
+	}
+	left, err := os.ReadDir(filepath.Join(dir, "bin"))
+	require.NoError(t, err)
+	assert.Len(t, left, 1)
+
+	// At the next start it goes, and it can still be removed.
+	newer := programIn(dir, "three", path)
+	require.NoError(t, newer.Refresh())
+	assert.Equal(t, Installed, stateOf(t, newer))
+	require.NoError(t, newer.Remove())
+	assert.Equal(t, "a", path.value)
+}
+
+func TestAFileThatWasChangedWhileWritingIsNotInstalled(t *testing.T) {
+	path := &fakePath{}
+	p := programIn(t.TempDir(), "one", path)
+	p.readBack = func(string) ([]byte, error) { return []byte("cleaned"), nil }
+	assert.ErrorContains(t, p.Install(), "virus scanner")
+	assert.NoFileExists(t, p.path)
+	assert.Zero(t, path.writes)
+}
+
+func TestOurFolderIsFoundOnPathHoweverItIsWritten(t *testing.T) {
+	dir := t.TempDir()
+	for _, entry := range []string{strings.ToUpper(filepath.Join(dir, "bin")), filepath.Join(dir, "bin") + `\`} {
+		path := &fakePath{value: "a;" + entry}
+		p := programIn(dir, "one", path)
+		require.NoError(t, p.Install())
+		status, err := p.Status()
+		require.NoError(t, err)
+		assert.True(t, status.OnPath, entry)
+		assert.Zero(t, path.writes, entry)
+		require.NoError(t, p.Remove())
+	}
+}
+
+func TestALinkInTheProgramsPlaceStays(t *testing.T) {
+	dir := t.TempDir()
+	p := programIn(dir, "one", &fakePath{})
+	require.NoError(t, os.MkdirAll(filepath.Dir(p.path), 0o700))
+	target := filepath.Join(dir, "target")
+	require.NoError(t, os.WriteFile(target, []byte("one"), 0o700))
+	if err := os.Symlink(target, p.path); err != nil {
+		t.Skip("links cannot be made here:", err)
+	}
+	assert.Equal(t, Foreign, stateOf(t, p))
+	assert.ErrorIs(t, p.Remove(), ErrForeign)
+}
+
+func TestARedirectedDataFolderKeepsTheCommandInside(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(paths.DataDirEnv, dir)
+	command, err := New(filepath.Join(dir, "install.json"))
+	require.NoError(t, err)
+	status, err := command.Status()
+	require.NoError(t, err)
+	assert.Equal(t, Missing, status.State)
+	assert.Equal(t, filepath.Join(dir, "bin"), filepath.Dir(status.Path))
 }
 
 type fakePath struct {
