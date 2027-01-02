@@ -22,6 +22,8 @@ export interface ConversationActions extends ProposalActions, RequestActions {
     onShowFiles?: (files: readonly string[]) => void;
     /** Opens where the limit of a conversation is set. */
     onChangeLimit?: () => void;
+    /** Turns "let it mark photos itself" on or off. Missing hides the switch. */
+    onDirect?: (on: boolean) => void;
 }
 
 export interface ConversationProps {
@@ -82,7 +84,7 @@ function running(items: readonly Item[]) {
 
 export function Conversation({name, where, folder, model, notice, instead, waiting = [], reviewing, sendLabel, actions}: ConversationProps) {
     const conversation = useConversation();
-    const {state, reason, items, usage, cost, clipped} = conversation;
+    const {state, reason, items, usage, cost, clipped, direct, subject} = conversation;
     const busy = state === 'starting' || state === 'working' || state === 'stopping';
     const suggested = items.some(item => item.kind === 'proposal');
     const earlier = waiting.filter(p => !items.some(item => item.kind === 'proposal' && item.proposal.run === p.run));
@@ -106,6 +108,16 @@ export function Conversation({name, where, folder, model, notice, instead, waiti
                     {busy && stop}
                 </div>
                 <p className={styles.note}>{where}</p>
+                {actions.onDirect && subject && (state === 'ready' || state === 'working') && (
+                    <div>
+                        <label className={styles.direct}>
+                            <input type="checkbox" checked={direct} aria-describedby="direct-note"
+                                onChange={e => actions.onDirect?.(e.target.checked)} />
+                            Let {name} mark photos that have no mark
+                        </label>
+                        <p id="direct-note" className={styles.note}>Photos you marked are never changed. Off again in a new conversation.</p>
+                    </div>
+                )}
                 {usage && <p className={styles.note}>{limitsUsed(usage)}</p>}
                 {cost && (
                     <p className={styles.note}>

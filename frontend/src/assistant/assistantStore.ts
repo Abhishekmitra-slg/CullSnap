@@ -12,7 +12,7 @@ export const HOLD_MS = 50;
 export const MAX_TEXT = 200_000;
 export const MAX_ITEMS = 1_000;
 
-const empty: Snapshot = {subject: null, state: 'off', reason: '', items: [], usage: null, cost: null, clipped: false};
+const empty: Snapshot = {subject: null, state: 'off', reason: '', items: [], usage: null, cost: null, clipped: false, direct: false};
 
 let shown: Snapshot = empty;
 let next: Snapshot = empty;
@@ -127,6 +127,11 @@ export function receiveShow({turn, files}: ShowEvent): void {
 
 export function receiveCost(cost: Cost): void {
     change({cost});
+}
+
+/** The switch "let it mark photos itself", as the backend took it. */
+export function setDirect(direct: boolean): void {
+    change({direct});
 }
 
 export function receiveUsage(usage: Usage): void {

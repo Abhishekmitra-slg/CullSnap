@@ -21,7 +21,7 @@
 - The keys of settings that a caller may ask for are in `AskableSettings`.
 - After a change, run `make generate`. People's scripts depend on the names of tools, parameters and fields: renaming or removing one, or making a parameter required, needs a higher `actions.ToolsVersion`.
 
-Suggestions and requests wait in `internal/review` until the person decides. Nothing is marked before, and then through the same `ChangeMarks` as a key press. `internal/review` and `internal/assistant` must not import `storage`.
+Suggestions and requests wait in `internal/review` until the person decides. Nothing is marked before, and then through the same `ChangeMarks` as a key press. The one exception is an assistant the person let mark by itself: only photos with no mark, none it marked before, and only while their folder is shown. Every such mark can be taken back. `internal/review` and `internal/assistant` must not import `storage`.
 
 ## Scoring on this computer
 

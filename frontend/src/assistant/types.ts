@@ -41,7 +41,10 @@ export interface ProposalEvent {
     yours: number;
     /** Rows of photos marked otherwise since, left as they are. */
     changed: number;
-    state: 'open' | 'applied' | 'dismissed' | 'outdated';
+    /** "marked" and "taken_back" have nothing to decide: the assistant set the marks itself. */
+    state: 'open' | 'applied' | 'dismissed' | 'outdated' | 'marked' | 'taken_back';
+    /** Marks the assistant set itself that can be taken back. */
+    marked?: number;
     /** How many were applied, once state is "applied". */
     applied?: number;
 }
@@ -116,4 +119,6 @@ export interface Snapshot {
     cost: Cost | null;
     /** Whether old entries were dropped to bound memory. */
     clipped: boolean;
+    /** Whether the assistant marks photos itself; off in every new conversation. */
+    direct: boolean;
 }
