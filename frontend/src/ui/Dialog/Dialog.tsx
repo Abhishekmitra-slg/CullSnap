@@ -1,8 +1,7 @@
-import {useEffect, useRef, useState, type ReactNode, type RefObject} from 'react';
+import {useRef, useState, type ReactNode, type RefObject} from 'react';
 import {Dialog as Base} from '@base-ui/react/dialog';
 import {X} from 'lucide-react';
 import {clickedWithoutFocus} from '../../focusOpener';
-import {askerNow, askerTaken} from './askedBy';
 import styles from './Dialog.module.css';
 
 export interface DialogProps {
@@ -24,6 +23,11 @@ export interface DialogProps {
     footer?: ReactNode;
     /** What gets the focus when the dialog opens. The first control, if not given. */
     initialFocus?: RefObject<HTMLElement | null>;
+    /**
+     * The assistant whose request opened this dialog. The dialog then says so and
+     * starts with no button focused.
+     */
+    askedBy?: string;
     children?: ReactNode;
 }
 
@@ -31,11 +35,9 @@ export interface DialogProps {
  * A modal dialog. Render it only while it is open. It gives the focus back when it
  * is removed, and sets aria-modal, which keeps the photo shortcuts off behind it.
  */
-export function Dialog({title, icon, alert = false, description, size = 'medium', guide, onClose, dismissible = true, footer, initialFocus, children}: DialogProps) {
+export function Dialog({title, icon, alert = false, description, size = 'medium', guide, onClose, dismissible = true, footer, initialFocus, askedBy, children}: DialogProps) {
     const [opener] = useState(clickedWithoutFocus);
-    const [askedBy] = useState(askerNow);
     const popup = useRef<HTMLDivElement>(null);
-    useEffect(() => { if (askedBy) askerTaken(); }, [askedBy]);
     return (
         <Base.Root
             open

@@ -45,6 +45,8 @@ export interface PeopleAsk {
     kind: 'name' | 'hide' | 'merge';
     people: readonly number[];
     name?: string;
+    /** The assistant that asks. */
+    askedBy?: string;
 }
 
 /**
@@ -85,6 +87,8 @@ export function PeopleView(props: PeopleViewProps) {
     // A new analysis can remove either person while the user is choosing.
     // Taken up once, as if the person had started it: they still finish it.
     const [taken, setTaken] = useState<PeopleAsk | null>(null);
+    // Only the merge dialog that a request opened says who asked for it.
+    const [mergeAsker, setMergeAsker] = useState<string>();
     const [hiding, setHiding] = useState<number | null>(null);
     // A name that an assistant asks for is never put into the rename field, which
     // saves when it loses the focus: only the button here saves it.
@@ -99,6 +103,7 @@ export function PeopleView(props: PeopleViewProps) {
         } else if (props.asked.kind === 'merge') {
             setMergeSource(first);
             setMergeWith(second);
+            setMergeAsker(props.asked.askedBy);
         } else {
             setHiding(first);
         }
@@ -126,6 +131,7 @@ export function PeopleView(props: PeopleViewProps) {
     const endMerge = useCallback((focusId: number | null) => {
         setMergeSource(null);
         setMergeWith(null);
+        setMergeAsker(undefined);
         // The button that had the focus goes away. Keyboard users continue at the person.
         view.current?.querySelector<HTMLElement>(`[data-person="${focusId}"]`)?.focus();
     }, []);
@@ -166,10 +172,16 @@ export function PeopleView(props: PeopleViewProps) {
 
     // The latest merge, which can be taken back until the people are grouped again.
     const [merged, setMerged] = useState<{ into: number; name: string; problem?: string } | null>(null);
+    // A reply that comes after another folder is shown is about the wrong one.
+    const shownDir = useRef(currentDir);
+    useEffect(() => { shownDir.current = currentDir; }, [currentDir]);
     const offerLatest = useCallback(() => {
         if (!currentDir) return;
         GetLatestFaceMerge(currentDir)
-            .then(latest => setMerged(latest?.into ? { into: latest.into, name: latest.name } : null))
+            .then(latest => {
+                if (shownDir.current !== currentDir) return;
+                setMerged(latest?.into ? { into: latest.into, name: latest.name } : null);
+            })
             .catch((e: unknown) => reportError('the latest merge of people', e));
     }, [currentDir]);
     // Also one made on an earlier visit.
@@ -371,7 +383,7 @@ export function PeopleView(props: PeopleViewProps) {
                     y={menu.y}
                     label={menuPerson.label}
                     onRename={() => startRename(menuPerson)}
-                    onMerge={() => { setMergeSource(menuPerson.id); setMergeWith(null); }}
+                    onMerge={() => { setMergeSource(menuPerson.id); setMergeWith(null); setMergeAsker(undefined); }}
                     onHide={() => hide(menuPerson.id, true)}
                     onClose={closeMenu}
                 />
@@ -379,6 +391,7 @@ export function PeopleView(props: PeopleViewProps) {
 
             {mergePerson && mergePartner && (
                 <MergePeopleModal
+                    askedBy={mergeAsker}
                     first={mergePerson}
                     second={mergePartner}
                     choices={mergeChoices}

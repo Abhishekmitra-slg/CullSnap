@@ -12,14 +12,17 @@ interface RejectsDialogProps {
     onPartners: (partners: boolean) => void;
     onConfirm: () => void;
     onClose: () => void;
+    /** The assistant whose request opened this. */
+    askedBy?: string;
 }
 
 /** Says what a move of the rejects would take, before it does. */
-export function RejectsDialog({ plan, partners, loading, onPartners, onConfirm, onClose }: RejectsDialogProps) {
+export function RejectsDialog({ plan, partners, loading, onPartners, onConfirm, onClose, askedBy }: RejectsDialogProps) {
     const photos = plan.shots.length;
     const size = plan.bytes < 1e9 ? `${(plan.bytes / 1e6).toFixed(1)} MB` : `${(plan.bytes / 1e9).toFixed(1)} GB`;
     return (
         <AlertDialog
+            askedBy={askedBy}
             title={`Move ${photos.toLocaleString('en-US')} ${photos === 1 ? 'reject' : 'rejects'}?`}
             description={`${plan.files.toLocaleString('en-US')} ${plan.files === 1 ? 'file' : 'files'}, ${size}, go to a folder named “CullSnap Rejects” beside them. Nothing is deleted, and you can put them back.`}
             confirmLabel="Move rejects"

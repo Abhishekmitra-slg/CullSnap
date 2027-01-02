@@ -1,9 +1,9 @@
 import {useState} from 'react';
-import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {isShortcutBlocked} from '../../shortcuts';
-import {openingFor} from './askedBy';
+import {AlertDialog} from '../AlertDialog/AlertDialog';
 import {Dialog, type DialogProps} from './Dialog';
 
 afterEach(cleanup);
@@ -99,21 +99,15 @@ describe('Dialog', () => {
 });
 
 describe('a dialog that an assistant asked for', () => {
-    it('says so, arms no button, and only once', async () => {
-        openingFor('Claude');
-        const footer = <button type="button">Move</button>;
-        const first = render(<Dialog title="Move rejects" onClose={() => {}} footer={footer}>x</Dialog>);
+    it('says so and arms no button', async () => {
+        render(<Dialog title="Export" askedBy="Claude" onClose={() => {}} footer={<button type="button">Export</button>}>x</Dialog>);
         expect(screen.getByText('Claude asked for this.')).toBeTruthy();
         await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('dialog')));
-        first.unmount();
-        render(<Dialog title="Move rejects" onClose={() => {}} footer={footer}>x</Dialog>);
-        expect(screen.queryByText('Claude asked for this.')).toBeNull();
     });
-});
 
-it('does not mark a dialog that the person opens after an asked one never came', () => {
-    openingFor('Claude');
-    fireEvent.keyDown(document.body, {key: 'e'});
-    render(<Dialog title="Export" onClose={() => {}}>x</Dialog>);
-    expect(screen.queryByText('Claude asked for this.')).toBeNull();
+    it('says so on a question, which starts on Cancel', async () => {
+        render(<AlertDialog title="Move?" description="x" askedBy="Claude" confirmLabel="Move" onConfirm={() => {}} onClose={() => {}} />);
+        expect(screen.getByText('Claude asked for this.')).toBeTruthy();
+        await waitFor(() => expect(document.activeElement?.textContent).toBe('Cancel'));
+    });
 });

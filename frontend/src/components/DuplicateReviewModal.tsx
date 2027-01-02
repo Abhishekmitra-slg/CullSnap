@@ -16,6 +16,8 @@ interface DuplicateReviewModalProps {
     note: string;
     onConfirm: () => void;
     onCancel: () => void;
+    /** The assistant whose request opened this. */
+    askedBy?: string;
 }
 
 function ReviewFile({ file, keep, selected, rating }: { file: Photo; keep: boolean; selected: boolean; rating: number }) {
@@ -55,7 +57,7 @@ function sidecarNote(label: string, paths: string[], keep: boolean) {
 }
 
 // An in-app dialog, because window.confirm() does nothing in the macOS webview.
-export function DuplicateReviewModal({ groups, rejected, selectedPaths, ratings, note, onConfirm, onCancel }: DuplicateReviewModalProps) {
+export function DuplicateReviewModal({ groups, rejected, selectedPaths, ratings, note, onConfirm, onCancel, askedBy }: DuplicateReviewModalProps) {
     const shots = groups.flatMap(g => g.move);
     const fileCount = shots.reduce((total, shot) => total + shot.files.length + shot.sidecars.length, 0);
     const label = `${shots.length} similar ${shots.length !== 1 ? 'shots' : 'shot'}`;
@@ -79,6 +81,7 @@ export function DuplicateReviewModal({ groups, rejected, selectedPaths, ratings,
 
     return (
         <Dialog
+            askedBy={askedBy}
             guide="similar"
             size="large"
             title={`Move ${label}${fileCount > shots.length ? ` (${fileCount} files)` : ''}?`}

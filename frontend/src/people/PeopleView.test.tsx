@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as App from '../../wailsjs/go/app/App';
@@ -107,6 +107,29 @@ describe('the People view', () => {
         await user.click(screen.getByRole('button', { name: 'Undo' }));
         expect(App.UndoFaceMerge).toHaveBeenCalledExactlyOnceWith(2);
         await waitFor(() => expect(screen.queryByText('Merged Noah')).toBeNull());
+    });
+
+    it('drops the merge of a folder that is no longer shown', async () => {
+        let answer: (merge: { into: number; name: string }) => void = () => {};
+        vi.mocked(App.GetLatestFaceMerge).mockImplementation(dir => (dir === '/photos'
+            ? new Promise(done => { answer = done; }) as ReturnType<typeof App.GetLatestFaceMerge>
+            : Promise.resolve({ into: 0, name: '' })));
+        const { rerender, props } = await openPeople();
+        rerender({ ...props, currentDir: '/other' });
+        await waitFor(() => expect(App.GetLatestFaceMerge).toHaveBeenCalledWith('/other'));
+        await act(async () => answer({ into: 2, name: 'Noah' }));
+        expect(screen.queryByText('Merged Noah')).toBeNull();
+    });
+
+    it('says who asked on the merge an assistant opened, and not on the person\'s own', async () => {
+        const { user, rerender, props } = await openPeople();
+        rerender({ ...props, asked: { kind: 'merge', people: [1, 2], askedBy: 'Claude' } });
+        expect(screen.getByRole('alertdialog').textContent).toContain('Claude asked for this.');
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        await user.click(menuButton('Mia'));
+        await user.click(screen.getByRole('menuitem', { name: 'Merge with...' }));
+        await user.click(screen.getByText('Person 2'));
+        expect(screen.getByRole('alertdialog').textContent).not.toContain('asked for this');
     });
 
     it('starts what an assistant asks for and leaves the person to finish it', async () => {
