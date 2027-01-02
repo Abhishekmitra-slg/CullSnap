@@ -87,7 +87,7 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
             </div>
             <p className={settings.muted}>Runs on an AI provider you added. Same key, same budget.</p>
             {usable.length === 0 ? (
-                <p className={settings.muted}>Add an AI provider and test it first.</p>
+                <p className={settings.muted}>Add an AI provider and test it first. Adding one needs AI analysis switched on.</p>
             ) : <>
                 <Select label="Provider" value={provider} options={usable.map(one => ({value: one.id, label: one.name}))}
                     onChange={id => {

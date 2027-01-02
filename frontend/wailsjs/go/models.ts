@@ -1478,6 +1478,7 @@ export namespace app {
 	    sendsTo: string;
 	    tested: boolean;
 	    agreed: boolean;
+	    free: boolean;
 	    limitUSD: number;
 	    priced: boolean;
 	
@@ -1493,6 +1494,7 @@ export namespace app {
 	        this.sendsTo = source["sendsTo"];
 	        this.tested = source["tested"];
 	        this.agreed = source["agreed"];
+	        this.free = source["free"];
 	        this.limitUSD = source["limitUSD"];
 	        this.priced = source["priced"];
 	    }

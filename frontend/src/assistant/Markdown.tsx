@@ -1,12 +1,13 @@
 import {memo, type ReactNode} from 'react';
 import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
 import {type Block, type Inline, parse} from './parseMarkdown';
+import {WithPhotos} from './photoChips';
 import styles from './assistant.module.css';
 
 function draw(nodes: Inline[]): ReactNode {
     return nodes.map((node, i) => {
         switch (node.kind) {
-            case 'text': return node.text;
+            case 'text': return <WithPhotos key={i} text={node.text} />;
             case 'code': return <code key={i}>{node.text}</code>;
             case 'bold': return <strong key={i}>{draw(node.children)}</strong>;
             case 'italic': return <em key={i}>{draw(node.children)}</em>;

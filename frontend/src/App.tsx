@@ -1158,6 +1158,7 @@ function App() {
                         onSetUpAI={() => showDialog('aiOnboarding')}
                         photoPath={activePhotoPath || ''}
                         onClose={closePage}
+                        onAIChanged={ai.refreshStatus}
                     />
                 )}
                 inspector={(
@@ -1200,6 +1201,8 @@ function App() {
                                 folder={folder.photosDir}
                                 current={inspectedPath}
                                 selected={() => [...selection.selected]}
+                                photos={photos}
+                                onPickPhoto={selection.select}
                                 onReviewRequest={reviewRequest}
                                 onLeave={() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }}
                                 waiting={suggestions.open}

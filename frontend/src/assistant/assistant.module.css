@@ -202,6 +202,14 @@
     cursor: default;
 }
 
+/* One line, however long the assistant's name is: the field's height is that of
+   what is written. */
+.composer textarea::placeholder {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .composer textarea {
     flex: 1;
     min-width: 0;
@@ -235,8 +243,81 @@
     font-size: var(--font-12);
 }
 
+/* Drawn here: WebKitGTK paints its own empty box white in the dark theme, which
+   reads as ticked. */
+.direct input {
+    appearance: none;
+    flex: none;
+    display: grid;
+    place-content: center;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    border: 1px solid var(--color-text-2);
+    border-radius: 3px;
+    background: transparent;
+}
+
+.direct input:checked {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+}
+
+.direct input:checked::after {
+    content: '';
+    width: 4px;
+    height: 8px;
+    border: solid var(--color-on-primary);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+}
+
 /* The field with the line under it. */
 .composerArea .note {
     margin: 0;
     padding: 0 var(--space-3) var(--space-2);
+}
+
+.mentions {
+    margin: 0 0 var(--space-1);
+    padding: var(--space-1);
+    list-style: none;
+    max-height: 12em;
+    overflow-y: auto;
+    border: 1px solid var(--color-text-2);
+    border-radius: var(--radius-sm);
+}
+
+.mentions li {
+    padding: var(--space-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.mentions li[aria-selected="true"] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 100%;
+    padding: 0 var(--space-1);
+    border: 1px solid var(--color-text-2);
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+    vertical-align: bottom;
+    cursor: pointer;
+}
+
+.chip img {
+    width: 1.4em;
+    height: 1.4em;
+    object-fit: cover;
 }

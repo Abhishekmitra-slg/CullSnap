@@ -13,6 +13,8 @@ import type {AssistantChoice} from '../settings/useAssistants';
 import {messageOf} from '../settings/useSettings';
 import {Button} from '../ui/Button/Button';
 import {Select} from '../ui/Select/Select';
+import {PhotoChips} from './photoChips';
+import {usePhotoChips, type ChipPhoto} from './usePhotoChips';
 import {addPrompt, clearConversation, setDirect, useConversation} from './assistantStore';
 import {Conversation, type ConversationActions, type ConversationProps} from './Conversation';
 import {leftToSpend} from './sentences';
@@ -27,6 +29,9 @@ export interface AssistantTabProps {
     /** The photo on screen and the selected ones, named to the assistant with each question. */
     current: string;
     selected: () => string[];
+    /** The folder's photos, which "@" lists and ids in answers become chips of. */
+    photos?: readonly ChipPhoto[];
+    onPickPhoto?: (path: string) => void;
     onLeave: () => void;
     /** Opens the usual dialog for a step that the assistant asks for. */
     onReviewRequest: (request: RequestEvent, askedBy: string) => void;
@@ -38,18 +43,21 @@ export interface AssistantTabProps {
     onChangeLimit?: () => void;
 }
 
+const NO_PHOTOS: readonly ChipPhoto[] = [];
 const NO_MODELS: AssistantModels['models'] = [];
 
 export function AssistantTab({
-    assistants, folder, current, selected, onLeave, onReviewRequest, suggestions, waiting, reviewing, onChangeLimit,
+    assistants, folder, current, selected, photos = NO_PHOTOS, onPickPhoto, onLeave, onReviewRequest, suggestions, waiting, reviewing, onChangeLimit,
 }: AssistantTabProps) {
-    const {subject, state, cost} = useConversation();
+    const {subject, state, cost, items} = useConversation();
+    const chipOf = usePhotoChips(items, photos, onPickPhoto, subject);
+    const named = useMemo(() => photos.map(p => ({name: baseName(p.Path), path: p.Path})), [photos]);
     const [chosen, setChosen] = useState('');
     const [problem, setProblem] = useState('');
     const [signIn, setSignIn] = useState<AssistantSignIn | null>(null);
     const [models, setModels] = useState<AssistantModels | null>(null);
     // Asked again after a sign-in: the question that had to wait for it.
-    const unasked = useRef('');
+    const unasked = useRef<{text: string; mentioned: string[]} | null>(null);
 
     const id = subject?.agent || chosen;
     const assistant = assistants.find(a => a.id === id) ?? assistants[0];
@@ -82,22 +90,22 @@ export function AssistantTab({
             const needed = await run();
             setSignIn(needed ?? null);
             if (needed) return;
-            unasked.current = '';
+            unasked.current = null;
             await loadModels();
         } catch (e) {
             fail(what, e);
         }
     };
 
-    const ask = (text: string) => turn('ask', () => {
-        unasked.current = text;
-        return AskAssistant({text, current, selected: selected(), mentioned: []});
+    const ask = (question: {text: string; mentioned: string[]}) => turn('ask', () => {
+        unasked.current = question;
+        return AskAssistant({...question, current, selected: selected()});
     });
 
-    const send = async (text: string) => {
+    const send = async (text: string, mentioned: string[] = []) => {
         if (!subject && !await start()) return;
         addPrompt(text);
-        await ask(text);
+        await ask({text, mentioned});
     };
 
     // A conversation stays about its folder. Another folder's photos are not sent
@@ -108,7 +116,7 @@ export function AssistantTab({
 
     const method = signIn?.methods[0];
     const built: ConversationActions = {
-        onSend: text => void send(text),
+        onSend: (text, mentioned) => void send(text, mentioned),
         onStop: () => void CancelAssistantTurn().catch(e => fail('stop', e)),
         onContinue: () => void turn('continue', ContinueAssistant),
         onSignIn: method && (() => {
@@ -140,7 +148,7 @@ export function AssistantTab({
     const canReview = !!suggestions;
     const canChangeLimit = !!built.onChangeLimit;
     const actions = useMemo<ConversationActions>(() => ({
-        onSend: text => latest.current.onSend(text),
+        onSend: (text, mentioned) => latest.current.onSend(text, mentioned),
         onStop: () => latest.current.onStop(),
         onContinue: () => latest.current.onContinue(),
         onSignIn: canSignIn ? () => latest.current.onSignIn?.() : undefined,
@@ -180,7 +188,9 @@ export function AssistantTab({
     }
 
     return (
+        <PhotoChips.Provider value={chipOf}>
         <Conversation
+            photos={named}
             name={assistant.name}
             waiting={waiting}
             reviewing={reviewing}
@@ -210,5 +220,6 @@ export function AssistantTab({
                 {problem && <p role="alert" className={styles.note}>{problem}</p>}
             </>}
         />
+        </PhotoChips.Provider>
     );
 }

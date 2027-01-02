@@ -274,6 +274,10 @@ export function GetAssistantModels() {
   return window['go']['app']['App']['GetAssistantModels']();
 }
 
+export function GetAssistantPhotos(arg1) {
+  return window['go']['app']['App']['GetAssistantPhotos'](arg1);
+}
+
 export function GetAssistantRecord(arg1) {
   return window['go']['app']['App']['GetAssistantRecord'](arg1);
 }

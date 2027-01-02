@@ -10,6 +10,11 @@
   width: 340px;
 }
 
+/* Above the field of the Assistant tab and its Send, while that tab is shown. */
+:global(body:has([role="tabpanel"]:not([hidden]) [data-composer])) .viewport {
+  bottom: 148px;
+}
+
 .toast {
   display: flex;
   align-items: flex-start;
