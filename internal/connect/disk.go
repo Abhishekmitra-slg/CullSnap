@@ -8,10 +8,18 @@ import (
 )
 
 const (
-	// slowAfter is how long a look at a folder is waited for.
+	// slowAfter is how long a look at a folder is waited for, and rootWait a
+	// look at one of the permitted folders, which a call may do without.
 	slowAfter = 60 * time.Second
-	// joinWithin is how old a look may be for another call to wait for it too.
-	joinWithin = 2 * time.Second
+	rootWait  = 10 * time.Second
+	// joinWithin is how old a look may be for another call to wait for it too. A
+	// sleeping disk takes several seconds to answer.
+	joinWithin = 15 * time.Second
+	// hangingLooks is how many looks at named folders a connection may have
+	// under way. Each can hold a thread, and Go ends the app at 10,000 of them,
+	// while a program can name any number of folders on a dead drive.
+	hangingLooks = 4
+	slowMessage  = "the drive of this folder does not answer, try again later"
 )
 
 // looks are the looks at folders under way. A drive that hangs never answers, so
@@ -21,6 +29,7 @@ type looks struct {
 	mu     sync.Mutex
 	byDir  map[string]*look
 	within time.Duration // slowAfter if 0
+	most   int           // looks under way at once; no limit if 0
 }
 
 type look struct {
@@ -31,10 +40,13 @@ type look struct {
 }
 
 func (l *looks) at(ctx context.Context, dir string, check func() (string, bool)) (known string, ok bool, err error) {
-	slow := actions.Errorf(actions.CodeFolderSlow, "the drive of this folder does not answer, try again later")
+	slow := actions.Errorf(actions.CodeFolderSlow, slowMessage)
 	l.mu.Lock()
 	under := l.byDir[dir]
 	switch {
+	case under == nil && l.most > 0 && len(l.byDir) >= l.most:
+		l.mu.Unlock()
+		return "", false, slow
 	case under == nil:
 		under = &look{started: time.Now(), done: make(chan struct{})}
 		if l.byDir == nil {

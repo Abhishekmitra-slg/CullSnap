@@ -124,7 +124,13 @@ func run(configDir, id string, in io.Reader, out io.Writer) error {
 	sent, received := make(chan error, 1), make(chan error, 1)
 	calls := newPending()
 	go func() { // the program to the app: the end of standard input ends the pipe
-		_, err := io.Copy(conn, io.TeeReader(in, &lines{note: func(line []byte) { calls.note(line, true) }}))
+		written := &lines{note: func(line []byte) { calls.note(line, true) }}
+		_, err := io.Copy(conn, io.TeeReader(in, written))
+		// A last call without a line end is a call all the same.
+		if err == nil && len(written.rest) > 0 {
+			calls.note(written.rest, true)
+			_, err = conn.Write([]byte("\n"))
+		}
 		sent <- err
 	}()
 	go func() { // the app to the program

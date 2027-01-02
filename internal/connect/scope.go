@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -83,7 +82,10 @@ func (s *Scopes) For(id string) (*Scope, error) {
 	}
 	scope := s.byID[id]
 	if scope == nil {
-		scope = &Scope{cfg: &s.cfg, id: id, ids: actions.NewIDs(), runs: map[string]*run{}, open: map[int]openCall{}}
+		scope = &Scope{
+			cfg: &s.cfg, id: id, ids: actions.NewIDs(), runs: map[string]*run{}, open: map[int]openCall{},
+			paths: looks{most: hangingLooks}, roots: looks{within: rootWait},
+		}
 		scope.Desk = s.cfg.Review.Desk(id, scope)
 		s.byID[id] = scope
 	}
@@ -156,8 +158,9 @@ type Scope struct {
 	id  string
 	// ids is one table for all folders, so that an id of one folder never names
 	// a photo of another.
-	ids   *actions.IDs
-	looks looks
+	ids *actions.IDs
+	// The looks at the folders a program names, and at the permitted ones.
+	paths, roots looks
 
 	mu                     sync.Mutex
 	over                   bool
@@ -245,14 +248,7 @@ func (s *Scope) allowed(ctx context.Context, dir string) (known string, ok bool,
 	if err != nil {
 		return "", false, err
 	}
-	shown := s.cfg.Shown()
-	return s.looks.at(ctx, dir, func() (string, bool) {
-		known, ok := mayWorkOn(&c, dir, shown, s.cfg.Recent)
-		if info, err := os.Stat(known); !ok || err != nil || !info.IsDir() {
-			return "", false
-		}
-		return known, true
-	})
+	return s.find(ctx, &c, dir)
 }
 
 // Place implements actions.Scope.

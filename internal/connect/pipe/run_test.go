@@ -171,14 +171,16 @@ func TestAnswersAreWaitedFor(t *testing.T) {
 		{"answered", `{"id":7,"result":{}}` + "\n", ExitDone},
 		{"not answered", `{"id":8,"result":{}}` + "\n", ExitFailed},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			config, _ := app(t, Accepted+early, 0o700, test.answer)
-			var out, said bytes.Buffer
-			assert.Equal(t, test.code, Run(config, testID, strings.NewReader(call), &out, &said), said.String())
-			if test.code == ExitDone {
-				assert.Equal(t, early+test.answer, out.String())
-			}
-		})
+		for _, input := range []string{call, strings.TrimSuffix(call, "\n")} {
+			t.Run(test.name, func(t *testing.T) {
+				config, _ := app(t, Accepted+early, 0o700, test.answer)
+				var out, said bytes.Buffer
+				assert.Equal(t, test.code, Run(config, testID, strings.NewReader(input), &out, &said), said.String())
+				if test.code == ExitDone {
+					assert.Equal(t, early+test.answer, out.String())
+				}
+			})
+		}
 	}
 }
 

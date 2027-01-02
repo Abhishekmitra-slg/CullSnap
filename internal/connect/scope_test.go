@@ -4,6 +4,7 @@ import (
 	"context"
 	"cullsnap/internal/actions"
 	"cullsnap/internal/connection"
+	"cullsnap/internal/filemove"
 	"cullsnap/internal/permission"
 	"cullsnap/internal/review"
 	"cullsnap/internal/storage"
@@ -610,4 +611,86 @@ func assertCode(t *testing.T, want actions.Code, err error) {
 	var public *actions.Error
 	require.ErrorAs(t, err, &public)
 	assert.Equal(t, want, public.Code)
+}
+
+// A path outside the permitted folders is refused by its name, before the disk
+// is asked what it is: the link here does lead to a permitted folder.
+func TestAFolderIsComparedByNameFirst(t *testing.T) {
+	f := newScopeFixture(t)
+	link := filepath.Join(t.TempDir(), "link")
+	symlink(t, f.folder, link)
+	_, err := f.scope().PlaceAt(t.Context(), link)
+	assertCode(t, actions.CodeRefused, err)
+}
+
+// Marks are filed by path, so a folder must get the same name however a program
+// writes it.
+func TestASubfolderIsNamedAsCullSnapNamesItsFolder(t *testing.T) {
+	f := newScopeFixture(t)
+	require.NoError(t, os.Mkdir(filepath.Join(f.folder, "sub"), 0o700))
+	link := filepath.Join(t.TempDir(), "link")
+	symlink(t, f.folder, link)
+	symlink(t, filepath.Join(f.folder, "sub"), filepath.Join(f.folder, "inner"))
+	f.shown = link
+	want := filepath.Join(link, "sub")
+	for _, named := range []string{
+		want, filepath.Join(link, "inner"), filepath.Join(f.folder, "sub"), filepath.Join(f.folder, "inner"),
+	} {
+		place, err := f.scope().PlaceAt(t.Context(), named)
+		require.NoError(t, err, named)
+		assert.Equal(t, want, place.Folder, named)
+	}
+	place, err := f.scope().PlaceAt(t.Context(), f.folder)
+	require.NoError(t, err)
+	assert.Equal(t, link, place.Folder)
+}
+
+func TestTheFoldersForRejectsAndDuplicatesAreRefused(t *testing.T) {
+	f := newScopeFixture(t)
+	for _, own := range []string{filemove.RejectsFolder, filemove.DuplicatesFolder} {
+		dir := filepath.Join(f.folder, own, "sub")
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+		_, err := f.scope().PlaceAt(t.Context(), dir)
+		assertCode(t, actions.CodeRefused, err)
+		_, err = f.scope().PlaceAt(t.Context(), filepath.Dir(dir))
+		assertCode(t, actions.CodeRefused, err)
+	}
+}
+
+func TestADeadDriveOfAnotherFolderHoldsNothingUp(t *testing.T) {
+	f := newScopeFixture(t)
+	dead := t.TempDir()
+	f.recent, f.c.Folders = []string{dead, f.folder}, connection.FoldersOpened
+	scope := f.scope()
+	// A look at the dead folder that began long ago and never ends.
+	scope.roots.byDir = map[string]*look{dead: {started: time.Now().Add(-time.Hour), done: make(chan struct{})}}
+
+	place, err := scope.PlaceAt(t.Context(), f.folder)
+	require.NoError(t, err)
+	assert.Equal(t, f.folder, place.Folder)
+	_, err = scope.PlaceAt(t.Context(), dead)
+	assertCode(t, actions.CodeFolderSlow, err)
+}
+
+func TestOnlySoManyLooksWaitOnDisks(t *testing.T) {
+	released := make(chan struct{})
+	defer close(released)
+	l := &looks{within: time.Millisecond, most: hangingLooks}
+	var started sync.WaitGroup
+	hang := func() (string, bool) { started.Done(); <-released; return "", false }
+	started.Add(hangingLooks)
+	for i := range hangingLooks {
+		_, _, err := l.at(t.Context(), "/drive/"+strconv.Itoa(i), hang)
+		assertCode(t, actions.CodeFolderSlow, err)
+	}
+	started.Wait()
+	_, _, err := l.at(t.Context(), "/drive/more", func() (string, bool) { t.Error("one look too many"); return "", false })
+	assertCode(t, actions.CodeFolderSlow, err)
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("links cannot be made here:", err)
+	}
 }
