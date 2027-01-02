@@ -60,6 +60,10 @@ type foundProgram struct {
 	chosen bool
 }
 
+// unchecked says that the switching off of its own tools was not tried with this
+// version.
+func (f *FoundAgent) unchecked() bool { return f.TooOld || f.NewerThanTried || f.VersionUnknown }
+
 // described is what is said of a program that is a known assistant.
 func described(entry *catalog.Agent, program find.Program) FoundAgent {
 	found := FoundAgent{Agent: entry.ID, Name: entry.Name, Path: program.Path, Version: program.Version}

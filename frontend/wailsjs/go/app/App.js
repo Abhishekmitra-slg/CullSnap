@@ -230,6 +230,10 @@ export function GetAgentAgreement(arg1) {
   return window['go']['app']['App']['GetAgentAgreement'](arg1);
 }
 
+export function GetAgentConsent(arg1, arg2) {
+  return window['go']['app']['App']['GetAgentConsent'](arg1, arg2);
+}
+
 export function GetAgents() {
   return window['go']['app']['App']['GetAgents']();
 }

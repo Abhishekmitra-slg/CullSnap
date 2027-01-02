@@ -741,3 +741,12 @@ func symlink(t *testing.T, target, link string) {
 		t.Skip("links cannot be made here:", err)
 	}
 }
+
+// Without this a script gets no paths at all.
+func TestACallOfAConnectionIsGivenPaths(t *testing.T) {
+	f := newScopeFixture(t)
+	named := false
+	f.handled = func(_ context.Context, call *actions.Call) { named = call.Names }
+	require.Empty(t, f.invoke("photos_list", map[string]any{}))
+	assert.True(t, named)
+}

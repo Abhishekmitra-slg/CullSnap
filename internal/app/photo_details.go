@@ -207,14 +207,14 @@ func (a *App) nameMakers(opinion *PhotoOpinion, score *storage.AIScore, describe
 	}
 	// A photo that was only described has a score row that nothing measured.
 	if score.SharpnessScore > 0 || score.FaceCount > 0 {
-		source := ownMaker("")
+		source := analysis.OwnMaker("")
 		if measuredBy != nil {
 			source = *measuredBy
 		}
 		opinion.Measured = resultMaker(source, score.ScoredAt.UnixMilli())
 	}
 	if described != nil {
-		source := ownMaker(described.ModelName)
+		source := analysis.OwnMaker(described.ModelName)
 		if profile, ok := llm.ProfileByID(described.Backend); ok {
 			source = trace.Source{Kind: trace.KindProvider, Name: profile.Name, Model: described.ModelName}
 		}

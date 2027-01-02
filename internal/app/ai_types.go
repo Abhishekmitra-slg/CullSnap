@@ -12,14 +12,6 @@ type AIScoringStatus struct {
 	MissingBytes int64 `json:"missingBytes"`
 }
 
-// AIStepEvent is emitted during AI analysis to report progress on a step.
-type AIStepEvent struct {
-	Step      string `json:"step"`
-	Current   int    `json:"current"`
-	Total     int    `json:"total"`
-	PhotoPath string `json:"photoPath,omitempty"`
-}
-
 // AICompleteEvent is emitted when AI analysis finishes successfully.
 type AICompleteEvent struct {
 	Scored    int     `json:"scored"`
@@ -54,13 +46,4 @@ type AIWeightsConfig struct {
 	Sharpness   float64 `json:"sharpness"`
 	Face        float64 `json:"face"`
 	Composition float64 `json:"composition"`
-}
-
-// VLMPhotoResult is emitted per-photo during VLM Stage 4.
-type VLMPhotoResult struct {
-	PhotoPath   string  `json:"photoPath"`
-	Aesthetic   float64 `json:"aesthetic"`
-	Composition float64 `json:"composition"`
-	SceneType   string  `json:"sceneType"`
-	Explanation string  `json:"explanation"`
 }

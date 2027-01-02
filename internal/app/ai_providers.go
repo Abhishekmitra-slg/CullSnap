@@ -1024,26 +1024,36 @@ func (a *App) GetAIConsent(id, photoPath string) (_ AIConsentRequest, err error)
 		NotSent: []string{"original", "names", "dateAndPlace", "camera", "people"},
 		Notes:   profile.Notes,
 	}
+	request.Sample, err = a.sampleCopy(ctx, photoPath)
+	if err != nil {
+		return AIConsentRequest{}, err
+	}
+	return request, nil
+}
+
+// sampleCopy is a photo of an open folder as it would be sent, for a sheet that
+// asks before anything is. It is nil for "", a video and a photo that can't be
+// read.
+func (a *App) sampleCopy(ctx context.Context, photoPath string) (*AIConsentSample, error) {
 	if photoPath == "" {
-		return request, nil
+		return nil, nil
 	}
 	// Else this would hand out a picture of any image on the disk.
 	if a.PathAllowed == nil || !a.PathAllowed(photoPath) {
-		return AIConsentRequest{}, fmt.Errorf("%s is not in a folder that is open", photoPath)
+		return nil, fmt.Errorf("%s is not in a folder that is open", photoPath)
 	}
 	if scanner.IsVideoExt(strings.ToLower(filepath.Ext(photoPath))) || a.thumbCache == nil {
-		return request, nil
+		return nil, nil
 	}
 	picture, err := outbound.Make(ctx, a.thumbCache.LoadForAnalysis, photoPath, outbound.LongEdge)
 	if err != nil {
 		logger.Log.Warn("app: no sample to show", "path", photoPath, "error", err)
-		return request, nil
+		return nil, nil
 	}
-	request.Sample = &AIConsentSample{
+	return &AIConsentSample{
 		Src:   "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(picture.JPEG),
 		Width: picture.Width, Height: picture.Height, Bytes: len(picture.JPEG),
-	}
-	return request, nil
+	}, nil
 }
 
 // AgreeToAIProvider records that the person agreed to send photos to a provider.

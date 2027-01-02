@@ -28,7 +28,7 @@ type markParams struct {
 }
 
 type markParam struct {
-	ID     string `json:"id" jsonschema:"id of the photo"`
+	ID     string `json:"id" jsonschema:"id of the photo; a connected program may give its path instead"`
 	Flag   string `json:"flag,omitempty" jsonschema:"picked, rejected, or none to take the flag away; without it the flag stays"`
 	Stars  *int   `json:"stars,omitempty" jsonschema:"0 to 5 stars; without it the stars stay"`
 	Reason string `json:"reason" jsonschema:"why, in up to 200 characters, as the person will read it"`
@@ -47,6 +47,7 @@ type suggestionsParams struct {
 
 type suggestionRow struct {
 	ID    string `json:"id" sees:"-"`
+	Path  string `json:"path,omitempty" sees:"names"`
 	Flag  string `json:"flag,omitempty" sees:"marks"`
 	Stars *int   `json:"stars,omitempty" sees:"marks"`
 	State string `json:"state" sees:"marks"`
@@ -70,7 +71,7 @@ func (r suggestionsResult) FirstRows(n int) any {
 }
 
 type showParams struct {
-	IDs []string `json:"ids" jsonschema:"ids of 1 to 500 photos"`
+	IDs []string `json:"ids" jsonschema:"ids of 1 to 500 photos; a connected program may give their paths instead"`
 }
 
 type showResult struct {
@@ -210,7 +211,7 @@ func (r reader) suggestions(ctx context.Context, c *Call, p suggestionsParams) (
 	}
 	end := min(start+cmp.Or(p.Limit, pageRows), len(found))
 	for _, s := range found[start:end] {
-		result.Rows = append(result.Rows, suggestionRow{ID: c.IDs.Photo(s.File), Flag: s.Flag, Stars: s.Stars, State: s.State})
+		result.Rows = append(result.Rows, suggestionRow{ID: c.IDs.Photo(s.File), Path: c.path(s.File), Flag: s.Flag, Stars: s.Stars, State: s.State})
 	}
 	if end < len(found) {
 		result.Next = strconv.Itoa(end)
