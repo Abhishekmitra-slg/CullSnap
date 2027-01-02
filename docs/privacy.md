@@ -98,7 +98,7 @@ You can let a program that you run yourself, such as Claude Code or a script, wo
 
 **What it can do.** It suggests marks, which count only once you accept them. Moving or exporting files, changing the folder shown, bringing photos in, naming people, changing settings and spending money each ask you first. It can start the analysis on your computer unless you switch that off. You can switch each kind of step off. This is about what it does through CullSnap. What it does to your files by itself, CullSnap cannot see or stop.
 
-**Where it goes.** The program, and the services it uses, decide what happens with what it receives, and their terms apply. CullSnap sends nothing for it. It talks to CullSnap only on your computer, through a file that other accounts cannot open, and only while you have a program added that is not paused. CullSnap opens no network port.
+**Where it goes.** The program, and the services it uses, decide what happens with what it receives, and their terms apply. CullSnap sends nothing for it. It talks to CullSnap only on your computer, through a file that other accounts cannot open, and only while you have a program added that is not paused. For this, CullSnap opens no network port.
 
 **What stays on your computer.** CullSnap keeps the name you gave the program, what you allowed it, its folders, and what it did: the steps it used, how many photos, and what it suggested. This record is kept for 90 days. A secret that lets the program in is kept in CullSnap's folder. Removing the program deletes the secret and what you allowed.
 
