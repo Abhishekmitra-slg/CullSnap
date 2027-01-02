@@ -30,7 +30,7 @@ Suggests a flag, stars or both for up to 500 photos, each with a reason. Give a 
 
 - Tool `marks_set`, command `cullsnap marks set <id>...`
 - Permission: Marks. Asks you at first. You can allow it.
-- Arguments: id of the photo
+- Arguments: id of the photo; a connected program may give its path instead
 
 | Flag | Takes | Meaning |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Size, exposure, the AI's scores and description of up to 20 photos. Fields named
 
 - Tool `photo_details`, command `cullsnap photo details <id>...`
 - Permission: Lists and scores. Allowed at first. You can switch it off.
-- Arguments: ids of up to 20 photos
+- Arguments: ids of up to 20 photos; a connected program may give their paths instead
 
 ### Look at photos
 
@@ -52,7 +52,7 @@ Smaller copies of up to 4 photos, in the order of the ids.
 
 - Tool `photo_view`, command `cullsnap photo view <id>...`
 - Permission: Photos. Allowed at first. You can switch it off.
-- Arguments: ids of up to 4 photos
+- Arguments: ids of up to 4 photos; a connected program may give their paths instead
 
 ### List photos
 
@@ -107,7 +107,7 @@ Offers to show one photo, or up to 500 as a filter. Nothing changes until the pe
 
 - Tool `window_show`, command `cullsnap window show <id>...`
 - Permission: Lists and scores. Allowed at first. You can switch it off.
-- Arguments: ids of 1 to 500 photos
+- Arguments: ids of 1 to 500 photos; a connected program may give their paths instead
 
 ## Planned
 

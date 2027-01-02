@@ -83,6 +83,12 @@ type Watcher interface {
 	Began(ctx context.Context, action Spec, folder string) (context.Context, func(Ended), error)
 }
 
+// Named is a Scope whose caller is given the names and paths of files, and may
+// name a photo by them. Only a program of the person's own can be one.
+type Named interface {
+	Names() bool
+}
+
 // Ended is how a call ended.
 type Ended struct {
 	Verdict  permission.Verdict // empty when it ended before the gate was asked
@@ -97,6 +103,7 @@ type Call struct {
 	Folder   string // empty only for an action that needs none
 	IDs      *IDs
 	Decision permission.Decision // Run, Propose or Request; a refused call has no handler run
+	Names    bool                // answers and parameters may hold paths
 
 	policy permission.Policy
 }
@@ -111,6 +118,14 @@ func (c *Call) Allows(group permission.Group) bool {
 	}
 	value, _ := permission.Effective(permission.Operation{Group: group, Range: limit}, c.policy)
 	return value != permission.Deny
+}
+
+// path returns path if the caller is given the names of files, and else nothing.
+func (c *Call) path(path string) string {
+	if c.Names {
+		return path
+	}
+	return ""
 }
 
 // Measured is what the parameters of a move, an export or a folder change
@@ -142,6 +157,9 @@ func (l *List) Invoke(ctx context.Context, scope Scope, tool string, raw []byte)
 			return err
 		}
 		c := &Call{Scope: scope, Caller: caller, IDs: place.IDs}
+		if named, ok := scope.(Named); ok {
+			c.Names = caller.Kind == Outside && named.Names()
+		}
 		if a.spec.Folder != NoFolder {
 			if place.Folder == "" {
 				return Errorf(CodeFolderNeeded, "a folder has to be opened in CullSnap first")

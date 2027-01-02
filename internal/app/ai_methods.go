@@ -14,7 +14,6 @@ import (
 	"cullsnap/internal/trace"
 	"cullsnap/internal/vlm"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -22,7 +21,6 @@ import (
 	"path/filepath"
 	stdruntime "runtime"
 	"slices"
-	"sort"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -111,31 +109,6 @@ func (a *App) SetAIScoringEnabled(enabled bool) error {
 	return nil
 }
 
-// undescribedPhotos returns the scored photos of a folder that have no description
-// but would get one. It is empty where photos can't be described.
-func (a *App) undescribedPhotos(folderPath string) []string {
-	// With a provider chosen, what is left is told by EstimateCloudRun.
-	if a.waitReady() != nil || !a.engine.CanDescribe() || a.cloudActive() {
-		return nil
-	}
-	scores, described, err := a.loadDescriptionState(folderPath)
-	if err != nil {
-		logger.Log.Warn("app: failed to look up missing descriptions", "folder", folderPath, "error", err)
-		return nil
-	}
-	var paths []string
-	for path := range scores {
-		if !described[path] && scores[path].DescribeFailures < maxDescribeAttempts {
-			paths = append(paths, path)
-		}
-	}
-	if !vlm.BuildExecutionPlan(len(paths), a.engine.Tier()).VLMEnabled {
-		return nil
-	}
-	sort.Strings(paths)
-	return paths
-}
-
 // analysisPreflight returns why AI analysis cannot start, or nil if it can. The
 // message is shown to the user as is. cloudReady is for a confirmed run with a
 // provider, which describes photos also where the models of this computer can't
@@ -187,7 +160,7 @@ func (a *App) startAnalysis(folderPath string, cloud *cloudRun) error {
 	logger.Log.Info("app: starting AI analysis", "folder", folderPath, "cloud", cloud != nil)
 	job := a.jobs.Start(jobAnalysis, folderPath, unitPhotos, cancel)
 	job.AllowPause() // scores and descriptions are kept, and a new run skips them
-	ctx = context.WithValue(ctx, analysisJobKey{}, job)
+	ctx = analysis.WithJob(ctx, job)
 	if cloud != nil {
 		ctx = context.WithValue(ctx, cloudRunKey{}, cloud)
 		a.registerCloudRun(cloud, cancel)
@@ -496,7 +469,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	describeOnly := cloud != nil && cloud.describeOnly
 
 	// Step 1: Scan directory for photos.
-	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scanning", Total: 0})
+	a.progress().Step(ctx, "ai:step-started", analysis.AIStepEvent{Step: "scanning", Total: 0})
 	photos, err := scanner.ScanDirectory(folderPath)
 	if err != nil {
 		logger.Log.Error("app: AI analysis scan failed", "error", err)
@@ -509,11 +482,11 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		a.failAnalysis(ctx, "scanning", "No photos found in this folder")
 		return
 	}
-	a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "scanning", Total: total})
+	a.progress().Step(ctx, "ai:step-completed", analysis.AIStepEvent{Step: "scanning", Total: total})
 	logger.Log.Info("app: AI analysis scanning complete", "photos", total)
 
 	// Step 2: Filter already-scored photos.
-	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "filtering", Total: total})
+	a.progress().Step(ctx, "ai:step-started", analysis.AIStepEvent{Step: "filtering", Total: total})
 	var toScore []model.Photo
 	for i := range photos {
 		if ctx.Err() != nil {
@@ -526,7 +499,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 			toScore = append(toScore, photos[i])
 		}
 	}
-	a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "filtering", Total: len(toScore)})
+	a.progress().Step(ctx, "ai:step-completed", analysis.AIStepEvent{Step: "filtering", Total: len(toScore)})
 	logger.Log.Info("app: AI analysis filtering complete", "toScore", len(toScore), "skipped", total-len(toScore))
 
 	if ctx.Err() != nil {
@@ -544,7 +517,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		if a.pipeline != nil {
 			model = a.pipeline.Provider()
 		}
-		if scoring, err = a.startRun(trace.RunScore, ownMaker(model), folderPath, "", trace.By{}); err != nil {
+		if scoring, err = analysis.StartRun(a.store, trace.RunScore, analysis.OwnMaker(model), folderPath, "", trace.By{}); err != nil {
 			logger.Log.Error("app: the analysis is not recorded, so it does not start", "folder", folderPath, "error", err)
 			a.failAnalysis(ctx, "scanning", "The analysis could not start. Details are in the log")
 			return
@@ -553,7 +526,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		if len(toScore) > 0 {
 			var ok bool
 			if scored, faces, ok = a.scorePhotos(ctx, scoring, toScore, total-len(toScore)); !ok {
-				a.endRun(ctx, scoring, outcome, scored)
+				analysis.EndRun(ctx, a.store, scoring, outcome, scored)
 				return
 			}
 		}
@@ -564,7 +537,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		if scored < len(toScore) {
 			outcome = trace.OutcomePartial
 		}
-		a.endRun(ctx, scoring, outcome, scored)
+		analysis.EndRun(ctx, a.store, scoring, outcome, scored)
 	} else if by, err := a.store.CullSnap(); err != nil {
 		logger.Log.Warn("app: outdated comparisons stay", "error", err)
 	} else {
@@ -574,12 +547,12 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	// A model that was set up but no longer works must not look like a run
 	// without descriptions; never having chosen one is fine.
 	if issue := a.engine.SetupIssue(); issue != "" && !withCloud {
-		a.failAIStep(ctx, "describe", issue)
+		a.progress().StepFailed(ctx, "describe", issue)
 	}
 
 	worked := toScore
 	described := 0
-	var missing missingDescriptions
+	var missing analysis.MissingDescriptions
 	var paid *AIPaidResult
 	if cloud != nil {
 		var sent []model.Photo
@@ -591,7 +564,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	} else if !withCloud && a.engine.CanDescribe() {
 		// Not only the photos scored now: an earlier run may have been cancelled, or
 		// its engine may have failed, before every photo was described.
-		toDescribe := a.photosToDescribe(folderPath, photos, toScore)
+		toDescribe := a.descriptions.ToDescribe(folderPath, photos, toScore)
 		if len(toScore) == 0 {
 			worked = toDescribe
 		}
@@ -601,7 +574,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		engineOK := true
 		engineUsed := false // by either step, see inferForAnalysis
 		if plan.VLMEnabled && len(toDescribe) > 0 {
-			described, engineOK = a.runVLMStage4(ctx, folderPath, toDescribe, plan, &engineUsed, scoring)
+			described, engineOK = a.descriptions.DescribeHere(ctx, folderPath, toDescribe, plan, &engineUsed, scoring)
 		}
 
 		// Step 6: VLM Stage 5 — Pairwise ranking. People are ranked across the whole
@@ -609,10 +582,10 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		// start would block again.
 		folderPlan := vlm.BuildExecutionPlan(total, a.engine.Tier())
 		if engineOK && ctx.Err() == nil && folderPlan.Stage5Count > 0 {
-			a.runVLMStage5(ctx, folderPath, &engineUsed, scoring)
+			a.descriptions.RankHere(ctx, folderPath, &engineUsed, scoring)
 		}
 		if plan.VLMEnabled {
-			missing = a.countMissingDescriptions(folderPath, photos)
+			missing = a.descriptions.CountMissing(folderPath, photos)
 		}
 	}
 
@@ -622,7 +595,7 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 	elapsed := time.Since(start).Milliseconds()
 	cancelled := ctx.Err() != nil
 	if !cancelled {
-		analysisJob(ctx).Progress(int64(total), int64(total), "")
+		analysis.JobOf(ctx).Progress(int64(total), int64(total), "")
 	}
 	a.emit("ai:complete", AICompleteEvent{
 		Scored:        scored,
@@ -633,8 +606,8 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		TopScore:      topScore,
 		Cancelled:     cancelled,
 		Described:     described,
-		Undescribed:   missing.retry,
-		Undescribable: missing.givenUp,
+		Undescribed:   missing.Retry,
+		Undescribable: missing.GivenUp,
 		Paid:          paid,
 	})
 	logger.Log.Info("app: AI analysis ended",
@@ -644,22 +617,22 @@ func (a *App) runAIAnalysisPipeline(ctx context.Context, folderPath string) {
 		"faces", faces,
 		"clusters", clusterCount,
 		"described", described,
-		"undescribed", missing.retry,
-		"undescribable", missing.givenUp,
+		"undescribed", missing.Retry,
+		"undescribable", missing.GivenUp,
 		"elapsedMs", elapsed,
 	)
 }
 
 // groupFaces groups the faces of a folder by person and says how it went.
 func (a *App) groupFaces(ctx context.Context, by trace.By, folderPath string) int {
-	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "clustering", Total: 0})
+	a.progress().Step(ctx, "ai:step-started", analysis.AIStepEvent{Step: "clustering", Total: 0})
 	clusterCount := a.analysis.ClusterFaces(by, folderPath)
 	a.analysis.RemoveOutdatedRankings(by, folderPath)
 	if a.recognitionDamaged() {
 		logger.Log.Warn("app: people were not recognised, because the model could not be loaded")
-		a.failAIStep(ctx, "clustering", "New faces could not be grouped by person, because the face model could not be loaded. Download the models again in Settings under AI, which replaces damaged files")
+		a.progress().StepFailed(ctx, "clustering", "New faces could not be grouped by person, because the face model could not be loaded. Download the models again in Settings under AI, which replaces damaged files")
 	} else {
-		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "clustering", Total: clusterCount})
+		a.progress().Step(ctx, "ai:step-completed", analysis.AIStepEvent{Step: "clustering", Total: clusterCount})
 	}
 	return clusterCount
 }
@@ -670,7 +643,7 @@ func (a *App) groupFaces(ctx context.Context, by trace.By, folderPath string) in
 // the counts then say what was saved before it ended.
 func (a *App) scorePhotos(ctx context.Context, by trace.By, toScore []model.Photo, skipped int) (photoCount, faceCount int, ok bool) {
 	// Step 3: Score photos with worker pool.
-	a.emitAIStep(ctx, "ai:step-started", AIStepEvent{Step: "scoring", Current: skipped, Total: skipped + len(toScore)})
+	a.progress().Step(ctx, "ai:step-started", analysis.AIStepEvent{Step: "scoring", Current: skipped, Total: skipped + len(toScore)})
 
 	numWorkers := workerCount()
 	var scored int64
@@ -710,7 +683,7 @@ func (a *App) scorePhotos(ctx context.Context, by trace.By, toScore []model.Phot
 				}
 				// Count every attempt, not only successes: photos that cannot be
 				// decoded would otherwise leave the progress bar stuck.
-				a.emitAIStep(ctx, "ai:step-progress", AIStepEvent{
+				a.progress().Step(ctx, "ai:step-progress", analysis.AIStepEvent{
 					Step:      "scoring",
 					Current:   skipped + int(atomic.AddInt64(&processed, 1)),
 					Total:     skipped + len(toScore),
@@ -737,9 +710,9 @@ func (a *App) scorePhotos(ctx context.Context, by trace.By, toScore []model.Phot
 	}
 	if message != "" {
 		logger.Log.Warn("app: some photos could not be analysed", "failed", failed, "total", len(toScore))
-		a.failAIStep(ctx, "scoring", message)
+		a.progress().StepFailed(ctx, "scoring", message)
 	} else {
-		a.emitAIStep(ctx, "ai:step-completed", AIStepEvent{Step: "scoring", Total: int(scored)})
+		a.progress().Step(ctx, "ai:step-completed", analysis.AIStepEvent{Step: "scoring", Total: int(scored)})
 	}
 	logger.Log.Info("app: AI scoring phase complete", "scored", scored, "faces", totalFaces, "total", len(toScore))
 	return int(scored), int(totalFaces), true
@@ -782,7 +755,7 @@ func (a *App) scoreAndSavePhoto(
 	}
 	atomic.AddInt64(scored, 1)
 	atomic.AddInt64(totalFaces, int64(faceCount))
-	a.emitPhotoScored(photoPath)
+	a.descriptions.EmitScored(photoPath)
 	return true
 }
 
@@ -940,29 +913,6 @@ func (a *App) saveFaces(by trace.By, photoPath string, cs *scoring.CompositeScor
 	}
 	logger.Log.Debug("app: saved faces", "path", photoPath, "count", len(faces))
 	return false, nil
-}
-
-// emitPhotoScored sends the current overall score of a photo to the frontend.
-func (a *App) emitPhotoScored(photoPath string) {
-	score, err := a.analysis.Score(photoPath)
-	if err != nil || score == nil {
-		logger.Log.Warn("app: no score to show", "path", photoPath, "error", err)
-		return
-	}
-	a.emit("ai:photo-scored", map[string]interface{}{
-		"path":      photoPath,
-		"score":     score.OverallScore,
-		"faceCount": score.FaceCount,
-	})
-}
-
-// mustMarshalJSON marshals v to JSON, returning "[]" on error.
-func mustMarshalJSON(v interface{}) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return "[]"
-	}
-	return string(b)
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────

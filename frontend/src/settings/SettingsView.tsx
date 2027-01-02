@@ -5,7 +5,7 @@ import { useProviders } from '../cloudai/providers';
 import type { ThemeChoice } from '../theme';
 import { IconButton } from '../ui/IconButton/IconButton';
 import { CONTROLS, type Context } from './controls';
-import { useHasAssistants } from './useHasAssistants';
+import { useAssistants } from './useAssistants';
 import { search, SECTIONS, SETTINGS, type SectionId, type Setting, type SettingId } from './settings';
 import { useSaveStates, useSettings } from './useSettings';
 import styles from './settings.module.css';
@@ -39,7 +39,6 @@ interface SettingsViewProps {
     onClose: () => void;
 }
 
-// A backend without assistants refuses to list them.
 /**
  * The settings, shown in place of the photos. A change is saved at once. Render it only
  * while it is open. data-takes-keys keeps the photo shortcuts off behind it.
@@ -51,8 +50,9 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
     const { states, report } = useSaveStates();
     const { config, problem, save, reload } = useSettings(report);
     const searchBox = useRef<HTMLInputElement>(null);
+    const navButtons = useRef<Partial<Record<SectionId, HTMLButtonElement | null>>>({});
     const providers = useProviders(version);
-    const hasAssistants = useHasAssistants();
+    const hasAssistants = useAssistants() !== null;
 
     useEffect(() => {
         const before = document.activeElement;
@@ -100,6 +100,8 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
             version,
             providers,
             photoPath,
+            // The control that was used goes with its page, so focus moves to where it led.
+            goTo: (to: SectionId) => { setSection(to); setQuery(''); navButtons.current[to]?.focus(); },
             refresh: () => { void reload(); setVersion(v => v + 1); },
         };
         return (
@@ -129,8 +131,8 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
             </header>
             <div className={styles.body}>
                 <nav className={styles.nav} aria-label="Sections of the settings">
-                    {SECTIONS.map(({ id, title }) => (
-                        <button key={id} type="button" aria-current={!searching && id === section ? 'page' : undefined}
+                    {SECTIONS.filter(({ id }) => id !== 'aiAssistants' || hasAssistants).map(({ id, title, parent }) => (
+                        <button key={id} type="button" ref={button => { navButtons.current[id] = button; }} className={parent ? styles.child : undefined} aria-current={!searching && id === section ? 'page' : undefined}
                             onClick={() => { setSection(id); setQuery(''); }}>
                             {title}
                         </button>

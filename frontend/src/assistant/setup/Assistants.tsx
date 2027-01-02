@@ -123,7 +123,7 @@ export function Assistants({photoPath}: {photoPath: string}) {
     return (
         <div className={settings.block}>
             <p className={settings.muted}>
-                Made by other companies. They use your own account or key with that company, not the keys above.
+                Made by other companies. They use your own account or key with that company, not the keys of your AI providers.
                 CullSnap switches off what it can and can’t limit what they cost.
             </p>
             {agents.map(agent => {

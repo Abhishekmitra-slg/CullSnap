@@ -266,6 +266,7 @@
   "Needs your agreement",
   "No model chosen",
   "Not tested yet",
+  "Providers and keys",
   "Review",
   "Test",
   "Turn on AI analysis to use this.",
@@ -1318,15 +1319,26 @@
   "Face and sharpness models",
   "About 270 MB, downloaded once."
  ],
+ "setting aiOverview": [
+  "Overview"
+ ],
+ "setting aiProviders": [
+  "Your providers",
+  "Companies that AI analysis can send small copies of photos to, with your own key. They bill you, and CullSnap counts it against the budget you set."
+ ],
+ "setting aiRecord": [
+  "Record of AI use",
+  "A CSV file that lists what was done to which photo, and by what. It holds names of folders, files and people."
+ ],
  "setting aiScoringEnabled": [
   "AI analysis",
-  "Scores photos, finds faces and describes photos. With CullSnap’s models everything stays on this computer. Small copies are sent to an AI provider only if you add one below and confirm a run."
+  "Scores photos, finds faces and describes photos. With CullSnap’s models everything stays on this computer. Small copies are sent to an AI provider only if you add one and confirm a run."
  ],
  "setting aiStorage": [
   "AI files"
  ],
  "setting aiTokens": [
-  "Token use"
+  "This month"
  ],
  "setting aiWeights": [
   "Score weights",
@@ -1418,6 +1430,16 @@
  "setting whatsNew": [
   "What’s new"
  ],
+ "settings/AIOverview.tsx": [
+  ", with the program at",
+  "AI analysis",
+  "AI providers",
+  "Assistants",
+  "Use and cost",
+  "none added",
+  "nothing this month",
+  "small copies go to"
+ ],
  "settings/CloudAlbums.tsx": [
   "1 day ago",
   "Clear all",
@@ -1485,7 +1507,6 @@
  ],
  "settings/ai.tsx": [
   "1 description came",
-  "A CSV file that lists what was done to which photo, and by what. It holds names of folders, files and people.",
   "A model was downloaded but could not be loaded. The log says why.",
   "Aesthetic (AI)",
   "All descriptions, rankings and the token counts of this computer are deleted and can’t be brought back.",

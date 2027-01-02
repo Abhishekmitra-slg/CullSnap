@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useHasAssistants } from '../settings/useHasAssistants';
+import { useAssistants } from '../settings/useAssistants';
 import { GetRecentShoots } from '../../wailsjs/go/app/App';
 import { COMMANDS, type Command, type Need } from '../commands';
 import { PAGES } from '../guide/pages';
@@ -55,7 +55,7 @@ export function CommandBox({ has, run, more, people, onPerson, files, mac, onFil
             .catch((e: unknown) => reportError('command box', e));
     }, []);
 
-    const hasAssistants = useHasAssistants();
+    const hasAssistants = useAssistants() !== null;
 
     const commands = prepare([
         ...COMMANDS.filter((c: Command) => run[c.id] && (!c.needs || has[c.needs])).map((c): Entry => ({

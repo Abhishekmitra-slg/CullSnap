@@ -54,7 +54,7 @@ interface RunSheetProps {
     /** The open photo, shown as the sample under "What is sent". '' for none. */
     photoPath: string;
     narrowed?: Narrowed;
-    onOpenSettings: () => void;
+    onOpenSettings: (section: 'aiAnalysis' | 'aiProviders') => void;
     onClose: () => void;
 }
 
@@ -157,9 +157,9 @@ export function RunSheet({request, photoPath, narrowed = null, onOpenSettings, o
         }
     };
 
-    const toSettings = () => {
+    const toSettings = (section: 'aiAnalysis' | 'aiProviders') => {
         onClose();
-        onOpenSettings();
+        onOpenSettings(section);
     };
 
     const n = est ? allowed(est) ?? est.photos : 0;
@@ -274,12 +274,12 @@ export function RunSheet({request, photoPath, narrowed = null, onOpenSettings, o
                                 <p>
                                     This month’s budget{est.limitUSD > 0 ? ` of ${money(est.limitUSD)}`
                                         : est.limitTokens > 0 ? ` of ${tokenWords(est.limitTokens)} tokens` : ''} is used up.{' '}
-                                    <Button size="small" onClick={toSettings}>Change the budget</Button>
+                                    <Button size="small" onClick={() => toSettings('aiProviders')}>Change the budget</Button>
                                 </p>
                             </div>
                         )}
                         {IN_SETTINGS.includes(est.reason) && (
-                            <p>{est.problem}. <Button size="small" onClick={toSettings}>Open settings</Button></p>
+                            <p>{est.problem}. <Button size="small" onClick={() => toSettings(est.reason === 'aiOff' ? 'aiAnalysis' : 'aiProviders')}>Open settings</Button></p>
                         )}
                         {est.id && <>
                             {facts(est)}
@@ -360,7 +360,7 @@ export function endText(paid: PaidResult, described: number): string {
 }
 
 /** The run sheet while a run is asked about, and what a paid run used once it ends. */
-export function RunSheetHost({photoPath, narrowed, onOpenSettings}: {photoPath: string; narrowed?: Narrowed; onOpenSettings: () => void}) {
+export function RunSheetHost({photoPath, narrowed, onOpenSettings}: {photoPath: string; narrowed?: Narrowed; onOpenSettings: RunSheetProps['onOpenSettings']}) {
     const request = useRunSheetRequest();
     useBackendEvent('ai:complete', (data: {described?: number; paid?: PaidResult} | undefined) => {
         const text = data?.paid ? endText(data.paid, data.described ?? 0) : '';

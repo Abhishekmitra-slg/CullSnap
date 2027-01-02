@@ -44,6 +44,24 @@ function show(section: SectionId = 'general') {
     return { ...props, user: userEvent.setup() };
 }
 
+describe('the assistants', () => {
+    it('have no page, overview line or search hit where the backend refuses', async () => {
+        vi.mocked(backend.GetAgents).mockRejectedValue(new Error('assistants are off'));
+        const { user } = show('ai');
+        await screen.findByRole('button', {name: /^Use and cost/});
+        expect(screen.queryByRole('button', {name: /^Assistants/})).toBeNull();
+        await user.type(screen.getByRole('searchbox'), 'codex');
+        expect(await screen.findByText(/No setting matches/)).toBeTruthy();
+    });
+
+    it('have a page and an overview line where it has them', async () => {
+        vi.mocked(backend.GetAgents).mockResolvedValue([]);
+        show('ai');
+        expect(await screen.findByRole('button', {name: 'Assistants'})).toBeTruthy();
+        expect(await screen.findByRole('button', {name: /^Assistants ?none added$/})).toBeTruthy();
+    });
+});
+
 describe('the list of settings', () => {
     it('has every value of AppConfig exactly once', () => {
         const listed = SETTINGS.flatMap(setting => 'key' in setting ? [setting.key] : []);
@@ -161,7 +179,7 @@ describe('SettingsView', () => {
     ])('offers the model download when needed: %s', async (_, found, offered) => {
         vi.mocked(backend.GetAIScoringStatus).mockResolvedValue(found as never);
         stored = { ...stored, aiScoringEnabled: true };
-        show('ai');
+        show('aiAnalysis');
 
         await screen.findByRole('heading', { name: 'Face and sharpness models' });
         await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Download models' })).toHaveLength(offered));
@@ -171,7 +189,7 @@ describe('SettingsView', () => {
         vi.mocked(backend.GetAIScoringStatus).mockResolvedValue(
             { hasModels: false, ready: true, plugins: loaded(false), missingBytes: 7 * 1024 * 1024 } as never);
         stored = { ...stored, aiScoringEnabled: true };
-        show('ai');
+        show('aiAnalysis');
 
         expect(await screen.findByText('7.0 MB to download')).toBeTruthy();
     });
@@ -179,7 +197,7 @@ describe('SettingsView', () => {
     it('keeps the download offered when a downloaded model does not load', async () => {
         vi.mocked(backend.GetAIScoringStatus).mockResolvedValue({ hasModels: true, ready: true, plugins: loaded(false) } as never);
         stored = { ...stored, aiScoringEnabled: true };
-        const { user } = show('ai');
+        const { user } = show('aiAnalysis');
 
         await user.click(await screen.findByRole('button', { name: 'Download models' }));
 
@@ -219,7 +237,7 @@ describe('SettingsView', () => {
     });
 
     it('explains the AI settings that have no effect while AI analysis is off', async () => {
-        const { user } = show('ai');
+        const { user } = show('aiAnalysis');
         await screen.findByRole('checkbox', { name: 'Turn on AI analysis' });
         expect(screen.queryByRole('checkbox', { name: 'Keep the description model loaded' })).toBeNull();
 
@@ -232,7 +250,7 @@ describe('SettingsView', () => {
         ['Clear AI data', 'Clear', 'ClearAllVLMData'],
         ['Delete model', 'Delete', 'DeleteVLMModel'],
     ] as const)('asks before "%s"', async (button, confirm, call) => {
-        const { user } = show('ai');
+        const { user } = show('aiAnalysis');
         await user.click(await screen.findByRole('button', { name: button }));
         expect(backend[call]).not.toHaveBeenCalled();
         await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: confirm }));
@@ -244,7 +262,7 @@ describe('SettingsView', () => {
         ['', null],
     ])('saves the record of AI use to "%s"', async (path, said) => {
         vi.mocked(backend.ExportAIRecord).mockResolvedValue(path);
-        const { user } = show('ai');
+        const { user } = show('aiUse');
 
         const button = await screen.findByRole('button', { name: 'Save the record of AI use…' });
         await user.click(button);
@@ -256,7 +274,7 @@ describe('SettingsView', () => {
 
     it('says why the record was not saved', async () => {
         vi.mocked(backend.ExportAIRecord).mockRejectedValue('Give the file a name that ends in .csv');
-        const { user } = show('ai');
+        const { user } = show('aiUse');
 
         await user.click(await screen.findByRole('button', { name: 'Save the record of AI use…' }));
 
@@ -265,7 +283,7 @@ describe('SettingsView', () => {
 
     it('says what clearing costs when a provider made descriptions', async () => {
         vi.mocked(backend.GetAIStorageInfo).mockResolvedValue({ paidDescriptions: 12 } as never);
-        const { user } = show('ai');
+        const { user } = show('aiAnalysis');
 
         await user.click(await screen.findByRole('button', { name: 'Clear AI data' }));
 
@@ -276,7 +294,7 @@ describe('SettingsView', () => {
     it('saves the custom instructions when the view is closed in the middle of typing', async () => {
         stored.aiScoringEnabled = true;
         vi.mocked(backend.SetVLMCustomInstructions).mockImplementation(async text => text);
-        const { user } = show('ai');
+        const { user } = show('aiAnalysis');
         await user.type(await screen.findByRole('textbox', { name: 'Your instructions' }), 'No blur');
 
         cleanup();
@@ -353,5 +371,34 @@ describe('SettingsView imported photos', () => {
         const { user } = show('import');
         await user.click(await screen.findByRole('button', { name: 'Change…' }));
         expect((await screen.findByRole('alert')).textContent).toBe('That folder cannot be used');
+    });
+});
+
+describe('the AI overview', () => {
+    it('says for each page how it stands, and opens it', async () => {
+        stored.aiScoringEnabled = true;
+        vi.mocked(backend.GetAIProviders).mockResolvedValue({
+            active: 'a', profiles: [], providers: [{id: 'a', name: 'OpenAI', host: 'api.openai.com', consented: true, keyState: 'set', model: 'm', tested: true, spentUSD: 0, spentTokens: 0, limitUSD: 0, limitTokens: 0}],
+        } as never);
+        const { user } = show('ai');
+
+        expect(await screen.findByRole('button', {name: /AI analysis.*on · small copies go to OpenAI/})).toBeTruthy();
+        expect(screen.getByRole('button', {name: /Use and cost.*nothing this month|Use and cost.*0 tokens/})).toBeTruthy();
+
+        await user.click(screen.getByRole('button', {name: /^AI providers.*OpenAI/}));
+
+        expect(await screen.findByRole('button', {name: 'Add a provider…'})).toBeTruthy();
+        // The line that was used is gone, so focus is on the page it led to.
+        expect(document.activeElement).toBe(screen.getByRole('button', {name: 'AI providers'}));
+    });
+
+    it('names a program on this computer as staying here', async () => {
+        stored.aiScoringEnabled = true;
+        vi.mocked(backend.GetAIProviders).mockResolvedValue({
+            active: 'a', profiles: [], providers: [{id: 'a', name: 'Ollama', host: 'localhost:11434'}],
+        } as never);
+        show('ai');
+
+        expect(await screen.findByRole('button', {name: /stays on this computer, with the program at localhost:11434/})).toBeTruthy();
     });
 });

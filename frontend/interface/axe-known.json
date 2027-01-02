@@ -130,5 +130,9 @@
   "assistant-install-light": {},
   "assistant-setup-light": {},
   "assistant-setup-end-dark": {},
-  "assistant-setup-end-light": {}
+  "assistant-setup-end-light": {},
+  "ai-overview-dark": {},
+  "ai-analysis-dark": {},
+  "ai-overview-light": {},
+  "ai-analysis-light": {}
 }
