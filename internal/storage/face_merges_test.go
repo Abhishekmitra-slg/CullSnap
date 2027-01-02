@@ -47,6 +47,33 @@ func TestAMergeAndItsUndoGiveTheSameGroups(t *testing.T) {
 	}
 }
 
+func TestAnUndoLeavesAFaceThatIsWithSomebodyElseNow(t *testing.T) {
+	store := newTestStore(t)
+	by := actor(store)
+	people := make([]int64, 3)
+	for i, name := range []string{"Asha", "Ben", "Cleo"} {
+		id, err := store.SaveFaceCluster(by, &FaceCluster{FolderPath: "/photos", Label: name})
+		require.NoError(t, err)
+		people[i] = id
+	}
+	for _, photo := range []string{"/photos/a.jpg", "/photos/b.jpg"} {
+		_, err := store.SaveFaceDetection(by, &FaceDetection{PhotoPath: photo, ClusterID: &people[0]})
+		require.NoError(t, err)
+	}
+	require.NoError(t, store.MergeFaceClusters(by, people[0], people[1]))
+	_, err := store.db.Exec(`UPDATE face_detections SET cluster_id = ? WHERE photo_path = ?`, people[2], "/photos/b.jpg")
+	require.NoError(t, err)
+
+	_, err = store.UndoFaceMerge(by, people[1])
+	require.NoError(t, err)
+	for photo, person := range map[string]int64{"/photos/a.jpg": people[0], "/photos/b.jpg": people[2]} {
+		faces, err := store.GetFaceDetections(photo)
+		require.NoError(t, err)
+		require.Len(t, faces, 1)
+		assert.Equal(t, person, *faces[0].ClusterID, photo)
+	}
+}
+
 func TestAMergeCanNotBeUndoneOnceItsFacesAreGone(t *testing.T) {
 	store := newTestStore(t)
 	by := actor(store)

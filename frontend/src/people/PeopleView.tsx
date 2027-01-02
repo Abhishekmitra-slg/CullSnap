@@ -16,6 +16,7 @@ import { PersonMenu } from './PersonMenu';
 import { PersonPicture } from './PersonPicture';
 import styles from './PeopleView.module.css';
 import {isPanelEscape} from '../shortcuts';
+import {visible} from '../assistant/parseMarkdown';
 
 interface PeopleViewProps {
     people: Person[];
@@ -85,12 +86,16 @@ export function PeopleView(props: PeopleViewProps) {
     // Taken up once, as if the person had started it: they still finish it.
     const [taken, setTaken] = useState<PeopleAsk | null>(null);
     const [hiding, setHiding] = useState<number | null>(null);
+    // A name that an assistant asks for is never put into the rename field, which
+    // saves when it loses the focus: only the button here saves it.
+    const [naming, setNaming] = useState<{ id: number; name: string } | null>(null);
     if (props.asked && props.asked !== taken && people.length > 0) {
         setTaken(props.asked);
         const [first, second] = props.asked.people;
+        setHiding(null);
+        setNaming(null);
         if (props.asked.kind === 'name') {
-            setEditing(first);
-            setEditValue(props.asked.name ?? '');
+            setNaming({ id: first, name: props.asked.name ?? '' });
         } else if (props.asked.kind === 'merge') {
             setMergeSource(first);
             setMergeWith(second);
@@ -99,6 +104,7 @@ export function PeopleView(props: PeopleViewProps) {
         }
     }
     const toHide = people.find(p => p.id === hiding);
+    const toName = people.find(p => p.id === naming?.id);
 
     const mergePerson = people.find(p => p.id === mergeSource);
     const mergePartner = mergePerson && people.find(p => p.id === mergeWith);
@@ -233,7 +239,14 @@ export function PeopleView(props: PeopleViewProps) {
                                 <Button kind="quiet" size="small" onClick={() => setHiding(null)}>Keep</Button>
                             </>
                         )}
-                        {!mergePerson && !toHide && merged && (
+                        {!mergePerson && !toHide && toName && naming && (
+                            <>
+                                <span role="status">Name {toName.label} “{visible(naming.name)}”?</span>
+                                <Button kind="quiet" size="small" onClick={() => { rename(toName.id, naming.name); setNaming(null); }}>Name</Button>
+                                <Button kind="quiet" size="small" onClick={() => setNaming(null)}>Cancel</Button>
+                            </>
+                        )}
+                        {!mergePerson && !toHide && !toName && merged && (
                             <>
                                 <span role="status">{merged.problem ?? `Merged ${merged.name}`}</span>
                                 {!merged.problem && <Button kind="quiet" size="small" onClick={() => undoMerge(merged)}>Undo</Button>}

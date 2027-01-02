@@ -101,8 +101,14 @@ describe('the People view', () => {
         const people = [person(1, 'Person 1'), person(2, 'Noah')];
         const { user, rerender, props } = await openPeople(people);
         rerender({ ...props, asked: { kind: 'name', people: [1], name: 'Mia' } });
-        expect(screen.getByDisplayValue('Mia')).toBeTruthy();
+        expect(screen.queryByRole('textbox')).toBeNull();
+        expect(screen.getByText('Name Person 1 “Mia”?')).toBeTruthy();
+        // Clicking anywhere else, as on "Decline" in the card, saves nothing.
+        await user.click(document.body);
+        await user.tab();
         expect(App.RenameFaceCluster).not.toHaveBeenCalled();
+        await user.click(screen.getByRole('button', { name: 'Name' }));
+        expect(App.RenameFaceCluster).toHaveBeenCalledExactlyOnceWith(1, 'Mia');
 
         rerender({ ...props, asked: { kind: 'hide', people: [2] } });
         expect(App.HideFaceCluster).not.toHaveBeenCalled();

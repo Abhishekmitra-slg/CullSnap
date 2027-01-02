@@ -70,7 +70,11 @@ func requestTitle(who string, d *review.Detail, people []string) string {
 	}
 	switch d.Kind {
 	case actions.AskRejects:
-		return fmt.Sprintf("%s asks to move %s you rejected aside.", who, photos)
+		rejects := fmt.Sprintf("%d rejected photos", d.Count)
+		if d.Count == 1 {
+			rejects = "1 rejected photo"
+		}
+		return fmt.Sprintf("%s asks to move %s aside.", who, rejects)
 	case actions.AskSimilar:
 		shots := fmt.Sprintf("%d similar shots", d.Count)
 		if d.Count == 1 {
@@ -303,4 +307,17 @@ func (a *App) broughtForRequest(kind string) {
 
 func (a *App) settingForRequest(key, value string) {
 	a.changedForRequest(actions.AskSetting, func(d review.Detail) bool { return d.Name == key && d.Value == value })
+}
+
+// namedForRequest answers a request to name a person. A caller is not to believe
+// that its name was taken if the person gave another, and is not told which.
+func (a *App) namedForRequest(clusterID int, label string) {
+	asked := func(same bool) func(review.Detail) bool {
+		return func(d review.Detail) bool {
+			return d.Kind == actions.AskName && slices.Contains(d.People, clusterID) &&
+				(strings.TrimSpace(d.Name) == strings.TrimSpace(label)) == same
+		}
+	}
+	a.settle("Done", asked(true))
+	a.settle("The person chose another name", asked(false))
 }

@@ -2,6 +2,7 @@ package actions_test
 
 import (
 	"cullsnap/internal/actions"
+	"cullsnap/internal/permission"
 	"strings"
 	"testing"
 
@@ -136,4 +137,19 @@ func TestAskingToBringPhotosAndChangeSettings(t *testing.T) {
 	assert.Equal(t, actions.CodeInvalid, code(t, err), "its own limits")
 	_, err = c.at(d, "folder_open_request", `{"shoot":"folder9"}`)
 	assert.Equal(t, actions.CodeUnknownID, code(t, err))
+}
+
+func TestNothingIsAskedAboutPeopleWithFacesSwitchedOff(t *testing.T) {
+	c, d := newDesk(t)
+	c.scope.kind = actions.Session
+	c.ok("people_list", "")
+	c.scope.rules = []permission.Rule{{Origin: permission.Assistant, CallerID: "c1", Group: permission.Faces, Value: permission.Deny}}
+	for tool, args := range map[string]string{
+		"people_set":   `{"person":"person1","hide":true}`,
+		"people_merge": `{"person":"person1","into":"person2"}`,
+	} {
+		_, err := c.at(d, tool, args)
+		assert.Equal(t, actions.CodeRefused, code(t, err), tool)
+	}
+	assert.Empty(t, d.asked.Kind)
 }

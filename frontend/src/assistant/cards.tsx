@@ -78,7 +78,7 @@ export function RequestsCard({name, requests, actions}: {name: string; requests:
             <ul className={styles.requests}>
                 {requests.map(r => (
                     <li key={r.id}>
-                        <p>{r.title}</p>
+                        <p>{visible(r.title)}</p>
                         {r.reason && <p className={styles.note}>{name}’s reason: {visible(r.reason)}</p>}
                         {r.state === 'open' ? (
                             <div className={styles.actions}>

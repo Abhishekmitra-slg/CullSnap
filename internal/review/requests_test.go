@@ -120,3 +120,19 @@ func TestWhatWaitsAndWhatTheWindowSettles(t *testing.T) {
 	*now = now.Add(programLife)
 	assert.Empty(t, r.Waiting())
 }
+
+func TestANoToOnePersonOrNameIsNotANoToAnother(t *testing.T) {
+	r, _ := newClockedRequests()
+	naming := func(turn int64, person int, name string) NewRequest {
+		n := of("claude", actions.AskName, turn)
+		n.People, n.Name = []int{person}, name
+		return n
+	}
+	decline(t, r, naming(1, 1, "Asha"))
+	refusedAs(t, r, naming(2, 1, "Asha"), actions.CodeRefused)
+	for _, other := range []NewRequest{naming(2, 2, "Asha"), naming(2, 1, "Ben")} {
+		id, err := r.Add(other)
+		require.NoError(t, err)
+		require.True(t, r.Answer(id, actions.RequestDone, "Done"))
+	}
+}

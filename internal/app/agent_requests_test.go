@@ -37,7 +37,7 @@ func TestRequestsAreAnsweredByWhatThePersonDoes(t *testing.T) {
 	export := add("c1", actions.AskExport, filepath.Join(dir, "a.jpg"))
 	paid := add("c1", actions.AskPaid)
 	assert.Equal(t, []string{
-		"A program asks to move 2 photos you rejected aside.",
+		"A program asks to move 2 rejected photos aside.",
 		"A program asks to export 2 photos.",
 		"A program asks to analyze the photos not analyzed yet with your AI provider.",
 	}, titles())

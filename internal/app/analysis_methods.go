@@ -86,7 +86,7 @@ func (a *App) RenameFaceCluster(clusterID int, label string) error {
 	if err := a.analysis.RenamePerson(clusterID, label); err != nil {
 		return err
 	}
-	a.changedForRequest(actions.AskName, func(d review.Detail) bool { return slices.Contains(d.People, clusterID) })
+	a.namedForRequest(clusterID, label)
 	return nil
 }
 
