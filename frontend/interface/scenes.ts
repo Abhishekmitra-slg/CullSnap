@@ -26,13 +26,20 @@ const press = (name: string) => async (page: Page) => {
     await dialog(page);
 };
 
-const aiSettings = async (page: Page) => {
+const aiPage = async (page: Page, name: string) => {
     await page.getByRole('button', {name: 'Settings', exact: true}).click();
-    await page.getByRole('button', {name: 'AI', exact: true}).click();
+    await page.getByRole('button', {name, exact: true}).click();
+};
+const aiSettings = async (page: Page) => {
+    await aiPage(page, 'AI analysis');
     await expect(page.getByRole('radiogroup', {name: 'Describe photos with'})).toBeVisible();
 };
+const providerList = async (page: Page) => {
+    await aiPage(page, 'AI providers');
+    await expect(page.getByRole('button', {name: 'Add a provider…'})).toBeVisible();
+};
 const providerSheet = (button: string) => async (page: Page) => {
-    await aiSettings(page);
+    await providerList(page);
     await page.getByRole('button', {name: button}).click();
     await dialog(page);
 };
@@ -107,7 +114,12 @@ export const scenes: Scene[] = [
         await expect(page.getByText(/512\.0 MB|500\.0 MB/)).toBeVisible();
     }},
     // A provider with the person's own key: the settings block, the sheet and the agreement.
-    {name: 'ai-providers', backend: 'ai', folder: true, open: aiSettings},
+    {name: 'ai-overview', backend: 'ai', folder: true, open: async page => {
+        await aiPage(page, 'AI');
+        await expect(page.getByRole('button', {name: /^AI providers OpenAI/})).toBeVisible();
+    }},
+    {name: 'ai-analysis', backend: 'ai', folder: true, open: aiSettings},
+    {name: 'ai-providers', backend: 'ai', folder: true, open: providerList},
     {name: 'ai-sheet-empty', backend: 'ai-new', folder: true, open: providerSheet('Add a provider…')},
     {name: 'ai-sheet-key', backend: 'ai-key', folder: true, open: async page => {
         await providerSheet('Edit OpenAI')(page);
@@ -116,7 +128,7 @@ export const scenes: Scene[] = [
     {name: 'ai-sheet-failed', backend: 'ai-failing', folder: true, open: page => testedSheet(page, /refused the key/)},
     {name: 'ai-sheet-tested', backend: 'ai-key', folder: true, open: page => testedSheet(page, /^Works\./)},
     {name: 'ai-consent', backend: 'ai-consent', folder: true, open: async page => {
-        await aiSettings(page);
+        await providerList(page);
         await page.getByRole('button', {name: 'Review: OpenAI'}).click();
         await expect(page.getByRole('button', {name: 'Agree to send photos to OpenAI'})).toBeVisible();
     }},
@@ -132,14 +144,13 @@ export const scenes: Scene[] = [
         await page.mouse.move(0, 0);
     }},
     {name: 'ai-providers-off', backend: 'ai-off', folder: true, open: async page => {
-        await page.getByRole('button', {name: 'Settings', exact: true}).click();
-        await page.getByRole('button', {name: 'AI', exact: true}).click();
+        await providerList(page);
         await expect(page.getByRole('button', {name: 'Withdraw agreement for OpenAI'})).toBeVisible();
     }},
     // A low window: the sheets scroll inside and their buttons stay in view.
     {name: 'ai-sheet-low', backend: 'ai-failing', folder: true, viewport: {width: 1100, height: 700}, open: page => testedSheet(page, /^The test failed/)},
     {name: 'ai-consent-low', backend: 'ai-consent', folder: true, viewport: {width: 1100, height: 700}, open: async page => {
-        await aiSettings(page);
+        await providerList(page);
         await page.getByRole('button', {name: 'Review: OpenAI'}).click();
         await expect(page.getByRole('button', {name: 'Cancel'})).toBeFocused();
         await page.mouse.move(0, 0);

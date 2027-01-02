@@ -96,6 +96,7 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
             version,
             providers,
             photoPath,
+            goTo: (to: SectionId) => { setSection(to); setQuery(''); },
             refresh: () => { void reload(); setVersion(v => v + 1); },
         };
         return (
@@ -125,8 +126,8 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
             </header>
             <div className={styles.body}>
                 <nav className={styles.nav} aria-label="Sections of the settings">
-                    {SECTIONS.map(({ id, title }) => (
-                        <button key={id} type="button" aria-current={!searching && id === section ? 'page' : undefined}
+                    {SECTIONS.map(({ id, title, parent }) => (
+                        <button key={id} type="button" className={parent ? styles.child : undefined} aria-current={!searching && id === section ? 'page' : undefined}
                             onClick={() => { setSection(id); setQuery(''); }}>
                             {title}
                         </button>

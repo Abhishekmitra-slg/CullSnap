@@ -997,7 +997,7 @@ function App() {
                                 revision={[results.scores[inspectedPath]?.score, ratings[inspectedPath], ai.analyzingDir].join('|')}
                                 aiEnabled={ai.enabled}
                                 onReanalyze={confirmReanalyze}
-                                onOpenAISettings={() => openSettings('ai')}
+                                onOpenAISettings={() => openSettings('aiAnalysis')}
                             />
                         ) },
                         { value: 'people', label: 'People', content: (
@@ -1027,8 +1027,8 @@ function App() {
             <StatusLine
                 onOpenActivity={openActivity}
                 extras={<>
-                    <SystemStatus vlmStatus={ai.vlmStatus} onVLMClick={() => openSettings('ai')} />
-                    <UsageStatus aiEnabled={ai.enabled} onOpenSettings={() => openSettings('ai')} />
+                    <SystemStatus vlmStatus={ai.vlmStatus} onVLMClick={() => openSettings('aiAnalysis')} />
+                    <UsageStatus aiEnabled={ai.enabled} onOpenSettings={() => openSettings('aiUse')} />
                 </>}
             >
                 {one(photos).length} photos • {pickedPhotos.size} picked
@@ -1127,7 +1127,7 @@ function App() {
                     onClose={imports.closeResult}
                 />
             )}
-            <RunSheetHost photoPath={activePhotoPath || ''} narrowed={narrowed} onOpenSettings={() => openSettings('ai')} />
+            <RunSheetHost photoPath={activePhotoPath || ''} narrowed={narrowed} onOpenSettings={openSettings} />
             <ImportsMoveModal onShowFolder={showInFileManager} onMoved={followMoves} />
             {dialogs.isOpen('whatsNew') && <WhatsNewModal onClose={() => dialogs.close('whatsNew')} />}
 
