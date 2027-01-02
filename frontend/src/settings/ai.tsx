@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    ClearAllVLMData, DeleteVLMModel, DownloadAIModels, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights,
+    ClearAllVLMData, DeleteVLMModel, DownloadAIModels, ExportAIRecord, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights,
     GetVLMDetailedStatus, SetAIWeights, StartVLMEngine, StopVLMEngine,
 } from '../../wailsjs/go/app/App';
 import {AIWeightsConfig, type AIStorageInfo, type VLMDetailedStatus} from '../backend';
@@ -211,6 +211,40 @@ function paidNote(paid: number): string {
     return `${came} from an AI provider, and making ${paid === 1 ? 'it' : 'them'} again costs money. What you spent stays counted. `;
 }
 
+function AIRecordExport() {
+    const [busy, setBusy] = useState(false);
+    const [outcome, setOutcome] = useState<{failed: boolean; text: string} | null>(null);
+
+    const save = async () => {
+        setBusy(true);
+        setOutcome(null);
+        try {
+            const path = await ExportAIRecord();
+            if (path) setOutcome({failed: false, text: `Saved to ${path}`});
+        } catch (e) {
+            console.error('[settings] failed to export the record of AI use:', e);
+            setOutcome({failed: true, text: `The record could not be saved: ${messageOf(e)}`});
+        }
+        setBusy(false);
+    };
+
+    return (
+        <>
+            <div className={styles.buttons}>
+                <Button size="small" busy={busy} onClick={() => void save()}>Save the record of AI use…</Button>
+            </div>
+            <div className={styles.muted}>
+                A CSV file that lists what was done to which photo, and by what. It holds names of folders, files and people.
+            </div>
+            {outcome && (
+                <div role={outcome.failed ? 'alert' : 'status'} className={outcome.failed ? styles.failed : styles.muted}>
+                    {outcome.text}
+                </div>
+            )}
+        </>
+    );
+}
+
 export function AIData({ onDeleted }: { onDeleted: () => void }) {
     const [asked, setAsked] = useState<'scores' | 'model' | null>(null);
     const [busy, setBusy] = useState(false);
@@ -250,6 +284,7 @@ export function AIData({ onDeleted }: { onDeleted: () => void }) {
                 <Button size="small" busy={busy} onClick={() => setAsked('model')}>Delete model</Button>
             </div>
             {problem && <div role="alert" className={styles.failed}>{problem}</div>}
+            <AIRecordExport />
             {asked && (
                 <AlertDialog
                     danger
