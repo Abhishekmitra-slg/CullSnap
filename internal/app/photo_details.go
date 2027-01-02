@@ -3,6 +3,7 @@ package app
 import (
 	"cullsnap/internal/analysis"
 	"cullsnap/internal/dedupe"
+	"cullsnap/internal/describe"
 	"cullsnap/internal/llm"
 	"cullsnap/internal/logger"
 	"cullsnap/internal/safely"
@@ -175,7 +176,7 @@ func (a *App) photoOpinion(path string) (*PhotoOpinion, error) {
 		return nil, fmt.Errorf("failed to get the description: %w", err)
 	}
 	if described != nil {
-		opinion.Outdated = described.PromptVersion != vlm.PromptVersion ||
+		opinion.Outdated = described.PromptVersion != describe.PromptVersion ||
 			described.CustomInstructionsHash != vlm.HashCustomInstructions(a.GetVLMCustomInstructions())
 		opinion.Scene = described.SceneType
 		opinion.Description = strings.TrimSpace(described.Explanation)

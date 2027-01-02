@@ -192,7 +192,7 @@ func TestAKnownAssistantChosenInTheDialogIsThatOne(t *testing.T) {
 	dist := filepath.Join(t.TempDir(), "pkg", "dist")
 	require.NoError(t, os.MkdirAll(dist, 0o755))
 	script := program(t, dist, "index.js", "x")
-	describe(t, filepath.Dir(dist), "2.18.0")
+	writeCodexPackage(t, filepath.Dir(dist), "2.18.0")
 	for _, file := range []string{codex, script} {
 		f.agents.pick = func() (string, error) { return file, nil }
 		chosen, err := f.ChooseCustomAgent()
@@ -209,8 +209,8 @@ func TestAKnownAssistantChosenInTheDialogIsThatOne(t *testing.T) {
 	}
 }
 
-// describe writes the package.json of Codex's package into a folder.
-func describe(t *testing.T, dir, version string) {
+// writeCodexPackage writes the package.json of Codex's package into a folder.
+func writeCodexPackage(t *testing.T, dir, version string) {
 	t.Helper()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"),
 		[]byte(`{"name":"@agentclientprotocol/codex-acp","version":"`+version+`"}`), 0o644))
@@ -229,22 +229,22 @@ func TestWhatIsSaidOfAFoundVersion(t *testing.T) {
 	assert.True(t, unknown.VersionUnknown)
 	assert.False(t, unknown.TooOld || unknown.NewerThanTried)
 
-	describe(t, filepath.Dir(codex), "1.0.0")
+	writeCodexPackage(t, filepath.Dir(codex), "1.0.0")
 	old := search()
 	assert.True(t, old.TooOld)
 	assert.ErrorIs(t, f.AddFoundAgent(old.ID, agent.ConsentVersion), errTooOld)
 	assert.ErrorIs(t, f.AddFoundAgent(unknown.ID, agent.ConsentVersion), errNotFound, "of an earlier search")
 
-	describe(t, filepath.Dir(codex), "999.0.0")
+	writeCodexPackage(t, filepath.Dir(codex), "999.0.0")
 	newer := search()
 	assert.True(t, newer.NewerThanTried)
 	assert.False(t, newer.VersionUnknown)
 
-	describe(t, filepath.Dir(codex), "2.18.0")
+	writeCodexPackage(t, filepath.Dir(codex), "2.18.0")
 	require.NoError(t, f.AddFoundAgent(search().ID, agent.ConsentVersion))
 	assert.False(t, infoOf(t, f, "codex").NewerThanTried)
 	// An update after adding is looked at again.
-	describe(t, filepath.Dir(codex), "999.0.0")
+	writeCodexPackage(t, filepath.Dir(codex), "999.0.0")
 	assert.True(t, infoOf(t, f, "codex").NewerThanTried)
 }
 

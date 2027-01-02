@@ -3,6 +3,7 @@ package vlm
 import (
 	"bytes"
 	"context"
+	"cullsnap/internal/describe"
 	"encoding/json"
 	"errors"
 	"io"
@@ -24,7 +25,7 @@ func writeJSON(w http.ResponseWriter, payload []byte) {
 // TestEndToEndScoring verifies the full path: NewClient -> ChatCompletion ->
 // ParseVLMScore, using a mock HTTP server that returns a valid VLM JSON payload.
 func TestEndToEndScoring(t *testing.T) {
-	score := VLMScore{
+	score := describe.VLMScore{
 		Aesthetic:     0.85,
 		Composition:   0.78,
 		Expression:    0.60,
@@ -46,8 +47,8 @@ func TestEndToEndScoring(t *testing.T) {
 	client := NewClient(srv.URL, "test-token", "gemma-4b")
 	content, tokens, err := client.ChatCompletion(
 		context.Background(),
-		SystemPrompt(""),
-		Stage4Prompt(Stage4Input{FaceCount: 1, SharpnessScore: 0.90, SharpnessKnown: true}),
+		describe.SystemPrompt(""),
+		describe.Stage4Prompt(describe.Stage4Input{FaceCount: 1, SharpnessScore: 0.90, SharpnessKnown: true}),
 		nil,
 		256,
 	)
@@ -58,7 +59,7 @@ func TestEndToEndScoring(t *testing.T) {
 		t.Errorf("tokens = %d, want 120", tokens)
 	}
 
-	parsed, err := ParseVLMScore(content)
+	parsed, err := describe.ParseVLMScore(content)
 	if err != nil {
 		t.Fatalf("ParseVLMScore error: %v", err)
 	}
@@ -110,9 +111,9 @@ func TestEndToEndRanking(t *testing.T) {
 	client := NewClient(srv.URL, "", "gemma-4b")
 	content, tokens, err := client.ChatCompletion(
 		context.Background(),
-		SystemPrompt(""),
-		Stage5Prompt(Stage5Input{
-			Photos: []Stage5Photo{
+		describe.SystemPrompt(""),
+		describe.Stage5Prompt(describe.Stage5Input{
+			Photos: []describe.Stage5Photo{
 				{Aesthetic: 0.80, Sharpness: 0.75, FaceCount: 1},
 				{Aesthetic: 0.92, Sharpness: 0.88, FaceCount: 1},
 				{Aesthetic: 0.65, Sharpness: 0.55, FaceCount: 0},
@@ -129,7 +130,7 @@ func TestEndToEndRanking(t *testing.T) {
 		t.Errorf("tokens = %d, want 200", tokens)
 	}
 
-	result, err := ParseRankingResult(content, photoPaths)
+	result, err := describe.ParseRankingResult(content, photoPaths)
 	if err != nil {
 		t.Fatalf("ParseRankingResult error: %v", err)
 	}
@@ -158,7 +159,7 @@ func TestManagerScorePhotoAccessor(t *testing.T) {
 
 	m := NewManager(cfg, nil)
 	mp := &mockProvider{
-		scoreResult: &VLMScore{
+		scoreResult: &describe.VLMScore{
 			Aesthetic:     0.75,
 			Composition:   0.70,
 			Expression:    0.50,
@@ -170,7 +171,7 @@ func TestManagerScorePhotoAccessor(t *testing.T) {
 	m.SetProvider(mp)
 
 	ctx := context.Background()
-	got, err := m.ScorePhoto(ctx, ScoreRequest{PhotoPath: "/photos/test.jpg"})
+	got, err := m.ScorePhoto(ctx, describe.ScoreRequest{PhotoPath: "/photos/test.jpg"})
 	if err != nil {
 		t.Fatalf("ScorePhoto error: %v", err)
 	}

@@ -71,7 +71,7 @@ func (f *fixture) open() *Manager {
 }
 
 func (f *fixture) address() string {
-	data, err := os.ReadFile(filepath.Join(f.config, "connections", addressName))
+	data, err := os.ReadFile(filepath.Join(f.config, "connections", pipe.AddressFile))
 	require.NoError(f.t, err)
 	return string(data)
 }
@@ -111,13 +111,13 @@ func closed(conn net.Conn) bool {
 
 func TestNothingListensUntilAConnectionIsOn(t *testing.T) {
 	f := newFixture(t)
-	address := filepath.Join(f.config, "connections", addressName)
+	address := filepath.Join(f.config, "connections", pipe.AddressFile)
 	assert.NoFileExists(t, address)
 
 	c, err := f.manager.Create("  Nightly\u202e script\n", "script", 1)
 	require.NoError(t, err)
 	assert.Equal(t, "Nightly script", c.Name)
-	assert.Regexp(t, idPattern, c.ID)
+	assert.True(t, pipe.ValidID(c.ID))
 	secret := f.secret(c.ID)
 	assert.Len(t, secret, 64)
 	assert.Equal(t, hashOf(secret), c.SecretSHA256)

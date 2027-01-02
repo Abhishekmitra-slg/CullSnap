@@ -42,6 +42,9 @@ type AIUsageLine struct {
 	TotalTokens  int64   `json:"totalTokens"` // the local engine tells only this
 	CostUSD      float64 `json:"costUSD"`
 	CostKnown    bool    `json:"costKnown"`
+	// Free marks a provider on this computer or in the person’s network: it
+	// costs nothing and has no budget.
+	Free bool `json:"free"`
 }
 
 // AIBudget is what counts against a provider's limits this month, holds of
@@ -251,6 +254,21 @@ func (a *App) GetAIUsage(month string) (AIUsage, error) {
 	running := a.runningPaidRuns()
 	countHeld(rows, running)
 	runs, ids := runsOf(rows)
+	free, err := a.freeProviders()
+	if err != nil {
+		return AIUsage{}, err
+	}
+	// The address is the provider's current one, so use that was paid for, before
+	// an address moved here, keeps its figures.
+	isFree := func(line *AIUsageLine) bool {
+		return line.Kind == usageKey && free[line.SourceID] && line.CostKnown && line.CostUSD == 0
+	}
+	for i := range runs {
+		runs[i].Free = isFree(&runs[i].AIUsageLine)
+	}
+	for i := range out.Lines {
+		out.Lines[i].Free = isFree(&out.Lines[i])
+	}
 	out.Runs = append(out.Runs, runs...)
 	if month != current {
 		return out, nil
@@ -264,20 +282,35 @@ func (a *App) GetAIUsage(month string) (AIUsage, error) {
 			out.LastRun = &line
 		}
 	}
-	if err := a.addBudgets(&out); err != nil {
+	if err := a.addBudgets(&out, free); err != nil {
 		return AIUsage{}, err
 	}
 	return out, nil
 }
 
-func (a *App) addBudgets(out *AIUsage) error {
+// freeProviders returns the ids of the providers that cost nothing.
+func (a *App) freeProviders() (map[string]bool, error) {
+	providers, err := a.store.ListAIProviders()
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the AI providers: %w", err)
+	}
+	free := map[string]bool{}
+	for i := range providers {
+		if profile, err := profileOf(&providers[i]); err == nil && addressOf(&providers[i], profile).Local() {
+			free[providers[i].ID] = true
+		}
+	}
+	return free, nil
+}
+
+func (a *App) addBudgets(out *AIUsage, free map[string]bool) error {
 	providers, err := a.store.ListAIProviders()
 	if err != nil {
 		return fmt.Errorf("failed to read the AI providers: %w", err)
 	}
 	for i := range providers {
 		p := &providers[i]
-		if p.LimitCost == 0 && p.LimitTokens == 0 {
+		if free[p.ID] || p.LimitCost == 0 && p.LimitTokens == 0 {
 			continue
 		}
 		used, err := a.store.AIUsageOfMonth(p.ID, out.Month)

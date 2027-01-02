@@ -22,7 +22,11 @@ vendor/
 Thumbs.db
 
 # Claude Code
-.claude/
+.claude/*
+!.claude/settings.json
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/cullsnap-*/
 memory/
 
 # Git worktrees

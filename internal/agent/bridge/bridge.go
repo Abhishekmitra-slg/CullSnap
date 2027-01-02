@@ -3,11 +3,12 @@
 // session and then only copies bytes, so it knows nothing about the protocol
 // spoken over it and never needs to match the version of the app.
 //
-// It imports the standard library only. It has to start fast, and it must not
+// It imports the standard library only, and reread, which does too. It has to start fast, and it must not
 // touch the data folders, the log or the database of the app it belongs to.
 package bridge
 
 import (
+	"cullsnap/internal/reread"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -78,7 +79,7 @@ func run(socket, secret string, in io.Reader, out io.Writer) error {
 		done <- err
 	}()
 	go func() { // app to agent: the end of the connection ends the bridge
-		_, err := io.Copy(out, conn)
+		_, err := io.Copy(out, reread.Conn(conn))
 		done <- err
 	}()
 	if err := <-done; err != nil {

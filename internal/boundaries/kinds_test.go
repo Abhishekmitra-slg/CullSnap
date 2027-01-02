@@ -34,6 +34,9 @@ var rules = []rule{
 	// What is known of analyzed photos is CullSnap's own. The types of the budget
 	// come with the database, so they are not named here.
 	{of: "analysis", never: []string{"llm", "secrets", "outbound", "agent", "connect"}},
+	// What describing photos means is shared by both who do it.
+	{of: "describe", except: []string{"describe/provider"}, never: kinds},
+	{of: "describe/provider", never: []string{"vlm", "scoring", "analysis", "agent", "connect"}},
 	{of: "vlm", never: []string{"llm", "budget", "secrets", "outbound", "agent", "connect"}},
 	// A provider knows nothing of models here, of assistants or of actions.
 	{of: "llm", never: []string{"vlm", "scoring", "agent", "actions", "connect"}},
@@ -55,11 +58,7 @@ var rules = []rule{
 // mixed are the imports that break a rule today. Each goes when its package is
 // split; the test fails for one that is no longer there, so that the list only
 // shrinks.
-var mixed = map[string][]string{
-	// internal/vlm still holds the provider's side of descriptions (remote.go)
-	// beside CullSnap's own model.
-	"vlm": {"budget", "llm", "outbound", "secrets"},
-}
+var mixed = map[string][]string{}
 
 // within reports whether name is the package or one below it.
 func within(name, pkg string) bool {

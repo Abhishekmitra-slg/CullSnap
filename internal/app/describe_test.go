@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"cullsnap/internal/describe"
 	"cullsnap/internal/image"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
@@ -47,9 +48,9 @@ func (d *fakeDescriber) Health(context.Context) error {
 	}
 	return nil
 }
-func (d *fakeDescriber) ModelInfo() vlm.ModelInfo { return vlm.ModelInfo{Name: "fake"} }
+func (d *fakeDescriber) ModelInfo() describe.ModelInfo { return describe.ModelInfo{Name: "fake"} }
 
-func (d *fakeDescriber) ScorePhoto(ctx context.Context, _ vlm.ScoreRequest) (*vlm.VLMScore, error) {
+func (d *fakeDescriber) ScorePhoto(ctx context.Context, _ describe.ScoreRequest) (*describe.VLMScore, error) {
 	d.requests++
 	if err := d.onPhoto(); err != nil {
 		return nil, err
@@ -57,10 +58,10 @@ func (d *fakeDescriber) ScorePhoto(ctx context.Context, _ vlm.ScoreRequest) (*vl
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return &vlm.VLMScore{Aesthetic: 0.8, Explanation: "A photo"}, nil
+	return &describe.VLMScore{Aesthetic: 0.8, Explanation: "A photo"}, nil
 }
 
-func (d *fakeDescriber) RankPhotos(ctx context.Context, req vlm.RankRequest) (*vlm.RankingResult, error) {
+func (d *fakeDescriber) RankPhotos(ctx context.Context, req describe.RankRequest) (*describe.RankingResult, error) {
 	d.ranks++
 	if d.onRank != nil {
 		d.onRank()
@@ -71,9 +72,9 @@ func (d *fakeDescriber) RankPhotos(ctx context.Context, req vlm.RankRequest) (*v
 	if d.rankErr != nil {
 		return nil, d.rankErr
 	}
-	result := &vlm.RankingResult{}
+	result := &describe.RankingResult{}
 	for i, path := range req.PhotoPaths {
-		result.Ranked = append(result.Ranked, vlm.RankedPhoto{PhotoPath: path, Rank: i + 1})
+		result.Ranked = append(result.Ranked, describe.RankedPhoto{PhotoPath: path, Rank: i + 1})
 	}
 	return result, nil
 }

@@ -1,0 +1,29 @@
+package pipe
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+// SamePeer asks the system who is at the other end and accepts only this user.
+func SamePeer(conn net.Conn) error {
+	raw, err := conn.(syscall.Conn).SyscallConn()
+	if err != nil {
+		return fmt.Errorf("failed to look at the connection: %w", err)
+	}
+	var cred *unix.Ucred
+	var credErr error
+	if err := raw.Control(func(fd uintptr) {
+		cred, credErr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
+	}); err != nil {
+		return fmt.Errorf("failed to look at the connection: %w", err)
+	}
+	if credErr != nil {
+		return fmt.Errorf("failed to ask who connected: %w", credErr)
+	}
+	return sameUser(int(cred.Uid), os.Getuid())
+}

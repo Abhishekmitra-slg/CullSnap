@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { NO_FILTERS, type Filters } from '../filters/filtering';
 
-/** The chosen filters and how to change them. */
 export interface PhotoFilterState {
     filters: Filters;
     set: (change: Partial<Filters>) => void;

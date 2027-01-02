@@ -28,7 +28,9 @@ function who({ source, name, model }: RunLine): string {
 }
 
 // What the run used: money where it is known, else the tokens, else nothing.
-function used({ costUSD, costKnown, tokens }: RunLine): string {
+function used({ costUSD, costKnown, tokens, countedLater }: RunLine): string {
+    // Paused and continued: the two parts share one count.
+    if (countedLater) return 'counted with the continued run';
     if (costKnown && costUSD > 0) return aboutDollars(costUSD);
     return tokens > 0 ? `${tokenWords(tokens)} tokens` : '';
 }

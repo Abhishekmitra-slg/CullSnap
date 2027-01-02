@@ -1,13 +1,11 @@
 import {Toast as Base} from '@base-ui/react/toast';
 
-/** A button on a toast. */
 export interface ToastAction {
     label: string;
     onClick: () => void;
     disabled?: boolean;
 }
 
-/** What a toast says. */
 export interface ToastMessage {
     title: string;
     detail?: string;
@@ -31,7 +29,6 @@ export interface ToastMessage {
 /** What ToastRegion needs beyond the words. */
 export type ToastData = Pick<ToastMessage, 'action' | 'otherAction' | 'shown'>;
 
-/** The queue that ToastRegion shows. */
 export const toastManager = Base.createToastManager();
 
 const options = ({title, detail, kind = 'info', action, otherAction, shown, duration, onClose}: ToastMessage) => ({

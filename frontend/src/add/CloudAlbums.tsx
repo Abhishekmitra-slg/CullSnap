@@ -13,7 +13,6 @@ interface CloudAlbumsProps {
     onDownload: (album: Album) => void;
 }
 
-/** The albums of one cloud source. */
 export function CloudAlbums({ provider, albums, downloading, onRefresh, onDownload }: CloudAlbumsProps) {
     return (
         <>

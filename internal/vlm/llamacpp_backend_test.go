@@ -2,6 +2,7 @@ package vlm
 
 import (
 	"context"
+	"cullsnap/internal/describe"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -191,7 +192,7 @@ func TestLlamaCppBackendHealthNon200(t *testing.T) {
 // TestLlamaCppBackendScorePhotoNotStarted verifies ScorePhoto errors when client is nil.
 func TestLlamaCppBackendScorePhotoNotStarted(t *testing.T) {
 	b := NewLlamaCppBackend("/bin/true", "/m", ModelEntry{Backend: "llamacpp"})
-	_, err := b.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: "x.jpg"})
+	_, err := b.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: "x.jpg"})
 	if err == nil {
 		t.Fatal("ScorePhoto() on un-started backend should error, got nil")
 	}
@@ -211,7 +212,7 @@ func TestLlamaCppBackendScorePhotoHappyPath(t *testing.T) {
 	defer srv.Close()
 
 	b := newTestLlamaCppBackend(t, srv.URL)
-	score, err := b.ScorePhoto(context.Background(), ScoreRequest{
+	score, err := b.ScorePhoto(context.Background(), describe.ScoreRequest{
 		PhotoPath:   imgPath,
 		FaceCount:   1,
 		Sharpness:   0.8,
@@ -241,7 +242,7 @@ func TestLlamaCppBackendScorePhotoInvalidJSON(t *testing.T) {
 	defer srv.Close()
 
 	b := newTestLlamaCppBackend(t, srv.URL)
-	_, err := b.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: imgPath, TokenBudget: 70})
+	_, err := b.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: imgPath, TokenBudget: 70})
 	if err == nil {
 		t.Fatal("ScorePhoto() should fail on un-parseable content, got nil")
 	}
@@ -262,7 +263,7 @@ func TestLlamaCppBackendScorePhotoOutOfRange(t *testing.T) {
 	defer srv.Close()
 
 	b := newTestLlamaCppBackend(t, srv.URL)
-	_, err := b.ScorePhoto(context.Background(), ScoreRequest{PhotoPath: imgPath, TokenBudget: 70})
+	_, err := b.ScorePhoto(context.Background(), describe.ScoreRequest{PhotoPath: imgPath, TokenBudget: 70})
 	if err == nil || !strings.Contains(err.Error(), "validation") {
 		t.Fatalf("ScorePhoto() should fail validation, got: %v", err)
 	}
@@ -271,7 +272,7 @@ func TestLlamaCppBackendScorePhotoOutOfRange(t *testing.T) {
 // TestLlamaCppBackendRankPhotosNotStarted verifies RankPhotos errors when client is nil.
 func TestLlamaCppBackendRankPhotosNotStarted(t *testing.T) {
 	b := NewLlamaCppBackend("/bin/true", "/m", ModelEntry{Backend: "llamacpp"})
-	_, err := b.RankPhotos(context.Background(), RankRequest{PhotoPaths: []string{"a.jpg"}})
+	_, err := b.RankPhotos(context.Background(), describe.RankRequest{PhotoPaths: []string{"a.jpg"}})
 	if err == nil {
 		t.Fatal("RankPhotos() on un-started backend should error, got nil")
 	}
@@ -290,11 +291,11 @@ func TestLlamaCppBackendRankPhotosHappyPath(t *testing.T) {
 	defer srv.Close()
 
 	be := newTestLlamaCppBackend(t, srv.URL)
-	result, err := be.RankPhotos(context.Background(), RankRequest{
+	result, err := be.RankPhotos(context.Background(), describe.RankRequest{
 		PhotoPaths:  []string{a, b},
 		UseCase:     "portfolio",
 		TokenBudget: 560,
-		PhotoScores: []PhotoContext{
+		PhotoScores: []describe.PhotoContext{
 			{Aesthetic: 0.8, Sharpness: 0.7, FaceCount: 1},
 			{Aesthetic: 0.9, Sharpness: 0.8, FaceCount: 1},
 		},
@@ -322,7 +323,7 @@ func TestLlamaCppBackendRankPhotosParseFail(t *testing.T) {
 	defer srv.Close()
 
 	be := newTestLlamaCppBackend(t, srv.URL)
-	_, err := be.RankPhotos(context.Background(), RankRequest{PhotoPaths: []string{a}})
+	_, err := be.RankPhotos(context.Background(), describe.RankRequest{PhotoPaths: []string{a}})
 	if err == nil || !strings.Contains(err.Error(), "parse ranking") {
 		t.Fatalf("RankPhotos() should fail parse, got: %v", err)
 	}

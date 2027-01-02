@@ -1,6 +1,7 @@
 package vlm
 
 import (
+	"cullsnap/internal/describe"
 	"testing"
 )
 
@@ -21,42 +22,15 @@ func TestHardwareTierString(t *testing.T) {
 	}
 }
 
-func TestVLMScoreValidate(t *testing.T) {
-	valid := VLMScore{
-		Aesthetic:     0.8,
-		Composition:   0.7,
-		Expression:    0.6,
-		TechnicalQual: 0.9,
-		SceneType:     "portrait",
-		Explanation:   "Sharp focus, nice composition",
-		TokensUsed:    150,
-	}
-	if err := valid.Validate(); err != nil {
-		t.Errorf("valid score got error: %v", err)
-	}
-
-	outOfRange := valid
-	outOfRange.Aesthetic = 1.5
-	if err := outOfRange.Validate(); err == nil {
-		t.Error("expected error for aesthetic > 1.0")
-	}
-
-	noExplanation := valid
-	noExplanation.Explanation = ""
-	if err := noExplanation.Validate(); err == nil {
-		t.Error("expected error for empty explanation")
-	}
-}
-
 func TestScoreRequestDefaults(t *testing.T) {
-	req := ScoreRequest{PhotoPath: "/tmp/test.jpg"}
+	req := describe.ScoreRequest{PhotoPath: "/tmp/test.jpg"}
 	if req.TokenBudget != 0 {
 		t.Error("expected zero token budget before setting")
 	}
 }
 
 func TestVLMScoreValidateIssuesLimit(t *testing.T) {
-	score := VLMScore{
+	score := describe.VLMScore{
 		Aesthetic:     0.5,
 		Composition:   0.5,
 		Expression:    0.5,

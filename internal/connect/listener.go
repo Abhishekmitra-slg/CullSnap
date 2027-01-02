@@ -7,6 +7,7 @@ import (
 	"cullsnap/internal/agent/toolserver"
 	"cullsnap/internal/connect/pipe"
 	"cullsnap/internal/logger"
+	"cullsnap/internal/reread"
 	"cullsnap/internal/safely"
 	"encoding/json"
 	"errors"
@@ -23,9 +24,6 @@ import (
 
 const (
 	socketName = "connect.sock"
-	// addressName is the file in the connections' folder that says where the
-	// socket is; `cullsnap` reads it.
-	addressName = "address"
 
 	helloTimeout = 5 * time.Second
 	maxOpen      = 8
@@ -74,7 +72,7 @@ func openListener(m *Manager) (*listener, error) {
 	}
 	dir := filepath.Join(m.runtimeDir, "run")
 	path := filepath.Join(dir, socketName)
-	address := filepath.Join(m.dir, addressName)
+	address := filepath.Join(m.dir, pipe.AddressFile)
 	// Whoever calls holds the lock, so a socket that is there is a leftover.
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		logger.Log.Debug("connect: an old socket stays", slog.Any("error", err))
@@ -128,7 +126,7 @@ func (l *listener) stop() error {
 	for conn := range l.conns {
 		_ = conn.Close()
 	}
-	if err := os.Remove(filepath.Join(l.manager.dir, addressName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := os.Remove(filepath.Join(l.manager.dir, pipe.AddressFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		errs = append(errs, fmt.Errorf("failed to remove the socket's address: %w", err))
 	}
 	if l.tempDir != "" {
@@ -289,7 +287,7 @@ func (l *listener) serve(conn net.Conn) {
 	}
 	hello.Secret = ""
 	if err := safely.Do("connection "+hello.Connection, func() error {
-		l.manager.handler(ctx, conn, hello)
+		l.manager.handler(ctx, reread.Conn(conn), hello)
 		return nil
 	}); err != nil {
 		logger.Log.Error("connect: a connection failed", slog.Any("error", err))
@@ -316,7 +314,7 @@ func (l *listener) greet(conn net.Conn) (hello pipe.Hello, code string, silent b
 		return hello, pipe.CodeUnknown, false
 	}
 	// The socket's folder keeps others out; this holds should its rights change.
-	if err := samePeer(conn); err != nil {
+	if err := pipe.SamePeer(conn); err != nil {
 		logger.Log.Warn("connect: refused a program of another user", slog.Any("error", err))
 		return hello, pipe.CodeUnknown, false
 	}
