@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {isShortcutBlocked} from '../../shortcuts';
@@ -103,10 +103,17 @@ describe('a dialog that an assistant asked for', () => {
         openingFor('Claude');
         const footer = <button type="button">Move</button>;
         const first = render(<Dialog title="Move rejects" onClose={() => {}} footer={footer}>x</Dialog>);
-        expect(screen.getByText('Opened at Claude’s request.')).toBeTruthy();
+        expect(screen.getByText('Claude asked for this.')).toBeTruthy();
         await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('dialog')));
         first.unmount();
         render(<Dialog title="Move rejects" onClose={() => {}} footer={footer}>x</Dialog>);
-        expect(screen.queryByText('Opened at Claude’s request.')).toBeNull();
+        expect(screen.queryByText('Claude asked for this.')).toBeNull();
     });
+});
+
+it('does not mark a dialog that the person opens after an asked one never came', () => {
+    openingFor('Claude');
+    fireEvent.keyDown(document.body, {key: 'e'});
+    render(<Dialog title="Export" onClose={() => {}}>x</Dialog>);
+    expect(screen.queryByText('Claude asked for this.')).toBeNull();
 });

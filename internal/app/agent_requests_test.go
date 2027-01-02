@@ -159,11 +159,11 @@ func TestACardOfARequestThatEndedIsClosed(t *testing.T) {
 		}
 	})
 	a.asked.byID = map[string]assistant.RequestEvent{"r9": {ID: "r9", State: assistant.RequestOpen}}
-	a.closeEndedRequests()
+	a.closeEndedRequests(conversationEnded)
 	require.Len(t, closed, 1)
 	assert.Equal(t, assistant.RequestClosed, closed[0].State)
-	assert.Equal(t, "No longer waiting", closed[0].Outcome)
-	a.closeEndedRequests()
+	assert.Equal(t, "Conversation ended", closed[0].Outcome)
+	a.closeEndedRequests(ranOut)
 	assert.Len(t, closed, 1)
 }
 
@@ -173,6 +173,8 @@ func TestTheCardForStarsInFilesSaysWhatItWrites(t *testing.T) {
 	require.NoError(t, a.store.SaveRating(actor(a.store), filepath.Join(dir, "a.jpg"), 4))
 	d := review.Detail{Kind: actions.AskSetting, Folder: dir, Name: "ratingsInXMP", Value: "true"}
 	assert.Equal(t, " CullSnap then writes a small .xmp file beside each photo that has stars, 1 in this folder now.", a.requestEffect(&d))
+	d.Folder = t.TempDir()
+	assert.Equal(t, " CullSnap then writes a small .xmp file beside each photo that has stars, none in this folder yet.", a.requestEffect(&d))
 	d.Value = "false"
 	assert.Empty(t, a.requestEffect(&d))
 }

@@ -61,7 +61,7 @@ export function Dialog({title, icon, alert = false, description, size = 'medium'
                             </button>
                         )}
                     </div>
-                    {askedBy && <p className={styles.askedBy}>Opened at {askedBy}’s request.</p>}
+                    {askedBy && <p className={styles.askedBy}>{askedBy} asked for this.</p>}
                     {description && <Base.Description>{description}</Base.Description>}
                     <div className={styles.body}>{children}</div>
                     {footer && <div className={styles.footer}>{footer}</div>}

@@ -52,7 +52,7 @@ func (a *App) showRequest(id string, run int64) {
 			a.asked.mu.Unlock()
 			a.emit(assistant.EventRequest, shown)
 			// A request runs out without anything happening, so look again then.
-			time.AfterFunc(review.AssistantRequestLife+time.Second, a.closeEndedRequests)
+			time.AfterFunc(review.AssistantRequestLife+time.Second, func() { a.closeEndedRequests(ranOut) })
 			return
 		}
 	}
@@ -344,12 +344,21 @@ func (a *App) requestEffect(d *review.Detail) string {
 			rated++
 		}
 	}
+	if rated == 0 {
+		return writes + ", none in this folder yet."
+	}
 	return fmt.Sprintf("%s, %d in this folder now.", writes, rated)
 }
 
+// Why a card lost its buttons.
+const (
+	ranOut            = "Ran out, ask again"
+	conversationEnded = "Conversation ended"
+)
+
 // closeEndedRequests shows as closed the cards of requests that can no longer be
-// answered: their conversation is over, or they ran out.
-func (a *App) closeEndedRequests() {
+// answered, and why: their conversation is over, or they ran out.
+func (a *App) closeEndedRequests(why string) {
 	_, end, err := a.begin("closing old requests")
 	if err != nil {
 		return // the app is closing
@@ -369,6 +378,6 @@ func (a *App) closeEndedRequests() {
 	}
 	a.asked.mu.Unlock()
 	for _, id := range ended {
-		a.closeRequest(id, "No longer waiting")
+		a.closeRequest(id, why)
 	}
 }
