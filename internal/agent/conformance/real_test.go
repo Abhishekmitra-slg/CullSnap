@@ -203,10 +203,19 @@ func try(ctx context.Context, t *testing.T, entry catalog.Agent, program agent.I
 		home, err = os.UserHomeDir()
 		require.NoError(t, err)
 	}
+	change := weaken
+	if change != nil {
+		// A part of the agent's own settings is what is tried here: the
+		// system's lock would stand in for it.
+		change = func(l *agent.Launch, person string) {
+			l.Lock = nil
+			weaken(l, person)
+		}
+	}
 	report, err := Run(ctx, Options{
 		Home:  home,
 		Agent: entry, Program: program, Root: root, Bridge: bridgeProgram,
-		Variables: os.Environ(), Weaken: weaken, EveryModel: weaken == nil,
+		Variables: os.Environ(), Weaken: change, EveryModel: weaken == nil,
 	})
 	require.NoError(t, err)
 	return report
