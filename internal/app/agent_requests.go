@@ -337,7 +337,7 @@ func requestEffect(d *review.Detail) string {
 		return ""
 	}
 	return " From then on CullSnap keeps the stars in small .xmp files beside the photos, " +
-		"and takes over stars from .xmp files that are already there. It asks before it makes files for stars you gave earlier."
+		"and reads the stars from .xmp files that are already there. It asks before it makes files for stars you gave earlier."
 }
 
 // Why a card lost its buttons.
