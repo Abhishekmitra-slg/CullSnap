@@ -627,6 +627,11 @@ func TestAFolderIsComparedByNameFirst(t *testing.T) {
 // writes it.
 func TestASubfolderIsNamedAsCullSnapNamesItsFolder(t *testing.T) {
 	f := newScopeFixture(t)
+	// The temporary folder itself can be written in two ways: through a link on
+	// macOS, with a short name on Windows.
+	folder, err := filepath.EvalSymlinks(f.folder)
+	require.NoError(t, err)
+	f.folder = folder
 	require.NoError(t, os.Mkdir(filepath.Join(f.folder, "sub"), 0o700))
 	link := filepath.Join(t.TempDir(), "link")
 	symlink(t, f.folder, link)
