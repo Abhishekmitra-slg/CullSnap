@@ -253,8 +253,9 @@ func TestAssistantNeedsToBeSetUp(t *testing.T) {
 	require.ErrorIs(t, f.StartAssistant("claude", f.dir), errNotSetUp)
 	require.NoError(t, f.store.SaveAgent(storage.Agent{ID: "codex", Source: storage.AgentInstalled}))
 	require.ErrorIs(t, f.StartAssistant("codex", f.dir), errNotSetUp)
-	require.NoError(t, f.store.SaveAgent(storage.Agent{ID: "codex", Source: "custom", ConsentVersion: agent.ConsentVersion}))
-	require.ErrorIs(t, f.StartAssistant("codex", f.dir), errNotStartable)
+	// One that a later CullSnap found, and this one's catalog does not list.
+	require.NoError(t, f.store.SaveAgent(storage.Agent{ID: "later", Source: storage.AgentFound, ConsentVersion: agent.ConsentVersion}))
+	require.ErrorIs(t, f.StartAssistant("later", f.dir), errNotStartable)
 	_, err := f.AskAssistant(AssistantPrompt{Text: "hello"})
 	require.ErrorIs(t, err, errNoConversation)
 }
@@ -323,7 +324,8 @@ func TestAssistantMethodsAreSwitchedOff(t *testing.T) {
 	methods := []string{
 		"StartAssistant", "StopAssistant", "AskAssistant", "CancelAssistantTurn", "ContinueAssistant", "SignInAgent",
 		"GetAssistantModels", "SetAssistantModel", "GetProposal", "GetOpenProposals", "SetProposalChoices",
-		"DismissProposal", "GetAssistantRecord",
+		"DismissProposal", "GetAssistantRecord", "GetAgents", "GetAgentAgreement", "InstallAgent", "RemoveAgent",
+		"EnableAgent", "FindAgents", "AddFoundAgent", "ChooseCustomAgent", "AddCustomAgent",
 	}
 	for _, name := range methods {
 		method := reflect.ValueOf(a).MethodByName(name)

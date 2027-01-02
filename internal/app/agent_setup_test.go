@@ -85,9 +85,9 @@ func infoOf(t *testing.T, f *assistantApp, id string) AgentInfo {
 	t.Helper()
 	agents, err := f.GetAgents()
 	require.NoError(t, err)
-	for _, info := range agents {
-		if info.ID == id {
-			return info
+	for i := range agents {
+		if agents[i].ID == id {
+			return agents[i]
 		}
 	}
 	t.Fatalf("no assistant %s", id)

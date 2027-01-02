@@ -8,6 +8,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/google/jsonschema-go/jsonschema"
 )
 
 // toolFile is the golden file of the tools. A reviewer sees in its changes what
@@ -70,7 +72,7 @@ func toolsFile(all []*actions.Action) ([]byte, error) {
 			Connection: entryRange(a.Operation(permission.Connection).Range),
 			Available:  a.Ready(), Hints: a.Hints(),
 		}
-		if in, out := a.Schemas(); in != nil {
+		if in, out := a.InputFor(permission.Connection), outputOf(a); in != nil {
 			var err error
 			if entry.Parameters, err = sortedKeys(in); err != nil {
 				return nil, fmt.Errorf("%s: %w", a.ID(), err)
@@ -138,4 +140,9 @@ func known(schema any) error {
 		}
 	}
 	return nil
+}
+
+func outputOf(a *actions.Action) *jsonschema.Schema {
+	_, out := a.Schemas()
+	return out
 }

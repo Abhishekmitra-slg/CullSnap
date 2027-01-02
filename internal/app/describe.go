@@ -20,6 +20,14 @@ import (
 	"time"
 )
 
+// Response limits. A typical description needs about 120 tokens and a ranking
+// of five photos about 260; a reply that is cut off is not valid JSON and loses
+// the whole result, so both leave ample room.
+const (
+	vlmDescribeTokens = 512
+	vlmRankTokens     = 1024
+)
+
 // maxDescribeAttempts is how often a photo that the model cannot describe is tried.
 // Analysing the photo again starts over.
 const maxDescribeAttempts = 3
@@ -380,7 +388,7 @@ func (a *App) loadDescriptionState(folderPath string) (scores map[string]storage
 // emitVLMStepFailed tells the progress window that a step stopped early because
 // there is no engine. err says why.
 func (a *App) emitVLMStepFailed(ctx context.Context, step string, err error) {
-	message := a.vlmSetupIssue()
+	message := a.engine.SetupIssue()
 	switch {
 	case errors.Is(err, vlm.ErrEngineStopped):
 		message = "The description model was stopped, so descriptions and rankings may be missing."
@@ -411,9 +419,10 @@ func engineGone(err error) bool {
 // localDescribing describes with the engine on this computer: one photo at a
 // time, from the thumbnails.
 func (a *App) localDescribing(photos []model.Photo, engineUsed *bool) *describing {
+	m := a.engine.Manager()
 	return &describing{
-		by:       a.vlmManager,
-		source:   localMaker(a.vlmManager.ProviderModelInfo()),
+		by:       m,
+		source:   localMaker(m.ProviderModelInfo()),
 		photos:   photos,
 		workers:  1,
 		maxGroup: 5,
@@ -421,21 +430,21 @@ func (a *App) localDescribing(photos []model.Photo, engineUsed *bool) *describin
 		// Snapshot custom instructions once per run so the cache key, the LLM
 		// input, and the saved row all agree even if the user edits the suffix
 		// mid-analysis.
-		instructions: a.vlmManager.CustomInstructions(),
-		picture:      a.vlmImagePath,
+		instructions: m.CustomInstructions(),
+		picture:      a.engine.ImagePath,
 		inferScore: func(ctx context.Context, req describe.ScoreRequest) (*describe.VLMScore, error) {
-			return inferForAnalysis(a.vlmManager, engineUsed, func() (*describe.VLMScore, error) {
-				return a.vlmManager.ScorePhoto(ctx, req)
+			return inferForAnalysis(m, engineUsed, func() (*describe.VLMScore, error) {
+				return m.ScorePhoto(ctx, req)
 			})
 		},
 		inferRank: func(ctx context.Context, req describe.RankRequest) (*describe.RankingResult, error) {
-			return inferForAnalysis(a.vlmManager, engineUsed, func() (*describe.RankingResult, error) {
-				return a.vlmManager.RankPhotos(ctx, req)
+			return inferForAnalysis(m, engineUsed, func() (*describe.RankingResult, error) {
+				return m.RankPhotos(ctx, req)
 			})
 		},
 		classify: func(err error) failureKind {
 			if engineGone(err) {
-				a.noteVLMSetupIssue(err)
+				a.engine.NoteSetupIssue(err)
 				return failStop
 			}
 			return failPhoto

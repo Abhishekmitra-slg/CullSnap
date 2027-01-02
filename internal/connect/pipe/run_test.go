@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,7 +39,7 @@ func TestOnlyTheMCPStartIsTaken(t *testing.T) {
 
 // app stands in for the running CullSnap: it answers one greeting and reports
 // what it was sent.
-func app(t *testing.T, answer string, socketMode os.FileMode) (config string, greeted <-chan string) {
+func app(t *testing.T, answer string, socketMode os.FileMode, then ...string) (config string, greeted <-chan string) {
 	t.Helper()
 	config, err := os.MkdirTemp("", "cs")
 	require.NoError(t, err)
@@ -64,9 +65,16 @@ func app(t *testing.T, answer string, socketMode os.FileMode) (config string, gr
 		}
 		defer func() { _ = conn.Close() }()
 		// The pipe may close without a word, which Windows can miss.
-		line, _ := bufio.NewReader(reread.Conn(conn)).ReadString('\n')
+		reader := bufio.NewReader(reread.Conn(conn))
+		line, _ := reader.ReadString('\n')
 		lines <- line
 		_, _ = io.WriteString(conn, answer)
+		// Answers a call once it has it, and stays until the pipe leaves.
+		if len(then) > 0 {
+			_, _ = reader.ReadString('\n')
+			_, _ = io.WriteString(conn, then[0])
+			_, _ = io.Copy(io.Discard, reader)
+		}
 	}()
 	return config, lines
 }
@@ -145,4 +153,49 @@ func TestTheSecretIsNotSentToAPeerThatIsNotTrusted(t *testing.T) {
 	var said bytes.Buffer
 	assert.Equal(t, ExitFailed, Run(config, testID, strings.NewReader(""), io.Discard, &said))
 	assert.Empty(t, <-greeted)
+}
+
+// A script closes its end as soon as it has written its calls.
+func TestAnswersAreWaitedFor(t *testing.T) {
+	t.Setenv(Switch, "1")
+	limit := lastAnswers
+	lastAnswers = 500 * time.Millisecond
+	t.Cleanup(func() { lastAnswers = limit })
+	const call = `{"jsonrpc":"2.0","id":7,"method":"tools/call"}` + "\n"
+	// With the greeting's answer in one piece, which the pipe must not drop.
+	const early = `{"method":"notifications/tools/list_changed"}` + "\n"
+	for _, test := range []struct {
+		name, answer string
+		code         int
+	}{
+		{"answered", `{"id":7,"result":{}}` + "\n", ExitDone},
+		{"not answered", `{"id":8,"result":{}}` + "\n", ExitFailed},
+	} {
+		for _, input := range []string{call, strings.TrimSuffix(call, "\n")} {
+			t.Run(test.name, func(t *testing.T) {
+				config, _ := app(t, Accepted+early, 0o700, test.answer)
+				var out, said bytes.Buffer
+				assert.Equal(t, test.code, Run(config, testID, strings.NewReader(input), &out, &said), said.String())
+				if test.code == ExitDone {
+					assert.Equal(t, early+test.answer, out.String())
+				}
+			})
+		}
+	}
+}
+
+func TestWhichCallsWait(t *testing.T) {
+	calls := newPending()
+	w := &lines{note: func(line []byte) { calls.note(line, true) }}
+	_, err := w.Write([]byte("{\"id\":1,\"method\":\"a\"}\n{\"method\":\"notify\"}\nrubbish\n{\"id\":\"1\",\"met"))
+	require.NoError(t, err)
+	assert.Equal(t, 1, calls.count())
+	_, err = w.Write([]byte("hod\":\"b\"}\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 2, calls.count())
+	calls.note([]byte(`{"id":1,"method":"ping"}`), false)
+	assert.Equal(t, 2, calls.count(), "a request of the app is no answer")
+	calls.note([]byte(`{"id":1,"result":{}}`), false)
+	calls.note([]byte(`{"method":"notifications/cancelled","params":{"requestId":"1"}}`), true)
+	assert.Zero(t, calls.count())
 }

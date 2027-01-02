@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -81,7 +82,10 @@ func (s *Scopes) For(id string) (*Scope, error) {
 	}
 	scope := s.byID[id]
 	if scope == nil {
-		scope = &Scope{cfg: &s.cfg, id: id, ids: actions.NewIDs(), runs: map[string]*run{}, open: map[int]openCall{}}
+		scope = &Scope{
+			cfg: &s.cfg, id: id, ids: actions.NewIDs(), runs: map[string]*run{}, open: map[int]openCall{},
+			paths: looks{most: hangingLooks}, roots: looks{within: rootWait},
+		}
 		scope.Desk = s.cfg.Review.Desk(id, scope)
 		s.byID[id] = scope
 	}
@@ -155,6 +159,8 @@ type Scope struct {
 	// ids is one table for all folders, so that an id of one folder never names
 	// a photo of another.
 	ids *actions.IDs
+	// The looks at the folders a program names, and at the permitted ones.
+	paths, roots looks
 
 	mu                     sync.Mutex
 	over                   bool
@@ -175,6 +181,7 @@ type openCall struct {
 
 // run is the record of the calls on one folder within an hour.
 type run struct {
+	dir     string
 	by      trace.By
 	started time.Time
 	active  int // calls that still write to it
@@ -187,6 +194,7 @@ type callKey struct{}
 var (
 	_ actions.Scope   = (*Scope)(nil)
 	_ actions.Desk    = (*Scope)(nil)
+	_ actions.Placer  = (*Scope)(nil)
 	_ actions.Watcher = (*Scope)(nil)
 	_ review.Turn     = (*Scope)(nil)
 )
@@ -234,22 +242,46 @@ func (s *Scope) Rules(context.Context) ([]permission.Rule, error) {
 	return rules, nil
 }
 
-// folder returns the folder the connection works on now, or "".
-func (s *Scope) folder() string {
+// allowed returns dir as CullSnap knows it, if the connection may see it now.
+func (s *Scope) allowed(ctx context.Context, dir string) (known string, ok bool, err error) {
 	c, err := s.current()
 	if err != nil {
-		return ""
+		return "", false, err
 	}
-	dir := s.cfg.Shown()
-	if dir == "" || !mayWorkOn(&c, dir, s.cfg.Recent) {
-		return ""
-	}
-	return dir
+	return s.find(ctx, &c, dir)
 }
 
 // Place implements actions.Scope.
-func (s *Scope) Place(context.Context) actions.Place {
-	return actions.Place{Folder: s.folder(), IDs: s.ids}
+func (s *Scope) Place(ctx context.Context) actions.Place {
+	place, err := s.PlaceAt(ctx, "")
+	if err != nil {
+		logger.Log.Debug("connect: no folder", slog.String("connection", s.id), slog.Any("error", err))
+		return actions.Place{IDs: s.ids}
+	}
+	return place
+}
+
+// PlaceAt implements actions.Placer.
+func (s *Scope) PlaceAt(ctx context.Context, folder string) (actions.Place, error) {
+	place := actions.Place{IDs: s.ids}
+	dir := folder
+	if dir == "" {
+		if dir = s.cfg.Shown(); dir == "" {
+			return place, nil
+		}
+	} else if !filepath.IsAbs(dir) {
+		return place, actions.Errorf(actions.CodeInvalid, "folder is the full path of a folder")
+	}
+	known, ok, err := s.allowed(ctx, filepath.Clean(dir))
+	switch {
+	case err != nil:
+		return place, err
+	case !ok && folder != "":
+		return place, actions.Errorf(actions.CodeRefused, "this program may not see that folder, or there is none. "+
+			"The person can show it in CullSnap, or add it to the connection in Settings")
+	}
+	place.Folder = known
+	return place, nil
 }
 
 // Usage implements actions.Scope. Nothing records the files of a move or an
@@ -271,7 +303,7 @@ func (s *Scope) Began(ctx context.Context, spec actions.Spec, dir string) (conte
 	}
 	now := s.cfg.Now()
 
-	r, reserved, used, err := s.admit(&c, spec, dir, now)
+	r, number, reserved, used, err := s.admit(&c, spec, dir, now)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -280,12 +312,6 @@ func (s *Scope) Began(ctx context.Context, spec actions.Spec, dir string) (conte
 	if used && s.cfg.Used != nil {
 		s.cfg.Used(s.id, now)
 	}
-
-	s.mu.Lock()
-	s.lastCall++
-	number := s.lastCall
-	s.open[number] = openCall{action: spec.ID, run: r}
-	s.mu.Unlock()
 
 	return context.WithValue(ctx, callKey{}, r), func(ended actions.Ended) {
 		defer s.calling.Done()
@@ -332,34 +358,37 @@ func (s *Scope) abandon() {
 
 // admit holds a call to the limits and finds its run. used says that the use of
 // the connection is to be noted.
-func (s *Scope) admit(c *connection.Connection, spec actions.Spec, dir string, now time.Time) (r *run, reserved int, used bool, err error) {
+func (s *Scope) admit(c *connection.Connection, spec actions.Spec, dir string, now time.Time) (r *run, number, reserved int, used bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.over {
-		return nil, 0, false, actions.Errorf(actions.CodeRefused, "this connection has ended")
+		return nil, 0, 0, false, actions.Errorf(actions.CodeRefused, "this connection has ended")
 	}
 	if s.running >= callsAtOnce {
-		return nil, 0, false, actions.Errorf(actions.CodeBusy, "%d calls run at once already, wait for one to end", callsAtOnce)
+		return nil, 0, 0, false, actions.Errorf(actions.CodeBusy, "%d calls run at once already, wait for one to end", callsAtOnce)
 	}
 	if spec.ID == viewAction {
 		reserved = picturesPerCall
 		if !s.pictures.take(now, reserved, picturesPerHour) {
-			return nil, 0, false, actions.Errorf(actions.CodeLimit, "the limit of %d pictures an hour is reached, try again later", picturesPerHour)
+			return nil, 0, 0, false, actions.Errorf(actions.CodeLimit, "the limit of %d pictures an hour is reached, try again later", picturesPerHour)
 		}
 	}
 	r, err = s.runFor(c, dir, now)
 	if err != nil {
 		s.pictures.giveBack(now, reserved)
-		return nil, 0, false, err
+		return nil, 0, 0, false, err
 	}
 	s.running++
 	s.calling.Add(1)
 	r.active++
+	// Together with the place taken: what Close gives up on is written down.
+	s.lastCall++
+	s.open[s.lastCall] = openCall{action: spec.ID, run: r}
 	used = now.Sub(s.touched) >= touchEvery
 	if used {
 		s.touched = now
 	}
-	return r, reserved, used, nil
+	return r, s.lastCall, reserved, used, nil
 }
 
 // runFor returns the run that calls on dir belong to now. s.mu is held.
@@ -375,7 +404,7 @@ func (s *Scope) runFor(c *connection.Connection, dir string, now time.Time) (*ru
 	if err != nil {
 		return nil, fmt.Errorf("failed to record the call: %w", err)
 	}
-	r := &run{by: by, started: now}
+	r := &run{dir: dir, by: by, started: now}
 	s.runs[dir] = r
 	return r, nil
 }
@@ -427,7 +456,12 @@ func (s *Scope) Now(ctx context.Context) (review.Acting, error) {
 	if err := ctx.Err(); err != nil {
 		return review.Acting{}, fmt.Errorf("the call was ended: %w", err)
 	}
-	return review.Acting{By: r.by, Kind: trace.KindConnection, Ref: s.id, Folder: s.folder(), PerRun: marksPerHour}, nil
+	// The person can take the folder away while a call runs.
+	folder, _, err := s.allowed(ctx, r.dir)
+	if err != nil {
+		return review.Acting{}, err
+	}
+	return review.Acting{By: r.by, Kind: trace.KindConnection, Ref: s.id, Folder: folder, PerRun: marksPerHour}, nil
 }
 
 // Mark implements actions.Desk, within the hour's limit of marks.

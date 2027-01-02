@@ -137,7 +137,10 @@ func (l *List) Invoke(ctx context.Context, scope Scope, tool string, raw []byte)
 		if err := scope.Check(ctx); err != nil {
 			return err
 		}
-		place := scope.Place(ctx)
+		place, raw, err := placeOf(ctx, scope, a, raw)
+		if err != nil {
+			return err
+		}
 		c := &Call{Scope: scope, Caller: caller, IDs: place.IDs}
 		if a.spec.Folder != NoFolder {
 			if place.Folder == "" {

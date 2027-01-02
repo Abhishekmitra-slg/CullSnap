@@ -25,7 +25,7 @@ func TestPauseAndContinueAnalysis(t *testing.T) {
 			describer := &fakeDescriber{onPhoto: func() error { return nil }}
 			a, folder, _, _ := newDescribingApp(t, describer, photos)
 			a.work.SetEmitter(func(string, ...any) {})
-			a.vlmHWProfile.Tier = vlm.TierPower
+			a.engine.Use(a.engine.Manager(), vlm.HardwareProfile{Tier: vlm.TierPower})
 
 			// pause asks once, from inside the step, as the button in Activity does.
 			var armed atomic.Bool

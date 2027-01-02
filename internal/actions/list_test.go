@@ -47,7 +47,7 @@ func TestGuardedAndDestructiveMethodsStayClosed(t *testing.T) {
 		"SetVLMCustomInstructions", "RestartForUpdate", "DownloadUpdate", "AuthenticateCloudSource",
 		"ChooseImportsFolder", "MoveImports", "DeleteVLMModel",
 		"SaveAIProviderKey", "AgreeToAIProvider", "UseAIProvider", "StartCloudRun", "ContinueCloudRun",
-		"StartAssistant", "AskAssistant", "ContinueAssistant", "SignInAgent", "InstallAgent", "RemoveAgent", "EnableAgent",
+		"StartAssistant", "AskAssistant", "ContinueAssistant", "SignInAgent", "InstallAgent", "RemoveAgent", "EnableAgent", "AddFoundAgent", "AddCustomAgent",
 	}
 	closed := map[string]bool{}
 	for _, a := range list.All() {
@@ -106,4 +106,20 @@ func TestPlannedActionsAreOfferedToNobody(t *testing.T) {
 			assert.NotNil(t, out, a.ID())
 		}
 	}
+}
+
+// An assistant works on the folder of its conversation, and on no other.
+func TestOnlyAConnectedProgramMayNameAFolder(t *testing.T) {
+	list, err := actions.Default(newLibrary())
+	require.NoError(t, err)
+	named := 0
+	for _, a := range list.All() {
+		if in := a.InputFor(permission.Assistant); in != nil {
+			assert.NotContains(t, in.Properties, actions.FolderParam, a.ID())
+		}
+		if in := a.InputFor(permission.Connection); in != nil && in.Properties[actions.FolderParam] != nil {
+			named++
+		}
+	}
+	assert.Positive(t, named)
 }

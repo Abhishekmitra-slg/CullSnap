@@ -16,6 +16,10 @@ import {context} from '../models';
 
 export function AcknowledgeWhatsNew():Promise<void>;
 
+export function AddCustomAgent(arg1:string,arg2:Array<string>,arg3:number):Promise<void>;
+
+export function AddFoundAgent(arg1:string,arg2:number):Promise<void>;
+
 export function AgreeToAIProvider(arg1:string,arg2:number,arg3:string):Promise<void>;
 
 export function AnnouncedRatingFiles():Promise<void>;
@@ -49,6 +53,8 @@ export function CheckForUpdate():Promise<void>;
 export function CheckInstructions(arg1:string):Promise<app.InstructionCheck>;
 
 export function CheckRatingFiles(arg1:string):Promise<void>;
+
+export function ChooseCustomAgent():Promise<app.FoundAgent>;
 
 export function ChooseImportsFolder():Promise<app.ImportsStatus>;
 
@@ -96,6 +102,8 @@ export function ExportAIRecord():Promise<string>;
 
 export function ExportPhotos(arg1:Array<model.Photo>,arg2:string,arg3:string,arg4:model.ExportOptions):Promise<model.ExportResult>;
 
+export function FindAgents():Promise<Array<app.FoundAgent>>;
+
 export function FindDuplicates(arg1:string,arg2:number):Promise<moves.DedupeResult>;
 
 export function FolderExists(arg1:string):Promise<boolean>;
@@ -110,7 +118,7 @@ export function GetAIRuns(arg1:number):Promise<Array<app.RunLine>>;
 
 export function GetAIScoringStatus():Promise<app.AIScoringStatus>;
 
-export function GetAIStorageInfo():Promise<app.AIStorageInfo>;
+export function GetAIStorageInfo():Promise<analysis.AIStorageInfo>;
 
 export function GetAIUsage(arg1:string):Promise<app.AIUsage>;
 
@@ -196,17 +204,17 @@ export function GetSelections(arg1:string):Promise<Record<string, boolean>>;
 
 export function GetSimilarGroups(arg1:string):Promise<Array<moves.SimilarGroup>>;
 
-export function GetStaleVLMStatus():Promise<app.VLMStaleStatus>;
+export function GetStaleVLMStatus():Promise<analysis.VLMStaleStatus>;
 
 export function GetTheme():Promise<string>;
 
 export function GetVLMCustomInstructions():Promise<string>;
 
-export function GetVLMDetailedStatus():Promise<app.VLMDetailedStatus>;
+export function GetVLMDetailedStatus():Promise<analysis.VLMDetailedStatus>;
 
 export function GetVLMRankingsForFolder(arg1:string):Promise<Array<storage.VLMRankingGroupRow>>;
 
-export function GetVLMStatus():Promise<app.VLMStatus>;
+export function GetVLMStatus():Promise<analysis.VLMStatus>;
 
 export function HideFaceCluster(arg1:number,arg2:boolean):Promise<void>;
 

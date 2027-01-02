@@ -258,6 +258,12 @@
       },
       "parameters": {
         "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "result": {
@@ -329,6 +335,10 @@
       "parameters": {
         "additionalProperties": false,
         "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
           "photos": {
             "description": "1 to 500 photos with the marks to give them",
             "items": {
@@ -491,6 +501,10 @@
       "parameters": {
         "additionalProperties": false,
         "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
           "ids": {
             "description": "ids of up to 20 photos",
             "items": {
@@ -645,6 +659,10 @@
       "parameters": {
         "additionalProperties": false,
         "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          },
           "ids": {
             "description": "ids of up to 4 photos",
             "items": {
@@ -736,6 +754,10 @@
           },
           "flag": {
             "description": "only photos that are picked, rejected or unflagged",
+            "type": "string"
+          },
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
             "type": "string"
           },
           "group": {
@@ -1097,6 +1119,12 @@
       },
       "parameters": {
         "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "result": {
@@ -1310,6 +1338,10 @@
         "properties": {
           "cursor": {
             "description": "next_cursor of the answer before",
+            "type": "string"
+          },
+          "folder": {
+            "description": "for connected programs: the full path of the folder to work on; without it, the folder that CullSnap shows",
             "type": "string"
           },
           "limit": {
