@@ -62,7 +62,7 @@ export interface RequestEvent {
 /** agent:limit: a limit of 7.5 was reached. */
 export interface LimitEvent {
     turn: number;
-    what: 'calls' | 'pictures' | 'suggestions' | 'time';
+    what: 'calls' | 'pictures' | 'suggestions' | 'time' | 'budget';
     /** What "Continue" allows more of: as much again, in minutes for time. */
     more: number;
 }
