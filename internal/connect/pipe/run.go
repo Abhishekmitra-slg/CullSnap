@@ -53,29 +53,36 @@ func notRunning() error {
 }
 
 // Main runs the pipe if the arguments are `mcp --connection <id>`, or if the
-// program was started as `cullsnap`, and then reports the exit code of the
-// program. Call it before anything else in main, so that such a start never
-// opens a window, the database or the log.
+// program was started as `cullsnap` with arguments, and then reports the exit
+// code of the program. Call it before anything else in main, so that such a
+// start never opens a window, the database or the log.
 func Main(args []string, version string) (code int, ran bool) {
-	id, asked := mcpArguments(args)
+	_, asked := mcpArguments(args)
 	// The link counts only with the switch, so that until the commands are there
-	// a link somebody made still opens the window.
-	if !asked && (os.Getenv(Switch) != "1" || !calledAsCommand(args)) {
+	// a link somebody made still opens the window. Without arguments it always
+	// does: a desktop's menu may start the app through such a link.
+	if !asked && (os.Getenv(Switch) != "1" || len(args) < 2 || !calledAsCommand(args)) {
 		return 0, false
 	}
+	return Program(args, version), true
+}
+
+// Program runs `cullsnap` with args, its own name first, and returns the exit
+// code.
+func Program(args []string, version string) int {
 	layout, err := paths.Resolve()
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "cullsnap:", err)
-		return ExitFailed, true
+		return ExitFailed
 	}
-	if asked {
-		return Run(layout.Config, id, os.Stdin, os.Stdout, os.Stderr), true
+	if id, asked := mcpArguments(args); asked {
+		return Run(layout.Config, id, os.Stdin, os.Stdout, os.Stderr)
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		cwd = "" // relative paths are then refused by the app
 	}
-	return Command(layout.Config, version, args[1:], terminal(cwd), os.Stdin, os.Stdout, os.Stderr), true
+	return Command(layout.Config, version, args[min(1, len(args)):], terminal(cwd), os.Stdin, os.Stdout, os.Stderr)
 }
 
 // calledAsCommand reports whether the program was started through a link named
