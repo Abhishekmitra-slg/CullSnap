@@ -82,7 +82,7 @@ export const SETTINGS = [
     { id: 'aiData', section: 'aiAnalysis', title: 'AI descriptions and model', help: 'Delete all descriptions and rankings, or the model that makes them. Scores, faces and people stay.', words: 'clear delete remove' },
 
     { id: 'aiProviders', section: 'aiProviders', title: 'Your providers',
-        help: 'Companies that AI analysis can send small copies of photos to, with your own key. They bill you, and CullSnap counts it against the budget you set.',
+        help: 'Companies and programs that AI analysis can send small copies of photos to. A company bills you for your own key, and CullSnap counts that against the budget you set. A program of your own costs nothing.',
         words: 'api key openai gemini openrouter anthropic mistral groq ollama budget agreement withdraw' },
 
     // Shown, with its page, only where the backend has assistants, see SettingsView.

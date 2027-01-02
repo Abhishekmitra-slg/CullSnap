@@ -744,7 +744,9 @@
  ],
  "components/AnalysisCounts.tsx": [
   "No new photos were analyzed.",
+  "Photos of",
   "analyzed",
+  "compared.",
   "described.",
   "in this folder."
  ],
@@ -1324,7 +1326,7 @@
  ],
  "setting aiProviders": [
   "Your providers",
-  "Companies that AI analysis can send small copies of photos to, with your own key. They bill you, and CullSnap counts it against the budget you set."
+  "Companies and programs that AI analysis can send small copies of photos to. A company bills you for your own key, and CullSnap counts that against the budget you set. A program of your own costs nothing."
  ],
  "setting aiRecord": [
   "Record of AI use",
@@ -1694,7 +1696,8 @@
   "AI this month",
   "AI use this month",
   "All use and budgets",
-  "Last paid run:",
+  "Last paid run",
+  "Last run",
   "Nothing used yet.",
   "Stop",
   "This run:",

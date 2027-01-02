@@ -108,8 +108,8 @@ func TestDescribeAndRankHere(t *testing.T) {
 	assert.Empty(t, f.ToDescribe(f.folder, f.photos, nil))
 	assert.Contains(t, f.events, "ai:photo-described")
 
-	f.RankHere(t.Context(), f.folder, &used, trace.By{})
-	f.RankHere(t.Context(), f.folder, &used, trace.By{})
+	assert.Equal(t, 1, f.RankHere(t.Context(), f.folder, &used, trace.By{}))
+	assert.Zero(t, f.RankHere(t.Context(), f.folder, &used, trace.By{}))
 	assert.Equal(t, 1, f.model.rank, "the same photos are not compared twice")
 }
 
