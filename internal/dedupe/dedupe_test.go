@@ -26,8 +26,6 @@ func createMinimalJPEG(t *testing.T, path string) {
 	}
 }
 
-// --- ExtractDateTaken ---
-
 func TestExtractDateTaken_NonExistentFile(t *testing.T) {
 	_, valid := ExtractDateTaken("/no/such/file.jpg")
 	if valid {
@@ -45,8 +43,6 @@ func TestExtractDateTaken_JPEGWithoutEXIF(t *testing.T) {
 		t.Error("expected valid=false for JPEG without EXIF")
 	}
 }
-
-// --- ExtractFullEXIF ---
 
 func TestExtractFullEXIF_NonExistentFile(t *testing.T) {
 	_, err := ExtractFullEXIF("/no/such/file.jpg")
@@ -79,8 +75,6 @@ func TestExtractFullEXIF_JPEGWithoutEXIF(t *testing.T) {
 	}
 }
 
-// --- SortGroupsByDate ---
-
 func TestSortGroupsByDate_EmptyGroups(t *testing.T) {
 	err := SortGroupsByDate(context.Background(), nil, nil)
 	if err != nil {
@@ -110,7 +104,6 @@ func TestSortGroupsByDate_CancelledContext(t *testing.T) {
 
 func TestSortGroupsByDate_GroupsWithPhotos(t *testing.T) {
 	dir := t.TempDir()
-	// Create two JPEG files (no EXIF, so both will have invalid dates)
 	p1 := filepath.Join(dir, "aaa.jpg")
 	p2 := filepath.Join(dir, "bbb.jpg")
 	createMinimalJPEG(t, p1)

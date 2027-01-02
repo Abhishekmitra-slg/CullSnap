@@ -56,7 +56,6 @@ const maxRecompressedSizeShare = 0.7
 // Photos without a score are left out.
 type AIScoreFunc func(photoPaths []string) map[string]float64
 
-// loadQualityImage loads an image for quality analysis, trying the thumbnail cache first.
 func loadQualityImage(imgPath string, thumbnailDir string) (image.Image, error) {
 	if raw.IsHEICExt(filepath.Ext(imgPath)) {
 		return cullImage.HEICThumbnail(imgPath, thumbnailDir)
@@ -77,7 +76,6 @@ func loadQualityImage(imgPath string, thumbnailDir string) (image.Image, error) 
 		}
 	}
 
-	// Fallback: read original file (RAW/JPEG)
 	if img == nil {
 		ext := strings.ToLower(filepath.Ext(imgPath))
 
@@ -190,27 +188,20 @@ func looksIdentical(a, b *photoScores) bool {
 	return true
 }
 
-// computeSharpness computes Laplacian variance on a pre-loaded, resized image.
 func computeSharpness(thumb image.Image) (float64, error) {
 	// Gaussian pre-blur to suppress noise (Laplacian of Gaussian approach)
 	blurred := imaging.Blur(thumb, 1.0)
 
-	// Grayscale conversion via imaging library
 	grayImg := imaging.Grayscale(blurred)
 
 	bounds := grayImg.Bounds()
 	width := bounds.Dx()
 	height := bounds.Dy()
 
-	// Ensure the image isn't too small for a 3x3 kernel
 	if width < 3 || height < 3 {
 		return 0, fmt.Errorf("image too small for laplacian kernel")
 	}
 
-	// Apply 3x3 Laplacian Kernel:
-	// [ 0  1  0 ]
-	// [ 1 -4  1 ]
-	// [ 0  1  0 ]
 	laplacian := make([]float64, 0, (width-2)*(height-2))
 	var sum float64
 
@@ -243,7 +234,6 @@ func computeSharpness(thumb image.Image) (float64, error) {
 
 // CalculateLaplacianVariance computes the variance of the laplacian for an image.
 // High variance = sharp edges (in-focus). Low variance = smooth (blurry).
-// A common pure-Go implementation of OpenCV's Laplacian Variance.
 func CalculateLaplacianVariance(imgPath string, thumbnailDir string) (float64, error) {
 	img, err := loadQualityImage(imgPath, thumbnailDir)
 	if err != nil {
@@ -254,16 +244,12 @@ func CalculateLaplacianVariance(imgPath string, thumbnailDir string) (float64, e
 	return computeSharpness(thumb)
 }
 
-// Extract luminance from any color quickly
 func colorToLuminance(c color.Color) float64 {
 	r, g, b, _ := c.RGBA()
-	// Convert from 16-bit alpha-premultiplied scalar to 8-bit (0-255)
-	// Weighted luminance: 0.299*R + 0.587*G + 0.114*B
 	luminance := (0.299 * float64(r>>8)) + (0.587 * float64(g>>8)) + (0.114 * float64(b>>8))
 	return luminance
 }
 
-// photoScores holds raw quality metrics for a single photo in a group.
 type photoScores struct {
 	photo         *PhotoInfo
 	pixels        int
@@ -411,7 +397,6 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 			default:
 			}
 
-			// Collect raw scores for each photo in the group.
 			var scores []*photoScores
 
 			for _, photo := range group.Photos {
@@ -469,7 +454,6 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 				}
 			}
 
-			// Compute group median luminance for exposure scoring.
 			if len(scores) > 0 {
 				sortedLum := make([]float64, len(scores))
 				for i, s := range scores {
@@ -478,13 +462,11 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 				sort.Float64s(sortedLum)
 				medianLum := sortedLum[len(sortedLum)/2]
 
-				// Compute exposure scores using the group median.
 				for i := range scores {
 					scores[i].exposure = ExposureScore(scores[i].metrics, medianLum)
 				}
 			}
 
-			// Select best photo using normalized weighted scoring.
 			var bestPhoto *PhotoInfo
 			if len(scores) > 0 {
 				rawSharpness := make([]float64, len(scores))
@@ -503,7 +485,6 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 				normNoise := normalizeMinMax(rawNoise)
 				normContrast := normalizeMinMax(rawContrast)
 
-				// Check if any photo in this group has an AI score.
 				groupHasAI := false
 				for _, s := range scores {
 					if s.hasAIScore {
@@ -548,7 +529,6 @@ func FindBestPhotos(ctx context.Context, groups []*DuplicateGroup, thumbnailDir 
 
 					var weighted float64
 					if groupHasAI && scores[i].hasAIScore {
-						// Blend: 60% existing quality + 40% AI score.
 						weighted = baseWeighted*(1.0-aiFaceWeight) + scores[i].aiScore*aiFaceWeight
 					} else {
 						weighted = baseWeighted
