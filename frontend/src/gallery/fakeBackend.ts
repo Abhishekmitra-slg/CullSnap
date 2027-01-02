@@ -164,13 +164,16 @@ function suggestedRows() {
 }
 
 function agentAnswers(scene: string): Answers {
-    if (!scene.startsWith('assistants')) return {GetAgents: () => Promise.reject(new Error('assistants are off'))};
+    // CullSnap's own assistant is hidden until it has been tried with a real key.
+    const own = {GetOwnAssistant: () => Promise.reject(new Error('not offered yet'))};
+    if (!scene.startsWith('assistants')) return {...own, GetAgents: () => Promise.reject(new Error('assistants are off'))};
     const agent = (changes: object) => ({
         id: 'codex', name: 'Codex', publisher: 'OpenAI', sendsTo: 'OpenAI', version: '0.128.0', state: 'available',
         setUp: false, held: false, offered: true, leftovers: false, path: '', updated: false, tooOld: false,
         newerThanTried: false, versionUnknown: false, custom: false, ...changes,
     });
     return {
+        ...own,
         GetAgents: () => [
             agent({}),
             agent({id: 'gemini', name: 'Gemini CLI', publisher: 'Google', sendsTo: 'Google', state: 'installed', setUp: true}),

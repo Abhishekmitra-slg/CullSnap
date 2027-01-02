@@ -17,6 +17,11 @@ export const METHODS_LEFT_OUT: Readonly<Record<string, readonly string[]>> = {
         'SetConnectionFolders', 'ChooseConnectionFolder', 'SetConnectionPermission', 'GetConnectionEntry',
         'GetCommandInstall', 'InstallCommand', 'RemoveCommand',
     ],
+    // Hidden until it has been tried with a real key.
+    'CullSnap’s own assistant, not yet offered': [
+        'GetOwnAssistant', 'TestOwnAssistant', 'GetOwnAssistantConsent', 'AgreeToOwnAssistant',
+        'WithdrawOwnAssistantConsent', 'SetOwnAssistantLimit',
+    ],
 };
 
 /** Settings that no page names, by reason. */

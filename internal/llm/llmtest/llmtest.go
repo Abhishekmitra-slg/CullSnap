@@ -118,7 +118,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	s.recorded = append(s.recorded, Recorded{Method: r.Method, Path: r.URL.Path, Header: r.Header.Clone(), Body: body})
 	var step Step
 	switch {
-	case strings.HasSuffix(r.URL.Path, "/chat/completions") && r.Method == http.MethodPost:
+	case (strings.HasSuffix(r.URL.Path, "/chat/completions") || strings.HasSuffix(r.URL.Path, "/responses")) && r.Method == http.MethodPost:
 		step = s.otherwise
 		if len(s.completions) > 0 {
 			step, s.completions = s.completions[0], s.completions[1:]

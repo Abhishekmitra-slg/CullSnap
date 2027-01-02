@@ -7,6 +7,7 @@
 | CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for their setup, runs and what they found | Nothing |
 | A provider, with the person's own key | `internal/llm`, `internal/describe/provider`, `internal/budget`, `internal/secrets`, `internal/outbound` | Copies of photos without metadata, after consent |
 | An assistant, a program CullSnap starts | `internal/agent`, `internal/assistant` | What the person allowed that agent |
+| CullSnap's own assistant, on a provider with the person's key | `internal/agent/ownkey`, `internal/assistant`, `internal/llm`, `internal/budget` | What the person agreed to for it, which is more than for an analysis |
 | A connected program, which the person starts | `internal/connect` | What the person allowed that program |
 
 `internal/boundaries` tests that they stay apart. `internal/describe` holds what describing means for both the own model and a provider, and knows no key, money or provider itself. The record (`internal/trace`) says for every result which kind made it, and the window names it.
@@ -56,6 +57,8 @@ Suggestions and requests wait in `internal/review` until the person decides. Not
 - `internal/agent/find` looks for assistants the person installed themselves, without starting them. It refuses a program another user could change, and is asked again before each start.
 - An agent is offered on a system only where `internal/agent/conformance` passes. It runs other companies' programs, so run it only on a computer with nothing of worth. The workflow in `.github/workflows/agents.yml` does so for changes of agents and every night.
 - None of this is switched on for users yet: `internal/app/agents.go` connects it to the window, and its methods refuse unless `CULLSNAP_AGENTS=1` is set.
+
+CullSnap's own assistant (`internal/agent/ownkey`, set up in `internal/app/own_assistant.go`) is a second `agent.Runner` behind the same gate, but it calls the tools itself. Every request is held against `budget.Run` before it is sent, under one run id per conversation, and asks again whether the agreement and the address still hold. It is hidden unless `CULLSNAP_OWN_ASSISTANT=1` is set as well, until it has been tried with a real key.
 
 ## Connected programs
 

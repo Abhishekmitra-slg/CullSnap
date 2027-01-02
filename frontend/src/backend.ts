@@ -11,6 +11,7 @@ export type ConnectedProgram = app.ConnectedProgram;
 export type ConnectedPrograms = app.ConnectedPrograms;
 export type ProgramConsent = app.ProgramConsent;
 export type ProgramEntry = app.ProgramEntry;
+export type OwnAssistant = app.OwnAssistant;
 export type FoundAgent = app.FoundAgent;
 export type AssistantModels = app.AssistantModels;
 export type Proposal = review.Proposal;

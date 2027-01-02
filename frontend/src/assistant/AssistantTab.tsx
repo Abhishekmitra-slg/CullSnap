@@ -5,7 +5,7 @@ import {
     AskAssistant, CancelAssistantTurn, ContinueAssistant, DismissProposal, GetAssistantModels,
     SetAssistantModel, SignInAgent, StartAssistant,
 } from '../../wailsjs/go/app/App';
-import {assistantSendsTo} from '../aiWords';
+import {assistantSendsTo, OWN_ASSISTANT, ownAssistantSendsTo} from '../aiWords';
 import type {AgentInfo, AssistantModels, AssistantSignIn} from '../backend';
 import {reportError} from '../errorLog';
 import {baseName} from '../paths';
@@ -166,7 +166,9 @@ export function AssistantTab({assistants, folder, current, selected, onLeave, su
             name={assistant.name}
             waiting={waiting}
             reviewing={reviewing}
-            where={assistantSendsTo(assistant.name, assistant.sendsTo, false)}
+            where={assistant.id === OWN_ASSISTANT
+                ? ownAssistantSendsTo(assistant.sendsTo)
+                : assistantSendsTo(assistant.name, assistant.sendsTo, false)}
             folder={baseName(subject?.folder ?? folder)}
             actions={actions}
             instead={instead}
