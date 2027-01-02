@@ -1,7 +1,6 @@
-package app
+package analysis
 
 import (
-	"cullsnap/internal/analysis"
 	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
 	"encoding/binary"
@@ -14,8 +13,8 @@ import (
 
 // Face boxes found on a sideways preview must be neither shown nor kept.
 func TestSidewaysAnalysisIsRedone(t *testing.T) {
-	a := newVLMTestApp(t)
-	a.pipeline = scoring.NewPipeline(scoring.NewRegistry())
+	a := newRunnerFixture(t)
+	a.Use(scoring.NewRegistry(), scoring.NewPipeline(scoring.NewRegistry()))
 
 	// A TIFF-based RAW whose only tag says it was held upright.
 	data := make([]byte, 26)
@@ -39,12 +38,12 @@ func TestSidewaysAnalysisIsRedone(t *testing.T) {
 
 	save := func(provider string) {
 		t.Helper()
-		if err := a.store.SaveAIScore(actor(a.store), &storage.AIScore{PhotoPath: photo, Provider: provider}); err != nil {
+		if err := a.db.SaveAIScore(actor(a.db), &storage.AIScore{PhotoPath: photo, Provider: provider}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	faces := []scoring.FaceRegion{{BoundingBox: image.Rect(10, 10, 60, 70)}}
-	if _, err := a.saveFaces(actor(a.store), photo, &scoring.CompositeScore{FaceCount: 1, Faces: faces}, false, false); err != nil {
+	if _, err := a.saveFaces(actor(a.db), photo, &scoring.CompositeScore{FaceCount: 1, Faces: faces}, false, false); err != nil {
 		t.Fatal(err)
 	}
 
@@ -53,13 +52,13 @@ func TestSidewaysAnalysisIsRedone(t *testing.T) {
 		stale    bool
 	}{
 		{a.pipeline.Provider(), true},
-		{a.pipeline.Provider() + analysis.UprightMark, false},
+		{a.pipeline.Provider() + UprightMark, false},
 	} {
 		save(tt.provider)
 		if got := a.needsAnalysis(photo); got != tt.stale {
 			t.Errorf("%q: needsAnalysis = %v, want %v", tt.provider, got, tt.stale)
 		}
-		result, err := a.GetPhotoAIScore(photo)
+		result, err := a.results.PhotoScore(photo)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,7 +71,7 @@ func TestSidewaysAnalysisIsRedone(t *testing.T) {
 // A named person keeps their name although the upright boxes are elsewhere, and
 // faces that cannot be matched yet are left until recognition is back.
 func TestSidewaysReanalysisKeepsPeople(t *testing.T) {
-	a := newVLMTestApp(t)
+	a := newRunnerFixture(t)
 	folder := t.TempDir()
 	photo := filepath.Join(folder, "portrait.jpg")
 
@@ -89,35 +88,35 @@ func TestSidewaysReanalysisKeepsPeople(t *testing.T) {
 	}
 	sidewaysBox, uprightBox := image.Rect(10, 200, 80, 260), image.Rect(200, 20, 260, 90)
 
-	if _, err := a.saveFaces(actor(a.store), photo, found(sidewaysBox, true), false, false); err != nil {
+	if _, err := a.saveFaces(actor(a.db), photo, found(sidewaysBox, true), false, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.store.SaveAIScore(actor(a.store), &storage.AIScore{PhotoPath: photo, FaceCount: 1}); err != nil {
+	if err := a.db.SaveAIScore(actor(a.db), &storage.AIScore{PhotoPath: photo, FaceCount: 1}); err != nil {
 		t.Fatal(err)
 	}
-	a.analysis.ClusterFaces(actor(a.store), folder)
-	people, err := a.store.GetFaceClusters(folder)
+	a.results.ClusterFaces(actor(a.db), folder)
+	people, err := a.db.GetFaceClusters(folder)
 	if err != nil || len(people) != 1 {
 		t.Fatalf("people = %v, error %v", people, err)
 	}
-	if err := a.RenameFaceCluster(int(people[0].ID), "Mia"); err != nil {
+	if err := a.results.RenamePerson(int(people[0].ID), "Mia"); err != nil {
 		t.Fatal(err)
 	}
 
-	kept, err := a.saveFaces(actor(a.store), photo, found(uprightBox, false), false, true)
+	kept, err := a.saveFaces(actor(a.db), photo, found(uprightBox, false), false, true)
 	if err != nil || !kept {
 		t.Fatalf("without recognition: kept = %v, error %v", kept, err)
 	}
-	if kept, err = a.saveFaces(actor(a.store), photo, found(uprightBox, true), false, true); err != nil || kept {
+	if kept, err = a.saveFaces(actor(a.db), photo, found(uprightBox, true), false, true); err != nil || kept {
 		t.Fatalf("with recognition: kept = %v, error %v", kept, err)
 	}
-	a.analysis.ClusterFaces(actor(a.store), folder)
+	a.results.ClusterFaces(actor(a.db), folder)
 
-	people, err = a.store.GetFaceClusters(folder)
+	people, err = a.db.GetFaceClusters(folder)
 	if err != nil || len(people) != 1 || people[0].Label != "Mia" {
 		t.Errorf("people = %+v, error %v, want Mia", people, err)
 	}
-	faces, err := a.store.GetFaceDetections(photo)
+	faces, err := a.db.GetFaceDetections(photo)
 	if err != nil || len(faces) != 1 || faces[0].BboxX != uprightBox.Min.X {
 		t.Errorf("faces = %+v, error %v, want the upright box", faces, err)
 	}

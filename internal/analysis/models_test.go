@@ -1,4 +1,4 @@
-package app
+package analysis
 
 import (
 	"cullsnap/internal/paths"
@@ -20,7 +20,7 @@ func (m *modelWithFile) Models() []scoring.ModelSpec {
 func TestRecognitionDamaged(t *testing.T) {
 	runtime := t.TempDir()
 	model := &modelWithFile{fakeModel{name: "recognizer"}}
-	a := &App{Paths: paths.Layout{Runtime: runtime}, registry: scoring.NewRegistry()}
+	a := &Runner{layout: func() (paths.Layout, error) { return paths.Layout{Runtime: runtime}, nil }, registry: scoring.NewRegistry()}
 	a.registry.Register(model)
 
 	if a.recognitionDamaged() {
@@ -53,7 +53,7 @@ func (m *twoModels) Models() []scoring.ModelSpec {
 
 func TestMissingModelBytes(t *testing.T) {
 	runtime := t.TempDir()
-	a := &App{Paths: paths.Layout{Runtime: runtime}, registry: scoring.NewRegistry()}
+	a := &Runner{layout: func() (paths.Layout, error) { return paths.Layout{Runtime: runtime}, nil }, registry: scoring.NewRegistry()}
 	a.registry.Register(&twoModels{fakeModel{name: "detector"}})
 	if got := a.missingModelBytes(); got != 277 {
 		t.Errorf("with no file, missing = %d, want 277", got)

@@ -49,6 +49,7 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
     const { states, report } = useSaveStates();
     const { config, problem, save, reload } = useSettings(report);
     const searchBox = useRef<HTMLInputElement>(null);
+    const navButtons = useRef<Partial<Record<SectionId, HTMLButtonElement | null>>>({});
     const providers = useProviders(version);
 
     useEffect(() => {
@@ -96,6 +97,8 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
             version,
             providers,
             photoPath,
+            // The control that was used goes with its page, so focus moves to where it led.
+            goTo: (to: SectionId) => { setSection(to); setQuery(''); navButtons.current[to]?.focus(); },
             refresh: () => { void reload(); setVersion(v => v + 1); },
         };
         return (
@@ -125,8 +128,8 @@ export function SettingsView({ initialSection = 'general', initialQuery = '', ph
             </header>
             <div className={styles.body}>
                 <nav className={styles.nav} aria-label="Sections of the settings">
-                    {SECTIONS.map(({ id, title }) => (
-                        <button key={id} type="button" aria-current={!searching && id === section ? 'page' : undefined}
+                    {SECTIONS.map(({ id, title, parent }) => (
+                        <button key={id} type="button" ref={button => { navButtons.current[id] = button; }} className={parent ? styles.child : undefined} aria-current={!searching && id === section ? 'page' : undefined}
                             onClick={() => { setSection(id); setQuery(''); }}>
                             {title}
                         </button>

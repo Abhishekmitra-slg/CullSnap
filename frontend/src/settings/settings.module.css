@@ -82,6 +82,35 @@
   color: var(--color-text);
 }
 
+.nav .child {
+  padding-left: var(--space-5);
+}
+
+.overview {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.overview button {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.overview button:hover {
+  background: var(--color-hover);
+}
+
 .content {
   flex: 1;
   min-width: 0;

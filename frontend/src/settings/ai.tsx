@@ -211,7 +211,7 @@ function paidNote(paid: number): string {
     return `${came} from an AI provider, and making ${paid === 1 ? 'it' : 'them'} again costs money. What you spent stays counted. `;
 }
 
-function AIRecordExport() {
+export function AIRecordExport() {
     const [busy, setBusy] = useState(false);
     const [outcome, setOutcome] = useState<{failed: boolean; text: string} | null>(null);
 
@@ -229,19 +229,16 @@ function AIRecordExport() {
     };
 
     return (
-        <>
+        <div className={styles.block}>
             <div className={styles.buttons}>
                 <Button size="small" busy={busy} onClick={() => void save()}>Save the record of AI use…</Button>
-            </div>
-            <div className={styles.muted}>
-                A CSV file that lists what was done to which photo, and by what. It holds names of folders, files and people.
             </div>
             {outcome && (
                 <div role={outcome.failed ? 'alert' : 'status'} className={outcome.failed ? styles.failed : styles.muted}>
                     {outcome.text}
                 </div>
             )}
-        </>
+        </div>
     );
 }
 
@@ -284,7 +281,6 @@ export function AIData({ onDeleted }: { onDeleted: () => void }) {
                 <Button size="small" busy={busy} onClick={() => setAsked('model')}>Delete model</Button>
             </div>
             {problem && <div role="alert" className={styles.failed}>{problem}</div>}
-            <AIRecordExport />
             {asked && (
                 <AlertDialog
                     danger

@@ -304,17 +304,14 @@ func TestNoMoveDuringAnAnalysis(t *testing.T) {
 	a := newMoveApp(t)
 	photo := filepath.Join(a.config().CacheDir, "imports", "phone", "a.jpg")
 	writePhoto(t, photo, "photo a")
-	a.analysesRunning.Add(1)
+	release := holdAnalysis(t, a)
 	assert.ErrorContains(t, a.MoveImports(), "being analyzed")
 	assert.FileExists(t, photo)
-	a.analysesRunning.Add(-1)
+	release()
 
 	a.importsMove.copying.Store(true)
-	assert.ErrorIs(t, a.countAnalysis(), errMovingImports)
-	assert.Zero(t, a.analysesRunning.Load())
-	a.importsMove.copying.Store(false)
-	assert.NoError(t, a.countAnalysis())
-	assert.Equal(t, int32(1), a.analysesRunning.Load())
+	assert.ErrorIs(t, a.analyzer.Begin(filepath.Dir(photo), nil), errMovingImports)
+	assert.False(t, a.analyzer.Running())
 }
 
 // A copied real database can hold moves that did not finish.

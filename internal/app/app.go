@@ -19,7 +19,6 @@ import (
 	"cullsnap/internal/review"
 	"cullsnap/internal/safely"
 	"cullsnap/internal/scanner"
-	"cullsnap/internal/scoring"
 	"cullsnap/internal/storage"
 	"cullsnap/internal/updater"
 	"cullsnap/internal/video"
@@ -37,7 +36,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	cullImage "cullsnap/internal/image"
@@ -117,13 +115,9 @@ type App struct {
 	mirrorCancels           map[string]context.CancelFunc
 	mirrorMu                sync.Mutex
 	deviceDetector          device.Detector
-	registry                *scoring.Registry
-	pipeline                *scoring.Pipeline
-	analysisMu              sync.Mutex
-	analysisCancel          context.CancelFunc
 	engine                  *analysis.Engine
 	descriptions            *analysis.Descriptions
-	analysesRunning         atomic.Int32    // includes cancelled runs that are still winding down
+	analyzer                *analysis.Runner
 	jobs                    jobs.List       // background work, as the window shows it
 	cloudAI                 cloudAI         // providers with the person's own key, and their paid runs
 	usageNews               usageNotifier   // tells the window what AI has used
@@ -142,6 +136,7 @@ func NewApp(store *storage.SQLiteStore) *App {
 	a.analysis = analysis.New(a.analysisDeps())
 	a.engine = analysis.NewEngine(a.engineDeps())
 	a.descriptions = analysis.NewDescriptions(a.descriptionDeps())
+	a.analyzer = analysis.NewRunner(a.runnerDeps())
 	return a
 }
 
@@ -259,36 +254,10 @@ func (a *App) startup() {
 	a.runInBackground("device detector", a.deviceDetector.Start, nil)
 	logger.Log.Info("Device detector started")
 
-	// Initialize AI plugin registry (guard against double Startup from Wails WebView reload).
-	if a.registry == nil {
-		a.registry = scoring.NewRegistry()
-		a.pipeline = scoring.NewPipeline(a.registry)
-
-		cullsnapDir := layout.Runtime
-
-		if detector, err := scoring.NewFaceDetectorPlugin(cullsnapDir); err == nil {
-			a.registry.Register(detector)
-		}
-		if embedder, err := scoring.NewFaceEmbedderPlugin(cullsnapDir); err == nil {
-			a.registry.Register(embedder)
-		}
-		if eyes, err := scoring.NewEyeStatePlugin(cullsnapDir); err == nil {
-			a.registry.Register(eyes)
-		}
-		a.registry.Register(&scoring.SharpnessPlugin{})
-
-		// Try init with existing runtime.
-		if libPath, err := scoring.InstalledONNXRuntime(cullsnapDir); err != nil {
-			logger.Log.Info("app: ONNX Runtime not loaded", "reason", err)
-		} else if initErr := a.registry.InitAll(libPath); initErr != nil {
-			logger.Log.Warn("app: AI models not loaded", "error", initErr)
-		}
-		a.loadAIWeights()
-	}
-
+	a.analyzer.Start(layout.Runtime)
 	a.engine.Start(layout.Runtime, a.config().KeepAIEngineRunning)
 
-	logger.Log.Info("app: AI scoring state loaded", "enabled", cfg.AIScoringEnabled, "registryAvailable", a.registry.Available())
+	logger.Log.Info("app: AI scoring state loaded", "enabled", cfg.AIScoringEnabled, "registryAvailable", a.analyzer.LocalScoring())
 
 	a.startConnections()
 

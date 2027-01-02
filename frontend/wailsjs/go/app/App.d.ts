@@ -116,13 +116,13 @@ export function GetAIResults(arg1:string):Promise<analysis.AIResults>;
 
 export function GetAIRuns(arg1:number):Promise<Array<app.RunLine>>;
 
-export function GetAIScoringStatus():Promise<app.AIScoringStatus>;
+export function GetAIScoringStatus():Promise<analysis.AIScoringStatus>;
 
 export function GetAIStorageInfo():Promise<analysis.AIStorageInfo>;
 
 export function GetAIUsage(arg1:string):Promise<app.AIUsage>;
 
-export function GetAIWeights():Promise<app.AIWeightsConfig>;
+export function GetAIWeights():Promise<analysis.AIWeightsConfig>;
 
 export function GetAboutInfo():Promise<app.AboutInfo>;
 
@@ -296,7 +296,7 @@ export function SelectExportDirectory():Promise<string>;
 
 export function SetAIScoringEnabled(arg1:boolean):Promise<void>;
 
-export function SetAIWeights(arg1:app.AIWeightsConfig):Promise<void>;
+export function SetAIWeights(arg1:analysis.AIWeightsConfig):Promise<void>;
 
 export function SetAssistantModel(arg1:string,arg2:string):Promise<void>;
 
