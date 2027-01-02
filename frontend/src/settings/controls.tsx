@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { GetCacheSizes, OpenLog, ResetAppConfig } from '../../wailsjs/go/app/App';
 import type {AppConfig, CacheSizes} from '../backend';
+import { Assistants } from '../assistant/setup/Assistants';
 import { DescribeWith, ProviderList } from '../cloudai/DescribeWith';
 import type { Providers } from '../cloudai/providers';
 import { CELL } from '../grid/gridLayout';
@@ -193,6 +194,7 @@ export const CONTROLS: Record<SettingId, (context: Context) => ReactNode> = {
     aiWeights: ({ report }) => <Weights report={report} />,
     aiInstructions: ({ report, labels }) => <Instructions report={report} labels={labels} />,
     aiTokens: ({ version }) => <TokenUse key={version} />,
+    assistants: ({ photoPath }) => <Assistants photoPath={photoPath} />,
     aiData: ({ refresh }) => <AIData onDeleted={refresh} />,
     maxCloudCacheMB: ({ config, labels, save }) =>
         <Slider labels={labels} min={1} max={50} value={Math.round(config.maxCloudCacheMB / 1024)} format={gb => `${gb} GB`}

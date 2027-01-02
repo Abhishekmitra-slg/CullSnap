@@ -127,6 +127,13 @@ jobs:
         run: |
           cp build/bin/CullSnap.app/Contents/MacOS/CullSnap build/bin/CullSnap-darwin-universal
 
+      - name: Check that the app carries the cullsnap command
+        if: ${{ matrix.os == 'windows-latest' }}
+        shell: bash
+        run: |
+          python -c "import sys; sys.exit(0 if open(sys.argv[1],'rb').read() in open(sys.argv[2],'rb').read() else 'CullSnap.exe lacks cullsnap.exe')" \
+            internal/connect/install/pipe/cullsnap.exe build/bin/CullSnap.exe
+
       - name: Rename Windows/Linux Binaries
         if: matrix.os != 'macos-latest'
         shell: bash

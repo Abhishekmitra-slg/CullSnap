@@ -3,6 +3,7 @@ import {ON_THIS_COMPUTER} from '../aiWords';
 import {summarize} from '../usage/summary';
 import {useUsage} from '../usage/usageStore';
 import type {SectionId} from './settings';
+import {useAssistants} from './useAssistants';
 import styles from './settings.module.css';
 
 const ON_THIS_MACHINE = /^(localhost|127(\.\d+){3}|\[::1\])(:\d+)?$/i;
@@ -26,9 +27,12 @@ interface AIOverviewProps {
 export function AIOverview({enabled, providers, goTo}: AIOverviewProps) {
     const used = summarize(useUsage(), enabled);
     const names = providers?.providers.map(p => p.name).join(', ');
+    const assistants = useAssistants();
+    const added = assistants?.filter(a => a.setUp).map(a => a.name).join(', ');
     const lines: {section: SectionId; title: string; state: string}[] = [
         {section: 'aiAnalysis', title: 'AI analysis', state: !enabled ? 'off' : providers ? `on · ${whereabouts(providers)}` : 'on'},
         {section: 'aiProviders', title: 'AI providers', state: providers ? names || 'none' : ''},
+        ...(assistants ? [{section: 'aiAssistants' as const, title: 'Assistants', state: added || 'none added'}] : []),
         {section: 'aiUse', title: 'Use and cost', state: used ? [used.tokens, used.amount].filter(Boolean).join(' · ') : 'nothing this month'},
     ];
     return (

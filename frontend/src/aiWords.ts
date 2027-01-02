@@ -28,3 +28,15 @@ const MODEL_STATES: Record<string, string> = {
 export function modelStateText(state: string, downloaded: boolean): string {
     return downloaded ? MODEL_STATES[state] ?? 'Unknown' : 'Not downloaded';
 }
+
+/**
+ * Where what an assistant sees goes. sendsTo is '' where the person chooses the
+ * service inside the program, or added it by its command. closeUps says that it
+ * gets faces cut out at full detail too.
+ */
+export function assistantSendsTo(name: string, sendsTo: string, closeUps: boolean): string {
+    const what = closeUps ? 'Small copies and close-ups of faces go' : 'Small copies go';
+    return sendsTo
+        ? `${what} to ${sendsTo}, through ${name}, a separate program`
+        : `${what} to ${name}, a separate program. It sends them to the service you set up in it. CullSnap can’t see which`;
+}

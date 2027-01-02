@@ -7,12 +7,14 @@ import (
 	"cullsnap/internal/agent/toolserver"
 	"cullsnap/internal/connect"
 	"cullsnap/internal/connect/cli"
+	"cullsnap/internal/connect/install"
 	"cullsnap/internal/connect/pipe"
 	"cullsnap/internal/connection"
 	"cullsnap/internal/logger"
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -88,6 +90,16 @@ func (a *App) startConnections() {
 	})
 	close(ready)
 	a.programs.manager, a.programs.scopes = manager, scopes
+	// An installed command follows the version of the app.
+	a.runInBackground("update of the cullsnap command", func(context.Context) {
+		command, err := install.New(filepath.Join(layout.Config, pipe.Folder, "install.json"))
+		if err == nil {
+			err = command.Refresh()
+		}
+		if err != nil {
+			logger.Log.Debug("app: the cullsnap command was not updated", slog.Any("error", err))
+		}
+	}, nil)
 
 	every := cmp.Or(a.programs.every, endOldRunsEvery)
 	a.runInBackground("end of old connection runs", func(ctx context.Context) {

@@ -62,4 +62,5 @@ Suggestions and requests wait in `internal/review` until the person decides. Not
 - `internal/connect` keeps the connections of the person's own programs. Only the hash of a secret is stored, and the private socket listens only while a connection is on. What a connection may do, its limits per hour, its folders and its record are its `Scopes`.
 - `internal/connect/pipe` is what `cullsnap mcp` and the commands run. It sends the secret only into a folder and to a program of the same user, and it writes pictures itself, into the folder given with `--to` and never over a file.
 - The app reads a command line and writes its answer (`internal/connect/cli`), so that a new tool needs nothing new in the program people call.
+- `internal/connect/install` puts the `cullsnap` command in place and takes it away, and replaces or removes nothing it did not put there. Nothing in the window offers it yet.
 - This is not switched on for users yet: `internal/app/connect.go` connects it, and it stays off unless `CULLSNAP_CONNECT=1` is set.

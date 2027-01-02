@@ -124,7 +124,11 @@ func TestOnlyALinkNamedCullsnapRunsCommands(t *testing.T) {
 	t.Setenv("PATH", dir)
 	assert.True(t, calledAsCommand([]string{"cullsnap"}), "as a shell passes it")
 
-	t.Setenv(Switch, "")
+	t.Setenv(Switch, "1")
 	_, ran := Main([]string{link}, "v1")
+	assert.False(t, ran, "without arguments the link opens the window")
+
+	t.Setenv(Switch, "")
+	_, ran = Main([]string{link, "status"}, "v1")
 	assert.False(t, ran, "while the feature is off the link opens the window")
 }
