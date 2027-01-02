@@ -1,4 +1,3 @@
-import { GetAgents } from '../../wailsjs/go/app/App';
 import type { Canvas } from '../loupe/canvas';
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
@@ -6,6 +5,7 @@ import { useProviders } from '../cloudai/providers';
 import type { ThemeChoice } from '../theme';
 import { IconButton } from '../ui/IconButton/IconButton';
 import { CONTROLS, type Context } from './controls';
+import { useHasAssistants } from './useHasAssistants';
 import { search, SECTIONS, SETTINGS, type SectionId, type Setting, type SettingId } from './settings';
 import { useSaveStates, useSettings } from './useSettings';
 import styles from './settings.module.css';
@@ -40,14 +40,6 @@ interface SettingsViewProps {
 }
 
 // A backend without assistants refuses to list them.
-function useHasAssistants(): boolean {
-    const [has, setHas] = useState(false);
-    useEffect(() => {
-        GetAgents().then(agents => setHas(Array.isArray(agents))).catch(() => setHas(false));
-    }, []);
-    return has;
-}
-
 /**
  * The settings, shown in place of the photos. A change is saved at once. Render it only
  * while it is open. data-takes-keys keeps the photo shortcuts off behind it.

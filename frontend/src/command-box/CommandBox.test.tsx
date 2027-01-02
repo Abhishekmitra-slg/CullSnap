@@ -9,6 +9,7 @@ vi.mock('../../wailsjs/go/app/App');
 
 beforeEach(() => {
     Element.prototype.scrollIntoView = () => {};
+    vi.mocked(backend.GetAgents).mockRejectedValue(new Error('assistants are off'));
     vi.mocked(backend.GetRecentShoots).mockResolvedValue(
         [RecentShoot.createFrom({ path: '/shoots/wedding', photos: 3, date: '', cover: '' })]);
 });
@@ -74,6 +75,17 @@ describe('CommandBox', () => {
         await user.keyboard('heic decoder');
 
         expect(screen.queryAllByRole('option')).toHaveLength(count);
+    });
+
+    it('leads to the assistants only where the backend has them', async () => {
+        const off = await open();
+        await off.user.type(off.input, 'codex');
+        expect(screen.queryByRole('option', {name: /^Assistants/})).toBeNull();
+        cleanup();
+        vi.mocked(backend.GetAgents).mockResolvedValue([]);
+        const on = await open();
+        await on.user.type(on.input, 'codex');
+        expect(await screen.findByRole('option', {name: /^Assistants/})).toBeTruthy();
     });
 
     it('says when nothing matches', async () => {

@@ -44,6 +44,9 @@ export function Assistants({photoPath}: {photoPath: string}) {
     const [agents, setAgents] = useState<AgentInfo[] | null>(null);
     const [found, setFound] = useState<FoundAgent[]>([]);
     const [open, setOpen] = useState<Open | null>(null);
+    // Remove forgets the yes and deletes files, so it is asked about in the row.
+    const [removing, setRemoving] = useState('');
+    const focus = useCallback((button: HTMLButtonElement | null) => button?.focus(), []);
     const [args, setArgs] = useState('');
     const [problem, setProblem] = useState<string | null>(null);
     // The install runs on when the sheet is closed, and then says so itself.
@@ -91,6 +94,7 @@ export function Assistants({photoPath}: {photoPath: string}) {
     };
 
     const remove = async (id: string) => {
+        setRemoving('');
         setProblem(null);
         try {
             await RemoveAgent(id);
@@ -143,9 +147,16 @@ export function Assistants({photoPath}: {photoPath: string}) {
                                 <Button size="small" onClick={() => setOpen({kind: 'install', id: agent.id})}>
                                     {agent.held || !agent.offered ? 'Add…' : 'Install'}
                                 </Button>}
-                            {(added || agent.leftovers) &&
-                                <Button size="small" kind="quiet" onClick={() => void remove(agent.id)}>Remove</Button>}
+                            {(added || agent.leftovers) && removing !== agent.id &&
+                                <Button size="small" kind="quiet" onClick={() => setRemoving(agent.id)}>Remove</Button>}
                         </div>
+                        {removing === agent.id && <div role="group" aria-label={`Remove ${agent.name}?`} className={settings.block}>
+                            <p>Remove {agent.name}? CullSnap forgets that you added it and deletes the copy it installed. A program you installed yourself stays.</p>
+                            <div className={settings.buttons}>
+                                <Button ref={focus} size="small" onClick={() => setRemoving('')}>Cancel</Button>
+                                <Button size="small" kind="danger" onClick={() => void remove(agent.id)}>Remove {agent.name}</Button>
+                            </div>
+                        </div>}
                     </div>
                 );
             })}

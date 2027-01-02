@@ -92,4 +92,17 @@ describe('Assistants', () => {
         await user.click(await screen.findByRole('button', {name: 'Add Codex'}));
         expect(backend.AddFoundAgent).toHaveBeenCalledWith('p3', 1);
     });
+
+    it('removes only after it is asked about, and Cancel has the focus', async () => {
+        vi.mocked(backend.GetAgents).mockResolvedValue([{...codex, state: 'installed'} as AgentInfo]);
+        const user = show();
+        await user.click(await screen.findByRole('button', {name: 'Remove'}));
+        expect(backend.RemoveAgent).not.toHaveBeenCalled();
+        const cancel = screen.getByRole('button', {name: 'Cancel'});
+        expect(document.activeElement).toBe(cancel);
+        await user.click(cancel);
+        await user.click(screen.getByRole('button', {name: 'Remove'}));
+        await user.click(screen.getByRole('button', {name: 'Remove Codex'}));
+        expect(backend.RemoveAgent).toHaveBeenCalledWith('codex');
+    });
 });
