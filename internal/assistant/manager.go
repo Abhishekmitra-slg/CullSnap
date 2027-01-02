@@ -269,6 +269,20 @@ func (m *Manager) take() (*conversation, error) {
 	return m.current, nil
 }
 
+// SetDirect turns on or off that the assistant of this conversation marks, by
+// itself, photos that have no mark.
+func (m *Manager) SetDirect(on bool) error {
+	c := m.conversation()
+	if c == nil {
+		return ErrNoSession
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.direct = on
+	logger.Log.Debug("assistant: marking by itself", slog.Bool("on", on))
+	return nil
+}
+
 // Continue grants the same amount again after a limit and lets the assistant go
 // on.
 func (m *Manager) Continue(ctx context.Context) (agent.Turn, error) {

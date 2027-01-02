@@ -1,6 +1,7 @@
 import {act, cleanup, renderHook, waitFor} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import * as backend from '../../wailsjs/go/app/App';
+import {toast} from '../ui/Toast/toast';
 import type {Proposal} from '../backend';
 import {History} from '../history';
 import type {Marks} from '../hooks/useMarks';
@@ -8,7 +9,13 @@ import {NO_FILTERS} from '../filters/filtering';
 import {useReview} from './useReview';
 
 vi.mock('../../wailsjs/go/app/App');
-vi.mock('../../wailsjs/runtime/runtime', () => ({EventsOn: () => () => {}}));
+const events = new Map<string, (data: unknown) => void>();
+vi.mock('../../wailsjs/runtime/runtime', () => ({
+    EventsOn: (name: string, heard: (data: unknown) => void) => {
+        events.set(name, heard);
+        return () => {};
+    },
+}));
 
 const row = (path: string, changes: object = {}) => ({
     path, setFlag: true, flagTo: 'pick', setStars: false, starsTo: 0, flag: 'none', stars: 0,
@@ -18,7 +25,9 @@ const rows = [row('/s/a.jpg'), row('/s/b.jpg', {status: 'yours', flag: 'reject'}
 
 const history = new History();
 const change = vi.fn<Marks['change']>(async () => []);
+const takeIn = vi.fn(async () => {});
 const marks = {
+    takeIn,
     picked: new Set<string>(), rejected: new Set<string>(), ratings: {}, history, change, allSaved: async () => {},
 } as unknown as Marks;
 const showPhotos = vi.fn(() => true);
@@ -56,6 +65,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('useReview', () => {
+    it('shows what an assistant marked itself and says how much a take back left', async () => {
+        const hook = review();
+        await waitFor(() => expect(events.has('agent:marked')).toBe(true));
+        const changes = [{path: '/s/a.jpg'}, {path: '/s/b.jpg'}, {path: '/s/c.jpg'}];
+        act(() => events.get('agent:marked')?.({run: 8, by: 'Codex', folder: '/other', changes}));
+        expect(takeIn).not.toHaveBeenCalled();
+        act(() => events.get('agent:marked')?.({run: 9, by: 'Codex', folder: '/s', changes}));
+        expect(takeIn).toHaveBeenCalledTimes(1);
+        act(() => hook.result.current.showApplied(9));
+        expect(showPhotos).toHaveBeenLastCalledWith(['/s/a.jpg', '/s/b.jpg', '/s/c.jpg']);
+        vi.mocked(backend.UndoAssistantMarks).mockResolvedValue(changes.slice(0, 1) as never);
+        const show = vi.spyOn(toast, 'show');
+        await act(() => hook.result.current.takeBack(9));
+        expect(show).toHaveBeenLastCalledWith(expect.objectContaining({title: 'Took back 1 mark', detail: '2 were changed since and stay.'}));
+    });
+
     it('reviews one run while its filter stays, with the rows that fit accepted', async () => {
         const hook = await reviewing();
         expect(hook.result.current.review).toMatchObject({run: 7, by: 'Codex'});

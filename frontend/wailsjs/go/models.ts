@@ -1653,6 +1653,7 @@ export namespace assistant {
 	    changed: number;
 	    state: string;
 	    applied?: number;
+	    marked?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ProposalEvent(source);
@@ -1669,6 +1670,7 @@ export namespace assistant {
 	        this.changed = source["changed"];
 	        this.state = source["state"];
 	        this.applied = source["applied"];
+	        this.marked = source["marked"];
 	    }
 	}
 
@@ -2886,6 +2888,35 @@ export namespace storage {
 		    }
 		    return a;
 		}
+	}
+
+}
+
+export namespace suggest {
+	
+	export class Change {
+	    path: string;
+	    setFlag: boolean;
+	    flagFrom: string;
+	    flagTo: string;
+	    setStars: boolean;
+	    starsFrom: number;
+	    starsTo: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Change(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.setFlag = source["setFlag"];
+	        this.flagFrom = source["flagFrom"];
+	        this.flagTo = source["flagTo"];
+	        this.setStars = source["setStars"];
+	        this.starsFrom = source["starsFrom"];
+	        this.starsTo = source["starsTo"];
+	    }
 	}
 
 }

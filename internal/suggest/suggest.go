@@ -12,6 +12,10 @@ const (
 	Applied   = "applied"
 	Dismissed = "dismissed"
 	Replaced  = "replaced" // the same maker suggested something newer
+	// Marked and TakenBack are of marks the caller set itself, which the person
+	// lets an assistant do for photos that had no mark.
+	Marked    = "marked"
+	TakenBack = "taken_back"
 )
 
 // What the person has chosen for a suggestion in the review, before applying.
@@ -40,6 +44,24 @@ type Mark struct {
 	Reason         string
 	// Shot numbers the photo that the file belongs to within one call.
 	Shot int
+}
+
+// Change is a mark that was written without the person applying it: set by an
+// assistant itself, or taken back again.
+type Change struct {
+	Path      string `json:"path"`
+	SetFlag   bool   `json:"setFlag"`
+	FlagFrom  string `json:"flagFrom"`
+	FlagTo    string `json:"flagTo"`
+	SetStars  bool   `json:"setStars"`
+	StarsFrom int    `json:"starsFrom"`
+	StarsTo   int    `json:"starsTo"`
+}
+
+// Stored says what became of the shots of one call.
+type Stored struct {
+	Waiting, Unchanged, Marked int
+	Changes                    []Change // what was marked at once
 }
 
 // Limits bounds how much may be suggested.

@@ -40,6 +40,14 @@ type markResult struct {
 	Unchanged int `json:"already_so" sees:"marks"`
 }
 
+type undoParams struct {
+	IDs []string `json:"ids,omitempty" jsonschema:"ids of up to 500 photos; a connected program may give their paths instead; without any, everything that this program marked by itself in the folder"`
+}
+
+type undoResult struct {
+	Files int `json:"files_taken_back" sees:"marks"`
+}
+
 type suggestionsParams struct {
 	Limit  int    `json:"limit,omitempty" jsonschema:"rows to answer with, 1 to 100, 50 without"`
 	Cursor string `json:"cursor,omitempty" jsonschema:"next_cursor of the answer before"`
@@ -151,6 +159,29 @@ func (r reader) mark(ctx context.Context, c *Call, p markParams) (markResult, er
 		return markResult{}, fmt.Errorf("failed to suggest the marks: %w", err)
 	}
 	return markResult(marked), nil
+}
+
+// unmark takes back the caller's own direct marks.
+func (r reader) unmark(ctx context.Context, c *Call, p undoParams) (undoResult, error) {
+	desk, err := deskOf(c)
+	if err != nil {
+		return undoResult{}, err
+	}
+	var files []string
+	if len(p.IDs) > 0 {
+		photos, err := r.named(ctx, c, p.IDs, maxMarks)
+		if err != nil {
+			return undoResult{}, err
+		}
+		for _, photo := range photos {
+			files = append(files, photo.Files...)
+		}
+	}
+	taken, err := desk.TakeBack(ctx, c.Folder, files)
+	if err != nil {
+		return undoResult{}, fmt.Errorf("failed to take back the marks: %w", err)
+	}
+	return undoResult{Files: taken}, nil
 }
 
 // suggestions lists what the caller suggested, a shot once for each suggestion

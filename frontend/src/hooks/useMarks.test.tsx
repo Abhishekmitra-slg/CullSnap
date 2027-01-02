@@ -166,3 +166,17 @@ it('clears the stars of many photos only if all have them', async () => {
 
     expect(backend.SetPhotoRatings).toHaveBeenLastCalledWith(['/p/a.jpg', '/p/b.jpg'], 0);
 });
+
+it('shows and records marks the backend wrote itself', async () => {
+    const { result } = renderHook(() => useMarks('/p'));
+    await act(() => result.current.restore(load));
+    vi.mocked(backend.GetSelections).mockResolvedValue({ '/p/a.jpg': true });
+
+    await act(() => result.current.takeIn([{
+        path: '/p/a.jpg', setFlag: true, flagFrom: 'none', flagTo: 'pick', setStars: false, starsFrom: 0, starsTo: 0,
+    }], 'Claude', 7));
+
+    expect(result.current.picked.has('/p/a.jpg')).toBe(true);
+    expect(result.current.history.next('undo')).toMatchObject({ by: 'Claude', run: 7 });
+    expect(backend.SetMarks).not.toHaveBeenCalled();
+});
