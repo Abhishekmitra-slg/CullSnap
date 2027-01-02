@@ -94,6 +94,10 @@ export function ClearAIData(arg1, arg2) {
   return window['go']['app']['App']['ClearAIData'](arg1, arg2);
 }
 
+export function ClearAIRecord() {
+  return window['go']['app']['App']['ClearAIRecord']();
+}
+
 export function ClearAllCache() {
   return window['go']['app']['App']['ClearAllCache']();
 }

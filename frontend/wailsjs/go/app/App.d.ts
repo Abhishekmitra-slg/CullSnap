@@ -60,6 +60,8 @@ export function ChooseImportsFolder():Promise<app.ImportsStatus>;
 
 export function ClearAIData(arg1:string,arg2:boolean):Promise<void>;
 
+export function ClearAIRecord():Promise<void>;
+
 export function ClearAllCache():Promise<void>;
 
 export function ClearAllVLMData():Promise<void>;

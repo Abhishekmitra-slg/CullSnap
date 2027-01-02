@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    ClearAllVLMData, DeleteVLMModel, DownloadAIModels, ExportAIRecord, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights,
+    ClearAIRecord, ClearAllVLMData, DeleteVLMModel, DownloadAIModels, ExportAIRecord, GetAIScoringStatus, GetAIStorageInfo, GetAIWeights,
     GetVLMDetailedStatus, SetAIWeights, StartVLMEngine, StopVLMEngine,
 } from '../../wailsjs/go/app/App';
 import {AIWeightsConfig, type AIStorageInfo, type VLMDetailedStatus} from '../backend';
@@ -214,6 +214,21 @@ function paidNote(paid: number): string {
 export function AIRecordExport() {
     const [busy, setBusy] = useState(false);
     const [outcome, setOutcome] = useState<{failed: boolean; text: string} | null>(null);
+    const [asked, setAsked] = useState(false);
+
+    const clear = async () => {
+        setAsked(false);
+        setBusy(true);
+        setOutcome(null);
+        try {
+            await ClearAIRecord();
+            setOutcome({failed: false, text: 'The record is cleared'});
+        } catch (e) {
+            console.error('[settings] failed to clear the record of AI use:', e);
+            setOutcome({failed: true, text: `The record could not be cleared: ${messageOf(e)}`});
+        }
+        setBusy(false);
+    };
 
     const save = async () => {
         setBusy(true);
@@ -232,11 +247,22 @@ export function AIRecordExport() {
         <div className={styles.block}>
             <div className={styles.buttons}>
                 <Button size="small" busy={busy} onClick={() => void save()}>Save the record of AI use…</Button>
+                <Button size="small" kind="quiet" busy={busy} onClick={() => setAsked(true)}>Clear the record…</Button>
             </div>
             {outcome && (
                 <div role={outcome.failed ? 'alert' : 'status'} className={outcome.failed ? styles.failed : styles.muted}>
                     {outcome.text}
                 </div>
+            )}
+            {asked && (
+                <AlertDialog
+                    danger
+                    title="Clear the record of AI use?"
+                    description="The list of what was done to which photo, and by what, is deleted and can’t be brought back. Your photos, marks, scores, descriptions and the count of use and cost stay."
+                    confirmLabel="Clear"
+                    onConfirm={() => void clear()}
+                    onClose={() => setAsked(false)}
+                />
             )}
         </div>
     );
