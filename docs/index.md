@@ -186,7 +186,7 @@ CullSnap/
 ├── internal/
 │   ├── app/
 │   │   ├── app.go                  # Core app logic, all Wails-bound methods
-│   │   ├── ai_methods.go           # AI analysis pipeline, worker pool, face clustering
+│   │   ├── ai_methods.go           # The AI methods of the app; the work is in analysis
 │   │   ├── config.go               # SystemProbe, AppConfig, DeriveDefaults
 │   │   ├── config_unix.go          # FD limit detection (Unix)
 │   │   ├── config_windows.go       # FD limit detection (Windows)

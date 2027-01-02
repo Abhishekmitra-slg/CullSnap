@@ -35,7 +35,7 @@ func TestPauseAndContinueAnalysis(t *testing.T) {
 					a.PauseJob(list[len(list)-1].ID)
 				}
 			}
-			a.registry.Register(&failingModel{
+			modelsOf(a).Register(&failingModel{
 				fakeModel: fakeModel{name: "quality", available: true},
 				category:  scoring.CategoryQuality,
 				fail: func() error {
@@ -46,7 +46,7 @@ func TestPauseAndContinueAnalysis(t *testing.T) {
 				},
 			})
 			// An analysis only starts with a face detector as well.
-			a.registry.Register(&failingModel{fakeModel: fakeModel{name: "detector", available: true}, category: scoring.CategoryDetection})
+			modelsOf(a).Register(&failingModel{fakeModel: fakeModel{name: "detector", available: true}, category: scoring.CategoryDetection})
 			a.Paths = paths.Layout{Runtime: t.TempDir()} // never the real data folders
 			require.NoError(t, os.MkdirAll(filepath.Join(a.Paths.Runtime, "models"), 0o700))
 			require.NoError(t, a.SetAIScoringEnabled(true))
@@ -59,7 +59,7 @@ func TestPauseAndContinueAnalysis(t *testing.T) {
 			run := func(want jobs.State) {
 				t.Helper()
 				require.NoError(t, a.RunAIAnalysis(folder))
-				require.Eventually(t, func() bool { return a.analysesRunning.Load() == 0 }, time.Minute, time.Millisecond)
+				require.Eventually(t, func() bool { return !a.analyzer.Running() }, time.Minute, time.Millisecond)
 				for _, job := range a.GetJobs() {
 					require.NotZero(t, job.Ended, "a job is still running: %+v", job)
 				}
@@ -71,7 +71,7 @@ func TestPauseAndContinueAnalysis(t *testing.T) {
 				run(jobs.Done)
 				for _, name := range []string{"1.png", "2.png"} {
 					_, err := a.store.SaveFaceDetection(actor(a.store), &storage.FaceDetection{
-						PhotoPath: filepath.Join(folder, name), Embedding: float32SliceToBytes(personVector(0)),
+						PhotoPath: filepath.Join(folder, name), Embedding: embeddingBytes(personVector(0)),
 					})
 					require.NoError(t, err)
 				}

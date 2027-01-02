@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"cullsnap/internal/analysis"
 	"cullsnap/internal/exporting"
 	"cullsnap/internal/jobs"
@@ -19,13 +18,13 @@ const (
 	jobDuplicateUndo    = moves.JobDuplicateUndo
 	jobRejects          = moves.JobRejects
 	jobRejectsUndo      = moves.JobRejectsUndo
-	jobAnalysis         = "analysis"
+	jobAnalysis         = analysis.JobAnalysis
 	jobExport           = exporting.JobExport
 	jobImport           = "import"
 	jobCloudDownload    = "cloud-download"
 	jobImportsMove      = "imports-move"
 	jobFFmpeg           = "ffmpeg-download"
-	jobAIModels         = "ai-models-download"
+	jobAIModels         = analysis.JobAIModels
 	jobVLMModel         = analysis.JobVLMModel
 	jobDates            = "dates"
 	jobAssistant        = "assistant"
@@ -62,17 +61,6 @@ func (a *App) StopJob(id int64) {
 // what it has done.
 func (a *App) PauseJob(id int64) {
 	a.jobs.Pause(id)
-}
-
-// failAnalysis ends an analysis early. The progress window closes on the event, and
-// the job ends with the same message.
-func (a *App) failAnalysis(ctx context.Context, step, message string) {
-	var err error = userError(message)
-	if ctx.Err() != nil {
-		err = ctx.Err()
-	}
-	analysis.JobOf(ctx).End(err)
-	a.emit("ai:error", map[string]interface{}{"step": step, "error": message})
 }
 
 // progress reports the steps of an analysis.

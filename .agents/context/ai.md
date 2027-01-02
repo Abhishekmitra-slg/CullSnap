@@ -4,7 +4,7 @@
 
 | Kind | Packages | Leaves the computer |
 | --- | --- | --- |
-| CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for their setup and what they found | Nothing |
+| CullSnap's own models | `internal/scoring`, `internal/vlm`, and `internal/analysis` for their setup, runs and what they found | Nothing |
 | A provider, with the person's own key | `internal/llm`, `internal/describe/provider`, `internal/budget`, `internal/secrets`, `internal/outbound` | Copies of photos without metadata, after consent |
 | An assistant, a program CullSnap starts | `internal/agent`, `internal/assistant` | What the person allowed that agent |
 | A connected program, which the person starts | `internal/connect` | What the person allowed that program |
@@ -60,5 +60,6 @@ Suggestions and requests wait in `internal/review` until the person decides. Not
 ## Connected programs
 
 - `internal/connect` keeps the connections of the person's own programs. Only the hash of a secret is stored, and the private socket listens only while a connection is on. What a connection may do, its limits per hour, its folders and its record are its `Scopes`.
-- `internal/connect/pipe` is what `cullsnap mcp` runs. It sends the secret only into a folder and to a program of the same user.
+- `internal/connect/pipe` is what `cullsnap mcp` and the commands run. It sends the secret only into a folder and to a program of the same user, and it writes pictures itself, into the folder given with `--to` and never over a file.
+- The app reads a command line and writes its answer (`internal/connect/cli`), so that a new tool needs nothing new in the program people call.
 - This is not switched on for users yet: `internal/app/connect.go` connects it, and it stays off unless `CULLSNAP_CONNECT=1` is set.

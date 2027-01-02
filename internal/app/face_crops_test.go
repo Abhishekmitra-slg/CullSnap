@@ -71,7 +71,7 @@ func TestGetFaceCrops(t *testing.T) {
 		require.NoError(t, os.WriteFile(person, []byte("x"), 0o600))
 		require.NoError(t, os.WriteFile(other, []byte("x"), 0o600))
 
-		require.NoError(t, a.clearFacePictures())
+		require.NoError(t, a.analyzer.ClearFacePictures())
 
 		assert.NoFileExists(t, faces[0].Picture)
 		assert.NoFileExists(t, person)

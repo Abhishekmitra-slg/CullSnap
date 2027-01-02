@@ -64,7 +64,7 @@ func main() {
 	}
 
 	// Also before the app's own: a program of the person's starts this one.
-	if code, ran := pipe.Main(os.Args); ran {
+	if code, ran := pipe.Main(os.Args, version); ran {
 		os.Exit(code)
 	}
 

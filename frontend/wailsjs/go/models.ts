@@ -36,6 +36,44 @@ export namespace analysis {
 		    return a;
 		}
 	}
+	export class AIScoringStatus {
+	    enabled: boolean;
+	    plugins: scoring.PluginStatus[];
+	    ready: boolean;
+	    hasModels: boolean;
+	    missingBytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIScoringStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.plugins = this.convertValues(source["plugins"], scoring.PluginStatus);
+	        this.ready = source["ready"];
+	        this.hasModels = source["hasModels"];
+	        this.missingBytes = source["missingBytes"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class AIStorageInfo {
 	    modelSizeMB: number;
 	    runtimeSizeMB: number;
@@ -58,6 +96,24 @@ export namespace analysis {
 	        this.modelName = source["modelName"];
 	        this.runtimeName = source["runtimeName"];
 	        this.paidDescriptions = source["paidDescriptions"];
+	    }
+	}
+	export class AIWeightsConfig {
+	    aesthetic: number;
+	    sharpness: number;
+	    face: number;
+	    composition: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AIWeightsConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.aesthetic = source["aesthetic"];
+	        this.sharpness = source["sharpness"];
+	        this.face = source["face"];
+	        this.composition = source["composition"];
 	    }
 	}
 	export class PhotoAIScore {
@@ -444,44 +500,6 @@ export namespace app {
 		    return a;
 		}
 	}
-	export class AIScoringStatus {
-	    enabled: boolean;
-	    plugins: scoring.PluginStatus[];
-	    ready: boolean;
-	    hasModels: boolean;
-	    missingBytes: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new AIScoringStatus(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.enabled = source["enabled"];
-	        this.plugins = this.convertValues(source["plugins"], scoring.PluginStatus);
-	        this.ready = source["ready"];
-	        this.hasModels = source["hasModels"];
-	        this.missingBytes = source["missingBytes"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
 	export class AITestResult {
 	    works: boolean;
 	    seconds: number;
@@ -616,24 +634,6 @@ export namespace app {
 	}
 	
 	
-	export class AIWeightsConfig {
-	    aesthetic: number;
-	    sharpness: number;
-	    face: number;
-	    composition: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new AIWeightsConfig(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.aesthetic = source["aesthetic"];
-	        this.sharpness = source["sharpness"];
-	        this.face = source["face"];
-	        this.composition = source["composition"];
-	    }
-	}
 	export class Contributor {
 	    name: string;
 	    github: string;

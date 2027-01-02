@@ -176,7 +176,7 @@ func (l agentLibrary) Instructions(context.Context) (string, error) {
 // CanAnalyze implements actions.Library.
 func (l agentLibrary) CanAnalyze(context.Context) actions.Analyses {
 	return actions.Analyses{
-		Scores: l.a.config().AIScoringEnabled && l.a.registry != nil && l.a.registry.Available(),
+		Scores: l.a.config().AIScoringEnabled && l.a.analyzer.LocalScoring(),
 		// As the window decides it: the engine exists on every system, but does not run on all.
 		Descriptions: l.a.engine.Supported() || l.a.cloudActive(),
 	}
