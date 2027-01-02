@@ -82,7 +82,7 @@ export function RequestsCard({name, requests, actions}: {name: string; requests:
 
 export function LimitCard({name, limit, onContinue}: {name: string; limit: LimitEvent; onContinue?: () => void}) {
     return (
-        <Card label="Limit reached" actions={onContinue && <Button size="small" onClick={onContinue}>{continueWith(limit)}</Button>}>
+        <Card label="Limit reached" actions={onContinue && limit.what !== 'month' && <Button size="small" onClick={onContinue}>{continueWith(limit)}</Button>}>
             <p>{limitReached(name, limit)}</p>
         </Card>
     );

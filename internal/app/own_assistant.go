@@ -443,15 +443,22 @@ func (a *App) ownWho() (assistant.Assistant, error) {
 	if err != nil {
 		return assistant.Assistant{}, err
 	}
-	more := 0
-	if price := priceOf(&p, profile); price.Known && price.Source != llm.PriceLocal {
-		more = int(r.Limit / (budget.USD / 100))
-	}
+	price := priceOf(&p, profile)
+	priced := price.Known && price.Source != llm.PriceLocal
 	a.own.mu.Lock()
 	defer a.own.mu.Unlock()
 	a.own.run, a.own.limit, a.own.step, a.own.tokens, a.own.atLimit = runID, r.Limit, r.Limit, ownTokens, false
 	return assistant.Assistant{
-		ID: ownAssistantID, Name: ownAssistantName, Model: p.Model, SendsTo: p.Name, Builtin: true, MoreCents: more,
+		ID: ownAssistantID, Name: ownAssistantName, Model: p.Model, SendsTo: p.Name, Builtin: true,
+		Money: func() (int, int) {
+			if !priced {
+				return 0, 0
+			}
+			a.own.mu.Lock()
+			defer a.own.mu.Unlock()
+			cent := budget.USD / 100
+			return int(a.own.limit / cent), int(a.own.step / cent)
+		},
 	}, nil
 }
 

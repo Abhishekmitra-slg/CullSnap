@@ -55,6 +55,8 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
     };
 
     if (!setup) return null;
+    // Not a number is not in the range either.
+    const wrongLimit = !(Number(limit) >= 0.01 && Number(limit) <= 100);
     const usable = setup.providers.filter(one => one.tested);
     const chosen = usable.find(one => one.id === provider);
     // What is on screen is what was checked.
@@ -89,20 +91,23 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
                     {setup.agreed && <Button size="small" kind="quiet" onClick={() => void attempt('withdraw', async () => {
                         await WithdrawOwnAssistantConsent();
                         await reload();
-                    })}>Stop sending photos</Button>}
+                    })}>Withdraw agreement</Button>}
                 </div>
-                <p className={settings.muted}>Checking sends a drawing, not a photo, and costs a little.</p>
+                <p className={settings.muted}>Sends a drawing, no photo. It costs a little and counts in the month’s budget.</p>
                 {checked && <>
                     <div className={settings.muted}>{ownAssistantSendsTo(chosen?.name ?? setup.sendsTo)}</div>
                     <label className={styles.field}>
-                        {setup.priced ? 'Most one conversation may cost, in dollars' : 'Most one conversation may cost, in dollars (the price of this model is not known, so CullSnap counts tokens instead)'}
-                        <input inputMode="decimal" value={limit} onChange={e => setLimit(e.target.value)}
+                        Limit for one conversation
+                        <span>$ <input inputMode="decimal" value={limit} aria-invalid={wrongLimit}
+                            onChange={e => setLimit(e.target.value)}
                             onBlur={() => void attempt('limit', async () => {
-                                if (Number(limit) === setup.limitUSD) return;
+                                if (wrongLimit || Number(limit) === setup.limitUSD) return;
                                 await SetOwnAssistantLimit(Number(limit));
                                 await reload();
-                            })} />
+                            })} /></span>
                     </label>
+                    {wrongLimit && <div role="alert" className={settings.failed}>Enter an amount from $0.01 to $100.</div>}
+                    {!setup.priced && <p className={settings.muted}>The price of this model is not known, so CullSnap counts tokens instead.</p>}
                 </>}
             </>}
             {problem && <div role="alert" className={settings.failed}>{problem}</div>}
@@ -110,7 +115,7 @@ export function OwnAssistant({photoPath}: {photoPath: string}) {
             {consent && (
                 <ConsentSheet recipient={consent.name} destination={consent.host} purpose={`To answer you as ${OWN_ASSISTANT_NAME}`}
                     sent={consent.sent.map(line)} notSent={[NOT_SENT.replace(/\.$/, '')]} sample={consent.sample ?? null} notes={[]}
-                    termsPage={consent.privacyPage} agreeLabel="Agree" onCancel={() => setConsent(null)}
+                    termsPage={consent.privacyPage} agreeLabel={`Agree to send photos to ${consent.name}`} onCancel={() => setConsent(null)}
                     onAgree={async () => {
                         await AgreeToOwnAssistant(consent.version, consent.host);
                         setConsent(null);

@@ -187,10 +187,13 @@ func (c *conversation) turn(ctx context.Context, prompt llm.Message) (agent.Turn
 
 	for request := range maxRequests {
 		response, err := c.ask(ctx, gate, offered, usage)
+		var limit *budget.LimitError
 		switch {
 		case ctx.Err() != nil:
 			return ended(agent.StopCancelled)
-		case errors.Is(err, budget.ErrLimit):
+		case errors.As(err, &limit) && limit.Scope == budget.ScopeMonth:
+			return ended(agent.StopMonthBudget)
+		case errors.As(err, &limit):
 			return ended(agent.StopBudget)
 		case err != nil:
 			// A message that got no answer at all is not kept, so that sending it

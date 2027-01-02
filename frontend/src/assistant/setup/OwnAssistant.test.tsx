@@ -32,7 +32,7 @@ describe('OwnAssistant', () => {
         render(<OwnAssistant photoPath="" />);
         fireEvent.click(await screen.findByRole('button', {name: 'Set up'}));
         expect(await screen.findByText('what you write to it')).toBeTruthy();
-        fireEvent.click(screen.getByRole('button', {name: 'Agree'}));
+        fireEvent.click(screen.getByRole('button', {name: 'Agree to send photos to OpenAI'}));
         await waitFor(() => expect(backend.AgreeToOwnAssistant).toHaveBeenCalledWith(1, 'api.openai.com'));
     });
 
@@ -43,5 +43,17 @@ describe('OwnAssistant', () => {
         fireEvent.click(await screen.findByRole('button', {name: 'Check this model'}));
         expect((await screen.findByRole('alert')).textContent).toContain('can\'t use this model');
         expect(screen.queryByRole('button', {name: 'Set up'})).toBeNull();
+    });
+});
+
+describe('the limit of a conversation', () => {
+    it('is not saved when it is no amount', async () => {
+        answer(setup());
+        render(<OwnAssistant photoPath="" />);
+        const field = await screen.findByLabelText(/Limit for one conversation/);
+        fireEvent.change(field, {target: {value: 'lots'}});
+        fireEvent.blur(field);
+        expect((await screen.findByRole('alert')).textContent).toContain('$0.01 to $100');
+        expect(backend.SetOwnAssistantLimit).not.toHaveBeenCalled();
     });
 });

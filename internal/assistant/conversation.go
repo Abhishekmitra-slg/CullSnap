@@ -312,7 +312,14 @@ func (c *conversation) end(turn *turnState, result agent.Turn, promptErr error) 
 		outcome = trace.OutcomeStopped
 	case result.Stop == agent.StopBudget:
 		outcome = trace.OutcomeLimit
-		c.m.deps.Emit(EventLimit, LimitEvent{Turn: turn.number, What: LimitBudget, More: c.who.MoreCents})
+		event := LimitEvent{Turn: turn.number, What: LimitBudget}
+		if c.who.Money != nil {
+			event.Limit, event.More = c.who.Money()
+		}
+		c.m.deps.Emit(EventLimit, event)
+	case result.Stop == agent.StopMonthBudget:
+		outcome = trace.OutcomeLimit
+		c.m.deps.Emit(EventLimit, LimitEvent{Turn: turn.number, What: LimitMonth, Provider: c.who.SendsTo})
 	case result.Stop == agent.StopMaxTokens, result.Stop == agent.StopMaxTurns:
 		outcome = trace.OutcomePartial
 	}

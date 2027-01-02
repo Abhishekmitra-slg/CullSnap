@@ -79,6 +79,17 @@ func TestOwnAssistantStopsAtItsLimit(t *testing.T) {
 	require.NoError(t, f.talk(t, "Go"))
 	assert.Len(t, f.server.Requests(), before, "nothing is sent beyond the limit")
 	require.Contains(t, strings.Join(f.limits(), " "), `"what":"budget"`)
+
+	// The month's budget is another limit, and no button raises it.
+	require.NoError(t, f.a.SetOwnAssistantLimit(50))
+	p, err := f.a.store.GetAIProvider(f.id)
+	require.NoError(t, err)
+	p.LimitCost = 1
+	_, err = f.a.store.SaveAIProvider(p)
+	require.NoError(t, err)
+	require.NoError(t, f.a.StartAssistant(ownAssistantID, f.folder))
+	require.NoError(t, f.talk(t, "Go"))
+	require.Contains(t, strings.Join(f.limits(), " "), `"what":"month"`)
 }
 
 func TestOwnAssistantNeedsTheAgreement(t *testing.T) {
