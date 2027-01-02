@@ -84,7 +84,14 @@ export type Item =
     | {kind: 'requests'; key: string; turn: number; requests: readonly RequestEvent[]}
     | {kind: 'limit'; key: string; limit: LimitEvent};
 
+/** Whom the conversation is with, and the folder it is about. */
+export interface Subject {
+    agent: string;
+    folder: string;
+}
+
 export interface Snapshot {
+    subject: Subject | null;
     state: SessionState;
     reason: string;
     items: readonly Item[];

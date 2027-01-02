@@ -3,7 +3,7 @@
 // closes and is stored nowhere (design-agents.md, 12).
 import {useSyncExternalStore} from 'react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
-import type {Item, LimitEvent, ProposalEvent, RequestEvent, Snapshot, StateEvent, StepEvent, TextEvent, Usage} from './types';
+import type {Item, LimitEvent, ProposalEvent, RequestEvent, Snapshot, StateEvent, StepEvent, Subject, TextEvent, Usage} from './types';
 
 /** Arriving text is shown no more often than this. */
 export const HOLD_MS = 50;
@@ -12,7 +12,7 @@ export const HOLD_MS = 50;
 export const MAX_TEXT = 200_000;
 export const MAX_ITEMS = 1_000;
 
-const empty: Snapshot = {state: 'off', reason: '', items: [], usage: null, clipped: false};
+const empty: Snapshot = {subject: null, state: 'off', reason: '', items: [], usage: null, clipped: false};
 
 let shown: Snapshot = empty;
 let next: Snapshot = empty;
@@ -121,9 +121,9 @@ export function receiveUsage(usage: Usage): void {
     change({usage});
 }
 
-/** Starts over: a new conversation, or another folder. */
-export function clearConversation(): void {
-    next = {...empty, state: next.state};
+/** Starts over: a new conversation, about what it now is. */
+export function clearConversation(subject: Subject | null = null): void {
+    next = {...empty, state: next.state === 'ended' ? 'off' : next.state, subject};
     publish();
 }
 
